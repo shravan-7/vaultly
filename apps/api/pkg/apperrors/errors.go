@@ -1,0 +1,146 @@
+package apperrors
+
+import (
+	"fmt"
+	"net/http"
+)
+
+// ErrorCode represents a typed error code
+type ErrorCode string
+
+const (
+	// General errors
+	ErrBadRequest     ErrorCode = "bad_request"
+	ErrNotFound       ErrorCode = "not_found"
+	ErrConflict       ErrorCode = "conflict"
+	ErrInternal       ErrorCode = "internal_error"
+	ErrValidation     ErrorCode = "validation_error"
+
+	// Auth errors
+	ErrUnauthorized       ErrorCode = "unauthorized"
+	ErrTokenExpired       ErrorCode = "token_expired"
+	ErrInvalidCredentials ErrorCode = "invalid_credentials"
+	ErrEmailNotVerified   ErrorCode = "email_not_verified"
+	Err2FARequired        ErrorCode = "2fa_required"
+	ErrInvalid2FACode     ErrorCode = "invalid_2fa_code"
+	ErrAccountLocked      ErrorCode = "account_locked"
+
+	// Permission errors
+	ErrForbidden          ErrorCode = "forbidden"
+	ErrPlanLimitReached   ErrorCode = "plan_limit_reached"
+	ErrVaultAccessDenied  ErrorCode = "vault_access_denied"
+
+	// Resource errors
+	ErrShareLinkExpired   ErrorCode = "share_link_expired"
+	ErrShareLinkExhausted ErrorCode = "share_link_exhausted"
+	ErrSecretExpired      ErrorCode = "secret_expired"
+
+	// Rate limiting
+	ErrRateLimitExceeded  ErrorCode = "rate_limit_exceeded"
+
+	// Feature flags
+	ErrFeatureDisabled    ErrorCode = "feature_disabled"
+)
+
+// AppError represents an application error with additional context
+type AppError struct {
+	Code       ErrorCode
+	Message    string
+	HTTPStatus int
+	Err        error
+	Field      string
+}
+
+// Error returns the error message
+func (e *AppError) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("%s: %v", e.Code, e.Err)
+	}
+	return string(e.Code)
+}
+
+// Unwrap returns the underlying error
+func (e *AppError) Unwrap() error {
+	return e.Err
+}
+
+// New creates a new AppError
+func New(code ErrorCode, message string, status int) *AppError {
+	return &AppError{
+		Code:       code,
+		Message:    message,
+		HTTPStatus: status,
+	}
+}
+
+// Newf creates a new AppError with formatted message
+func Newf(code ErrorCode, format string, args ...interface{}) *AppError {
+	return &AppError{
+		Code:       code,
+		Message:    fmt.Sprintf(format, args...),
+		HTTPStatus: http.StatusBadRequest,
+	}
+}
+
+// Wrap wraps an existing error with an error code
+func Wrap(code ErrorCode, err error, message string) *AppError {
+	return &AppError{
+		Code:       code,
+		Message:    message,
+		HTTPStatus: http.StatusInternalServerError,
+		Err:        err,
+	}
+}
+
+// WithField returns a copy of the error with a field attached
+func (e *AppError) WithField(field string) *AppError {
+	return &AppError{
+		Code:       e.Code,
+		Message:    e.Message,
+		HTTPStatus: e.HTTPStatus,
+		Err:        e.Err,
+		Field:      field,
+	}
+}
+
+// Common error constructors
+func BadRequest(message string) *AppError {
+	return New(ErrBadRequest, message, http.StatusBadRequest)
+}
+
+func NotFound(message string) *AppError {
+	return New(ErrNotFound, message, http.StatusNotFound)
+}
+
+func Conflict(message string) *AppError {
+	return New(ErrConflict, message, http.StatusConflict)
+}
+
+func Unauthorized(message string) *AppError {
+	return New(ErrUnauthorized, message, http.StatusUnauthorized)
+}
+
+func Forbidden(message string) *AppError {
+	return New(ErrForbidden, message, http.StatusForbidden)
+}
+
+func Internal(err error, message string) *AppError {
+	return Wrap(ErrInternal, err, message)
+}
+
+func ValidationError(message string, field string) *AppError {
+	return &AppError{
+		Code:       ErrValidation,
+		Message:    message,
+		HTTPStatus: http.StatusBadRequest,
+		Field:      field,
+	}
+}
+
+func PlanLimitReached(limit string, current int, max int) *AppError {
+	return &AppError{
+		Code:       ErrPlanLimitReached,
+		Message:    fmt.Sprintf("Plan limit reached for %s (%d/%d)", limit, current, max),
+		HTTPStatus: http.StatusForbidden,
+	}
+}

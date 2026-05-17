@@ -1,0 +1,116 @@
+package config
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/joho/godotenv"
+	"github.com/spf13/viper"
+)
+
+// Config holds all configuration for the application.
+// Variables are loaded from environment variables using Viper.
+type Config struct {
+	// Server
+	AppEnv string `mapstructure:"APP_ENV"`
+	AppPort int    `mapstructure:"APP_PORT"`
+
+	// Database
+	DatabaseURL              string `mapstructure:"DATABASE_URL"`
+	DatabaseMaxOpenConns     int    `mapstructure:"DATABASE_MAX_OPEN_CONNS"`
+	DatabaseMaxIdleConns     int    `mapstructure:"DATABASE_MAX_IDLE_CONNS"`
+	DatabaseConnMaxLifetime  int    `mapstructure:"DATABASE_CONN_MAX_LIFETIME_MINUTES"`
+
+	// Redis
+	RedisURL       string `mapstructure:"REDIS_URL"`
+	RedisMaxRetries int    `mapstructure:"REDIS_MAX_RETRIES"`
+	RedisPoolSize   int    `mapstructure:"REDIS_POOL_SIZE"`
+
+	// JWT
+	JWTPrivateKey string        `mapstructure:"JWT_PRIVATE_KEY"`
+	JWTPublicKey  string        `mapstructure:"JWT_PUBLIC_KEY"`
+	JWTAccessTTL  time.Duration `mapstructure:"JWT_ACCESS_TOKEN_TTL_MINUTES"`
+	JWTRefreshTTL time.Duration `mapstructure:"JWT_REFRESH_TOKEN_TTL_DAYS"`
+	JWTIssuer     string        `mapstructure:"JWT_ISSUER"`
+
+	// Encryption
+	VaultMasterKey string `mapstructure:"VAULT_MASTER_KEY"`
+}
+
+// Load reads environment variables and returns a Config struct.
+// It looks for a .env file in the current directory but does not fail if missing.
+func Load() (*Config, error) {
+	// Load .env file if present (silently ignore if missing)
+	_ = godotenv.Load()
+
+	viper.SetEnvPrefix("")
+	viper.AutomaticEnv()
+	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+
+	// Set defaults
+	setDefaults()
+
+	// Read into config
+	var cfg Config
+	if err := viper.Unmarshal(&cfg); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
+	}
+
+	// Validate required fields
+	if err := validate(&cfg); err != nil {
+		return nil, fmt.Errorf("config validation failed: %w", err)
+	}
+
+	// Convert duration fields
+	cfg.JWTAccessTTL = viper.GetDuration("JWT_ACCESS_TOKEN_TTL_MINUTES") * time.Minute
+	cfg.JWTRefreshTTL = viper.GetDuration("JWT_REFRESH_TOKEN_TTL_DAYS") * 24 * time.Hour
+
+	return &cfg, nil
+}
+
+func setDefaults() {
+	// Server
+	viper.SetDefault("APP_ENV", "development")
+	viper.SetDefault("APP_PORT", 8080)
+
+	// Database
+	viper.SetDefault("DATABASE_MAX_OPEN_CONNS", 25)
+	viper.SetDefault("DATABASE_MAX_IDLE_CONNS", 5)
+	viper.SetDefault("DATABASE_CONN_MAX_LIFETIME_MINUTES", 30)
+
+	// Redis
+	viper.SetDefault("REDIS_MAX_RETRIES", 3)
+	viper.SetDefault("REDIS_POOL_SIZE", 10)
+
+	// JWT
+	viper.SetDefault("JWT_ACCESS_TOKEN_TTL_MINUTES", 15)
+	viper.SetDefault("JWT_REFRESH_TOKEN_TTL_DAYS", 7)
+	viper.SetDefault("JWT_ISSUER", "vaultly")
+}
+
+func validate(cfg *Config) error {
+	// Required fields
+	if cfg.DatabaseURL == "" {
+		return fmt.Errorf("DATABASE_URL is required")
+	}
+	if cfg.RedisURL == "" {
+		return fmt.Errorf("REDIS_URL is required")
+	}
+	if cfg.JWTPrivateKey == "" {
+		return fmt.Errorf("JWT_PRIVATE_KEY is required")
+	}
+	if cfg.JWTPublicKey == "" {
+		return fmt.Errorf("JWT_PUBLIC_KEY is required")
+	}
+	if cfg.VaultMasterKey == "" {
+		return fmt.Errorf("VAULT_MASTER_KEY is required")
+	}
+
+	// Validate format
+	if cfg.AppEnv != "development" && cfg.AppEnv != "staging" && cfg.AppEnv != "production" {
+		return fmt.Errorf("APP_ENV must be one of: development, staging, production")
+	}
+
+	return nil
+}

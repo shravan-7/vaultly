@@ -1,0 +1,95 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/shravan/vaultly/internal/api/handler"
+	"github.com/shravan/vaultly/internal/api/router"
+	"github.com/shravan/vaultly/internal/config"
+	"github.com/shravan/vaultly/internal/database"
+	"github.com/shravan/vaultly/pkg/logger"
+	"go.uber.org/zap"
+)
+
+func main() {
+	// Load configuration
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to load config: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Initialize logger
+	if err := logger.Initialize(&logger.Config{
+		Environment: cfg.AppEnv,
+		Level:       "info",
+	}); err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
+		os.Exit(1)
+	}
+	defer logger.Sync()
+
+	logger.Info("starting vaultly api",
+		zap.String("env", cfg.AppEnv),
+		zap.Int("port", cfg.AppPort),
+	)
+
+	// Create database connection pool
+	db, err := database.NewPool(
+		context.Background(),
+		cfg.DatabaseURL,
+		cfg.DatabaseMaxOpenConns,
+		cfg.DatabaseMaxIdleConns,
+		time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute,
+	)
+	if err != nil {
+		logger.Fatal("failed to connect to database", zap.Error(err))
+	}
+	defer db.Close()
+
+	logger.Info("database connection established")
+
+	// Setup handlers
+	healthHandler := handler.NewHealthHandler()
+
+	// Setup router
+	r := router.Setup(healthHandler)
+
+	// Create HTTP server
+	srv := &http.Server{
+		Addr:         fmt.Sprintf(":%d", cfg.AppPort),
+		Handler:      r,
+		ReadTimeout:  30 * time.Second,
+		WriteTimeout: 30 * time.Second,
+	}
+
+	// Start server in a goroutine
+	go func() {
+		logger.Info("server listening", zap.String("addr", srv.Addr))
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Fatal("server failed to start", zap.Error(err))
+		}
+	}()
+
+	// Graceful shutdown
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	logger.Info("shutting down server...")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(ctx); err != nil {
+		logger.Error("server forced to shutdown", zap.Error(err))
+	}
+
+	logger.Info("server exited")
+}

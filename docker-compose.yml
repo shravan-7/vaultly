@@ -1,0 +1,90 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vaultly-postgres
+    environment:
+      POSTGRES_DB: vaultly
+      POSTGRES_USER: vaultly
+      POSTGRES_PASSWORD: vaultly_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vaultly"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vaultly-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: vaultly-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - vaultly-network
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: ../../docker/api.Dockerfile
+    container_name: vaultly-api
+    ports:
+      - "8080:8080"
+    env_file:
+      - ./apps/api/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - vaultly-network
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: ../../docker/worker.Dockerfile
+    container_name: vaultly-worker
+    env_file:
+      - ./apps/api/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - vaultly-network
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: ../../docker/web.Dockerfile
+    container_name: vaultly-web
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./apps/web/.env.local
+    depends_on:
+      - api
+    networks:
+      - vaultly-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  vaultly-network:
+    driver: bridge
