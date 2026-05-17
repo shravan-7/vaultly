@@ -1,0 +1,412 @@
+# Vaultly — Security Design
+
+**Version:** 1.0
+**Last Updated:** 2026-05-16
+**Classification:** Internal Engineering
+
+---
+
+## Table of Contents
+
+1. [Threat Model](#1-threat-model)
+2. [Encryption Design](#2-encryption-design)
+3. [Token Lifecycle](#3-token-lifecycle)
+4. [Two-Factor Authentication Flows](#4-two-factor-authentication-flows)
+5. [Share Link Security](#5-share-link-security)
+6. [Password & Credential Hashing](#6-password--credential-hashing)
+7. [Transport Security](#7-transport-security)
+8. [Tenant Isolation](#8-tenant-isolation)
+9. [Audit & Observability](#9-audit--observability)
+10. [Known Limitations (v1)](#10-known-limitations-v1)
+11. [Post-v1 Roadmap](#11-post-v1-roadmap)
+
+---
+
+## 1. Threat Model
+
+### Assets to Protect
+
+| Asset                                               | Sensitivity | Where Stored                                         |
+| --------------------------------------------------- | ----------- | ---------------------------------------------------- |
+| Secret values (passwords, API keys, SSH keys, etc.) | Critical    | `secret_versions.fields_enc` — AES-256-GCM encrypted |
+| TOTP secrets                                        | Critical    | `users.totp_secret_enc` — AES-256-GCM encrypted      |
+| OAuth tokens                                        | High        | `oauth_accounts.*_token_enc` — AES-256-GCM encrypted |
+| Master encryption key                               | Critical    | Environment variable only — never in DB              |
+| JWT signing private key                             | Critical    | Environment variable only — never in DB              |
+| User passwords                                      | High        | bcrypt hash (cost 12) — never plaintext              |
+| Refresh tokens                                      | High        | bcrypt hash in DB — opaque token in HttpOnly cookie  |
+| Share link passwords                                | Medium      | bcrypt hash in DB — plaintext never stored           |
+
+### Threat Actors
+
+| Actor                                 | Description                                                          | Primary Mitigations                                               |
+| ------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **Unauthenticated attacker**          | No account; attacks public endpoints                                 | Rate limiting, brute-force lockouts, HTTPS                        |
+| **Authenticated non-member**          | Valid account but no access to target vault                          | Tenant isolation, RBAC, workspace scoping on all queries          |
+| **Compromised member account**        | Valid credentials; attempts privilege escalation                     | RBAC enforcement in service layer, audit log, 2FA                 |
+| **Database read access**              | Attacker reads DB directly (SQL injection, backup leak)              | All sensitive values AES-encrypted; no plaintext secrets in DB    |
+| **Environment variable exfiltration** | Attacker reads process env (container escape, misconfigured secrets) | Master key rotation plan (post-v1); secrets manager in prod       |
+| **Insider threat**                    | Malicious admin with legitimate access                               | Immutable audit log, per-action logging, CSV export trail         |
+| **Share link interception**           | Attacker obtains a cross-org share link URL                          | Optional password protection, short TTLs, view limits, revocation |
+
+### Out of Scope for v1
+
+- Physical access attacks
+- Supply chain attacks on Go modules or npm packages
+- Side-channel attacks on the AES implementation
+- Denial of service at network layer (handled by infrastructure, not application)
+
+---
+
+## 2. Encryption Design
+
+### 2.1 Algorithm
+
+**AES-256-GCM** (Advanced Encryption Standard, 256-bit key, Galois/Counter Mode).
+
+GCM is an authenticated encryption mode — it provides both:
+
+- **Confidentiality:** The plaintext cannot be recovered without the key.
+- **Integrity:** Any tampering with the ciphertext is detected on decryption (authentication tag verification fails).
+
+This is implemented using Go's standard library (`crypto/aes` + `crypto/cipher`) — no third-party crypto dependency.
+
+### 2.2 Master Key
+
+- 256-bit (32-byte) key, loaded from the `VAULT_MASTER_KEY` environment variable as a 64-character hex string.
+- The application calls `os.Exit(1)` on startup if the variable is absent, malformed, or not exactly 32 bytes after hex-decode.
+- The master key is **never logged, never stored in the database, never transmitted over the network**.
+- In local development, generate with: `openssl rand -hex 32`
+- In production, load from AWS Secrets Manager or HashiCorp Vault via the container entrypoint — never in a flat `.env` file on a server.
+
+### 2.3 Encryption Operation (per secret version save)
+
+```
+plaintext  = JSON-serialise(secret_fields)     // e.g. {"password":"s3cr3t","url":"..."}
+nonce      = crypto/rand.Read(12 bytes)        // unique per encryption call
+key        = hex.Decode(VAULT_MASTER_KEY)      // 32 bytes
+block, _   = aes.NewCipher(key)
+gcm, _     = cipher.NewGCM(block)
+ciphertext = gcm.Seal(nil, nonce, plaintext, nil)
+stored     = base64.StdEncoding(nonce + ciphertext)
+```
+
+The 12-byte nonce is prepended to the ciphertext before base64 encoding so both are stored together in a single `TEXT` column (`fields_enc`). GCM appends a 16-byte authentication tag to the ciphertext automatically.
+
+### 2.4 Decryption Operation
+
+```
+raw        = base64.Decode(fields_enc)
+nonce      = raw[0:12]
+ciphertext = raw[12:]
+key        = hex.Decode(VAULT_MASTER_KEY)
+block, _   = aes.NewCipher(key)
+gcm, _     = cipher.NewGCM(block)
+plaintext, err = gcm.Open(nil, nonce, ciphertext, nil)
+// if err != nil → tampered ciphertext or wrong key → return error, do not proceed
+fields     = JSON-deserialise(plaintext)
+```
+
+If `gcm.Open` returns an error, the service layer returns a `500 Internal Server Error` and logs the failure with the `secret_id` (never the plaintext or key). This case should never occur in normal operation — it indicates either data corruption or a key mismatch.
+
+### 2.5 What Is and Is Not Encrypted
+
+| Field                                              | Encrypted | Reason                                                          |
+| -------------------------------------------------- | --------- | --------------------------------------------------------------- |
+| Secret value fields (password, key, content, etc.) | ✅ Yes    | Sensitive by definition                                         |
+| TOTP secret                                        | ✅ Yes    | Would allow account takeover if exposed                         |
+| OAuth access/refresh tokens                        | ✅ Yes    | Grant access to third-party services                            |
+| Secret label                                       | ❌ No     | Used in UI display and audit log; not sensitive                 |
+| Secret tags, description                           | ❌ No     | Used for search and display                                     |
+| Secret environment_tag, expires_at                 | ❌ No     | Used for filtering and cron jobs                                |
+| User email, full name                              | ❌ No     | Not sensitive in the same category; protected by access control |
+
+### 2.6 Nonce Uniqueness
+
+A unique nonce per encryption call is critical for GCM security. Nonce reuse with the same key completely breaks GCM confidentiality. Vaultly generates nonces via `crypto/rand` (a CSPRNG) — the probability of a collision for 12-byte nonces is negligible across the expected lifetime of the system (birthday bound: ~2^48 operations before collision risk reaches 50%).
+
+### 2.7 Encrypted Fields in `users` and `oauth_accounts`
+
+The same AES-256-GCM function is reused:
+
+- `users.totp_secret_enc` — the raw TOTP secret bytes are encrypted before storage.
+- `oauth_accounts.access_token_enc`, `oauth_accounts.refresh_token_enc` — OAuth tokens encrypted at rest.
+
+---
+
+## 3. Token Lifecycle
+
+### 3.1 Access Token (JWT)
+
+| Property  | Value                                                                                        |
+| --------- | -------------------------------------------------------------------------------------------- |
+| Algorithm | RS256 (RSA + SHA-256) — asymmetric                                                           |
+| TTL       | 15 minutes (configurable via `JWT_ACCESS_TOKEN_TTL_MINUTES`)                                 |
+| Claims    | `sub` (user_id), `iss`, `iat`, `exp`, `workspace_id` (optional, set on workspace-scoped ops) |
+| Storage   | In memory only (Zustand store in browser) — never in localStorage or sessionStorage          |
+| Signing   | API server holds private key; worker and future services verify with public key only         |
+
+**Why RS256 over HS256:** RS256 allows the public key to be distributed to any service that needs to verify tokens without sharing the secret used to sign them. More importantly, the worker service only needs to verify tokens — it never issues them — so it only needs the public key.
+
+### 3.2 Refresh Token
+
+| Property         | Value                                                                            |
+| ---------------- | -------------------------------------------------------------------------------- |
+| Format           | Cryptographically random opaque token (32 bytes from `crypto/rand`, hex-encoded) |
+| TTL              | 7 days (configurable via `JWT_REFRESH_TOKEN_TTL_DAYS`)                           |
+| Storage (server) | bcrypt hash stored in `refresh_tokens` table                                     |
+| Storage (client) | `HttpOnly; Secure; SameSite=Strict` cookie managed by Next.js middleware         |
+| Rotation         | Rotated on every use — old token immediately revoked on redemption               |
+
+**Rotation flow:**
+
+1. Client submits refresh token via `POST /api/v1/auth/refresh` (cookie attached automatically).
+2. API looks up `token_hash` in `refresh_tokens`. Validates: not revoked, not expired.
+3. API sets `revoked_at = now()` on the old row **within the same transaction** as issuing the new token.
+4. New access token + new refresh token returned. New refresh token cookie set.
+5. If the same (already-revoked) refresh token is submitted again → immediate session termination (all refresh tokens for that user revoked) — indicates potential token theft.
+
+### 3.3 Magic Link Token
+
+| Property   | Value                                                             |
+| ---------- | ----------------------------------------------------------------- |
+| Format     | `crypto/rand` 32 bytes, hex-encoded, signed with HMAC-SHA256      |
+| TTL        | 15 minutes (`EMAIL_MAGIC_LINK_TTL_MINUTES`)                       |
+| Single-use | Yes — token marked used on first successful verification          |
+| Storage    | SHA-256 hash stored in a short-lived Redis key; not in PostgreSQL |
+
+### 3.4 Invite Token
+
+| Property   | Value                                                                                   |
+| ---------- | --------------------------------------------------------------------------------------- |
+| Format     | `crypto/rand` 32 bytes, hex-encoded                                                     |
+| TTL        | 48 hours (`EMAIL_INVITE_TTL_HOURS`)                                                     |
+| Single-use | Yes — `accepted_at` set on acceptance                                                   |
+| Tied to    | Specific email address — validated against the authenticated user's email on acceptance |
+| Storage    | bcrypt hash in `workspace_invites.token_hash`                                           |
+
+### 3.5 Token Revocation
+
+| Scenario                      | Action                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------- |
+| User logs out                 | Current refresh token revoked (`revoked_at = now()`)                        |
+| User changes password         | All refresh tokens for that user revoked                                    |
+| Admin removes member          | All refresh tokens for that user revoked; active WS connection force-closed |
+| Refresh token replay detected | All refresh tokens for that user revoked (suspicious — may indicate theft)  |
+| 2FA disabled                  | All refresh tokens revoked; re-login required                               |
+
+---
+
+## 4. Two-Factor Authentication Flows
+
+### 4.1 TOTP Setup Flow
+
+```
+1. User requests TOTP setup → POST /api/v1/auth/2fa/totp/setup
+2. Server generates a random 20-byte TOTP secret via crypto/rand
+3. Server encrypts it with AES-256-GCM and stores in users.totp_secret_enc
+   (NOT yet enabled — stored pending verification)
+4. Server returns:
+   - otpauth:// URI (for QR code rendering in the frontend)
+   - 8 backup codes (random, single-use, bcrypt-hashed and stored)
+5. User scans QR code in authenticator app
+6. User submits a TOTP code → POST /api/v1/auth/2fa/totp/verify
+7. Server decrypts totp_secret_enc, validates the submitted code with pquerna/otp
+8. If valid: sets users.totp_enabled = TRUE
+9. If invalid: returns 400; totp_secret_enc and backup codes are cleared
+```
+
+### 4.2 TOTP Login Verification
+
+```
+1. User submits email + password → POST /api/v1/auth/login
+2. If password valid AND users.totp_enabled = TRUE:
+   - Return HTTP 200 with { "requires_2fa": true, "method": "totp", "session_token": "<short-lived token>" }
+   - session_token is a short-lived (5 min) Redis key linking to user_id — not a full JWT
+3. User submits TOTP code + session_token → POST /api/v1/auth/2fa/totp/verify
+4. Server validates: session_token valid, TOTP code correct (and not in replay cache)
+5. If valid: issue full JWT access + refresh tokens; delete session_token from Redis
+6. TOTP replay prevention: each valid code stored in Redis for 30 seconds (one TOTP period)
+```
+
+### 4.3 Email OTP Flow
+
+```
+1. User requests Email OTP → POST /api/v1/auth/2fa/email/send
+   (used as TOTP fallback, or as primary 2FA if totp_enabled = FALSE, email_otp_enabled = TRUE)
+2. Server generates 6-digit code via crypto/rand (not math/rand)
+3. Code stored as bcrypt hash in Redis with TTL = EMAIL_OTP_TTL_MINUTES
+4. Code dispatched as an asynq email job (critical queue)
+5. User submits code → POST /api/v1/auth/2fa/email/verify
+6. Server checks: attempt count < EMAIL_OTP_MAX_ATTEMPTS, hash matches, not expired
+7. If valid: issue full JWT tokens; clear Redis key
+8. If invalid: increment attempt counter; if max reached, set users.email_otp_locked_until = now() + 15 min
+```
+
+### 4.4 Backup Codes
+
+- 8 codes generated on TOTP setup, shown to the user **once only** — never shown again.
+- Each code is a random 10-character alphanumeric string.
+- Stored as individual bcrypt hashes in a `totp_backup_codes` table (not in `users`).
+- On use: the matching row is deleted (single-use enforced at DB level).
+- If all 8 codes are used: user must contact support to regain access (out of scope for v1 — document procedure in README).
+
+---
+
+## 5. Share Link Security
+
+### 5.1 Token Generation
+
+```
+token      = hex(crypto/rand.Read(32 bytes))   // 64-char hex string
+token_hash = sha256(token)                      // stored in DB — SHA-256, not bcrypt
+                                                // (tokens are long random strings, not passwords)
+share_url  = APP_BASE_URL + "/share/" + token
+```
+
+SHA-256 is used (rather than bcrypt) for share link tokens because:
+
+- The token is 32 random bytes — a brute-force attack is computationally infeasible regardless of hash speed.
+- bcrypt's slowness is only needed to protect short, human-memorable secrets like passwords.
+- Fast lookup is desirable here since every page load hits this lookup.
+
+### 5.2 Access Control Layers
+
+A share link access attempt must pass **all** of the following checks before the decrypted secret is returned:
+
+1. **Token exists:** `token_hash` found in `share_links`.
+2. **Not revoked:** `revoked_at IS NULL`.
+3. **Not expired:** `expires_at > now()`.
+4. **View limit not exceeded:** `max_views IS NULL OR view_count < max_views`.
+5. **Password check (if set):** if `password_hash IS NOT NULL`, the caller must have submitted the correct password via `/unlock` in the same request session. A short-lived Redis key (5 min TTL) records a successful unlock — the secret view endpoint checks for this key.
+
+All checks happen in the service layer before any decryption is attempted.
+
+### 5.3 Password Protection
+
+- The link creator optionally sets a password when generating the share link.
+- The password is **never stored plaintext** — bcrypt hash (cost 12) stored in `share_links.password_hash`.
+- The unlock endpoint (`POST /api/v1/share/:token/unlock`) accepts the password, compares with bcrypt, and if correct, stores a Redis key `share_unlock:{token_hash}` with a 5-minute TTL.
+- The view endpoint checks for this Redis key before decrypting.
+- The plaintext password is never logged.
+
+### 5.4 Audit Trail
+
+Every access to a share link is recorded in `audit_logs` with:
+
+- `action = "secret.share_link_viewed"`
+- `ip_address` and `user_agent` of the recipient (not authenticated — captured from the HTTP request)
+- `resource_id = share_link.id`
+- `metadata = { "view_count": N, "password_protected": true/false }`
+
+---
+
+## 6. Password & Credential Hashing
+
+| Use case             | Algorithm | Parameters | Notes                                                         |
+| -------------------- | --------- | ---------- | ------------------------------------------------------------- |
+| User passwords       | bcrypt    | cost = 12  | `golang.org/x/crypto/bcrypt`                                  |
+| Refresh tokens       | bcrypt    | cost = 12  | Token is opaque random bytes — bcrypt used for storage safety |
+| Invite tokens        | bcrypt    | cost = 12  | Single-use; short TTL                                         |
+| Share link passwords | bcrypt    | cost = 12  | Optional; set by link creator                                 |
+| TOTP backup codes    | bcrypt    | cost = 10  | Slightly lower cost; codes are already high-entropy           |
+| Email OTP codes      | bcrypt    | cost = 10  | Short-lived in Redis; lower cost for lookup speed             |
+| Share link tokens    | SHA-256   | —          | 32-byte random token; SHA-256 sufficient (not a password)     |
+
+bcrypt cost 12 results in ~250ms per hash on a modern CPU — sufficient to make online brute-force attacks impractical while remaining fast enough for login latency.
+
+---
+
+## 7. Transport Security
+
+- All communication between the browser and the API must use **HTTPS** in staging and production. HTTP is only permitted in local development.
+- WebSocket connections use **WSS** (WebSocket Secure) in staging and production.
+- The Go API server itself does not terminate TLS in v1 — TLS termination is handled by the reverse proxy (nginx, AWS ALB, Cloudflare, etc.) in front of it.
+- The `Secure` flag on the refresh token cookie ensures it is only sent over HTTPS.
+- The `SameSite=Strict` flag on the refresh token cookie prevents it from being sent in cross-site requests, mitigating CSRF attacks on the refresh endpoint.
+- CORS is restricted to the origins listed in `APP_CORS_ORIGINS` — no wildcard origins in production.
+
+---
+
+## 8. Tenant Isolation
+
+Tenant isolation is enforced at **three independent layers**:
+
+### Layer 1 — Repository Queries
+
+Every `sqlc` query against a tenant-scoped table includes `WHERE workspace_id = $1` as a required parameter. The Go compiler enforces that this parameter is always provided — there is no way to call a tenant-scoped query without it.
+
+Example:
+
+```sql
+-- name: GetVaultByID :one
+SELECT * FROM vaults
+WHERE id = $1
+  AND workspace_id = $2   -- required; cannot be omitted
+  AND deleted_at IS NULL;
+```
+
+### Layer 2 — Workspace Middleware
+
+The `WorkspaceMiddleware` Gin middleware runs on all authenticated, workspace-scoped routes:
+
+1. Reads `workspace_id` from the `X-Workspace-ID` header.
+2. Verifies the calling user has an active `workspace_memberships` row for that workspace.
+3. Loads the user's `role` and injects both `workspace_id` and `role` into `context.Context`.
+4. If the user is not a member → `HTTP 403 Forbidden` before the handler is reached.
+
+### Layer 3 — Service Layer Validation
+
+Service methods receive the `workspace_id` from context and pass it to every repository call. No repository call accepts a `workspace_id` from user-supplied request body — it always comes from the verified context.
+
+---
+
+## 9. Audit & Observability
+
+### Audit Log Integrity
+
+- The `audit_logs` table has no `UPDATE` or `DELETE` grants in the application's database role — enforced at the PostgreSQL permission level.
+- The Go repository layer only exposes an `Insert` method for audit logs — no update or delete methods exist.
+- System-generated events (e.g. cron-triggered TTL revocations) set `actor_id = NULL` and `actor_email = "system"` so they are distinguishable from user actions.
+
+### Sensitive Data in Logs
+
+- The Zap logger is configured to never log: `password`, `password_hash`, `token`, `token_hash`, `fields_enc`, `totp_secret_enc`, `access_token_enc`, `refresh_token_enc`, `VAULT_MASTER_KEY`, `JWT_PRIVATE_KEY`, `RESEND_API_KEY`, `AWS_SECRET_ACCESS_KEY`.
+- Structured log fields use explicit key names — no `fmt.Sprintf` with sensitive values.
+- Request bodies are never logged wholesale — only specific extracted fields (and only non-sensitive ones).
+
+---
+
+## 10. Known Limitations (v1)
+
+These are accepted limitations in v1, documented for awareness:
+
+| Limitation                        | Risk                                                           | Mitigation in v1                                               | Post-v1 Plan                                                                       |
+| --------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Single master encryption key      | If `VAULT_MASTER_KEY` is compromised, all secrets are at risk  | Key loaded from env only; never in DB; rotation is manual      | Key rotation migration (re-encrypt all `fields_enc` with new key); KMS integration |
+| No key rotation                   | Rotating the master key requires a maintenance window          | Documented operational procedure                               | Automated key rotation with versioned key IDs per encrypted blob                   |
+| No KMS / HSM                      | Key management is operational, not cryptographic               | Env var loaded at startup; secrets manager recommended in prod | AWS KMS or HashiCorp Vault for key derivation                                      |
+| In-memory WS hub                  | Single API instance; no horizontal scaling of real-time events | Sufficient for v1 scale                                        | Redis pub/sub adapter for multi-instance deployments                               |
+| No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
+| bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
+| No Content-Security-Policy header | XSS risk on the frontend                                       | Next.js default headers; SameSite=Strict cookie                | CSP headers configured in `next.config.ts` post-v1                                 |
+| Backup code recovery              | No automated recovery if all TOTP backup codes are used        | Documented manual support procedure                            | Admin-initiated 2FA reset flow                                                     |
+
+---
+
+## 11. Post-v1 Roadmap
+
+In priority order:
+
+1. **Encryption key rotation** — versioned key IDs stored per `fields_enc` blob; background job re-encrypts with new key; zero-downtime.
+2. **AWS KMS integration** — replace `VAULT_MASTER_KEY` env var with a KMS data key; envelope encryption pattern.
+3. **Content-Security-Policy** — strict CSP headers on all Next.js pages.
+4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
+5. **SAML / SSO** — enterprise identity provider integration.
+6. **Automated TOTP recovery flow** — admin-triggered 2FA reset with identity verification step.
+7. **Redis pub/sub WebSocket scale-out** — multi-instance real-time events.
+8. **Penetration test** — third-party security audit before any public launch.
+
+---
+
+_End of Document — Vaultly SECURITY.md v1.0_

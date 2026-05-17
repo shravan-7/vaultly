@@ -1,0 +1,801 @@
+# Vaultly — Database Schema
+
+**Version:** 1.0
+**Last Updated:** 2026-05-16
+**Database:** PostgreSQL 16
+**Migration tool:** golang-migrate/migrate v4
+
+---
+
+## Table of Contents
+
+1. [Conventions](#1-conventions)
+2. [Extensions](#2-extensions)
+3. [Enums](#3-enums)
+4. [Tables](#4-tables)
+   - 4.1 [users](#41-users)
+   - 4.2 [oauth_accounts](#42-oauth_accounts)
+   - 4.3 [refresh_tokens](#43-refresh_tokens)
+   - 4.4 [workspaces](#44-workspaces)
+   - 4.5 [workspace_memberships](#45-workspace_memberships)
+   - 4.6 [workspace_invites](#46-workspace_invites)
+   - 4.7 [vaults](#47-vaults)
+   - 4.8 [vault_memberships](#48-vault_memberships)
+   - 4.9 [secrets](#49-secrets)
+   - 4.10 [secret_versions](#410-secret_versions)
+   - 4.11 [access_requests](#411-access_requests)
+   - 4.12 [share_links](#412-share_links)
+   - 4.13 [audit_logs](#413-audit_logs)
+5. [Materialized View](#5-materialized-view)
+6. [Indexes Summary](#6-indexes-summary)
+7. [Foreign Key Map](#7-foreign-key-map)
+8. [Migration File Naming](#8-migration-file-naming)
+
+---
+
+## 1. Conventions
+
+- All primary keys are `UUID` generated via `gen_random_uuid()` (pgcrypto extension).
+- All timestamps are `TIMESTAMPTZ` stored in UTC.
+- Soft deletes use a `deleted_at TIMESTAMPTZ` column — NULL means the row is active.
+- Every tenant-scoped table carries a `workspace_id UUID NOT NULL` column.
+- All `sqlc` queries must include `WHERE workspace_id = $1` for tenant-scoped tables — no exceptions.
+- Column ordering per table: `id` → business columns → FK columns → audit columns (`created_at`, `updated_at`, `deleted_at`).
+- `TEXT` is preferred over `VARCHAR(n)` for string columns unless a hard length limit is a business rule.
+- Boolean columns default to `FALSE` unless the inverse is the safe default.
+
+---
+
+## 2. Extensions
+
+```sql
+-- 000001_extensions.up.sql
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";  -- gen_random_uuid()
+CREATE EXTENSION IF NOT EXISTS "citext";    -- case-insensitive text for emails
+```
+
+---
+
+## 3. Enums
+
+```sql
+-- 000002_enums.up.sql
+
+CREATE TYPE app_env_type AS ENUM ('development', 'staging', 'production');
+
+CREATE TYPE workspace_type AS ENUM ('personal', 'org');
+
+CREATE TYPE workspace_plan AS ENUM ('free', 'pro');
+
+CREATE TYPE workspace_role AS ENUM ('owner', 'admin', 'member', 'viewer');
+
+CREATE TYPE secret_type AS ENUM (
+    'password',
+    'api_key',
+    'env_file',
+    'ssh_key',
+    'db_credential'
+);
+
+CREATE TYPE secret_status AS ENUM ('active', 'expired', 'trashed');
+
+CREATE TYPE environment_tag AS ENUM ('production', 'staging', 'development', 'other');
+
+CREATE TYPE access_request_status AS ENUM ('pending', 'approved', 'rejected', 'expired');
+
+CREATE TYPE oauth_provider AS ENUM ('google', 'github');
+```
+
+---
+
+## 4. Tables
+
+### 4.1 users
+
+Stores all registered user accounts regardless of auth method.
+
+```sql
+-- 000003_users.up.sql
+
+CREATE TABLE users (
+    id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    email               CITEXT      NOT NULL,
+    password_hash       TEXT,                           -- NULL for OAuth-only accounts
+    full_name           TEXT        NOT NULL DEFAULT '',
+    avatar_url          TEXT,
+
+    -- Email verification
+    email_verified_at   TIMESTAMPTZ,                    -- NULL = not yet verified
+
+    -- TOTP 2FA
+    totp_secret_enc     TEXT,                           -- AES-256-GCM encrypted TOTP secret; NULL if not set up
+    totp_enabled        BOOLEAN     NOT NULL DEFAULT FALSE,
+
+    -- Email OTP 2FA
+    email_otp_enabled   BOOLEAN     NOT NULL DEFAULT FALSE,
+
+    -- Email OTP lockout
+    email_otp_attempts  INT         NOT NULL DEFAULT 0,
+    email_otp_locked_until TIMESTAMPTZ,                 -- NULL = not locked
+
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at          TIMESTAMPTZ                     -- soft delete
+);
+
+CREATE UNIQUE INDEX users_email_unique_idx
+    ON users (email)
+    WHERE deleted_at IS NULL;
+
+CREATE INDEX users_deleted_at_idx ON users (deleted_at);
+```
+
+**Notes:**
+
+- `email` uses `CITEXT` so lookups are case-insensitive without explicit `LOWER()` calls.
+- `password_hash` is NULL for users who signed up via OAuth or magic link only.
+- `totp_secret_enc` stores the TOTP secret encrypted with the master key — it is never stored plaintext.
+
+---
+
+### 4.2 oauth_accounts
+
+Links a user to one or more OAuth provider identities.
+
+```sql
+-- 000004_oauth_accounts.up.sql
+
+CREATE TABLE oauth_accounts (
+    id                  UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id             UUID            NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    provider            oauth_provider  NOT NULL,
+    provider_user_id    TEXT            NOT NULL,       -- provider's user ID (stable)
+    provider_email      TEXT,                           -- email returned by provider (informational)
+    access_token_enc    TEXT,                           -- AES-256-GCM encrypted; may be NULL if not stored
+    refresh_token_enc   TEXT,                           -- AES-256-GCM encrypted; may be NULL
+
+    created_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ     NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX oauth_accounts_provider_user_idx
+    ON oauth_accounts (provider, provider_user_id);
+
+CREATE INDEX oauth_accounts_user_id_idx ON oauth_accounts (user_id);
+```
+
+---
+
+### 4.3 refresh_tokens
+
+Tracks active refresh tokens. Rotated on every use — old token is immediately revoked.
+
+```sql
+-- 000005_refresh_tokens.up.sql
+
+CREATE TABLE refresh_tokens (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    token_hash  TEXT        NOT NULL,                   -- bcrypt hash of the opaque token
+    expires_at  TIMESTAMPTZ NOT NULL,
+    revoked_at  TIMESTAMPTZ,                            -- NULL = still valid
+    ip_address  INET,
+    user_agent  TEXT,
+
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX refresh_tokens_token_hash_idx ON refresh_tokens (token_hash);
+CREATE INDEX refresh_tokens_user_id_idx           ON refresh_tokens (user_id);
+CREATE INDEX refresh_tokens_expires_at_idx        ON refresh_tokens (expires_at);
+```
+
+**Notes:**
+
+- A background job (or on-demand cleanup) should purge rows where `expires_at < now()` and `revoked_at IS NOT NULL` to keep this table lean.
+- On refresh: look up by `token_hash`, verify `revoked_at IS NULL AND expires_at > now()`, then immediately set `revoked_at = now()` and insert a new row.
+
+---
+
+### 4.4 workspaces
+
+Represents both personal workspaces and organisation workspaces.
+
+```sql
+-- 000006_workspaces.up.sql
+
+CREATE TABLE workspaces (
+    id          UUID                PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    name        TEXT                NOT NULL,
+    slug        TEXT                NOT NULL,           -- URL-safe identifier, e.g. "acme-corp"
+    type        workspace_type      NOT NULL,
+    plan        workspace_plan      NOT NULL DEFAULT 'free',
+    owner_id    UUID                NOT NULL REFERENCES users (id),
+    logo_url    TEXT,
+
+    created_at  TIMESTAMPTZ         NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ         NOT NULL DEFAULT now(),
+    deleted_at  TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX workspaces_slug_unique_idx
+    ON workspaces (slug)
+    WHERE deleted_at IS NULL;
+
+CREATE INDEX workspaces_owner_id_idx  ON workspaces (owner_id);
+CREATE INDEX workspaces_deleted_at_idx ON workspaces (deleted_at);
+```
+
+---
+
+### 4.5 workspace_memberships
+
+Maps users to workspaces with a role. One row per user per workspace.
+
+```sql
+-- 000007_workspace_memberships.up.sql
+
+CREATE TABLE workspace_memberships (
+    id              UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    workspace_id    UUID            NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    user_id         UUID            NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    role            workspace_role  NOT NULL,
+    invited_by      UUID            REFERENCES users (id),     -- NULL for the owner at org creation
+
+    joined_at       TIMESTAMPTZ     NOT NULL DEFAULT now(),
+    removed_at      TIMESTAMPTZ                                -- NULL = active member
+);
+
+CREATE UNIQUE INDEX workspace_memberships_unique_idx
+    ON workspace_memberships (workspace_id, user_id)
+    WHERE removed_at IS NULL;
+
+CREATE INDEX workspace_memberships_workspace_id_idx ON workspace_memberships (workspace_id);
+CREATE INDEX workspace_memberships_user_id_idx      ON workspace_memberships (user_id);
+```
+
+---
+
+### 4.6 workspace_invites
+
+Stores pending invite links. Single-use, tied to a specific email address.
+
+```sql
+-- 000008_workspace_invites.up.sql
+
+CREATE TABLE workspace_invites (
+    id              UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    workspace_id    UUID            NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    email           CITEXT          NOT NULL,
+    role            workspace_role  NOT NULL DEFAULT 'member',
+    token_hash      TEXT            NOT NULL,           -- bcrypt hash of the invite token
+    invited_by      UUID            NOT NULL REFERENCES users (id),
+
+    expires_at      TIMESTAMPTZ     NOT NULL,
+    accepted_at     TIMESTAMPTZ,                        -- NULL = not yet accepted
+    created_at      TIMESTAMPTZ     NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX workspace_invites_token_hash_idx ON workspace_invites (token_hash);
+CREATE INDEX workspace_invites_workspace_id_idx      ON workspace_invites (workspace_id);
+CREATE INDEX workspace_invites_email_idx             ON workspace_invites (email);
+```
+
+---
+
+### 4.7 vaults
+
+Groups of secrets within a workspace.
+
+```sql
+-- 000009_vaults.up.sql
+
+CREATE TABLE vaults (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    name            TEXT        NOT NULL,
+    description     TEXT        NOT NULL DEFAULT '',
+    color           TEXT        NOT NULL DEFAULT '#6366f1',   -- hex color for UI badge
+    created_by      UUID        NOT NULL REFERENCES users (id),
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at      TIMESTAMPTZ
+);
+
+CREATE INDEX vaults_workspace_id_idx  ON vaults (workspace_id);
+CREATE INDEX vaults_deleted_at_idx    ON vaults (deleted_at);
+
+-- Unique vault name per workspace (among non-deleted vaults)
+CREATE UNIQUE INDEX vaults_name_workspace_unique_idx
+    ON vaults (workspace_id, name)
+    WHERE deleted_at IS NULL;
+```
+
+---
+
+### 4.8 vault_memberships
+
+Controls which users have access to which vaults, with optional TTL for time-limited grants.
+
+```sql
+-- 000010_vault_memberships.up.sql
+
+CREATE TABLE vault_memberships (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    vault_id        UUID        NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    user_id         UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    granted_by      UUID        NOT NULL REFERENCES users (id),
+
+    expires_at      TIMESTAMPTZ,                        -- NULL = permanent grant
+    revoked_at      TIMESTAMPTZ,                        -- NULL = still active
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- A user can have at most one active grant per vault
+CREATE UNIQUE INDEX vault_memberships_active_unique_idx
+    ON vault_memberships (vault_id, user_id)
+    WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
+
+CREATE INDEX vault_memberships_vault_id_idx      ON vault_memberships (vault_id);
+CREATE INDEX vault_memberships_workspace_id_idx  ON vault_memberships (workspace_id);
+CREATE INDEX vault_memberships_user_id_idx       ON vault_memberships (user_id);
+CREATE INDEX vault_memberships_expires_at_idx    ON vault_memberships (expires_at)
+    WHERE expires_at IS NOT NULL AND revoked_at IS NULL;
+```
+
+---
+
+### 4.9 secrets
+
+Stores secret metadata. Sensitive field values live in `secret_versions`, not here.
+
+```sql
+-- 000011_secrets.up.sql
+
+CREATE TABLE secrets (
+    id                  UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    vault_id            UUID            NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    workspace_id        UUID            NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    type                secret_type     NOT NULL,
+
+    -- Plaintext metadata (safe for display and search)
+    label               TEXT            NOT NULL,
+    description         TEXT            NOT NULL DEFAULT '',
+    tags                TEXT[]          NOT NULL DEFAULT '{}',
+    environment_tag     environment_tag NOT NULL DEFAULT 'other',
+
+    -- Points to the latest version; updated on every save
+    current_version_id  UUID,                           -- FK added after secret_versions table is created
+
+    expires_at          TIMESTAMPTZ,                    -- NULL = no expiry
+    status              secret_status   NOT NULL DEFAULT 'active',
+
+    created_by          UUID            NOT NULL REFERENCES users (id),
+    created_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
+    deleted_at          TIMESTAMPTZ                     -- soft delete (trashed)
+);
+
+CREATE INDEX secrets_vault_id_idx       ON secrets (vault_id);
+CREATE INDEX secrets_workspace_id_idx   ON secrets (workspace_id);
+CREATE INDEX secrets_status_idx         ON secrets (status);
+CREATE INDEX secrets_expires_at_idx     ON secrets (expires_at)
+    WHERE expires_at IS NOT NULL AND status = 'active';
+CREATE INDEX secrets_deleted_at_idx     ON secrets (deleted_at);
+CREATE INDEX secrets_tags_idx           ON secrets USING GIN (tags);
+```
+
+---
+
+### 4.10 secret_versions
+
+Immutable version history for each secret. Sensitive fields stored as a single AES-256-GCM encrypted blob.
+
+```sql
+-- 000012_secret_versions.up.sql
+
+CREATE TABLE secret_versions (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    secret_id       UUID        NOT NULL REFERENCES secrets (id) ON DELETE CASCADE,
+    workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+
+    version_number  INT         NOT NULL,               -- auto-incremented per secret
+    version_label   TEXT,                               -- optional human-readable tag (e.g. "pre-rotation")
+
+    -- Encrypted payload: base64(nonce || ciphertext)
+    -- Plaintext is a JSON object containing all type-specific sensitive fields
+    fields_enc      TEXT        NOT NULL,
+
+    created_by      UUID        NOT NULL REFERENCES users (id),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    -- No updated_at or deleted_at — versions are immutable and never deleted individually
+);
+
+-- Enforce sequential version numbers per secret
+CREATE UNIQUE INDEX secret_versions_number_unique_idx
+    ON secret_versions (secret_id, version_number);
+
+CREATE INDEX secret_versions_secret_id_idx    ON secret_versions (secret_id);
+CREATE INDEX secret_versions_workspace_id_idx ON secret_versions (workspace_id);
+
+-- Back-reference FK from secrets to current version
+ALTER TABLE secrets
+    ADD CONSTRAINT secrets_current_version_id_fk
+    FOREIGN KEY (current_version_id)
+    REFERENCES secret_versions (id)
+    ON DELETE SET NULL
+    DEFERRABLE INITIALLY DEFERRED;
+```
+
+**Encrypted payload format:**
+
+The `fields_enc` column stores `base64(12-byte-nonce || ciphertext)`. The plaintext being encrypted is a JSON object whose shape is determined by the secret's `type`:
+
+```json
+// type = password
+{ "username": "admin", "password": "s3cr3t", "url": "https://example.com", "notes": "" }
+
+// type = api_key
+{ "service": "Stripe", "key": "sk_live_...", "environment": "production", "notes": "" }
+
+// type = env_file
+{ "environment": "staging", "content": "DATABASE_URL=postgres://..." }
+
+// type = ssh_key
+{ "private_key": "-----BEGIN...", "public_key": "ssh-rsa ...", "passphrase": "", "host": "10.0.0.1", "username": "ubuntu" }
+
+// type = db_credential
+{ "host": "db.example.com", "port": "5432", "database": "myapp", "username": "app_user", "password": "s3cr3t", "ssl_mode": "require", "notes": "" }
+```
+
+---
+
+### 4.11 access_requests
+
+Tracks requests by members to access vaults they are not currently members of.
+
+```sql
+-- 000013_access_requests.up.sql
+
+CREATE TABLE access_requests (
+    id                  UUID                    PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    workspace_id        UUID                    NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    vault_id            UUID                    NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    requester_id        UUID                    NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    reviewed_by         UUID                    REFERENCES users (id),  -- NULL until reviewed
+
+    status              access_request_status   NOT NULL DEFAULT 'pending',
+
+    -- Set on approval
+    ttl_hours           INT,                    -- NULL = permanent grant
+    grant_expires_at    TIMESTAMPTZ,            -- computed from ttl_hours at approval time
+
+    -- Set on rejection
+    rejection_reason    TEXT,
+
+    created_at          TIMESTAMPTZ             NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ             NOT NULL DEFAULT now()
+);
+
+-- Prevent duplicate pending requests from the same user for the same vault
+CREATE UNIQUE INDEX access_requests_pending_unique_idx
+    ON access_requests (workspace_id, vault_id, requester_id)
+    WHERE status = 'pending';
+
+CREATE INDEX access_requests_workspace_id_idx   ON access_requests (workspace_id);
+CREATE INDEX access_requests_vault_id_idx       ON access_requests (vault_id);
+CREATE INDEX access_requests_requester_id_idx   ON access_requests (requester_id);
+CREATE INDEX access_requests_status_idx         ON access_requests (status);
+CREATE INDEX access_requests_grant_expires_idx  ON access_requests (grant_expires_at)
+    WHERE grant_expires_at IS NOT NULL AND status = 'approved';
+```
+
+---
+
+### 4.12 share_links
+
+Signed, time-limited links for cross-org secret sharing. No Vaultly account required to view.
+
+```sql
+-- 000014_share_links.up.sql
+
+CREATE TABLE share_links (
+    id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    workspace_id        UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    secret_id           UUID        NOT NULL REFERENCES secrets (id) ON DELETE CASCADE,
+    secret_version_id   UUID        NOT NULL REFERENCES secret_versions (id) ON DELETE CASCADE,
+
+    token_hash          TEXT        NOT NULL,           -- SHA-256 hash of the URL token
+    password_hash       TEXT,                           -- bcrypt hash of optional link password; NULL if no password
+
+    max_views           INT,                            -- NULL = unlimited views
+    view_count          INT         NOT NULL DEFAULT 0,
+
+    expires_at          TIMESTAMPTZ NOT NULL,
+    revoked_at          TIMESTAMPTZ,                    -- NULL = still active
+    created_by          UUID        NOT NULL REFERENCES users (id),
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX share_links_token_hash_idx      ON share_links (token_hash);
+CREATE INDEX share_links_workspace_id_idx           ON share_links (workspace_id);
+CREATE INDEX share_links_secret_id_idx              ON share_links (secret_id);
+CREATE INDEX share_links_expires_at_idx             ON share_links (expires_at)
+    WHERE revoked_at IS NULL;
+```
+
+**Access logic (service layer):**
+A share link is valid when: `revoked_at IS NULL AND expires_at > now() AND (max_views IS NULL OR view_count < max_views)`.
+If a password is set (`password_hash IS NOT NULL`), the caller must first submit the password via the `/unlock` endpoint before the decrypted value is returned.
+
+---
+
+### 4.13 audit_logs
+
+Append-only event log. Rows are never updated or deleted.
+
+```sql
+-- 000015_audit_logs.up.sql
+
+CREATE TABLE audit_logs (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    actor_id        UUID        REFERENCES users (id) ON DELETE SET NULL,  -- NULL for system events
+    actor_email     TEXT,                           -- denormalised snapshot; preserved even if user is deleted
+
+    action          TEXT        NOT NULL,           -- e.g. "secret.viewed", "access.approved"
+    resource_type   TEXT        NOT NULL,           -- e.g. "secret", "vault", "member"
+    resource_id     UUID,                           -- NULL for workspace-level events
+    resource_label  TEXT,                           -- human-readable name at the time of the event
+
+    ip_address      INET,
+    user_agent      TEXT,
+    metadata        JSONB       NOT NULL DEFAULT '{}',  -- action-specific extra fields
+
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    -- No updated_at, no deleted_at — this table is append-only
+);
+
+-- Primary query pattern: workspace + time range (most recent first)
+CREATE INDEX audit_logs_workspace_time_idx
+    ON audit_logs (workspace_id, created_at DESC);
+
+-- Filter by actor
+CREATE INDEX audit_logs_actor_id_idx
+    ON audit_logs (workspace_id, actor_id);
+
+-- Filter by resource
+CREATE INDEX audit_logs_resource_idx
+    ON audit_logs (workspace_id, resource_type, resource_id);
+
+-- Filter by action type
+CREATE INDEX audit_logs_action_idx
+    ON audit_logs (workspace_id, action);
+```
+
+---
+
+## 5. Materialized View
+
+### workspace_usage
+
+Refreshed every 5 minutes by a cron job in the worker service. Used by `PlanGuardMiddleware` to enforce plan limits without running COUNT queries on every request.
+
+```sql
+-- 000016_workspace_usage_view.up.sql
+
+CREATE MATERIALIZED VIEW workspace_usage AS
+SELECT
+    w.id                                                        AS workspace_id,
+    w.plan,
+
+    COUNT(DISTINCT v.id) FILTER (
+        WHERE v.deleted_at IS NULL
+    )                                                           AS vault_count,
+
+    COUNT(DISTINCT s.id) FILTER (
+        WHERE s.deleted_at IS NULL
+        AND   s.status != 'trashed'
+    )                                                           AS secret_count,
+
+    COUNT(DISTINCT wm.user_id) FILTER (
+        WHERE wm.removed_at IS NULL
+    )                                                           AS member_count,
+
+    COUNT(DISTINCT sl.id) FILTER (
+        WHERE sl.revoked_at IS NULL
+        AND   sl.expires_at > now()
+        AND   (sl.max_views IS NULL OR sl.view_count < sl.max_views)
+    )                                                           AS active_share_link_count,
+
+    COUNT(DISTINCT al.id) FILTER (
+        WHERE al.action = 'vault.exported'
+        AND   al.created_at >= date_trunc('month', now())
+    )                                                           AS monthly_export_count,
+
+    now()                                                       AS refreshed_at
+
+FROM workspaces w
+LEFT JOIN vaults             v  ON v.workspace_id  = w.id
+LEFT JOIN secrets            s  ON s.workspace_id  = w.id
+LEFT JOIN workspace_memberships wm ON wm.workspace_id = w.id
+LEFT JOIN share_links        sl ON sl.workspace_id = w.id
+LEFT JOIN audit_logs         al ON al.workspace_id = w.id
+WHERE w.deleted_at IS NULL
+GROUP BY w.id, w.plan;
+
+CREATE UNIQUE INDEX workspace_usage_pk ON workspace_usage (workspace_id);
+```
+
+**Refresh command** (called by the worker cron every 5 minutes):
+
+```sql
+REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage;
+```
+
+`CONCURRENTLY` allows reads to continue without blocking during the refresh. Requires the unique index on `workspace_id`.
+
+---
+
+## 6. Indexes Summary
+
+| Table                 | Index                                    | Columns                                              | Type   | Purpose                |
+| --------------------- | ---------------------------------------- | ---------------------------------------------------- | ------ | ---------------------- |
+| users                 | `users_email_unique_idx`                 | `email` WHERE `deleted_at IS NULL`                   | Unique | Login lookup           |
+| users                 | `users_deleted_at_idx`                   | `deleted_at`                                         | B-tree | Soft-delete filtering  |
+| oauth_accounts        | `oauth_accounts_provider_user_idx`       | `provider, provider_user_id`                         | Unique | OAuth login lookup     |
+| oauth_accounts        | `oauth_accounts_user_id_idx`             | `user_id`                                            | B-tree | User → accounts        |
+| refresh_tokens        | `refresh_tokens_token_hash_idx`          | `token_hash`                                         | Unique | Token rotation lookup  |
+| refresh_tokens        | `refresh_tokens_user_id_idx`             | `user_id`                                            | B-tree | Revoke all user tokens |
+| refresh_tokens        | `refresh_tokens_expires_at_idx`          | `expires_at`                                         | B-tree | Cleanup job            |
+| workspaces            | `workspaces_slug_unique_idx`             | `slug` WHERE `deleted_at IS NULL`                    | Unique | Slug uniqueness        |
+| workspaces            | `workspaces_owner_id_idx`                | `owner_id`                                           | B-tree | Owner lookup           |
+| workspace_memberships | `workspace_memberships_unique_idx`       | `workspace_id, user_id` WHERE active                 | Unique | Duplicate prevention   |
+| workspace_memberships | `workspace_memberships_workspace_id_idx` | `workspace_id`                                       | B-tree | Member list            |
+| workspace_memberships | `workspace_memberships_user_id_idx`      | `user_id`                                            | B-tree | User's workspaces      |
+| workspace_invites     | `workspace_invites_token_hash_idx`       | `token_hash`                                         | Unique | Invite acceptance      |
+| vaults                | `vaults_name_workspace_unique_idx`       | `workspace_id, name` WHERE active                    | Unique | Name uniqueness        |
+| vaults                | `vaults_workspace_id_idx`                | `workspace_id`                                       | B-tree | Vault list             |
+| vault_memberships     | `vault_memberships_active_unique_idx`    | `vault_id, user_id` WHERE active                     | Unique | One grant per user     |
+| vault_memberships     | `vault_memberships_expires_at_idx`       | `expires_at` WHERE active                            | B-tree | TTL revoke job         |
+| secrets               | `secrets_vault_id_idx`                   | `vault_id`                                           | B-tree | Secret list            |
+| secrets               | `secrets_workspace_id_idx`               | `workspace_id`                                       | B-tree | Tenant scoping         |
+| secrets               | `secrets_expires_at_idx`                 | `expires_at` WHERE active                            | B-tree | Expiry cron            |
+| secrets               | `secrets_tags_idx`                       | `tags`                                               | GIN    | Tag filtering          |
+| secret_versions       | `secret_versions_number_unique_idx`      | `secret_id, version_number`                          | Unique | Sequential versioning  |
+| secret_versions       | `secret_versions_secret_id_idx`          | `secret_id`                                          | B-tree | Version history lookup |
+| access_requests       | `access_requests_pending_unique_idx`     | `workspace_id, vault_id, requester_id` WHERE pending | Unique | Duplicate prevention   |
+| access_requests       | `access_requests_grant_expires_idx`      | `grant_expires_at` WHERE approved                    | B-tree | TTL revoke job         |
+| share_links           | `share_links_token_hash_idx`             | `token_hash`                                         | Unique | Link lookup            |
+| share_links           | `share_links_expires_at_idx`             | `expires_at` WHERE active                            | B-tree | Expiry filtering       |
+| audit_logs            | `audit_logs_workspace_time_idx`          | `workspace_id, created_at DESC`                      | B-tree | Primary query          |
+| audit_logs            | `audit_logs_actor_id_idx`                | `workspace_id, actor_id`                             | B-tree | Filter by actor        |
+| audit_logs            | `audit_logs_resource_idx`                | `workspace_id, resource_type, resource_id`           | B-tree | Filter by resource     |
+| audit_logs            | `audit_logs_action_idx`                  | `workspace_id, action`                               | B-tree | Filter by action       |
+| workspace_usage       | `workspace_usage_pk`                     | `workspace_id`                                       | Unique | Concurrent refresh     |
+
+---
+
+## 7. Foreign Key Map
+
+```
+users
+  ├── oauth_accounts.user_id
+  ├── refresh_tokens.user_id
+  ├── workspaces.owner_id
+  ├── workspace_memberships.user_id
+  ├── workspace_memberships.invited_by
+  ├── workspace_invites.invited_by
+  ├── vaults.created_by
+  ├── vault_memberships.user_id
+  ├── vault_memberships.granted_by
+  ├── secrets.created_by
+  ├── secret_versions.created_by
+  ├── access_requests.requester_id
+  ├── access_requests.reviewed_by
+  ├── share_links.created_by
+  └── audit_logs.actor_id (SET NULL on delete)
+
+workspaces
+  ├── workspace_memberships.workspace_id
+  ├── workspace_invites.workspace_id
+  ├── vaults.workspace_id
+  ├── vault_memberships.workspace_id
+  ├── secrets.workspace_id
+  ├── secret_versions.workspace_id
+  ├── access_requests.workspace_id
+  ├── share_links.workspace_id
+  └── audit_logs.workspace_id
+
+vaults
+  ├── vault_memberships.vault_id
+  ├── secrets.vault_id
+  └── access_requests.vault_id
+
+secrets
+  ├── secret_versions.secret_id
+  ├── secrets.current_version_id → secret_versions (DEFERRABLE)
+  └── share_links.secret_id
+
+secret_versions
+  └── share_links.secret_version_id
+```
+
+---
+
+## 8. Migration File Naming
+
+All migration files live in `apps/api/migrations/` and follow golang-migrate's sequential naming convention:
+
+```
+000001_extensions.up.sql
+000001_extensions.down.sql
+000002_enums.up.sql
+000002_enums.down.sql
+000003_users.up.sql
+000003_users.down.sql
+000004_oauth_accounts.up.sql
+000004_oauth_accounts.down.sql
+000005_refresh_tokens.up.sql
+000005_refresh_tokens.down.sql
+000006_workspaces.up.sql
+000006_workspaces.down.sql
+000007_workspace_memberships.up.sql
+000007_workspace_memberships.down.sql
+000008_workspace_invites.up.sql
+000008_workspace_invites.down.sql
+000009_vaults.up.sql
+000009_vaults.down.sql
+000010_vault_memberships.up.sql
+000010_vault_memberships.down.sql
+000011_secrets.up.sql
+000011_secrets.down.sql
+000012_secret_versions.up.sql
+000012_secret_versions.down.sql
+000013_access_requests.up.sql
+000013_access_requests.down.sql
+000014_share_links.up.sql
+000014_share_links.down.sql
+000015_audit_logs.up.sql
+000015_audit_logs.down.sql
+000016_workspace_usage_view.up.sql
+000016_workspace_usage_view.down.sql
+```
+
+Every `.down.sql` must fully reverse its `.up.sql` counterpart. For example:
+
+```sql
+-- 000003_users.down.sql
+DROP TABLE IF EXISTS users;
+
+-- 000002_enums.down.sql
+DROP TYPE IF EXISTS oauth_provider;
+DROP TYPE IF EXISTS access_request_status;
+DROP TYPE IF EXISTS environment_tag;
+DROP TYPE IF EXISTS secret_status;
+DROP TYPE IF EXISTS secret_type;
+DROP TYPE IF EXISTS workspace_role;
+DROP TYPE IF EXISTS workspace_plan;
+DROP TYPE IF EXISTS workspace_type;
+DROP TYPE IF EXISTS app_env_type;
+```
+
+---
+
+_End of Document — Vaultly DATABASE_SCHEMA.md v1.0_
