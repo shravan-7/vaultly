@@ -1,17 +1,23 @@
 # Vaultly - Makefile
 # https://github.com/shravan/vaultly
 
-.PHONY: dev dev-api dev-worker dev-web
+.PHONY: dev dev-infra dev-api dev-worker dev-web
 .PHONY: migrate-up migrate-down migrate-create sqlc
 .PHONY: test test-int lint type-check
 .PHONY: build-api build-worker clean
+.PHONY: prod-up prod-down
 
 # -----------------------------------------------------------------------------
 # Development
 # -----------------------------------------------------------------------------
 
-dev: ## Start all services with docker compose
-	docker compose up --build
+# Start only infrastructure (Postgres + Redis)
+dev-infra: ## Start Postgres and Redis in Docker
+	docker compose up -d postgres redis
+
+# Start all services (infrastructure + app processes locally)
+dev: dev-infra ## Start infrastructure for local development
+	@echo "Infrastructure started. Run 'make dev-api', 'make dev-worker', and 'make dev-web' in separate terminals."
 
 dev-api: ## Run API server locally (requires .env in apps/api)
 	cd apps/api && go run cmd/api/main.go
@@ -21,6 +27,19 @@ dev-worker: ## Run worker locally (requires .env in apps/api)
 
 dev-web: ## Run Next.js dev server locally (requires .env.local in apps/web)
 	cd apps/web && npm run dev
+
+# -----------------------------------------------------------------------------
+# Production (Docker)
+# -----------------------------------------------------------------------------
+
+prod-up: ## Start all services in Docker (production mode)
+	docker compose -f docker-compose.prod.yml up -d --build
+
+prod-down: ## Stop all production services
+	docker compose -f docker-compose.prod.yml down
+
+prod-logs: ## View production logs
+	docker compose -f docker-compose.prod.yml logs -f
 
 # -----------------------------------------------------------------------------
 # Database

@@ -1,28 +1,35 @@
+version: "2"
+
 run:
   timeout: 5m
   tests: true
   build-tags: []
-  skip-dirs:
-    - bin
-    - migrations
-    - sqlc/db
-  skip-files: []
 
 linters:
+  exclusions:
+    paths:
+      - bin
+      - migrations
+      - sqlc/db
+
+    rules:
+      # dupl, goconst, and errcheck tend to be noisy in test files
+      - path: "_test\\.go"
+        linters:
+          - dupl
+          - goconst
+          - errcheck
   enable:
-    - gofmt
-    - goimports
     - govet
     - unused
-    - staticcheck
-    - gosimple
-    - structcheck
-    - varcheck
+    - staticcheck # subsumes gosimple in v2; dropped gosimple
     - ineffassign
-    - deadcode
-    - typecheck
     - gosec
     - errcheck
+    - errorlint # catches err == ErrFoo instead of errors.Is
+    - bodyclose # catches unclosed HTTP response bodies
+    - noctx # catches HTTP requests missing context.Context
+    - revive # modern golint replacement, good style checks
     - gocyclo
     - dupl
     - misspell
@@ -31,34 +38,38 @@ linters:
     - unparam
     - nakedret
     - prealloc
-    - exportloopref
+    - copyloopvar
+  settings:
+    govet:
+      enable:
+        - shadow
+    errcheck:
+      check-blank: true
+      check-type-assertions: true
+    gocyclo:
+      min-complexity: 12 # tightened from 15
+    dupl:
+      threshold: 100
+    misspell:
+      locale: US
+    goconst:
+      min-len: 2
+      min-occurrences: 3
+    prealloc:
+      simple: true
+      range-loops: true
+      for-loops: false
+    revive:
+      confidence: 0.8
+    nakedret:
+      max-func-lines: 30 # only flag naked returns in longer functions
 
-linters-settings:
-  gofmt:
-    simplify: true
-  goimports:
-    local-prefixes: github.com/shravan/vaultly
-  govet:
-    check-shadowing: true
-  errcheck:
-    check-blank: true
-    check-type-assertions: true
-  gocyclo:
-    min-complexity: 15
-  dupl:
-    threshold: 100
-  misspell:
-    locale: US
-  goconst:
-    min-len: 2
-    min-occurrences: 3
-  prealloc:
-    simple: true
-    range-loops: true
-    for-loops: false
-
-issues:
-  exclude-use-default: false
-  max-issues-per-linter: 0
-  max-same-issues: 0
-  exclude: []
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    gofmt:
+      simplify: true
+    goimports:
+      local-prefixes: [github.com/shravan/vaultly]

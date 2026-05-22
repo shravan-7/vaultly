@@ -1,0 +1,30 @@
+# Binaries
+/bin/
+/api
+/worker
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+go.work
+vendor/
+
+# Environment
+*.env
+*.env*.local
+
+# Migrations
+/sqlc/db/
+
+# Test coverage
+*.coverprofile
+coverage.txt
+coverage.html
+
+# PEM keys
+*.pem

@@ -2,9 +2,10 @@
 
 A secure, team-oriented credential and secret sharing SaaS platform.
 
-[![Go](https://img.shields.io/badge/Go-1.22+-00ADD8?style=flat&logo=go)](https://go.dev/)
+[![Go](https://img.shields.io/badge/Go-1.23+-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black?style=flat&logo=next.js)](https://nextjs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7.4-DC382D?style=flat&logo=redis)](https://redis.io/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ## Overview
@@ -19,52 +20,25 @@ Vaultly enables teams to securely store, share, and audit access to sensitive cr
 
 Secrets are encrypted at rest using AES-256-GCM, organized in vaults, and access is controlled via role-based permissions with full audit logging.
 
-## Architecture
-
-```
-┌─────────────────────────────────────┐
-│         Next.js 15 Frontend         │
-│   (App Router + TypeScript)         │
-└─────────────┬───────────────────────┘
-              │ HTTPS / WSS
-┌─────────────▼───────────────────────┐
-│          Go API Server              │
-│    (Gin + PostgreSQL + Redis)       │
-└─────────────┬───────────────────────┘
-              │
-    ┌─────────┴─────────┐
-    ▼                   ▼
-┌─────────┐      ┌──────────────┐
-│  PostgreSQL      │    Redis     │
-└─────────┘      └──────────────┘
-```
-
 ## Quick Start
 
 ### Prerequisites
 
-- Go 1.22+
-- Node.js 20+
-- Docker & Docker Compose
+- Go 1.23+
+- Node.js 22+ (LTS)
+- Docker & Docker Compose (for infrastructure only)
 - golang-migrate (`migrate`)
 - sqlc
-
-### Using Docker Compose (Recommended)
-
-```bash
-# Start all services
-make dev
-
-# The API will be available at http://localhost:8080
-# The web app will be available at http://localhost:3000
-```
 
 ### Local Development
 
 #### 1. Start Infrastructure
 
 ```bash
-docker compose up postgres redis -d
+# Start Postgres and Redis in Docker
+make dev-infra
+# or
+docker compose up -d postgres redis
 ```
 
 #### 2. Configure Environment
@@ -85,7 +59,7 @@ cp apps/web/.env.local.example apps/web/.env.local
 make migrate-up
 ```
 
-#### 4. Start Services
+#### 4. Start Services (in separate terminals)
 
 ```bash
 # Terminal 1: API server
@@ -98,19 +72,70 @@ make dev-worker
 make dev-web
 ```
 
+The API will be available at http://localhost:8080 and the web app at http://localhost:3000.
+
+### Production Deployment
+
+For full containerized deployment:
+
+```bash
+# Set required environment variables
+export POSTGRES_PASSWORD=your_secure_password
+export REDIS_PASSWORD=your_secure_redis_password
+
+# Start all services in Docker
+make prod-up
+
+# View logs
+make prod-logs
+
+# Stop services
+make prod-down
+```
+
+**Production Stack:**
+- **Nginx**: Reverse proxy, single entry point on port 80
+- **API**: Go 1.23-alpine, multi-stage build, internal only
+- **Worker**: Go 1.23-alpine, processes background jobs
+- **Web**: Next.js 15 with Node.js 22 LTS, standalone output, internal only
+- **PostgreSQL**: 17-alpine with health checks
+- **Redis**: 7.4-alpine with password authentication
+
+**Production Architecture:**
+```
+┌─────────────────────────────────────┐
+│  External (Port 80)                  │
+│  ┌─────────────────┐                │
+│  │    Nginx        │                │
+│  │  Reverse Proxy  │                │
+│  └────────┬────────┘                │
+└───────────┼──────────────────────────┘
+            │
+    ┌───────┴────────┐
+    ▼                ▼
+┌─────────┐    ┌──────────┐
+│ API     │    │  Web     │
+│ (Go)    │    │ (Node.js)│
+└─────────┘    └──────────┘
+```
+
 ## Development
 
 ### Available Commands
 
 ```bash
 make help           # Show all available commands
-make dev            # Start all services with Docker
+make dev            # Start infrastructure
+make dev-api        # Run API server locally
+make dev-worker     # Run worker locally
+make dev-web        # Run web app locally
 make migrate-up     # Run database migrations
 make migrate-down   # Rollback one migration
 make sqlc           # Generate Go code from SQL
 make test           # Run Go tests
 make lint           # Run linter
 make build-api      # Build API binary
+make prod-up        # Start production containers
 ```
 
 ### Project Structure
@@ -123,10 +148,32 @@ vaultly/
 │   │   ├── internal/     # Private application code
 │   │   ├── migrations/   # Database migrations
 │   │   └── sqlc/         # SQL query definitions
-│   └── web/              # Next.js frontend
-├── docker/               # Dockerfiles
+│   └── web/              # Next.js 15 frontend
+├── docker/               # Dockerfiles (api, worker, web)
 ├── docs/                 # Project documentation
-└── docker-compose.yml    # Local development stack
+├── docker-compose.yml          # Infrastructure (dev)
+└── docker-compose.prod.yml     # Full stack (production)
+```
+
+### Local Development Architecture
+
+```
+┌─────────────────────────────────────┐
+│  Host System                         │
+│  ┌─────────────────┐                │
+│  │ API (Go 1.23)   │                │
+│  │ Worker (Go 1.23)│                │
+│  │ Web (Node 22)   │                │
+│  └────────┬────────┘                │
+└───────────┼──────────────────────────┘
+            │
+            ▼
+┌─────────────────────────────────────┐
+│  Docker Compose                      │
+│  ┌──────────────┐  ┌─────────────┐  │
+│  │ Postgres 17  │  │  Redis 7.4  │  │
+│  └──────────────┘  └─────────────┘  │
+└─────────────────────────────────────┘
 ```
 
 ## Documentation
