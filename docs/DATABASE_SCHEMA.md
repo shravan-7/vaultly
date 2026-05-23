@@ -694,47 +694,254 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage;
 
 ## 7. Foreign Key Map
 
+```mermaid
+graph TD
+    users --> oauth_accounts
+    users --> refresh_tokens
+    users --> workspaces
+    users --> workspace_memberships_user["workspace_memberships (user_id)"]
+    users --> workspace_memberships_invited["workspace_memberships (invited_by)"]
+    users --> workspace_invites_invited["workspace_invites (invited_by)"]
+    users --> vaults_created["vaults (created_by)"]
+    users --> vault_memberships_user["vault_memberships (user_id)"]
+    users --> vault_memberships_granted["vault_memberships (granted_by)"]
+    users --> secrets_created["secrets (created_by)"]
+    users --> secret_versions_created["secret_versions (created_by)"]
+    users --> access_requests_requester["access_requests (requester_id)"]
+    users --> access_requests_reviewed["access_requests (reviewed_by)"]
+    users --> share_links_created["share_links (created_by)"]
+    users --> audit_logs_actor["audit_logs (actor_id) SET NULL"]
+
+    workspaces --> workspace_memberships_ws["workspace_memberships (workspace_id)"]
+    workspaces --> workspace_invites_ws["workspace_invites (workspace_id)"]
+    workspaces --> vaults_ws["vaults (workspace_id)"]
+    workspaces --> vault_memberships_ws["vault_memberships (workspace_id)"]
+    workspaces --> secrets_ws["secrets (workspace_id)"]
+    workspaces --> secret_versions_ws["secret_versions (workspace_id)"]
+    workspaces --> access_requests_ws["access_requests (workspace_id)"]
+    workspaces --> share_links_ws["share_links (workspace_id)"]
+    workspaces --> audit_logs_ws["audit_logs (workspace_id)"]
+
+    vaults --> vault_memberships_vault["vault_memberships (vault_id)"]
+    vaults --> secrets_vault["secrets (vault_id)"]
+    vaults --> access_requests_vault["access_requests (vault_id)"]
+
+    secrets --> secret_versions_secret["secret_versions (secret_id)"]
+    secrets --> secrets_current["secrets.current_version_id → secret_versions (DEFERRABLE)"]
+    secrets --> share_links_secret["share_links (secret_id)"]
+
+    secret_versions --> share_links_version["share_links (secret_version_id)"]
 ```
-users
-  ├── oauth_accounts.user_id
-  ├── refresh_tokens.user_id
-  ├── workspaces.owner_id
-  ├── workspace_memberships.user_id
-  ├── workspace_memberships.invited_by
-  ├── workspace_invites.invited_by
-  ├── vaults.created_by
-  ├── vault_memberships.user_id
-  ├── vault_memberships.granted_by
-  ├── secrets.created_by
-  ├── secret_versions.created_by
-  ├── access_requests.requester_id
-  ├── access_requests.reviewed_by
-  ├── share_links.created_by
-  └── audit_logs.actor_id (SET NULL on delete)
 
-workspaces
-  ├── workspace_memberships.workspace_id
-  ├── workspace_invites.workspace_id
-  ├── vaults.workspace_id
-  ├── vault_memberships.workspace_id
-  ├── secrets.workspace_id
-  ├── secret_versions.workspace_id
-  ├── access_requests.workspace_id
-  ├── share_links.workspace_id
-  └── audit_logs.workspace_id
+---
 
-vaults
-  ├── vault_memberships.vault_id
-  ├── secrets.vault_id
-  └── access_requests.vault_id
+## 7a. Entity Relationship Diagram
 
-secrets
-  ├── secret_versions.secret_id
-  ├── secrets.current_version_id → secret_versions (DEFERRABLE)
-  └── share_links.secret_id
+```mermaid
+erDiagram
+    users {
+        uuid id PK
+        citext email
+        text password_hash
+        text full_name
+        text avatar_url
+        timestamptz email_verified_at
+        text totp_secret_enc
+        boolean totp_enabled
+        boolean email_otp_enabled
+        int email_otp_attempts
+        timestamptz email_otp_locked_until
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
 
-secret_versions
-  └── share_links.secret_version_id
+    oauth_accounts {
+        uuid id PK
+        uuid user_id FK
+        oauth_provider provider
+        text provider_user_id
+        text provider_email
+        text access_token_enc
+        text refresh_token_enc
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    refresh_tokens {
+        uuid id PK
+        uuid user_id FK
+        text token_hash
+        timestamptz expires_at
+        timestamptz revoked_at
+        inet ip_address
+        text user_agent
+        timestamptz created_at
+    }
+
+    workspaces {
+        uuid id PK
+        text name
+        text slug
+        workspace_type type
+        workspace_plan plan
+        uuid owner_id FK
+        text logo_url
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+
+    workspace_memberships {
+        uuid id PK
+        uuid workspace_id FK
+        uuid user_id FK
+        workspace_role role
+        uuid invited_by FK
+        timestamptz joined_at
+        timestamptz removed_at
+    }
+
+    workspace_invites {
+        uuid id PK
+        uuid workspace_id FK
+        citext email
+        workspace_role role
+        text token_hash
+        uuid invited_by FK
+        timestamptz expires_at
+        timestamptz accepted_at
+        timestamptz created_at
+    }
+
+    vaults {
+        uuid id PK
+        uuid workspace_id FK
+        text name
+        text description
+        text color
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+
+    vault_memberships {
+        uuid id PK
+        uuid vault_id FK
+        uuid workspace_id FK
+        uuid user_id FK
+        uuid granted_by FK
+        timestamptz expires_at
+        timestamptz revoked_at
+        timestamptz created_at
+    }
+
+    secrets {
+        uuid id PK
+        uuid vault_id FK
+        uuid workspace_id FK
+        secret_type type
+        text label
+        text description
+        text_array tags
+        environment_tag environment_tag
+        uuid current_version_id FK
+        timestamptz expires_at
+        secret_status status
+        uuid created_by FK
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+
+    secret_versions {
+        uuid id PK
+        uuid secret_id FK
+        uuid workspace_id FK
+        int version_number
+        text version_label
+        text fields_enc
+        uuid created_by FK
+        timestamptz created_at
+    }
+
+    access_requests {
+        uuid id PK
+        uuid workspace_id FK
+        uuid vault_id FK
+        uuid requester_id FK
+        uuid reviewed_by FK
+        access_request_status status
+        int ttl_hours
+        timestamptz grant_expires_at
+        text rejection_reason
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    share_links {
+        uuid id PK
+        uuid workspace_id FK
+        uuid secret_id FK
+        uuid secret_version_id FK
+        text token_hash
+        text password_hash
+        int max_views
+        int view_count
+        timestamptz expires_at
+        timestamptz revoked_at
+        uuid created_by FK
+        timestamptz created_at
+    }
+
+    audit_logs {
+        uuid id PK
+        uuid workspace_id FK
+        uuid actor_id FK
+        text actor_email
+        text action
+        text resource_type
+        uuid resource_id
+        text resource_label
+        inet ip_address
+        text user_agent
+        jsonb metadata
+        timestamptz created_at
+    }
+
+    users ||--o{ oauth_accounts : "has"
+    users ||--o{ refresh_tokens : "has"
+    users ||--o{ workspaces : "owns"
+    users ||--o{ workspace_memberships : "belongs to"
+    users ||--o{ workspace_invites : "invites"
+    users ||--o{ vaults : "creates"
+    users ||--o{ vault_memberships : "granted to"
+    users ||--o{ secrets : "creates"
+    users ||--o{ secret_versions : "creates"
+    users ||--o{ access_requests : "requests / reviews"
+    users ||--o{ share_links : "creates"
+    users ||--o{ audit_logs : "acts in"
+
+    workspaces ||--o{ workspace_memberships : "has"
+    workspaces ||--o{ workspace_invites : "has"
+    workspaces ||--o{ vaults : "contains"
+    workspaces ||--o{ vault_memberships : "scopes"
+    workspaces ||--o{ secrets : "scopes"
+    workspaces ||--o{ secret_versions : "scopes"
+    workspaces ||--o{ access_requests : "scopes"
+    workspaces ||--o{ share_links : "scopes"
+    workspaces ||--o{ audit_logs : "scopes"
+
+    vaults ||--o{ vault_memberships : "grants access via"
+    vaults ||--o{ secrets : "contains"
+    vaults ||--o{ access_requests : "receives"
+
+    secrets ||--o{ secret_versions : "versioned by"
+    secrets ||--|| secret_versions : "current version"
+    secrets ||--o{ share_links : "shared via"
+
+    secret_versions ||--o{ share_links : "pinned by"
 ```
 
 ---

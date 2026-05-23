@@ -25,51 +25,38 @@
 
 ## 1. System Overview
 
-```
-                        ┌─────────────────────────────────┐
-                        │         Browser Client           │
-                        │  Next.js 15 · React · TS        │
-                        │                                  │
-                        │  Server Components (SSR)         │
-                        │  Client Components (SPA shell)   │
-                        │  WebSocket client                │
-                        └────────┬───────────┬────────────┘
-                                 │           │
-                         HTTPS   │           │ WSS
-                                 │           │
-               ┌─────────────────▼───────────▼──────────────┐
-               │              Go API Server                  │
-               │                  :8080                      │
-               │                                             │
-               │   Gin router · Middleware chain             │
-               │   Handler → Service → Repository            │
-               │   Crypto layer (AES-256-GCM)                │
-               │   WebSocket Hub (in-memory)                 │
-               └──────────┬──────────────────┬──────────────┘
-                          │                  │
-              ┌───────────▼──┐     ┌─────────▼────────────┐
-              │  PostgreSQL  │     │        Redis           │
-              │     :5432    │     │        :6379           │
-              │              │     │                        │
-              │  Primary DB  │     │  Job queue (asynq)     │
-              │  All tables  │     │  Rate limit counters   │
-              │  Audit log   │     │  OTP / magic link TTLs │
-              │  Schema ver. │     │  WS unlock sessions    │
-              └──────────────┘     └──────────┬─────────────┘
-                                              │
-                              ┌───────────────▼──────────────┐
-                              │       Go Worker Service       │
-                              │           (asynq)             │
-                              │                               │
-                              │  Reads jobs from Redis queue  │
-                              │  Shares domain code with API  │
-                              │  No HTTP server               │
-                              └───────────────┬───────────────┘
-                                              │
-                              ┌───────────────▼──────────────┐
-                              │           AWS S3              │
-                              │   vaultly-exports bucket      │
-                              └──────────────────────────────┘
+```mermaid
+graph TD
+    subgraph Client["Browser Client — Next.js 15 · React · TypeScript"]
+        SC["Server Components"]
+        CC["Client Components"]
+        WSC["WebSocket Client"]
+    end
+
+    subgraph API["Go API Server — :8080"]
+        GIN["Gin Router & Middleware Chain"]
+        SVC["Service Layer"]
+        REPO["Repository Layer"]
+        CRYPTO["Crypto Layer — AES-256-GCM"]
+        WSHUB["WebSocket Hub"]
+    end
+
+    subgraph Data["Data Stores"]
+        PG["PostgreSQL :5432"]
+        REDIS["Redis :6379"]
+    end
+
+    subgraph Async["Background Processing"]
+        WORKER["Go Worker — asynq"]
+        S3["AWS S3"]
+    end
+
+    Client -- "HTTPS" --> API
+    WSC -- "WSS" --> WSHUB
+    API --> PG
+    API --> REDIS
+    REDIS --> WORKER
+    WORKER --> S3
 ```
 
 ---
@@ -92,117 +79,78 @@
 
 Every authenticated, workspace-scoped API request passes through this middleware chain before reaching a handler:
 
-```
-Incoming HTTP Request
-        │
-        ▼
-┌──────────────────┐
-│  RecoveryMiddle  │  Catches panics; returns 500 without crashing the server
-│  ware            │
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐
-│  RequestLogger   │  Logs method, path, status, latency, request_id (Zap)
-│  Middleware      │  Attaches X-Request-ID to every response
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐
-│  CORSMiddleware  │  Validates Origin against APP_CORS_ORIGINS; sets headers
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐
-│  RateLimit       │  Checks Redis counter for IP (auth routes) or user_id
-│  Middleware      │  Returns 429 if exceeded; sets X-RateLimit-* headers
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐
-│  Auth            │  Parses + validates JWT; injects user_id into context
-│  Middleware      │  Returns 401 if missing/expired/invalid
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐
-│  Workspace       │  Reads X-Workspace-ID header; loads membership row;
-│  Middleware      │  injects workspace_id + role into context
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐
-│  PlanGuard       │  (create routes only) Loads workspace_usage view;
-│  Middleware      │  returns 403 plan_limit_reached if limit exceeded
-└────────┬─────────┘
-         │
-         ▼
-┌──────────────────┐
-│  Handler         │  Parses + validates request body (validator/v10)
-│                  │  Calls service method
-│                  │  Writes JSON response envelope
-└──────────────────┘
+```mermaid
+flowchart TD
+    REQ(["Incoming HTTP Request"])
+    REC["Recovery Middleware"]
+    LOG["Request Logger"]
+    CORS["CORS Middleware"]
+    RL["Rate Limit Middleware"]
+    AUTH["Auth Middleware"]
+    WS["Workspace Middleware"]
+    PG["PlanGuard Middleware\n— create routes only"]
+    H(["Handler"])
+
+    REQ --> REC
+    REC -- "panic → 500" --> LOG
+    LOG -- "attaches X-Request-ID" --> CORS
+    CORS -- "validates Origin" --> RL
+    RL -- "429 if exceeded" --> AUTH
+    AUTH -- "401 if invalid/missing" --> WS
+    WS -- "403 if not a member" --> PG
+    PG -- "403 plan_limit_reached if over limit" --> H
 ```
 
 ---
 
 ## 4. Layered Architecture (Go)
 
-```
-┌────────────────────────────────────────────────────────────┐
-│                        Handler Layer                        │
-│  (internal/api/handler/)                                    │
-│                                                             │
-│  · Parse request body into DTO struct                       │
-│  · Validate with go-playground/validator                    │
-│  · Extract user_id, workspace_id, role from context         │
-│  · Call ONE service method                                  │
-│  · Write response envelope                                  │
-│  · No business logic. No SQL. No crypto.                    │
-└─────────────────────────────┬──────────────────────────────┘
-                              │ calls
-┌─────────────────────────────▼──────────────────────────────┐
-│                       Service Layer                         │
-│  (internal/service/)                                        │
-│                                                             │
-│  · All business logic lives here                            │
-│  · Calls RequireRole() to enforce permissions               │
-│  · Orchestrates repository calls                            │
-│  · Calls crypto.Encrypt / crypto.Decrypt                   │
-│  · Enqueues asynq jobs for async work                       │
-│  · Emits audit log events                                   │
-│  · Knows nothing about HTTP (no gin.Context)                │
-│  · Depends on Repository INTERFACES, not concrete impls     │
-└──────────────┬────────────────────┬────────────────────────┘
-               │ calls              │ calls
-┌──────────────▼────────┐  ┌───────▼────────────────────────┐
-│   Repository Layer    │  │       Crypto Layer              │
-│  (internal/           │  │  (internal/crypto/)             │
-│   repository/)        │  │                                 │
-│                       │  │  · Encrypt(plaintext) → string  │
-│  · Interface defined  │  │  · Decrypt(ciphertext) → []byte │
-│    in service package │  │  · Uses AES-256-GCM             │
-│  · Postgres impl uses │  │  · Reads VAULT_MASTER_KEY       │
-│    sqlc-generated     │  │    once at startup              │
-│    functions + pgx    │  └─────────────────────────────────┘
-│  · Mock impl for      │
-│    unit tests         │
-│  · All queries        │
-│    scoped by          │
-│    workspace_id       │
-└───────────────────────┘
+```mermaid
+flowchart TD
+    subgraph HL["Handler Layer — internal/api/handler/"]
+        H1["Parse & validate request body"]
+        H2["Extract user_id, workspace_id, role from context"]
+        H3["Call one service method"]
+        H4["Write JSON response envelope"]
+    end
+
+    subgraph SL["Service Layer — internal/service/"]
+        S1["Enforce permissions via RequireRole()"]
+        S2["Orchestrate repository calls"]
+        S3["Encrypt / decrypt via crypto layer"]
+        S4["Enqueue async jobs"]
+        S5["Emit audit log events"]
+    end
+
+    subgraph RL["Repository Layer — internal/repository/"]
+        R1["Interface defined in service package"]
+        R2["Postgres impl — sqlc + pgx"]
+        R3["Mock impl for unit tests"]
+    end
+
+    subgraph CL["Crypto Layer — internal/crypto/"]
+        C1["Encrypt(plaintext) → ciphertext string"]
+        C2["Decrypt(ciphertext) → []byte"]
+        C3["AES-256-GCM · key loaded once at startup"]
+    end
+
+    HL -- "calls" --> SL
+    SL -- "queries" --> RL
+    SL -- "encrypts/decrypts" --> CL
 ```
 
 ### Dependency Rule
 
 Dependencies only flow **downward**:
 
-```
-Handler → Service → Repository (interface)
-                 → Crypto
-                 → Storage (S3)
-                 → Email (enqueue job)
-                 → WebSocket Hub (broadcast)
+```mermaid
+graph LR
+    Handler --> Service
+    Service --> Repository
+    Service --> Crypto
+    Service --> Storage["S3 Storage"]
+    Service --> Email["Email Jobs"]
+    Service --> Hub["WebSocket Hub"]
 ```
 
 The handler never touches the repository directly. The repository never calls the service. This means:
@@ -267,39 +215,35 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 
 The hub manages all active WebSocket connections in memory. Each connection is associated with a `user_id` and `workspace_id`.
 
-```
-┌──────────────────────────────────────────────────┐
-│                    WS Hub                         │
-│  (internal/websocket/hub.go)                      │
-│                                                   │
-│  clients map[workspace_id]map[user_id]*Client     │
-│  broadcast chan Message                            │
-│  register  chan *Client                            │
-│  unregister chan *Client                           │
-│                                                   │
-│  Run() loop:                                      │
-│    select {                                       │
-│      case c := <-register:   clients[ws][u] = c  │
-│      case c := <-unregister: delete(clients...)  │
-│      case m := <-broadcast:  fan out to targets  │
-│    }                                              │
-└──────────────────────────────────────────────────┘
-         ▲                    ▲
-         │ register           │ BroadcastToWorkspace(ws_id, msg)
-         │                    │ BroadcastToUser(user_id, msg)
-         │                    │ DisconnectUser(user_id)
-┌────────┴────────┐   ┌───────┴────────────────────┐
-│  Client         │   │  Service Layer              │
-│  (per conn)     │   │  (calls Hub after action)   │
-│                 │   └────────────────────────────┘
-│  user_id        │
-│  workspace_id   │
-│  send chan []byte│
-│  conn *ws.Conn  │
-│                 │
-│  writePump()    │  reads from send channel, writes to ws
-│  readPump()     │  reads pings/pongs, detects disconnect
-└─────────────────┘
+```mermaid
+graph TD
+    subgraph HUB["WS Hub — internal/websocket/hub.go"]
+        STORE["clients: map[workspace_id]map[user_id]*Client"]
+        CH_REG["register chan *Client"]
+        CH_UNREG["unregister chan *Client"]
+        CH_BC["broadcast chan Message"]
+        LOOP["Run() — select loop\nroutes each channel event"]
+    end
+
+    subgraph CLIENT["Client — per WebSocket connection"]
+        META["user_id · workspace_id"]
+        SEND["send chan []byte"]
+        CONN["conn *ws.Conn"]
+        WP["writePump() — send chan → ws write"]
+        RP["readPump() — ping/pong · disconnect detect"]
+    end
+
+    subgraph SVC["Service Layer"]
+        BC_WS["BroadcastToWorkspace(ws_id, msg)"]
+        BC_U["BroadcastToUser(user_id, msg)"]
+        BC_R["BroadcastToRole(ws_id, role, msg)"]
+        DISC["DisconnectUser(user_id)"]
+    end
+
+    CLIENT -- "register on connect" --> CH_REG
+    CLIENT -- "unregister on disconnect" --> CH_UNREG
+    SVC --> CH_BC
+    SVC --> DISC
 ```
 
 **Fan-out targeting:**
@@ -403,186 +347,126 @@ apps/web/app/
 
 ### Authentication Flow (Next.js side)
 
-```
-Browser navigates to /app/vaults
-         │
-         ▼
-middleware.ts runs (edge runtime)
-  → Check for access token in memory (Zustand hydrated from cookie on first load)
-  → If missing: redirect to /login
-  → If expired: call Go API /auth/refresh server-side
-       → success: set new access token; continue
-       → failure: redirect to /login
-         │
-         ▼
-Server Component renders with access token
-  → Fetches initial data from Go API
-  → Passes to Client Component as props
-         │
-         ▼
-Client Component mounts
-  → Zustand store hydrated
-  → TanStack Query takes over for subsequent fetches
-  → WebSocket connection established
+```mermaid
+flowchart TD
+    NAV(["Navigate to /app/vaults"])
+    MW["middleware.ts\nedge runtime"]
+    MISSING{"Token\npresent?"}
+    EXPIRED{"Token\nexpired?"}
+    REFRESH["Call /auth/refresh\nserver-side"]
+    REFRESH_OK{"Refresh\nsuccessful?"}
+    LOGIN(["Redirect to /login"])
+    SC["Server Component\nfetches initial data with token"]
+    CC(["Client Component mounts\nZustand · TanStack Query · WebSocket"])
+
+    NAV --> MW --> MISSING
+    MISSING -- "missing" --> LOGIN
+    MISSING -- "present" --> EXPIRED
+    EXPIRED -- "no" --> SC
+    EXPIRED -- "yes" --> REFRESH
+    REFRESH --> REFRESH_OK
+    REFRESH_OK -- "success" --> SC
+    REFRESH_OK -- "failure" --> LOGIN
+    SC --> CC
 ```
 
 ---
 
 ## 9. Data Flow: Secret Create
 
-```
-User fills "New Secret" form (Client Component)
-         │
-         ▼
-React Hook Form validates (client-side, Zod schema)
-         │
-         ▼
-POST /api/v1/vaults/:id/secrets  { type, label, fields: {...} }
-Authorization: Bearer <token>
-X-Workspace-ID: <uuid>
-         │
-         ▼
-[Middleware chain: Recovery → Logger → CORS → RateLimit → Auth → Workspace → PlanGuard]
-         │
-         ▼
-SecretHandler.Create()
-  → Binds + validates DTO (go-playground/validator)
-  → Calls SecretService.CreateSecret(ctx, workspaceID, vaultID, dto)
-         │
-         ▼
-SecretService.CreateSecret()
-  → RequireRole(member, admin, owner)
-  → Verifies user is a vault member
-  → Serialises dto.Fields to JSON
-  → crypto.Encrypt(json) → fields_enc string
-  → Calls SecretRepository.CreateSecretWithVersion(ctx, params)
-         │
-         ▼
-SecretRepository (Postgres, single transaction):
-  → INSERT INTO secrets (...)
-  → INSERT INTO secret_versions (fields_enc, ...)
-  → UPDATE secrets SET current_version_id = <new version id>
-         │
-         ▼
-SecretService:
-  → Enqueues audit_log job: action="secret.created"
-         │
-         ▼
-Handler:
-  → Returns 201 { data: secret metadata (no fields_enc) }
-         │
-         ▼
-TanStack Query invalidates vault secret list cache
+```mermaid
+flowchart TD
+    FORM(["User submits New Secret form"])
+    VALIDATE["Client-side validation\nReact Hook Form · Zod"]
+    POST["POST /api/v1/vaults/:id/secrets"]
+    MW["Middleware chain\nAuth · Workspace · PlanGuard"]
+    HANDLER["SecretHandler.Create()\nBind & validate DTO"]
+    SERVICE["SecretService.CreateSecret()\nRequireRole · verify vault membership"]
+    ENCRYPT["crypto.Encrypt(fields JSON)\n→ fields_enc string"]
+    REPO["SecretRepository\nCreateSecretWithVersion()\n— single transaction"]
+    AUDIT["Enqueue audit_log job\naction: secret.created"]
+    RESP(["201 · secret metadata returned\nfields_enc never leaves server"])
+    CACHE["TanStack Query\ninvalidates vault secret list"]
+
+    FORM --> VALIDATE --> POST --> MW --> HANDLER --> SERVICE --> ENCRYPT --> REPO --> AUDIT --> RESP --> CACHE
 ```
 
 ---
 
 ## 10. Data Flow: Secret View (Reveal)
 
-```
-User clicks "Reveal" on secret detail page
-         │
-         ▼
-GET /api/v1/vaults/:vid/secrets/:sid?reveal=true
-         │
-         ▼
-[Middleware chain]
-         │
-         ▼
-SecretHandler.Get()
-  → Calls SecretService.GetSecret(ctx, wsID, vaultID, secretID, reveal=true)
-         │
-         ▼
-SecretService.GetSecret()
-  → RequireRole(viewer, member, admin, owner)
-  → Verifies vault membership (viewer: can read but not copy)
-  → Fetches secret + current version from repository
-  → crypto.Decrypt(fields_enc) → JSON bytes
-  → Deserialises to typed fields struct
-  → Enqueues audit_log job: action="secret.viewed"
-         │
-         ▼
-Handler:
-  → Returns 200 { data: { ...metadata, fields: { key: "sk_live_..." } } }
-         │
-         ▼
-Client Component:
-  → Renders revealed fields
-  → Copy button triggers separate audit event via POST to a lightweight
-    /secrets/:id/copy-event endpoint (fire-and-forget from client)
+```mermaid
+flowchart TD
+    CLICK(["User clicks Reveal"])
+    GET["GET /api/v1/vaults/:vid/secrets/:sid\n?reveal=true"]
+    MW["Middleware chain\nAuth · Workspace"]
+    HANDLER["SecretHandler.Get()"]
+    AUTHZ["RequireRole · verify vault membership\nviewer: read only · no copy"]
+    DECRYPT["crypto.Decrypt(fields_enc)\n→ typed fields struct"]
+    AUDIT["Enqueue audit_log job\naction: secret.viewed"]
+    RESP(["200 · metadata + decrypted fields"])
+    CLIENT["Render revealed fields"]
+    COPY["Copy click → POST /secrets/:id/copy-event\nfire-and-forget audit"]
+
+    CLICK --> GET --> MW --> HANDLER --> AUTHZ --> DECRYPT --> AUDIT --> RESP --> CLIENT --> COPY
 ```
 
 ---
 
 ## 11. Data Flow: Access Request Approval
 
-```
-Admin sees pending request in /app/admin/access-requests
-Admin clicks "Approve" and sets TTL to "24 hours"
-         │
-         ▼
-PATCH /api/v1/access-requests/:id/approve  { ttl_hours: 24 }
-         │
-         ▼
-AccessRequestService.Approve()
-  → RequireRole(admin, owner)
-  → Loads access_request; verifies status = pending
-  → Sets status = approved, grant_expires_at = now() + 24h
-  → Inserts vault_memberships row for the requester
-  → Enqueues asynq job: RevokeTTLGrant (delayed by 24h)
-  → Emits audit log: action="access.approved", metadata={ ttl_hours: 24 }
-  → Hub.BroadcastToUser(requester_id, { type: "access_request.approved", ... })
-  → Enqueues email job: EmailAccessApproved
-         │
-         ▼
-Worker (immediately):
-  → Sends "Your access request was approved" email to requester
+```mermaid
+flowchart TD
+    ADMIN(["Admin approves request\nsets TTL: 24 hours"])
+    PATCH["PATCH /api/v1/access-requests/:id/approve"]
+    AUTHZ["RequireRole: admin · owner\nVerify request status = pending"]
+    GRANT["Set status = approved\ngrant_expires_at = now() + 24h\nInsert vault_memberships row"]
+    AUDIT["Emit audit log\naction: access.approved"]
+    NOTIFY["BroadcastToUser(requester_id)\nEnqueue EmailAccessApproved job"]
+    SCHEDULE["Enqueue RevokeTTLGrant job\ndelayed by 24h"]
 
-Worker (24 hours later — RevokeTTLGrant job runs):
-  → Sets vault_memberships.revoked_at = now()
-  → Sets access_requests.status = expired
-  → Emits audit log: action="access.revoked", actor_id=NULL (system)
-  → Hub.BroadcastToUser(requester_id, { type: "access.revoked", ... })
-  → Enqueues email job: EmailAccessRevoked
+    EMAIL_NOW(["Worker — immediate\nSend approval email to requester"])
+
+    subgraph DEFERRED["Worker — 24 hours later"]
+        REVOKE["Revoke vault_memberships row\nSet access_request.status = expired"]
+        AUDIT2["Emit audit log\naction: access.revoked · actor: system"]
+        NOTIFY2["BroadcastToUser(requester_id)\nEnqueue EmailAccessRevoked job"]
+    end
+
+    ADMIN --> PATCH --> AUTHZ --> GRANT --> AUDIT --> NOTIFY --> SCHEDULE
+    NOTIFY --> EMAIL_NOW
+    SCHEDULE --> DEFERRED
 ```
 
 ---
 
 ## 12. Data Flow: Vault Export
 
-```
-Admin clicks "Export Vault as ZIP" in vault settings
-         │
-         ▼
-POST /api/v1/vaults/:id/export  { format: "zip" }
-         │
-         ▼
-VaultService.RequestExport()
-  → RequireRole(admin, owner)
-  → Checks plan limit (monthly_export_count)
-  → Generates export_id (UUID)
-  → Enqueues asynq job: VaultExport { vault_id, export_id, format, user_id }
-  → Emits audit log: action="vault.exported"
-  → Returns 202 { job_id: export_id }
-         │
-         ▼
-Worker picks up VaultExport job:
-  → Fetches all active secrets in vault
-  → For each secret: fetches current version, decrypts fields_enc
-  → Builds in-memory file structure
-  → Generates random ZIP password (32 hex chars)
-  → Creates AES-encrypted ZIP archive
-  → Uploads ZIP to S3: vaultly-exports/{workspace_id}/{export_id}/vault-name-date.zip
-  → Generates presigned URL (1h TTL)
-  → Enqueues email job: EmailExportReady {
-      user_id, presigned_url, zip_password, vault_name
-    }
-         │
-         ▼
-Worker picks up EmailExportReady job:
-  → Sends two emails:
-      1. "Your export is ready" — contains presigned download URL
-      2. "Your export password" — contains the ZIP password (separate email for security)
+```mermaid
+flowchart TD
+    CLICK(["Admin clicks Export Vault as ZIP"])
+    POST["POST /api/v1/vaults/:id/export"]
+    AUTHZ["RequireRole: admin · owner\nCheck plan export limit"]
+    ENQUEUE["Generate export_id\nEnqueue VaultExport job\nEmit audit log: vault.exported"]
+    RESP(["202 · { job_id: export_id }"])
+
+    subgraph WORKER["Worker — VaultExport job"]
+        FETCH["Fetch all active secrets\ndecrypt each fields_enc"]
+        ZIP["Build in-memory archive\nGenerate random ZIP password\nAES-encrypt ZIP"]
+        UPLOAD["Upload to S3\nvaultly-exports/{workspace_id}/{export_id}/"]
+        PRESIGN["Generate presigned URL\n1h TTL"]
+        ENQUEUE2["Enqueue EmailExportReady job"]
+    end
+
+    subgraph EMAIL["Worker — EmailExportReady job"]
+        EMAIL1["Email 1: download link\npresigned S3 URL"]
+        EMAIL2["Email 2: ZIP password\nsent separately for security"]
+    end
+
+    CLICK --> POST --> AUTHZ --> ENQUEUE --> RESP
+    ENQUEUE --> WORKER
+    FETCH --> ZIP --> UPLOAD --> PRESIGN --> ENQUEUE2
+    ENQUEUE2 --> EMAIL
 ```
 
 ---

@@ -36,10 +36,9 @@
 18. [Frontend Pages & Sections](#18-frontend-pages--sections)
 19. [API Design Guidelines](#19-api-design-guidelines)
 20. [Database Schema (Conceptual)](#20-database-schema-conceptual)
-21. [Docker Compose Setup](#21-docker-compose-setup)
-22. [Milestones & Build Order](#22-milestones--build-order)
-23. [Design Decisions Log](#23-design-decisions-log)
-24. [Out of Scope](#24-out-of-scope)
+21. [Milestones & Build Order](#22-milestones--build-order)
+22. [Design Decisions Log](#23-design-decisions-log)
+23. [Out of Scope](#24-out-of-scope)
 
 ---
 
@@ -106,53 +105,34 @@ Receives a cross-org share link from a Vaultly user. Does not have a Vaultly acc
 
 ## 4. Architecture Overview
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                  Next.js 15 Frontend                     │
-│         (App Router · TypeScript · TailwindCSS)          │
-│                                                          │
-│  Server Components (marketing, share link view)          │
-│  Client Components (vault UI, real-time, forms)          │
-└────────────────────────┬─────────────────────────────────┘
-                         │ HTTPS / WSS
-┌────────────────────────▼─────────────────────────────────┐
-│                 Go API Server  (Gin)                     │
-│                                                          │
-│  ┌──────────┐ ┌─────────┐ ┌─────────┐ ┌─────────────┐  │
-│  │   Auth   │ │  Vault  │ │ Secret  │ │  Audit Log  │  │
-│  │ Handler  │ │ Handler │ │ Handler │ │   Handler   │  │
-│  └────┬─────┘ └────┬────┘ └────┬────┘ └──────┬──────┘  │
-│       └────────────┴───────────┴──────────────┘         │
-│                    Service Layer                         │
-│                    Repository Layer  (sqlc + pgx)        │
-│                    Crypto Layer  (AES-256-GCM)           │
-└───────┬──────────────────────────────────┬──────────────┘
-        │                                  │
-┌───────▼──────┐                  ┌────────▼────────┐
-│  PostgreSQL  │                  │      Redis       │
-│  (primary)   │                  │  (cache + queue) │
-└──────────────┘                  └────────┬────────┘
-                                           │
-                           ┌───────────────▼──────────────┐
-                           │      Go Worker  (asynq)       │
-                           │   — separate container,       │
-                           │     same Go module            │
-                           │                               │
-                           │  · Email dispatch             │
-                           │  · Secret expiry checks       │
-                           │  · Auto-revoke TTL grants     │
-                           │  · Soft-delete purge          │
-                           │  · Weekly digest              │
-                           │  · Usage view refresh         │
-                           │  · Vault export generation    │
-                           └──────────────────────────────┘
-                                           │
-                           ┌───────────────▼──────────────┐
-                           │           AWS S3              │
-                           │  · Vault ZIP exports          │
-                           │  · .env file exports          │
-                           │  · Per-secret JSON downloads  │
-                           └──────────────────────────────┘
+```mermaid
+graph TD
+    subgraph FE["Browser — Next.js 15 · TypeScript · TailwindCSS"]
+        SSR["Server Components\nmarketing · share link view"]
+        CSR["Client Components\nvault UI · real-time · forms"]
+    end
+
+    subgraph API["Go API Server — Gin"]
+        HANDLERS["Auth · Vault · Secret · Audit Log Handlers"]
+        LAYERS["Service → Repository — sqlc + pgx\nCrypto — AES-256-GCM"]
+    end
+
+    subgraph STORES["Data Stores"]
+        PG["PostgreSQL — primary"]
+        REDIS["Redis — cache + queue"]
+    end
+
+    subgraph WORKER["Go Worker — asynq · separate container"]
+        JOBS["Email dispatch · Secret expiry checks\nAuto-revoke TTL grants · Soft-delete purge\nWeekly digest · Usage view refresh · Vault export"]
+    end
+
+    S3["AWS S3\nVault exports · .env exports · JSON downloads"]
+
+    FE -- "HTTPS / WSS" --> API
+    API --> PG
+    API --> REDIS
+    REDIS --> WORKER
+    WORKER --> S3
 ```
 
 **Two backend containers** share the same Go module but have different entrypoints:
@@ -471,26 +451,16 @@ Common metadata on all secrets (plaintext — not sensitive, used for display an
 
 ### 11.1 State Machine
 
-```
-  Member submits request
-          │
-          ▼
-       PENDING
-          │
-     ┌────┴────┐
-     │         │
-     ▼         ▼
- APPROVED   REJECTED
-     │         │
-     │    (reason stored,
-     │     member notified)
-     ▼
-  [TTL set?]
-   yes │        │ no
-       ▼        ▼
-   EXPIRED   ACTIVE (permanent)
- (auto-revoked
-  by worker)
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : Member submits request
+    PENDING --> APPROVED : Admin approves
+    PENDING --> REJECTED : Admin rejects (reason stored, member notified)
+    APPROVED --> EXPIRED : TTL set → auto-revoked by worker
+    APPROVED --> ACTIVE : No TTL → permanent grant
+    ACTIVE --> [*]
+    EXPIRED --> [*]
+    REJECTED --> [*]
 ```
 
 ### 11.2 Rules
@@ -692,21 +662,17 @@ S3 lifecycle policy auto-deletes export files after **7 days**.
 
 ### Plan Enforcement Flow
 
-```
-Request hits create endpoint
-         │
-         ▼
-  PlanGuardMiddleware
-  loads workspace_usage view
-  + workspace.plan
-         │
-  Limit breached?
-   YES → HTTP 403
-         { "error": { "code": "plan_limit_reached",
-                      "limit": "vaults",
-                      "current": 1,
-                      "max": 1 } }
-   NO  → pass to handler
+```mermaid
+flowchart TD
+    REQ(["Request hits create endpoint"])
+    GUARD["PlanGuardMiddleware\nloads workspace_usage + workspace.plan"]
+    CHECK{"Limit\nbreached?"}
+    REJECT(["403 plan_limit_reached"])
+    PASS(["Pass to handler"])
+
+    REQ --> GUARD --> CHECK
+    CHECK -- "yes" --> REJECT
+    CHECK -- "no" --> PASS
 ```
 
 Frontend reads `plan_limit_reached` code and surfaces an upgrade prompt modal.
@@ -959,100 +925,6 @@ workspace_usage                      ← materialized view, 5-min refresh
   workspace_id, vault_count, secret_count,
   member_count, active_share_link_count,
   monthly_export_count, refreshed_at
-```
-
----
-
-## 21. Docker Compose Setup
-
-```yaml
-# docker-compose.yml (repo root)
-services:
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_DB: vaultly
-      POSTGRES_USER: vaultly
-      POSTGRES_PASSWORD: secret
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vaultly"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-
-  api:
-    build:
-      context: ./apps/api
-      dockerfile: ../../docker/api.Dockerfile
-    ports:
-      - "8080:8080"
-    env_file: ./apps/api/.env
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  worker:
-    build:
-      context: ./apps/api
-      dockerfile: ../../docker/worker.Dockerfile
-    env_file: ./apps/api/.env
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  web:
-    build:
-      context: ./apps/web
-      dockerfile: ../../docker/web.Dockerfile
-    ports:
-      - "3000:3000"
-    env_file: ./apps/web/.env.local
-    depends_on:
-      - api
-
-volumes:
-  postgres_data:
-```
-
-**Top-level Makefile:**
-
-```makefile
-dev:              docker compose up --build
-dev-api:          cd apps/api && go run cmd/api/main.go
-dev-worker:       cd apps/api && go run cmd/worker/main.go
-dev-web:          cd apps/web && npm run dev
-
-migrate-up:       cd apps/api && migrate -path migrations -database $$DATABASE_URL up
-migrate-down:     cd apps/api && migrate -path migrations -database $$DATABASE_URL down 1
-migrate-create:   cd apps/api && migrate create -ext sql -dir migrations -seq $(name)
-
-sqlc:             cd apps/api && sqlc generate
-
-test:             cd apps/api && go test ./...
-test-int:         cd apps/api && go test ./tests/integration/...
-lint:             cd apps/api && golangci-lint run
-type-check:       cd apps/web && npm run type-check
-
-build-api:        cd apps/api && go build -o bin/api cmd/api/main.go
-build-worker:     cd apps/api && go build -o bin/worker cmd/worker/main.go
 ```
 
 ---

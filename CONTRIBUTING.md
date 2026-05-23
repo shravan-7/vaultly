@@ -1,0 +1,200 @@
+# Contributing to Vaultly
+
+Thank you for your interest in contributing to Vaultly. This document outlines the contribution process and guidelines.
+
+---
+
+## Project Overview
+
+Vaultly is a monorepo containing:
+
+- **apps/api** — Go backend service (REST API + WebSocket + background worker)
+- **apps/web** — Next.js 15 frontend application
+- **docs/** — Project documentation (PRD, architecture, API spec, security design)
+
+---
+
+## Getting Started
+
+1. **Clone the repository**
+
+```bash
+git clone https://github.com/shravan-7/vaultly.git
+cd vaultly
+```
+
+2. **Set up the development environment**
+
+Follow the setup instructions in:
+
+- [apps/api/README.md](apps/api/README.md) for backend development
+- [apps/web/README.md](apps/web/README.md) for frontend development
+
+3. **Create a branch**
+
+```bash
+git checkout -b feature/your-feature-name
+# or
+git checkout -b fix/your-bug-fix
+```
+
+---
+
+## Development Workflow
+
+### Backend (Go)
+
+1. **Make your changes** in `apps/api/`
+2. **Generate sqlc code** if you modified `.sql` files:
+
+```bash
+cd apps/api && make sqlc
+```
+
+3. **Run tests**
+
+```bash
+make test           # All tests
+make test-unit      # Unit tests only
+make test-integration  # Integration tests (requires Docker)
+```
+
+4. **Run linter**
+
+```bash
+make lint
+```
+
+5. **Build locally**
+
+```bash
+make build-api
+make build-worker
+```
+
+### Frontend (Next.js)
+
+1. **Make your changes** in `apps/web/`
+2. **Run type checking**
+
+```bash
+npm run type-check
+```
+
+3. **Run linter**
+
+```bash
+npm run lint
+```
+
+4. **Test the build**
+
+```bash
+npm run build
+```
+
+---
+
+## Commit Guidelines
+
+### Commit Message Format
+
+Use clear, descriptive commit messages:
+
+```
+feat: add TOTP setup endpoint
+fix: resolve race condition in vault membership check
+docs: update architecture diagram
+refactor: extract encryption logic to dedicated package
+test: add integration tests for access request flow
+```
+
+### What to Include
+
+- **Scope**: What area does this change affect? (auth, vaults, secrets, etc.)
+- **Why**: Why is this change necessary?
+- **Breaking changes**: Does this change existing behavior? If so, document how to migrate.
+
+---
+
+## Pull Request Process
+
+1. **Ensure your branch is up to date**
+
+```bash
+git fetch origin main
+git rebase origin/main
+```
+
+2. **Push your changes**
+
+```bash
+git push origin feature/your-feature-name
+```
+
+3. **Create a pull request**
+
+- Provide a clear title describing the change
+- Reference any related issues (e.g., "Fixes #123")
+- Describe the changes and their rationale
+- Include screenshots for UI changes
+
+4. **Address review feedback**
+
+- Respond to all review comments
+- Make requested changes or explain why not
+- Keep the conversation focused and constructive
+
+---
+
+## Code Style
+
+### Go (Backend)
+
+- Follow standard Go conventions (use `gofmt`)
+- Run `golangci-lint` before committing
+- Write unit tests for all service layer methods
+- Use descriptive variable names; avoid abbreviations
+
+### TypeScript (Frontend)
+
+- Use TypeScript strictly (no `any` types without justification)
+- Follow React best practices (hooks, component composition)
+- Use shadcn/ui components where applicable
+- Keep components small and focused
+
+### Documentation
+
+- Update relevant documentation when making changes
+- Add comments for non-obvious logic
+- Keep API spec in sync with implementation changes
+
+---
+
+## Testing
+
+### Backend Tests
+
+- **Unit tests**: Mock repositories; test service layer logic
+- **Integration tests**: Use testcontainers; test real database interactions
+- **Minimum coverage**: Aim for 80% coverage on new code
+
+### Frontend Tests
+
+- Unit tests for utilities and hooks
+- Component tests for interactive elements
+- Manual testing for UI flows
+
+---
+
+## Questions or Issues?
+
+- **Bug reports**: Contact the development team or use the project's issue tracker
+- **Feature requests**: Discuss with the product team before implementation
+- **Questions**: Reach out to the project lead or senior developers
+
+---
+
+## License
+
+All code contributions become the proprietary property of Vaultly. By contributing to this project, you assign all rights to your contributions to Vaultly.

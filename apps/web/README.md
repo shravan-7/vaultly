@@ -1,36 +1,321 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vaultly Web
 
-## Getting Started
+Next.js 15 frontend for Vaultly. Provides vault management, secret viewing, access request workflows, and real-time notifications.
 
-First, run the development server:
+---
+
+## Overview
+
+| Aspect | Details |
+|--------|---------|
+| Framework | Next.js 15 (App Router) |
+| Language | TypeScript |
+| Styling | TailwindCSS + shadcn/ui |
+| State Management | Zustand (client state) |
+| Data Fetching | TanStack Query + Next.js fetch |
+| Forms | React Hook Form + Zod |
+| HTTP Client | Axios |
+| WebSocket | Native browser WebSocket API |
+
+---
+
+## Project Structure
+
+```
+apps/web/
+├── app/
+│   ├── (marketing)/          # Public layout (Server Components)
+│   │   ├── page.tsx          # Homepage
+│   │   └── pricing/page.tsx  # Pricing page
+│   ├── (auth)/               # Auth layout
+│   │   ├── login/page.tsx
+│   │   └── register/page.tsx
+│   ├── (app)/                # Authenticated app shell
+│   │   ├── layout.tsx        # Sidebar + topbar + WS Provider
+│   │   ├── dashboard/
+│   │   ├── vaults/
+│   │   ├── audit-log/
+│   │   ├── access-requests/
+│   │   ├── admin/
+│   │   └── settings/
+│   ├── share/[token]/        # Public share link viewer
+│   └── api/                  # Next.js API routes (OAuth proxy)
+├── components/
+│   ├── ui/                   # shadcn/ui primitives
+│   └── features/             # Domain-specific components
+├── lib/
+│   ├── api.ts                # Axios instance + interceptors
+│   ├── websocket.ts          # WS client + reconnect logic
+│   └── store/                # Zustand stores
+├── hooks/                    # Custom React hooks
+├── types/                    # Shared TypeScript types
+└── middleware.ts             # Auth guard + token refresh
+```
+
+---
+
+## Local Development
+
+### Prerequisites
+
+- Node.js 22+ (LTS)
+- Vaultly API server running on http://localhost:8080
+
+### Setup
+
+1. **Install dependencies**
+
+```bash
+cd apps/web
+npm install
+```
+
+2. **Configure environment**
+
+```bash
+cp .env.local.example .env.local
+# Edit .env.local with your configuration
+```
+
+Required environment variables:
+
+| Variable | Description |
+|----------|-------------|
+| `NEXT_PUBLIC_API_URL` | API server URL (e.g., `http://localhost:8080`) |
+| `NEXT_PUBLIC_APP_URL` | Frontend URL (e.g., `http://localhost:3000`) |
+| `NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID` | Google OAuth client ID |
+| `NEXT_PUBLIC_GITHUB_OAUTH_CLIENT_ID` | GitHub OAuth client ID |
+
+3. **Run the development server**
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app will be available at http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Development Commands
 
-## Learn More
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start development server |
+| `npm run build` | Build for production |
+| `npm run start` | Start production server |
+| `npm run lint` | Run ESLint |
+| `npm run type-check` | Run TypeScript type checking |
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### App Router Structure
 
-## Deploy on Vercel
+Next.js 15 uses route groups to organize layouts:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **(marketing)**: Public pages with marketing layout (nav + footer). Server Components for SEO.
+- **(auth)**: Login/register pages with centered card layout.
+- **(app)**: Authenticated pages with sidebar navigation. Requires valid session.
+- **share/[token]**: Public share link viewer — no auth required.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Data Fetching Strategy
+
+| Context | Method | Notes |
+|---------|--------|-------|
+| Server Components | `fetch()` directly to API | No client JS; cached by Next.js |
+| Client Components | TanStack Query + Axios | SWR caching; optimistic updates |
+| Middleware | Server-side fetch | Token refresh; auth guard |
+
+### Authentication Flow
+
+```
+User navigates to /app/vaults
+    ↓
+Next.js middleware checks session
+    ↓
+If no session: redirect to /login
+If session expired: call /auth/refresh server-side
+    ↓
+Server Component fetches initial data
+    ↓
+Client Component mounts with Zustand + TanStack Query + WebSocket
+```
+
+The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie managed by middleware. Access tokens live in memory only (Zustand store).
+
+### WebSocket Integration
+
+Real-time notifications use the native WebSocket API:
+
+```typescript
+// lib/websocket.ts
+const ws = new WebSocket(`${WS_URL}/ws?token=${accessToken}`);
+
+ws.onmessage = (event) => {
+  const message = JSON.parse(event.data);
+  // Handle: access_request.approved, member.joined, etc.
+};
+```
+
+Reconnect strategy: Exponential backoff starting at 1s, capped at 30s.
+
+---
+
+## Component Patterns
+
+### Server Components
+
+Use for:
+- Marketing pages (homepage, pricing)
+- Share link viewer (public, SEO-sensitive)
+- Initial data loading in app layout
+
+```typescript
+// app/(marketing)/page.tsx
+export default async function HomePage() {
+  const features = await fetch(`${API_URL}/features`).then(r => r.json());
+  return <FeatureList features={features} />;
+}
+```
+
+### Client Components
+
+Use for:
+- Interactive forms (login, secret creation)
+- Real-time data (WebSocket, polling)
+- User-specific state (Zustand stores)
+
+```typescript
+// app/(app)/vaults/[id]/page.tsx
+'use client';
+
+export default function VaultDetail() {
+  const { data } = useVaultSecrets(vaultId);
+  return <SecretList secrets={data} />;
+}
+```
+
+---
+
+## State Management
+
+### Zustand Stores
+
+Located in `lib/store/`:
+
+- `authStore.ts` — User session, access token, logout
+- `workspaceStore.ts` — Current workspace, member list
+- `uiStore.ts` — Sidebar state, modals, toasts
+
+### TanStack Query
+
+Handles server state with caching and invalidation:
+
+```typescript
+const { data, refetch } = useQuery({
+  queryKey: ['vaults', workspaceId],
+  queryFn: () => api.vaults.list(workspaceId),
+});
+```
+
+---
+
+## Forms
+
+All forms use React Hook Form + Zod validation:
+
+```typescript
+const schema = z.object({
+  email: z.string().email(),
+  password: z.string().min(8),
+});
+
+const { register, handleSubmit } = useForm({ schema });
+```
+
+---
+
+## Styling
+
+- **TailwindCSS**: Utility-first CSS framework
+- **shadcn/ui**: Component library (installed locally, not npm package)
+- **Theme**: Configured in `app/globals.css`
+
+To add a new shadcn/ui component:
+
+```bash
+npx shadcn@latest add [component-name]
+```
+
+---
+
+## API Client
+
+The Axios instance in `lib/api.ts` includes:
+
+- Request interceptor: Adds `Authorization` header with access token
+- Response interceptor: Handles 401 errors (triggers token refresh)
+- Error handling: Standardized error format matching API spec
+
+```typescript
+export const api = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_API_URL,
+});
+
+api.interceptors.request.use((config) => {
+  const token = useAuthStore.getState().accessToken;
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+```
+
+---
+
+## TypeScript Types
+
+Shared types are in `types/`:
+
+- `api.ts` — API request/response shapes
+- `domain.ts` — Domain entities (User, Vault, Secret, etc.)
+- `websocket.ts` — WebSocket message types
+
+These should stay in sync with the backend API spec.
+
+---
+
+## Middleware
+
+`middleware.ts` handles:
+
+1. **Auth guard**: Redirects unauthenticated users from `/app/*` to `/login`
+2. **Token refresh**: Calls `/auth/refresh` server-side if access token expired
+3. **Auth redirect**: Redirects authenticated users from `/login` to `/app`
+
+---
+
+## Pages
+
+### Public Pages
+
+| Route | Purpose |
+|-------|---------|
+| `/` | Homepage with features overview |
+| `/pricing` | Plan comparison |
+| `/login` | Email/password, OAuth, magic link |
+| `/register` | New user signup |
+| `/share/[token]` | Public share link viewer |
+
+### App Pages (authenticated)
+
+| Route | Purpose |
+|-------|---------|
+| `/app` | Dashboard with recent activity |
+| `/app/vaults` | Vault list and search |
+| `/app/vaults/[id]` | Vault detail with secrets |
+| `/app/vaults/[id]/secrets/new` | Create new secret |
+| `/app/access-requests` | My access requests |
+| `/app/audit-log` | Audit log viewer (filtered by role) |
+| `/app/admin` | Admin dashboard |
+| `/app/admin/access-requests` | Approve/reject requests |
+| `/app/settings/*` | Profile, 2FA, workspace, members, billing |
