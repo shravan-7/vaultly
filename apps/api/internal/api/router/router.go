@@ -24,12 +24,13 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	// API v1 routes
 	v1 := router.Group("/api/v1")
 	{
-		// Auth routes (no auth required)
+		// Auth routes (no auth required for login/register/refresh)
 		auth := v1.Group("/auth")
 		{
 			auth.POST("/register", userHandler.Register)
 			auth.POST("/login", userHandler.Login)
 			auth.POST("/refresh", userHandler.Refresh)
+			auth.POST("/logout", userHandler.Logout)
 		}
 
 		// Protected routes (auth required)

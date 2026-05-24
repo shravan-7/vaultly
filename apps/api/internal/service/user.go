@@ -212,3 +212,15 @@ func (s *UserService) GetUser(ctx context.Context, email string) (sqlc.User, err
 func (s *UserService) GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error) {
 	return s.repo.GetUserByID(ctx, userID)
 }
+
+// RevokeRefreshToken revokes a specific refresh token by ID.
+func (s *UserService) RevokeRefreshToken(ctx context.Context, tokenID uuid.UUID) error {
+	_, err := s.repo.RevokeRefreshToken(ctx, pgtype.UUID{Bytes: tokenID, Valid: true})
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return ErrInvalidRefreshToken
+		}
+		return err
+	}
+	return nil
+}

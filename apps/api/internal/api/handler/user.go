@@ -228,3 +228,45 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, userResp)
 }
+
+// Logout handles POST /api/v1/auth/logout
+// Revokes the current refresh token
+func (h *UserHandler) Logout(c *gin.Context) {
+	// Get the current access token's claims
+	authHeader := c.GetHeader("Authorization")
+	if authHeader == "" {
+		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Missing authorization header")
+		return
+	}
+
+	var accessToken string
+	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
+		accessToken = authHeader[7:]
+	} else {
+		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid authorization header format")
+		return
+	}
+
+	// Validate and extract claims
+	claims, err := h.jwtManager.ValidateToken(accessToken)
+	if err != nil {
+		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired access token")
+		return
+	}
+
+	// Revoke the refresh token if present
+	if claims.RefreshTokenID != nil {
+		// Attempt to revoke the refresh token. If it fails (already expired/revoked),
+		// we still return success since the logout is effective from the client's perspective.
+		revokeErr := h.userService.RevokeRefreshToken(c.Request.Context(), *claims.RefreshTokenID)
+		if revokeErr != nil {
+			// Token might already be expired/revoked - acceptable for logout.
+			// The access token will expire naturally, fully terminating the session.
+			_ = revokeErr
+		}
+	}
+
+	response.Success(c, http.StatusOK, gin.H{
+		"message": "Successfully logged out",
+	})
+}
