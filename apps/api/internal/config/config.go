@@ -1,8 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
-	"strings"
+	"os"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -13,26 +14,28 @@ import (
 // Variables are loaded from environment variables using Viper.
 type Config struct {
 	// Server
-	AppEnv string `mapstructure:"APP_ENV"`
+	AppEnv  string `mapstructure:"APP_ENV"`
 	AppPort int    `mapstructure:"APP_PORT"`
 
 	// Database
-	DatabaseURL              string `mapstructure:"DATABASE_URL"`
-	DatabaseMaxOpenConns     int    `mapstructure:"DATABASE_MAX_OPEN_CONNS"`
-	DatabaseMaxIdleConns     int    `mapstructure:"DATABASE_MAX_IDLE_CONNS"`
-	DatabaseConnMaxLifetime  int    `mapstructure:"DATABASE_CONN_MAX_LIFETIME_MINUTES"`
+	DatabaseURL             string `mapstructure:"DATABASE_URL"`
+	DatabaseMaxOpenConns    int    `mapstructure:"DATABASE_MAX_OPEN_CONNS"`
+	DatabaseMaxIdleConns    int    `mapstructure:"DATABASE_MAX_IDLE_CONNS"`
+	DatabaseConnMaxLifetime int    `mapstructure:"DATABASE_CONN_MAX_LIFETIME_MINUTES"`
 
 	// Redis
-	RedisURL       string `mapstructure:"REDIS_URL"`
+	RedisURL        string `mapstructure:"REDIS_URL"`
 	RedisMaxRetries int    `mapstructure:"REDIS_MAX_RETRIES"`
 	RedisPoolSize   int    `mapstructure:"REDIS_POOL_SIZE"`
 
 	// JWT
-	JWTPrivateKey string        `mapstructure:"JWT_PRIVATE_KEY"`
-	JWTPublicKey  string        `mapstructure:"JWT_PUBLIC_KEY"`
-	JWTAccessTTL  time.Duration `mapstructure:"JWT_ACCESS_TOKEN_TTL_MINUTES"`
-	JWTRefreshTTL time.Duration `mapstructure:"JWT_REFRESH_TOKEN_TTL_DAYS"`
-	JWTIssuer     string        `mapstructure:"JWT_ISSUER"`
+	JWTPrivateKey            string `mapstructure:"JWT_PRIVATE_KEY"`
+	JWTPublicKey             string `mapstructure:"JWT_PUBLIC_KEY"`
+	JWTAccessTokenTTLMinutes int    `mapstructure:"JWT_ACCESS_TOKEN_TTL_MINUTES"`
+	JWTRefreshTokenTTLDays   int    `mapstructure:"JWT_REFRESH_TOKEN_TTL_DAYS"`
+	JWTIssuer                string `mapstructure:"JWT_ISSUER"`
+	JWTAccessTTL             time.Duration
+	JWTRefreshTTL            time.Duration
 
 	// Encryption
 	VaultMasterKey string `mapstructure:"VAULT_MASTER_KEY"`
@@ -42,11 +45,31 @@ type Config struct {
 // It looks for a .env file in the current directory but does not fail if missing.
 func Load() (*Config, error) {
 	// Load .env file if present (silently ignore if missing)
-	_ = godotenv.Load()
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("failed to load .env file: %w", err)
+	}
 
 	viper.SetEnvPrefix("")
-	viper.AutomaticEnv()
-	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+
+	// Bind all environment variables to Viper
+	envVars := []string{
+		// Server
+		"APP_ENV", "APP_PORT",
+		// Database
+		"DATABASE_URL", "DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
+		// Redis
+		"REDIS_URL", "REDIS_MAX_RETRIES", "REDIS_POOL_SIZE",
+		// JWT
+		"JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
+		// Encryption
+		"VAULT_MASTER_KEY",
+	}
+
+	for _, envVar := range envVars {
+		if err := viper.BindEnv(envVar); err != nil {
+			return nil, fmt.Errorf("failed to bind %s: %w", envVar, err)
+		}
+	}
 
 	// Set defaults
 	setDefaults()
@@ -63,8 +86,8 @@ func Load() (*Config, error) {
 	}
 
 	// Convert duration fields
-	cfg.JWTAccessTTL = viper.GetDuration("JWT_ACCESS_TOKEN_TTL_MINUTES") * time.Minute
-	cfg.JWTRefreshTTL = viper.GetDuration("JWT_REFRESH_TOKEN_TTL_DAYS") * 24 * time.Hour
+	cfg.JWTAccessTTL = time.Duration(cfg.JWTAccessTokenTTLMinutes) * time.Minute
+	cfg.JWTRefreshTTL = time.Duration(cfg.JWTRefreshTokenTTLDays) * 24 * time.Hour
 
 	return &cfg, nil
 }
