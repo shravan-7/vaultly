@@ -38,3 +38,8 @@ UPDATE refresh_tokens
 SET revoked_at = now()
 WHERE user_id = $1
   AND revoked_at IS NULL;
+
+-- name: GetRefreshTokenByID :one
+SELECT * FROM refresh_tokens
+WHERE id = $1
+LIMIT 1;

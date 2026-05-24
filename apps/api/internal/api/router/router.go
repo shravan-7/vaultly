@@ -28,6 +28,7 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 		{
 			auth.POST("/register", userHandler.Register)
 			auth.POST("/login", userHandler.Login)
+			auth.POST("/refresh", userHandler.Refresh)
 		}
 
 		// Ping endpoint for testing

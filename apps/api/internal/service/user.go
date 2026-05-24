@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -65,6 +66,9 @@ type UserRepository interface {
 
 	// RevokeAllUserRefreshTokens revokes all active refresh tokens for a user.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
+
+	// GetRefreshTokenByID retrieves a refresh token by its ID.
+	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error)
 }
 
 // UserService handles business logic related to users and authentication.
@@ -152,19 +156,51 @@ func (s *UserService) CreateRefreshToken(ctx context.Context, userID uuid.UUID, 
 
 // RefreshAccessToken validates a refresh token and issues a new access token.
 // Implements token rotation: the old token is revoked and a new one is issued.
-// If a revoked token is presented, returns ErrRefreshTokenReused.
-func (s *UserService) RefreshAccessToken(ctx context.Context, plainToken string) (uuid.UUID, *RefreshTokenData, error) {
-	// First, try to find the token by checking all hashes
-	// Since we only have the hash stored, we need to find the token first
-	// This is a limitation - we'd need to iterate or use a different approach
-	// For now, we'll rely on the repository to return the token if it exists
+// If a revoked token is presented (replay detection), returns ErrRefreshTokenReused.
+func (s *UserService) RefreshAccessToken(ctx context.Context, tokenID uuid.UUID, plainToken string, ttl time.Duration, ipAddress, userAgent string) (uuid.UUID, *RefreshTokenData, error) {
+	// Look up the refresh token by ID
+	storedToken, err := s.repo.GetRefreshTokenByID(ctx, pgtype.UUID{Bytes: tokenID, Valid: true})
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return uuid.Nil, nil, ErrInvalidRefreshToken
+		}
+		return uuid.Nil, nil, err
+	}
 
-	// Get the token from database - we need to hash it first to look it up
-	// But we don't have the hash, so we need a different approach
-	// Let's create a method in the repository that handles this
+	// Check if token is already revoked (replay attack detection)
+	if storedToken.RevokedAt.Valid {
+		// Token was already used - potential theft, revoke all tokens for this user
+		if revokeErr := s.repo.RevokeAllUserRefreshTokens(ctx, storedToken.UserID); revokeErr != nil {
+			// Return wrapped error - revocation failed but replay was still detected
+			return uuid.Nil, nil, fmt.Errorf("%w: failed to revoke all tokens: %w", ErrRefreshTokenReused, revokeErr)
+		}
+		return uuid.Nil, nil, ErrRefreshTokenReused
+	}
 
-	// For now, let's return an error - we'll fix this in the repository implementation
-	return uuid.Nil, nil, errors.New("not implemented - needs repository support for token lookup")
+	// Check if token is expired
+	if storedToken.ExpiresAt.Time.Before(time.Now()) {
+		return uuid.Nil, nil, ErrInvalidRefreshToken
+	}
+
+	// Validate the plain token against the stored hash
+	if !refreshtoken.Validate(plainToken, storedToken.TokenHash) {
+		return uuid.Nil, nil, ErrInvalidRefreshToken
+	}
+
+	// Revoke the old token
+	_, err = s.repo.RevokeRefreshToken(ctx, storedToken.ID)
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+
+	// Create a new refresh token
+	userID := uuid.UUID(storedToken.UserID.Bytes)
+	newToken, err := s.CreateRefreshToken(ctx, userID, ttl, ipAddress, userAgent)
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+
+	return userID, newToken, nil
 }
 
 // GetUser retrieves a user by email.

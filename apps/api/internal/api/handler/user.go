@@ -120,3 +120,78 @@ func (h *UserHandler) Login(c *gin.Context) {
 		User:         userResp,
 	})
 }
+
+// Refresh handles POST /api/v1/auth/refresh
+// Implements token rotation: validates old token, revokes it, issues new tokens
+func (h *UserHandler) Refresh(c *gin.Context) {
+	var req dto.RefreshTokenRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+
+	// Extract the refresh token ID from the current access token claims
+	// The client should include the current access token in Authorization header
+	authHeader := c.GetHeader("Authorization")
+	if authHeader == "" {
+		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Missing authorization header.")
+		return
+	}
+
+	// Parse the access token to get the refresh token ID
+	// Format: "Bearer <token>"
+	var accessToken string
+	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
+		accessToken = authHeader[7:]
+	} else {
+		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid authorization header format.")
+		return
+	}
+
+	claims, err := h.jwtManager.ValidateToken(accessToken)
+	if err != nil {
+		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired access token.")
+		return
+	}
+
+	if claims.RefreshTokenID == nil {
+		response.SendError(c, http.StatusBadRequest, string(apperrors.ErrInternal), "Access token does not contain refresh token ID.")
+		return
+	}
+
+	// Validate the refresh token and get new tokens
+	userID, newRefreshToken, err := h.userService.RefreshAccessToken(
+		c.Request.Context(),
+		*claims.RefreshTokenID,
+		req.RefreshToken,
+		h.cfg.JWTRefreshTTL,
+		c.ClientIP(),
+		c.GetHeader("User-Agent"),
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidRefreshToken):
+			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired refresh token.")
+			return
+		case errors.Is(err, service.ErrRefreshTokenReused):
+			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Refresh token was revoked. Please login again.")
+			return
+		default:
+			response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to refresh token.")
+			return
+		}
+	}
+
+	// Generate new access token
+	newAccessToken, err := h.jwtManager.GenerateAccessToken(userID, &newRefreshToken.ID)
+	if err != nil {
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate access token.")
+		return
+	}
+
+	response.Success(c, http.StatusOK, dto.RefreshTokenResponse{
+		AccessToken:  newAccessToken,
+		RefreshToken: newRefreshToken.Token,
+		ExpiresAt:    newRefreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+	})
+}

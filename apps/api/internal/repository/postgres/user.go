@@ -100,3 +100,15 @@ func (r *userRepository) RevokeRefreshToken(ctx context.Context, id pgtype.UUID)
 func (r *userRepository) RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error {
 	return r.q.RevokeAllUserRefreshTokens(ctx, userID)
 }
+
+// GetRefreshTokenByID retrieves a refresh token by its ID.
+func (r *userRepository) GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error) {
+	token, err := r.q.GetRefreshTokenByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.RefreshToken{}, service.ErrUserNotFound
+		}
+		return sqlc.RefreshToken{}, err
+	}
+	return token, nil
+}
