@@ -207,3 +207,8 @@ func (s *UserService) RefreshAccessToken(ctx context.Context, tokenID uuid.UUID,
 func (s *UserService) GetUser(ctx context.Context, email string) (sqlc.User, error) {
 	return s.repo.GetUserByEmail(ctx, email)
 }
+
+// GetUserByID retrieves a user by ID.
+func (s *UserService) GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error) {
+	return s.repo.GetUserByID(ctx, userID)
+}

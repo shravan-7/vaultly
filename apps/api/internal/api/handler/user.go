@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/service"
@@ -194,4 +195,36 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 		RefreshToken: newRefreshToken.Token,
 		ExpiresAt:    newRefreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
 	})
+}
+
+// GetMe handles GET /api/v1/users/me
+// Returns the current authenticated user's information
+func (h *UserHandler) GetMe(c *gin.Context) {
+	// Get user ID from context (set by auth middleware)
+	userID, err := middleware.GetUserID(c)
+	if err != nil {
+		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Could not get user from context")
+		return
+	}
+
+	// Fetch user from database
+	user, err := h.userService.GetUserByID(c.Request.Context(), userID)
+	if err != nil {
+		if errors.Is(err, service.ErrUserNotFound) {
+			response.SendError(c, http.StatusNotFound, string(apperrors.ErrNotFound), "User not found")
+			return
+		}
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to fetch user")
+		return
+	}
+
+	userResp := dto.UserResponse{
+		ID:            userID.String(),
+		Email:         user.Email,
+		FullName:      user.FullName,
+		EmailVerified: user.EmailVerifiedAt.Valid,
+		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
+	}
+
+	response.Success(c, http.StatusOK, userResp)
 }

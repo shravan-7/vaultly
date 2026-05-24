@@ -12,6 +12,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
@@ -72,9 +73,10 @@ func main() {
 	// Setup handlers
 	healthHandler := handler.NewHealthHandler()
 	userHandler := handler.NewUserHandler(userService, jwtManager, cfg)
+	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
 
 	// Setup router
-	r := router.Setup(healthHandler, userHandler)
+	r := router.Setup(healthHandler, userHandler, authMiddleware)
 
 	// Create HTTP server
 	srv := &http.Server{

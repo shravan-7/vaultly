@@ -4,10 +4,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
 )
 
 // Setup configures all routes for the API server
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler) *gin.Engine {
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware) *gin.Engine {
 	// Set Gin mode based on environment
 	gin.SetMode(gin.ReleaseMode)
 
@@ -17,18 +18,25 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	router.Use(gin.Recovery())
 	router.Use(gin.Logger())
 
-	// Health check endpoint
+	// Health check endpoint (no auth required)
 	router.GET("/healthz", healthHandler.GetHealth)
 
 	// API v1 routes
 	v1 := router.Group("/api/v1")
 	{
-		// Auth routes
+		// Auth routes (no auth required)
 		auth := v1.Group("/auth")
 		{
 			auth.POST("/register", userHandler.Register)
 			auth.POST("/login", userHandler.Login)
 			auth.POST("/refresh", userHandler.Refresh)
+		}
+
+		// Protected routes (auth required)
+		protected := v1.Group("")
+		protected.Use(authMiddleware.RequireAuth())
+		{
+			protected.GET("/users/me", userHandler.GetMe)
 		}
 
 		// Ping endpoint for testing
