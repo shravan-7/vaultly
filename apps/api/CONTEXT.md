@@ -1,0 +1,240 @@
+# API Service — Domain Context
+
+## Overview
+
+The API service (`apps/api/`) is a Go 1.23+ backend that provides a REST API and WebSocket server for Vaultly. It handles authentication, authorization, secret encryption/decryption, background job processing, and real-time notifications.
+
+**Binary entrypoints:**
+- `cmd/api/main.go` — HTTP server on port 8080
+- `cmd/worker/main.go` — Background job consumer
+
+**Key tech:** Gin, sqlc, pgx, asynq, Redis, AES-256-GCM
+
+---
+
+## Core Domain Concepts
+
+### Tenant Model
+
+**Workspace** — The top-level tenant entity. All data (vaults, secrets) belongs to a workspace.
+
+- `workspace_id` is a required parameter on all tenant-scoped queries
+- Tenant isolation is enforced at three layers: repository queries, middleware context, and no cross-tenant joins
+- Workspace roles: `owner`, `admin`, `member`, `viewer`
+
+**Workspace Membership** — Maps users to workspaces with a role. One row per user per workspace.
+
+### Secret Management
+
+**Vault** — A container for secrets within a workspace. Access-controlled via vault memberships.
+
+**Secret** — Metadata + version history. Sensitive field values are stored encrypted in `secret_versions`.
+
+- Five secret types: `password`, `api_key`, `env_file`, `ssh_key`, `db_credential`
+- Secret status: `active`, `expired`, `trashed`
+- Environment tags: `production`, `staging`, `development`, `other`
+
+**Secret Version** — Immutable snapshot of secret field values. Encrypted as a single JSON blob using AES-256-GCM.
+
+### Access Control
+
+**Vault Membership** — Controls which users can access which vaults. Supports TTL for time-limited grants.
+
+**Access Request** — A request by a member to access a vault they're not a member of. Admins can approve (optionally with TTL) or reject.
+
+### Cross-Org Sharing
+
+**Share Link** — Time-limited, optionally password-protected links for sharing secrets with external recipients. No Vaultly account required to view.
+
+---
+
+## Architecture Layers
+
+```
+Handler → Service → Repository → Database
+     ↓         ↓
+   Crypto   WebSocket Hub
+     ↓         ↓
+   Email    Jobs Queue
+```
+
+### Handler Layer (`internal/api/handler/`)
+
+- Parses and validates request bodies (DTOs)
+- Extracts `user_id`, `workspace_id`, `role` from context
+- Calls one service method
+- Writes JSON response envelope
+
+### Service Layer (`internal/service/`)
+
+- Enforces permissions via `RequireRole()`
+- Orchestrates repository calls
+- Encrypts / decrypts via crypto layer
+- Enqueues async jobs
+- Emits audit log events
+
+### Repository Layer (`internal/repository/`)
+
+- Interface defined in service package
+- Postgres implementation uses sqlc-generated code
+- Mock implementation for unit tests
+
+### Supporting Layers
+
+- **Crypto** (`internal/crypto/`) — AES-256-GCM encryption/decryption
+- **WebSocket Hub** (`internal/websocket/`) — In-memory connection management
+- **Email** (`internal/email/`) — Resend client wrapper
+- **Storage** (`internal/storage/`) — AWS S3 client for exports
+- **Worker** (`internal/worker/`) — Background job tasks and scheduler
+
+---
+
+## Request Lifecycle (Middleware Chain)
+
+Every authenticated, workspace-scoped request passes through:
+
+1. **Recovery** — panic → 500
+2. **Request Logger** — attaches X-Request-ID
+3. **CORS** — validates Origin
+4. **Rate Limit** — 429 if exceeded (Redis-backed)
+5. **Auth** — validates JWT, injects user_id into context
+6. **Workspace** — verifies workspace membership, injects workspace_id and role
+7. **PlanGuard** — (create routes only) checks plan limits via materialized view
+
+---
+
+## Authentication
+
+### JWT Tokens
+
+- Algorithm: RS256 (RSA-2048 + SHA-256)
+- Access token lifetime: 15 minutes
+- Refresh token: opaque token, bcrypt-hashed, rotated on every use
+
+### 2FA Options
+
+- **TOTP** — Authenticator app (secret encrypted at rest)
+- **Email OTP** — 6-digit code, 15-minute expiry, 5 attempts before lockout
+
+### OAuth Providers
+
+- Google, GitHub (via `oauth_accounts` table)
+
+---
+
+## Background Jobs (asynq)
+
+Queues:
+- `critical` — Magic links, OTPs, verification emails (priority 5)
+- `default` — Notifications, expiry warnings (priority 1)
+- `low` — Weekly digests, exports, cleanup (priority 1)
+
+Task types: `email:*`, `vault_export`, `audit_csv_export`, `revoke_ttl_grant`, `purge_deleted_secrets`
+
+Cron jobs (registered in `internal/worker/scheduler/`):
+- `0 0 * * *` — Expiry check
+- `0 2 * * *` — Purge deleted secrets
+- `0 8 * * 1` — Weekly digest
+- `*/5 * * * *` — Usage view refresh
+- `*/1 * * * *` — TTL grant check
+
+---
+
+## WebSocket Hub
+
+In-memory fan-out for real-time updates:
+
+- `BroadcastToWorkspace(ws_id, msg)` — All connected users in workspace
+- `BroadcastToUser(user_id, msg)` — Specific user across all connections
+- `BroadcastToRole(ws_id, role, msg)` — All admins/owners in workspace
+- `DisconnectUser(user_id)` — Close all connections for a user
+
+**Scale-out path (post-v1):** Redis pub/sub adapter
+
+---
+
+## Plan Limits
+
+Enforced via materialized view `workspace_usage` (refreshed every 5 min):
+
+- `vault_count` — Number of active vaults
+- `secret_count` — Number of active (non-trashed) secrets
+- `member_count` — Number of active workspace members
+- `active_share_link_count` — Number of unexpired, unrevoked share links
+- `monthly_export_count` — Exports this month
+
+**Eventual consistency:** Users may briefly exceed limits before view refreshes. Accepted tradeoff.
+
+---
+
+## Security Patterns
+
+### Tenant Isolation
+
+1. **Repository Query Scoping** — Every sqlc query requires `workspace_id` parameter
+2. **Middleware Context Injection** — `workspace_id` comes from verified membership check
+3. **No Cross-Tenant Joins** — No queries without `WHERE workspace_id = $1`
+
+### Encryption at Rest
+
+- Algorithm: AES-256-GCM (stdlib `crypto/aes` + `crypto/cipher`)
+- Format: `base64(nonce || ciphertext)`
+- Nonce: 12 bytes, generated per encryption via `crypto/rand`
+- Single-blob: All sensitive fields encrypted together per version
+
+### Audit Logging
+
+Append-only `audit_logs` table. Every secret interaction, access change, and config update is logged with:
+- `actor_id` / `actor_email`
+- `action` (e.g., `secret.viewed`, `access.approved`)
+- `resource_type` / `resource_id` / `resource_label`
+- `ip_address` / `user_agent`
+- `metadata` JSONB
+
+---
+
+## Key File Locations
+
+| Purpose | Location |
+|---------|----------|
+| Migrations | `migrations/*.sql` |
+| SQL queries | `sqlc/queries/*.sql` |
+| Generated code | `internal/database/sqlc/` |
+| Handlers | `internal/api/handler/` |
+| Services | `internal/service/` |
+| Worker tasks | `internal/worker/tasks/` |
+| Crypto | `internal/crypto/` |
+| WebSocket hub | `internal/websocket/hub.go` |
+
+---
+
+## Development
+
+```bash
+# Run API server
+make dev-api
+
+# Run worker
+make dev-worker
+
+# Run migrations
+make migrate-up
+
+# Generate sqlc code
+make sqlc
+
+# Run tests
+make test
+```
+
+---
+
+## Related ADRs
+
+- [ADR 001 — sqlc over GORM](../../docs/adr/001-sqlc-over-gorm.md)
+- [ADR 002 — Secret Encryption](../../docs/adr/002-secret-encryption-single-blob.md)
+- [ADR 003 — Worker Architecture](../../docs/adr/003-worker-shared-codebase.md)
+- [ADR 007 — Plan Limit Checking](../../docs/adr/007-plan-limit-materialized-view.md)
+- [ADR 008 — JWT RS256](../../docs/adr/008-jwt-rs256.md)
+- [ADR 009 — Gin Router](../../docs/adr/009-router-gin-over-chi.md)
+- [ADR 010 — AES-256-GCM](../../docs/adr/010-encryption-aes-256-gcm.md)

@@ -124,7 +124,7 @@ The API will be available at http://localhost:8080 and the web app at http://loc
 | [API_SPEC](docs/API_SPEC.md)               | Complete API endpoint documentation                     |
 | [SECURITY](docs/SECURITY.md)               | Threat model, encryption design, and security decisions |
 | [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Full database schema with indexes and constraints       |
-| [DECISIONS](docs/DECISIONS.md)             | Architecture Decision Records (ADRs)                    |
+| [ADRs](docs/adr/)                           | Architecture Decision Records                           |
 
 ---
 
