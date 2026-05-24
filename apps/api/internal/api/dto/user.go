@@ -13,6 +13,11 @@ type LoginRequest struct {
 	Password string `json:"password" binding:"required"`
 }
 
+// RefreshTokenRequest represents the refresh token request body
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refreshToken" binding:"required"`
+}
+
 // UserResponse represents the user data returned in responses
 type UserResponse struct {
 	ID            string `json:"id"`
@@ -30,6 +35,15 @@ type RegisterResponse struct {
 
 // LoginResponse represents the successful login response
 type LoginResponse struct {
-	AccessToken string       `json:"accessToken"`
-	User        UserResponse `json:"user"`
+	AccessToken  string       `json:"accessToken"`
+	RefreshToken string       `json:"refreshToken"`
+	ExpiresAt    string       `json:"expiresAt"`
+	User         UserResponse `json:"user"`
+}
+
+// RefreshTokenResponse represents the successful token refresh response
+type RefreshTokenResponse struct {
+	AccessToken  string `json:"accessToken"`
+	RefreshToken string `json:"refreshToken"`
+	ExpiresAt    string `json:"expiresAt"`
 }

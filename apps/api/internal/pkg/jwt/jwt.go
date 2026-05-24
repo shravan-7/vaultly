@@ -13,7 +13,8 @@ import (
 
 // Claims represents the JWT claims structure
 type Claims struct {
-	UserID uuid.UUID `json:"sub"`
+	UserID         uuid.UUID  `json:"sub"`
+	RefreshTokenID *uuid.UUID `json:"rti,omitempty"` // Refresh token ID for rotation
 	jwt.RegisteredClaims
 }
 
@@ -58,10 +59,12 @@ func NewManager(cfg *config.Config) (*Manager, error) {
 }
 
 // GenerateAccessToken creates a new JWT access token for a user
-func (m *Manager) GenerateAccessToken(userID uuid.UUID) (string, error) {
+// Optionally accepts a refresh token ID to include in claims for rotation
+func (m *Manager) GenerateAccessToken(userID uuid.UUID, refreshTokenID *uuid.UUID) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		UserID: userID,
+		UserID:         userID,
+		RefreshTokenID: refreshTokenID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    m.cfg.JWTIssuer,
 			Subject:   userID.String(),

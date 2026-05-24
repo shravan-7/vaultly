@@ -54,6 +54,7 @@ func (r *userRepository) GetUserByEmail(ctx context.Context, email string) (sqlc
 }
 
 // GetUserByID retrieves a user by ID.
+// Returns service.ErrUserNotFound if no user exists with the given ID.
 func (r *userRepository) GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error) {
 	user, err := r.q.GetUserByID(ctx, toPgUUID(userID))
 	if err != nil {
@@ -63,4 +64,39 @@ func (r *userRepository) GetUserByID(ctx context.Context, userID uuid.UUID) (sql
 		return sqlc.User{}, err
 	}
 	return user, nil
+}
+
+// CreateRefreshToken stores a new refresh token hash in the database.
+func (r *userRepository) CreateRefreshToken(ctx context.Context, arg sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error) {
+	return r.q.CreateRefreshToken(ctx, arg)
+}
+
+// GetRefreshTokenByHash retrieves a refresh token by its hash.
+// Returns service.ErrUserNotFound if token doesn't exist, is revoked, or is expired.
+func (r *userRepository) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (sqlc.RefreshToken, error) {
+	token, err := r.q.GetRefreshTokenByHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.RefreshToken{}, service.ErrUserNotFound
+		}
+		return sqlc.RefreshToken{}, err
+	}
+	return token, nil
+}
+
+// RevokeRefreshToken marks a refresh token as revoked.
+func (r *userRepository) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error) {
+	token, err := r.q.RevokeRefreshToken(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.RefreshToken{}, service.ErrUserNotFound
+		}
+		return sqlc.RefreshToken{}, err
+	}
+	return token, nil
+}
+
+// RevokeAllUserRefreshTokens revokes all active refresh tokens for a user.
+func (r *userRepository) RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error {
+	return r.q.RevokeAllUserRefreshTokens(ctx, userID)
 }

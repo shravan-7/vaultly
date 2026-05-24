@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
@@ -18,13 +19,15 @@ import (
 type UserHandler struct {
 	userService *service.UserService
 	jwtManager  *jwt.Manager
+	cfg         *config.Config
 }
 
 // NewUserHandler creates a new user handler
-func NewUserHandler(userService *service.UserService, jwtManager *jwt.Manager) *UserHandler {
+func NewUserHandler(userService *service.UserService, jwtManager *jwt.Manager, cfg *config.Config) *UserHandler {
 	return &UserHandler{
 		userService: userService,
 		jwtManager:  jwtManager,
+		cfg:         cfg,
 	}
 }
 
@@ -70,8 +73,6 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// TODO: Create and store refresh token
-
 	user, err := h.userService.Login(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidCredentials) {
@@ -82,9 +83,23 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// Generate JWT access token
 	userID := uuid.UUID(user.ID.Bytes)
-	accessToken, err := h.jwtManager.GenerateAccessToken(userID)
+
+	// Create refresh token
+	refreshToken, err := h.userService.CreateRefreshToken(
+		c.Request.Context(),
+		userID,
+		h.cfg.JWTRefreshTTL,
+		c.ClientIP(),
+		c.GetHeader("User-Agent"),
+	)
+	if err != nil {
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to create refresh token.")
+		return
+	}
+
+	// Generate JWT access token with refresh token ID
+	accessToken, err := h.jwtManager.GenerateAccessToken(userID, &refreshToken.ID)
 	if err != nil {
 		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate access token.")
 		return
@@ -99,7 +114,9 @@ func (h *UserHandler) Login(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, dto.LoginResponse{
-		AccessToken: accessToken,
-		User:        userResp,
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken.Token,
+		ExpiresAt:    refreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		User:         userResp,
 	})
 }

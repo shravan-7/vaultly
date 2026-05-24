@@ -71,7 +71,7 @@ func main() {
 
 	// Setup handlers
 	healthHandler := handler.NewHealthHandler()
-	userHandler := handler.NewUserHandler(userService, jwtManager)
+	userHandler := handler.NewUserHandler(userService, jwtManager, cfg)
 
 	// Setup router
 	r := router.Setup(healthHandler, userHandler)
