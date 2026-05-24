@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/pkg/password"
 )
 
 var (
@@ -15,6 +16,9 @@ var (
 
 	// ErrUserAlreadyExists is returned when attempting to create a user with an existing email
 	ErrUserAlreadyExists = errors.New("user already exists")
+
+	// ErrInvalidCredentials is returned when login credentials are incorrect
+	ErrInvalidCredentials = errors.New("invalid credentials")
 )
 
 // UserRepository defines the interface for user data operations.
@@ -48,8 +52,8 @@ func NewUserService(repo UserRepository) *UserService {
 }
 
 // RegisterUser creates a new user account.
-// Business logic validation happens here (email format, password requirements, etc.).
-func (s *UserService) RegisterUser(ctx context.Context, email, passwordHash, fullName string) (sqlc.User, error) {
+// The password is hashed before being stored in the database.
+func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fullName string) (sqlc.User, error) {
 	// Check if user already exists
 	_, err := s.repo.GetUserByEmail(ctx, email)
 	if err == nil {
@@ -59,11 +63,37 @@ func (s *UserService) RegisterUser(ctx context.Context, email, passwordHash, ful
 		return sqlc.User{}, err
 	}
 
-	// Create the user
-	return s.repo.CreateUser(ctx, email, passwordHash, fullName)
+	// Hash the password before storing
+	hashedPassword, err := password.HashPassword(plainPassword)
+	if err != nil {
+		return sqlc.User{}, err
+	}
+
+	// Create the user with hashed password
+	return s.repo.CreateUser(ctx, email, hashedPassword, fullName)
 }
 
-// GetUser retrieves a user by email for login purposes.
+// Login authenticates a user with email and password.
+// Returns the user if credentials are valid, or an error otherwise.
+func (s *UserService) Login(ctx context.Context, email, plainPassword string) (sqlc.User, error) {
+	// Get the user by email
+	user, err := s.repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return sqlc.User{}, ErrInvalidCredentials
+		}
+		return sqlc.User{}, err
+	}
+
+	// Verify password
+	if !password.CheckPassword(plainPassword, user.PasswordHash.String) {
+		return sqlc.User{}, ErrInvalidCredentials
+	}
+
+	return user, nil
+}
+
+// GetUser retrieves a user by email.
 func (s *UserService) GetUser(ctx context.Context, email string) (sqlc.User, error) {
 	return s.repo.GetUserByEmail(ctx, email)
 }
