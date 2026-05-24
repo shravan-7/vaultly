@@ -1,0 +1,96 @@
+package jwt
+
+import (
+	"encoding/base64"
+	"fmt"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+
+	"github.com/shravan-7/vaultly/internal/config"
+)
+
+// Claims represents the JWT claims structure
+type Claims struct {
+	UserID uuid.UUID `json:"sub"`
+	jwt.RegisteredClaims
+}
+
+// Manager handles JWT token generation and validation
+type Manager struct {
+	privateKey interface{}
+	publicKey  interface{}
+	cfg        *config.Config
+}
+
+// NewManager creates a new JWT manager from config
+func NewManager(cfg *config.Config) (*Manager, error) {
+	// Decode base64-encoded private key
+	privateKeyPEM, err := base64.StdEncoding.DecodeString(cfg.JWTPrivateKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode private key: %w", err)
+	}
+
+	// Decode base64-encoded public key
+	publicKeyPEM, err := base64.StdEncoding.DecodeString(cfg.JWTPublicKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode public key: %w", err)
+	}
+
+	// Parse RSA private key
+	privateKey, err := jwt.ParseRSAPrivateKeyFromPEM(privateKeyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse private key: %w", err)
+	}
+
+	// Parse RSA public key
+	publicKey, err := jwt.ParseRSAPublicKeyFromPEM(publicKeyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse public key: %w", err)
+	}
+
+	return &Manager{
+		privateKey: privateKey,
+		publicKey:  publicKey,
+		cfg:        cfg,
+	}, nil
+}
+
+// GenerateAccessToken creates a new JWT access token for a user
+func (m *Manager) GenerateAccessToken(userID uuid.UUID) (string, error) {
+	now := time.Now()
+	claims := Claims{
+		UserID: userID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    m.cfg.JWTIssuer,
+			Subject:   userID.String(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(m.cfg.JWTAccessTTL)),
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
+	return token.SignedString(m.privateKey)
+}
+
+// ValidateToken validates a JWT token string and returns the claims
+func (m *Manager) ValidateToken(tokenString string) (*Claims, error) {
+	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
+		// Verify signing method is RS256
+		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+		return m.publicKey, nil
+	})
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse token: %w", err)
+	}
+
+	if claims, ok := token.Claims.(*Claims); ok && token.Valid {
+		return claims, nil
+	}
+
+	return nil, fmt.Errorf("invalid token")
+}
