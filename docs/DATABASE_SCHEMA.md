@@ -455,10 +455,10 @@ The `fields_enc` column stores `base64(12-byte-nonce || ciphertext)`. The plaint
 { "environment": "staging", "content": "DATABASE_URL=postgres://..." }
 
 // type = ssh_key
-{ "private_key": "-----BEGIN...", "public_key": "ssh-rsa ...", "passphrase": "", "host": "10.0.0.1", "username": "ubuntu" }
+{ "privateKey": "-----BEGIN...", "publicKey": "ssh-rsa ...", "passphrase": "", "host": "10.0.0.1", "username": "ubuntu" }
 
 // type = db_credential
-{ "host": "db.example.com", "port": "5432", "database": "myapp", "username": "app_user", "password": "s3cr3t", "ssl_mode": "require", "notes": "" }
+{ "host": "db.example.com", "port": "5432", "database": "myapp", "username": "app_user", "password": "s3cr3t", "sslMode": "require", "notes": "" }
 ```
 
 ---

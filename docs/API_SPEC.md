@@ -33,7 +33,7 @@
 | Header           | Required on                    | Value                        |
 | ---------------- | ------------------------------ | ---------------------------- |
 | `Content-Type`   | All requests with a body       | `application/json`           |
-| `Authorization`  | All authenticated endpoints    | `Bearer <access_token>`      |
+| `Authorization`  | All authenticated endpoints    | `Bearer <accessToken>`      |
 | `X-Workspace-ID` | All workspace-scoped endpoints | UUID of the target workspace |
 
 ### Pagination
@@ -41,25 +41,25 @@
 **Offset-based** (vaults, secrets, members):
 
 ```
-GET /vaults?page=1&per_page=20
+GET /vaults?page=1&perPage=20
 ```
 
 Response `meta`:
 
 ```json
-{ "page": 1, "per_page": 20, "total": 142 }
+{ "page": 1, "perPage": 20, "total": 142 }
 ```
 
 **Cursor-based** (audit logs — large append-only tables):
 
 ```
-GET /audit-logs?cursor=<opaque_cursor>&limit=50
+GET /audit-logs?cursor=<opaqueCursor>&limit=50
 ```
 
 Response `meta`:
 
 ```json
-{ "next_cursor": "base64encodedvalue", "has_more": true, "limit": 50 }
+{ "nextCursor": "base64encodedvalue", "hasMore": true, "limit": 50 }
 ```
 
 ### Timestamps
@@ -97,7 +97,7 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 ```json
 {
   "data": [],
-  "meta": { "page": 1, "per_page": 20, "total": 142 },
+  "meta": { "page": 1, "perPage": 20, "total": 142 },
   "error": null
 }
 ```
@@ -177,7 +177,7 @@ Register a new user account. Creates a personal workspace automatically.
 {
   "email": "jane@example.com",
   "password": "minimum8chars",
-  "full_name": "Jane Doe"
+  "fullName": "Jane Doe"
 }
 ```
 
@@ -189,9 +189,9 @@ Register a new user account. Creates a personal workspace automatically.
     "user": {
       "id": "uuid",
       "email": "jane@example.com",
-      "full_name": "Jane Doe",
-      "email_verified": false,
-      "created_at": "2026-05-16T10:00:00Z"
+      "fullName": "Jane Doe",
+      "emailVerified": false,
+      "createdAt": "2026-05-16T10:00:00Z"
     },
     "message": "Verification email sent. Please check your inbox."
   }
@@ -220,8 +220,8 @@ Register a new user account. Creates a personal workspace automatically.
 ```json
 {
   "data": {
-    "access_token": "eyJ...",
-    "user": { "id": "uuid", "email": "...", "full_name": "..." }
+    "accessToken": "eyJ...",
+    "user": { "id": "uuid", "email": "...", "fullName": "..." }
   }
 }
 ```
@@ -233,9 +233,9 @@ Refresh token set as `HttpOnly` cookie.
 ```json
 {
   "data": {
-    "requires_2fa": true,
+    "requires2fa": true,
     "method": "totp",
-    "session_token": "<short-lived-token>"
+    "sessionToken": "<short-lived-token>"
   }
 }
 ```
@@ -270,7 +270,7 @@ Revokes the current refresh token.
 
 ```json
 {
-  "data": { "access_token": "eyJ..." }
+  "data": { "accessToken": "eyJ..." }
 }
 ```
 
@@ -335,8 +335,8 @@ Sends a magic link to the provided email. If no account exists, returns the same
 ```json
 {
   "data": {
-    "access_token": "eyJ...",
-    "user": { "id": "uuid", "email": "...", "full_name": "..." }
+    "accessToken": "eyJ...",
+    "user": { "id": "uuid", "email": "...", "fullName": "..." }
   }
 }
 ```
@@ -385,8 +385,8 @@ Generates a new TOTP secret and returns a QR code URI. Does NOT enable 2FA yet �
 ```json
 {
   "data": {
-    "otpauth_uri": "otpauth://totp/Vaultly:jane@example.com?secret=BASE32SECRET&issuer=Vaultly",
-    "backup_codes": ["ABCD1234EF", "..."]
+    "otpauthUri": "otpauth://totp/Vaultly:jane@example.com?secret=BASE32SECRET&issuer=Vaultly",
+    "backupCodes": ["ABCD1234EF", "..."]
   }
 }
 ```
@@ -397,7 +397,7 @@ Backup codes shown **once only** — not retrievable again.
 
 ### POST /auth/2fa/totp/verify
 
-**Auth required:** Yes (or via `session_token` from login step)
+**Auth required:** Yes (or via `sessionToken` from login step)
 
 Verifies a TOTP code. On first call after setup, enables TOTP. On login 2FA step, issues full tokens.
 
@@ -406,7 +406,7 @@ Verifies a TOTP code. On first call after setup, enables TOTP. On login 2FA step
 ```json
 {
   "code": "123456",
-  "session_token": "<from-login-response-if-2fa-step>"
+  "sessionToken": "<from-login-response-if-2fa-step>"
 }
 ```
 
@@ -415,8 +415,8 @@ Verifies a TOTP code. On first call after setup, enables TOTP. On login 2FA step
 ```json
 {
   "data": {
-    "access_token": "eyJ...",
-    "user": { "id": "uuid", "email": "...", "full_name": "..." }
+    "accessToken": "eyJ...",
+    "user": { "id": "uuid", "email": "...", "fullName": "..." }
   }
 }
 ```
@@ -433,14 +433,14 @@ Verifies a TOTP code. On first call after setup, enables TOTP. On login 2FA step
 
 ### POST /auth/2fa/email/send
 
-**Auth required:** Yes (or via `session_token`)
+**Auth required:** Yes (or via `sessionToken`)
 
 Sends a 6-digit OTP to the user's email.
 
 **Request:**
 
 ```json
-{ "session_token": "<from-login-response-if-2fa-step>" }
+{ "sessionToken": "<from-login-response-if-2fa-step>" }
 ```
 
 **Response `200`:**
@@ -455,14 +455,14 @@ Sends a 6-digit OTP to the user's email.
 
 ### POST /auth/2fa/email/verify
 
-**Auth required:** Yes (or via `session_token`)
+**Auth required:** Yes (or via `sessionToken`)
 
 **Request:**
 
 ```json
 {
   "code": "847291",
-  "session_token": "<from-login-response-if-2fa-step>"
+  "sessionToken": "<from-login-response-if-2fa-step>"
 }
 ```
 
@@ -471,8 +471,8 @@ Sends a 6-digit OTP to the user's email.
 ```json
 {
   "data": {
-    "access_token": "eyJ...",
-    "user": { "id": "uuid", "email": "...", "full_name": "..." }
+    "accessToken": "eyJ...",
+    "user": { "id": "uuid", "email": "...", "fullName": "..." }
   }
 }
 ```
@@ -503,8 +503,8 @@ Returns all workspaces the authenticated user is a member of.
       "type": "org",
       "plan": "free",
       "role": "admin",
-      "logo_url": null,
-      "created_at": "2026-05-16T10:00:00Z"
+      "logoUrl": null,
+      "createdAt": "2026-05-16T10:00:00Z"
     }
   ]
 }
@@ -537,7 +537,7 @@ Creates a new organisation workspace.
     "slug": "acme-corp",
     "type": "org",
     "plan": "free",
-    "created_at": "2026-05-16T10:00:00Z"
+    "createdAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
@@ -560,12 +560,12 @@ Creates a new organisation workspace.
     "slug": "acme-corp",
     "type": "org",
     "plan": "free",
-    "owner_id": "uuid",
-    "logo_url": null,
-    "member_count": 4,
-    "vault_count": 2,
-    "created_at": "2026-05-16T10:00:00Z",
-    "updated_at": "2026-05-16T10:00:00Z"
+    "ownerId": "uuid",
+    "logoUrl": null,
+    "memberCount": 4,
+    "vaultCount": 2,
+    "createdAt": "2026-05-16T10:00:00Z",
+    "updatedAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
@@ -581,7 +581,7 @@ Creates a new organisation workspace.
 ```json
 {
   "name": "Acme Corp Renamed",
-  "logo_url": "https://..."
+  "logoUrl": "https://..."
 }
 ```
 
@@ -621,15 +621,15 @@ Soft-deletes the workspace. All members lose access. All vaults and secrets are 
 {
   "data": [
     {
-      "user_id": "uuid",
+      "userId": "uuid",
       "email": "jane@example.com",
-      "full_name": "Jane Doe",
-      "avatar_url": null,
+      "fullName": "Jane Doe",
+      "avatarUrl": null,
       "role": "admin",
-      "joined_at": "2026-05-16T10:00:00Z"
+      "joinedAt": "2026-05-16T10:00:00Z"
     }
   ],
-  "meta": { "page": 1, "per_page": 20, "total": 4 }
+  "meta": { "page": 1, "perPage": 20, "total": 4 }
 }
 ```
 
@@ -656,8 +656,8 @@ Soft-deletes the workspace. All members lose access. All vaults and secrets are 
     "id": "uuid",
     "email": "newmember@example.com",
     "role": "member",
-    "expires_at": "2026-05-18T10:00:00Z",
-    "created_at": "2026-05-16T10:00:00Z"
+    "expiresAt": "2026-05-18T10:00:00Z",
+    "createdAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
@@ -679,7 +679,7 @@ Invite email dispatched asynchronously.
 **Response `200`:**
 
 ```json
-{ "data": { "workspace_id": "uuid", "role": "member" } }
+{ "data": { "workspaceId": "uuid", "role": "member" } }
 ```
 
 **Errors:** `bad_request` (expired, used, or wrong email)
@@ -699,7 +699,7 @@ Invite email dispatched asynchronously.
 **Response `200`:**
 
 ```json
-{ "data": { "user_id": "uuid", "role": "viewer" } }
+{ "data": { "userId": "uuid", "role": "viewer" } }
 ```
 
 **Errors:** `forbidden` (cannot downgrade owner), `not_found`
@@ -740,12 +740,12 @@ All vault endpoints require `Authorization` + `X-Workspace-ID`.
       "name": "Production",
       "description": "Production credentials",
       "color": "#ef4444",
-      "secret_count": 12,
-      "created_by": "uuid",
-      "created_at": "2026-05-16T10:00:00Z"
+      "secretCount": 12,
+      "createdBy": "uuid",
+      "createdAt": "2026-05-16T10:00:00Z"
     }
   ],
-  "meta": { "page": 1, "per_page": 20, "total": 3 }
+  "meta": { "page": 1, "perPage": 20, "total": 3 }
 }
 ```
 
@@ -824,7 +824,7 @@ Soft-deletes the vault and all secrets within it.
 ```json
 {
   "data": {
-    "job_id": "uuid",
+    "jobId": "uuid",
     "message": "Export queued. You will receive an email when the download is ready."
   }
 }
@@ -851,21 +851,21 @@ All secret endpoints require `Authorization` + `X-Workspace-ID`.
   "data": [
     {
       "id": "uuid",
-      "vault_id": "uuid",
+      "vaultId": "uuid",
       "type": "api_key",
       "label": "Stripe Production",
       "description": "Main Stripe API key",
       "tags": ["billing", "production"],
-      "environment_tag": "production",
+      "environmentTag": "production",
       "status": "active",
-      "expires_at": "2026-12-01T00:00:00Z",
-      "current_version_number": 3,
-      "created_by": "uuid",
-      "created_at": "2026-05-16T10:00:00Z",
-      "updated_at": "2026-05-16T10:00:00Z"
+      "expiresAt": "2026-12-01T00:00:00Z",
+      "currentVersionNumber": 3,
+      "createdBy": "uuid",
+      "createdAt": "2026-05-16T10:00:00Z",
+      "updatedAt": "2026-05-16T10:00:00Z"
     }
   ],
-  "meta": { "page": 1, "per_page": 20, "total": 8 }
+  "meta": { "page": 1, "perPage": 20, "total": 8 }
 }
 ```
 
@@ -887,8 +887,8 @@ The request body shape varies by `type`. All value fields are encrypted server-s
   "label": "Stripe Production",
   "description": "Main Stripe key",
   "tags": ["billing"],
-  "environment_tag": "production",
-  "expires_at": "2026-12-01T00:00:00Z",
+  "environmentTag": "production",
+  "expiresAt": "2026-12-01T00:00:00Z",
   "fields": {
     "service": "Stripe",
     "key": "sk_live_...",
@@ -905,14 +905,14 @@ The request body shape varies by `type`. All value fields are encrypted server-s
   "type": "db_credential",
   "label": "Prod Postgres",
   "tags": ["database"],
-  "environment_tag": "production",
+  "environmentTag": "production",
   "fields": {
     "host": "db.example.com",
     "port": "5432",
     "database": "myapp",
     "username": "app_user",
     "password": "s3cr3t",
-    "ssl_mode": "require",
+    "sslMode": "require",
     "notes": ""
   }
 }
@@ -938,13 +938,13 @@ The request body shape varies by `type`. All value fields are encrypted server-s
     "label": "Stripe Production",
     "description": "",
     "tags": ["billing"],
-    "environment_tag": "production",
+    "environmentTag": "production",
     "status": "active",
-    "expires_at": "2026-12-01T00:00:00Z",
-    "current_version_number": 3,
+    "expiresAt": "2026-12-01T00:00:00Z",
+    "currentVersionNumber": 3,
     "fields": null,
-    "created_at": "...",
-    "updated_at": "..."
+    "createdAt": "...",
+    "updatedAt": "..."
   }
 }
 ```
@@ -987,7 +987,7 @@ Creates a new version automatically. Returns updated metadata (no value fields).
   "label": "Stripe Production v2",
   "description": "Rotated key",
   "tags": ["billing", "rotated"],
-  "expires_at": "2027-01-01T00:00:00Z",
+  "expiresAt": "2027-01-01T00:00:00Z",
   "fields": {
     "service": "Stripe",
     "key": "sk_live_newkey...",
@@ -1040,7 +1040,7 @@ Creates a cross-org share link for the secret's current version.
 ```json
 {
   "ttl": "24h",
-  "max_views": 1,
+  "maxViews": 1,
   "password": "optional-password-or-omit"
 }
 ```
@@ -1054,10 +1054,10 @@ Creates a cross-org share link for the secret's current version.
   "data": {
     "id": "uuid",
     "url": "http://localhost:3000/share/<token>",
-    "expires_at": "2026-05-17T10:00:00Z",
-    "max_views": 1,
-    "password_protected": true,
-    "created_at": "2026-05-16T10:00:00Z"
+    "expiresAt": "2026-05-17T10:00:00Z",
+    "maxViews": 1,
+    "passwordProtected": true,
+    "createdAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
@@ -1077,19 +1077,19 @@ Creates a cross-org share link for the secret's current version.
   "data": [
     {
       "id": "uuid",
-      "version_number": 3,
-      "version_label": "post-rotation",
-      "created_by": "uuid",
-      "created_at": "2026-05-16T10:00:00Z",
-      "is_current": true
+      "versionNumber": 3,
+      "versionLabel": "post-rotation",
+      "createdBy": "uuid",
+      "createdAt": "2026-05-16T10:00:00Z",
+      "isCurrent": true
     },
     {
       "id": "uuid",
-      "version_number": 2,
-      "version_label": "pre-rotation",
-      "created_by": "uuid",
-      "created_at": "2026-04-01T00:00:00Z",
-      "is_current": false
+      "versionNumber": 2,
+      "versionLabel": "pre-rotation",
+      "createdBy": "uuid",
+      "createdAt": "2026-04-01T00:00:00Z",
+      "isCurrent": false
     }
   ]
 }
@@ -1119,7 +1119,7 @@ Creates a new version as a copy of the specified version (copy-on-restore — hi
 {
   "data": {
     "message": "Version restored as new current version.",
-    "new_version_number": 4
+    "newVersionNumber": 4
   }
 }
 ```
@@ -1135,13 +1135,13 @@ Updates the human-readable label of a version.
 **Request:**
 
 ```json
-{ "version_label": "pre-incident-2026-05" }
+{ "versionLabel": "pre-incident-2026-05" }
 ```
 
 **Response `200`:**
 
 ```json
-{ "data": { "version_id": "uuid", "version_label": "pre-incident-2026-05" } }
+{ "data": { "versionId": "uuid", "versionLabel": "pre-incident-2026-05" } }
 ```
 
 ---
@@ -1166,15 +1166,15 @@ Returns requests relevant to the calling user:
   "data": [
     {
       "id": "uuid",
-      "vault_id": "uuid",
-      "vault_name": "Production",
-      "requester_id": "uuid",
-      "requester_email": "dev@example.com",
+      "vaultId": "uuid",
+      "vaultName": "Production",
+      "requesterId": "uuid",
+      "requesterEmail": "dev@example.com",
       "status": "pending",
-      "created_at": "2026-05-16T10:00:00Z"
+      "createdAt": "2026-05-16T10:00:00Z"
     }
   ],
-  "meta": { "page": 1, "per_page": 20, "total": 2 }
+  "meta": { "page": 1, "perPage": 20, "total": 2 }
 }
 ```
 
@@ -1188,7 +1188,7 @@ Returns requests relevant to the calling user:
 
 ```json
 {
-  "vault_id": "uuid",
+  "vaultId": "uuid",
   "message": "I need access for the onboarding task."
 }
 ```
@@ -1199,9 +1199,9 @@ Returns requests relevant to the calling user:
 {
   "data": {
     "id": "uuid",
-    "vault_id": "uuid",
+    "vaultId": "uuid",
     "status": "pending",
-    "created_at": "2026-05-16T10:00:00Z"
+    "createdAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
@@ -1218,7 +1218,7 @@ Returns requests relevant to the calling user:
 
 ```json
 {
-  "ttl_hours": 24
+  "ttlHours": 24
 }
 ```
 
@@ -1231,8 +1231,8 @@ Returns requests relevant to the calling user:
   "data": {
     "id": "uuid",
     "status": "approved",
-    "grant_expires_at": "2026-05-17T10:00:00Z",
-    "reviewed_at": "2026-05-16T10:00:00Z"
+    "grantExpiresAt": "2026-05-17T10:00:00Z",
+    "reviewedAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
@@ -1256,8 +1256,8 @@ Returns requests relevant to the calling user:
   "data": {
     "id": "uuid",
     "status": "rejected",
-    "rejection_reason": "Please request staging access instead.",
-    "reviewed_at": "2026-05-16T10:00:00Z"
+    "rejectionReason": "Please request staging access instead.",
+    "reviewedAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
@@ -1295,15 +1295,15 @@ Lists all active share links in the workspace.
   "data": [
     {
       "id": "uuid",
-      "secret_id": "uuid",
-      "secret_label": "Stripe Production",
+      "secretId": "uuid",
+      "secretLabel": "Stripe Production",
       "url": "http://localhost:3000/share/<token>",
-      "password_protected": true,
-      "max_views": 1,
-      "view_count": 0,
-      "expires_at": "2026-05-17T10:00:00Z",
-      "created_by": "uuid",
-      "created_at": "2026-05-16T10:00:00Z"
+      "passwordProtected": true,
+      "maxViews": 1,
+      "viewCount": 0,
+      "expiresAt": "2026-05-17T10:00:00Z",
+      "createdBy": "uuid",
+      "createdAt": "2026-05-16T10:00:00Z"
     }
   ]
 }
@@ -1337,10 +1337,10 @@ Returns share link metadata. Does NOT return the decrypted secret value — use 
 {
   "data": {
     "id": "uuid",
-    "secret_type": "api_key",
-    "secret_label": "Stripe Production",
-    "password_protected": false,
-    "expires_at": "2026-05-17T10:00:00Z",
+    "secretType": "api_key",
+    "secretLabel": "Stripe Production",
+    "passwordProtected": false,
+    "expiresAt": "2026-05-17T10:00:00Z",
     "fields": null
   }
 }
@@ -1400,20 +1400,20 @@ Verifies the link password. On success, stores an unlock session in Redis (5-min
   "data": [
     {
       "id": "uuid",
-      "actor_id": "uuid",
-      "actor_email": "jane@example.com",
+      "actorId": "uuid",
+      "actorEmail": "jane@example.com",
       "action": "secret.viewed",
-      "resource_type": "secret",
-      "resource_id": "uuid",
-      "resource_label": "Stripe Production",
-      "ip_address": "203.0.113.1",
+      "resourceType": "secret",
+      "resourceId": "uuid",
+      "resourceLabel": "Stripe Production",
+      "ipAddress": "203.0.113.1",
       "metadata": {},
-      "created_at": "2026-05-16T10:00:00Z"
+      "createdAt": "2026-05-16T10:00:00Z"
     }
   ],
   "meta": {
-    "next_cursor": "base64cursor",
-    "has_more": true,
+    "nextCursor": "base64cursor",
+    "hasMore": true,
     "limit": 50
   }
 }
@@ -1434,7 +1434,7 @@ Triggers a background job to export the filtered audit log as a CSV file. The fi
   "from": "2026-01-01T00:00:00Z",
   "to": "2026-05-16T23:59:59Z",
   "action": null,
-  "resource_type": null
+  "resourceType": null
 }
 ```
 
@@ -1443,7 +1443,7 @@ Triggers a background job to export the filtered audit log as a CSV file. The fi
 ```json
 {
   "data": {
-    "job_id": "uuid",
+    "jobId": "uuid",
     "message": "Export queued. You will receive an email with the download link."
   }
 }
@@ -1457,7 +1457,7 @@ Triggers a background job to export the filtered audit log as a CSV file. The fi
 
 **Auth required:** Yes (JWT in query param)
 
-**URL:** `ws://localhost:8080/ws?token=<access_token>`
+**URL:** `ws://localhost:8080/ws?token=<accessToken>`
 
 The `token` query parameter must be a valid, non-expired JWT access token. The server rejects the upgrade with `401` if the token is invalid or expired.
 
@@ -1481,7 +1481,7 @@ Currently the WebSocket is server-push only. Clients do not send application mes
 {
   "type": "access_request.approved",
   "payload": {},
-  "sent_at": "2026-05-16T10:00:00Z"
+  "sentAt": "2026-05-16T10:00:00Z"
 }
 ```
 
@@ -1494,8 +1494,8 @@ Currently the WebSocket is server-push only. Clients do not send application mes
 | `access_request.rejected` | `request_id`, `vault_id`, `vault_name`, `rejected_by`, `reason`     |
 | `access.revoked`          | `vault_id`, `vault_name`, `revoked_by`                              |
 | `secret.expiry_warning`   | `secret_id`, `secret_label`, `vault_id`, `expires_at`               |
-| `member.joined`           | `user_id`, `full_name`, `role`                                      |
-| `member.removed`          | `user_id`, `full_name`                                              |
+| `member.joined`           | `userId`, `fullName`, `role`                                      |
+| `member.removed`          | `userId`, `fullName`                                              |
 | `vault.updated`           | `vault_id`, `vault_name`, `updated_by`                              |
 
 ---
