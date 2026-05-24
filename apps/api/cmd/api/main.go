@@ -15,6 +15,8 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/repository/postgres"
+	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
@@ -56,11 +58,16 @@ func main() {
 
 	logger.Info("database connection established")
 
+	// Wire up dependencies: Database → Repository → Service → Handler
+	userRepo := postgres.NewUserRepository(db)
+	userService := service.NewUserService(userRepo)
+
 	// Setup handlers
 	healthHandler := handler.NewHealthHandler()
+	userHandler := handler.NewUserHandler(userService)
 
 	// Setup router
-	r := router.Setup(healthHandler)
+	r := router.Setup(healthHandler, userHandler)
 
 	// Create HTTP server
 	srv := &http.Server{
