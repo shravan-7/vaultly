@@ -1,0 +1,55 @@
+# Vaultly
+
+A secure, team-oriented credential and secret sharing SaaS platform.
+
+**Tech Stack:** Go 1.23+ (API), Next.js 15 (Web), PostgreSQL 17, Redis 7.4
+
+**Purpose:** Teams can securely store, share, and monitor access to sensitive credentials with AES-256-GCM encryption, role-based permissions, and full audit logging.
+
+---
+
+## Quick Reference
+
+| Document | Description |
+|----------|-------------|
+| [PRD](docs/PRD.md) | Product requirements, user personas, and milestones |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | System design, data flows, and scaling strategy |
+| [API_SPEC](docs/API_SPEC.md) | Complete API endpoint documentation |
+| [SECURITY](docs/SECURITY.md) | Threat model, encryption design, and security decisions |
+| [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Full database schema with indexes and constraints |
+| [ADRs](docs/adr/) | Architecture Decision Records |
+
+---
+
+## Development
+
+```bash
+# Start infrastructure
+docker compose up -d postgres redis
+
+# Run migrations
+make migrate-up
+
+# Start services (separate terminals)
+make dev-api    # Go API server on :8080
+make dev-worker # Background worker
+make dev-web    # Next.js web app on :3000
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked in the GitHub repository using the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Uses default triage label vocabulary. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context layout with separate domain documentation per service. See `docs/agents/domain.md`.

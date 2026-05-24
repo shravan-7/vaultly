@@ -288,7 +288,7 @@ vaultly/                              ← repo root
 │   ├── API_SPEC.md
 │   ├── ENV_VARS.md
 │   ├── SECURITY.md
-│   └── DECISIONS.md
+│   └── adr/                         ← Architecture Decision Records (individual files)
 │
 ├── docker/
 │   ├── api.Dockerfile
@@ -313,10 +313,10 @@ The following documents must be completed **before Milestone 1 coding begins**. 
 | **`SECURITY.md`**        | M2, M4  | AES-256-GCM design (key source, nonce strategy, storage format), token lifecycle (JWT + refresh rotation), 2FA flows, share link threat model, and key rotation plan for post-v1.  |
 | **`API_SPEC.md`**        | M2–M10  | Every endpoint — method, path, auth requirement, request body, response shape, error codes. Frontend and backend must agree on this contract before either side builds against it. |
 | **`ARCHITECTURE.md`**    | M1      | Expanded system diagram, data flow narrative, WebSocket hub design, worker task flow, tenant isolation strategy, scale-out notes.                                                  |
-| **`DECISIONS.md`**       | ongoing | Architecture Decision Records (ADRs). Seed entries cover the 7 decisions in Section 23; new entries added as major choices are made during development.                            |
+| **`docs/adr/`**          | ongoing | Architecture Decision Records (ADRs). Individual files per decision; new entries added as major choices are made during development.                                              |
 
 **Recommended writing order:**
-`ENV_VARS.md` → `DATABASE_SCHEMA.md` → `SECURITY.md` → `API_SPEC.md` → `ARCHITECTURE.md` → `DECISIONS.md`
+`ENV_VARS.md` → `DATABASE_SCHEMA.md` → `SECURITY.md` → `API_SPEC.md` → `ARCHITECTURE.md` → `docs/adr/`
 
 ---
 
@@ -938,7 +938,7 @@ workspace_usage                      ← materialized view, 5-min refresh
 - [ ] `docs/SECURITY.md`
 - [ ] `docs/API_SPEC.md`
 - [ ] `docs/ARCHITECTURE.md`
-- [ ] `docs/DECISIONS.md` — seed 7 entries from Section 23
+- [ ] `docs/adr/` — seed 7 entries from Section 23
 
 ### Milestone 1 — Foundation (Week 1)
 
@@ -1067,7 +1067,7 @@ workspace_usage                      ← materialized view, 5-min refresh
 
 ## 23. Design Decisions Log
 
-Seed entries — full ADR format in `docs/DECISIONS.md`.
+Seed entries — full ADR format in `docs/adr/` (individual files, numbered sequentially).
 
 | #   | Decision                  | Chosen                                             | Rejected                      | Rationale                                                                                                 |
 | --- | ------------------------- | -------------------------------------------------- | ----------------------------- | --------------------------------------------------------------------------------------------------------- |
