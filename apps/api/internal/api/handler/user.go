@@ -33,8 +33,6 @@ func (h *UserHandler) Register(c *gin.Context) {
 		return
 	}
 
-	// TODO: Hash password with bcrypt before passing to service
-	// For now, passing directly (INSECURE - this is a placeholder)
 	user, err := h.userService.RegisterUser(c.Request.Context(), req.Email, req.Password, req.FullName)
 	if err != nil {
 		switch {
@@ -69,13 +67,12 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// TODO: Implement password verification with bcrypt
 	// TODO: Generate JWT access token
 	// TODO: Create and store refresh token
 
-	user, err := h.userService.GetUser(c.Request.Context(), req.Email)
+	user, err := h.userService.Login(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
-		if errors.Is(err, service.ErrUserNotFound) {
+		if errors.Is(err, service.ErrInvalidCredentials) {
 			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid email or password.")
 			return
 		}
