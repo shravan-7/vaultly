@@ -10,25 +10,25 @@ type ErrorCode string
 
 const (
 	// General errors
-	ErrBadRequest     ErrorCode = "bad_request"
-	ErrNotFound       ErrorCode = "not_found"
-	ErrConflict       ErrorCode = "conflict"
-	ErrInternal       ErrorCode = "internal_error"
-	ErrValidation     ErrorCode = "validation_error"
+	ErrBadRequest ErrorCode = "bad_request"
+	ErrNotFound   ErrorCode = "not_found"
+	ErrConflict   ErrorCode = "conflict"
+	ErrInternal   ErrorCode = "internal_error"
+	ErrValidation ErrorCode = "validation_error"
 
 	// Auth errors
-	ErrUnauthorized       ErrorCode = "unauthorized"
-	ErrTokenExpired       ErrorCode = "token_expired"
-	ErrInvalidCredentials ErrorCode = "invalid_credentials"
-	ErrEmailNotVerified   ErrorCode = "email_not_verified"
-	Err2FARequired        ErrorCode = "2fa_required"
-	ErrInvalid2FACode     ErrorCode = "invalid_2fa_code"
-	ErrAccountLocked      ErrorCode = "account_locked"
+	ErrUnauthorized     ErrorCode = "unauthorized"
+	ErrTokenExpired     ErrorCode = "token_expired"
+	ErrInvalidAuth      ErrorCode = "invalid_auth"
+	ErrEmailNotVerified ErrorCode = "email_not_verified"
+	Err2FARequired      ErrorCode = "2fa_required"
+	ErrInvalid2FACode   ErrorCode = "invalid_2fa_code"
+	ErrAccountLocked    ErrorCode = "account_locked"
 
 	// Permission errors
-	ErrForbidden          ErrorCode = "forbidden"
-	ErrPlanLimitReached   ErrorCode = "plan_limit_reached"
-	ErrVaultAccessDenied  ErrorCode = "vault_access_denied"
+	ErrForbidden         ErrorCode = "forbidden"
+	ErrPlanLimitReached  ErrorCode = "plan_limit_reached"
+	ErrVaultAccessDenied ErrorCode = "vault_access_denied"
 
 	// Resource errors
 	ErrShareLinkExpired   ErrorCode = "share_link_expired"
@@ -36,10 +36,10 @@ const (
 	ErrSecretExpired      ErrorCode = "secret_expired"
 
 	// Rate limiting
-	ErrRateLimitExceeded  ErrorCode = "rate_limit_exceeded"
+	ErrRateLimitExceeded ErrorCode = "rate_limit_exceeded"
 
 	// Feature flags
-	ErrFeatureDisabled    ErrorCode = "feature_disabled"
+	ErrFeatureDisabled ErrorCode = "feature_disabled"
 )
 
 // AppError represents an application error with additional context

@@ -17,7 +17,7 @@ func NewHealthHandler() *HealthHandler {
 // GetHealth returns the health status of the service
 func (h *HealthHandler) GetHealth(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
-		"status": "ok",
+		"status":  "ok",
 		"service": "vaultly-api",
 	})
 }
