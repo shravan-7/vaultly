@@ -15,6 +15,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/logger"
@@ -62,9 +63,15 @@ func main() {
 	userRepo := postgres.NewUserRepository(db)
 	userService := service.NewUserService(userRepo)
 
+	// Initialize JWT manager for token generation
+	jwtManager, err := jwt.NewManager(cfg)
+	if err != nil {
+		logger.Fatal("failed to initialize JWT manager", zap.Error(err))
+	}
+
 	// Setup handlers
 	healthHandler := handler.NewHealthHandler()
-	userHandler := handler.NewUserHandler(userService)
+	userHandler := handler.NewUserHandler(userService, jwtManager)
 
 	// Setup router
 	r := router.Setup(healthHandler, userHandler)

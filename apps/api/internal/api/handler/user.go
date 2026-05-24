@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -16,12 +17,14 @@ import (
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
 	userService *service.UserService
+	jwtManager  *jwt.Manager
 }
 
 // NewUserHandler creates a new user handler
-func NewUserHandler(userService *service.UserService) *UserHandler {
+func NewUserHandler(userService *service.UserService, jwtManager *jwt.Manager) *UserHandler {
 	return &UserHandler{
 		userService: userService,
+		jwtManager:  jwtManager,
 	}
 }
 
@@ -67,7 +70,6 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// TODO: Generate JWT access token
 	// TODO: Create and store refresh token
 
 	user, err := h.userService.Login(c.Request.Context(), req.Email, req.Password)
@@ -80,17 +82,24 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
+	// Generate JWT access token
+	userID := uuid.UUID(user.ID.Bytes)
+	accessToken, err := h.jwtManager.GenerateAccessToken(userID)
+	if err != nil {
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate access token.")
+		return
+	}
+
 	userResp := dto.UserResponse{
-		ID:            uuid.UUID(user.ID.Bytes).String(),
+		ID:            userID.String(),
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerifiedAt.Valid,
 		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
 	}
 
-	// TODO: Return actual JWT token
 	response.Success(c, http.StatusOK, dto.LoginResponse{
-		AccessToken: "placeholder-jwt-token",
+		AccessToken: accessToken,
 		User:        userResp,
 	})
 }
