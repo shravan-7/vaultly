@@ -7,7 +7,7 @@ import (
 )
 
 // Setup configures all routes for the API server
-func Setup(healthHandler *handler.HealthHandler) *gin.Engine {
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler) *gin.Engine {
 	// Set Gin mode based on environment
 	gin.SetMode(gin.ReleaseMode)
 
@@ -23,7 +23,14 @@ func Setup(healthHandler *handler.HealthHandler) *gin.Engine {
 	// API v1 routes
 	v1 := router.Group("/api/v1")
 	{
-		// Routes will be added here in future milestones
+		// Auth routes
+		auth := v1.Group("/auth")
+		{
+			auth.POST("/register", userHandler.Register)
+			auth.POST("/login", userHandler.Login)
+		}
+
+		// Ping endpoint for testing
 		v1.GET("/ping", func(c *gin.Context) {
 			c.JSON(200, gin.H{"message": "pong"})
 		})
