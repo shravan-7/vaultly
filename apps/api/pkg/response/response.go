@@ -23,12 +23,12 @@ type Error struct {
 
 // Meta is used for pagination metadata
 type Meta struct {
-	Page       int   `json:"page,omitempty"`
-	PerPage    int   `json:"per_page,omitempty"`
-	Total      int   `json:"total,omitempty"`
+	Page       int    `json:"page,omitempty"`
+	PerPage    int    `json:"per_page,omitempty"`
+	Total      int    `json:"total,omitempty"`
 	NextCursor string `json:"next_cursor,omitempty"`
-	HasMore    bool  `json:"has_more,omitempty"`
-	Limit      int   `json:"limit,omitempty"`
+	HasMore    bool   `json:"has_more,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
 }
 
 // Success sends a successful response with data
@@ -46,8 +46,8 @@ func SuccessWithMeta(c *gin.Context, code int, data interface{}, meta interface{
 	})
 }
 
-// Error sends an error response
-func Error(c *gin.Context, code int, errCode string, message string) {
+// SendError sends an error response
+func SendError(c *gin.Context, code int, errCode string, message string) {
 	c.JSON(code, Envelope{
 		Error: &Error{
 			Code:    errCode,

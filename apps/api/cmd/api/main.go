@@ -9,12 +9,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/shravan/vaultly/internal/api/handler"
-	"github.com/shravan/vaultly/internal/api/router"
-	"github.com/shravan/vaultly/internal/config"
-	"github.com/shravan/vaultly/internal/database"
-	"github.com/shravan/vaultly/pkg/logger"
 	"go.uber.org/zap"
+
+	"github.com/shravan-7/vaultly/internal/api/handler"
+	"github.com/shravan-7/vaultly/internal/api/router"
+	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
 func main() {
@@ -26,7 +27,7 @@ func main() {
 	}
 
 	// Initialize logger
-	if err := logger.Initialize(&logger.Config{
+	if err = logger.Initialize(&logger.Config{
 		Environment: cfg.AppEnv,
 		Level:       "info",
 	}); err != nil {

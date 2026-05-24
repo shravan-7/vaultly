@@ -21,6 +21,11 @@ func NewPool(ctx context.Context, databaseURL string, maxOpenConns, maxIdleConns
 	}
 
 	// Set pool configuration
+	// Validate maxOpenConns is within safe bounds for int32 conversion
+	const maxConnsLimit = 10000 // Practical upper limit for connection pools
+	if maxOpenConns < 0 || maxOpenConns > maxConnsLimit {
+		return nil, fmt.Errorf("invalid maxOpenConns: %d (must be between 0 and %d)", maxOpenConns, maxConnsLimit)
+	}
 	config.MaxConns = int32(maxOpenConns)
 	config.MaxConnLifetime = connMaxLifetime
 	config.HealthCheckPeriod = 1 * time.Minute

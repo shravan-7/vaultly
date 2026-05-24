@@ -2,7 +2,8 @@ package router
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/shravan/vaultly/internal/api/handler"
+
+	"github.com/shravan-7/vaultly/internal/api/handler"
 )
 
 // Setup configures all routes for the API server

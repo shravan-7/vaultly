@@ -72,4 +72,4 @@ formatters:
     gofmt:
       simplify: true
     goimports:
-      local-prefixes: [github.com/shravan/vaultly]
+      local-prefixes: [github.com/shravan-7/vaultly]

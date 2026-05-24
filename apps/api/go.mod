@@ -1,4 +1,4 @@
-module github.com/shravan/vaultly
+module github.com/shravan-7/vaultly
 
 go 1.26.2
 

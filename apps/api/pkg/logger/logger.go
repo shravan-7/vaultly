@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"fmt"
 	"os"
 
 	"go.uber.org/zap"
@@ -23,8 +24,8 @@ func Initialize(cfg *Config) error {
 	// Parse log level
 	level := zapcore.InfoLevel
 	if cfg.Level != "" {
-		if err := level.UnmarshalText([]byte(cfg.Level)); err == nil {
-			// level parsed successfully
+		if err := level.UnmarshalText([]byte(cfg.Level)); err != nil {
+			return fmt.Errorf("invalid log level %q: %w", cfg.Level, err)
 		}
 	}
 
@@ -69,7 +70,10 @@ func Initialize(cfg *Config) error {
 // Sync flushes any buffered log entries
 func Sync() {
 	if Logger != nil {
-		_ = Logger.Sync()
+		// Log sync errors to stderr as the logger may be shutting down
+		if err := Logger.Sync(); err != nil {
+			fmt.Fprintf(os.Stderr, "logger sync error: %v\n", err)
+		}
 	}
 }
 

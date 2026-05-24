@@ -6,9 +6,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/shravan/vaultly/internal/config"
-	"github.com/shravan/vaultly/pkg/logger"
 	"go.uber.org/zap"
+
+	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
 func main() {

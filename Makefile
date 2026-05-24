@@ -1,5 +1,5 @@
 # Vaultly - Makefile
-# https://github.com/shravan/vaultly
+# https://github.com/shravan-7/vaultly
 
 .PHONY: dev dev-infra dev-api dev-worker dev-web
 .PHONY: migrate-up migrate-down migrate-create sqlc
