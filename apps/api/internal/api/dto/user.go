@@ -58,3 +58,13 @@ type PasswordResetConfirmRequest struct {
 	Token    string `json:"token" binding:"required"`
 	Password string `json:"password" binding:"required,min=8"`
 }
+
+// EmailVerificationRequest represents the email verification request body
+type EmailVerificationRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+// VerifyEmailRequest represents the email verification confirmation request body
+type VerifyEmailRequest struct {
+	Token string `json:"token" binding:"required"`
+}

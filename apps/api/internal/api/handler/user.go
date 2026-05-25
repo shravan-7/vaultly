@@ -346,3 +346,77 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 		"message": "Password reset successfully. Please login with your new password.",
 	})
 }
+
+// RequestEmailVerification handles POST /api/v1/auth/email-verification/request
+// Generates a new email verification token for the user's email.
+func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
+	var req dto.EmailVerificationRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+
+	// Generate email verification token (24 hour TTL)
+	verifyToken, err := h.userService.RequestEmailVerification(c.Request.Context(), req.Email, 24*time.Hour)
+	if err != nil {
+		if errors.Is(err, service.ErrUserNotFound) {
+			response.SendError(c, http.StatusNotFound, string(apperrors.ErrNotFound), "No account found with this email.")
+			return
+		}
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate verification token.")
+		return
+	}
+
+	// TODO: In production, send email with verifyToken.Token
+	// For now, return the token in response for testing
+	response.Success(c, http.StatusOK, gin.H{
+		"message":     "Email verification token generated (email not implemented)",
+		"verifyToken": verifyToken.Token, // Remove in production - send via email
+		"expiresAt":   verifyToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+	})
+}
+
+// VerifyEmail handles POST /api/v1/auth/verify-email
+// Validates an email verification token and marks the user's email as verified.
+func (h *UserHandler) VerifyEmail(c *gin.Context) {
+	var req dto.VerifyEmailRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+
+	// The token is hex-encoded (64 hex chars), decode it first
+	tokenRaw, err := hex.DecodeString(req.Token)
+	if err != nil {
+		response.SendError(c, http.StatusBadRequest, string(apperrors.ErrBadRequest), "Invalid token format.")
+		return
+	}
+
+	// Hash the raw token bytes with SHA-256 for database lookup
+	tokenHashBytes := sha256.Sum256(tokenRaw)
+	tokenHash := hex.EncodeToString(tokenHashBytes[:])
+
+	// Verify the email
+	user, err := h.userService.VerifyEmail(c.Request.Context(), tokenHash)
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidEmailVerificationToken) {
+			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired verification token.")
+			return
+		}
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to verify email.")
+		return
+	}
+
+	userResp := dto.UserResponse{
+		ID:            uuid.UUID(user.ID.Bytes).String(),
+		Email:         user.Email,
+		FullName:      user.FullName,
+		EmailVerified: user.EmailVerifiedAt.Valid,
+		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
+	}
+
+	response.Success(c, http.StatusOK, gin.H{
+		"message": "Email verified successfully.",
+		"user":    userResp,
+	})
+}

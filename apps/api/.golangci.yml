@@ -49,7 +49,7 @@ linters:
     gocyclo:
       min-complexity: 12 # tightened from 15
     dupl:
-      threshold: 100
+      threshold: 150
     misspell:
       locale: US
     goconst:

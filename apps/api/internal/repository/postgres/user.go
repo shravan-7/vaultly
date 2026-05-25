@@ -162,3 +162,45 @@ func (r *userRepository) MarkPasswordResetTokenUsed(ctx context.Context, id pgty
 func (r *userRepository) RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error {
 	return r.q.RevokeAllUserPasswordResetTokens(ctx, userID)
 }
+
+// CreateEmailVerificationToken creates a new email verification token.
+func (r *userRepository) CreateEmailVerificationToken(ctx context.Context, arg sqlc.CreateEmailVerificationTokenParams) (sqlc.EmailVerificationToken, error) {
+	return r.q.CreateEmailVerificationToken(ctx, arg)
+}
+
+// GetEmailVerificationTokenByHash retrieves an email verification token by its hash.
+// Returns service.ErrUserNotFound if token doesn't exist, is used, or is expired.
+func (r *userRepository) GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (sqlc.EmailVerificationToken, error) {
+	token, err := r.q.GetEmailVerificationTokenByHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.EmailVerificationToken{}, service.ErrUserNotFound
+		}
+		return sqlc.EmailVerificationToken{}, err
+	}
+	return token, nil
+}
+
+// MarkEmailVerificationTokenUsed marks an email verification token as used.
+func (r *userRepository) MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (sqlc.EmailVerificationToken, error) {
+	token, err := r.q.MarkEmailVerificationTokenUsed(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.EmailVerificationToken{}, service.ErrUserNotFound
+		}
+		return sqlc.EmailVerificationToken{}, err
+	}
+	return token, nil
+}
+
+// VerifyUserEmail marks a user's email as verified.
+func (r *userRepository) VerifyUserEmail(ctx context.Context, userID pgtype.UUID) (sqlc.User, error) {
+	user, err := r.q.VerifyUserEmail(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.User{}, service.ErrUserNotFound
+		}
+		return sqlc.User{}, err
+	}
+	return user, nil
+}

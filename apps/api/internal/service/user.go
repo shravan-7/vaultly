@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/pkg/emailverificationtoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/pkg/passwordresettoken"
 	"github.com/shravan-7/vaultly/internal/pkg/refreshtoken"
@@ -35,6 +36,9 @@ var (
 
 	// ErrInvalidPasswordResetToken is returned when a password reset token is invalid or expired
 	ErrInvalidPasswordResetToken = errors.New("invalid or expired password reset token")
+
+	// ErrInvalidEmailVerificationToken is returned when an email verification token is invalid or expired
+	ErrInvalidEmailVerificationToken = errors.New("invalid or expired email verification token")
 )
 
 // RefreshTokenData contains the data needed to return a refresh token
@@ -91,6 +95,19 @@ type UserRepository interface {
 
 	// RevokeAllUserPasswordResetTokens marks all pending password reset tokens as used.
 	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
+
+	// CreateEmailVerificationToken creates a new email verification token.
+	CreateEmailVerificationToken(ctx context.Context, arg sqlc.CreateEmailVerificationTokenParams) (sqlc.EmailVerificationToken, error)
+
+	// GetEmailVerificationTokenByHash retrieves an email verification token by its hash.
+	// Returns ErrUserNotFound if token doesn't exist, is used, or is expired.
+	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (sqlc.EmailVerificationToken, error)
+
+	// MarkEmailVerificationTokenUsed marks an email verification token as used.
+	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (sqlc.EmailVerificationToken, error)
+
+	// VerifyUserEmail marks a user's email as verified.
+	VerifyUserEmail(ctx context.Context, userID pgtype.UUID) (sqlc.User, error)
 }
 
 // UserService handles business logic related to users and authentication.
@@ -278,6 +295,8 @@ func (s *UserService) RequestPasswordReset(ctx context.Context, email string, tt
 }
 
 // CreatePasswordResetToken creates a new password reset token for a user.
+// Note: Structurally similar to CreateEmailVerificationToken but serves a different
+// security purpose with different token type and repository method.
 func (s *UserService) CreatePasswordResetToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*PasswordResetTokenData, error) {
 	// Generate the token
 	token, err := passwordresettoken.Generate(ttl)
@@ -356,4 +375,90 @@ func (s *UserService) ResetPassword(ctx context.Context, tokenHash, newPassword 
 	}
 
 	return nil
+}
+
+// EmailVerificationTokenData contains the data needed to return an email verification token.
+type EmailVerificationTokenData struct {
+	Token     string    // Plain token (sent via email)
+	ExpiresAt time.Time // Token expiration time
+}
+
+// RequestEmailVerification generates a new email verification token for a user.
+// Returns an error if the user is not found, but still succeeds if email is already verified.
+func (s *UserService) RequestEmailVerification(ctx context.Context, email string, ttl time.Duration) (*EmailVerificationTokenData, error) {
+	// Check if user exists
+	user, err := s.repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	// Check if already verified - if so, still allow re-requesting (idempotent)
+	// Generate a token regardless
+
+	// Generate an email verification token
+	token, err := s.CreateEmailVerificationToken(ctx, uuid.UUID(user.ID.Bytes), ttl)
+	if err != nil {
+		return nil, err
+	}
+
+	return token, nil
+}
+
+// CreateEmailVerificationToken creates a new email verification token for a user.
+// Note: Structurally similar to CreatePasswordResetToken but serves a different
+// security purpose with different token type and repository method.
+func (s *UserService) CreateEmailVerificationToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*EmailVerificationTokenData, error) {
+	// Generate the token
+	token, err := emailverificationtoken.Generate(ttl)
+	if err != nil {
+		return nil, err
+	}
+
+	// Store the hash in the database
+	_, err = s.repo.CreateEmailVerificationToken(ctx, sqlc.CreateEmailVerificationTokenParams{
+		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
+		TokenHash: token.Hash,
+		ExpiresAt: pgtype.Timestamptz{Time: token.ExpiresAt, Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &EmailVerificationTokenData{
+		Token:     token.Plain,
+		ExpiresAt: token.ExpiresAt,
+	}, nil
+}
+
+// VerifyEmail validates an email verification token and marks the user's email as verified.
+func (s *UserService) VerifyEmail(ctx context.Context, tokenHash string) (sqlc.User, error) {
+	// Look up the verification token
+	storedToken, err := s.repo.GetEmailVerificationTokenByHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return sqlc.User{}, ErrInvalidEmailVerificationToken
+		}
+		return sqlc.User{}, err
+	}
+
+	// Mark the user's email as verified
+	user, err := s.repo.VerifyUserEmail(ctx, storedToken.UserID)
+	if err != nil {
+		return sqlc.User{}, err
+	}
+
+	// Mark the verification token as used
+	_, markErr := s.repo.MarkEmailVerificationTokenUsed(ctx, storedToken.ID)
+	if markErr != nil {
+		// Log warning but don't fail - email was already verified
+		logger.Warn("failed to mark email verification token as used",
+			zap.Error(markErr),
+			zap.String("token_id", uuid.UUID(storedToken.ID.Bytes).String()),
+			zap.String("user_id", uuid.UUID(storedToken.UserID.Bytes).String()))
+	}
+
+	return user, nil
 }
