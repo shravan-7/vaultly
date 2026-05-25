@@ -1,0 +1,70 @@
+package dto
+
+// RegisterRequest represents the user registration request body
+type RegisterRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required,min=8"`
+	FullName string `json:"fullName" binding:"required,min=1"`
+}
+
+// LoginRequest represents the user login request body
+type LoginRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
+}
+
+// RefreshTokenRequest represents the refresh token request body
+type RefreshTokenRequest struct {
+	RefreshToken string `json:"refreshToken" binding:"required"`
+}
+
+// UserResponse represents the user data returned in responses
+type UserResponse struct {
+	ID            string `json:"id"`
+	Email         string `json:"email"`
+	FullName      string `json:"fullName"`
+	EmailVerified bool   `json:"emailVerified"`
+	CreatedAt     string `json:"createdAt"`
+}
+
+// RegisterResponse represents the successful registration response
+type RegisterResponse struct {
+	User    UserResponse `json:"user"`
+	Message string       `json:"message"`
+}
+
+// LoginResponse represents the successful login response
+type LoginResponse struct {
+	AccessToken  string       `json:"accessToken"`
+	RefreshToken string       `json:"refreshToken"`
+	ExpiresAt    string       `json:"expiresAt"`
+	User         UserResponse `json:"user"`
+}
+
+// RefreshTokenResponse represents the successful token refresh response
+type RefreshTokenResponse struct {
+	AccessToken  string `json:"accessToken"`
+	RefreshToken string `json:"refreshToken"`
+	ExpiresAt    string `json:"expiresAt"`
+}
+
+// PasswordResetRequest represents the password reset request body
+type PasswordResetRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+// PasswordResetConfirmRequest represents the password reset confirmation request body
+type PasswordResetConfirmRequest struct {
+	Token    string `json:"token" binding:"required"`
+	Password string `json:"password" binding:"required,min=8"`
+}
+
+// EmailVerificationRequest represents the email verification request body
+type EmailVerificationRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+// VerifyEmailRequest represents the email verification confirmation request body
+type VerifyEmailRequest struct {
+	Token string `json:"token" binding:"required"`
+}

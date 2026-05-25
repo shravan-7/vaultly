@@ -1,0 +1,93 @@
+package middleware
+
+import (
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+
+	"github.com/shravan-7/vaultly/internal/pkg/jwt"
+	"github.com/shravan-7/vaultly/pkg/response"
+)
+
+const (
+	// UserIDKey is the context key where the user ID is stored
+	UserIDKey ctxKey = "user_id"
+)
+
+type ctxKey string
+
+// AuthMiddleware validates JWT tokens and injects user ID into context
+type AuthMiddleware struct {
+	jwtManager *jwt.Manager
+}
+
+// NewAuthMiddleware creates a new auth middleware
+func NewAuthMiddleware(jwtManager *jwt.Manager) *AuthMiddleware {
+	return &AuthMiddleware{
+		jwtManager: jwtManager,
+	}
+}
+
+// RequireAuth validates the JWT token and sets the user ID in the context
+func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// Get Authorization header
+		authHeader := c.GetHeader("Authorization")
+		if authHeader == "" {
+			response.SendError(c, http.StatusUnauthorized, "unauthorized", "Missing authorization header")
+			c.Abort()
+			return
+		}
+
+		// Check Bearer format
+		parts := strings.Split(authHeader, " ")
+		if len(parts) != 2 || parts[0] != "Bearer" {
+			response.SendError(c, http.StatusUnauthorized, "unauthorized", "Invalid authorization header format")
+			c.Abort()
+			return
+		}
+
+		tokenString := parts[1]
+
+		// Validate token
+		claims, err := m.jwtManager.ValidateToken(tokenString)
+		if err != nil {
+			response.SendError(c, http.StatusUnauthorized, "unauthorized", "Invalid or expired token")
+			c.Abort()
+			return
+		}
+
+		// Set user ID in context
+		c.Set(string(UserIDKey), claims.UserID)
+
+		c.Next()
+	}
+}
+
+// GetUserID extracts the user ID from the Gin context
+func GetUserID(c *gin.Context) (uuid.UUID, error) {
+	userID, exists := c.Get(string(UserIDKey))
+	if !exists {
+		return uuid.Nil, errors.New("user ID not found in context")
+	}
+
+	uid, ok := userID.(uuid.UUID)
+	if !ok {
+		return uuid.Nil, errors.New("invalid user ID type in context")
+	}
+
+	return uid, nil
+}
+
+// MustGetUserID extracts the user ID or panics
+// Use this only when you're sure the middleware has run
+func MustGetUserID(c *gin.Context) uuid.UUID {
+	userID, err := GetUserID(c)
+	if err != nil {
+		panic(err)
+	}
+	return userID
+}
