@@ -31,6 +31,10 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 			auth.POST("/login", userHandler.Login)
 			auth.POST("/refresh", userHandler.Refresh)
 			auth.POST("/logout", userHandler.Logout)
+
+			// Password reset routes (no auth required)
+			auth.POST("/password-reset/request", userHandler.RequestPasswordReset)
+			auth.POST("/password-reset/confirm", userHandler.ResetPassword)
 		}
 
 		// Protected routes (auth required)

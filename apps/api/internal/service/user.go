@@ -8,10 +8,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
+	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
+	"github.com/shravan-7/vaultly/internal/pkg/passwordresettoken"
 	"github.com/shravan-7/vaultly/internal/pkg/refreshtoken"
+	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
 var (
@@ -29,6 +32,9 @@ var (
 
 	// ErrRefreshTokenReused is returned when a revoked refresh token is reused (potential theft)
 	ErrRefreshTokenReused = errors.New("refresh token was revoked - possible theft")
+
+	// ErrInvalidPasswordResetToken is returned when a password reset token is invalid or expired
+	ErrInvalidPasswordResetToken = errors.New("invalid or expired password reset token")
 )
 
 // RefreshTokenData contains the data needed to return a refresh token
@@ -69,6 +75,22 @@ type UserRepository interface {
 
 	// GetRefreshTokenByID retrieves a refresh token by its ID.
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error)
+
+	// UpdateUserPassword updates a user's password hash.
+	UpdateUserPassword(ctx context.Context, userID pgtype.UUID, passwordHash string) (sqlc.User, error)
+
+	// CreatePasswordResetToken creates a new password reset token.
+	CreatePasswordResetToken(ctx context.Context, arg sqlc.CreatePasswordResetTokenParams) (sqlc.PasswordReset, error)
+
+	// GetPasswordResetTokenByHash retrieves a password reset token by its hash.
+	// Returns ErrUserNotFound if token doesn't exist, is used, or is expired.
+	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (sqlc.PasswordReset, error)
+
+	// MarkPasswordResetTokenUsed marks a password reset token as used.
+	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (sqlc.PasswordReset, error)
+
+	// RevokeAllUserPasswordResetTokens marks all pending password reset tokens as used.
+	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
 }
 
 // UserService handles business logic related to users and authentication.
@@ -222,5 +244,116 @@ func (s *UserService) RevokeRefreshToken(ctx context.Context, tokenID uuid.UUID)
 		}
 		return err
 	}
+	return nil
+}
+
+// PasswordResetTokenData contains the data needed to return a password reset token.
+type PasswordResetTokenData struct {
+	Token     string    // Plain token (sent via email)
+	ExpiresAt time.Time // Token expiration time
+}
+
+// RequestPasswordReset initiates a password reset flow for a user.
+// Generates a reset token that should be sent via email.
+// Always succeeds (even if email doesn't exist) to prevent account enumeration.
+func (s *UserService) RequestPasswordReset(ctx context.Context, email string, ttl time.Duration) (*PasswordResetTokenData, error) {
+	// Check if user exists
+	user, err := s.repo.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			// Don't reveal if email exists - return success with no token
+			// This prevents account enumeration
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	// Generate a password reset token
+	token, err := s.CreatePasswordResetToken(ctx, uuid.UUID(user.ID.Bytes), ttl)
+	if err != nil {
+		return nil, err
+	}
+
+	return token, nil
+}
+
+// CreatePasswordResetToken creates a new password reset token for a user.
+func (s *UserService) CreatePasswordResetToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*PasswordResetTokenData, error) {
+	// Generate the token
+	token, err := passwordresettoken.Generate(ttl)
+	if err != nil {
+		return nil, err
+	}
+
+	// Store the hash in the database
+	_, err = s.repo.CreatePasswordResetToken(ctx, sqlc.CreatePasswordResetTokenParams{
+		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
+		TokenHash: token.Hash,
+		ExpiresAt: pgtype.Timestamptz{Time: token.ExpiresAt, Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &PasswordResetTokenData{
+		Token:     token.Plain,
+		ExpiresAt: token.ExpiresAt,
+	}, nil
+}
+
+// ResetPassword validates a reset token and updates the user's password.
+// Also revokes all refresh tokens for security (per security spec).
+func (s *UserService) ResetPassword(ctx context.Context, tokenHash, newPassword string) error {
+	// Look up the reset token
+	storedToken, err := s.repo.GetPasswordResetTokenByHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return ErrInvalidPasswordResetToken
+		}
+		return err
+	}
+
+	// Hash the new password
+	hashedPassword, err := password.HashPassword(newPassword)
+	if err != nil {
+		return err
+	}
+
+	// Update the user's password
+	_, err = s.repo.UpdateUserPassword(ctx, storedToken.UserID, hashedPassword)
+	if err != nil {
+		return err
+	}
+
+	// Mark the reset token as used
+	_, markErr := s.repo.MarkPasswordResetTokenUsed(ctx, storedToken.ID)
+	if markErr != nil {
+		// Log warning but don't fail - password was already updated
+		// The token will expire naturally
+		logger.Warn("failed to mark password reset token as used",
+			zap.Error(markErr),
+			zap.String("token_id", uuid.UUID(storedToken.ID.Bytes).String()))
+	}
+
+	// Revoke all pending password reset tokens for this user
+	revokeErr := s.repo.RevokeAllUserPasswordResetTokens(ctx, storedToken.UserID)
+	if revokeErr != nil {
+		// Log warning but don't fail - password was already updated
+		// Tokens will expire naturally
+		logger.Warn("failed to revoke pending password reset tokens",
+			zap.Error(revokeErr),
+			zap.String("user_id", uuid.UUID(storedToken.UserID.Bytes).String()))
+	}
+
+	// Revoke all refresh tokens for security (per security spec 3.5)
+	revokeTokensErr := s.repo.RevokeAllUserRefreshTokens(ctx, storedToken.UserID)
+	if revokeTokensErr != nil {
+		// Log warning but don't fail - password was already updated
+		// Tokens will expire naturally or be invalidated on next use
+		logger.Warn("failed to revoke refresh tokens after password reset",
+			zap.Error(revokeTokensErr),
+			zap.String("user_id", uuid.UUID(storedToken.UserID.Bytes).String()))
+	}
+
 	return nil
 }

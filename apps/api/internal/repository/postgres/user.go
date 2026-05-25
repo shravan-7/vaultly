@@ -112,3 +112,53 @@ func (r *userRepository) GetRefreshTokenByID(ctx context.Context, id pgtype.UUID
 	}
 	return token, nil
 }
+
+// UpdateUserPassword updates a user's password hash.
+func (r *userRepository) UpdateUserPassword(ctx context.Context, userID pgtype.UUID, passwordHash string) (sqlc.User, error) {
+	user, err := r.q.UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{
+		ID:           userID,
+		PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.User{}, service.ErrUserNotFound
+		}
+		return sqlc.User{}, err
+	}
+	return user, nil
+}
+
+// CreatePasswordResetToken creates a new password reset token.
+func (r *userRepository) CreatePasswordResetToken(ctx context.Context, arg sqlc.CreatePasswordResetTokenParams) (sqlc.PasswordReset, error) {
+	return r.q.CreatePasswordResetToken(ctx, arg)
+}
+
+// GetPasswordResetTokenByHash retrieves a password reset token by its hash.
+// Returns service.ErrUserNotFound if token doesn't exist, is used, or is expired.
+func (r *userRepository) GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (sqlc.PasswordReset, error) {
+	token, err := r.q.GetPasswordResetTokenByHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.PasswordReset{}, service.ErrUserNotFound
+		}
+		return sqlc.PasswordReset{}, err
+	}
+	return token, nil
+}
+
+// MarkPasswordResetTokenUsed marks a password reset token as used.
+func (r *userRepository) MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (sqlc.PasswordReset, error) {
+	token, err := r.q.MarkPasswordResetTokenUsed(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return sqlc.PasswordReset{}, service.ErrUserNotFound
+		}
+		return sqlc.PasswordReset{}, err
+	}
+	return token, nil
+}
+
+// RevokeAllUserPasswordResetTokens marks all pending password reset tokens as used.
+func (r *userRepository) RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error {
+	return r.q.RevokeAllUserPasswordResetTokens(ctx, userID)
+}

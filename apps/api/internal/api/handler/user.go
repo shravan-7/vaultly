@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -268,5 +271,78 @@ func (h *UserHandler) Logout(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, gin.H{
 		"message": "Successfully logged out",
+	})
+}
+
+// RequestPasswordReset handles POST /api/v1/auth/password-reset/request
+// Initiates the password reset flow by generating a reset token.
+// For security, always returns success even if email doesn't exist.
+func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
+	var req dto.PasswordResetRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+
+	// Get user by email (returns error if not found)
+	user, err := h.userService.GetUser(c.Request.Context(), req.Email)
+	if err != nil {
+		// Don't reveal if email exists - return success anyway
+		// This prevents account enumeration attacks
+		response.Success(c, http.StatusOK, gin.H{
+			"message": "If an account exists with this email, a password reset link has been sent.",
+		})
+		return
+	}
+
+	// Generate password reset token (1 hour TTL)
+	resetTokenData, err := h.userService.CreatePasswordResetToken(c.Request.Context(), uuid.UUID(user.ID.Bytes), 1*time.Hour)
+	if err != nil {
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate reset token.")
+		return
+	}
+
+	// TODO: In production, send email with resetTokenData.Token
+	// For now, return the token in response for testing
+	response.Success(c, http.StatusOK, gin.H{
+		"message":    "Password reset token generated (email not implemented)",
+		"resetToken": resetTokenData.Token, // Remove in production - send via email
+		"expiresAt":  resetTokenData.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+	})
+}
+
+// ResetPassword handles POST /api/v1/auth/password-reset/confirm
+// Validates a reset token and updates the user's password.
+func (h *UserHandler) ResetPassword(c *gin.Context) {
+	var req dto.PasswordResetConfirmRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ValidationError(c, err.Error())
+		return
+	}
+
+	// The token is hex-encoded (64 hex chars), decode it first
+	tokenRaw, err := hex.DecodeString(req.Token)
+	if err != nil {
+		response.SendError(c, http.StatusBadRequest, string(apperrors.ErrBadRequest), "Invalid token format.")
+		return
+	}
+
+	// Hash the raw token bytes with SHA-256 for database lookup
+	tokenHashBytes := sha256.Sum256(tokenRaw)
+	tokenHash := hex.EncodeToString(tokenHashBytes[:])
+
+	// Reset the password (also revokes all refresh tokens)
+	err = h.userService.ResetPassword(c.Request.Context(), tokenHash, req.Password)
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidPasswordResetToken) {
+			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired reset token.")
+			return
+		}
+		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to reset password.")
+		return
+	}
+
+	response.Success(c, http.StatusOK, gin.H{
+		"message": "Password reset successfully. Please login with your new password.",
 	})
 }

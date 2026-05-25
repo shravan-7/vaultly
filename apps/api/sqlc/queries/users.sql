@@ -43,3 +43,35 @@ WHERE user_id = $1
 SELECT * FROM refresh_tokens
 WHERE id = $1
 LIMIT 1;
+
+-- name: UpdateUserPassword :one
+UPDATE users
+SET password_hash = $2,
+    updated_at = now()
+WHERE id = $1
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- name: CreatePasswordResetToken :one
+INSERT INTO password_resets (user_id, token_hash, expires_at)
+VALUES ($1, $2, $3)
+RETURNING *;
+
+-- name: GetPasswordResetTokenByHash :one
+SELECT * FROM password_resets
+WHERE token_hash = $1
+  AND used_at IS NULL
+  AND expires_at > now()
+LIMIT 1;
+
+-- name: MarkPasswordResetTokenUsed :one
+UPDATE password_resets
+SET used_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: RevokeAllUserPasswordResetTokens :exec
+UPDATE password_resets
+SET used_at = now()
+WHERE user_id = $1
+  AND used_at IS NULL;
