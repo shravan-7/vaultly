@@ -929,139 +929,129 @@ workspace_usage                      ← materialized view, 5-min refresh
 
 ---
 
-## 22. Milestones & Build Order
+## 22. Milestones
 
-### Milestone 0 — Documentation (Before Any Code)
+Vaultly development is organized into **7 milestones**, each delivering vertical slices of functionality. Each milestone is demoable and provides incremental value.
 
-- [ ] `docs/ENV_VARS.md`
-- [ ] `docs/DATABASE_SCHEMA.md`
-- [ ] `docs/SECURITY.md`
-- [ ] `docs/API_SPEC.md`
-- [ ] `docs/ARCHITECTURE.md`
-- [ ] `docs/adr/` — seed 7 entries from Section 23
+**Total Timeline:** ~20 weeks
 
-### Milestone 1 — Foundation (Week 1)
+### Milestone Overview
 
-- [ ] Monorepo scaffold — directories, root Makefile, root README
-- [ ] `apps/api` — Go module init, linter config (`golangci-lint`)
-- [ ] `apps/web` — Next.js 15 init (TypeScript, TailwindCSS, shadcn/ui)
-- [ ] Docker compose — Postgres + Redis with healthchecks
-- [ ] `api.Dockerfile`, `worker.Dockerfile`, `web.Dockerfile` (multi-stage)
-- [ ] Config loader — Viper + godotenv → `Config` struct
-- [ ] Structured logger — Zap setup
-- [ ] DB connection pool + ping → `GET /healthz`
-- [ ] First migration — `users` table
-- [ ] Standard response envelope + typed error package
+| Milestone | Goal | Duration | Status |
+|-----------|------|----------|--------|
+| **M1** | MVP: Personal Password Manager | 4 weeks | 🔄 In Progress |
+| **M2** | Team Collaboration | 3 weeks | 📋 Planned |
+| **M3** | Access Control & Governance | 3 weeks | 📋 Planned |
+| **M4** | Security Hardening | 2 weeks | 📋 Planned |
+| **M5** | Advanced Features | 3 weeks | 📋 Planned |
+| **M6** | Platform Readiness | 3 weeks | 📋 Planned |
+| **M7** | Real-Time Notifications | 2 weeks | 📋 Planned |
 
-### Milestone 2 — Auth System (Week 1–2)
+### Milestone 1: MVP — Personal Password Manager (4 weeks)
 
-- [ ] Email + password register / login
-- [ ] JWT access token (RS256) + refresh token lifecycle
-- [ ] Email verification flow
-- [ ] Google OAuth + GitHub OAuth (Go handler + Next.js API route proxy)
-- [ ] Magic link flow
-- [ ] TOTP 2FA — setup, verify, disable, backup codes
-- [ ] Email OTP 2FA — send, verify, lockout
-- [ ] Auth middleware (JWT validation + context injection)
+**User Journey:** Sign up → Login → Create workspace → Create vault → Store secret → View/reveal secret
 
-### Milestone 3 — Workspaces & Members (Week 2)
+**Vertical Slices:**
+- Auth UI (login/register pages)
+- Workspaces (multiple workspaces per user)
+- Vaults (organize credentials into vaults)
+- Secret CRUD (5 types with AES-256-GCM encryption)
+- Versioning (history and restore)
+- Expiry & Tags (optional expiry, tag filtering)
+- Audit Logging (append-only event log)
+- Share Links (secure cross-org sharing)
 
-- [ ] Personal workspace auto-creation on signup
-- [ ] Org workspace CRUD
-- [ ] Workspace + RBAC middleware
-- [ ] `RequireRole` service guard
-- [ ] Invite link — generate, email dispatch, acceptance
-- [ ] Member role change + removal
-- [ ] Plan guard middleware stub
+**Scope:** Single-user only (workspace owner only). No team features, no 2FA, no rate limiting.
 
-### Milestone 4 — Vaults & Secrets (Week 3)
+### Milestone 2: Team Collaboration (3 weeks)
 
-- [ ] Vault CRUD (workspace-scoped)
-- [ ] Vault membership model
-- [ ] `internal/crypto` — AES-256-GCM encrypt / decrypt
-- [ ] Secret CRUD for all 5 types
-- [ ] Auto-versioning + named labels
-- [ ] Version restore (copy-on-restore)
-- [ ] Soft delete + trash + restore
-- [ ] `expires_at` + daily cron → `expired` status
+**Goal:** Multiple users can collaborate in the same workspace with role-based access control.
 
-### Milestone 5 — Access Requests (Week 3–4)
+**Vertical Slices:**
+- Email Verification Integration (required for team features)
+- Minimal Worker Service (email dispatch via asynq)
+- Workspace Memberships Backend (multiple users per workspace)
+- Member Invitations (invite links, email dispatch)
+- Member Management UI (member list, invite form, role changer)
+- Role-Based Access Control (RequireRole service guard)
+- Workspace Transfer (transfer ownership)
 
-- [ ] Request submission
-- [ ] Admin approve (permanent or TTL)
-- [ ] Admin reject with reason
-- [ ] TTL auto-revoke asynq job
-- [ ] State machine validation
+**Roles:** Owner, Admin, Member, Viewer. Email verification required for invites.
 
-### Milestone 6 — Audit Log (Week 4)
+### Milestone 3: Access Control & Governance (3 weeks)
 
-- [ ] Append-only `audit_logs` repository
-- [ ] Audit event emission wired into all service methods
-- [ ] Paginated + filtered audit log endpoint
-- [ ] CSV export job + S3 + email
+**Goal:** Members can request access to specific vaults; admins approve with optional time-limited grants.
 
-### Milestone 7 — Real-Time WebSockets (Week 4–5)
+**Vertical Slices:**
+- Vault Memberships Backend (per-vault access tracking)
+- Access Request Flow (request/approve/reject state machine)
+- TTL Grants (time-limited access with auto-revoke)
+- Access Request UI (member request flow, admin approval)
+- Audit Log Enhancements (access control events)
 
-- [ ] WebSocket hub + connection manager
-- [ ] JWT auth on handshake
-- [ ] All event broadcasts from Section 13
-- [ ] Next.js WS client hook with exponential backoff
-- [ ] Force-disconnect on member removal
+**Capabilities:** Per-vault access control, time-limited grants, access request workflow.
 
-### Milestone 8 — Worker Service (Week 5)
+### Milestone 4: Security Hardening (2 weeks)
 
-- [ ] `cmd/worker/main.go` entrypoint
-- [ ] asynq task definitions for all async work
-- [ ] All email dispatch tasks
-- [ ] Cron jobs — daily expiry, Monday digest, purge, usage view refresh, TTL warning
-- [ ] `worker.Dockerfile` + docker-compose wiring
+**Goal:** Strong authentication, email verification required, OAuth options.
 
-### Milestone 9 — File Export & S3 (Week 5–6)
+**Vertical Slices:**
+- Email Verification Required (mandatory for all users)
+- TOTP 2FA (authenticator app, backup codes)
+- Email OTP 2FA (fallback 2FA method)
+- 2FA Mandatory for Admins/Owners (enforced at app level)
+- 2FA UI (setup, verify, settings)
+- Google OAuth (OAuth2 integration)
+- GitHub OAuth (OAuth2 integration)
 
-- [ ] S3 client helper (upload, presign)
-- [ ] Vault ZIP export job
-- [ ] `.env` file export job
-- [ ] Per-secret JSON direct download endpoint
-- [ ] `vault.exported` audit event
+**Security:** Email verification mandatory, 2FA mandatory for admins, multiple OAuth providers supported.
 
-### Milestone 10 — Cross-Org Share Links (Week 6)
+### Milestone 5: Advanced Features (3 weeks)
 
-- [ ] Share link generation (signed token, TTL, max views, optional password)
-- [ ] Password bcrypt hash + comparison on unlock
-- [ ] Public view + unlock endpoints (no auth)
-- [ ] Admin revocation
-- [ ] `secret.share_link_*` audit events
+**Goal:** Enhanced secret management features.
 
-### Milestone 11 — Plan Limits & Rate Limiting (Week 6)
+**Vertical Slices:**
+- Share Links (enhanced analytics, TTL options)
+- Share Links UI (enhanced creation form, analytics dashboard)
+- Secret Expiry Cron & Email (daily expiry check, warning emails)
+- Advanced Filtering (multi-tag, full-text search, saved filters)
+- Version History UI (timeline view, side-by-side comparison)
 
-- [ ] `workspace_usage` materialized view + 5-min refresh cron
-- [ ] Full plan guard enforcement on all create routes
-- [ ] Redis rate limiter middleware (per-user + per-IP tiers)
-- [ ] Rate limit headers on all responses
+**Features:** Enhanced share links, expiry warnings, advanced filtering, version comparison.
 
-### Milestone 12 — Next.js Frontend (Week 7–9)
+### Milestone 6: Platform Readiness (3 weeks)
 
-- [ ] App Router layout structure (marketing / auth / app shells)
-- [ ] Auth pages + OAuth callbacks + magic link landing
-- [ ] 2FA setup and verify flows
-- [ ] Vault + secret CRUD pages with structured forms per type
-- [ ] Version history viewer + restore
-- [ ] Access request flow — submit (member) + approve/reject with TTL picker (admin)
-- [ ] Audit log viewer — filters, cursor pagination, CSV export trigger
-- [ ] Share link viewer — password gate + decrypted display
-- [ ] Admin dashboard pages
-- [ ] Settings pages (profile, 2FA, workspace, members, billing placeholder)
-- [ ] WebSocket integration — real-time toast notifications
-- [ ] Next.js middleware — auth guard + transparent token refresh
+**Goal:** Production-ready features: rate limiting, plan limits, export functionality.
 
-### Milestone 13 — Polish & Testing (Week 9–10)
+**Vertical Slices:**
+- Plan Limits Enforcement (materialized view, limit checks, upgrade prompts)
+- Rate Limiting (Redis-backed, per-user tiers)
+- Worker Cron Jobs (expiry, purge, usage refresh)
+- Vault Export (encrypted ZIP, .env export, S3 upload)
+- S3 Integration (presigned URLs, lifecycle policy)
 
-- [ ] Unit tests — all service layer methods with mock repositories
-- [ ] Integration tests — testcontainers (real Postgres + Redis)
-- [ ] API docs — swaggo/swag Swagger UI
-- [ ] golangci-lint clean pass
-- [ ] `docs/API_SPEC.md` reconciliation with final implementation
-- [ ] Root README with complete local setup instructions
+**Limits:** Free (1 vault, 20 secrets, 5 members), Pro (unlimited). Rate limits: 60/min (free), 300/min (pro).
+
+### Milestone 7: Real-Time Notifications (2 weeks)
+
+**Goal:** Real-time updates for team collaboration activities.
+
+**Vertical Slices:**
+- WebSocket Hub (in-memory connection manager)
+- WS Authentication (JWT handshake, ping/pong)
+- Event Broadcasting (member, secret, vault, access events)
+- Frontend WS Client (reconnect logic, toast notifications)
+- Force Disconnect (close connections on member removal)
+
+**Events:** Member joined/removed, secret updated, vault created/deleted, access approved/rejected.
+
+### Documentation
+
+See **[MILESTONES.md](MILESTONES.md)** for complete details on each milestone, including:
+- Detailed slice descriptions
+- Acceptance criteria for each slice
+- Technical notes and implementation guidance
+- Scope boundaries and deferred features
 
 ---
 
