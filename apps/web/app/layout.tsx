@@ -19,7 +19,13 @@ export const metadata: Metadata = {
   },
   description:
     "Secure, team-oriented credential and secret sharing platform. Encrypt, share, and monitor access to sensitive credentials with AES-256-GCM encryption and full audit logging.",
-  keywords: ["credentials", "secrets", "password manager", "team security", "AES-256"],
+  keywords: [
+    "credentials",
+    "secrets",
+    "password manager",
+    "team security",
+    "AES-256",
+  ],
   authors: [{ name: "Vaultly" }],
 };
 
@@ -40,7 +46,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full dark `}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">{children}</body>
