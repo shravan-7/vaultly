@@ -1,0 +1,23 @@
+# Ignore artifacts:
+build
+coverage
+
+# Dependencies
+node_modules
+
+# Next.js build output
+.next
+out
+
+# Generated files
+*.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Environment
+.env
+.env.*
+
+# Misc
+public
