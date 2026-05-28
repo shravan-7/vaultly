@@ -8,39 +8,44 @@ export function MarketingHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-border bg-card/90 backdrop-blur-md">
+    <nav className="border-border bg-card/90 sticky top-0 z-50 border-b backdrop-blur-md">
       {/* Subtle background treatment */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -right-20 top-0 size-60 rounded-full bg-accent/5 blur-[80px]"></div>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="bg-accent/5 absolute top-0 -right-20 size-60 rounded-full blur-[80px]"></div>
       </div>
 
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-20 items-center justify-between">
           {/* Logo - Amplified scale */}
-          <Link href="/" className="group flex items-center gap-3 hover:opacity-90 transition-opacity">
-            <div className="flex size-11 items-center justify-center rounded-xl bg-accent text-accent-foreground shadow-lg shadow-accent/20 transition-all group-hover:scale-105 group-hover:shadow-accent/30">
+          <Link
+            href="/"
+            className="group flex items-center gap-3 transition-opacity hover:opacity-90"
+          >
+            <div className="bg-accent text-accent-foreground shadow-accent/20 group-hover:shadow-accent/30 flex size-11 items-center justify-center rounded-xl shadow-lg transition-all group-hover:scale-105">
               <Lock className="size-6" strokeWidth={1.5} />
             </div>
-            <span className="font-semibold text-xl tracking-tight">Vaultly</span>
+            <span className="text-xl font-semibold tracking-tight">
+              Vaultly
+            </span>
           </Link>
 
           {/* Desktop Navigation links - More prominent */}
           <div className="hidden items-center gap-10 sm:flex">
             <a
               href="#features"
-              className="relative text-sm font-medium text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-md px-2 py-1 after:content-[''] after:absolute after:-bottom-4 after:left-0 after:w-full after:h-0.5 after:bg-accent after:scale-x-0 after:transition-transform after:hover:scale-x-100"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Features
             </a>
             <a
               href="#security"
-              className="relative text-sm font-medium text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-md px-2 py-1 after:content-[''] after:absolute after:-bottom-4 after:left-0 after:w-full after:h-0.5 after:bg-accent after:scale-x-0 after:transition-transform after:hover:scale-x-100"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Security
             </a>
             <Link
               href="/pricing"
-              className="relative text-sm font-medium text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-md px-2 py-1 after:content-[''] after:absolute after:-bottom-4 after:left-0 after:w-full after:h-0.5 after:bg-accent after:scale-x-0 after:transition-transform after:hover:scale-x-100"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Pricing
             </Link>
@@ -50,13 +55,13 @@ export function MarketingHeader() {
           <div className="hidden items-center gap-4 sm:flex">
             <Link
               href="/signin"
-              className="px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-lg"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background rounded-lg px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Sign in
             </Link>
             <Link
               href="/signup"
-              className="group inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-accent px-6 text-sm font-semibold text-accent-foreground transition-all hover:bg-accent-hover hover:-translate-y-px hover:shadow-lg hover:shadow-accent/25 active:bg-accent-active active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              className="group bg-accent text-accent-foreground hover:bg-accent-hover hover:shadow-accent/25 active:bg-accent-active focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all hover:-translate-y-px hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:translate-y-0"
             >
               Get Started
               <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
@@ -66,7 +71,7 @@ export function MarketingHeader() {
           {/* Mobile menu button */}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="flex size-11 items-center justify-center rounded-xl sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors hover:bg-muted/50"
+            className="focus-visible:ring-accent/50 focus-visible:ring-offset-background hover:bg-muted/50 flex size-11 items-center justify-center rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:hidden"
             aria-expanded={mobileMenuOpen}
             aria-label="Toggle menu"
           >
@@ -81,7 +86,7 @@ export function MarketingHeader() {
 
       {/* Mobile menu - Slide-out drawer */}
       <div
-        className={`fixed inset-y-0 right-0 z-50 w-full max-w-sm transform bg-card border-l border-border shadow-2xl transition-transform duration-300 ease-out sm:hidden ${
+        className={`bg-card border-border fixed inset-y-0 right-0 z-50 w-full max-w-sm transform border-l shadow-2xl transition-transform duration-300 ease-out sm:hidden ${
           mobileMenuOpen ? "translate-x-0" : "translate-x-full"
         }`}
         aria-hidden={!mobileMenuOpen}
@@ -89,7 +94,7 @@ export function MarketingHeader() {
         {/* Backdrop */}
         {mobileMenuOpen && (
           <div
-            className="fixed inset-0 bg-background/90 backdrop-blur-sm transition-opacity"
+            className="bg-background/90 fixed inset-0 backdrop-blur-sm transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
         )}
@@ -97,20 +102,20 @@ export function MarketingHeader() {
         {/* Menu content */}
         <div className="relative flex h-full flex-col">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-border px-4 py-5">
+          <div className="border-border flex items-center justify-between border-b px-4 py-5">
             <Link
               href="/"
               className="flex items-center gap-3"
               onClick={() => setMobileMenuOpen(false)}
             >
-              <div className="flex size-10 items-center justify-center rounded-xl bg-accent text-accent-foreground shadow-lg">
+              <div className="bg-accent text-accent-foreground flex size-10 items-center justify-center rounded-xl shadow-lg">
                 <Lock className="size-5" strokeWidth={1.5} />
               </div>
-              <span className="font-semibold text-lg">Vaultly</span>
+              <span className="text-lg font-semibold">Vaultly</span>
             </Link>
             <button
               onClick={() => setMobileMenuOpen(false)}
-              className="flex size-9 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 transition-colors hover:bg-muted/50"
+              className="focus-visible:ring-accent/50 hover:bg-muted/50 flex size-9 items-center justify-center rounded-xl transition-colors focus-visible:ring-2 focus-visible:outline-none"
               aria-label="Close menu"
             >
               <X className="size-5" strokeWidth={1.5} />
@@ -122,35 +127,35 @@ export function MarketingHeader() {
             <div className="space-y-1">
               <a
                 href="#features"
-                className="block rounded-xl px-4 py-3.5 text-base font-medium text-foreground hover:bg-accent/10 transition-colors"
+                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Features
               </a>
               <a
                 href="#security"
-                className="block rounded-xl px-4 py-3.5 text-base font-medium text-foreground hover:bg-accent/10 transition-colors"
+                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Security
               </a>
               <Link
                 href="/pricing"
-                className="block rounded-xl px-4 py-3.5 text-base font-medium text-foreground hover:bg-accent/10 transition-colors"
+                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Pricing
               </Link>
               <Link
                 href="/security"
-                className="block rounded-xl px-4 py-3.5 text-base font-medium text-foreground hover:bg-accent/10 transition-colors"
+                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Security Overview
               </Link>
               <Link
                 href="/contact"
-                className="block rounded-xl px-4 py-3.5 text-base font-medium text-foreground hover:bg-accent/10 transition-colors"
+                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Contact
@@ -159,18 +164,18 @@ export function MarketingHeader() {
           </div>
 
           {/* CTA buttons */}
-          <div className="border-t border-border px-4 py-6">
+          <div className="border-border border-t px-4 py-6">
             <div className="space-y-3">
               <Link
                 href="/signin"
-                className="block w-full rounded-xl px-4 py-3 text-center text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                className="text-muted-foreground hover:text-foreground hover:bg-muted/50 block w-full rounded-xl px-4 py-3 text-center text-sm font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="group inline-flex w-full h-12 items-center justify-center gap-2 rounded-xl bg-accent px-6 text-sm font-semibold text-accent-foreground transition-all hover:bg-accent-hover hover:shadow-lg hover:shadow-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                className="group bg-accent text-accent-foreground hover:bg-accent-hover hover:shadow-accent/25 focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Get Started

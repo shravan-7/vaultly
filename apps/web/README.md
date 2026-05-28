@@ -6,16 +6,16 @@ Next.js 15 frontend for Vaultly. Provides vault management, secret viewing, acce
 
 ## Overview
 
-| Aspect | Details |
-|--------|---------|
-| Framework | Next.js 15 (App Router) |
-| Language | TypeScript |
-| Styling | TailwindCSS + shadcn/ui |
-| State Management | Zustand (client state) |
-| Data Fetching | TanStack Query + Next.js fetch |
-| Forms | React Hook Form + Zod |
-| HTTP Client | Axios |
-| WebSocket | Native browser WebSocket API |
+| Aspect           | Details                        |
+| ---------------- | ------------------------------ |
+| Framework        | Next.js 15 (App Router)        |
+| Language         | TypeScript                     |
+| Styling          | TailwindCSS + shadcn/ui        |
+| State Management | Zustand (client state)         |
+| Data Fetching    | TanStack Query + Next.js fetch |
+| Forms            | React Hook Form + Zod          |
+| HTTP Client      | Axios                          |
+| WebSocket        | Native browser WebSocket API   |
 
 ---
 
@@ -79,12 +79,12 @@ cp .env.local.example .env.local
 
 Required environment variables:
 
-| Variable | Description |
-|----------|-------------|
-| `NEXT_PUBLIC_API_URL` | API server URL (e.g., `http://localhost:8080`) |
-| `NEXT_PUBLIC_APP_URL` | Frontend URL (e.g., `http://localhost:3000`) |
-| `NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID` | Google OAuth client ID |
-| `NEXT_PUBLIC_GITHUB_OAUTH_CLIENT_ID` | GitHub OAuth client ID |
+| Variable                             | Description                                    |
+| ------------------------------------ | ---------------------------------------------- |
+| `NEXT_PUBLIC_API_URL`                | API server URL (e.g., `http://localhost:8080`) |
+| `NEXT_PUBLIC_APP_URL`                | Frontend URL (e.g., `http://localhost:3000`)   |
+| `NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID` | Google OAuth client ID                         |
+| `NEXT_PUBLIC_GITHUB_OAUTH_CLIENT_ID` | GitHub OAuth client ID                         |
 
 3. **Run the development server**
 
@@ -98,12 +98,12 @@ The app will be available at http://localhost:3000.
 
 ## Development Commands
 
-| Command | Description |
-|---------|-------------|
-| `npm run dev` | Start development server |
-| `npm run build` | Build for production |
-| `npm run start` | Start production server |
-| `npm run lint` | Run ESLint |
+| Command              | Description                  |
+| -------------------- | ---------------------------- |
+| `npm run dev`        | Start development server     |
+| `npm run build`      | Build for production         |
+| `npm run start`      | Start production server      |
+| `npm run lint`       | Run ESLint                   |
 | `npm run type-check` | Run TypeScript type checking |
 
 ---
@@ -121,11 +121,11 @@ Next.js 15 uses route groups to organize layouts:
 
 ### Data Fetching Strategy
 
-| Context | Method | Notes |
-|---------|--------|-------|
+| Context           | Method                    | Notes                           |
+| ----------------- | ------------------------- | ------------------------------- |
 | Server Components | `fetch()` directly to API | No client JS; cached by Next.js |
-| Client Components | TanStack Query + Axios | SWR caching; optimistic updates |
-| Middleware | Server-side fetch | Token refresh; auth guard |
+| Client Components | TanStack Query + Axios    | SWR caching; optimistic updates |
+| Middleware        | Server-side fetch         | Token refresh; auth guard       |
 
 ### Authentication Flow
 
@@ -167,6 +167,7 @@ Reconnect strategy: Exponential backoff starting at 1s, capped at 30s.
 ### Server Components
 
 Use for:
+
 - Marketing pages (homepage, pricing)
 - Share link viewer (public, SEO-sensitive)
 - Initial data loading in app layout
@@ -182,6 +183,7 @@ export default async function HomePage() {
 ### Client Components
 
 Use for:
+
 - Interactive forms (login, secret creation)
 - Real-time data (WebSocket, polling)
 - User-specific state (Zustand stores)
@@ -214,7 +216,7 @@ Handles server state with caching and invalidation:
 
 ```typescript
 const { data, refetch } = useQuery({
-  queryKey: ['vaults', workspaceId],
+  queryKey: ["vaults", workspaceId],
   queryFn: () => api.vaults.list(workspaceId),
 });
 ```
@@ -298,24 +300,24 @@ These should stay in sync with the backend API spec.
 
 ### Public Pages
 
-| Route | Purpose |
-|-------|---------|
-| `/` | Homepage with features overview |
-| `/pricing` | Plan comparison |
-| `/login` | Email/password, OAuth, magic link |
-| `/register` | New user signup |
-| `/share/[token]` | Public share link viewer |
+| Route            | Purpose                           |
+| ---------------- | --------------------------------- |
+| `/`              | Homepage with features overview   |
+| `/pricing`       | Plan comparison                   |
+| `/login`         | Email/password, OAuth, magic link |
+| `/register`      | New user signup                   |
+| `/share/[token]` | Public share link viewer          |
 
 ### App Pages (authenticated)
 
-| Route | Purpose |
-|-------|---------|
-| `/app` | Dashboard with recent activity |
-| `/app/vaults` | Vault list and search |
-| `/app/vaults/[id]` | Vault detail with secrets |
-| `/app/vaults/[id]/secrets/new` | Create new secret |
-| `/app/access-requests` | My access requests |
-| `/app/audit-log` | Audit log viewer (filtered by role) |
-| `/app/admin` | Admin dashboard |
-| `/app/admin/access-requests` | Approve/reject requests |
-| `/app/settings/*` | Profile, 2FA, workspace, members, billing |
+| Route                          | Purpose                                   |
+| ------------------------------ | ----------------------------------------- |
+| `/app`                         | Dashboard with recent activity            |
+| `/app/vaults`                  | Vault list and search                     |
+| `/app/vaults/[id]`             | Vault detail with secrets                 |
+| `/app/vaults/[id]/secrets/new` | Create new secret                         |
+| `/app/access-requests`         | My access requests                        |
+| `/app/audit-log`               | Audit log viewer (filtered by role)       |
+| `/app/admin`                   | Admin dashboard                           |
+| `/app/admin/access-requests`   | Approve/reject requests                   |
+| `/app/settings/*`              | Profile, 2FA, workspace, members, billing |
