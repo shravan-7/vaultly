@@ -14,17 +14,13 @@
  * @see apps/web/app/(app)/audit-log/page.tsx - Audit log viewer
  * @see apps/web/app/(app)/access-requests/page.tsx - Access request management
  */
-export default function AppLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="bg-background flex min-h-screen">
       {/* Sidebar - navigation */}
-      <aside className="w-64 border-r border-border bg-card">
-        <div className="flex h-16 items-center gap-2 border-b border-border px-4">
-          <div className="flex size-8 items-center justify-center rounded bg-accent text-accent-foreground">
+      <aside className="border-border bg-card w-64 border-r">
+        <div className="border-border flex h-16 items-center gap-2 border-b px-4">
+          <div className="bg-accent text-accent-foreground flex size-8 items-center justify-center rounded">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               viewBox="0 0 24 24"
@@ -44,31 +40,31 @@ export default function AppLayout({
           <div className="space-y-1">
             <a
               href="/app/dashboard"
-              className="block rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
             >
               Dashboard
             </a>
             <a
               href="/app/vaults"
-              className="block rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
             >
               Vaults
             </a>
             <a
               href="/app/audit-log"
-              className="block rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
             >
               Audit Log
             </a>
             <a
               href="/app/access-requests"
-              className="block rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
             >
               Access Requests
             </a>
             <a
               href="/app/settings"
-              className="block rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
             >
               Settings
             </a>

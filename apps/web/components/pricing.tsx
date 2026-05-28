@@ -14,8 +14,8 @@ const plans = [
       "30-day audit log history",
       "5 members per workspace",
       "3 active share links",
-      "Community support"
-    ]
+      "Community support",
+    ],
   },
   {
     name: "Pro",
@@ -33,31 +33,31 @@ const plans = [
       "Priority support",
       "Vault exports to S3",
       "Custom retention windows",
-      "Advanced filtering and search"
-    ]
-  }
+      "Advanced filtering and search",
+    ],
+  },
 ];
 
 export function Pricing() {
   return (
-    <div className="grid gap-8 max-w-4xl mx-auto md:grid-cols-2">
+    <div className="mx-auto grid max-w-4xl gap-8 md:grid-cols-2">
       {plans.map((plan) => (
         <div
           key={plan.name}
           className={`rounded-xl p-8 ${
             plan.highlighted
-              ? "border-2 border-accent bg-card relative"
-              : "border border-border bg-card"
+              ? "border-accent bg-card relative border-2"
+              : "border-border bg-card border"
           }`}
         >
           {plan.highlighted && (
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-accent px-4 py-1 text-xs font-medium text-accent-foreground">
+            <div className="bg-accent text-accent-foreground absolute -top-3 left-1/2 -translate-x-1/2 rounded-full px-4 py-1 text-xs font-medium">
               Recommended
             </div>
           )}
 
           <div className="mb-6">
-            <h3 className="text-lg font-semibold mb-2">{plan.name}</h3>
+            <h3 className="mb-2 text-lg font-semibold">{plan.name}</h3>
             <p className="text-muted-foreground text-sm">{plan.description}</p>
           </div>
 
@@ -69,20 +69,25 @@ export function Pricing() {
           <ul className="mb-8 space-y-3">
             {plan.features.map((feature) => (
               <li key={feature} className="flex items-start gap-3 text-sm">
-                <Check className="size-4 text-accent mt-0.5 shrink-0" strokeWidth={2.5} />
+                <Check
+                  className="text-accent mt-0.5 size-4 shrink-0"
+                  strokeWidth={2.5}
+                />
                 <span>{feature}</span>
               </li>
             ))}
           </ul>
 
           <button
-            className={`w-full inline-flex h-11 items-center justify-center gap-2 rounded-lg px-6 text-sm font-medium transition-all ${
+            className={`inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-medium transition-all ${
               plan.highlighted
-                ? "bg-accent text-accent-foreground hover:bg-accent-hover hover:-translate-y-px active:bg-accent-active active:translate-y-0"
-                : "border border-border bg-card text-foreground hover:bg-muted hover:border-border-subtle"
-            } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
+                ? "bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-active hover:-translate-y-px active:translate-y-0"
+                : "border-border bg-card text-foreground hover:bg-muted hover:border-border-subtle border"
+            } focus-visible:ring-accent/50 focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none`}
           >
-            {plan.name === "Free" ? "Get started free" : (
+            {plan.name === "Free" ? (
+              "Get started free"
+            ) : (
               <>
                 Start 14-day trial
                 <span className="size-4">→</span>

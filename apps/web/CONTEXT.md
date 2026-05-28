@@ -56,21 +56,23 @@ app/
 
 ## Data Fetching Strategy
 
-| Component Type | Data Fetching | Notes |
-|----------------|---------------|-------|
-| Server Components (marketing, share) | `fetch()` directly to Go API | No client JS; cached by Next.js |
-| Server Components (app layout) | `fetch()` with access token from cookie | Workspace list, user profile |
-| Client Components (vault/secret lists) | TanStack Query + Axios | SWR caching; optimistic updates |
-| Next.js middleware | `fetch()` for token refresh | Transparent; user never sees it |
+| Component Type                         | Data Fetching                           | Notes                           |
+| -------------------------------------- | --------------------------------------- | ------------------------------- |
+| Server Components (marketing, share)   | `fetch()` directly to Go API            | No client JS; cached by Next.js |
+| Server Components (app layout)         | `fetch()` with access token from cookie | Workspace list, user profile    |
+| Client Components (vault/secret lists) | TanStack Query + Axios                  | SWR caching; optimistic updates |
+| Next.js middleware                     | `fetch()` for token refresh             | Transparent; user never sees it |
 
 ### Server Components
 
 Used for:
+
 - Marketing page, pricing page
 - Share link viewer
 - App layout initial data
 
 Benefits:
+
 - Zero client JS for initial render
 - Better SEO
 - Faster initial page load
@@ -78,6 +80,7 @@ Benefits:
 ### Client Components
 
 Used for:
+
 - Forms (login, register, secret create/edit)
 - Interactive lists (vaults, secrets with optimistic updates)
 - Real-time features (WebSocket integration)
@@ -114,6 +117,7 @@ Next.js middleware runs on the Edge runtime and handles:
 ### Zustand
 
 Used for:
+
 - **Auth store** — Current user, session state
 - **UI store** — Modals, sidebars, theme
 - **WS store** — WebSocket connection state
@@ -121,6 +125,7 @@ Used for:
 ### TanStack Query (React Query)
 
 Used for:
+
 - **Server state** — Vaults, secrets, members, audit logs
 - **Mutations** — Create/update/delete operations with optimistic updates
 - **Cache invalidation** — Automatic refetch after mutations
@@ -166,15 +171,17 @@ Wraps the app layout and provides:
 // Secret create form
 const schema = z.object({
   label: z.string().min(1).max(100),
-  type: z.enum(['password', 'api_key', 'env_file', 'ssh_key', 'db_credential']),
-  environmentTag: z.enum(['production', 'staging', 'development', 'other']),
+  type: z.enum(["password", "api_key", "env_file", "ssh_key", "db_credential"]),
+  environmentTag: z.enum(["production", "staging", "development", "other"]),
   // Type-specific fields...
-})
+});
 
 const form = useForm<SecretFormData>({
   resolver: zodResolver(schema),
-  defaultValues: { /* ... */ },
-})
+  defaultValues: {
+    /* ... */
+  },
+});
 ```
 
 ---
@@ -206,6 +213,7 @@ Prefix conventions:
 - `*` (no prefix) — Server-side only (secrets)
 
 Key variables:
+
 - `NEXT_PUBLIC_API_URL` — Go API base URL
 - `NEXT_PUBLIC_APP_URL` — Frontend base URL
 - `NEXT_PUBLIC_WS_URL` — WebSocket URL
