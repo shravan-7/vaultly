@@ -36,9 +36,9 @@ type RegisterResponse struct {
 // LoginResponse represents the successful login response
 // Note: RefreshToken is set via HttpOnly cookie, not in response body
 type LoginResponse struct {
-	AccessToken  string       `json:"accessToken"`
-	ExpiresAt    string       `json:"expiresAt"`
-	User         UserResponse `json:"user"`
+	AccessToken string       `json:"accessToken"`
+	ExpiresAt   string       `json:"expiresAt"`
+	User        UserResponse `json:"user"`
 }
 
 // RefreshTokenResponse represents the successful token refresh response

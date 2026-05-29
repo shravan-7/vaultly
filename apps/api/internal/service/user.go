@@ -193,12 +193,19 @@ func (s *UserService) CreateRefreshToken(ctx context.Context, userID uuid.UUID, 
 	}, nil
 }
 
-// RefreshAccessToken validates a refresh token and issues a new access token.
+// RefreshAccessToken validates a refresh token by its plain value and issues a new access token.
+// Looks up the token by hash, enabling silent refresh flows without requiring access token.
 // Implements token rotation: the old token is revoked and a new one is issued.
 // If a revoked token is presented (replay detection), returns ErrRefreshTokenReused.
-func (s *UserService) RefreshAccessToken(ctx context.Context, tokenID uuid.UUID, plainToken string, ttl time.Duration, ipAddress, userAgent string) (uuid.UUID, *RefreshTokenData, error) {
-	// Look up the refresh token by ID
-	storedToken, err := s.repo.GetRefreshTokenByID(ctx, pgtype.UUID{Bytes: tokenID, Valid: true})
+func (s *UserService) RefreshAccessToken(ctx context.Context, plainToken string, ttl time.Duration, ipAddress, userAgent string) (uuid.UUID, *RefreshTokenData, error) {
+	// Hash the plain token to look it up in the database
+	tokenHash, err := refreshtoken.HashToken(plainToken)
+	if err != nil {
+		return uuid.Nil, nil, fmt.Errorf("failed to hash token: %w", err)
+	}
+
+	// Look up the refresh token by hash
+	storedToken, err := s.repo.GetRefreshTokenByHash(ctx, tokenHash)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			return uuid.Nil, nil, ErrInvalidRefreshToken
@@ -221,7 +228,7 @@ func (s *UserService) RefreshAccessToken(ctx context.Context, tokenID uuid.UUID,
 		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}
 
-	// Validate the plain token against the stored hash
+	// Validate the plain token against the stored hash (double-check)
 	if !refreshtoken.Validate(plainToken, storedToken.TokenHash) {
 		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}

@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
+import { AuthPersistence } from "@/components/auth-persistence";
 
 /**
  * App Layout - Authenticated application shell
@@ -6,6 +8,7 @@ import { AppHeader } from "@/components/app-header";
  * This layout wraps all authenticated pages with:
  * - Sidebar navigation
  * - Top bar with user menu
+ * - Silent token refresh on mount (via AuthPersistence)
  * - WebSocket connection provider
  * - Workspace context
  *
@@ -25,42 +28,44 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <aside className="border-border bg-card w-64 border-r">
           <nav className="p-2">
             <div className="space-y-1">
-              <a
+              <Link
                 href="/app/dashboard"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Dashboard
-              </a>
-              <a
+              </Link>
+              <Link
                 href="/app/vaults"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Vaults
-              </a>
-              <a
+              </Link>
+              <Link
                 href="/app/audit-log"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Audit Log
-              </a>
-              <a
+              </Link>
+              <Link
                 href="/app/access-requests"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Access Requests
-              </a>
-              <a
+              </Link>
+              <Link
                 href="/app/settings"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Settings
-              </a>
+              </Link>
             </div>
           </nav>
         </aside>
 
         {/* Main content area */}
-        <main className="flex-1">{children}</main>
+        <main className="flex-1">
+          <AuthPersistence>{children}</AuthPersistence>
+        </main>
       </div>
     </div>
   );

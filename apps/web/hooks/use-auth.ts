@@ -9,12 +9,11 @@ export function useLogout() {
   const logout = async () => {
     try {
       await authService.logout();
-    } catch (error) {
-      console.error("Logout error:", error);
-    } finally {
-      // Always clear local auth state
       clearAuth();
       router.push("/login");
+    } catch (error) {
+      console.error("Logout error:", error);
+      throw error;
     }
   };
 

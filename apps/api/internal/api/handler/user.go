@@ -19,6 +19,8 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
+const envDevelopment = "development"
+
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
 	userService *service.UserService
@@ -120,7 +122,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 	// Set refresh token cookie with HttpOnly; Secure; SameSite=Strict per SECURITY.md §3.2
 	// MaxAge is in seconds (7 days)
 	// Secure flag enabled for all non-development environments (staging, production, etc.)
-	secureCookie := h.cfg.AppEnv != "development"
+	secureCookie := h.cfg.AppEnv != envDevelopment
 	c.SetSameSite(http.SameSiteStrictMode)
 	c.SetCookie(
 		"vaultly_refresh",
@@ -149,39 +151,8 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 		return
 	}
 
-	// Extract the refresh token ID from the current access token claims
-	// The client should include the current access token in Authorization header
-	authHeader := c.GetHeader("Authorization")
-	if authHeader == "" {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Missing authorization header.")
-		return
-	}
-
-	// Parse the access token to get the refresh token ID
-	// Format: "Bearer <token>"
-	var accessToken string
-	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		accessToken = authHeader[7:]
-	} else {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid authorization header format.")
-		return
-	}
-
-	claims, err := h.jwtManager.ValidateToken(accessToken)
-	if err != nil {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired access token.")
-		return
-	}
-
-	if claims.RefreshTokenID == nil {
-		response.SendError(c, http.StatusBadRequest, string(apperrors.ErrInternal), "Access token does not contain refresh token ID.")
-		return
-	}
-
-	// Validate the refresh token and get new tokens
 	userID, newRefreshToken, err := h.userService.RefreshAccessToken(
 		c.Request.Context(),
-		*claims.RefreshTokenID,
 		refreshToken,
 		h.cfg.JWTRefreshTTL,
 		c.ClientIP(),
@@ -210,7 +181,7 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 
 	// Set new refresh token cookie with token rotation
 	// Secure flag enabled for all non-development environments
-	secureCookie := h.cfg.AppEnv != "development"
+	secureCookie := h.cfg.AppEnv != envDevelopment
 	c.SetSameSite(http.SameSiteStrictMode)
 	c.SetCookie(
 		"vaultly_refresh",
@@ -223,8 +194,8 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 	)
 
 	response.Success(c, http.StatusOK, dto.RefreshTokenResponse{
-		AccessToken:  newAccessToken,
-		ExpiresAt:    newRefreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		AccessToken: newAccessToken,
+		ExpiresAt:   newRefreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
 	})
 }
 
@@ -299,7 +270,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 
 	// Clear refresh token cookie
 	// Secure flag enabled for all non-development environments
-	secureCookie := h.cfg.AppEnv != "development"
+	secureCookie := h.cfg.AppEnv != envDevelopment
 	c.SetSameSite(http.SameSiteStrictMode)
 	c.SetCookie(
 		"vaultly_refresh",

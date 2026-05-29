@@ -57,12 +57,12 @@ func isAllowedOrigin(origin string, allowedOrigins []string) bool {
 		return false
 	}
 	for _, allowed := range allowedOrigins {
-		allowed := strings.TrimSpace(allowed)
+		trimmed := strings.TrimSpace(allowed)
 		// Reject wildcard - it's incompatible with credentials mode
-		if allowed == "*" {
+		if trimmed == "*" {
 			continue
 		}
-		if allowed == origin {
+		if trimmed == origin {
 			return true
 		}
 	}
