@@ -19,8 +19,8 @@ app/
 │
 ├── (auth)/                # Authentication flow
 │   ├── layout.tsx         # Centered card layout
-│   ├── login/page.tsx     # Login form (Client Component)
-│   └── register/page.tsx  # Registration form
+│   ├── signin/page.tsx     # Login form (Client Component)
+│   └── signup/page.tsx  # Registration form
 │
 ├── (app)/                 # Authenticated app shell
 │   ├── layout.tsx         # Sidebar + topbar + WS Provider (Server+Client)
@@ -81,7 +81,7 @@ Benefits:
 
 Used for:
 
-- Forms (login, register, secret create/edit)
+- Forms (signin, signup, secret create/edit)
 - Interactive lists (vaults, secrets with optimistic updates)
 - Real-time features (WebSocket integration)
 
@@ -95,7 +95,7 @@ Next.js middleware runs on the Edge runtime and handles:
 
 1. **Token validation** — Checks if access token is present and valid
 2. **Token refresh** — If expired, calls `/auth/refresh` server-side
-3. **Route protection** — Redirects unauthenticated users to `/login`
+3. **Route protection** — Redirects unauthenticated users to `/signin`
 
 ### Token Storage
 

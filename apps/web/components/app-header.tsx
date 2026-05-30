@@ -1,6 +1,6 @@
 "use client";
 
-import { useAuthStore } from "@/lib/auth-store";
+import { useAuthStore } from "@/app/store/auth";
 import { useLogout } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 

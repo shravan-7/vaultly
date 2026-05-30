@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
-import { AuthPersistence } from "@/components/auth-persistence";
+import { AuthPersistence } from "@/components/providers/auth-persistence";
 
 /**
  * App Layout - Authenticated application shell

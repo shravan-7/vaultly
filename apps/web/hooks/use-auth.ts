@@ -1,6 +1,6 @@
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/lib/auth-store";
-import { authService } from "@/lib/auth-service";
+import { useAuthStore } from "@/app/store/auth";
+import { authService } from "@/app/services/auth";
 
 export function useLogout() {
   const router = useRouter();
@@ -10,7 +10,7 @@ export function useLogout() {
     try {
       await authService.logout();
       clearAuth();
-      router.push("/login");
+      router.push("/signin");
     } catch (error) {
       console.error("Logout error:", error);
       throw error;

@@ -7,8 +7,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Lock } from "lucide-react";
-import { useAuthStore } from "@/lib/auth-store";
-import { authService } from "@/lib/auth-service";
+import { useAuthStore } from "@/app/store/auth";
+import { authService } from "@/app/services/auth";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Email is required").email("Invalid email address"),
@@ -223,7 +223,7 @@ export default function LoginPage() {
               Don&apos;t have an account?
             </span>{" "}
             <Link
-              href="/register"
+              href="/signup"
               className="text-accent hover:text-accent-hover font-medium transition-colors"
             >
               Sign up

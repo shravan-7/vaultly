@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const authPaths = ["/login", "/register", "/signin", "/signup"];
+const authPaths = ["/signin", "/signup"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Check if the path is for auth pages (login/register)
+  // Check if the path is for auth pages (signin/signup)
   const isAuthPath = authPaths.some(
     (path) => pathname === path || pathname.startsWith(path + "/")
   );
@@ -14,7 +14,7 @@ export async function proxy(request: NextRequest) {
   // Check if accessing protected app routes
   const isAppPath = pathname === "/app" || pathname.startsWith("/app/");
 
-  // Check for refresh token cookie (set by backend on login)
+  // Check for refresh token cookie (set by backend on signin)
   // This is our primary authentication check
   const hasRefreshCookie = request.cookies.has("vaultly_refresh");
 
@@ -25,7 +25,7 @@ export async function proxy(request: NextRequest) {
 
   // Redirect unauthenticated users from protected routes
   if (isAppPath && !hasRefreshCookie && !isAuthPath) {
-    const loginUrl = new URL("/login", request.url);
+    const loginUrl = new URL("/signin", request.url);
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
   }

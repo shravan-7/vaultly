@@ -1,11 +1,8 @@
 import { Shield, Lock, FileText, Server, Check } from "lucide-react";
-import { MarketingHeader, MarketingFooter } from "@/components/marketing";
 
 export default function SecurityPage() {
   return (
-    <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
-      <MarketingHeader />
-
+    <>
       <main className="flex-1">
         <div className="mx-auto max-w-4xl px-4 py-24 sm:px-6 lg:px-8">
           <div className="mb-16 text-center">
@@ -180,8 +177,6 @@ export default function SecurityPage() {
           </div>
         </div>
       </main>
-
-      <MarketingFooter />
-    </div>
+    </>
   );
 }

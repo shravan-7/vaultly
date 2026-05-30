@@ -38,7 +38,7 @@ export function MarketingHeader() {
               Features
             </a>
             <a
-              href="#security"
+              href="/security"
               className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Security
@@ -54,13 +54,13 @@ export function MarketingHeader() {
           {/* CTA buttons - Amplified hierarchy */}
           <div className="hidden items-center gap-4 sm:flex">
             <Link
-              href="/login"
+              href="/signin"
               className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background rounded-lg px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Sign in
             </Link>
             <Link
-              href="/register"
+              href="/signup"
               className="group bg-accent text-accent-foreground hover:bg-accent-hover hover:shadow-accent/25 active:bg-accent-active focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all hover:-translate-y-px hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:translate-y-0"
             >
               Get Started
@@ -167,14 +167,14 @@ export function MarketingHeader() {
           <div className="border-border border-t px-4 py-6">
             <div className="space-y-3">
               <Link
-                href="/login"
+                href="/signin"
                 className="text-muted-foreground hover:text-foreground hover:bg-muted/50 block w-full rounded-xl px-4 py-3 text-center text-sm font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Sign in
               </Link>
               <Link
-                href="/register"
+                href="/signup"
                 className="group bg-accent text-accent-foreground hover:bg-accent-hover hover:shadow-accent/25 focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                 onClick={() => setMobileMenuOpen(false)}
               >

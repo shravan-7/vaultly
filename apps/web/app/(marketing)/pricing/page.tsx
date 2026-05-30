@@ -1,11 +1,8 @@
 import { Pricing } from "@/components/pricing";
-import { MarketingHeader, MarketingFooter } from "@/components/marketing";
 
 export default function PricingPage() {
   return (
-    <div className="flex min-h-screen flex-col">
-      <MarketingHeader />
-
+    <>
       {/* Pricing content */}
       <main className="flex-1">
         <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
@@ -80,8 +77,6 @@ export default function PricingPage() {
           </div>
         </div>
       </section>
-
-      <MarketingFooter />
-    </div>
+    </>
   );
 }

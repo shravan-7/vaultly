@@ -14,13 +14,10 @@ import {
   Server,
   Clock,
 } from "lucide-react";
-import { MarketingHeader, MarketingFooter } from "@/components/marketing";
 
 export default function HomePage() {
   return (
-    <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
-      <MarketingHeader />
-
+    <>
       {/* Hero Section - Committed emerald strategy */}
       <section className="border-border bg-accent/5 relative overflow-hidden border-b">
         {/* Abstract background elements - increased emerald presence */}
@@ -542,8 +539,6 @@ export default function HomePage() {
           </div>
         </div>
       </section>
-
-      <MarketingFooter />
-    </div>
+    </>
   );
 }

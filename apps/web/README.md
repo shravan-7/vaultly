@@ -28,8 +28,8 @@ apps/web/
 │   │   ├── page.tsx          # Homepage
 │   │   └── pricing/page.tsx  # Pricing page
 │   ├── (auth)/               # Auth layout
-│   │   ├── login/page.tsx
-│   │   └── register/page.tsx
+│   │   ├── signin/page.tsx
+│   │   └── signup/page.tsx
 │   ├── (app)/                # Authenticated app shell
 │   │   ├── layout.tsx        # Sidebar + topbar + WS Provider
 │   │   ├── dashboard/
@@ -115,7 +115,7 @@ The app will be available at http://localhost:3000.
 Next.js 15 uses route groups to organize layouts:
 
 - **(marketing)**: Public pages with marketing layout (nav + footer). Server Components for SEO.
-- **(auth)**: Login/register pages with centered card layout.
+- **(auth)**: Signin/signup pages with centered card layout.
 - **(app)**: Authenticated pages with sidebar navigation. Requires valid session.
 - **share/[token]**: Public share link viewer — no auth required.
 
@@ -134,7 +134,7 @@ User navigates to /app/vaults
     ↓
 Next.js middleware checks session
     ↓
-If no session: redirect to /login
+If no session: redirect to /signin
 If session expired: call /auth/refresh server-side
     ↓
 Server Component fetches initial data
@@ -184,7 +184,7 @@ export default async function HomePage() {
 
 Use for:
 
-- Interactive forms (login, secret creation)
+- Interactive forms (signin, secret creation)
 - Real-time data (WebSocket, polling)
 - User-specific state (Zustand stores)
 
@@ -233,7 +233,7 @@ const schema = z.object({
   password: z.string().min(8),
 });
 
-const { register, handleSubmit } = useForm({ schema });
+const { signup, handleSubmit } = useForm({ schema });
 ```
 
 ---
@@ -290,9 +290,9 @@ These should stay in sync with the backend API spec.
 
 `middleware.ts` handles:
 
-1. **Auth guard**: Redirects unauthenticated users from `/app/*` to `/login`
+1. **Auth guard**: Redirects unauthenticated users from `/app/*` to `/signin`
 2. **Token refresh**: Calls `/auth/refresh` server-side if access token expired
-3. **Auth redirect**: Redirects authenticated users from `/login` to `/app`
+3. **Auth redirect**: Redirects authenticated users from `/signin` to `/app`
 
 ---
 
@@ -304,8 +304,8 @@ These should stay in sync with the backend API spec.
 | ---------------- | --------------------------------- |
 | `/`              | Homepage with features overview   |
 | `/pricing`       | Plan comparison                   |
-| `/login`         | Email/password, OAuth, magic link |
-| `/register`      | New user signup                   |
+| `/signin`        | Email/password, OAuth, magic link |
+| `/signup`        | New user signup                   |
 | `/share/[token]` | Public share link viewer          |
 
 ### App Pages (authenticated)

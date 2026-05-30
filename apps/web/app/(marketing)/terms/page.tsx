@@ -1,10 +1,6 @@
-import { MarketingHeader, MarketingFooter } from "@/components/marketing";
-
 export default function TermsPage() {
   return (
-    <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
-      <MarketingHeader />
-
+    <>
       <main className="flex-1">
         <div className="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">
           <h1 className="mb-8 text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -69,8 +65,6 @@ export default function TermsPage() {
           </div>
         </div>
       </main>
-
-      <MarketingFooter />
-    </div>
+    </>
   );
 }

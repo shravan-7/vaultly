@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Lock, Check, X } from "lucide-react";
-import { authService } from "@/lib/auth-service";
+import { authService } from "@/app/services/auth";
 
 const registerSchema = z
   .object({
@@ -32,7 +32,7 @@ const registerSchema = z
 
 type RegisterForm = z.infer<typeof registerSchema>;
 
-export default function RegisterPage() {
+export default function SignupPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -69,9 +69,9 @@ export default function RegisterPage() {
       // Registration successful
       setIsSuccess(true);
 
-      // Redirect to login after 2 seconds
+      // Redirect to signin after 2 seconds
       setTimeout(() => {
-        router.push("/login");
+        router.push("/signin");
       }, 2000);
     } catch (err) {
       setError(authService.getErrorMessage(err));
@@ -124,7 +124,7 @@ export default function RegisterPage() {
                 Account created!
               </h2>
               <p className="text-muted-foreground mt-2 text-base">
-                Redirecting you to login...
+                Redirecting you to signin...
               </p>
             </div>
           </div>
@@ -399,7 +399,7 @@ export default function RegisterPage() {
               Already have an account?
             </span>{" "}
             <Link
-              href="/login"
+              href="/signin"
               className="text-accent hover:text-accent-hover font-medium transition-colors"
             >
               Sign in

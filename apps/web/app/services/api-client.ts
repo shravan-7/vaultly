@@ -1,5 +1,5 @@
 import axios from "axios";
-import { useAuthStore } from "./auth-store";
+import { useAuthStore } from "@/app/store/auth";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 

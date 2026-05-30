@@ -1,3 +1,4 @@
+import { MarketingHeader, MarketingFooter } from "@/components/marketing";
 /**
  * Marketing Layout - Public pages (homepage, pricing)
  *
@@ -12,5 +13,11 @@ export default function MarketingLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  return (
+    <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
+      <MarketingHeader />
+      {children}
+      <MarketingFooter />
+    </div>
+  );
 }
