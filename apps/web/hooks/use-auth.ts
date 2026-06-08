@@ -1,6 +1,6 @@
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/app/store/auth";
-import { authService } from "@/app/services/auth";
+import { useAuthStore } from "@/store/auth";
+import { authService } from "@/services/auth";
 
 export function useLogout() {
   const router = useRouter();

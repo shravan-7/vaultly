@@ -7,7 +7,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, X } from "lucide-react";
-import { authService } from "@/app/services/auth";
+import { authService } from "@/services/auth";
 import { Logo } from "@/components/logo";
 
 const registerSchema = z

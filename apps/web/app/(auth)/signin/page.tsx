@@ -6,8 +6,8 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useAuthStore } from "@/app/store/auth";
-import { authService } from "@/app/services/auth";
+import { useAuthStore } from "@/store/auth";
+import { authService } from "@/services/auth";
 import { Logo } from "@/components/logo";
 
 const loginSchema = z.object({

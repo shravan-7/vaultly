@@ -1,5 +1,5 @@
 import { apiClient } from "./api-client";
-import type { User } from "@/app/store/auth";
+import type { User } from "@/store/auth";
 
 interface LoginRequest {
   email: string;

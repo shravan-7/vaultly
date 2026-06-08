@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { useAuthStore } from "@/app/store/auth";
-import { authService } from "@/app/services/auth";
+import { useAuthStore } from "@/store/auth";
+import { authService } from "@/services/auth";
 
 export function useSilentRefresh() {
   const { user, setAccessToken, isAuthenticated, clearAuth } = useAuthStore();

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { useAuthStore } from "@/app/store/auth";
-import { apiClient } from "@/app/services/api-client";
+import { useAuthStore } from "@/store/auth";
+import { apiClient } from "@/services/api-client";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const accessToken = useAuthStore((state) => state.accessToken);
