@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Lock, Code, X, Mail } from "lucide-react";
+import { Logo } from "@/components/logo";
 
 const footerLinks = {
   product: [
@@ -28,12 +29,9 @@ export function MarketingFooter() {
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-4">
           {/* Brand column */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <div className="bg-accent text-accent-foreground flex size-8 items-center justify-center rounded-lg">
-                <Lock className="size-4" strokeWidth={1.5} />
-              </div>
-              <span className="text-lg font-semibold">Vaultly</span>
-            </div>
+            <Link href="/" className="flex items-center">
+              <Logo size={32} />
+            </Link>
             <p className="text-muted-foreground max-w-xs text-sm">
               Secure credential sharing for engineering teams. Encrypt,
               organize, and monitor access with full audit logging.

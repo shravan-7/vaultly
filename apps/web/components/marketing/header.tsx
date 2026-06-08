@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Lock, ArrowRight, X, Menu } from "lucide-react";
+import { ArrowRight, X, Menu } from "lucide-react";
 import { useState } from "react";
+import { Logo } from "@/components/logo";
 
 export function MarketingHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -17,16 +18,8 @@ export function MarketingHeader() {
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-20 items-center justify-between">
           {/* Logo - Amplified scale */}
-          <Link
-            href="/"
-            className="group flex items-center gap-3 transition-opacity hover:opacity-90"
-          >
-            <div className="bg-accent text-accent-foreground shadow-accent/20 group-hover:shadow-accent/30 flex size-11 items-center justify-center rounded-xl shadow-lg transition-all group-hover:scale-105">
-              <Lock className="size-6" strokeWidth={1.5} />
-            </div>
-            <span className="text-xl font-semibold tracking-tight">
-              Vaultly
-            </span>
+          <Link href="/" className="transition-opacity hover:opacity-90">
+            <Logo size={44} />
           </Link>
 
           {/* Desktop Navigation links - More prominent */}
@@ -103,15 +96,8 @@ export function MarketingHeader() {
         <div className="relative flex h-full flex-col">
           {/* Header */}
           <div className="border-border flex items-center justify-between border-b px-4 py-5">
-            <Link
-              href="/"
-              className="flex items-center gap-3"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <div className="bg-accent text-accent-foreground flex size-10 items-center justify-center rounded-xl shadow-lg">
-                <Lock className="size-5" strokeWidth={1.5} />
-              </div>
-              <span className="text-lg font-semibold">Vaultly</span>
+            <Link href="/" onClick={() => setMobileMenuOpen(false)}>
+              <Logo size={40} />
             </Link>
             <button
               onClick={() => setMobileMenuOpen(false)}

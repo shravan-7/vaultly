@@ -6,8 +6,9 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Lock, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { authService } from "@/app/services/auth";
+import { Logo } from "@/components/logo";
 
 const registerSchema = z
   .object({
@@ -145,16 +146,8 @@ export default function SignupPage() {
         <div className="w-full max-w-md">
           {/* Logo/Brand */}
           <div className="mb-8 flex items-center justify-center gap-3">
-            <Link
-              href="/"
-              className="group flex items-center gap-3 transition-opacity hover:opacity-90"
-            >
-              <div className="bg-accent text-accent-foreground shadow-accent/20 group-hover:shadow-accent/30 flex size-11 items-center justify-center rounded-xl shadow-lg transition-all">
-                <Lock className="size-6" strokeWidth={1.5} />
-              </div>
-              <span className="text-xl font-semibold tracking-tight">
-                Vaultly
-              </span>
+            <Link href="/" className="transition-opacity hover:opacity-90">
+              <Logo size={44} />
             </Link>
           </div>
 
