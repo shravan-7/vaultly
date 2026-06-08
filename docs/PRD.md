@@ -710,8 +710,8 @@ Exceeded limits → `HTTP 429 Too Many Requests`.
 | ----------------- | ------------------------------------------------------------------------- |
 | `/`               | Marketing homepage — hero, features, pricing preview, CTA                 |
 | `/pricing`        | Full plan comparison table                                                |
-| `/login`          | Login — email/pass, Google, GitHub, magic link tabs                       |
-| `/register`       | Signup — no card required                                                 |
+| `/signin`         | Sign in — email/pass, Google, GitHub, magic link tabs                    |
+| `/signup`         | Sign up — no card required                                                |
 | `/invite/[token]` | Accept org invitation                                                     |
 | `/share/[token]`  | Share link viewer — optional password gate, then decrypted secret display |
 
@@ -719,34 +719,33 @@ Exceeded limits → `HTTP 429 Too Many Requests`.
 
 | Route                            | Page                                                          |
 | -------------------------------- | ------------------------------------------------------------- |
-| `/app`                           | Dashboard — recent activity feed, quick stats                 |
-| `/app/vaults`                    | Vault list + search                                           |
-| `/app/vaults/[id]`               | Vault detail — secret list, filter by type / env / tag        |
-| `/app/vaults/[id]/secrets/new`   | Create secret — type selector → structured form               |
-| `/app/vaults/[id]/secrets/[sid]` | Secret detail — view, copy, version history, metadata, expiry |
-| `/app/access-requests`           | Member view — submitted requests and statuses                 |
-| `/app/audit-log`                 | Filterable, cursor-paginated audit log                        |
-| `/app/settings/profile`          | Name, avatar, password change                                 |
-| `/app/settings/2fa`              | TOTP setup/disable, email OTP toggle, backup codes            |
-| `/app/settings/workspace`        | Workspace name, slug, logo, danger zone                       |
-| `/app/settings/members`          | Member list, invite, role change, remove                      |
-| `/app/settings/billing`          | Plan display, usage bars, upgrade CTA (v1: display only)      |
+| `/dashboard`                    | Dashboard — recent activity feed, quick stats                 |
+| `/vaults`                       | Vault list + search                                           |
+| `/vaults/[id]`                  | Vault detail — secret list, filter by type / env / tag        |
+| `/vaults/[id]/secrets/new`      | Create secret — type selector → structured form               |
+| `/vaults/[id]/secrets/[sid]`    | Secret detail — view, copy, version history, metadata, expiry |
+| `/access-requests`              | Member view — submitted requests and statuses                 |
+| `/audit-log`                    | Filterable, cursor-paginated audit log                        |
+| `/settings/profile`             | Name, avatar, password change                                 |
+| `/settings/2fa`                 | TOTP setup/disable, email OTP toggle, backup codes            |
+| `/settings/workspace`           | Workspace name, slug, logo, danger zone                       |
+| `/settings/members`             | Member list, invite, role change, remove                      |
+| `/settings/billing`             | Plan display, usage bars, upgrade CTA (v1: display only)      |
 
 ### 18.3 Admin Pages
 
 | Route                        | Page                                                                |
 | ---------------------------- | ------------------------------------------------------------------- |
-| `/app/admin`                 | Org overview — counts, plan status                                  |
-| `/app/admin/access-requests` | All pending requests — approve with TTL setter / reject with reason |
-| `/app/admin/audit-log`       | Full audit log + CSV export trigger                                 |
-| `/app/admin/share-links`     | Active share links — view, revoke                                   |
-| `/app/admin/members`         | Full member management                                              |
+| `/admin`                 | Org overview — counts, plan status                                  |
+| `/admin/access-requests` | All pending requests — approve with TTL setter / reject with reason |
+| `/admin/audit-log`       | Full audit log + CSV export trigger                                 |
+| `/admin/share-links`     | Active share links — view, revoke                                   |
+| `/admin/members`         | Full member management                                              |
 
-### 18.4 Next.js Middleware (`middleware.ts`)
+### 18.4 Next.js Middleware (`proxy.ts`)
 
-- Redirects unauthenticated users from `/app/*` to `/login`
-- Transparently refreshes expired access tokens by calling Go API server-side; re-sets `HttpOnly` cookie
-- Redirects authenticated users away from `/login` and `/register` to `/app`
+- Redirects unauthenticated users from protected routes to `/signin`
+- Redirects authenticated users away from `/signin` and `/signup` to `/dashboard`
 
 ---
 

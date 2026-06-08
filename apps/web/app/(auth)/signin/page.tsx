@@ -45,8 +45,7 @@ export default function LoginPage() {
       // Store auth state in memory (refresh token is set by backend as HttpOnly cookie)
       setAuth(response.data.accessToken, response.data.user);
 
-      // Redirect to dashboard (app routes have /app prefix per PRD)
-      router.push("/app/dashboard");
+      router.push("/dashboard");
     } catch (err) {
       const errorCode = authService.getErrorCode(err);
       if (errorCode === "email_not_verified") {

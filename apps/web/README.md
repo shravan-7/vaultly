@@ -49,7 +49,7 @@ apps/web/
 │   └── store/                # Zustand stores
 ├── hooks/                    # Custom React hooks
 ├── types/                    # Shared TypeScript types
-└── middleware.ts             # Auth guard + token refresh
+└── proxy.ts                  # Auth guard (middleware)
 ```
 
 ---
@@ -130,7 +130,7 @@ Next.js 15 uses route groups to organize layouts:
 ### Authentication Flow
 
 ```
-User navigates to /app/vaults
+User navigates to /vaults
     ↓
 Next.js middleware checks session
     ↓
@@ -288,11 +288,10 @@ These should stay in sync with the backend API spec.
 
 ## Middleware
 
-`middleware.ts` handles:
+`proxy.ts` handles:
 
-1. **Auth guard**: Redirects unauthenticated users from `/app/*` to `/signin`
-2. **Token refresh**: Calls `/auth/refresh` server-side if access token expired
-3. **Auth redirect**: Redirects authenticated users from `/signin` to `/app`
+1. **Auth guard**: Redirects unauthenticated users from protected routes to `/signin`
+2. **Auth redirect**: Redirects authenticated users from `/signin` to `/dashboard`
 
 ---
 
@@ -310,14 +309,14 @@ These should stay in sync with the backend API spec.
 
 ### App Pages (authenticated)
 
-| Route                          | Purpose                                   |
-| ------------------------------ | ----------------------------------------- |
-| `/app`                         | Dashboard with recent activity            |
-| `/app/vaults`                  | Vault list and search                     |
-| `/app/vaults/[id]`             | Vault detail with secrets                 |
-| `/app/vaults/[id]/secrets/new` | Create new secret                         |
-| `/app/access-requests`         | My access requests                        |
-| `/app/audit-log`               | Audit log viewer (filtered by role)       |
-| `/app/admin`                   | Admin dashboard                           |
-| `/app/admin/access-requests`   | Approve/reject requests                   |
-| `/app/settings/*`              | Profile, 2FA, workspace, members, billing |
+| Route                      | Purpose                                   |
+| -------------------------- | ----------------------------------------- |
+| `/dashboard`               | Dashboard with recent activity            |
+| `/vaults`                  | Vault list and search                     |
+| `/vaults/[id]`             | Vault detail with secrets                 |
+| `/vaults/[id]/secrets/new` | Create new secret                         |
+| `/access-requests`         | My access requests                        |
+| `/audit-log`               | Audit log viewer (filtered by role)       |
+| `/admin`                   | Admin dashboard                           |
+| `/admin/access-requests`   | Approve/reject requests                   |
+| `/settings/*`              | Profile, 2FA, workspace, members, billing |

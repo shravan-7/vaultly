@@ -14,10 +14,10 @@ import { AuthPersistence } from "@/components/providers/auth-persistence";
  *
  * This is a hybrid Server + Client component layout.
  *
- * @see apps/web/app/app/dashboard/page.tsx - Dashboard
- * @see apps/web/app/app/vaults/ - Vault management
- * @see apps/web/app/app/audit-log/page.tsx - Audit log viewer
- * @see apps/web/app/app/access-requests/page.tsx - Access request management
+ * @see apps/web/app/(app)/dashboard/page.tsx - Dashboard
+ * @see apps/web/app/(app)/vaults/ - Vault management
+ * @see apps/web/app/(app)/audit-log/page.tsx - Audit log viewer
+ * @see apps/web/app/(app)/access-requests/page.tsx - Access request management
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -29,31 +29,31 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <nav className="p-2">
             <div className="space-y-1">
               <Link
-                href="/app/dashboard"
+                href="/dashboard"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Dashboard
               </Link>
               <Link
-                href="/app/vaults"
+                href="/vaults"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Vaults
               </Link>
               <Link
-                href="/app/audit-log"
+                href="/audit-log"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Audit Log
               </Link>
               <Link
-                href="/app/access-requests"
+                href="/access-requests"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Access Requests
               </Link>
               <Link
-                href="/app/settings"
+                href="/settings"
                 className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
               >
                 Settings

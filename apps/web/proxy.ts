@@ -3,6 +3,15 @@ import type { NextRequest } from "next/server";
 
 const authPaths = ["/signin", "/signup"];
 
+// Protected routes that require authentication
+const protectedRoutes = [
+  "/dashboard",
+  "/vaults",
+  "/audit-log",
+  "/access-requests",
+  "/settings",
+];
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -11,8 +20,10 @@ export async function proxy(request: NextRequest) {
     (path) => pathname === path || pathname.startsWith(path + "/")
   );
 
-  // Check if accessing protected app routes
-  const isAppPath = pathname === "/app" || pathname.startsWith("/app/");
+  // Check if accessing protected routes
+  const isProtectedRoute = protectedRoutes.some(
+    (route) => pathname === route || pathname.startsWith(route + "/")
+  );
 
   // Check for refresh token cookie (set by backend on signin)
   // This is our primary authentication check
@@ -20,11 +31,11 @@ export async function proxy(request: NextRequest) {
 
   // Redirect authenticated users away from auth pages
   if (isAuthPath && hasRefreshCookie) {
-    return NextResponse.redirect(new URL("/app/dashboard", request.url));
+    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   // Redirect unauthenticated users from protected routes
-  if (isAppPath && !hasRefreshCookie && !isAuthPath) {
+  if (isProtectedRoute && !hasRefreshCookie && !isAuthPath) {
     const loginUrl = new URL("/signin", request.url);
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
