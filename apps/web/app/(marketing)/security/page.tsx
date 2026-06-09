@@ -143,14 +143,14 @@ export default function SecurityPage() {
           {/* Compliance */}
           <div className="border-border bg-card rounded-xl border p-8">
             <h2 className="mb-6 text-2xl font-semibold">
-              Compliance & Certifications
+              Security Standards & Compliance
             </h2>
             <div className="grid gap-6 sm:grid-cols-2">
               {[
-                "SOC 2 Type II compliant",
-                "GDPR ready",
+                "Built with SOC 2 Type II principles",
+                "GDPR-ready data handling practices",
                 "Role-based access control enforced at service layer",
-                "Regular third-party security audits",
+                "Third-party security audit planned for 2026",
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <Check
