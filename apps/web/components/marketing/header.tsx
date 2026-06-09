@@ -19,12 +19,12 @@ export function MarketingHeader() {
 
           {/* Desktop Navigation links - More prominent */}
           <div className="hidden items-center gap-10 sm:flex">
-            <a
-              href="#features"
+            <Link
+              href="/features"
               className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Features
-            </a>
+            </Link>
             <a
               href="/security"
               className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
@@ -106,13 +106,13 @@ export function MarketingHeader() {
           {/* Navigation links */}
           <div className="flex-1 overflow-y-auto px-4 py-6">
             <div className="space-y-1">
-              <a
-                href="#features"
+              <Link
+                href="/features"
                 className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Features
-              </a>
+              </Link>
               <Link
                 href="/security"
                 className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"

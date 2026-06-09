@@ -5,7 +5,7 @@ import { Logo } from "@/components/logo";
 const footerLinks = {
   product: [
     { href: "/pricing", label: "Pricing" },
-    { href: "#features", label: "Features" },
+    { href: "/features", label: "Features" },
     { href: "/security", label: "Security" },
   ],
   company: [
