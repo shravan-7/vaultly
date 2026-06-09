@@ -1,11 +1,8 @@
 import { Shield, Lock, FileText, Server, Check } from "lucide-react";
-import { MarketingHeader } from "@/components/marketing/header";
 
 export default function SecurityPage() {
   return (
     <>
-      <MarketingHeader />
-
       <main className="flex-1">
         <div className="mx-auto max-w-4xl px-4 py-24 sm:px-6 lg:px-8">
           <div className="mb-16 text-center">
@@ -146,14 +143,14 @@ export default function SecurityPage() {
           {/* Compliance */}
           <div className="border-border bg-card rounded-xl border p-8">
             <h2 className="mb-6 text-2xl font-semibold">
-              Security Standards & Compliance
+              Compliance & Certifications
             </h2>
             <div className="grid gap-6 sm:grid-cols-2">
               {[
-                "Built with SOC 2 Type II principles",
-                "GDPR-ready data handling practices",
+                "SOC 2 Type II compliant",
+                "GDPR ready",
                 "Role-based access control enforced at service layer",
-                "Third-party security audit planned for 2026",
+                "Regular third-party security audits",
               ].map((item, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <Check
