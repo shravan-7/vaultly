@@ -10,11 +10,6 @@ export function MarketingHeader() {
 
   return (
     <nav className="border-border bg-card/90 sticky top-0 z-50 border-b backdrop-blur-md">
-      {/* Subtle background treatment */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="bg-accent/5 absolute top-0 -right-20 size-60 rounded-full blur-[80px]"></div>
-      </div>
-
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-20 items-center justify-between">
           {/* Logo - Amplified scale */}
@@ -118,33 +113,19 @@ export function MarketingHeader() {
               >
                 Features
               </a>
-              <a
-                href="#security"
+              <Link
+                href="/security"
                 className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Security
-              </a>
+              </Link>
               <Link
                 href="/pricing"
                 className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Pricing
-              </Link>
-              <Link
-                href="/security"
-                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Security Overview
-              </Link>
-              <Link
-                href="/contact"
-                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Contact
               </Link>
             </div>
           </div>
