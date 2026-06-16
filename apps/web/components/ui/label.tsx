@@ -7,7 +7,7 @@ export function Label({ className, ...props }: LabelProps) {
     <label
       className={cn(
         "text-muted-foreground block text-sm leading-none font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
-        className
+        className,
       )}
       {...props}
     />

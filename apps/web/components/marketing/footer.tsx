@@ -33,8 +33,8 @@ export function MarketingFooter() {
               <Logo size={32} />
             </Link>
             <p className="text-muted-foreground max-w-xs text-sm">
-              Secure credential sharing for engineering teams. Encrypt,
-              organize, and monitor access with full audit logging.
+              Secure credential sharing for engineering teams. Encrypt, organize, and monitor access
+              with full audit logging.
             </p>
             <div className="flex gap-4">
               {footerLinks.social.map((social) => {
@@ -98,9 +98,7 @@ export function MarketingFooter() {
                   <Lock className="text-accent size-3" strokeWidth={2} />
                 </div>
                 <div className="text-muted-foreground text-xs">
-                  <p className="text-foreground mb-1 font-medium">
-                    AES-256-GCM
-                  </p>
+                  <p className="text-foreground mb-1 font-medium">AES-256-GCM</p>
                   <p>Encryption at rest</p>
                 </div>
               </div>
@@ -120,9 +118,7 @@ export function MarketingFooter() {
                   </svg>
                 </div>
                 <div className="text-muted-foreground text-xs">
-                  <p className="text-foreground mb-1 font-medium">
-                    SOC 2 Type II
-                  </p>
+                  <p className="text-foreground mb-1 font-medium">SOC 2 Type II</p>
                   <p>Compliant</p>
                 </div>
               </div>

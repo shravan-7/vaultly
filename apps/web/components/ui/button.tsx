@@ -14,8 +14,7 @@ const buttonVariants = cva(
           "border-border bg-transparent text-foreground hover:bg-accent/10 hover:border-accent/50",
         secondary: "bg-muted text-foreground hover:bg-muted/80",
         ghost: "border-transparent text-foreground hover:bg-accent/10",
-        destructive:
-          "bg-error text-error-foreground hover:bg-error/90 focus-visible:ring-error/50",
+        destructive: "bg-error text-error-foreground hover:bg-error/90 focus-visible:ring-error/50",
       },
       size: {
         default: "h-10 px-4 py-2",
@@ -28,7 +27,7 @@ const buttonVariants = cva(
       variant: "default",
       size: "default",
     },
-  }
+  },
 );
 
 function Button({

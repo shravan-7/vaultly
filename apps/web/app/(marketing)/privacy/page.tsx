@@ -11,12 +11,8 @@ export default function PrivacyPage() {
     <>
       <main className="flex-1">
         <div className="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">
-          <h1 className="mb-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Privacy Policy
-          </h1>
-          <p className="text-muted-foreground text-lg">
-            Last updated: June 15, 2026
-          </p>
+          <h1 className="mb-4 text-3xl font-semibold tracking-tight sm:text-4xl">Privacy Policy</h1>
+          <p className="text-muted-foreground text-lg">Last updated: June 15, 2026</p>
 
           {/* Table of Contents */}
           <nav className="border-border bg-muted/30 my-8 rounded-lg border p-6">
@@ -41,39 +37,36 @@ export default function PrivacyPage() {
             <section id="information-collected" className="scroll-mt-24">
               <h2>Information We Collect</h2>
               <p>
-                Vaultly collects information you provide directly to us,
-                including your email address, name, and account credentials. We
-                also collect information about your use of our service,
-                including access logs and authentication events.
+                Vaultly collects information you provide directly to us, including your email
+                address, name, and account credentials. We also collect information about your use
+                of our service, including access logs and authentication events.
               </p>
             </section>
 
             <section id="information-use" className="scroll-mt-24">
               <h2>How We Use Your Information</h2>
               <p>
-                We use your information to provide, maintain, and improve our
-                services. This includes processing your authentication requests,
-                maintaining audit logs, and communicating with you about your
-                account.
+                We use your information to provide, maintain, and improve our services. This
+                includes processing your authentication requests, maintaining audit logs, and
+                communicating with you about your account.
               </p>
             </section>
 
             <section id="data-security" className="scroll-mt-24">
               <h2>Data Security</h2>
               <p>
-                All secrets stored in Vaultly are encrypted using AES-256-GCM
-                encryption before storage. The encryption key never leaves our
-                server environment. We maintain comprehensive audit logs of all
-                access to your vaults.
+                All secrets stored in Vaultly are encrypted using AES-256-GCM encryption before
+                storage. The encryption key never leaves our server environment. We maintain
+                comprehensive audit logs of all access to your vaults.
               </p>
             </section>
 
             <section id="data-retention" className="scroll-mt-24">
               <h2>Data Retention</h2>
               <p>
-                Audit logs are retained according to your plan tier. Free plans
-                retain 30 days of history, while Pro plans retain unlimited
-                history. Deleted vaults are permanently removed after 30 days.
+                Audit logs are retained according to your plan tier. Free plans retain 30 days of
+                history, while Pro plans retain unlimited history. Deleted vaults are permanently
+                removed after 30 days.
               </p>
             </section>
 

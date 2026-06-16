@@ -11,8 +11,7 @@ export default function PricingPage() {
               Simple, transparent pricing
             </h1>
             <p className="text-muted-foreground mx-auto max-w-2xl text-lg">
-              Start free. Scale when you&apos;re ready. No credit card required
-              until you upgrade.
+              Start free. Scale when you&apos;re ready. No credit card required until you upgrade.
             </p>
           </div>
           <Pricing />
@@ -69,9 +68,7 @@ export default function PricingPage() {
                     />
                   </svg>
                 </summary>
-                <p className="text-muted-foreground mt-4 px-6 leading-relaxed">
-                  {faq.a}
-                </p>
+                <p className="text-muted-foreground mt-4 px-6 leading-relaxed">{faq.a}</p>
               </details>
             ))}
           </div>

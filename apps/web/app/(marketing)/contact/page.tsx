@@ -26,12 +26,9 @@ export default function ContactPage() {
             <div className="bg-success/10 text-success mx-auto mb-6 flex size-16 items-center justify-center rounded-full">
               <Check className="size-8" strokeWidth={2.5} />
             </div>
-            <h1 className="mb-4 text-3xl font-semibold tracking-tight">
-              Message sent
-            </h1>
+            <h1 className="mb-4 text-3xl font-semibold tracking-tight">Message sent</h1>
             <p className="text-muted-foreground text-lg">
-              Thanks for reaching out. We will get back to you within 24 hours
-              during business days.
+              Thanks for reaching out. We will get back to you within 24 hours during business days.
             </p>
             <button
               onClick={() => setIsSubmitted(false)}
@@ -50,9 +47,7 @@ export default function ContactPage() {
       <main className="flex-1">
         <div className="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">
           <div className="mb-12">
-            <h1 className="mb-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Contact Us
-            </h1>
+            <h1 className="mb-4 text-3xl font-semibold tracking-tight sm:text-4xl">Contact Us</h1>
             <p className="text-muted-foreground text-lg">
               Questions about Vaultly? We are here to help.
             </p>
@@ -143,11 +138,7 @@ export default function ContactPage() {
                 >
                   {isSubmitting ? (
                     <>
-                      <svg
-                        className="size-4 animate-spin"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                      >
+                      <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
                         <circle
                           className="opacity-25"
                           cx="12"
@@ -185,10 +176,7 @@ export default function ContactPage() {
                   <Mail className="size-5" strokeWidth={1.5} />
                 </div>
                 <h3 className="mb-1 text-sm font-semibold">General</h3>
-                <a
-                  href="mailto:hello@vaultly.dev"
-                  className="text-accent text-sm hover:underline"
-                >
+                <a href="mailto:hello@vaultly.dev" className="text-accent text-sm hover:underline">
                   hello@vaultly.dev
                 </a>
               </div>
@@ -211,12 +199,8 @@ export default function ContactPage() {
                 <div className="bg-accent/20 text-accent mb-3 flex size-10 items-center justify-center rounded-lg">
                   <Shield className="size-5" strokeWidth={1.5} />
                 </div>
-                <h3 className="mb-1 text-sm font-semibold">
-                  Report a vulnerability
-                </h3>
-                <p className="text-muted-foreground mb-2 text-xs">
-                  Found a security issue?
-                </p>
+                <h3 className="mb-1 text-sm font-semibold">Report a vulnerability</h3>
+                <p className="text-muted-foreground mb-2 text-xs">Found a security issue?</p>
                 <a
                   href="mailto:security@vaultly.dev"
                   className="text-accent text-sm hover:underline"

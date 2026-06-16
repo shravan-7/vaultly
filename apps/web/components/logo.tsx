@@ -6,11 +6,7 @@ interface LogoProps {
   showText?: boolean;
 }
 
-export function Logo({
-  className = "",
-  size = 44,
-  showText = true,
-}: LogoProps) {
+export function Logo({ className = "", size = 44, showText = true }: LogoProps) {
   return (
     <div className={`flex items-center gap-3 ${className}`}>
       <Image
@@ -21,9 +17,7 @@ export function Logo({
         className="flex-shrink-0"
         priority
       />
-      {showText && (
-        <span className="text-xl font-semibold tracking-tight">Vaultly</span>
-      )}
+      {showText && <span className="text-xl font-semibold tracking-tight">Vaultly</span>}
     </div>
   );
 }

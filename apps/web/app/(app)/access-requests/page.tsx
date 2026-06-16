@@ -13,9 +13,7 @@ export default function AccessRequestsPage() {
   return (
     <div className="p-8">
       <h1 className="mb-4 text-2xl font-semibold">Access Requests</h1>
-      <p className="text-muted-foreground">
-        Access requests to be implemented.
-      </p>
+      <p className="text-muted-foreground">Access requests to be implemented.</p>
     </div>
   );
 }

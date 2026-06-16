@@ -4,25 +4,17 @@ import type { NextRequest } from "next/server";
 const authPaths = ["/signin", "/signup"];
 
 // Protected routes that require authentication
-const protectedRoutes = [
-  "/dashboard",
-  "/vaults",
-  "/audit-log",
-  "/access-requests",
-  "/settings",
-];
+const protectedRoutes = ["/dashboard", "/vaults", "/audit-log", "/access-requests", "/settings"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Check if the path is for auth pages (signin/signup)
-  const isAuthPath = authPaths.some(
-    (path) => pathname === path || pathname.startsWith(path + "/")
-  );
+  const isAuthPath = authPaths.some((path) => pathname === path || pathname.startsWith(path + "/"));
 
   // Check if accessing protected routes
   const isProtectedRoute = protectedRoutes.some(
-    (route) => pathname === route || pathname.startsWith(route + "/")
+    (route) => pathname === route || pathname.startsWith(route + "/"),
   );
 
   // Check for refresh token cookie (set by backend on signin)
@@ -47,7 +39,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };

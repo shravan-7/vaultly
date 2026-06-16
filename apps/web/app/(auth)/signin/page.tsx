@@ -56,7 +56,7 @@ export default function LoginPage() {
         setError("Invalid email or password.");
       } else if (errorCode === "account_locked") {
         setError(
-          "Account temporarily locked due to too many failed attempts. Please try again later."
+          "Account temporarily locked due to too many failed attempts. Please try again later.",
         );
       } else {
         setError(authService.getErrorMessage(err));
@@ -77,23 +77,14 @@ export default function LoginPage() {
 
       {/* Header */}
       <div className="mb-8 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Sign in
-        </h1>
-        <p className="text-muted-foreground mt-2 text-base">
-          Access your vaults and secrets
-        </p>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Sign in</h1>
+        <p className="text-muted-foreground mt-2 text-base">Access your vaults and secrets</p>
       </div>
 
       {/* Error alert */}
       {error && (
         <div className="bg-error/10 border-error/30 text-error mb-6 flex items-start gap-3 rounded-lg border p-4">
-          <svg
-            className="size-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
+          <svg className="size-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <circle
               cx="12"
               cy="12"
@@ -117,10 +108,7 @@ export default function LoginPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         {/* Email field */}
         <div className="space-y-2">
-          <label
-            htmlFor="email"
-            className="text-muted-foreground block text-sm font-medium"
-          >
+          <label htmlFor="email" className="text-muted-foreground block text-sm font-medium">
             Email
           </label>
           <input
@@ -132,18 +120,13 @@ export default function LoginPage() {
             className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             placeholder="you@example.com"
           />
-          {errors.email && (
-            <p className="text-error text-sm">{errors.email.message}</p>
-          )}
+          {errors.email && <p className="text-error text-sm">{errors.email.message}</p>}
         </div>
 
         {/* Password field */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <label
-              htmlFor="password"
-              className="text-muted-foreground block text-sm font-medium"
-            >
+            <label htmlFor="password" className="text-muted-foreground block text-sm font-medium">
               Password
             </label>
             <Link
@@ -177,9 +160,7 @@ export default function LoginPage() {
               )}
             </button>
           </div>
-          {errors.password && (
-            <p className="text-error text-sm">{errors.password.message}</p>
-          )}
+          {errors.password && <p className="text-error text-sm">{errors.password.message}</p>}
         </div>
 
         {/* Submit button */}
@@ -190,11 +171,7 @@ export default function LoginPage() {
         >
           {isLoading ? (
             <>
-              <svg
-                className="size-4 animate-spin"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
+              <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle
                   className="opacity-25"
                   cx="12"
@@ -219,9 +196,7 @@ export default function LoginPage() {
 
       {/* Sign up link */}
       <div className="mt-8 text-center text-sm">
-        <span className="text-muted-foreground">
-          Don&apos;t have an account?
-        </span>{" "}
+        <span className="text-muted-foreground">Don&apos;t have an account?</span>{" "}
         <Link
           href="/signup"
           className="text-accent hover:text-accent-hover font-medium transition-colors"

@@ -13,31 +13,33 @@ export function useSilentRefresh() {
       !useAuthStore.getState().accessToken &&
       !hasAttemptedRefresh.current;
 
-    if (shouldRefresh) {
-      hasAttemptedRefresh.current = true;
-      let mounted = true;
-
-      authService
-        .refreshToken()
-        .then((newAccessToken) => {
-          if (mounted) {
-            setAccessToken(newAccessToken);
-          }
-        })
-        .catch(() => {
-          if (mounted) {
-            clearAuth();
-          }
-        })
-        .finally(() => {
-          if (mounted) {
-            hasAttemptedRefresh.current = false;
-          }
-        });
-
-      return () => {
-        mounted = false;
-      };
+    if (!shouldRefresh) {
+      return;
     }
+
+    hasAttemptedRefresh.current = true;
+    let mounted = true;
+
+    authService
+      .refreshToken()
+      .then((newAccessToken) => {
+        if (mounted) {
+          setAccessToken(newAccessToken);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          clearAuth();
+        }
+      })
+      .finally(() => {
+        if (mounted) {
+          hasAttemptedRefresh.current = false;
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
   }, [isAuthenticated, user, setAccessToken, clearAuth]);
 }

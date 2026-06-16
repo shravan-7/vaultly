@@ -6,14 +6,65 @@ import prettier from "eslint-config-prettier/flat";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+
+  {
+    files: ["**/*.ts", "**/*.tsx"],
+
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+
+      "@typescript-eslint/no-floating-promises": "error",
+
+      "@typescript-eslint/consistent-type-imports": [
+        "warn",
+        { prefer: "type-imports", fixStyle: "inline-type-imports" },
+      ],
+
+      "@typescript-eslint/no-non-null-assertion": "error",
+
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
+      ],
+
+      "@typescript-eslint/consistent-type-definitions": ["warn", "interface"],
+    },
+  },
+
+  {
+    rules: {
+      "no-console": ["warn", { allow: ["warn", "error"] }],
+
+      "no-unreachable": "error",
+
+      eqeqeq: ["error", "always", { null: "ignore" }],
+    },
+  },
+
+  {
+    files: ["*.config.mjs", "*.config.js", "*.config.ts", "tailwind.config.*", "postcss.config.*"],
+    rules: {
+      "no-console": "off",
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+
   prettier,
-  // Override default ignores of eslint-config-next.
+
   globalIgnores([
-    // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "node_modules/**",
+    "public/**",
   ]),
 ]);
 

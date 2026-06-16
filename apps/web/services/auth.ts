@@ -10,18 +10,12 @@ import type {
 
 export const authService = {
   async login(credentials: LoginRequest): Promise<LoginResponse> {
-    const response = await apiClient.post<LoginResponse>(
-      "/auth/login",
-      credentials
-    );
+    const response = await apiClient.post<LoginResponse>("/auth/login", credentials);
     return response.data;
   },
 
   async register(data: RegisterRequest): Promise<RegisterResponse> {
-    const response = await apiClient.post<RegisterResponse>(
-      "/auth/register",
-      data
-    );
+    const response = await apiClient.post<RegisterResponse>("/auth/register", data);
     return response.data;
   },
 
@@ -34,7 +28,7 @@ export const authService = {
     // No request body needed - cookie is automatically sent
     const response = await apiClient.post<RefreshResponse>(
       "/auth/refresh",
-      {} // Empty body - refresh token comes from cookie
+      {}, // Empty body - refresh token comes from cookie
     );
     return response.data.data.accessToken;
   },
@@ -44,9 +38,7 @@ export const authService = {
     const errorData = err.response?.data?.error;
 
     if (errorData?.details && errorData.details.length > 0) {
-      return errorData.details
-        .map((d) => `${d.field}: ${d.message}`)
-        .join(", ");
+      return errorData.details.map((d) => `${d.field}: ${d.message}`).join(", ");
     }
 
     return errorData?.message || "An unexpected error occurred";

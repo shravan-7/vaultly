@@ -12,9 +12,7 @@ export default function DashboardPage() {
   return (
     <div className="p-8">
       <h1 className="mb-4 text-2xl font-semibold">Dashboard</h1>
-      <p className="text-muted-foreground">
-        Dashboard content to be implemented.
-      </p>
+      <p className="text-muted-foreground">Dashboard content to be implemented.</p>
     </div>
   );
 }

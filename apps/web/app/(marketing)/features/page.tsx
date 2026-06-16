@@ -181,12 +181,9 @@ export default function FeaturesPage() {
         <div className="mx-auto max-w-6xl px-4 py-24 sm:px-6 lg:px-8">
           {/* Header */}
           <div className="mb-16 text-center">
-            <h1 className="mb-4 text-4xl font-semibold tracking-tight sm:text-5xl">
-              Features
-            </h1>
+            <h1 className="mb-4 text-4xl font-semibold tracking-tight sm:text-5xl">Features</h1>
             <p className="text-muted-foreground mx-auto max-w-2xl text-lg">
-              Everything you need to secure, share, and monitor credentials
-              across your team.
+              Everything you need to secure, share, and monitor credentials across your team.
             </p>
           </div>
 
@@ -210,18 +207,10 @@ export default function FeaturesPage() {
 
           {/* Categories */}
           {CATEGORIES.map((category) => (
-            <section
-              id={category.id}
-              key={category.id}
-              className="mb-20 scroll-mt-24"
-            >
+            <section id={category.id} key={category.id} className="mb-20 scroll-mt-24">
               <div className="mb-8">
-                <h2 className="mb-2 text-2xl font-semibold tracking-tight">
-                  {category.title}
-                </h2>
-                <p className="text-muted-foreground text-lg">
-                  {category.description}
-                </p>
+                <h2 className="mb-2 text-2xl font-semibold tracking-tight">{category.title}</h2>
+                <p className="text-muted-foreground text-lg">{category.description}</p>
               </div>
 
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">

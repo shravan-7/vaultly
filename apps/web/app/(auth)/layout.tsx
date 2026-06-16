@@ -7,11 +7,7 @@
  * @see apps/web/app/(auth)/signin/page.tsx - Login page
  * @see apps/web/app/(auth)/signup/page.tsx - Registration page
  */
-export default function AuthLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
       {/* Subtle background treatment - emerald accent */}

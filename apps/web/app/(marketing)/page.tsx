@@ -1,7 +1,6 @@
 import {
   Shield,
   Users,
-  Zap,
   BarChart3,
   Eye,
   ArrowRight,
@@ -13,7 +12,6 @@ import {
   FileText,
   Server,
   Clock,
-  Globe,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -31,22 +29,18 @@ export default function HomePage() {
                   <span className="bg-accent absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"></span>
                   <span className="bg-accent relative inline-flex size-2 rounded-full"></span>
                 </span>
-                <span className="text-accent text-sm font-medium">
-                  Now in early access
-                </span>
+                <span className="text-accent text-sm font-medium">Now in early access</span>
               </div>
 
               {/* Headline */}
               <h1 className="text-4xl leading-tight font-semibold tracking-tight sm:text-5xl lg:text-6xl">
-                Secure credential sharing for{" "}
-                <span className="text-accent">engineering teams</span>
+                Secure credential sharing for <span className="text-accent">engineering teams</span>
               </h1>
 
               {/* Subheadline */}
               <p className="text-muted-foreground max-w-2xl text-lg sm:text-xl">
-                Stop sharing secrets through chat, email, or unencrypted
-                spreadsheets. Encrypt, organize, and monitor access with full
-                audit logging.
+                Stop sharing secrets through chat, email, or unencrypted spreadsheets. Encrypt,
+                organize, and monitor access with full audit logging.
               </p>
 
               {/* CTAs */}
@@ -101,15 +95,11 @@ export default function HomePage() {
                       <div className="bg-warning/80 size-3 rounded-full"></div>
                       <div className="bg-success/80 size-3 rounded-full"></div>
                     </div>
-                    <span className="text-muted-foreground text-xs">
-                      vault-secret.yml
-                    </span>
+                    <span className="text-muted-foreground text-xs">vault-secret.yml</span>
                   </div>
                   <pre className="pt-3 text-xs leading-relaxed">
                     <span className="text-accent">api_key:</span>{" "}
-                    <span className="text-muted-foreground">
-                      vaultly:encrypted:key
-                    </span>
+                    <span className="text-muted-foreground">vaultly:encrypted:key</span>
                     {"\n"}
                     <span className="text-accent">db_password:</span>{" "}
                     <span className="text-muted-foreground">••••••••••••</span>
@@ -127,9 +117,7 @@ export default function HomePage() {
                 <div className="border-accent/20 bg-accent/10 absolute -right-3 -bottom-3 rounded-lg border px-4 py-2 backdrop-blur-sm">
                   <div className="flex items-center gap-2">
                     <Check className="text-accent size-4" strokeWidth={2.5} />
-                    <span className="text-accent text-sm font-medium">
-                      Vault encrypted
-                    </span>
+                    <span className="text-accent text-sm font-medium">Vault encrypted</span>
                   </div>
                 </div>
               </div>
@@ -146,9 +134,8 @@ export default function HomePage() {
               Your secrets are leaking
             </h2>
             <p className="text-muted-foreground text-lg">
-              Every time you share a password through Slack or a spreadsheet in
-              Google Drive, you&apos;re creating a security vulnerability that
-              will never expire.
+              Every time you share a password through Slack or a spreadsheet in Google Drive,
+              you&apos;re creating a security vulnerability that will never expire.
             </p>
           </div>
 
@@ -161,13 +148,10 @@ export default function HomePage() {
                   <X className="size-8" strokeWidth={2} />
                 </div>
                 <div className="flex-1">
-                  <h3 className="mb-3 text-xl font-medium">
-                    Chat applications
-                  </h3>
+                  <h3 className="mb-3 text-xl font-medium">Chat applications</h3>
                   <p className="text-muted-foreground mb-4 leading-relaxed">
-                    Messages in Slack, Discord, and Teams are searchable,
-                    forwardable, and never expire. Once shared, you lose all
-                    control.
+                    Messages in Slack, Discord, and Teams are searchable, forwardable, and never
+                    expire. Once shared, you lose all control.
                   </p>
                   <div className="flex flex-wrap gap-3">
                     <span className="bg-muted text-muted-foreground rounded-lg px-3 py-1 text-xs">
@@ -191,8 +175,7 @@ export default function HomePage() {
               </div>
               <h3 className="mb-2 text-lg font-medium">Shared spreadsheets</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                Google Sheets and Excel files have access controls that can be
-                accidentally widened.
+                Google Sheets and Excel files have access controls that can be accidentally widened.
               </p>
             </div>
 
@@ -203,8 +186,8 @@ export default function HomePage() {
               </div>
               <h3 className="mb-2 text-lg font-medium">Email and docs</h3>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                Email threads and Google Docs create fragmented trails that
-                can&apos;t be audited or revoked.
+                Email threads and Google Docs create fragmented trails that can&apos;t be audited or
+                revoked.
               </p>
             </div>
           </div>
@@ -255,9 +238,7 @@ export default function HomePage() {
                   <item.icon className="size-6" strokeWidth={1.5} />
                 </div>
                 <h3 className="mb-2 text-xl font-medium">{item.title}</h3>
-                <p className="text-muted-foreground text-sm leading-relaxed">
-                  {item.description}
-                </p>
+                <p className="text-muted-foreground text-sm leading-relaxed">{item.description}</p>
               </div>
             ))}
           </div>
@@ -272,8 +253,8 @@ export default function HomePage() {
               Built for how engineering teams actually work
             </h2>
             <p className="text-muted-foreground mx-auto max-w-2xl text-lg">
-              Not a generic password manager. A credential platform designed for
-              the environments where you build, deploy, and operate.
+              Not a generic password manager. A credential platform designed for the environments
+              where you build, deploy, and operate.
             </p>
           </div>
 
@@ -286,14 +267,11 @@ export default function HomePage() {
                   <Lock className="size-8" strokeWidth={1.5} />
                 </div>
                 <div className="flex-1">
-                  <h3 className="mb-3 text-2xl font-medium">
-                    End-to-end encryption
-                  </h3>
+                  <h3 className="mb-3 text-2xl font-medium">End-to-end encryption</h3>
                   <p className="text-muted-foreground mb-4 leading-relaxed">
-                    AES-256-GCM encryption at the application layer. Secrets
-                    encrypted before storage, decrypted only on authorized
-                    retrieval. The encryption key never leaves the server
-                    environment.
+                    AES-256-GCM encryption at the application layer. Secrets encrypted before
+                    storage, decrypted only on authorized retrieval. The encryption key never leaves
+                    the server environment.
                   </p>
                   <div className="text-accent flex items-center gap-2 text-sm font-medium">
                     <span>Zero knowledge architecture</span>
@@ -310,17 +288,13 @@ export default function HomePage() {
               </div>
               <h3 className="mb-2 text-lg font-medium">Audit everything</h3>
               <p className="text-muted-foreground mb-4 text-sm leading-relaxed">
-                Every interaction logged. View who accessed what, when, and from
-                where.
+                Every interaction logged. View who accessed what, when, and from where.
               </p>
               <div className="bg-muted/50 rounded-lg p-3 font-mono text-xs">
                 <span className="text-muted-foreground">user@example.com</span>
                 <span className="text-accent"> accessed </span>
                 <span className="text-muted-foreground">prod-db</span>
-                <span className="text-muted-foreground">
-                  {" "}
-                  at 2026-05-28T14:32:11Z
-                </span>
+                <span className="text-muted-foreground"> at 2026-05-28T14:32:11Z</span>
               </div>
             </div>
 
@@ -331,8 +305,7 @@ export default function HomePage() {
               </div>
               <h3 className="mb-2 text-lg font-medium">Team access control</h3>
               <p className="text-muted-foreground mb-4 text-sm leading-relaxed">
-                Grant access by vault or by secret. Members request access,
-                admins approve.
+                Grant access by vault or by secret. Members request access, admins approve.
               </p>
               <div className="text-accent inline-flex items-center gap-2 text-xs font-medium">
                 <span>Granular permissions</span>
@@ -349,9 +322,8 @@ export default function HomePage() {
                 <div className="flex-1">
                   <h3 className="mb-2 text-lg font-medium">Secret expiry</h3>
                   <p className="text-muted-foreground mb-4 text-sm leading-relaxed">
-                    Set optional expiry dates. Get automatic reminders before
-                    credentials expire. Never let a stale API key cause an
-                    outage.
+                    Set optional expiry dates. Get automatic reminders before credentials expire.
+                    Never let a stale API key cause an outage.
                   </p>
                   <div className="flex items-center gap-4 text-xs">
                     <div className="text-warning flex items-center gap-1.5">
@@ -374,8 +346,7 @@ export default function HomePage() {
               </div>
               <h3 className="mb-2 text-lg font-medium">Version history</h3>
               <p className="text-muted-foreground mb-4 text-sm leading-relaxed">
-                Every save creates a new version. Restore previous versions with
-                one click.
+                Every save creates a new version. Restore previous versions with one click.
               </p>
             </div>
 
@@ -386,8 +357,8 @@ export default function HomePage() {
               </div>
               <h3 className="mb-2 text-lg font-medium">Secure sharing</h3>
               <p className="text-muted-foreground mb-4 text-sm leading-relaxed">
-                Generate secure share links with optional password protection
-                and time-limited access.
+                Generate secure share links with optional password protection and time-limited
+                access.
               </p>
               <div className="text-accent inline-flex items-center gap-2 text-xs font-medium">
                 <span>Time-limited access</span>
@@ -407,9 +378,8 @@ export default function HomePage() {
                 Security isn&apos;t a feature. It&apos;s the foundation.
               </h2>
               <p className="text-muted-foreground mb-8 text-lg">
-                We encrypt secrets at the application layer using AES-256-GCM
-                before they ever touch storage. The encryption key never leaves
-                the server environment.
+                We encrypt secrets at the application layer using AES-256-GCM before they ever touch
+                storage. The encryption key never leaves the server environment.
               </p>
 
               <div className="space-y-4">
@@ -425,10 +395,7 @@ export default function HomePage() {
                     key={i}
                     className="bg-card border-border flex items-start gap-3 rounded-lg border p-3"
                   >
-                    <Check
-                      className="text-accent mt-0.5 size-5 shrink-0"
-                      strokeWidth={2.5}
-                    />
+                    <Check className="text-accent mt-0.5 size-5 shrink-0" strokeWidth={2.5} />
                     <span className="text-sm leading-relaxed">{item}</span>
                   </div>
                 ))}
@@ -443,39 +410,25 @@ export default function HomePage() {
                 </h3>
                 <div className="bg-accent/5 text-muted-foreground rounded-lg p-4 font-mono text-xs leading-relaxed">
                   <span className="text-accent">INPUT:</span>{" "}
-                  <span className="text-foreground">
-                    plaintext_secret_value
-                  </span>
+                  <span className="text-foreground">plaintext_secret_value</span>
                   {"\n"}
                   {"\n"}
-                  <span className="text-accent">1.</span> Generate unique
-                  12-byte nonce
+                  <span className="text-accent">1.</span> Generate unique 12-byte nonce
                   {"\n"}
-                  <span className="text-accent">2.</span> Encrypt with
-                  AES-256-GCM
+                  <span className="text-accent">2.</span> Encrypt with AES-256-GCM
                   {"\n"}
                   <span className="text-accent">3.</span> Format:{" "}
-                  <span className="text-foreground">
-                    base64(nonce || ciphertext)
-                  </span>
+                  <span className="text-foreground">base64(nonce || ciphertext)</span>
                   {"\n"}
                   {"\n"}
                   <span className="text-accent">OUTPUT:</span>{" "}
-                  <span className="text-foreground">
-                    encrypted_blob (stored in DB)
-                  </span>
+                  <span className="text-foreground">encrypted_blob (stored in DB)</span>
                   {"\n\n"}
-                  <span className="text-success">
-                    ✓ Key never leaves server
-                  </span>
+                  <span className="text-success">✓ Key never leaves server</span>
                   {"\n"}
-                  <span className="text-success">
-                    ✓ Nonce unique per operation
-                  </span>
+                  <span className="text-success">✓ Nonce unique per operation</span>
                   {"\n"}
-                  <span className="text-success">
-                    ✓ Integrity via GCM auth tag
-                  </span>
+                  <span className="text-success">✓ Integrity via GCM auth tag</span>
                 </div>
               </div>
             </div>
@@ -491,8 +444,7 @@ export default function HomePage() {
               Enterprise-grade security
             </h2>
             <p className="text-muted-foreground text-lg">
-              Built to meet the security requirements of modern engineering
-              teams
+              Built to meet the security requirements of modern engineering teams
             </p>
           </div>
 
@@ -506,8 +458,7 @@ export default function HomePage() {
               {
                 icon: FileText,
                 title: "Immutable Audit",
-                description:
-                  "Append-only logs that cannot be modified or deleted",
+                description: "Append-only logs that cannot be modified or deleted",
               },
               {
                 icon: Server,
@@ -524,12 +475,8 @@ export default function HomePage() {
                 <div className="bg-accent/20 text-accent mb-3 inline-flex size-12 items-center justify-center rounded-xl">
                   <feature.icon className="size-6" strokeWidth={1.5} />
                 </div>
-                <h3 className="mb-1 text-base font-semibold">
-                  {feature.title}
-                </h3>
-                <p className="text-muted-foreground text-sm">
-                  {feature.description}
-                </p>
+                <h3 className="mb-1 text-base font-semibold">{feature.title}</h3>
+                <p className="text-muted-foreground text-sm">{feature.description}</p>
               </div>
             ))}
           </div>
@@ -544,8 +491,7 @@ export default function HomePage() {
               Ready to secure your secrets?
             </h2>
             <p className="text-accent-foreground/80 mb-10 text-lg">
-              Start free today. No credit card required. Upgrade when
-              you&apos;re ready.
+              Start free today. No credit card required. Upgrade when you&apos;re ready.
             </p>
             <div className="flex flex-col gap-4 sm:flex-row sm:justify-center">
               <a

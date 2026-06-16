@@ -31,5 +31,5 @@ apiClient.interceptors.response.use(
       // Don't redirect here, middleware will catch it
     }
     return Promise.reject(error);
-  }
+  },
 );

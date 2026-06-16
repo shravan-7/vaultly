@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, X, Eye, EyeOff } from "lucide-react";
@@ -16,10 +16,7 @@ const registerSchema = z
       .string()
       .min(1, "Full name is required")
       .min(2, "Full name must be at least 2 characters"),
-    email: z
-      .string()
-      .min(1, "Email is required")
-      .email("Invalid email address"),
+    email: z.string().min(1, "Email is required").email("Invalid email address"),
     password: z
       .string()
       .min(1, "Password is required")
@@ -46,12 +43,7 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-    watch,
-  } = useForm<RegisterForm>({
+  const methods = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
       fullName: "",
@@ -62,7 +54,18 @@ export default function SignupPage() {
     },
   });
 
-  const password = watch("password");
+  const { register, handleSubmit, formState, control } = methods;
+  const { errors } = formState;
+
+  const password = useWatch({
+    control,
+    name: "password",
+  });
+
+  const confirmPassword = useWatch({
+    control,
+    name: "confirmPassword",
+  });
 
   const onSubmit = async (data: RegisterForm) => {
     setError(null);
@@ -98,13 +101,7 @@ export default function SignupPage() {
     const hasNumber = /[0-9]/.test(pwd);
     const hasSpecial = /[^a-zA-Z0-9]/.test(pwd);
 
-    const strength = [
-      hasLength,
-      hasLower,
-      hasUpper,
-      hasNumber,
-      hasSpecial,
-    ].filter(Boolean).length;
+    const strength = [hasLength, hasLower, hasUpper, hasNumber, hasSpecial].filter(Boolean).length;
 
     if (strength <= 2) return { label: "Weak", color: "text-error" };
     if (strength <= 3) return { label: "Fair", color: "text-warning" };
@@ -122,12 +119,8 @@ export default function SignupPage() {
           <div className="bg-success/10 text-success mx-auto mb-4 flex size-14 items-center justify-center rounded-full">
             <Check className="size-7" strokeWidth={2.5} />
           </div>
-          <h2 className="text-2xl font-semibold tracking-tight">
-            Account created
-          </h2>
-          <p className="text-muted-foreground mt-2 text-base">
-            Redirecting you to signin...
-          </p>
+          <h2 className="text-2xl font-semibold tracking-tight">Account created</h2>
+          <p className="text-muted-foreground mt-2 text-base">Redirecting you to signin...</p>
         </div>
       </>
     );
@@ -144,9 +137,7 @@ export default function SignupPage() {
 
       {/* Header */}
       <div className="mb-8 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Sign up
-        </h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Sign up</h1>
         <p className="text-muted-foreground mt-2 text-base">
           Create your workspace to start securing secrets
         </p>
@@ -155,12 +146,7 @@ export default function SignupPage() {
       {/* Error alert */}
       {error && (
         <div className="bg-error/10 border-error/30 text-error mb-6 flex items-start gap-3 rounded-lg border p-4">
-          <svg
-            className="size-5 shrink-0"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
+          <svg className="size-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <circle
               cx="12"
               cy="12"
@@ -184,10 +170,7 @@ export default function SignupPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
         {/* Full name field */}
         <div className="space-y-2">
-          <label
-            htmlFor="fullName"
-            className="text-muted-foreground block text-sm font-medium"
-          >
+          <label htmlFor="fullName" className="text-muted-foreground block text-sm font-medium">
             Full name
           </label>
           <input
@@ -199,17 +182,12 @@ export default function SignupPage() {
             className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             placeholder="Jane Doe"
           />
-          {errors.fullName && (
-            <p className="text-error text-sm">{errors.fullName.message}</p>
-          )}
+          {errors.fullName && <p className="text-error text-sm">{errors.fullName.message}</p>}
         </div>
 
         {/* Email field */}
         <div className="space-y-2">
-          <label
-            htmlFor="email"
-            className="text-muted-foreground block text-sm font-medium"
-          >
+          <label htmlFor="email" className="text-muted-foreground block text-sm font-medium">
             Email
           </label>
           <input
@@ -221,17 +199,12 @@ export default function SignupPage() {
             className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             placeholder="you@example.com"
           />
-          {errors.email && (
-            <p className="text-error text-sm">{errors.email.message}</p>
-          )}
+          {errors.email && <p className="text-error text-sm">{errors.email.message}</p>}
         </div>
 
         {/* Password field */}
         <div className="space-y-2">
-          <label
-            htmlFor="password"
-            className="text-muted-foreground block text-sm font-medium"
-          >
+          <label htmlFor="password" className="text-muted-foreground block text-sm font-medium">
             Password
           </label>
           <div className="relative">
@@ -258,9 +231,7 @@ export default function SignupPage() {
               )}
             </button>
           </div>
-          {errors.password && (
-            <p className="text-error text-sm">{errors.password.message}</p>
-          )}
+          {errors.password && <p className="text-error text-sm">{errors.password.message}</p>}
           {/* Password strength indicator */}
           {password && passwordStrength && (
             <div className="flex items-center gap-2 text-sm">
@@ -277,9 +248,7 @@ export default function SignupPage() {
                   }`}
                 />
               </div>
-              <span className={passwordStrength.color}>
-                {passwordStrength.label}
-              </span>
+              <span className={passwordStrength.color}>{passwordStrength.label}</span>
             </div>
           )}
         </div>
@@ -307,9 +276,7 @@ export default function SignupPage() {
               onClick={() => setShowConfirmPassword(!showConfirmPassword)}
               disabled={isLoading}
               className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background absolute top-1/2 right-3 -translate-y-1/2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={
-                showConfirmPassword ? "Hide password" : "Show password"
-              }
+              aria-label={showConfirmPassword ? "Hide password" : "Show password"}
             >
               {showConfirmPassword ? (
                 <EyeOff className="size-4" strokeWidth={2} />
@@ -319,14 +286,12 @@ export default function SignupPage() {
             </button>
           </div>
           {errors.confirmPassword && (
-            <p className="text-error text-sm">
-              {errors.confirmPassword.message}
-            </p>
+            <p className="text-error text-sm">{errors.confirmPassword.message}</p>
           )}
           {/* Password match indicator */}
-          {password && watch("confirmPassword") && (
+          {password && confirmPassword && (
             <div className="flex items-center gap-1.5 text-sm">
-              {password === watch("confirmPassword") ? (
+              {password === confirmPassword ? (
                 <>
                   <Check className="text-success size-4" strokeWidth={2.5} />
                   <span className="text-success">Passwords match</span>
@@ -350,10 +315,7 @@ export default function SignupPage() {
             {...register("termsAgreed")}
             className="border-input bg-card focus-visible:ring-accent/50 focus-visible:ring-offset-background mt-0.5 size-4 rounded border transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
           />
-          <label
-            htmlFor="terms"
-            className="text-muted-foreground text-sm leading-relaxed"
-          >
+          <label htmlFor="terms" className="text-muted-foreground text-sm leading-relaxed">
             I agree to the{" "}
             <Link
               href="/terms"
@@ -370,9 +332,7 @@ export default function SignupPage() {
             </Link>
           </label>
         </div>
-        {errors.termsAgreed && (
-          <p className="text-error text-sm">{errors.termsAgreed.message}</p>
-        )}
+        {errors.termsAgreed && <p className="text-error text-sm">{errors.termsAgreed.message}</p>}
 
         {/* Submit button */}
         <button
@@ -382,11 +342,7 @@ export default function SignupPage() {
         >
           {isLoading ? (
             <>
-              <svg
-                className="size-4 animate-spin"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
+              <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle
                   className="opacity-25"
                   cx="12"
@@ -421,9 +377,7 @@ export default function SignupPage() {
       </div>
 
       {/* Trust indicator */}
-      <p className="text-muted-foreground mt-8 text-center text-xs">
-        No credit card required.
-      </p>
+      <p className="text-muted-foreground mt-8 text-center text-xs">No credit card required.</p>
     </>
   );
 }
