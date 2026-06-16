@@ -1,50 +1,12 @@
 import { apiClient } from "./api-client";
-import type { User } from "@/store/auth";
-
-interface LoginRequest {
-  email: string;
-  password: string;
-}
-
-interface RegisterRequest {
-  email: string;
-  password: string;
-  fullName: string;
-}
-
-interface LoginResponse {
-  data: {
-    accessToken: string;
-    user: User;
-  };
-}
-
-interface RegisterResponse {
-  data: {
-    user: User;
-    message: string;
-  };
-}
-
-interface RefreshResponse {
-  data: {
-    accessToken: string;
-    expiresAt: string;
-  };
-}
-
-interface ErrorResponse {
-  response?: {
-    data?: {
-      error?: {
-        code: string;
-        message: string;
-        field?: string | null;
-        details?: Array<{ field: string; message: string }>;
-      };
-    };
-  };
-}
+import type {
+  LoginRequest,
+  LoginResponse,
+  RegisterRequest,
+  RegisterResponse,
+  RefreshResponse,
+  ErrorResponse,
+} from "@/types";
 
 export const authService = {
   async login(credentials: LoginRequest): Promise<LoginResponse> {

@@ -1,21 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-
-export interface User {
-  id: string;
-  email: string;
-  fullName: string;
-  emailVerified: boolean;
-}
-
-interface AuthState {
-  user: User | null;
-  accessToken: string | null;
-  isAuthenticated: boolean;
-  setAuth: (accessToken: string, user: User) => void;
-  clearAuth: () => void;
-  setAccessToken: (token: string) => void;
-}
+import type { AuthState } from "@/types";
 
 const clearAccessTokenCookie = () => {
   if (typeof document === "undefined") return;
