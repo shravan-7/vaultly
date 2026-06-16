@@ -17,6 +17,7 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	// Middleware
 	router.Use(gin.Recovery())
 	router.Use(gin.Logger())
+	router.Use(middleware.CORS())
 
 	// Health check endpoint (no auth required)
 	router.GET("/healthz", healthHandler.GetHealth)

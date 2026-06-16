@@ -1,44 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { Lock, ArrowRight, X, Menu } from "lucide-react";
+import { ArrowRight, X, Menu } from "lucide-react";
 import { useState } from "react";
+import { Logo } from "@/components/logo";
 
 export function MarketingHeader() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <nav className="border-border bg-card/90 sticky top-0 z-50 border-b backdrop-blur-md">
-      {/* Subtle background treatment */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="bg-accent/5 absolute top-0 -right-20 size-60 rounded-full blur-[80px]"></div>
-      </div>
-
       <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-20 items-center justify-between">
           {/* Logo - Amplified scale */}
-          <Link
-            href="/"
-            className="group flex items-center gap-3 transition-opacity hover:opacity-90"
-          >
-            <div className="bg-accent text-accent-foreground shadow-accent/20 group-hover:shadow-accent/30 flex size-11 items-center justify-center rounded-xl shadow-lg transition-all group-hover:scale-105">
-              <Lock className="size-6" strokeWidth={1.5} />
-            </div>
-            <span className="text-xl font-semibold tracking-tight">
-              Vaultly
-            </span>
+          <Link href="/" className="transition-opacity hover:opacity-90">
+            <Logo size={44} />
           </Link>
 
           {/* Desktop Navigation links - More prominent */}
           <div className="hidden items-center gap-10 sm:flex">
-            <a
-              href="#features"
+            <Link
+              href="/features"
               className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Features
-            </a>
+            </Link>
             <a
-              href="#security"
+              href="/security"
               className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
             >
               Security
@@ -103,15 +91,8 @@ export function MarketingHeader() {
         <div className="relative flex h-full flex-col">
           {/* Header */}
           <div className="border-border flex items-center justify-between border-b px-4 py-5">
-            <Link
-              href="/"
-              className="flex items-center gap-3"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              <div className="bg-accent text-accent-foreground flex size-10 items-center justify-center rounded-xl shadow-lg">
-                <Lock className="size-5" strokeWidth={1.5} />
-              </div>
-              <span className="text-lg font-semibold">Vaultly</span>
+            <Link href="/" onClick={() => setMobileMenuOpen(false)}>
+              <Logo size={40} />
             </Link>
             <button
               onClick={() => setMobileMenuOpen(false)}
@@ -125,40 +106,26 @@ export function MarketingHeader() {
           {/* Navigation links */}
           <div className="flex-1 overflow-y-auto px-4 py-6">
             <div className="space-y-1">
-              <a
-                href="#features"
+              <Link
+                href="/features"
                 className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Features
-              </a>
-              <a
-                href="#security"
-                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Security
-              </a>
-              <Link
-                href="/pricing"
-                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Pricing
               </Link>
               <Link
                 href="/security"
                 className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
-                Security Overview
+                Security
               </Link>
               <Link
-                href="/contact"
+                href="/pricing"
                 className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
                 onClick={() => setMobileMenuOpen(false)}
               >
-                Contact
+                Pricing
               </Link>
             </div>
           </div>

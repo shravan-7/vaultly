@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Lock, Code, X, Mail } from "lucide-react";
+import { Logo } from "@/components/logo";
 
 const footerLinks = {
   product: [
     { href: "/pricing", label: "Pricing" },
-    { href: "#features", label: "Features" },
+    { href: "/features", label: "Features" },
     { href: "/security", label: "Security" },
   ],
   company: [
@@ -28,15 +29,12 @@ export function MarketingFooter() {
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-4">
           {/* Brand column */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <div className="bg-accent text-accent-foreground flex size-8 items-center justify-center rounded-lg">
-                <Lock className="size-4" strokeWidth={1.5} />
-              </div>
-              <span className="text-lg font-semibold">Vaultly</span>
-            </div>
+            <Link href="/" className="flex items-center">
+              <Logo size={32} />
+            </Link>
             <p className="text-muted-foreground max-w-xs text-sm">
-              Secure credential sharing for engineering teams. Encrypt,
-              organize, and monitor access with full audit logging.
+              Secure credential sharing for engineering teams. Encrypt, organize, and monitor access
+              with full audit logging.
             </p>
             <div className="flex gap-4">
               {footerLinks.social.map((social) => {
@@ -100,9 +98,7 @@ export function MarketingFooter() {
                   <Lock className="text-accent size-3" strokeWidth={2} />
                 </div>
                 <div className="text-muted-foreground text-xs">
-                  <p className="text-foreground mb-1 font-medium">
-                    AES-256-GCM
-                  </p>
+                  <p className="text-foreground mb-1 font-medium">AES-256-GCM</p>
                   <p>Encryption at rest</p>
                 </div>
               </div>
@@ -122,9 +118,7 @@ export function MarketingFooter() {
                   </svg>
                 </div>
                 <div className="text-muted-foreground text-xs">
-                  <p className="text-foreground mb-1 font-medium">
-                    SOC 2 Type II
-                  </p>
+                  <p className="text-foreground mb-1 font-medium">SOC 2 Type II</p>
                   <p>Compliant</p>
                 </div>
               </div>

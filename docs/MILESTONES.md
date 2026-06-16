@@ -36,24 +36,24 @@ Build the Next.js authentication pages that connect to the existing JWT backend.
 **Backend (already complete):**
 - JWT access tokens (RS256, 15min expiry)
 - Refresh token rotation (7-day expiry, HttpOnly cookie)
-- Login endpoint (POST /auth/login)
-- Register endpoint (POST /auth/register)
+- Login endpoint (POST /auth/signin)
+- Register endpoint (POST /auth/signup)
 - Logout endpoint (POST /auth/logout)
 
 **Frontend (to be built):**
-- `/register` page: email + password form (8 char min password), validation, error handling
-- `/login` page: email + password form, validation, error handling
-- Logout functionality: clear HttpOnly cookie, redirect to /login
+- `/signup` page: email + password form (8 char min password), validation, error handling
+- `/signin` page: email + password form, validation, error handling
+- Logout functionality: clear HttpOnly cookie, redirect to /signin
 - Session management: access token in memory (Zustand), refresh token in HttpOnly cookie managed by Next.js middleware
-- Auth middleware: redirect unauthenticated users from /app/* to /login
-- Auth middleware: redirect authenticated users away from /login and /register to /app
+- Auth middleware: redirect unauthenticated users from protected routes to /signin
+- Auth middleware: redirect authenticated users away from /signin and /signup to /dashboard
 
 **Acceptance Criteria:**
 - [ ] User can register with email/password (password min 8 chars)
 - [ ] User can login with registered credentials
-- [ ] Unauthenticated users accessing /app/* are redirected to /login
-- [ ] Authenticated users are redirected away from /login and /register to /app
-- [ ] Logout clears session and redirects to /login
+- [ ] Unauthenticated users accessing protected routes are redirected to /signin
+- [ ] Authenticated users are redirected away from /signin and /signup to /dashboard
+- [ ] Logout clears session and redirects to /signin
 - [ ] Form validation shows appropriate error messages
 - [ ] Access token stored in memory (not localStorage)
 - [ ] Refresh token stored in HttpOnly Secure SameSite=Strict cookie
@@ -860,7 +860,7 @@ Google OAuth2 integration.
 - Unit tests
 
 **Frontend (Next.js):**
-- "Continue with Google" button on login/register
+- "Continue with Google" button on login/signup
 - OAuth callback route: /api/auth/oauth/google/callback
 - Account linking flow: if user exists, link account; if not, create new
 - Settings: show linked Google account
@@ -892,7 +892,7 @@ GitHub OAuth2 integration.
 - Unit tests
 
 **Frontend (Next.js):**
-- "Continue with GitHub" button on login/register
+- "Continue with GitHub" button on login/signup
 - OAuth callback route: /api/auth/oauth/github/callback
 - Account linking flow
 - Settings: show linked GitHub account

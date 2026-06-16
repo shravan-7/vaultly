@@ -366,7 +366,7 @@ Redirects the browser to the OAuth provider's authorization page.
 
 OAuth callback — handled server-side. On success, issues tokens and redirects to the frontend.
 
-**Response:** `302 Redirect` to `NEXT_PUBLIC_APP_URL/app` with access token in query param (frontend stores in memory immediately and removes from URL).
+**Response:** `302 Redirect` to `NEXT_PUBLIC_APP_URL/dashboard` with access token in query param (frontend stores in memory immediately and removes from URL).
 
 **Errors:** `bad_request` (state mismatch, denied by user)
 

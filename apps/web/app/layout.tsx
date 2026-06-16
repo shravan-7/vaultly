@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ClientRoot } from "@/components/providers/client-root";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -19,13 +20,7 @@ export const metadata: Metadata = {
   },
   description:
     "Secure, team-oriented credential and secret sharing platform. Encrypt, share, and monitor access to sensitive credentials with AES-256-GCM encryption and full audit logging.",
-  keywords: [
-    "credentials",
-    "secrets",
-    "password manager",
-    "team security",
-    "AES-256",
-  ],
+  keywords: ["credentials", "secrets", "password manager", "team security", "AES-256"],
   authors: [{ name: "Vaultly" }],
 };
 
@@ -49,7 +44,9 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} dark h-full`}
       suppressHydrationWarning
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <ClientRoot>{children}</ClientRoot>
+      </body>
     </html>
   );
 }

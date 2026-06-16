@@ -309,8 +309,8 @@ apps/web/app/
 │
 ├── (auth)/                   ← Route group — auth layout
 │   ├── layout.tsx            ← Centered card layout
-│   ├── login/page.tsx        ← Client Component (form interactions)
-│   └── register/page.tsx     ← Client Component
+│   ├── signin/page.tsx       ← Client Component (form interactions)
+│   └── signup/page.tsx       ← Client Component
 │
 ├── (app)/                    ← Route group — authenticated app shell
 │   ├── layout.tsx            ← Sidebar + topbar + WS Provider (Server+Client)
@@ -349,13 +349,13 @@ apps/web/app/
 
 ```mermaid
 flowchart TD
-    NAV(["Navigate to /app/vaults"])
-    MW["middleware.ts\nedge runtime"]
+    NAV(["Navigate to /vaults"])
+    MW["proxy.ts\nmiddleware"]
     MISSING{"Token\npresent?"}
     EXPIRED{"Token\nexpired?"}
     REFRESH["Call /auth/refresh\nserver-side"]
     REFRESH_OK{"Refresh\nsuccessful?"}
-    LOGIN(["Redirect to /login"])
+    LOGIN(["Redirect to /signin"])
     SC["Server Component\nfetches initial data with token"]
     CC(["Client Component mounts\nZustand · TanStack Query · WebSocket"])
 
