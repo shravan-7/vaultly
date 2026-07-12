@@ -67,20 +67,24 @@ jobs:
       - name: Build
         run: go build ./...
 
-      # golangci-lint v2 splits linting and formatting into separate
-      # subcommands, so we invoke the action twice: once for the `linters:`
-      # block (run) and once for the `formatters:` block (fmt --diff),
-      # which fails the job when any file is not gofmt/goimports-clean.
-      - name: golangci-lint (linters)
-        uses: golangci/golangci-lint-action@v8
+      # golangci-lint v2 splits linting (run) and formatting (fmt) into separate
+      # subcommands. The official golangci-lint-action is hardwired to the `run`
+      # subcommand and cannot invoke `fmt`, so we install the binary ourselves
+      # (cached) and run both subcommands directly. `fmt --diff` fails the job
+      # when any file is not gofmt/goimports-clean.
+      - name: Cache golangci-lint binary
+        id: cache-gcl
+        uses: actions/cache@v4
         with:
-          version: v2.12.2
-          working-directory: apps/api
-          args: --timeout=5m
+          path: ~/go/bin
+          key: golangci-lint-${{ runner.os }}-v2.12.2
 
-      - name: golangci-lint (formatters)
-        uses: golangci/golangci-lint-action@v8
-        with:
-          version: v2.12.2
-          working-directory: apps/api
-          args: fmt --diff
+      - name: Install golangci-lint
+        if: steps.cache-gcl.outputs.cache-hit != 'true'
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+
+      - name: golangci-lint run (linters)
+        run: golangci-lint run --timeout=5m
+
+      - name: golangci-lint fmt (formatters)
+        run: golangci-lint fmt --diff
