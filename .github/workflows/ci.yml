@@ -1,0 +1,79 @@
+name: CI
+
+# Runs the full quality gate on every PR and on direct pushes to main.
+# Replaces the old local husky pre-commit hook with a non-bypassable CI check.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web · lint, format, types, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - run: npm ci
+
+      - name: Type-check
+        run: npm run type-check
+
+      - name: Lint (ESLint, zero warnings)
+        run: npm run lint:ci
+
+      - name: Format check (Prettier)
+        run: npm run format:check
+
+      - name: Build (Next.js)
+        run: npm run build
+
+  api:
+    name: API · lint, format, test, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache: true
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        run: go build ./...
+
+      # golangci-lint v2 `run` enforces BOTH the linters and the formatters
+      # (gofmt/goimports) blocks of .golangci.yml — unformatted files are
+      # reported as errors. The `fmt` subcommand is only the auto-fixer, so a
+      # single `run` via the official action is sufficient for lint + format.
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.2
+          working-directory: apps/api
+          args: --timeout=5m

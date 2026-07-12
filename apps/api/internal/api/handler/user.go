@@ -19,7 +19,10 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
-const envDevelopment = "development"
+const (
+	envDevelopment = "development"
+	messageKey     = "message"
+)
 
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
@@ -283,7 +286,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 	)
 
 	response.Success(c, http.StatusOK, gin.H{
-		"message": "Successfully logged out",
+		messageKey: "Successfully logged out",
 	})
 }
 
@@ -303,7 +306,7 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 		// Don't reveal if email exists - return success anyway
 		// This prevents account enumeration attacks
 		response.Success(c, http.StatusOK, gin.H{
-			"message": "If an account exists with this email, a password reset link has been sent.",
+			messageKey: "If an account exists with this email, a password reset link has been sent.",
 		})
 		return
 	}
@@ -318,7 +321,7 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	// TODO: In production, send email with resetTokenData.Token
 	// For now, return the token in response for testing
 	response.Success(c, http.StatusOK, gin.H{
-		"message":    "Password reset token generated (email not implemented)",
+		messageKey:   "Password reset token generated (email not implemented)",
 		"resetToken": resetTokenData.Token, // Remove in production - send via email
 		"expiresAt":  resetTokenData.ExpiresAt.Format("2006-01-02T15:04:05Z"),
 	})
@@ -356,7 +359,7 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, gin.H{
-		"message": "Password reset successfully. Please login with your new password.",
+		messageKey: "Password reset successfully. Please login with your new password.",
 	})
 }
 
@@ -383,7 +386,7 @@ func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
 	// TODO: In production, send email with verifyToken.Token
 	// For now, return the token in response for testing
 	response.Success(c, http.StatusOK, gin.H{
-		"message":     "Email verification token generated (email not implemented)",
+		messageKey:    "Email verification token generated (email not implemented)",
 		"verifyToken": verifyToken.Token, // Remove in production - send via email
 		"expiresAt":   verifyToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
 	})
@@ -429,7 +432,7 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, gin.H{
-		"message": "Email verified successfully.",
-		"user":    userResp,
+		messageKey: "Email verified successfully.",
+		"user":     userResp,
 	})
 }

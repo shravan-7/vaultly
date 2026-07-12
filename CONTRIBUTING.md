@@ -42,6 +42,12 @@ git checkout -b fix/your-bug-fix
 
 ## Development Workflow
 
+> **CI enforces all of these checks.** Every pull request — and every push to
+> `main` — runs linting, formatting, type-checking, tests, and a build for both
+> the API and the web app via the `CI` workflow (`.github/workflows/ci.yml`).
+> A PR cannot merge until the full gate passes, so run the commands below to
+> catch issues locally first.
+
 ### Backend (Go)
 
 1. **Make your changes** in `apps/api/`
