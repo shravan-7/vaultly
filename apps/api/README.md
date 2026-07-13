@@ -155,10 +155,17 @@ The worker processes background jobs from Redis queues.
 
 ## Development Commands
 
+These `make` targets delegate to `apps/api/Makefile` (run from the repo root or
+from `apps/api/`). They require these CLIs on your PATH:
+
+- `migrate` — `go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest`
+- `sqlc` — `go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest`
+- `golangci-lint` v2.12.2 (matches CI) — `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`
+
 | Command | Description |
 |---------|-------------|
-| `make dev-api` | Run API server with hot reload (using `air`) |
-| `make dev-worker` | Run worker with hot reload |
+| `make dev-api` | Run the API server |
+| `make dev-worker` | Run the background worker |
 | `make test` | Run all tests |
 | `make test-unit` | Run unit tests only |
 | `make test-integration` | Run integration tests (requires Docker) |

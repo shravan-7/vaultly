@@ -54,7 +54,7 @@ git checkout -b fix/your-bug-fix
 2. **Generate sqlc code** if you modified `.sql` files:
 
 ```bash
-cd apps/api && make sqlc
+make sqlc
 ```
 
 3. **Run tests**
