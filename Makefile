@@ -1,31 +1,34 @@
-# Vaultly - Makefile
+# Vaultly - Root Makefile
 # https://github.com/shravan-7/vaultly
+#
+# Cross-cutting targets (infrastructure, production, cleanup) live here.
+# API-specific targets delegate to apps/api/Makefile via `make -C apps/api`.
+# Web targets wrap the npm scripts in apps/web. Run `make help` for the list.
 
-.PHONY: dev dev-infra dev-api dev-worker dev-web
-.PHONY: migrate-up migrate-down migrate-create sqlc
-.PHONY: test test-int lint type-check
-.PHONY: build-api build-worker clean
-.PHONY: prod-up prod-down
+.DEFAULT_GOAL := help
+
+.PHONY: dev-infra dev dev-api dev-web \
+        prod-up prod-down prod-logs \
+        migrate-up migrate-down migrate-create sqlc \
+        test test-unit test-integration \
+        lint lint-api lint-web type-check fmt format-web \
+        build-api build-worker build-web build \
+        clean ci-api ci-web ci help
 
 # -----------------------------------------------------------------------------
-# Development
+# Development (infrastructure + local processes)
 # -----------------------------------------------------------------------------
 
-# Start only infrastructure (Postgres + Redis)
 dev-infra: ## Start Postgres and Redis in Docker
 	docker compose up -d postgres redis
 
-# Start all services (infrastructure + app processes locally)
-dev: dev-infra ## Start infrastructure for local development
+dev: dev-infra ## Start infrastructure, then run each service in its own terminal
 	@echo "Infrastructure started. Run 'make dev-api', 'make dev-worker', and 'make dev-web' in separate terminals."
 
-dev-api: ## Run API server locally (requires .env in apps/api)
-	cd apps/api && go run cmd/api/main.go
+dev-api: ## Run the API server (delegates to apps/api)
+	make -C apps/api dev-api
 
-dev-worker: ## Run worker locally (requires .env in apps/api)
-	cd apps/api && go run cmd/worker/main.go
-
-dev-web: ## Run Next.js dev server locally (requires .env.local in apps/web)
+dev-web: ## Run the Next.js dev server
 	cd apps/web && npm run dev
 
 # -----------------------------------------------------------------------------
@@ -42,50 +45,92 @@ prod-logs: ## View production logs
 	docker compose -f docker-compose.prod.yml logs -f
 
 # -----------------------------------------------------------------------------
-# Database
+# Database (delegates to apps/api)
 # -----------------------------------------------------------------------------
 
-migrate-up: ## Run all pending migrations
-	cd apps/api && migrate -path migrations -database $$DATABASE_URL up
+migrate-up: ## Apply all pending migrations
+	make -C apps/api migrate-up
 
 migrate-down: ## Rollback one migration
-	cd apps/api && migrate -path migrations -database $$DATABASE_URL down 1
+	make -C apps/api migrate-down
 
-migrate-create: ## Create a new migration (usage: make migrate-create name=add_users)
-	cd apps/api && migrate create -ext sql -dir migrations -seq $(name)
+migrate-create: ## Create a migration: make migrate-create NAME=add_users
+	make -C apps/api migrate-create NAME=$(NAME)
 
 sqlc: ## Generate Go code from SQL queries
-	cd apps/api && sqlc generate
+	make -C apps/api sqlc
 
 # -----------------------------------------------------------------------------
-# Testing
+# Testing (delegates to apps/api)
 # -----------------------------------------------------------------------------
 
-test: ## Run all Go tests
-	cd apps/api && go test ./...
+test: ## Run all API tests
+	make -C apps/api test
 
-test-int: ## Run integration tests
-	cd apps/api && go test ./tests/integration/...
+test-unit: ## Run API unit tests
+	make -C apps/api test-unit
 
-lint: ## Run golangci-lint
-	cd apps/api && golangci-lint run
+test-integration: ## Run API integration tests (requires Docker)
+	make -C apps/api test-integration
 
-type-check: ## Run TypeScript type checking
+# -----------------------------------------------------------------------------
+# Linting / formatting
+# -----------------------------------------------------------------------------
+
+lint: lint-api lint-web ## Lint API and web
+
+lint-api: ## Lint the API (golangci-lint)
+	make -C apps/api lint
+
+lint-web: ## Lint the web app (ESLint, zero warnings)
+	cd apps/web && npm run lint:ci
+
+type-check: ## TypeScript type checking (web)
 	cd apps/web && npm run type-check
+
+fmt: ## Auto-format API code (golangci-lint fmt)
+	make -C apps/api fmt
+
+format-web: ## Auto-format web code (Prettier)
+	cd apps/web && npm run format
 
 # -----------------------------------------------------------------------------
 # Build
 # -----------------------------------------------------------------------------
 
-build-api: ## Build API server binary
-	cd apps/api && go build -o bin/api cmd/api/main.go
+build: build-api build-worker build-web ## Build all apps
 
-build-worker: ## Build worker binary
-	cd apps/api && go build -o bin/worker cmd/worker/main.go
+build-api: ## Build the API server binary
+	make -C apps/api build-api
+
+build-worker: ## Build the worker binary
+	make -C apps/api build-worker
+
+build-web: ## Build the Next.js app
+	cd apps/web && npm run build
+
+# -----------------------------------------------------------------------------
+# CI gate (local mirror of what CI runs)
+# -----------------------------------------------------------------------------
+# `make ci` is a local convenience that mirrors the checks CI runs in
+# .github/workflows/ci.yml (which invokes go/npm directly, not make). Keep
+# these targets in sync if the CI commands change.
+
+ci: lint-api ci-api ci-web ## Run the full local gate (API lint + test/build + web checks)
+
+ci-api: ## Run the API CI gate (test + build)
+	make -C apps/api ci
+
+ci-web: ## Run the web CI gate (validate + build)
+	cd apps/web && npm run validate && npm run build
+
+# -----------------------------------------------------------------------------
+# Cleanup
+# -----------------------------------------------------------------------------
 
 clean: ## Remove build artifacts
-	cd apps/api && rm -rf bin/
-	cd apps/web && rm -rf .next/
+	make -C apps/api clean
+	cd apps/web && npm run clean
 
 # -----------------------------------------------------------------------------
 # Help
