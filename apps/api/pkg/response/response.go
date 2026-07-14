@@ -4,17 +4,19 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/shravan-7/vaultly/pkg/apperrors"
 )
 
 // Envelope is the standard response format for all API endpoints
 type Envelope struct {
 	Data  interface{} `json:"data"`
 	Meta  interface{} `json:"meta,omitempty"`
-	Error *Error      `json:"error,omitempty"`
+	Error *ErrorBody  `json:"error,omitempty"`
 }
 
-// Error represents an error response
-type Error struct {
+// ErrorBody is the error portion of the response envelope.
+type ErrorBody struct {
 	Code    string      `json:"code"`
 	Message string      `json:"message"`
 	Field   string      `json:"field,omitempty"`
@@ -46,32 +48,29 @@ func SuccessWithMeta(c *gin.Context, code int, data interface{}, meta interface{
 	})
 }
 
-// SendError sends an error response
-func SendError(c *gin.Context, code int, errCode string, message string) {
-	c.JSON(code, Envelope{
-		Error: &Error{
-			Code:    errCode,
-			Message: message,
-		},
-	})
-}
-
-// ErrorWithField sends an error response with field information
-func ErrorWithField(c *gin.Context, code int, errCode string, message string, field string) {
-	c.JSON(code, Envelope{
-		Error: &Error{
-			Code:    errCode,
-			Message: message,
-			Field:   field,
-		},
-	})
+// Error sends an error response derived from an *apperrors.AppError carrier.
+// The carrier's HTTPStatus, Code, and Message shape the envelope; Field is
+// included when set. This is the primary error-response path — callers produce
+// the carrier via internal/api/httperr (for service errors) or the apperrors
+// constructors directly (for handler/middleware-detected errors).
+// response.ValidationError is the one exception: it writes the envelope directly
+// because binding-error Details don't fit AppError (see ADR-016).
+func Error(c *gin.Context, err *apperrors.AppError) {
+	body := &ErrorBody{
+		Code:    string(err.Code),
+		Message: err.Message,
+	}
+	if err.Field != "" {
+		body.Field = err.Field
+	}
+	c.JSON(err.HTTPStatus, Envelope{Error: body})
 }
 
 // ValidationError sends a validation error with details
 func ValidationError(c *gin.Context, details interface{}) {
 	c.JSON(http.StatusBadRequest, Envelope{
-		Error: &Error{
-			Code:    "validation_error",
+		Error: &ErrorBody{
+			Code:    string(apperrors.ErrValidation),
 			Message: "Request validation failed.",
 			Details: details,
 		},

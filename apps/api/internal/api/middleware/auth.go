@@ -2,13 +2,13 @@ package middleware
 
 import (
 	"errors"
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
+	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -47,7 +47,7 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		// Get Authorization header
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
-			response.SendError(c, http.StatusUnauthorized, "unauthorized", "Missing authorization header")
+			response.Error(c, apperrors.Unauthorized("Missing authorization header"))
 			c.Abort()
 			return
 		}
@@ -55,7 +55,7 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		// Check Bearer format
 		parts := strings.Split(authHeader, " ")
 		if len(parts) != 2 || parts[0] != "Bearer" {
-			response.SendError(c, http.StatusUnauthorized, "unauthorized", "Invalid authorization header format")
+			response.Error(c, apperrors.Unauthorized("Invalid authorization header format"))
 			c.Abort()
 			return
 		}
@@ -65,7 +65,7 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		// Validate token
 		claims, err := m.validator.ValidateToken(tokenString)
 		if err != nil {
-			response.SendError(c, http.StatusUnauthorized, "unauthorized", "Invalid or expired token")
+			response.Error(c, apperrors.Unauthorized("Invalid or expired token"))
 			c.Abort()
 			return
 		}

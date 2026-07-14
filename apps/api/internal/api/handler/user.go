@@ -10,6 +10,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/service"
@@ -65,14 +66,8 @@ func (h *UserHandler) Register(c *gin.Context) {
 
 	user, err := h.userService.RegisterUser(c.Request.Context(), req.Email, req.Password, req.FullName)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrUserAlreadyExists):
-			response.SendError(c, http.StatusConflict, string(apperrors.ErrConflict), "A user with this email already exists.")
-			return
-		default:
-			response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to create user.")
-			return
-		}
+		response.Error(c, httperr.FromService(err, "Failed to create user."))
+		return
 	}
 
 	userResp := dto.UserResponse{
@@ -99,11 +94,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 
 	user, err := h.userService.Login(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
-		if errors.Is(err, service.ErrInvalidCredentials) {
-			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid email or password.")
-			return
-		}
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to authenticate user.")
+		response.Error(c, httperr.FromService(err, "Failed to authenticate user."))
 		return
 	}
 
@@ -118,14 +109,14 @@ func (h *UserHandler) Login(c *gin.Context) {
 		c.GetHeader("User-Agent"),
 	)
 	if err != nil {
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to create refresh token.")
+		response.Error(c, apperrors.Internal(err, "Failed to create refresh token."))
 		return
 	}
 
 	// Generate JWT access token with refresh token ID
 	accessToken, err := h.tokenManager.GenerateAccessToken(userID, &refreshToken.ID)
 	if err != nil {
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate access token.")
+		response.Error(c, apperrors.Internal(err, "Failed to generate access token."))
 		return
 	}
 
@@ -154,7 +145,7 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 	// Read the refresh token from the HttpOnly cookie.
 	refreshToken := h.refreshCookie.Get(c)
 	if refreshToken == "" {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Missing refresh token cookie.")
+		response.Error(c, apperrors.InvalidAuth("Missing refresh token cookie."))
 		return
 	}
 
@@ -166,23 +157,14 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 		c.GetHeader("User-Agent"),
 	)
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrInvalidRefreshToken):
-			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired refresh token.")
-			return
-		case errors.Is(err, service.ErrRefreshTokenReused):
-			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Refresh token was revoked. Please login again.")
-			return
-		default:
-			response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to refresh token.")
-			return
-		}
+		response.Error(c, httperr.FromService(err, "Failed to refresh token."))
+		return
 	}
 
 	// Generate new access token
 	newAccessToken, err := h.tokenManager.GenerateAccessToken(userID, &newRefreshToken.ID)
 	if err != nil {
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate access token.")
+		response.Error(c, apperrors.Internal(err, "Failed to generate access token."))
 		return
 	}
 
@@ -201,18 +183,14 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 	// Get user ID from context (set by auth middleware)
 	userID, err := middleware.GetUserID(c)
 	if err != nil {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Could not get user from context")
+		response.Error(c, apperrors.InvalidAuth("Could not get user from context"))
 		return
 	}
 
 	// Fetch user from database
 	user, err := h.userService.GetUserByID(c.Request.Context(), userID)
 	if err != nil {
-		if errors.Is(err, service.ErrUserNotFound) {
-			response.SendError(c, http.StatusNotFound, string(apperrors.ErrNotFound), "User not found")
-			return
-		}
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to fetch user")
+		response.Error(c, httperr.FromService(err, "Failed to fetch user"))
 		return
 	}
 
@@ -233,7 +211,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 	// Get the current access token's claims
 	authHeader := c.GetHeader("Authorization")
 	if authHeader == "" {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Missing authorization header")
+		response.Error(c, apperrors.InvalidAuth("Missing authorization header"))
 		return
 	}
 
@@ -241,14 +219,14 @@ func (h *UserHandler) Logout(c *gin.Context) {
 	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
 		accessToken = authHeader[7:]
 	} else {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid authorization header format")
+		response.Error(c, apperrors.InvalidAuth("Invalid authorization header format"))
 		return
 	}
 
 	// Validate and extract claims
 	claims, err := h.tokenManager.ValidateToken(accessToken)
 	if err != nil {
-		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired access token")
+		response.Error(c, apperrors.InvalidAuth("Invalid or expired access token"))
 		return
 	}
 
@@ -296,7 +274,7 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	// Generate password reset token (1 hour TTL)
 	resetTokenData, err := h.userService.CreatePasswordResetToken(c.Request.Context(), uuid.UUID(user.ID.Bytes), 1*time.Hour)
 	if err != nil {
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate reset token.")
+		response.Error(c, httperr.FromService(err, "Failed to generate reset token."))
 		return
 	}
 
@@ -321,11 +299,7 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 	// Reset the password (also revokes all refresh tokens). The service hashes
 	// the opaque token; a malformed/expired/used token is uniformly a 401.
 	if err := h.userService.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
-		if errors.Is(err, service.ErrInvalidPasswordResetToken) {
-			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired reset token.")
-			return
-		}
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to reset password.")
+		response.Error(c, httperr.FromService(err, "Failed to reset password."))
 		return
 	}
 
@@ -346,11 +320,13 @@ func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
 	// Generate email verification token (24 hour TTL)
 	verifyToken, err := h.userService.RequestEmailVerification(c.Request.Context(), req.Email, 24*time.Hour)
 	if err != nil {
+		// Variant: ErrUserNotFound gets a non-canonical message here, so bypass
+		// the resolver and build the carrier directly.
 		if errors.Is(err, service.ErrUserNotFound) {
-			response.SendError(c, http.StatusNotFound, string(apperrors.ErrNotFound), "No account found with this email.")
+			response.Error(c, apperrors.NotFound("No account found with this email."))
 			return
 		}
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate verification token.")
+		response.Error(c, httperr.FromService(err, "Failed to generate verification token."))
 		return
 	}
 
@@ -376,11 +352,7 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 	// expired/used token is uniformly a 401.
 	user, err := h.userService.VerifyEmail(c.Request.Context(), req.Token)
 	if err != nil {
-		if errors.Is(err, service.ErrInvalidEmailVerificationToken) {
-			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired verification token.")
-			return
-		}
-		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to verify email.")
+		response.Error(c, httperr.FromService(err, "Failed to verify email."))
 		return
 	}
 

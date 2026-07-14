@@ -64,6 +64,12 @@ Handler → Service → Repository → Database
 - Extracts `user_id`, `workspace_id`, `role` from context
 - Calls one service method
 - Writes JSON response envelope
+- Error responses flow through a primary path: `httperr.FromService(err, msg)`
+  maps a service sentinel to an `*apperrors.AppError` carrier (status + code +
+  canonical message); `response.Error` unwraps it into the envelope.
+  Handler-detected and infrastructure errors use the `apperrors` constructors
+  directly. `response.ValidationError` is the one exception (binding `Details`
+  don't fit `AppError`). See ADR-016.
 
 ### Service Layer (`internal/service/`)
 
@@ -235,6 +241,7 @@ Append-only `audit_logs` table. Every secret interaction, access change, and con
 | Generated code | `internal/database/sqlc/` |
 | Handlers | `internal/api/handler/` |
 | Refresh-cookie policy | `internal/api/cookie/` |
+| HTTP error resolver | `internal/api/httperr/` |
 | Services | `internal/service/` |
 | Worker tasks | `internal/worker/tasks/` |
 | Crypto | `internal/crypto/` |
@@ -275,3 +282,4 @@ make test
 - [ADR 011 — Opaque-token module](../../docs/adr/011-opaque-token-module.md)
 - [ADR 013 — UserRepository segregation](../../docs/adr/013-user-repository-segregation.md)
 - [ADR 015 — Refresh-cookie policy module](../../docs/adr/015-refresh-cookie-module.md)
+- [ADR 016 — Handler-layer error resolver](../../docs/adr/016-handler-error-resolver.md)
