@@ -20,11 +20,15 @@ INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_ag
 VALUES ($1, $2, $3, $4, $5)
 RETURNING *;
 
+-- Returns the row for a hash REGARDLESS of revoked/expired state. The
+-- active-vs-revoked-vs-expired judgement is policy that belongs to
+-- RefreshTokenService.Rotate, which needs to SEE revoked rows to detect
+-- replay (a reused/revoked token triggers mass-revocation per SECURITY.md).
+-- Do NOT re-add the revoked_at/expires_at filters here — doing so silently
+-- disables refresh-token reuse detection.
 -- name: GetRefreshTokenByHash :one
 SELECT * FROM refresh_tokens
 WHERE token_hash = $1
-  AND revoked_at IS NULL
-  AND expires_at > now()
 LIMIT 1;
 
 -- name: RevokeRefreshToken :one

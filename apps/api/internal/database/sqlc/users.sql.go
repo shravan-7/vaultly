@@ -181,11 +181,15 @@ func (q *Queries) GetPasswordResetTokenByHash(ctx context.Context, tokenHash str
 const getRefreshTokenByHash = `-- name: GetRefreshTokenByHash :one
 SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at FROM refresh_tokens
 WHERE token_hash = $1
-  AND revoked_at IS NULL
-  AND expires_at > now()
 LIMIT 1
 `
 
+// Returns the row for a hash REGARDLESS of revoked/expired state. The
+// active-vs-revoked-vs-expired judgement is policy that belongs to
+// RefreshTokenService.Rotate, which needs to SEE revoked rows to detect
+// replay (a reused/revoked token triggers mass-revocation per SECURITY.md).
+// Do NOT re-add the revoked_at/expires_at filters here — doing so silently
+// disables refresh-token reuse detection.
 func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, getRefreshTokenByHash, tokenHash)
 	var i RefreshToken

@@ -17,6 +17,12 @@ type Querier interface {
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)
+	// Returns the row for a hash REGARDLESS of revoked/expired state. The
+	// active-vs-revoked-vs-expired judgement is policy that belongs to
+	// RefreshTokenService.Rotate, which needs to SEE revoked rows to detect
+	// replay (a reused/revoked token triggers mass-revocation per SECURITY.md).
+	// Do NOT re-add the revoked_at/expires_at filters here — doing so silently
+	// disables refresh-token reuse detection.
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)

@@ -60,9 +60,14 @@ func main() {
 
 	logger.Info("database connection established")
 
-	// Wire up dependencies: Database → Repository → Service → Handler
-	userRepo := postgres.NewUserRepository(db)
-	userService := service.NewUserService(userRepo)
+	// Wire up dependencies: Database → Stores → Services → Handler.
+	// The old single UserRepository is split into three narrow stores; refresh
+	// token lifecycle (rotation + replay detection) lives in its own service.
+	userStore := postgres.NewUserStore(db)
+	refreshTokenStore := postgres.NewRefreshTokenStore(db)
+	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
+	refreshService := service.NewRefreshTokenService(refreshTokenStore)
+	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService)
 
 	// Initialize JWT manager for token generation
 	jwtManager, err := jwt.NewManager(cfg)
@@ -72,7 +77,7 @@ func main() {
 
 	// Setup handlers
 	healthHandler := handler.NewHealthHandler()
-	userHandler := handler.NewUserHandler(userService, jwtManager, cfg)
+	userHandler := handler.NewUserHandler(userService, refreshService, jwtManager, cfg)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
 
 	// Setup router

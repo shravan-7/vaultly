@@ -72,12 +72,17 @@ Handler → Service → Repository → Database
 - Encrypts / decrypts via crypto layer
 - Enqueues async jobs
 - Emits audit log events
+- `RefreshTokenService` owns the refresh-token lifecycle (issue / rotate /
+  revoke) and the SECURITY.md reuse invariant — a replayed token mass-revokes
+  all sessions. `UserService` keeps user-CRUD and the cross-facet auth
+  orchestrations (password reset, email verification). See ADR-013.
 
 ### Repository Layer (`internal/repository/`)
 
-- Interface defined in service package
-- Postgres implementation uses sqlc-generated code
-- Mock implementation for unit tests
+- Narrow store ports defined in the service package (`UserStore`,
+  `RefreshTokenStore`, `SingleUseTokenStore`) — see ADR-013 for the split
+- Postgres implementation uses sqlc-generated code (`repository/postgres/`)
+- In-memory mock implementation for unit tests (`repository/mock/`)
 
 ### Supporting Layers
 
@@ -109,7 +114,9 @@ Every authenticated, workspace-scoped request passes through:
 
 - Algorithm: RS256 (RSA-2048 + SHA-256)
 - Access token lifetime: 15 minutes
-- Refresh token: opaque token (SHA-256 hashed), rotated on every use
+- Refresh token: opaque token (SHA-256 hashed), rotated on every use, with
+  replay detection — reusing a revoked token mass-revokes all the user's
+  sessions (`ErrRefreshTokenReused`) per SECURITY.md §rotation
 
 ### Opaque Tokens
 
@@ -123,6 +130,9 @@ tokens for three flows: refresh, password-reset, and email-verification.
 - Compared in constant time
 - The token's *kind* (refresh / reset / verify) is just a TTL and a storage table;
   the crypto is identical across all three — see `internal/pkg/opaquetoken`
+- reset + verify share one kind-parametrised `SingleUseTokenStore` (identical
+  row shape); refresh has its own store + `RefreshTokenService` because its
+  lifecycle differs (revocation + rotation, not single-use) — see ADR-013
 
 ### 2FA Options
 
@@ -251,3 +261,5 @@ make test
 - [ADR 008 — JWT RS256](../../docs/adr/008-jwt-rs256.md)
 - [ADR 009 — Gin Router](../../docs/adr/009-router-gin-over-chi.md)
 - [ADR 010 — AES-256-GCM](../../docs/adr/010-encryption-aes-256-gcm.md)
+- [ADR 011 — Opaque-token module](../../docs/adr/011-opaque-token-module.md)
+- [ADR 013 — UserRepository segregation](../../docs/adr/013-user-repository-segregation.md)

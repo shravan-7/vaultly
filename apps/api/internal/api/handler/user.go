@@ -24,17 +24,19 @@ const (
 
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
-	userService *service.UserService
-	jwtManager  *jwt.Manager
-	cfg         *config.Config
+	userService    *service.UserService
+	refreshService *service.RefreshTokenService
+	jwtManager     *jwt.Manager
+	cfg            *config.Config
 }
 
 // NewUserHandler creates a new user handler
-func NewUserHandler(userService *service.UserService, jwtManager *jwt.Manager, cfg *config.Config) *UserHandler {
+func NewUserHandler(userService *service.UserService, refreshService *service.RefreshTokenService, jwtManager *jwt.Manager, cfg *config.Config) *UserHandler {
 	return &UserHandler{
-		userService: userService,
-		jwtManager:  jwtManager,
-		cfg:         cfg,
+		userService:    userService,
+		refreshService: refreshService,
+		jwtManager:     jwtManager,
+		cfg:            cfg,
 	}
 }
 
@@ -93,7 +95,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 	userID := uuid.UUID(user.ID.Bytes)
 
 	// Create refresh token
-	refreshToken, err := h.userService.CreateRefreshToken(
+	refreshToken, err := h.refreshService.Issue(
 		c.Request.Context(),
 		userID,
 		h.cfg.JWTRefreshTTL,
@@ -152,7 +154,7 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 		return
 	}
 
-	userID, newRefreshToken, err := h.userService.RefreshAccessToken(
+	userID, newRefreshToken, err := h.refreshService.Rotate(
 		c.Request.Context(),
 		refreshToken,
 		h.cfg.JWTRefreshTTL,
@@ -261,7 +263,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 	if claims.RefreshTokenID != nil {
 		// Attempt to revoke the refresh token. If it fails (already expired/revoked),
 		// we still return success since the logout is effective from the client's perspective.
-		revokeErr := h.userService.RevokeRefreshToken(c.Request.Context(), *claims.RefreshTokenID)
+		revokeErr := h.refreshService.Revoke(c.Request.Context(), *claims.RefreshTokenID)
 		if revokeErr != nil {
 			// Token might already be expired/revoked - acceptable for logout.
 			// The access token will expire naturally, fully terminating the session.
