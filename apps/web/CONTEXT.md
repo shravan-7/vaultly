@@ -2,9 +2,9 @@
 
 ## Overview
 
-The Web service (`apps/web/`) is a Next.js 15 frontend using TypeScript, React, and the App Router. It provides both public pages (marketing, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
+The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 19, and the App Router. It provides both public pages (marketing, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
 
-**Key tech:** Next.js 15, React, TypeScript, TanStack Query, Zustand, React Hook Form, Zod
+**Key tech:** Next.js 16, React 19, TypeScript, TanStack Query, Zustand, React Hook Form, Zod
 
 ---
 
@@ -56,12 +56,12 @@ app/
 
 ## Data Fetching Strategy
 
-| Component Type                         | Data Fetching                           | Notes                           |
-| -------------------------------------- | --------------------------------------- | ------------------------------- |
-| Server Components (marketing, share)   | `fetch()` directly to Go API            | No client JS; cached by Next.js |
-| Server Components (app layout)         | `fetch()` with access token from cookie | Workspace list, user profile    |
-| Client Components (vault/secret lists) | TanStack Query + Axios                  | SWR caching; optimistic updates |
-| Next.js middleware                     | `fetch()` for token refresh             | Transparent; user never sees it |
+| Component Type                         | Data Fetching                           | Notes                                           |
+| -------------------------------------- | --------------------------------------- | ----------------------------------------------- |
+| Server Components (marketing, share)   | `fetch()` directly to Go API            | No client JS; cached by Next.js                 |
+| Server Components (app layout)         | `fetch()` with access token from cookie | Workspace list, user profile                    |
+| Client Components (vault/secret lists) | TanStack Query + Axios                  | SWR caching; optimistic updates                 |
+| Edge proxy (`proxy.ts`)                | (none — route gating only)              | Refresh-cookie presence check; client owns auth |
 
 ### Server Components
 
@@ -89,18 +89,38 @@ Used for:
 
 ## Authentication Flow
 
-### Middleware (`middleware.ts`)
+The session is owned by a single deep module, `lib/auth/`, whose public surface
+is just `useSession()` (read state + `login`/`logout` actions) and
+`SessionProvider` (wires the interceptors). Everything else — the Zustand store,
+JWT-expiry decode, the refresh strategy, single-flight, and the request/401
+interceptors — is internal. See [ADR 012](../../docs/adr/012-web-session-module.md).
 
-Next.js middleware runs on the Edge runtime and handles:
+### Token storage
 
-1. **Token validation** — Checks if access token is present and valid
-2. **Token refresh** — If expired, calls `/auth/refresh` server-side
-3. **Route protection** — Redirects unauthenticated users to `/signin`
+- **Access token** — held **in memory only** (the internal Zustand store; never
+  persisted, never a cookie). Its expiry is read from the JWT `exp` claim.
+- **Refresh token** — `vaultly_refresh` **HttpOnly cookie**, set by the Go API
+  and rotated on every refresh. The client never reads it; it travels via
+  `withCredentials`.
 
-### Token Storage
+### Proactive refresh & 401 recovery (client-side, in the request interceptor)
 
-- **Access token** — HttpOnly cookie (set by Go API, managed transparently)
-- **Refresh token** — HttpOnly cookie (rotated on every use)
+1. **Proactive** — before each non-auth request, `ensureValidAccessToken()`
+   refreshes if the token is missing or within the 60s skew of its `exp`. A
+   single in-flight refresh is shared by every concurrent caller (refresh-token
+   rotation makes concurrent refreshes destructive).
+2. **Reactive** — on a 401, the response interceptor refreshes once and retries
+   the original request; a 401 on `/auth/refresh` itself (refresh token dead) is
+   terminal → clear session and redirect to `/signin`. Login/register 401s are
+   surfaced to the caller, not recovered.
+
+### Edge proxy (`proxy.ts`)
+
+`proxy.ts` runs on the Edge runtime and does a **refresh-cookie presence check
+only** — it does not validate or decode any token, and does not call the API.
+It gates routes: authenticated users are redirected away from `/signin`/`/signup`;
+unauthenticated users are redirected away from protected routes. Real session
+enforcement happens client-side (above) and at the API.
 
 ### OAuth Callback Flow
 
@@ -118,7 +138,7 @@ Next.js middleware runs on the Edge runtime and handles:
 
 Used for:
 
-- **Auth store** — Current user, session state
+- **Session store** — current user + access token; internal to `lib/auth/`, consumed via `useSession()` (not imported directly)
 - **UI store** — Modals, sidebars, theme
 - **WS store** — WebSocket connection state
 
@@ -242,6 +262,7 @@ npm test
 
 - [ADR 004 — Next.js 15 over Vite](../../docs/adr/004-nextjs-15-over-vite.md)
 - [ADR 006 — Share Link Access](../../docs/adr/006-share-link-no-account-required.md)
+- [ADR 012 — Web Session module](../../docs/adr/012-web-session-module.md)
 
 ---
 

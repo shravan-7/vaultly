@@ -1,0 +1,97 @@
+import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
+import { apiClient } from "@/services/api-client";
+import { AUTH_PATHS, REFRESH_PATH } from "./constants";
+import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
+import { authStore } from "./store";
+
+/**
+ * Axios interceptors that own token attachment and 401 recovery on the shared
+ * `apiClient`. Registered exactly once by `SessionProvider`.
+ */
+
+const RETRIED = Symbol("vaultly.retried");
+
+type RetryableConfig = InternalAxiosRequestConfig & { [RETRIED]?: boolean };
+
+function isAuthPath(url: string | undefined): boolean {
+  return url !== undefined && AUTH_PATHS.some((path) => path === url);
+}
+
+/** Attach a fresh access token before each non-auth request, refreshing proactively if due. */
+async function onRequest(config: InternalAxiosRequestConfig): Promise<InternalAxiosRequestConfig> {
+  // SSR guard: the session is a client concern; apiClient is not used server-side today.
+  if (typeof window === "undefined") return config;
+  // Never token-refresh or attach for the auth endpoints themselves.
+  if (isAuthPath(config.url)) return config;
+
+  const { isAuthenticated } = authStore.getState();
+  if (!isAuthenticated) return config;
+
+  try {
+    const token = await ensureValidAccessToken();
+    config.headers.Authorization = `Bearer ${token}`;
+  } catch {
+    // Proactive refresh failed. The refresh request's own 401 already routed
+    // to logout, so let this request proceed unauthenticated (it will be moot
+    // once the redirect lands).
+  }
+  return config;
+}
+
+/** Clear the session and hard-navigate to signin (used on unrecoverable 401s). */
+function clearSessionAndRedirect(): void {
+  if (typeof window === "undefined") return;
+  authStore.getState().clearSession();
+  window.location.assign("/signin");
+}
+
+/** 401 recovery: refresh-once-and-retry, terminal logout on unrecoverable failure. */
+async function onResponseError(error: AxiosError): Promise<unknown> {
+  const status = error.response?.status;
+  const config = error.config as RetryableConfig | undefined;
+
+  if (status !== 401 || !config) {
+    return Promise.reject(error);
+  }
+
+  // The refresh endpoint itself 401'd → the refresh token is gone; session is over.
+  if (config.url === REFRESH_PATH) {
+    clearSessionAndRedirect();
+    return Promise.reject(error);
+  }
+
+  // Login/register 401s are bad-credential errors for the page to surface, not recover.
+  if (isAuthPath(config.url)) {
+    return Promise.reject(error);
+  }
+
+  // Already retried once after a refresh — never loop.
+  if (config[RETRIED]) {
+    return Promise.reject(error);
+  }
+
+  config[RETRIED] = true;
+  try {
+    const token = await refreshAccessToken();
+    config.headers.Authorization = `Bearer ${token}`;
+    return apiClient.request(config);
+  } catch {
+    clearSessionAndRedirect();
+    return Promise.reject(error);
+  }
+}
+
+let registered = false;
+
+/** Attach the auth interceptors to a client, idempotently. */
+export function registerAuthInterceptors(client: AxiosInstance): void {
+  if (registered) return;
+  registered = true;
+  client.interceptors.request.use(onRequest);
+  client.interceptors.response.use(undefined, onResponseError);
+}
+
+/** Test hook: reset the idempotency guard so a fresh registration can occur. */
+export function __resetInterceptorRegistration(): void {
+  registered = false;
+}

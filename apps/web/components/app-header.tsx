@@ -1,12 +1,10 @@
 "use client";
 
-import { useAuthStore } from "@/store/auth";
-import { useLogout } from "@/hooks/use-auth";
+import { useSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 
 export function AppHeader() {
-  const user = useAuthStore((state) => state.user);
-  const { logout } = useLogout();
+  const { user, logout } = useSession();
 
   const handleLogout = async () => {
     await logout();

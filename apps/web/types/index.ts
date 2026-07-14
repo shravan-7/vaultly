@@ -3,7 +3,6 @@
  *
  * Usage:
  *   import { User, LoginRequest } from "@/types";
- *   import type { AuthState } from "@/types";
  */
 
 // API types
@@ -12,6 +11,3 @@ export * from "./api/auth";
 
 // Entity types
 export * from "./entities/user";
-
-// Store types
-export * from "./store/auth";

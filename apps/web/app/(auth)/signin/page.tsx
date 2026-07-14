@@ -7,8 +7,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Eye, EyeOff } from "lucide-react";
-import { useAuthStore } from "@/store/auth";
-import { authService } from "@/services/auth";
+import { useSession } from "@/lib/auth";
+import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { Logo } from "@/components/logo";
 
 const loginSchema = z.object({
@@ -20,7 +20,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const { setAuth } = useAuthStore();
+  const { login } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -42,14 +42,14 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const response = await authService.login(data);
-
-      // Store auth state in memory (refresh token is set by backend as HttpOnly cookie)
-      setAuth(response.data.accessToken, response.data.user);
+      // Establishes the session: calls /auth/login and stores the access token
+      // (in memory) and user. The refresh token is set by the backend as an
+      // HttpOnly cookie. Throws on failure so we can inspect the error code.
+      await login(data);
 
       router.push("/dashboard");
     } catch (err) {
-      const errorCode = authService.getErrorCode(err);
+      const errorCode = getErrorCode(err);
       if (errorCode === "email_not_verified") {
         setError("Please verify your email before signing in.");
       } else if (errorCode === "invalid_credentials") {
@@ -59,7 +59,7 @@ export default function LoginPage() {
           "Account temporarily locked due to too many failed attempts. Please try again later.",
         );
       } else {
-        setError(authService.getErrorMessage(err));
+        setError(getErrorMessage(err));
       }
     } finally {
       setIsLoading(false);
