@@ -122,6 +122,11 @@ Every authenticated, workspace-scoped request passes through:
 - Refresh token: opaque token (SHA-256 hashed), rotated on every use, with
   replay detection — reusing a revoked token mass-revokes all the user's
   sessions (`ErrRefreshTokenReused`) per SECURITY.md §rotation
+- Refresh-cookie policy — the cookie name (`vaultly_refresh`) and the §3.2
+  attributes (HttpOnly; Secure; SameSite=Strict; the set/clear ceremony) are
+  owned by `internal/api/cookie`. The handler reads, sets, and clears the cookie
+  only through `RefreshCookie`; the web reads the same name via `REFRESH_COOKIE`.
+  See ADR-015
 
 ### Opaque Tokens
 
@@ -229,6 +234,7 @@ Append-only `audit_logs` table. Every secret interaction, access change, and con
 | SQL queries | `sqlc/queries/*.sql` |
 | Generated code | `internal/database/sqlc/` |
 | Handlers | `internal/api/handler/` |
+| Refresh-cookie policy | `internal/api/cookie/` |
 | Services | `internal/service/` |
 | Worker tasks | `internal/worker/tasks/` |
 | Crypto | `internal/crypto/` |
@@ -268,3 +274,4 @@ make test
 - [ADR 010 — AES-256-GCM](../../docs/adr/010-encryption-aes-256-gcm.md)
 - [ADR 011 — Opaque-token module](../../docs/adr/011-opaque-token-module.md)
 - [ADR 013 — UserRepository segregation](../../docs/adr/013-user-repository-segregation.md)
+- [ADR 015 — Refresh-cookie policy module](../../docs/adr/015-refresh-cookie-module.md)
