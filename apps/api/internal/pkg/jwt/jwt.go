@@ -77,7 +77,11 @@ func (m *Manager) GenerateAccessToken(userID uuid.UUID, refreshTokenID *uuid.UUI
 	return token.SignedString(m.privateKey)
 }
 
-// ValidateToken validates a JWT token string and returns the claims
+// ValidateToken validates a JWT token string and returns the claims.
+//
+// Binding enforced: RS256 signing method + issuer (iss) must equal the
+// configured JWTIssuer, matching what GenerateAccessToken writes. Expiry
+// (exp) is validated by jwt/v5 by default.
 func (m *Manager) ValidateToken(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
 		// Verify signing method is RS256
@@ -85,7 +89,7 @@ func (m *Manager) ValidateToken(tokenString string) (*Claims, error) {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
 		}
 		return m.publicKey, nil
-	})
+	}, jwt.WithIssuer(m.cfg.JWTIssuer))
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse token: %w", err)

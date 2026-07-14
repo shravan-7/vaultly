@@ -11,7 +11,6 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
-	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -22,20 +21,36 @@ const (
 	messageKey     = "message"
 )
 
+// TokenIssuer is the write half of the JWT seam: mint an access token for a
+// user, optionally binding the refresh-token id used for rotation. The handler
+// is the only issuer consumer; the middleware never issues.
+type TokenIssuer interface {
+	GenerateAccessToken(userID uuid.UUID, refreshTokenID *uuid.UUID) (string, error)
+}
+
+// TokenManager composes TokenIssuer with middleware.TokenValidator for callers
+// that both issue and validate access tokens (the auth handler: Login/Refresh
+// issue, Logout validates). The concrete *jwt.Manager satisfies it; tests
+// supply a stub.
+type TokenManager interface {
+	TokenIssuer
+	middleware.TokenValidator
+}
+
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
 	userService    *service.UserService
 	refreshService *service.RefreshTokenService
-	jwtManager     *jwt.Manager
+	tokenManager   TokenManager
 	cfg            *config.Config
 }
 
 // NewUserHandler creates a new user handler
-func NewUserHandler(userService *service.UserService, refreshService *service.RefreshTokenService, jwtManager *jwt.Manager, cfg *config.Config) *UserHandler {
+func NewUserHandler(userService *service.UserService, refreshService *service.RefreshTokenService, tokenManager TokenManager, cfg *config.Config) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
 		refreshService: refreshService,
-		jwtManager:     jwtManager,
+		tokenManager:   tokenManager,
 		cfg:            cfg,
 	}
 }
@@ -108,7 +123,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 	}
 
 	// Generate JWT access token with refresh token ID
-	accessToken, err := h.jwtManager.GenerateAccessToken(userID, &refreshToken.ID)
+	accessToken, err := h.tokenManager.GenerateAccessToken(userID, &refreshToken.ID)
 	if err != nil {
 		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate access token.")
 		return
@@ -176,7 +191,7 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 	}
 
 	// Generate new access token
-	newAccessToken, err := h.jwtManager.GenerateAccessToken(userID, &newRefreshToken.ID)
+	newAccessToken, err := h.tokenManager.GenerateAccessToken(userID, &newRefreshToken.ID)
 	if err != nil {
 		response.SendError(c, http.StatusInternalServerError, string(apperrors.ErrInternal), "Failed to generate access token.")
 		return
@@ -253,7 +268,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 	}
 
 	// Validate and extract claims
-	claims, err := h.jwtManager.ValidateToken(accessToken)
+	claims, err := h.tokenManager.ValidateToken(accessToken)
 	if err != nil {
 		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired access token")
 		return

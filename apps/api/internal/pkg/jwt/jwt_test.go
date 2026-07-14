@@ -1,0 +1,136 @@
+package jwt_test
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
+	"testing"
+	"time"
+
+	jwt "github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/config"
+	vaultjwt "github.com/shravan-7/vaultly/internal/pkg/jwt"
+)
+
+// These tests exercise the REAL *jwt.Manager directly — the crypto-bearing code
+// that previously had zero coverage. The dead jwt/mock was a parallel real
+// implementation (real RSA keys, divergent MapClaims return); per
+// replace-don't-layer it is deleted, and the round-trip behavior is asserted
+// here against the real type.
+
+func mustGenerateKey(t *testing.T) *rsa.PrivateKey {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	return key
+}
+
+func b64PrivatePEM(t *testing.T, key *rsa.PrivateKey) string {
+	t.Helper()
+	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{
+		Type:  "RSA PRIVATE KEY",
+		Bytes: x509.MarshalPKCS1PrivateKey(key),
+	}))
+}
+
+func b64PublicPEM(t *testing.T, pub *rsa.PublicKey) string {
+	t.Helper()
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	require.NoError(t, err)
+	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{
+		Type:  "PUBLIC KEY",
+		Bytes: der,
+	}))
+}
+
+// newManager builds a *jwt.Manager over the given keypair and issuer, mirroring
+// production wiring (base64-PEM keys decoded from config).
+func newManager(t *testing.T, key *rsa.PrivateKey, issuer string) *vaultjwt.Manager {
+	t.Helper()
+	m, err := vaultjwt.NewManager(&config.Config{
+		JWTPrivateKey: b64PrivatePEM(t, key),
+		JWTPublicKey:  b64PublicPEM(t, &key.PublicKey),
+		JWTIssuer:     issuer,
+		JWTAccessTTL:  15 * time.Minute,
+	})
+	require.NoError(t, err)
+	return m
+}
+
+func TestManager_RoundTrip(t *testing.T) {
+	m := newManager(t, mustGenerateKey(t), "vaultly")
+
+	userID := uuid.New()
+	rti := uuid.New()
+
+	token, err := m.GenerateAccessToken(userID, &rti)
+	require.NoError(t, err)
+	assert.NotEmpty(t, token)
+
+	claims, err := m.ValidateToken(token)
+	require.NoError(t, err)
+	assert.Equal(t, userID, claims.UserID)
+	require.NotNil(t, claims.RefreshTokenID)
+	assert.Equal(t, rti, *claims.RefreshTokenID)
+}
+
+func TestManager_ValidateToken_RejectsMalformed(t *testing.T) {
+	m := newManager(t, mustGenerateKey(t), "vaultly")
+	_, err := m.ValidateToken("not-a-real-token")
+	require.Error(t, err)
+}
+
+// D6: validation binds iss. Same keypair, different issuers — a token minted
+// by the "other" issuer must be rejected by the "vaultly" validator.
+func TestManager_ValidateToken_RejectsWrongIssuer(t *testing.T) {
+	key := mustGenerateKey(t)
+	vaultly := newManager(t, key, "vaultly")
+	other := newManager(t, key, "some-other-issuer")
+
+	token, err := other.GenerateAccessToken(uuid.New(), nil)
+	require.NoError(t, err)
+
+	_, err = vaultly.ValidateToken(token)
+	require.Error(t, err, "token with a foreign iss must be rejected")
+}
+
+// Signature verification: a token signed by a different key must not validate,
+// independent of iss.
+func TestManager_ValidateToken_RejectsWrongKey(t *testing.T) {
+	signer := newManager(t, mustGenerateKey(t), "vaultly")
+	verifier := newManager(t, mustGenerateKey(t), "vaultly")
+
+	token, err := signer.GenerateAccessToken(uuid.New(), nil)
+	require.NoError(t, err)
+
+	_, err = verifier.ValidateToken(token)
+	require.Error(t, err)
+}
+
+// Alg-confusion defense: an HS256 token forged with the RSA public key bytes as
+// the HMAC secret must be rejected — the validator accepts RS256 only.
+func TestManager_ValidateToken_RejectsAlgConfusion(t *testing.T) {
+	key := mustGenerateKey(t)
+	m := newManager(t, key, "vaultly")
+
+	pubBytes, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	require.NoError(t, err)
+
+	now := time.Now()
+	forged, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"sub": uuid.New().String(),
+		"iss": "vaultly",
+		"iat": now.Unix(),
+		"exp": now.Add(15 * time.Minute).Unix(),
+	}).SignedString(pubBytes)
+	require.NoError(t, err)
+
+	_, err = m.ValidateToken(forged)
+	require.Error(t, err, "HS256-forged token must be rejected by the RS256-only validator")
+}

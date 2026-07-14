@@ -19,15 +19,25 @@ const (
 
 type ctxKey string
 
+// TokenValidator is the read half of the JWT seam: validate an access token and
+// return its claims. It lives here at its narrowest consumer — the middleware
+// never issues tokens — so it depends only on what it uses (Interface
+// Segregation). handler.TokenManager embeds this type for callers that also
+// issue. The concrete *jwt.Manager satisfies it in production; tests supply a
+// stub.
+type TokenValidator interface {
+	ValidateToken(tokenString string) (*jwt.Claims, error)
+}
+
 // AuthMiddleware validates JWT tokens and injects user ID into context
 type AuthMiddleware struct {
-	jwtManager *jwt.Manager
+	validator TokenValidator
 }
 
 // NewAuthMiddleware creates a new auth middleware
-func NewAuthMiddleware(jwtManager *jwt.Manager) *AuthMiddleware {
+func NewAuthMiddleware(validator TokenValidator) *AuthMiddleware {
 	return &AuthMiddleware{
-		jwtManager: jwtManager,
+		validator: validator,
 	}
 }
 
@@ -53,7 +63,7 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		tokenString := parts[1]
 
 		// Validate token
-		claims, err := m.jwtManager.ValidateToken(tokenString)
+		claims, err := m.validator.ValidateToken(tokenString)
 		if err != nil {
 			response.SendError(c, http.StatusUnauthorized, "unauthorized", "Invalid or expired token")
 			c.Abort()
