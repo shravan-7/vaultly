@@ -11,10 +11,8 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
-	"github.com/shravan-7/vaultly/internal/pkg/emailverificationtoken"
+	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
-	"github.com/shravan-7/vaultly/internal/pkg/passwordresettoken"
-	"github.com/shravan-7/vaultly/internal/pkg/refreshtoken"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
@@ -168,7 +166,7 @@ func (s *UserService) Login(ctx context.Context, email, plainPassword string) (s
 // CreateRefreshToken generates and stores a new refresh token for a user.
 func (s *UserService) CreateRefreshToken(ctx context.Context, userID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
 	// Generate the token
-	token, err := refreshtoken.Generate(ttl)
+	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return nil, err
 	}
@@ -198,10 +196,11 @@ func (s *UserService) CreateRefreshToken(ctx context.Context, userID uuid.UUID, 
 // Implements token rotation: the old token is revoked and a new one is issued.
 // If a revoked token is presented (replay detection), returns ErrRefreshTokenReused.
 func (s *UserService) RefreshAccessToken(ctx context.Context, plainToken string, ttl time.Duration, ipAddress, userAgent string) (uuid.UUID, *RefreshTokenData, error) {
-	// Hash the plain token to look it up in the database
-	tokenHash, err := refreshtoken.HashToken(plainToken)
+	// Hash the plain token to look it up in the database.
+	// A malformed (non-hex) token is treated as invalid, not a server error.
+	tokenHash, err := opaquetoken.Hash(plainToken)
 	if err != nil {
-		return uuid.Nil, nil, fmt.Errorf("failed to hash token: %w", err)
+		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}
 
 	// Look up the refresh token by hash
@@ -225,11 +224,6 @@ func (s *UserService) RefreshAccessToken(ctx context.Context, plainToken string,
 
 	// Check if token is expired
 	if storedToken.ExpiresAt.Time.Before(time.Now()) {
-		return uuid.Nil, nil, ErrInvalidRefreshToken
-	}
-
-	// Validate the plain token against the stored hash (double-check)
-	if !refreshtoken.Validate(plainToken, storedToken.TokenHash) {
 		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}
 
@@ -306,7 +300,7 @@ func (s *UserService) RequestPasswordReset(ctx context.Context, email string, tt
 // security purpose with different token type and repository method.
 func (s *UserService) CreatePasswordResetToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*PasswordResetTokenData, error) {
 	// Generate the token
-	token, err := passwordresettoken.Generate(ttl)
+	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +323,14 @@ func (s *UserService) CreatePasswordResetToken(ctx context.Context, userID uuid.
 
 // ResetPassword validates a reset token and updates the user's password.
 // Also revokes all refresh tokens for security (per security spec).
-func (s *UserService) ResetPassword(ctx context.Context, tokenHash, newPassword string) error {
+func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword string) error {
+	// Hash the opaque token for lookup. A malformed token is treated the same as
+	// an invalid/expired/used one — uniform handling avoids a token-format oracle.
+	tokenHash, err := opaquetoken.Hash(plainToken)
+	if err != nil {
+		return ErrInvalidPasswordResetToken
+	}
+
 	// Look up the reset token
 	storedToken, err := s.repo.GetPasswordResetTokenByHash(ctx, tokenHash)
 	if err != nil {
@@ -419,7 +420,7 @@ func (s *UserService) RequestEmailVerification(ctx context.Context, email string
 // security purpose with different token type and repository method.
 func (s *UserService) CreateEmailVerificationToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*EmailVerificationTokenData, error) {
 	// Generate the token
-	token, err := emailverificationtoken.Generate(ttl)
+	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return nil, err
 	}
@@ -441,7 +442,14 @@ func (s *UserService) CreateEmailVerificationToken(ctx context.Context, userID u
 }
 
 // VerifyEmail validates an email verification token and marks the user's email as verified.
-func (s *UserService) VerifyEmail(ctx context.Context, tokenHash string) (sqlc.User, error) {
+func (s *UserService) VerifyEmail(ctx context.Context, plainToken string) (sqlc.User, error) {
+	// Hash the opaque token for lookup. A malformed token is treated the same as
+	// an invalid/expired/used one — uniform handling avoids a token-format oracle.
+	tokenHash, err := opaquetoken.Hash(plainToken)
+	if err != nil {
+		return sqlc.User{}, ErrInvalidEmailVerificationToken
+	}
+
 	// Look up the verification token
 	storedToken, err := s.repo.GetEmailVerificationTokenByHash(ctx, tokenHash)
 	if err != nil {
