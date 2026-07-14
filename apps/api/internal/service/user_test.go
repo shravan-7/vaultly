@@ -2,7 +2,6 @@ package service_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -14,10 +13,21 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
-func TestUserService_RegisterUser(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
+// newUserService wires UserService with the three narrow stores and a real
+// RefreshTokenService over an in-memory refresh store. Callers that need to
+// drive refresh tokens (e.g. the password-reset cascade test) use the
+// returned refreshService; the rest ignore it.
+func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenService) {
+	t.Helper()
+	userStore := mock.NewUserStore()
+	singleUseStore := mock.NewSingleUseTokenStore()
+	refreshStore := mock.NewRefreshTokenStore()
+	refreshSvc := service.NewRefreshTokenService(refreshStore)
+	return service.NewUserService(userStore, singleUseStore, refreshSvc), refreshSvc
+}
 
+func TestUserService_RegisterUser(t *testing.T) {
+	svc, _ := newUserService(t)
 	ctx := context.Background()
 
 	t.Run("successfully registers a new user", func(t *testing.T) {
@@ -53,20 +63,19 @@ func TestUserService_RegisterUser(t *testing.T) {
 }
 
 func TestUserService_Login(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
+	svc, _ := newUserService(t)
 	ctx := context.Background()
 
 	// Setup: create a test user
 	testPassword := "CorrectPassword123!"
-	user, err := svc.RegisterUser(ctx, "login@example.com", testPassword, "Login User")
+	_, err := svc.RegisterUser(ctx, "login@example.com", testPassword, "Login User")
 	require.NoError(t, err)
 
 	t.Run("successfully logs in with correct credentials", func(t *testing.T) {
 		loginUser, err := svc.Login(ctx, "login@example.com", testPassword)
 		require.NoError(t, err)
-		assert.Equal(t, user.Email, loginUser.Email)
-		assert.Equal(t, user.FullName, loginUser.FullName)
+		assert.Equal(t, "login@example.com", loginUser.Email)
+		assert.Equal(t, "Login User", loginUser.FullName)
 	})
 
 	t.Run("returns error with incorrect password", func(t *testing.T) {
@@ -80,120 +89,8 @@ func TestUserService_Login(t *testing.T) {
 	})
 }
 
-func TestUserService_CreateRefreshToken(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
-	ctx := context.Background()
-
-	user, err := svc.RegisterUser(ctx, "token@example.com", "Password123!", "Token User")
-	require.NoError(t, err)
-	userID := uuid.UUID(user.ID.Bytes)
-
-	t.Run("successfully creates a refresh token", func(t *testing.T) {
-		ttl := 7 * 24 * time.Hour
-		token, err := svc.CreateRefreshToken(ctx, userID, ttl, "127.0.0.1", "TestAgent")
-
-		require.NoError(t, err)
-		assert.NotEqual(t, uuid.Nil, token.ID)
-		assert.NotEmpty(t, token.Token)
-		assert.True(t, token.ExpiresAt.After(time.Now()))
-	})
-
-	t.Run("stores token hash, not plaintext", func(t *testing.T) {
-		ttl := 24 * time.Hour
-		token, err := svc.CreateRefreshToken(ctx, userID, ttl, "127.0.0.1", "TestAgent")
-		require.NoError(t, err)
-
-		// Token should be 64 hex characters (32 bytes)
-		assert.Len(t, token.Token, 64)
-		assert.Regexp(t, `^[a-f0-9]{64}$`, token.Token)
-	})
-}
-
-func TestUserService_RefreshAccessToken(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
-	ctx := context.Background()
-
-	user, err := svc.RegisterUser(ctx, "refresh@example.com", "Password123!", "Refresh User")
-	require.NoError(t, err)
-	userID := uuid.UUID(user.ID.Bytes)
-
-	t.Run("successfully rotates refresh token", func(t *testing.T) {
-		// Create initial token
-		oldToken, err := svc.CreateRefreshToken(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		require.NoError(t, err)
-
-		// Refresh should invalidate old token and create new one
-		newUserID, newToken, err := svc.RefreshAccessToken(ctx, oldToken.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		require.NoError(t, err)
-
-		assert.Equal(t, userID, newUserID)
-		assert.NotEqual(t, oldToken.Token, newToken.Token)
-		assert.NotEqual(t, oldToken.ID, newToken.ID)
-	})
-
-	t.Run("returns error for non-existent token", func(t *testing.T) {
-		// Valid hex string (64 chars) but not a real token
-		fakeToken := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-		_, _, err := svc.RefreshAccessToken(ctx, fakeToken, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
-	})
-
-	t.Run("prevents token reuse (revoked token invalid)", func(t *testing.T) {
-		// Create token and refresh it (old token is now revoked)
-		oldToken, err := svc.CreateRefreshToken(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		require.NoError(t, err)
-
-		_, _, err = svc.RefreshAccessToken(ctx, oldToken.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		require.NoError(t, err)
-
-		// Try to reuse the old token - should fail because it's revoked
-		// Note: With hash lookup, we get ErrInvalidRefreshToken instead of ErrRefreshTokenReused
-		// because the SQL query excludes revoked tokens. Replay is still prevented.
-		_, _, err = svc.RefreshAccessToken(ctx, oldToken.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
-	})
-
-	t.Run("returns invalid error for malformed token", func(t *testing.T) {
-		// A malformed (non-hex) refresh cookie is treated as an invalid token,
-		// not a server error — uniform handling avoids a token-format oracle.
-		_, _, err := svc.RefreshAccessToken(ctx, "not-valid-hex", 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
-	})
-}
-
-func TestUserService_RevokeRefreshToken(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
-	ctx := context.Background()
-
-	user, err := svc.RegisterUser(ctx, "revoke@example.com", "Password123!", "Revoke User")
-	require.NoError(t, err)
-	userID := uuid.UUID(user.ID.Bytes)
-
-	token, err := svc.CreateRefreshToken(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-	require.NoError(t, err)
-
-	t.Run("successfully revokes a refresh token", func(t *testing.T) {
-		err := svc.RevokeRefreshToken(ctx, token.ID)
-		assert.NoError(t, err)
-	})
-
-	t.Run("returns no error when revoking already revoked token", func(t *testing.T) {
-		// Revoke again - should not error
-		_ = svc.RevokeRefreshToken(ctx, token.ID)
-		// Note: Current implementation may not error on double revoke
-		// This tests the behavior is at least not panicking
-		assert.NotPanics(t, func() {
-			_ = svc.RevokeRefreshToken(ctx, token.ID)
-		})
-	})
-}
-
 func TestUserService_PasswordReset(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
+	svc, refreshSvc := newUserService(t)
 	ctx := context.Background()
 
 	user, err := svc.RegisterUser(ctx, "reset@example.com", "OldPassword123!", "Reset User")
@@ -242,32 +139,30 @@ func TestUserService_PasswordReset(t *testing.T) {
 	})
 
 	t.Run("revokes all refresh tokens when password is reset", func(t *testing.T) {
-		// Create some refresh tokens
-		token1, err := svc.CreateRefreshToken(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		// Issue two refresh tokens for the user.
+		token1, err := refreshSvc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
-		token2, err := svc.CreateRefreshToken(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		token2, err := refreshSvc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
 
-		// Reset password
+		// Reset password — the cascade revokes all refresh tokens.
 		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
 		require.NoError(t, err)
-
 		err = svc.ResetPassword(ctx, resetData.Token, "PasswordReset123!")
 		require.NoError(t, err)
 
-		// Both old tokens should now be invalid
-		// Note: Using a revoked token returns ErrRefreshTokenReused (security feature)
-		_, _, err = svc.RefreshAccessToken(ctx, token1.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		assert.True(t, errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused))
-
-		_, _, err = svc.RefreshAccessToken(ctx, token2.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		assert.True(t, errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused))
+		// Both refresh tokens are now revoked. Under the revived invariant,
+		// using a revoked token returns ErrRefreshTokenReused (mass-revocation
+		// fires again but is a no-op since all are already revoked).
+		_, _, err = refreshSvc.Rotate(ctx, token1.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		require.ErrorIs(t, err, service.ErrRefreshTokenReused)
+		_, _, err = refreshSvc.Rotate(ctx, token2.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		require.ErrorIs(t, err, service.ErrRefreshTokenReused)
 	})
 }
 
 func TestUserService_EmailVerification(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
+	svc, _ := newUserService(t)
 	ctx := context.Background()
 
 	t.Run("requests email verification for existing user", func(t *testing.T) {
@@ -328,8 +223,7 @@ func TestUserService_EmailVerification(t *testing.T) {
 }
 
 func TestUserService_GetUser(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
+	svc, _ := newUserService(t)
 	ctx := context.Background()
 
 	t.Run("retrieves user by email", func(t *testing.T) {
@@ -364,8 +258,7 @@ func TestUserService_GetUser(t *testing.T) {
 
 // TestGetUser tests the GetUser method specifically
 func TestGetUser(t *testing.T) {
-	repo := mock.NewUserRepository()
-	svc := service.NewUserService(repo)
+	svc, _ := newUserService(t)
 	ctx := context.Background()
 
 	t.Run("gets user by email", func(t *testing.T) {
