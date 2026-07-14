@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { REFRESH_COOKIE } from "@/lib/auth/constants";
 
 const authPaths = ["/signin", "/signup"];
 
@@ -17,9 +18,11 @@ export async function proxy(request: NextRequest) {
     (route) => pathname === route || pathname.startsWith(route + "/"),
   );
 
-  // Check for refresh token cookie (set by backend on signin)
-  // This is our primary authentication check
-  const hasRefreshCookie = request.cookies.has("vaultly_refresh");
+  // Check for refresh token cookie (set by backend on signin).
+  // This is a presence check only — the cookie is not validated here; the API
+  // enforces the real session. It exists to keep protected/auth-route redirects
+  // from flickering before the client session hydrates.
+  const hasRefreshCookie = request.cookies.has(REFRESH_COOKIE);
 
   // Redirect authenticated users away from auth pages
   if (isAuthPath && hasRefreshCookie) {

@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, X, Eye, EyeOff } from "lucide-react";
 import { authService } from "@/services/auth";
+import { getErrorMessage } from "@/lib/api-errors";
 import { Logo } from "@/components/logo";
 
 const registerSchema = z
@@ -86,7 +87,7 @@ export default function SignupPage() {
         router.push("/signin");
       }, 2000);
     } catch (err) {
-      setError(authService.getErrorMessage(err));
+      setError(getErrorMessage(err));
     } finally {
       setIsLoading(false);
     }

@@ -1,7 +1,7 @@
 "use client";
 
-import { AuthProvider } from "./auth-provider";
+import { SessionProvider } from "@/lib/auth";
 
 export function ClientRoot({ children }: { children: React.ReactNode }) {
-  return <AuthProvider>{children}</AuthProvider>;
+  return <SessionProvider>{children}</SessionProvider>;
 }

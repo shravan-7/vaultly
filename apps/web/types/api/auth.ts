@@ -50,12 +50,14 @@ export interface RegisterResponse {
 }
 
 /**
- * Refresh token response.
+ * Refresh token response. The access token's own expiry lives inside the JWT
+ * `exp` claim (decoded client-side by the session module), so only the token
+ * itself is returned here. (The API also sends a refresh-token `expiresAt`; the
+ * client does not consume it — a doomed refresh is handled via the 401 path.)
  */
 export interface RefreshResponse {
   data: {
     accessToken: string;
-    expiresAt: string;
   };
 }
 

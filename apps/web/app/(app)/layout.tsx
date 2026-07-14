@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
-import { AuthPersistence } from "@/components/providers/auth-persistence";
 
 /**
  * App Layout - Authenticated application shell
@@ -8,11 +7,12 @@ import { AuthPersistence } from "@/components/providers/auth-persistence";
  * This layout wraps all authenticated pages with:
  * - Sidebar navigation
  * - Top bar with user menu
- * - Silent token refresh on mount (via AuthPersistence)
  * - WebSocket connection provider
  * - Workspace context
  *
- * This is a hybrid Server + Client component layout.
+ * Session lifecycle (token refresh, 401 recovery) is handled by the session
+ * module's request interceptor, wired at the root via <SessionProvider>, so
+ * this layout needs no auth wiring of its own.
  *
  * @see apps/web/app/(app)/dashboard/page.tsx - Dashboard
  * @see apps/web/app/(app)/vaults/ - Vault management
@@ -63,9 +63,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </aside>
 
         {/* Main content area */}
-        <main className="flex-1">
-          <AuthPersistence>{children}</AuthPersistence>
-        </main>
+        <main className="flex-1">{children}</main>
       </div>
     </div>
   );

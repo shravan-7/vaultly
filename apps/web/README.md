@@ -252,41 +252,40 @@ npx shadcn@latest add [component-name]
 
 ---
 
-## API Client
+## HTTP & Session
 
-The Axios instance in `lib/api.ts` includes:
+The app talks to the Go API through a single shared Axios instance
+(`services/api-client.ts`), which is deliberately free of auth concerns. The
+session module (`lib/auth/`) enhances it:
 
-- Request interceptor: Adds `Authorization` header with access token
-- Response interceptor: Handles 401 errors (triggers token refresh)
-- Error handling: Standardized error format matching API spec
+- **Request interceptor** — attaches a fresh `Authorization: Bearer <token>`,
+  refreshing proactively if the access token is missing or within its 60s skew
+  (single-flighted, since refresh tokens rotate).
+- **Response interceptor** — on a 401, refreshes once and retries the original
+  request; a 401 on `/auth/refresh` itself clears the session and redirects to
+  `/signin`.
+- **Error decoding** — `lib/api-errors.ts` (`getErrorMessage`/`getErrorCode`)
+  surfaces the API's standard error shape to forms.
 
-```typescript
-export const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL,
-});
-
-api.interceptors.request.use((config) => {
-  const token = useAuthStore.getState().accessToken;
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-```
+Interceptors are registered exactly once by `<SessionProvider>` (mounted in
+`app/layout.tsx`). Components read session state through `useSession()`. See
+[ADR 012](../../docs/adr/012-web-session-module.md).
 
 ---
 
 ## TypeScript Types
 
-Shared types are in `types/`:
+Shared types live in `types/`:
 
-- `api.ts` — API request/response shapes
-- `domain.ts` — Domain entities (User, Vault, Secret, etc.)
-- `websocket.ts` — WebSocket message types
+- `api/auth.ts` — auth request/response shapes
+- `api/common.ts` — `ApiResponse`, `ApiError`, `ErrorResponse` envelope
+- `entities/user.ts` — `User` entity + zod schema
 
-These should stay in sync with the backend API spec.
+These stay in sync with the backend API spec.
 
 ---
 
-## Middleware
+## Edge Proxy (`proxy.ts`)
 
 `proxy.ts` handles:
 

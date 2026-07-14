@@ -1,0 +1,25 @@
+import { apiClient } from "@/services/api-client";
+import type { LoginRequest, LoginResponse, RefreshResponse } from "@/types";
+import { REFRESH_PATH } from "./constants";
+
+/**
+ * Thin HTTP wrappers over the session endpoints. These throw on any non-2xx
+ * (axios default); the interceptors and actions decide what to do with that.
+ * The refresh token travels in the HttpOnly `vaultly_refresh` cookie via
+ * `withCredentials`, so the refresh call needs no body.
+ */
+
+export async function loginRequest(credentials: LoginRequest): Promise<LoginResponse> {
+  const response = await apiClient.post<LoginResponse>("/auth/login", credentials);
+  return response.data;
+}
+
+export async function logoutRequest(): Promise<void> {
+  await apiClient.post("/auth/logout");
+}
+
+/** Exchange the refresh cookie for a new access token; throws on failure. */
+export async function refreshRequest(): Promise<string> {
+  const response = await apiClient.post<RefreshResponse>(REFRESH_PATH, {});
+  return response.data.data.accessToken;
+}
