@@ -109,7 +109,20 @@ Every authenticated, workspace-scoped request passes through:
 
 - Algorithm: RS256 (RSA-2048 + SHA-256)
 - Access token lifetime: 15 minutes
-- Refresh token: opaque token, bcrypt-hashed, rotated on every use
+- Refresh token: opaque token (SHA-256 hashed), rotated on every use
+
+### Opaque Tokens
+
+An **opaque token** is a meaningless, high-entropy random secret used purely as a
+database lookup key — unlike a JWT, which is self-describing. Vaultly uses opaque
+tokens for three flows: refresh, password-reset, and email-verification.
+
+- 32 cryptographically random bytes (256 bits of entropy)
+- Hex-encoded for transport (HttpOnly cookie or email link); the plain value is never stored
+- SHA-256 hashed for storage — NOT bcrypt (these are high-entropy random secrets, not human passwords)
+- Compared in constant time
+- The token's *kind* (refresh / reset / verify) is just a TTL and a storage table;
+  the crypto is identical across all three — see `internal/pkg/opaquetoken`
 
 ### 2FA Options
 

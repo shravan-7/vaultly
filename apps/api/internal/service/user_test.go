@@ -2,8 +2,6 @@ package service_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"testing"
 	"time"
@@ -156,6 +154,13 @@ func TestUserService_RefreshAccessToken(t *testing.T) {
 		_, _, err = svc.RefreshAccessToken(ctx, oldToken.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
 	})
+
+	t.Run("returns invalid error for malformed token", func(t *testing.T) {
+		// A malformed (non-hex) refresh cookie is treated as an invalid token,
+		// not a server error — uniform handling avoids a token-format oracle.
+		_, _, err := svc.RefreshAccessToken(ctx, "not-valid-hex", 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
+	})
 }
 
 func TestUserService_RevokeRefreshToken(t *testing.T) {
@@ -208,14 +213,9 @@ func TestUserService_PasswordReset(t *testing.T) {
 		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
 		require.NoError(t, err)
 
-		// Hash the token for service call
-		tokenBytes, _ := hex.DecodeString(resetData.Token)
-		hashBytes := sha256.Sum256(tokenBytes)
-		tokenHash := hex.EncodeToString(hashBytes[:])
-
 		// Reset password
 		newPassword := "NewPassword456!"
-		err = svc.ResetPassword(ctx, tokenHash, newPassword)
+		err = svc.ResetPassword(ctx, resetData.Token, newPassword)
 		require.NoError(t, err)
 
 		// Verify new password works
@@ -232,17 +232,12 @@ func TestUserService_PasswordReset(t *testing.T) {
 		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
 		require.NoError(t, err)
 
-		// Hash the token for service call
-		tokenBytes, _ := hex.DecodeString(resetData.Token)
-		hashBytes := sha256.Sum256(tokenBytes)
-		tokenHash := hex.EncodeToString(hashBytes[:])
-
 		// First reset should succeed
-		err = svc.ResetPassword(ctx, tokenHash, "Password789!")
+		err = svc.ResetPassword(ctx, resetData.Token, "Password789!")
 		require.NoError(t, err)
 
 		// Second reset with same token should fail (token already used)
-		err = svc.ResetPassword(ctx, tokenHash, "AnotherPassword!")
+		err = svc.ResetPassword(ctx, resetData.Token, "AnotherPassword!")
 		assert.ErrorIs(t, err, service.ErrInvalidPasswordResetToken)
 	})
 
@@ -257,12 +252,7 @@ func TestUserService_PasswordReset(t *testing.T) {
 		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
 		require.NoError(t, err)
 
-		// Hash the token for service call
-		tokenBytes, _ := hex.DecodeString(resetData.Token)
-		hashBytes := sha256.Sum256(tokenBytes)
-		tokenHash := hex.EncodeToString(hashBytes[:])
-
-		err = svc.ResetPassword(ctx, tokenHash, "PasswordReset123!")
+		err = svc.ResetPassword(ctx, resetData.Token, "PasswordReset123!")
 		require.NoError(t, err)
 
 		// Both old tokens should now be invalid
@@ -304,16 +294,11 @@ func TestUserService_EmailVerification(t *testing.T) {
 		verifyData, err := svc.RequestEmailVerification(ctx, user.Email, 24*time.Hour)
 		require.NoError(t, err)
 
-		// Hash the token for service call
-		tokenBytes, _ := hex.DecodeString(verifyData.Token)
-		hashBytes := sha256.Sum256(tokenBytes)
-		tokenHash := hex.EncodeToString(hashBytes[:])
-
 		// User should not be verified yet
 		assert.False(t, user.EmailVerifiedAt.Valid)
 
 		// Verify email
-		verifiedUser, err := svc.VerifyEmail(ctx, tokenHash)
+		verifiedUser, err := svc.VerifyEmail(ctx, verifyData.Token)
 		require.NoError(t, err)
 
 		assert.True(t, verifiedUser.EmailVerifiedAt.Valid)
@@ -332,17 +317,12 @@ func TestUserService_EmailVerification(t *testing.T) {
 		verifyData, err := svc.RequestEmailVerification(ctx, user.Email, 24*time.Hour)
 		require.NoError(t, err)
 
-		// Hash the token for service call
-		tokenBytes, _ := hex.DecodeString(verifyData.Token)
-		hashBytes := sha256.Sum256(tokenBytes)
-		tokenHash := hex.EncodeToString(hashBytes[:])
-
 		// First verification should succeed
-		_, err = svc.VerifyEmail(ctx, tokenHash)
+		_, err = svc.VerifyEmail(ctx, verifyData.Token)
 		require.NoError(t, err)
 
 		// Second verification with same token should fail
-		_, err = svc.VerifyEmail(ctx, tokenHash)
+		_, err = svc.VerifyEmail(ctx, verifyData.Token)
 		assert.ErrorIs(t, err, service.ErrInvalidEmailVerificationToken)
 	})
 }

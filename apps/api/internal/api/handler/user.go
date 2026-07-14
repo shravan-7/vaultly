@@ -1,8 +1,6 @@
 package handler
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"time"
@@ -336,20 +334,9 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 		return
 	}
 
-	// The token is hex-encoded (64 hex chars), decode it first
-	tokenRaw, err := hex.DecodeString(req.Token)
-	if err != nil {
-		response.SendError(c, http.StatusBadRequest, string(apperrors.ErrBadRequest), "Invalid token format.")
-		return
-	}
-
-	// Hash the raw token bytes with SHA-256 for database lookup
-	tokenHashBytes := sha256.Sum256(tokenRaw)
-	tokenHash := hex.EncodeToString(tokenHashBytes[:])
-
-	// Reset the password (also revokes all refresh tokens)
-	err = h.userService.ResetPassword(c.Request.Context(), tokenHash, req.Password)
-	if err != nil {
+	// Reset the password (also revokes all refresh tokens). The service hashes
+	// the opaque token; a malformed/expired/used token is uniformly a 401.
+	if err := h.userService.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
 		if errors.Is(err, service.ErrInvalidPasswordResetToken) {
 			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired reset token.")
 			return
@@ -401,19 +388,9 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 		return
 	}
 
-	// The token is hex-encoded (64 hex chars), decode it first
-	tokenRaw, err := hex.DecodeString(req.Token)
-	if err != nil {
-		response.SendError(c, http.StatusBadRequest, string(apperrors.ErrBadRequest), "Invalid token format.")
-		return
-	}
-
-	// Hash the raw token bytes with SHA-256 for database lookup
-	tokenHashBytes := sha256.Sum256(tokenRaw)
-	tokenHash := hex.EncodeToString(tokenHashBytes[:])
-
-	// Verify the email
-	user, err := h.userService.VerifyEmail(c.Request.Context(), tokenHash)
+	// Verify the email. The service hashes the opaque token; a malformed/
+	// expired/used token is uniformly a 401.
+	user, err := h.userService.VerifyEmail(c.Request.Context(), req.Token)
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidEmailVerificationToken) {
 			response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Invalid or expired verification token.")
