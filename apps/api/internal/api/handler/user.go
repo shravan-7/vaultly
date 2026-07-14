@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
+	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
@@ -16,10 +17,7 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
-const (
-	envDevelopment = "development"
-	messageKey     = "message"
-)
+const messageKey = "message"
 
 // TokenIssuer is the write half of the JWT seam: mint an access token for a
 // user, optionally binding the refresh-token id used for rotation. The handler
@@ -42,6 +40,7 @@ type UserHandler struct {
 	userService    *service.UserService
 	refreshService *service.RefreshTokenService
 	tokenManager   TokenManager
+	refreshCookie  *cookie.RefreshCookie
 	cfg            *config.Config
 }
 
@@ -51,6 +50,7 @@ func NewUserHandler(userService *service.UserService, refreshService *service.Re
 		userService:    userService,
 		refreshService: refreshService,
 		tokenManager:   tokenManager,
+		refreshCookie:  cookie.NewRefreshCookie(cfg.AppEnv),
 		cfg:            cfg,
 	}
 }
@@ -137,20 +137,9 @@ func (h *UserHandler) Login(c *gin.Context) {
 		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
 	}
 
-	// Set refresh token cookie with HttpOnly; Secure; SameSite=Strict per SECURITY.md §3.2
-	// MaxAge is in seconds (7 days)
-	// Secure flag enabled for all non-development environments (staging, production, etc.)
-	secureCookie := h.cfg.AppEnv != envDevelopment
-	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(
-		"vaultly_refresh",
-		refreshToken.Token,
-		int(h.cfg.JWTRefreshTTL.Seconds()),
-		"/",
-		"",
-		secureCookie,
-		true, // HttpOnly
-	)
+	// Set the refresh-token cookie — HttpOnly; Secure; SameSite=Strict per
+	// SECURITY.md §3.2 — through the owning cookie module.
+	h.refreshCookie.Set(c, refreshToken.Token, h.cfg.JWTRefreshTTL)
 
 	response.Success(c, http.StatusOK, dto.LoginResponse{
 		AccessToken: accessToken,
@@ -162,9 +151,9 @@ func (h *UserHandler) Login(c *gin.Context) {
 // Refresh handles POST /api/v1/auth/refresh
 // Implements token rotation: validates old token from cookie, revokes it, issues new tokens
 func (h *UserHandler) Refresh(c *gin.Context) {
-	// Read refresh token from HttpOnly cookie
-	refreshToken, err := c.Cookie("vaultly_refresh")
-	if err != nil || refreshToken == "" {
+	// Read the refresh token from the HttpOnly cookie.
+	refreshToken := h.refreshCookie.Get(c)
+	if refreshToken == "" {
 		response.SendError(c, http.StatusUnauthorized, string(apperrors.ErrInvalidAuth), "Missing refresh token cookie.")
 		return
 	}
@@ -197,19 +186,8 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 		return
 	}
 
-	// Set new refresh token cookie with token rotation
-	// Secure flag enabled for all non-development environments
-	secureCookie := h.cfg.AppEnv != envDevelopment
-	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(
-		"vaultly_refresh",
-		newRefreshToken.Token,
-		int(h.cfg.JWTRefreshTTL.Seconds()),
-		"/",
-		"",
-		secureCookie,
-		true, // HttpOnly
-	)
+	// Rotate the refresh-token cookie with the newly issued token.
+	h.refreshCookie.Set(c, newRefreshToken.Token, h.cfg.JWTRefreshTTL)
 
 	response.Success(c, http.StatusOK, dto.RefreshTokenResponse{
 		AccessToken: newAccessToken,
@@ -286,19 +264,8 @@ func (h *UserHandler) Logout(c *gin.Context) {
 		}
 	}
 
-	// Clear refresh token cookie
-	// Secure flag enabled for all non-development environments
-	secureCookie := h.cfg.AppEnv != envDevelopment
-	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(
-		"vaultly_refresh",
-		"",
-		-1, // MaxAge -1 immediately deletes the cookie
-		"/",
-		"",
-		secureCookie,
-		true, // HttpOnly
-	)
+	// Clear the refresh-token cookie.
+	h.refreshCookie.Clear(c)
 
 	response.Success(c, http.StatusOK, gin.H{
 		messageKey: "Successfully logged out",
