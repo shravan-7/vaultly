@@ -114,6 +114,11 @@ Every authenticated, workspace-scoped request passes through:
 
 - Algorithm: RS256 (RSA-2048 + SHA-256)
 - Access token lifetime: 15 minutes
+- Validation binds the issuer (`iss`) to the configured `JWT_ISSUER` — a token
+  with a foreign/missing `iss` is rejected (matches SECURITY.md §3.1)
+- Issued through a consumer-side seam: `middleware.TokenValidator` (read) +
+  `handler.TokenIssuer` / `TokenManager` (write); the concrete `*jwt.Manager`
+  satisfies both, tests stub them — see ADR-014
 - Refresh token: opaque token (SHA-256 hashed), rotated on every use, with
   replay detection — reusing a revoked token mass-revokes all the user's
   sessions (`ErrRefreshTokenReused`) per SECURITY.md §rotation
