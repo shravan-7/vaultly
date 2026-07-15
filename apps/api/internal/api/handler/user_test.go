@@ -48,7 +48,7 @@ func (s *tokenManagerStub) ValidateToken(string) (*jwt.Claims, error) {
 // service logic runs and only the JWT seam is stubbed.
 func newServiceStack(t *testing.T) (*service.UserService, *service.RefreshTokenService) {
 	t.Helper()
-	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore())
+	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), mock.NewTransactor())
 	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc), refreshSvc
 }
 

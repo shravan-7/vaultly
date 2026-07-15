@@ -97,10 +97,13 @@ shared understanding before code):
 - **Deep module.** `RefreshTokenService.Rotate` hides the full rotation +
   replay-detection policy behind one method; deleting it would force every
   caller to re-implement a security invariant.
-- **Trade-off: rotation is non-atomic.** `Rotate` issues multiple store calls
-  (lookup → revoke → issue) without a transaction. This is parity with the prior
-  implementation (which was also non-atomic with forgiving error handling);
-  true atomicity is deferred hardening.
+- **Trade-off: rotation was non-atomic.** `Rotate` issued multiple store calls
+  (lookup → revoke → issue) without a transaction — parity with the prior
+  implementation, deferred here as "hardening." That deferral was later
+  recognised as a live SECURITY.md §3.2 step 3 violation (the spec mandates a
+  transaction, the same class of gap as the reuse-detection defect above) and
+  closed in [ADR 017](017-atomic-refresh-rotation.md): rotation now runs
+  revoke-old + issue-new inside one transaction.
 - **Out of scope.** Error-sentinel naming/placement (`ErrUserNotFound` is used
   generically for any missing row) is left for the apperrors-seam candidate (#3).
   The web refresh-cookie reaction to mass-revocation is verified to flow through

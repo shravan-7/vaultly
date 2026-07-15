@@ -66,7 +66,7 @@ func main() {
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
-	refreshService := service.NewRefreshTokenService(refreshTokenStore)
+	refreshService := service.NewRefreshTokenService(refreshTokenStore, postgres.NewTransactor(db))
 	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService)
 
 	// Initialize JWT manager for token generation

@@ -80,8 +80,10 @@ Handler → Service → Repository → Database
 - Emits audit log events
 - `RefreshTokenService` owns the refresh-token lifecycle (issue / rotate /
   revoke) and the SECURITY.md reuse invariant — a replayed token mass-revokes
-  all sessions. `UserService` keeps user-CRUD and the cross-facet auth
-  orchestrations (password reset, email verification). See ADR-013.
+  all sessions, and rotation revokes the old token + issues its replacement in
+  one transaction (§3.2 step 3). `UserService` keeps user-CRUD and the
+  cross-facet auth orchestrations (password reset, email verification). See
+  ADR-013 and ADR-017.
 
 ### Repository Layer (`internal/repository/`)
 
@@ -89,6 +91,11 @@ Handler → Service → Repository → Database
   `RefreshTokenStore`, `SingleUseTokenStore`) — see ADR-013 for the split
 - Postgres implementation uses sqlc-generated code (`repository/postgres/`)
 - In-memory mock implementation for unit tests (`repository/mock/`)
+- Multi-write service operations run inside a transaction through a
+  `service.Transactor` port (`RunInTx`); the tx rides on the context so
+  tx-aware stores enlist without their interface changing. Postgres impl +
+  context helpers in `repository/postgres/tx.go`; no-op in `repository/mock`.
+  See ADR-017.
 
 ### Supporting Layers
 
@@ -127,7 +134,9 @@ Every authenticated, workspace-scoped request passes through:
   satisfies both, tests stub them — see ADR-014
 - Refresh token: opaque token (SHA-256 hashed), rotated on every use, with
   replay detection — reusing a revoked token mass-revokes all the user's
-  sessions (`ErrRefreshTokenReused`) per SECURITY.md §rotation
+  sessions (`ErrRefreshTokenReused`) per SECURITY.md §rotation. Rotation is
+  atomic: the old token is revoked and its replacement issued in one
+  transaction (§3.2 step 3) via the `Transactor` seam — see ADR-017
 - Refresh-cookie policy — the cookie name (`vaultly_refresh`) and the §3.2
   attributes (HttpOnly; Secure; SameSite=Strict; the set/clear ceremony) are
   owned by `internal/api/cookie`. The handler reads, sets, and clears the cookie
@@ -242,6 +251,7 @@ Append-only `audit_logs` table. Every secret interaction, access change, and con
 | Handlers | `internal/api/handler/` |
 | Refresh-cookie policy | `internal/api/cookie/` |
 | HTTP error resolver | `internal/api/httperr/` |
+| Transaction seam | `internal/service/transactor.go` (+ `repository/postgres/tx.go`) |
 | Services | `internal/service/` |
 | Worker tasks | `internal/worker/tasks/` |
 | Crypto | `internal/crypto/` |
@@ -283,3 +293,4 @@ make test
 - [ADR 013 — UserRepository segregation](../../docs/adr/013-user-repository-segregation.md)
 - [ADR 015 — Refresh-cookie policy module](../../docs/adr/015-refresh-cookie-module.md)
 - [ADR 016 — Handler-layer error resolver](../../docs/adr/016-handler-error-resolver.md)
+- [ADR 017 — Atomic refresh rotation](../../docs/adr/017-atomic-refresh-rotation.md)
