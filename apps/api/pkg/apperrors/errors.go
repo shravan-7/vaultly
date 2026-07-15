@@ -120,6 +120,14 @@ func Unauthorized(message string) *AppError {
 	return New(ErrUnauthorized, message, http.StatusUnauthorized)
 }
 
+// InvalidAuth carries the invalid_auth code used for authentication failures
+// (rejected credentials, expired/invalid tokens). It is distinct from
+// Unauthorized, which carries the unauthorized code used by middleware for
+// missing/malformed tokens. The split is preserved as-is — see ADR-016.
+func InvalidAuth(message string) *AppError {
+	return New(ErrInvalidAuth, message, http.StatusUnauthorized)
+}
+
 func Forbidden(message string) *AppError {
 	return New(ErrForbidden, message, http.StatusForbidden)
 }
