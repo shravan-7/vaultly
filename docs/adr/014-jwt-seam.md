@@ -133,4 +133,4 @@ decisions were locked (grilled to shared understanding before code):
   fix).
 - `workspace_id` claim drift vs SECURITY.md §3.1 (future; the spec marks it
   optional / workspace-scoped).
-- Atomic rotation (was #5's deferral).
+- Atomic rotation (was #5's deferral) — resolved in [ADR 017](017-atomic-refresh-rotation.md).

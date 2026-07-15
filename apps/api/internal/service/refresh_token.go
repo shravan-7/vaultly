@@ -43,11 +43,13 @@ type RefreshTokenData struct {
 // what is active/revoked/expired lives here, in one tested place.
 type RefreshTokenService struct {
 	store RefreshTokenStore
+	tx    Transactor
 }
 
-// NewRefreshTokenService creates a RefreshTokenService over the given store.
-func NewRefreshTokenService(store RefreshTokenStore) *RefreshTokenService {
-	return &RefreshTokenService{store: store}
+// NewRefreshTokenService creates a RefreshTokenService over the given store,
+// running multi-write operations (rotation) through tx so they are atomic.
+func NewRefreshTokenService(store RefreshTokenStore, tx Transactor) *RefreshTokenService {
+	return &RefreshTokenService{store: store, tx: tx}
 }
 
 // Issue generates and stores a new refresh token for a user.
@@ -115,11 +117,25 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}
 
-	if _, revokeErr := s.store.RevokeRefreshToken(ctx, stored.ID); revokeErr != nil {
-		return uuid.Nil, nil, revokeErr
-	}
-
-	newToken, err := s.Issue(ctx, userID, ttl, ipAddress, userAgent)
+	// Rotation: revoke the old token and issue its replacement within one
+	// transaction (SECURITY.md §3.2 step 3 — "within the same transaction").
+	// A failure between the two writes rolls back, so a crash or issue-error
+	// never leaves the user with a revoked token and no replacement. The read
+	// above and the replay/expired branches stay outside the tx: they make no
+	// writes, and the replay path's RevokeAllForUser is a single write that is
+	// atomic on its own.
+	var newToken *RefreshTokenData
+	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		if _, revokeErr := s.store.RevokeRefreshToken(ctx, stored.ID); revokeErr != nil {
+			return revokeErr
+		}
+		issued, issueErr := s.Issue(ctx, userID, ttl, ipAddress, userAgent)
+		if issueErr != nil {
+			return issueErr
+		}
+		newToken = issued
+		return nil
+	})
 	if err != nil {
 		return uuid.Nil, nil, err
 	}

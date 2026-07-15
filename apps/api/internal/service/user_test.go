@@ -22,7 +22,7 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 	userStore := mock.NewUserStore()
 	singleUseStore := mock.NewSingleUseTokenStore()
 	refreshStore := mock.NewRefreshTokenStore()
-	refreshSvc := service.NewRefreshTokenService(refreshStore)
+	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor())
 	return service.NewUserService(userStore, singleUseStore, refreshSvc), refreshSvc
 }
 

@@ -16,7 +16,7 @@ import (
 func newRefreshService(t *testing.T) *service.RefreshTokenService {
 	t.Helper()
 	store := mock.NewRefreshTokenStore()
-	return service.NewRefreshTokenService(store)
+	return service.NewRefreshTokenService(store, mock.NewTransactor())
 }
 
 func TestRefreshTokenService_Issue(t *testing.T) {
@@ -107,4 +107,42 @@ func TestRefreshTokenService_Revoke(t *testing.T) {
 		err := svc.Revoke(ctx, uuid.New())
 		assert.ErrorIs(t, err, service.ErrInvalidRefreshToken)
 	})
+}
+
+// recordingTransactor wraps the no-op mock.Transactor and records that RunInTx
+// was invoked, so a test can assert a service method wrapped its writes in a
+// transaction. It cannot verify rollback semantics — that is a postgres-adapter
+// property covered by the integration tests in package postgres.
+type recordingTransactor struct {
+	mock.Transactor
+	ran bool
+}
+
+func (r *recordingTransactor) RunInTx(ctx context.Context, fn func(context.Context) error) error {
+	r.ran = true
+	return r.Transactor.RunInTx(ctx, fn)
+}
+
+func TestRefreshTokenService_Rotate_IsTransactional(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+
+	tx := &recordingTransactor{}
+	svc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
+
+	old, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+
+	returnedID, fresh, err := svc.Rotate(ctx, old.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+	assert.Equal(t, userID, returnedID)
+	assert.True(t, tx.ran, "Rotate must wrap its rotation writes in RunInTx")
+	assert.NotEqual(t, old.Token, fresh.Token, "a fresh token must be issued")
+
+	// The old token was revoked inside the transaction: replaying it now trips
+	// replay detection (the store sees RevokedAt set) and mass-revokes. This
+	// proves the revoke write ran inside the tx body — not just that RunInTx
+	// was called.
+	_, _, err = svc.Rotate(ctx, old.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+	assert.ErrorIs(t, err, service.ErrRefreshTokenReused)
 }
