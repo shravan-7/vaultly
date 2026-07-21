@@ -27,27 +27,23 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	{
 		// Auth routes (no auth required for login/register/refresh)
 		auth := v1.Group("/auth")
-		{
-			auth.POST("/register", userHandler.Register)
-			auth.POST("/login", userHandler.Login)
-			auth.POST("/refresh", userHandler.Refresh)
-			auth.POST("/logout", userHandler.Logout)
+		auth.POST("/register", userHandler.Register)
+		auth.POST("/login", userHandler.Login)
+		auth.POST("/refresh", userHandler.Refresh)
+		auth.POST("/logout", userHandler.Logout)
 
-			// Password reset routes (no auth required)
-			auth.POST("/password-reset/request", userHandler.RequestPasswordReset)
-			auth.POST("/password-reset/confirm", userHandler.ResetPassword)
+		// Password reset routes (no auth required)
+		auth.POST("/password-reset/request", userHandler.RequestPasswordReset)
+		auth.POST("/password-reset/confirm", userHandler.ResetPassword)
 
-			// Email verification routes (no auth required)
-			auth.POST("/email-verification/request", userHandler.RequestEmailVerification)
-			auth.POST("/verify-email", userHandler.VerifyEmail)
-		}
+		// Email verification routes (no auth required)
+		auth.POST("/email-verification/request", userHandler.RequestEmailVerification)
+		auth.POST("/verify-email", userHandler.VerifyEmail)
 
 		// Protected routes (auth required)
 		protected := v1.Group("")
 		protected.Use(authMiddleware.RequireAuth())
-		{
-			protected.GET("/users/me", userHandler.GetMe)
-		}
+		protected.GET("/users/me", userHandler.GetMe)
 
 		// Ping endpoint for testing
 		v1.GET("/ping", func(c *gin.Context) {

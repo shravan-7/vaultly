@@ -8,10 +8,8 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-var (
-	// Logger is the global logger instance
-	Logger *zap.Logger
-)
+// Logger is the global logger instance
+var Logger *zap.Logger
 
 // Config holds logger configuration
 type Config struct {

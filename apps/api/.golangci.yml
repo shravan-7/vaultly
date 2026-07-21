@@ -6,6 +6,9 @@ run:
   build-tags: []
 
 linters:
+  default: none # explicit: don't rely on the implicit "standard" preset, which can
+  # change between golangci-lint releases without any diff in this file.
+  # Every linter we want is listed explicitly below.
   exclusions:
     paths:
       - bin
@@ -19,7 +22,14 @@ linters:
           - dupl
           - goconst
           - errcheck
+          - funlen
+          - err113
+      # depguard's math/rand ban only matters in non-test code
+      - path: "_test\\.go"
+        linters:
+          - depguard
   enable:
+    # --- Original set ---
     - govet
     - unused
     - staticcheck # subsumes gosimple in v2; dropped gosimple
@@ -39,6 +49,23 @@ linters:
     - nakedret
     - prealloc
     - copyloopvar
+    - gocritic # broad diagnostic + style checks; standard alongside staticcheck/revive
+    - sqlclosecheck # unclosed pgx/sql Rows, Stmt, Conn
+    - rowserrcheck # unchecked rows.Err() after iterating pgx/sql rows
+    - depguard # enforce crypto/rand over math/rand, block other risky imports
+    - nilerr # catches `return nil` after err was set (critical around gcm.Open, etc.)
+    - contextcheck # verifies context isn't silently swapped/dropped (workspace_id/role propagation)
+    - testifylint # correct usage of stretchr/testify assertions
+    - loggercheck # catches malformed key-value pairs in zap structured logging calls
+    - err113 # discourages ad-hoc errors.New in favor of sentinel/wrapped errors
+    - funlen
+    - usestdlibvars # e.g. http.MethodGet instead of "GET"
+    - canonicalheader # canonical casing for HTTP headers (X-Workspace-ID, etc.)
+    - tagliatelle # consistent struct tag casing (json/db) across DTOs & sqlc models
+    - predeclared # flags shadowing of Go builtins
+    - exhaustive # ensures switches over roles/secret types/request states cover every case
+    - nolintlint # keeps //nolint suppressions honest (must be scoped + explained)
+
   settings:
     govet:
       enable:
@@ -61,15 +88,92 @@ linters:
       for-loops: false
     revive:
       confidence: 0.8
+      rules:
+        - name: unused-parameter
+        - name: error-naming
+        - name: error-strings
+        - name: unexported-return
+        - name: context-as-argument
+        - name: indent-error-flow
     nakedret:
       max-func-lines: 30 # only flag naked returns in longer functions
 
+    gosec:
+      # Explicitly not excluding anything by default — in particular G401/G501
+      # (weak crypto primitives) and G404 (weak RNG) must stay active given
+      # AES-256-GCM + nonce generation is security-critical here.
+      excludes: []
+      severity: medium
+      confidence: medium
+
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        - whyNoLint # redundant now that nolintlint is enabled
+      settings:
+        rangeValCopy:
+          sizeThreshold: 32
+        hugeParam:
+          sizeThreshold: 80
+
+    depguard:
+      rules:
+        main:
+          files:
+            - "$all"
+            - "!$test"
+          deny:
+            - pkg: math/rand
+              desc: "Use crypto/rand for anything security-sensitive (nonces, tokens, keys) — see SECURITY.md §2.3"
+            - pkg: math/rand/v2
+              desc: "Use crypto/rand for anything security-sensitive (nonces, tokens, keys) — see SECURITY.md §2.3"
+
+    testifylint:
+      enable-all: true
+
+    loggercheck:
+      require-string-key: true
+      no-printf-like: true
+
+    funlen:
+      lines: 80
+      statements: 50
+
+    tagliatelle:
+      case:
+        rules:
+          json: camel # API contract uses camelCase
+          db: snake # sqlc-generated tags match Postgres column naming
+
+    predeclared:
+      ignore: [] # v2: array, not comma-separated string
+      qualified-name: false # v2 name for the old `q` option
+
+    exhaustive:
+      default-signifies-exhaustive: true # a `default:` case counts as covering the rest
+      ignore-enum-members: "" # leave empty; tighten if a specific enum needs an exception
+
+    nolintlint:
+      require-explanation: true # //nolint must say why
+      require-specific: true # //nolint:linter-name, not a blanket //nolint
+      allow-unused: false
+
 formatters:
   enable:
-    - gofmt
-    - goimports
+    - gofumpt # stricter superset of gofmt (includes gofmt -s); de facto community standard now
+    - goimports # auto-adds/removes imports
+    - gci # enforces deterministic import block ordering/grouping
   settings:
-    gofmt:
-      simplify: true
+    gofumpt:
+      extra-rules: true
     goimports:
       local-prefixes: [github.com/shravan-7/vaultly]
+    gci:
+      sections:
+        - standard # stdlib
+        - default # everything else (third-party)
+        - prefix(github.com/shravan-7/vaultly) # local packages last
+      custom-order: true

@@ -10,6 +10,18 @@ import (
 	"github.com/spf13/viper"
 )
 
+// Sentinel errors for required/validated config. Load wraps them as
+// "config validation failed: <sentinel>", so the user-facing message is
+// preserved while callers can still match on the underlying error via errors.Is.
+var (
+	errMissingDatabaseURL    = errors.New("DATABASE_URL is required")
+	errMissingRedisURL       = errors.New("REDIS_URL is required")
+	errMissingJWTPrivateKey  = errors.New("JWT_PRIVATE_KEY is required")
+	errMissingJWTPublicKey   = errors.New("JWT_PUBLIC_KEY is required")
+	errMissingVaultMasterKey = errors.New("VAULT_MASTER_KEY is required")
+	errInvalidAppEnv         = errors.New("APP_ENV must be one of: development, staging, production")
+)
+
 // Config holds all configuration for the application.
 // Variables are loaded from environment variables using Viper.
 type Config struct {
@@ -115,24 +127,24 @@ func setDefaults() {
 func validate(cfg *Config) error {
 	// Required fields
 	if cfg.DatabaseURL == "" {
-		return fmt.Errorf("DATABASE_URL is required")
+		return errMissingDatabaseURL
 	}
 	if cfg.RedisURL == "" {
-		return fmt.Errorf("REDIS_URL is required")
+		return errMissingRedisURL
 	}
 	if cfg.JWTPrivateKey == "" {
-		return fmt.Errorf("JWT_PRIVATE_KEY is required")
+		return errMissingJWTPrivateKey
 	}
 	if cfg.JWTPublicKey == "" {
-		return fmt.Errorf("JWT_PUBLIC_KEY is required")
+		return errMissingJWTPublicKey
 	}
 	if cfg.VaultMasterKey == "" {
-		return fmt.Errorf("VAULT_MASTER_KEY is required")
+		return errMissingVaultMasterKey
 	}
 
 	// Validate format
 	if cfg.AppEnv != "development" && cfg.AppEnv != "staging" && cfg.AppEnv != "production" {
-		return fmt.Errorf("APP_ENV must be one of: development, staging, production")
+		return errInvalidAppEnv
 	}
 
 	return nil

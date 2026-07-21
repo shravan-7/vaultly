@@ -87,7 +87,7 @@ func TestRefreshCookie_Clear_DeletesImmediately(t *testing.T) {
 
 	ck := findRefresh(w)
 	require.NotNil(t, ck, "Clear must still emit a cookie to overwrite the old one")
-	assert.Equal(t, "", ck.Value, "Clear writes an empty value")
+	assert.Empty(t, ck.Value, "Clear writes an empty value")
 	assert.Equal(t, -1, ck.MaxAge, "MaxAge -1 tells the browser to delete the cookie now")
 	// The policy flags are intact on clear, so the deletion targets the same cookie.
 	assert.True(t, ck.Secure)
@@ -114,6 +114,6 @@ func TestRefreshCookie_Get_PresentAndAbsent(t *testing.T) {
 		c, _ := newContext()
 		c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 
-		assert.Equal(t, "", rc.Get(c), "a missing cookie must read as empty, not error")
+		assert.Empty(t, rc.Get(c), "a missing cookie must read as empty, not error")
 	})
 }

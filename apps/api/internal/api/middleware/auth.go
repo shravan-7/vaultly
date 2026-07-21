@@ -19,6 +19,14 @@ const (
 
 type ctxKey string
 
+// Sentinel errors for GetUserID. These are programming errors — the auth
+// middleware must run first to inject the user ID — so they are package-level
+// sentinels (comparable via errors.Is) rather than ad-hoc errors.New calls.
+var (
+	errUserIDNotInContext = errors.New("user ID not found in context")
+	errInvalidUserIDType  = errors.New("invalid user ID type in context")
+)
+
 // TokenValidator is the read half of the JWT seam: validate an access token and
 // return its claims. It lives here at its narrowest consumer — the middleware
 // never issues tokens — so it depends only on what it uses (Interface
@@ -81,12 +89,12 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 func GetUserID(c *gin.Context) (uuid.UUID, error) {
 	userID, exists := c.Get(string(UserIDKey))
 	if !exists {
-		return uuid.Nil, errors.New("user ID not found in context")
+		return uuid.Nil, errUserIDNotInContext
 	}
 
 	uid, ok := userID.(uuid.UUID)
 	if !ok {
-		return uuid.Nil, errors.New("invalid user ID type in context")
+		return uuid.Nil, errInvalidUserIDType
 	}
 
 	return uid, nil

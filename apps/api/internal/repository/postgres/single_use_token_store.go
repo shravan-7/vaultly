@@ -15,6 +15,11 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
+// errUnknownSingleUseKind is returned when a caller passes a SingleUseKind the
+// store has no table/query for. It is a programming error (an unhandled enum
+// case); the offending kind is attached as context via %w wrapping.
+var errUnknownSingleUseKind = errors.New("unknown single-use token kind")
+
 type singleUseTokenStore struct {
 	q *sqlc.Queries
 }
@@ -62,7 +67,7 @@ func (s *singleUseTokenStore) Create(ctx context.Context, kind service.SingleUse
 		}
 		return toOpaque(row.ID, row.UserID, row.TokenHash, row.ExpiresAt), nil
 	default:
-		return service.OpaqueToken{}, fmt.Errorf("unknown single-use token kind: %s", kind)
+		return service.OpaqueToken{}, fmt.Errorf("%w: %s", errUnknownSingleUseKind, kind)
 	}
 }
 
@@ -87,7 +92,7 @@ func (s *singleUseTokenStore) GetActiveByHash(ctx context.Context, kind service.
 		}
 		return toOpaque(row.ID, row.UserID, row.TokenHash, row.ExpiresAt), nil
 	default:
-		return service.OpaqueToken{}, fmt.Errorf("unknown single-use token kind: %s", kind)
+		return service.OpaqueToken{}, fmt.Errorf("%w: %s", errUnknownSingleUseKind, kind)
 	}
 }
 
@@ -114,7 +119,7 @@ func (s *singleUseTokenStore) MarkUsed(ctx context.Context, kind service.SingleU
 		}
 		return nil
 	default:
-		return fmt.Errorf("unknown single-use token kind: %s", kind)
+		return fmt.Errorf("%w: %s", errUnknownSingleUseKind, kind)
 	}
 }
 
@@ -126,6 +131,6 @@ func (s *singleUseTokenStore) RevokeAllForUser(ctx context.Context, kind service
 		// No bulk-revoke flow for verification tokens today.
 		return nil
 	default:
-		return fmt.Errorf("unknown single-use token kind: %s", kind)
+		return fmt.Errorf("%w: %s", errUnknownSingleUseKind, kind)
 	}
 }

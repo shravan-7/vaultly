@@ -53,14 +53,17 @@ func NewRefreshTokenService(store RefreshTokenStore, tx Transactor) *RefreshToke
 }
 
 // Issue generates and stores a new refresh token for a user.
-func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
+//
+// The caller's IP address is accepted to keep the signature stable for the
+// future netip.Addr migration but is not yet persisted — it requires the
+// pgtype conversion, so it is intentionally unused (named _) today.
+func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, _, userAgent string) (*RefreshTokenData, error) {
 	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return nil, err
 	}
 
-	// ipAddress is omitted for now — requires netip.Addr conversion.
-	created, err := s.store.CreateRefreshToken(ctx, sqlc.CreateRefreshTokenParams{
+	created, err := s.store.CreateRefreshToken(ctx, &sqlc.CreateRefreshTokenParams{
 		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
 		TokenHash: token.Hash,
 		ExpiresAt: pgtype.Timestamptz{Time: token.ExpiresAt, Valid: true},

@@ -249,7 +249,7 @@ func TestUserService_GetUser(t *testing.T) {
 
 	t.Run("returns error for non-existent user", func(t *testing.T) {
 		_, err := svc.GetUser(ctx, "nonexistent@example.com")
-		assert.ErrorIs(t, err, service.ErrUserNotFound)
+		require.ErrorIs(t, err, service.ErrUserNotFound)
 
 		_, err = svc.GetUserByID(ctx, uuid.New())
 		assert.ErrorIs(t, err, service.ErrUserNotFound)

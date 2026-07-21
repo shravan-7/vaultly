@@ -136,7 +136,7 @@ func Internal(err error, message string) *AppError {
 	return Wrap(ErrInternal, err, message)
 }
 
-func ValidationError(message string, field string) *AppError {
+func ValidationError(message, field string) *AppError {
 	return &AppError{
 		Code:       ErrValidation,
 		Message:    message,
@@ -145,10 +145,10 @@ func ValidationError(message string, field string) *AppError {
 	}
 }
 
-func PlanLimitReached(limit string, current int, max int) *AppError {
+func PlanLimitReached(limit string, current, maxCount int) *AppError {
 	return &AppError{
 		Code:       ErrPlanLimitReached,
-		Message:    fmt.Sprintf("Plan limit reached for %s (%d/%d)", limit, current, max),
+		Message:    fmt.Sprintf("Plan limit reached for %s (%d/%d)", limit, current, maxCount),
 		HTTPStatus: http.StatusForbidden,
 	}
 }
