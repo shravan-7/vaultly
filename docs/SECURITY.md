@@ -141,6 +141,7 @@ The same AES-256-GCM function is reused:
 | Property  | Value                                                                                        |
 | --------- | -------------------------------------------------------------------------------------------- |
 | Algorithm | RS256 (RSA + SHA-256) — asymmetric                                                           |
+| Key size  | 2048-bit minimum, **enforced at startup** — `jwt.NewManager` rejects weaker keys (`ErrWeakRSAKey`) per NIST SP 800-57 |
 | TTL       | 15 minutes (configurable via `JWT_ACCESS_TOKEN_TTL_MINUTES`)                                 |
 | Claims    | `sub` (user_id), `iss`, `iat`, `exp`, `workspace_id` (optional, set on workspace-scoped ops) |
 | Storage   | In memory only (Zustand store in browser) — never in localStorage or sessionStorage          |

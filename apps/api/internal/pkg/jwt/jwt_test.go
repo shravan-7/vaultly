@@ -134,3 +134,20 @@ func TestManager_ValidateToken_RejectsAlgConfusion(t *testing.T) {
 	_, err = m.ValidateToken(forged)
 	require.Error(t, err, "HS256-forged token must be rejected by the RS256-only validator")
 }
+
+// Weak keys must be rejected at startup: a 1024-bit RSA key is factorable and
+// must never sign tokens. NewManager fails fast with ErrWeakRSAKey rather than
+// silently accepting a known-bad configuration.
+func TestManager_RejectsWeakRSAKey(t *testing.T) {
+	//nolint:gosec // G403: deliberately generating a 1024-bit key to assert NewManager rejects it.
+	weak, err := rsa.GenerateKey(rand.Reader, 1024)
+	require.NoError(t, err)
+
+	_, err = vaultjwt.NewManager(&config.Config{
+		JWTPrivateKey: b64PrivatePEM(t, weak),
+		JWTPublicKey:  b64PublicPEM(t, &weak.PublicKey),
+		JWTIssuer:     "vaultly",
+		JWTAccessTTL:  15 * time.Minute,
+	})
+	require.ErrorIs(t, err, vaultjwt.ErrWeakRSAKey)
+}
