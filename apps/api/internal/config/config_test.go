@@ -1,0 +1,50 @@
+package config
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+// validConfig returns a Config that passes every validate() check. Tests mutate
+// one field to assert a specific validation rule.
+func validConfig() *Config {
+	return &Config{
+		DatabaseURL:    "postgres://x",
+		RedisURL:       "redis://x",
+		JWTPrivateKey:  "x",
+		JWTPublicKey:   "x",
+		VaultMasterKey: "x",
+		AppEnv:         "development",
+		// OWASP Argon2id defaults — within the validated range.
+		Argon2MemoryKiB:   19456,
+		Argon2Iterations:  2,
+		Argon2Parallelism: 1,
+	}
+}
+
+func TestValidate_AcceptsOWASPDefaults(t *testing.T) {
+	assert.NoError(t, validate(validConfig()))
+}
+
+func TestValidate_RejectsOutOfRangeArgon2Params(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+	}{
+		{"memory zero", func(c *Config) { c.Argon2MemoryKiB = 0 }},
+		{"memory negative", func(c *Config) { c.Argon2MemoryKiB = -1 }},
+		{"memory too large", func(c *Config) { c.Argon2MemoryKiB = 1<<20 + 1 }},
+		{"iterations zero", func(c *Config) { c.Argon2Iterations = 0 }},
+		{"iterations too high", func(c *Config) { c.Argon2Iterations = 11 }},
+		{"parallelism zero", func(c *Config) { c.Argon2Parallelism = 0 }},
+		{"parallelism too high", func(c *Config) { c.Argon2Parallelism = 17 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := validConfig()
+			tc.mutate(c)
+			assert.ErrorIs(t, validate(c), errInvalidArgon2Params)
+		})
+	}
+}

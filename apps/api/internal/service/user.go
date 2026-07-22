@@ -60,8 +60,8 @@ type UserService struct {
 }
 
 // NewUserService creates a UserService over the given stores, refresh service,
-// and password hasher. The hasher owns the Argon2id cost parameters and the
-// bcrypt→Argon2id migration (see Login).
+// and password hasher. The hasher owns the Argon2id cost parameters used to
+// hash and verify user passwords (see ADR-018).
 func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService, hasher *password.Hasher) *UserService {
 	return &UserService{
 		users:   users,

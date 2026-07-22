@@ -20,6 +20,7 @@ var (
 	errMissingJWTPublicKey   = errors.New("JWT_PUBLIC_KEY is required")
 	errMissingVaultMasterKey = errors.New("VAULT_MASTER_KEY is required")
 	errInvalidAppEnv         = errors.New("APP_ENV must be one of: development, staging, production")
+	errInvalidArgon2Params   = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
 
 // Config holds all configuration for the application.
@@ -160,5 +161,23 @@ func validate(cfg *Config) error {
 		return errInvalidAppEnv
 	}
 
+	// Argon2id password-hash parameters — bounded so a misconfigured env fails
+	// fast at startup with a clear error instead of a confusing argon2 failure
+	// (or silent fallback to defaults). OWASP defaults are within range.
+	if err := validateArgon2Params(cfg); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// validateArgon2Params enforces sane ranges for the Argon2id cost parameters:
+// memory 1–1048576 KiB (1 GiB), iterations 1–10, parallelism 1–16.
+func validateArgon2Params(cfg *Config) error {
+	if cfg.Argon2MemoryKiB < 1 || cfg.Argon2MemoryKiB > 1048576 ||
+		cfg.Argon2Iterations < 1 || cfg.Argon2Iterations > 10 ||
+		cfg.Argon2Parallelism < 1 || cfg.Argon2Parallelism > 16 {
+		return errInvalidArgon2Params
+	}
 	return nil
 }
