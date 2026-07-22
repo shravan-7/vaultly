@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -12,13 +13,23 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/pkg/logger"
 )
+
+// TestMain installs a no-op logger so handler paths that log (the debug token
+// logs on password-reset / email-verification) don't nil-deref the package-level
+// *zap.Logger, which is only initialized in real binaries via logger.Initialize.
+func TestMain(m *testing.M) {
+	logger.Logger = zap.NewNop()
+	os.Exit(m.Run())
+}
 
 // tokenManagerStub satisfies handler.TokenManager (TokenIssuer +
 // middleware.TokenValidator) with canned outcomes — no crypto. It records
@@ -116,4 +127,55 @@ func TestUserHandler_Logout_ValidatesViaSeamAndClearsCookie(t *testing.T) {
 		}
 	}
 	assert.True(t, cleared, "refresh cookie should be cleared on logout")
+}
+
+// RequestPasswordReset must NOT return the reset token in the body — doing so
+// would let anyone who can trigger the request take over the account. The token
+// lives only in the debug log now; the body carries just the enumeration-safe
+// message (identical to the unknown-email branch).
+func TestUserHandler_RequestPasswordReset_DoesNotLeakToken(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, userSvc := newHandler(t, &tokenManagerStub{})
+
+	_, err := userSvc.RegisterUser(context.Background(), "reset@example.com", "Password123!", "Reset User")
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.POST("/password-reset/request", h.RequestPasswordReset)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/password-reset/request",
+		strings.NewReader(`{"email":"reset@example.com"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.String()
+	assert.Contains(t, body, "password reset link has been sent")
+	assert.NotContains(t, body, "resetToken", "response must not include the reset token")
+	assert.NotContains(t, body, "expiresAt", "response must not include the token expiry")
+}
+
+// RequestEmailVerification must NOT return the verification token in the body.
+func TestUserHandler_RequestEmailVerification_DoesNotLeakToken(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, userSvc := newHandler(t, &tokenManagerStub{})
+
+	_, err := userSvc.RegisterUser(context.Background(), "verify@example.com", "Password123!", "Verify User")
+	require.NoError(t, err)
+
+	r := gin.New()
+	r.POST("/email-verification/request", h.RequestEmailVerification)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/email-verification/request",
+		strings.NewReader(`{"email":"verify@example.com"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.String()
+	assert.Contains(t, body, "verification link has been sent")
+	assert.NotContains(t, body, "verifyToken", "response must not include the verification token")
+	assert.NotContains(t, body, "expiresAt", "response must not include the token expiry")
 }
