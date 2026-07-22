@@ -51,7 +51,7 @@ type UserStore interface {
 // replay (a reused token triggers mass-revocation per SECURITY.md). It returns
 // ErrUserNotFound only when no row matches the hash at all.
 type RefreshTokenStore interface {
-	CreateRefreshToken(ctx context.Context, arg sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error)
+	CreateRefreshToken(ctx context.Context, arg *sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (sqlc.RefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error)
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error

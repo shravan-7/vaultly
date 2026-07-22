@@ -2,6 +2,7 @@ package jwt
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +10,14 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/config"
+)
+
+// Sentinel errors for token validation. The signing-method and generic
+// invalid-token failures are static so callers can match them via errors.Is
+// rather than receiving a fresh dynamic error each call.
+var (
+	errUnexpectedSigningMethod = errors.New("unexpected signing method")
+	errInvalidToken            = errors.New("invalid token")
 )
 
 // Claims represents the JWT claims structure
@@ -86,11 +95,10 @@ func (m *Manager) ValidateToken(tokenString string) (*Claims, error) {
 	token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
 		// Verify signing method is RS256
 		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+			return nil, fmt.Errorf("%w: %v", errUnexpectedSigningMethod, token.Header["alg"])
 		}
 		return m.publicKey, nil
 	}, jwt.WithIssuer(m.cfg.JWTIssuer))
-
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse token: %w", err)
 	}
@@ -99,5 +107,5 @@ func (m *Manager) ValidateToken(tokenString string) (*Claims, error) {
 		return claims, nil
 	}
 
-	return nil, fmt.Errorf("invalid token")
+	return nil, errInvalidToken
 }

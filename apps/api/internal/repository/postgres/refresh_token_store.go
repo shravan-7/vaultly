@@ -33,8 +33,8 @@ func (s *refreshTokenStore) queries(ctx context.Context) *sqlc.Queries {
 	return sqlc.New(s.pool)
 }
 
-func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, arg sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error) {
-	return s.queries(ctx).CreateRefreshToken(ctx, arg)
+func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, arg *sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error) {
+	return s.queries(ctx).CreateRefreshToken(ctx, *arg)
 }
 
 // GetRefreshTokenByHash returns the raw row including revoked/expired tokens;

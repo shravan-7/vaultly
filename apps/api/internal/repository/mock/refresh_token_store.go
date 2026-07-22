@@ -29,7 +29,7 @@ func NewRefreshTokenStore() *RefreshTokenStore {
 	}
 }
 
-func (s *RefreshTokenStore) CreateRefreshToken(ctx context.Context, arg sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error) {
+func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, arg *sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -46,7 +46,7 @@ func (s *RefreshTokenStore) CreateRefreshToken(ctx context.Context, arg sqlc.Cre
 }
 
 // GetRefreshTokenByHash returns the raw row, including revoked/expired tokens.
-func (s *RefreshTokenStore) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (sqlc.RefreshToken, error) {
+func (s *RefreshTokenStore) GetRefreshTokenByHash(_ context.Context, tokenHash string) (sqlc.RefreshToken, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -57,7 +57,7 @@ func (s *RefreshTokenStore) GetRefreshTokenByHash(ctx context.Context, tokenHash
 	return *token, nil
 }
 
-func (s *RefreshTokenStore) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error) {
+func (s *RefreshTokenStore) RevokeRefreshToken(_ context.Context, id pgtype.UUID) (sqlc.RefreshToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -70,7 +70,7 @@ func (s *RefreshTokenStore) RevokeRefreshToken(ctx context.Context, id pgtype.UU
 	return sqlc.RefreshToken{}, service.ErrUserNotFound
 }
 
-func (s *RefreshTokenStore) RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error {
+func (s *RefreshTokenStore) RevokeAllUserRefreshTokens(_ context.Context, userID pgtype.UUID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

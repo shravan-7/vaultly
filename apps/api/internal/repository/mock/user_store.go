@@ -28,7 +28,7 @@ func NewUserStore() *UserStore {
 	}
 }
 
-func (s *UserStore) CreateUser(ctx context.Context, email, passwordHash, fullName string) (sqlc.User, error) {
+func (s *UserStore) CreateUser(_ context.Context, email, passwordHash, fullName string) (sqlc.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -52,7 +52,7 @@ func (s *UserStore) CreateUser(ctx context.Context, email, passwordHash, fullNam
 	return user, nil
 }
 
-func (s *UserStore) GetUserByEmail(ctx context.Context, email string) (sqlc.User, error) {
+func (s *UserStore) GetUserByEmail(_ context.Context, email string) (sqlc.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -63,7 +63,7 @@ func (s *UserStore) GetUserByEmail(ctx context.Context, email string) (sqlc.User
 	return *user, nil
 }
 
-func (s *UserStore) GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error) {
+func (s *UserStore) GetUserByID(_ context.Context, userID uuid.UUID) (sqlc.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -74,7 +74,7 @@ func (s *UserStore) GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.Use
 	return user, nil
 }
 
-func (s *UserStore) UpdateUserPassword(ctx context.Context, userID pgtype.UUID, passwordHash string) (sqlc.User, error) {
+func (s *UserStore) UpdateUserPassword(_ context.Context, userID pgtype.UUID, passwordHash string) (sqlc.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -95,7 +95,7 @@ func (s *UserStore) UpdateUserPassword(ctx context.Context, userID pgtype.UUID, 
 	return user, nil
 }
 
-func (s *UserStore) VerifyUserEmail(ctx context.Context, userID pgtype.UUID) (sqlc.User, error) {
+func (s *UserStore) VerifyUserEmail(_ context.Context, userID pgtype.UUID) (sqlc.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

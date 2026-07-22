@@ -37,7 +37,7 @@ func suKey(kind service.SingleUseKind, hash string) string {
 	return string(kind) + "\x00" + hash
 }
 
-func (s *SingleUseTokenStore) Create(ctx context.Context, kind service.SingleUseKind, userID uuid.UUID, tokenHash string, expiresAt time.Time) (service.OpaqueToken, error) {
+func (s *SingleUseTokenStore) Create(_ context.Context, kind service.SingleUseKind, userID uuid.UUID, tokenHash string, expiresAt time.Time) (service.OpaqueToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -54,7 +54,7 @@ func (s *SingleUseTokenStore) Create(ctx context.Context, kind service.SingleUse
 	return tok.OpaqueToken, nil
 }
 
-func (s *SingleUseTokenStore) GetActiveByHash(ctx context.Context, kind service.SingleUseKind, tokenHash string) (service.OpaqueToken, error) {
+func (s *SingleUseTokenStore) GetActiveByHash(_ context.Context, kind service.SingleUseKind, tokenHash string) (service.OpaqueToken, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -70,7 +70,7 @@ func (s *SingleUseTokenStore) GetActiveByHash(ctx context.Context, kind service.
 	return tok.OpaqueToken, nil
 }
 
-func (s *SingleUseTokenStore) MarkUsed(ctx context.Context, kind service.SingleUseKind, id uuid.UUID) error {
+func (s *SingleUseTokenStore) MarkUsed(_ context.Context, kind service.SingleUseKind, id uuid.UUID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -83,7 +83,7 @@ func (s *SingleUseTokenStore) MarkUsed(ctx context.Context, kind service.SingleU
 	return service.ErrUserNotFound
 }
 
-func (s *SingleUseTokenStore) RevokeAllForUser(ctx context.Context, kind service.SingleUseKind, userID uuid.UUID) error {
+func (s *SingleUseTokenStore) RevokeAllForUser(_ context.Context, kind service.SingleUseKind, userID uuid.UUID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

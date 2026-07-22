@@ -15,3 +15,10 @@ Thumbs.db
 
 # Docker
 *.log
+
+# Tool output (ignored in place — tools write to these exact paths)
+.playwright-mcp/
+.impeccable/
+
+# Local scratch — personal working files, not part of the repo
+/scratch/

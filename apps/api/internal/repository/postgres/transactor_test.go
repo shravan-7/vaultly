@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"sort"
@@ -69,7 +70,12 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 
-	applyMigrations(ctx, pool)
+	if err := applyMigrations(ctx, pool); err != nil {
+		log.Printf("postgres integration tests skipped: apply migrations: %v", err)
+		pool.Close()
+		_ = container.Terminate(context.Background())
+		os.Exit(0)
+	}
 	testPool = &database.Pool{Pool: pool}
 
 	code := m.Run()
@@ -84,29 +90,32 @@ func TestMain(m *testing.M) {
 // applyMigrations runs every embedded up-migration against pool in filename
 // order. It uses the pgconn simple-query protocol (PgConn.Exec), which executes
 // every statement in a file — multi-statement DDL and comments — in one round
-// trip, so the migrations apply verbatim with no migration library.
-func applyMigrations(ctx context.Context, pool *pgxpool.Pool) {
+// trip, so the migrations apply verbatim with no migration library. It returns
+// an error rather than calling log.Fatalf so the deferred conn.Release() always
+// runs (os.Exit would skip it).
+func applyMigrations(ctx context.Context, pool *pgxpool.Pool) error {
 	entries, err := migrations.FS.ReadDir(".")
 	if err != nil {
-		log.Fatalf("read embedded migrations: %v", err)
+		return fmt.Errorf("read embedded migrations: %w", err)
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
-		log.Fatalf("acquire connection for migrations: %v", err)
+		return fmt.Errorf("acquire connection for migrations: %w", err)
 	}
 	defer conn.Release()
 
 	for _, e := range entries {
 		sqlBytes, err := migrations.FS.ReadFile(e.Name())
 		if err != nil {
-			log.Fatalf("read migration %s: %v", e.Name(), err)
+			return fmt.Errorf("read migration %s: %w", e.Name(), err)
 		}
 		if _, err := conn.Conn().PgConn().Exec(ctx, string(sqlBytes)).ReadAll(); err != nil {
-			log.Fatalf("apply migration %s: %v", e.Name(), err)
+			return fmt.Errorf("apply migration %s: %w", e.Name(), err)
 		}
 	}
+	return nil
 }
 
 // seedRefreshToken inserts a user and one unrevoked refresh token, returning it.

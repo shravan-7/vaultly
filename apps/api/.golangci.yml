@@ -6,6 +6,11 @@ run:
   build-tags: []
 
 linters:
+  # Start from an empty set so this file is the single source of truth for
+  # which linters run, instead of inheriting golangci-lint's implicit
+  # "standard" preset (which can change between releases).
+  default: none
+
   exclusions:
     paths:
       - bin
@@ -13,63 +18,177 @@ linters:
       - sqlc/db
 
     rules:
-      # dupl, goconst, and errcheck tend to be noisy in test files
+      # These linters are noisy or not meaningful in test files.
       - path: "_test\\.go"
         linters:
           - dupl
           - goconst
           - errcheck
+          - funlen
+          - err113
+      # The math/rand ban only matters in production code, not tests.
+      - path: "_test\\.go"
+        linters:
+          - depguard
+
   enable:
-    - govet
-    - unused
-    - staticcheck # subsumes gosimple in v2; dropped gosimple
-    - ineffassign
-    - gosec
-    - errcheck
-    - errorlint # catches err == ErrFoo instead of errors.Is
-    - bodyclose # catches unclosed HTTP response bodies
-    - noctx # catches HTTP requests missing context.Context
-    - revive # modern golint replacement, good style checks
-    - gocyclo
-    - dupl
-    - misspell
-    - goconst
-    - unconvert
-    - unparam
-    - nakedret
-    - prealloc
-    - copyloopvar
+    - govet # official Go vet checks (suspicious constructs, shadowing when enabled below)
+    - unused # flags unused constants, variables, functions, and types
+    - staticcheck # broad static analysis suite; also subsumes gosimple/stylecheck in v2
+    - ineffassign # flags assignments to variables that are never used afterward
+    - gosec # security-focused checks (weak crypto, injection risks, unsafe usage, etc.)
+    - errcheck # flags ignored/unchecked error return values
+    - errorlint # flags err == ErrFoo comparisons instead of errors.Is/As
+    - bodyclose # flags HTTP response bodies that are never closed
+    - noctx # flags HTTP requests made without a context.Context
+    - revive # configurable style/correctness linter (modern golint replacement)
+    - gocyclo # flags functions exceeding a cyclomatic complexity threshold
+    - dupl # flags duplicated code blocks above a size threshold
+    - misspell # flags common English misspellings in comments/strings
+    - goconst # flags repeated string literals that should be constants
+    - unconvert # flags unnecessary type conversions
+    - unparam # flags unused function parameters and results
+    - nakedret # flags naked returns in functions longer than a set length
+    - prealloc # flags slices that could be preallocated for performance
+    - copyloopvar # flags loop variable capture bugs (pre Go 1.22 semantics)
+    - gocritic # wide-ranging diagnostic, style, and performance checks
+    - sqlclosecheck # flags unclosed sql/pgx Rows, Stmt, or Conn
+    - rowserrcheck # flags missing rows.Err() checks after iterating sql/pgx rows
+    - depguard # blocks disallowed package imports (configured below: math/rand)
+    - nilerr # flags `return nil` after an error variable was set but not checked
+    - contextcheck # flags functions that don't propagate an inherited context.Context
+    - testifylint # flags incorrect usage of stretchr/testify assertions
+    - loggercheck # flags malformed key/value pairs in structured logging calls
+    - err113 # flags dynamic errors.New usage in favor of sentinel/wrapped errors
+    - funlen # flags functions exceeding a line/statement count threshold
+    - usestdlibvars # flags magic strings that have a stdlib constant (e.g. http.MethodGet)
+    - canonicalheader # flags non-canonical net/http header casing
+    - tagliatelle # enforces consistent struct tag casing (json, db, etc.)
+    - predeclared # flags shadowing of Go's predeclared identifiers (e.g. len, error)
+    - exhaustive # flags switch statements over enum-like types that don't cover every case
+    - nolintlint # flags //nolint directives that are unused, unscoped, or unexplained
+
   settings:
     govet:
       enable:
-        - shadow
+        - shadow # also flag variable shadowing, not just vet's default checks
+
     errcheck:
-      check-blank: true
-      check-type-assertions: true
+      check-blank: true # flag `_ = err`-style discards too
+      check-type-assertions: true # flag unchecked `v := x.(T)` assertions
+
     gocyclo:
-      min-complexity: 12 # tightened from 15
+      min-complexity: 12 # tightened from the tool's usual default of 15
+
     dupl:
-      threshold: 150
+      threshold: 150 # minimum token count before a duplicate block is flagged
+
     misspell:
       locale: US
+
     goconst:
-      min-len: 2
-      min-occurrences: 3
+      min-len: 2 # minimum string length to consider
+      min-occurrences: 3 # minimum repeat count before flagging
+
     prealloc:
       simple: true
       range-loops: true
       for-loops: false
+
     revive:
-      confidence: 0.8
+      confidence: 0.8 # minimum confidence before a finding is reported
+      rules:
+        - name: unused-parameter # flag unused function parameters
+        - name: error-naming # error vars should be named errFoo / ErrFoo
+        - name: error-strings # error strings shouldn't be capitalized/punctuated
+        - name: unexported-return # exported funcs shouldn't return unexported types
+        - name: context-as-argument # context.Context should be the first parameter
+        - name: indent-error-flow # avoid unnecessary else after a return
+
     nakedret:
-      max-func-lines: 30 # only flag naked returns in longer functions
+      max-func-lines: 30 # only flag naked returns in functions longer than this
+
+    gosec:
+      # Nothing excluded by default: G401/G501 (weak crypto) and G404 (weak RNG)
+      # must stay active since AES-256-GCM and nonce generation are security-critical here.
+      excludes: []
+      severity: medium
+      confidence: medium
+
+    gocritic:
+      enabled-tags:
+        - diagnostic # correctness-oriented checks
+        - style # stylistic conventions
+        - performance # performance-oriented checks
+      disabled-checks:
+        - whyNoLint # redundant now that nolintlint is enabled separately
+      settings:
+        rangeValCopy:
+          sizeThreshold: 32 # flag copying range values larger than this many bytes
+        hugeParam:
+          sizeThreshold: 80 # flag by-value params larger than this many bytes
+
+    depguard:
+      rules:
+        main:
+          files:
+            - "$all"
+            - "!$test"
+          deny:
+            - pkg: math/rand
+              desc: "Use crypto/rand for anything security-sensitive (nonces, tokens, keys) — see SECURITY.md §2.3"
+            - pkg: math/rand/v2
+              desc: "Use crypto/rand for anything security-sensitive (nonces, tokens, keys) — see SECURITY.md §2.3"
+
+    # err113, canonicalheader, contextcheck, and nilerr have no configurable
+    # settings in golangci-lint v2 — enabling them above is sufficient.
+
+    testifylint:
+      enable-all: true # enable every testify-specific check, not just the default subset
+
+    loggercheck:
+      require-string-key: true # structured logging keys must be string literals
+      no-printf-like: true # disallow printf-style verbs in structured log calls
+
+    funlen:
+      lines: 80
+      statements: 50
+
+    tagliatelle:
+      case:
+        rules:
+          json: camel # API contract uses camelCase
+          db: snake # sqlc-generated tags follow Postgres column naming
+
+    predeclared:
+      ignore: [] # predeclared identifiers to exclude from checking
+      qualified-name: false # also check qualified identifiers (pkg.len), not just bare ones
+
+    exhaustive:
+      default-signifies-exhaustive: true # a `default:` case counts as covering the rest
+      ignore-enum-members: "" # no exceptions currently; add a regex here if one is needed
+
+    nolintlint:
+      require-explanation: true # //nolint must include a reason
+      require-specific: true # must target a specific linter, e.g. //nolint:gosec
+      allow-unused: false # flag //nolint directives that no longer suppress anything
 
 formatters:
   enable:
-    - gofmt
-    - goimports
+    - gofumpt # stricter superset of gofmt (includes gofmt -s); widely adopted current standard
+    - goimports # adds/removes imports automatically and runs gofmt-equivalent formatting
+    - gci # enforces deterministic import block ordering/grouping
+
   settings:
-    gofmt:
-      simplify: true
+    gofumpt:
+      extra-rules: true # enable additional stricter formatting rules beyond the base set
+
     goimports:
-      local-prefixes: [github.com/shravan-7/vaultly]
+      local-prefixes: [github.com/shravan-7/vaultly] # group this module's own imports separately
+
+    gci:
+      sections:
+        - standard # stdlib imports
+        - default # third-party imports
+        - prefix(github.com/shravan-7/vaultly) # this module's own packages, last
+      custom-order: true
