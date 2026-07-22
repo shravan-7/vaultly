@@ -75,7 +75,11 @@ func TestManager_RoundTrip(t *testing.T) {
 
 	claims, err := m.ValidateToken(token)
 	require.NoError(t, err)
-	assert.Equal(t, userID, claims.UserID)
+	gotUserID, err := claims.UserID()
+	require.NoError(t, err)
+	assert.Equal(t, userID, gotUserID)
+	// Identity rides on the standard `sub` claim, not a custom field.
+	assert.Equal(t, userID.String(), claims.Subject)
 	require.NotNil(t, claims.RefreshTokenID)
 	assert.Equal(t, rti, *claims.RefreshTokenID)
 }
