@@ -126,6 +126,8 @@ Every authenticated, workspace-scoped request passes through:
 ### JWT Tokens
 
 - Algorithm: RS256 (RSA-2048 + SHA-256)
+- Minimum key size 2048 bits, **enforced at startup** — `jwt.NewManager` rejects
+  weaker keys with `ErrWeakRSAKey` (NIST SP 800-57; ADR-008)
 - Access token lifetime: 15 minutes
 - Validation binds the issuer (`iss`) to the configured `JWT_ISSUER` — a token
   with a foreign/missing `iss` is rejected (matches SECURITY.md §3.1)

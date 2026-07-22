@@ -1,6 +1,7 @@
 package jwt
 
 import (
+	"crypto/rsa"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -18,7 +19,17 @@ import (
 var (
 	errUnexpectedSigningMethod = errors.New("unexpected signing method")
 	errInvalidToken            = errors.New("invalid token")
+	// ErrWeakRSAKey is returned by NewManager when the configured private key is
+	// smaller than minRSAKeyBits. It is exported so callers can distinguish a
+	// key-strength violation from a malformed-key parse error at startup.
+	ErrWeakRSAKey = errors.New("rsa private key is weaker than the 2048-bit minimum")
 )
+
+// minRSAKeyBits is the smallest RSA key the manager will accept. NIST SP 800-57
+// rates 2048-bit RSA as acceptable through 2030; anything weaker is a known-bad
+// configuration for a security product, so it is rejected at startup rather than
+// silently accepted. The policy is documented in ADR-008 and ENV_VARS.md §3.4.
+const minRSAKeyBits = 2048
 
 // Claims represents the JWT claims structure
 type Claims struct {
@@ -29,8 +40,8 @@ type Claims struct {
 
 // Manager handles JWT token generation and validation
 type Manager struct {
-	privateKey interface{}
-	publicKey  interface{}
+	privateKey *rsa.PrivateKey
+	publicKey  *rsa.PublicKey
 	cfg        *config.Config
 }
 
@@ -52,6 +63,13 @@ func NewManager(cfg *config.Config) (*Manager, error) {
 	privateKey, err := jwt.ParseRSAPrivateKeyFromPEM(privateKeyPEM)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse private key: %w", err)
+	}
+
+	// Reject weak keys at startup: a 1024-bit (or smaller) RSA key would
+	// otherwise sign tokens just fine while being factorable. ENV_VARS.md §3.4
+	// documents 2048-bit as the minimum; this makes it enforceable, not advisory.
+	if privateKey.N.BitLen() < minRSAKeyBits {
+		return nil, fmt.Errorf("%w: got %d bits", ErrWeakRSAKey, privateKey.N.BitLen())
 	}
 
 	// Parse RSA public key
