@@ -78,8 +78,18 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 			return
 		}
 
+		// The subject carries the user's UUID; parse it before stashing in
+		// context. A valid token always has a UUID subject, so a parse failure
+		// means the token is malformed.
+		userID, err := claims.UserID()
+		if err != nil {
+			response.Error(c, apperrors.Unauthorized("Invalid token subject"))
+			c.Abort()
+			return
+		}
+
 		// Set user ID in context
-		c.Set(string(UserIDKey), claims.UserID)
+		c.Set(string(UserIDKey), userID)
 
 		c.Next()
 	}

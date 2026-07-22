@@ -31,11 +31,42 @@ var (
 // silently accepted. The policy is documented in ADR-008 and ENV_VARS.md §3.4.
 const minRSAKeyBits = 2048
 
-// Claims represents the JWT claims structure
+// Claims represents the JWT claims structure.
+//
+// The user identity is the standard `sub` claim (RegisteredClaims.Subject),
+// carrying the user's UUID as a string — RFC 7519-conformant and wire-
+// compatible with the prior layout. Parse it into a typed UUID via UserID.
+//
+// There is intentionally no UserID field: an earlier `UserID uuid.UUID
+// json:"sub"` was doubly-tagged with RegisteredClaims.Subject (also `sub`).
+// Go promotes the embedded field, but the explicit field shadowed it for that
+// JSON key, so Subject was never serialized and the `Subject:` assignment in
+// GenerateAccessToken was dead code. Carrying identity on the standard claim
+// removes the collision and the dead write.
 type Claims struct {
-	UserID         uuid.UUID  `json:"sub"`
 	RefreshTokenID *uuid.UUID `json:"rti,omitempty"` // Refresh token ID for rotation
 	jwt.RegisteredClaims
+}
+
+// UserID parses the standard `sub` claim into the user's UUID. A token that
+// passes ValidateToken always carries a UUID subject, so a parse error here
+// indicates a malformed token rather than normal control flow.
+func (c *Claims) UserID() (uuid.UUID, error) {
+	return uuid.Parse(c.Subject)
+}
+
+// NewClaims builds a Claims carrying the user identity on the standard `sub`
+// claim, plus the optional refresh-token id used for rotation. It sets only
+// identity — not iss/iat/exp, which the manager adds at signing time — so it is
+// the shape a validator returns and the shape test stubs hand to consumers,
+// without those callers reaching into the embedded jwt.RegisteredClaims.
+func NewClaims(userID uuid.UUID, refreshTokenID *uuid.UUID) *Claims {
+	return &Claims{
+		RefreshTokenID: refreshTokenID,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject: userID.String(),
+		},
+	}
 }
 
 // Manager handles JWT token generation and validation
@@ -90,7 +121,6 @@ func NewManager(cfg *config.Config) (*Manager, error) {
 func (m *Manager) GenerateAccessToken(userID uuid.UUID, refreshTokenID *uuid.UUID) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		UserID:         userID,
 		RefreshTokenID: refreshTokenID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    m.cfg.JWTIssuer,

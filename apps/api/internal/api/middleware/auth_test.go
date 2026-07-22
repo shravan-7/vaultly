@@ -42,7 +42,7 @@ func requireAuthRouter(am *middleware.AuthMiddleware) *gin.Engine {
 
 func TestRequireAuth_ValidToken_SetsUserID(t *testing.T) {
 	userID := uuid.New()
-	am := middleware.NewAuthMiddleware(&tokenValidatorStub{claims: &jwt.Claims{UserID: userID}})
+	am := middleware.NewAuthMiddleware(&tokenValidatorStub{claims: jwt.NewClaims(userID, nil)})
 	r := requireAuthRouter(am)
 
 	w := httptest.NewRecorder()

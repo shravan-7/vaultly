@@ -95,7 +95,7 @@ func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {
 func TestUserHandler_Logout_ValidatesViaSeamAndClearsCookie(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rti := uuid.New()
-	tm := &tokenManagerStub{claims: &jwt.Claims{UserID: uuid.New(), RefreshTokenID: &rti}}
+	tm := &tokenManagerStub{claims: jwt.NewClaims(uuid.New(), &rti)}
 	h, _ := newHandler(t, tm)
 
 	r := gin.New()
