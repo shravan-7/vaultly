@@ -51,6 +51,12 @@ type Config struct {
 
 	// Encryption
 	VaultMasterKey string `mapstructure:"VAULT_MASTER_KEY"`
+
+	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
+	// fixed (not tunable); only the cost parameters are exposed.
+	Argon2MemoryKiB   int `mapstructure:"ARGON2_MEMORY_KIB"`
+	Argon2Iterations  int `mapstructure:"ARGON2_ITERATIONS"`
+	Argon2Parallelism int `mapstructure:"ARGON2_PARALLELISM"`
 }
 
 // Load reads environment variables and returns a Config struct.
@@ -75,6 +81,8 @@ func Load() (*Config, error) {
 		"JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		// Encryption
 		"VAULT_MASTER_KEY",
+		// Password hashing (Argon2id)
+		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
 	}
 
 	for _, envVar := range envVars {
@@ -122,6 +130,11 @@ func setDefaults() {
 	viper.SetDefault("JWT_ACCESS_TOKEN_TTL_MINUTES", 15)
 	viper.SetDefault("JWT_REFRESH_TOKEN_TTL_DAYS", 7)
 	viper.SetDefault("JWT_ISSUER", "vaultly")
+
+	// Password hashing (Argon2id) — OWASP Password Storage Cheat Sheet defaults.
+	viper.SetDefault("ARGON2_MEMORY_KIB", 19456) // 19 MiB
+	viper.SetDefault("ARGON2_ITERATIONS", 2)
+	viper.SetDefault("ARGON2_PARALLELISM", 1)
 }
 
 func validate(cfg *Config) error {

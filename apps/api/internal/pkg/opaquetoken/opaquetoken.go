@@ -7,8 +7,9 @@
 //
 // Construction: 32 cryptographically random bytes (256 bits of entropy). The
 // plain token is hex-encoded for transport (HttpOnly cookie or email link) and
-// never stored. Storage uses a SHA-256 hash of the raw bytes — not bcrypt,
-// because these are high-entropy random secrets, not human-memorable passwords.
+// never stored. Storage uses a SHA-256 hash of the raw bytes — not a slow
+// password-hash like Argon2id/bcrypt, because these are high-entropy random
+// secrets, not human-memorable passwords (see internal/pkg/password for those).
 package opaquetoken
 
 import (

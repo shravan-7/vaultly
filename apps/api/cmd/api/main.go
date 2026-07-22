@@ -18,6 +18,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
+	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/logger"
@@ -68,7 +69,8 @@ func main() {
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, postgres.NewTransactor(db))
-	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService)
+
+	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, newPasswordHasher(cfg))
 
 	// Initialize JWT manager for token generation
 	jwtManager, err := jwt.NewManager(cfg)
@@ -115,4 +117,17 @@ func main() {
 	}
 
 	logger.Info("server exited")
+}
+
+// newPasswordHasher builds the Argon2id password hasher from config-driven
+// cost parameters (OWASP defaults via config). Salt and key lengths are fixed
+// and not exposed. See ADR-018.
+func newPasswordHasher(cfg *config.Config) *password.Hasher {
+	return password.NewHasher(password.Params{
+		Memory:      uint32(cfg.Argon2MemoryKiB),  //nolint:gosec // G115: operator-set cost; bounded value, overflow non-crashing.
+		Iterations:  uint32(cfg.Argon2Iterations), //nolint:gosec // G115: operator-set cost; bounded value, overflow non-crashing.
+		Parallelism: uint8(cfg.Argon2Parallelism), //nolint:gosec // G115: operator-set thread count; bounded value, overflow non-crashing.
+		SaltLength:  password.DefaultParams().SaltLength,
+		KeyLength:   password.DefaultParams().KeyLength,
+	})
 }

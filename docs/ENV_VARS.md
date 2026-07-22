@@ -149,6 +149,18 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 
 ---
 
+#### Password Hashing (Argon2id)
+
+| Variable             | Type | Required | Default | Description                                                                 |
+| -------------------- | ---- | -------- | ------- | --------------------------------------------------------------------------- |
+| `ARGON2_MEMORY_KIB`  | int  | No       | `19456` | Argon2id memory cost in KiB (19 MiB). OWASP default. See ADR-018.          |
+| `ARGON2_ITERATIONS`  | int  | No       | `2`     | Argon2id iteration count (passes over memory). OWASP default.              |
+| `ARGON2_PARALLELISM` | int  | No       | `1`     | Argon2id parallelism (threads). OWASP default.                             |
+
+> Leave at OWASP defaults unless you have measured CPU/memory headroom at your login volume. See ADR-018 and `SECURITY.md` §6.
+
+---
+
 ### 3.6 Google OAuth
 
 | Variable               | Type     | Required | Default | Description                                                                                                                                         |
@@ -327,6 +339,9 @@ Quick reference — all variables, their service, and whether they are required.
 | `JWT_REFRESH_TOKEN_TTL_DAYS`         | api         | ❌       |
 | `JWT_ISSUER`                         | api         | ❌       |
 | `VAULT_MASTER_KEY`                   | api, worker | ✅       |
+| `ARGON2_MEMORY_KIB`                  | api         | ❌       |
+| `ARGON2_ITERATIONS`                  | api         | ❌       |
+| `ARGON2_PARALLELISM`                 | api         | ❌       |
 | `GOOGLE_CLIENT_ID`                   | api         | ✅\*     |
 | `GOOGLE_CLIENT_SECRET`               | api         | ✅\*     |
 | `GOOGLE_REDIRECT_URL`                | api         | ✅\*     |

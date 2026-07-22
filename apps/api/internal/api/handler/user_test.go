@@ -18,6 +18,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
+	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/logger"
@@ -60,7 +61,8 @@ func (s *tokenManagerStub) ValidateToken(string) (*jwt.Claims, error) {
 func newServiceStack(t *testing.T) (*service.UserService, *service.RefreshTokenService) {
 	t.Helper()
 	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), mock.NewTransactor())
-	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc), refreshSvc
+	hasher := password.NewHasher(password.DefaultParams())
+	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, hasher), refreshSvc
 }
 
 func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *service.UserService) {

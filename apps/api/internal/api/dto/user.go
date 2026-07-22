@@ -3,7 +3,7 @@ package dto
 // RegisterRequest represents the user registration request body
 type RegisterRequest struct {
 	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=8"`
+	Password string `json:"password" binding:"required,min=12,max=128"`
 	FullName string `json:"fullName" binding:"required,min=1"`
 }
 
@@ -56,7 +56,7 @@ type PasswordResetRequest struct {
 // PasswordResetConfirmRequest represents the password reset confirmation request body
 type PasswordResetConfirmRequest struct {
 	Token    string `json:"token" binding:"required"`
-	Password string `json:"password" binding:"required,min=8"`
+	Password string `json:"password" binding:"required,min=12,max=128"`
 }
 
 // EmailVerificationRequest represents the email verification request body

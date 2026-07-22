@@ -157,7 +157,7 @@ tokens for three flows: refresh, password-reset, and email-verification.
 
 - 32 cryptographically random bytes (256 bits of entropy)
 - Hex-encoded for transport (HttpOnly cookie or email link); the plain value is never stored
-- SHA-256 hashed for storage — NOT bcrypt (these are high-entropy random secrets, not human passwords)
+- SHA-256 hashed for storage — NOT a slow password-hash (Argon2id/bcrypt); these are high-entropy random secrets, not human passwords
 - Compared in constant time
 - The token's *kind* (refresh / reset / verify) is just a TTL and a storage table;
   the crypto is identical across all three — see `internal/pkg/opaquetoken`

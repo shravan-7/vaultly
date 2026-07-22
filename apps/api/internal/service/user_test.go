@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/service"
 )
@@ -23,7 +25,8 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 	singleUseStore := mock.NewSingleUseTokenStore()
 	refreshStore := mock.NewRefreshTokenStore()
 	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor())
-	return service.NewUserService(userStore, singleUseStore, refreshSvc), refreshSvc
+	hasher := password.NewHasher(password.DefaultParams())
+	return service.NewUserService(userStore, singleUseStore, refreshSvc, hasher), refreshSvc
 }
 
 func TestUserService_RegisterUser(t *testing.T) {
@@ -49,7 +52,7 @@ func TestUserService_RegisterUser(t *testing.T) {
 		assert.ErrorIs(t, err, service.ErrUserAlreadyExists)
 	})
 
-	t.Run("hashes password with bcrypt", func(t *testing.T) {
+	t.Run("hashes password with argon2id", func(t *testing.T) {
 		user, err := svc.RegisterUser(ctx, "hashed@example.com", "MyPassword123!", "Hashed User")
 		require.NoError(t, err)
 
@@ -57,8 +60,9 @@ func TestUserService_RegisterUser(t *testing.T) {
 		assert.NotEmpty(t, user.PasswordHash.String)
 		assert.NotEqual(t, "MyPassword123!", user.PasswordHash.String)
 
-		// Bcrypt hashes always start with $2a$, $2b$, or $2y$
-		assert.Regexp(t, `^\$2[aby]\$`, user.PasswordHash.String)
+		// Argon2id hashes are PHC-encoded with the $argon2id$ marker.
+		assert.True(t, strings.HasPrefix(user.PasswordHash.String, "$argon2id$"),
+			"got %q", user.PasswordHash.String)
 	})
 }
 

@@ -33,7 +33,7 @@
 | OAuth tokens                                        | High        | `oauth_accounts.*_token_enc` — AES-256-GCM encrypted |
 | Master encryption key                               | Critical    | Environment variable only — never in DB              |
 | JWT signing private key                             | Critical    | Environment variable only — never in DB              |
-| User passwords                                      | High        | bcrypt hash (cost 12) — never plaintext              |
+| User passwords                                      | High        | Argon2id hash (OWASP params) — never plaintext       |
 | Refresh tokens                                      | High        | bcrypt hash in DB — opaque token in HttpOnly cookie  |
 | Share link passwords                                | Medium      | bcrypt hash in DB — plaintext never stored           |
 
@@ -306,7 +306,7 @@ Every access to a share link is recorded in `audit_logs` with:
 
 | Use case             | Algorithm | Parameters | Notes                                                         |
 | -------------------- | --------- | ---------- | ------------------------------------------------------------- |
-| User passwords       | bcrypt    | cost = 12  | `golang.org/x/crypto/bcrypt`                                  |
+| User passwords       | Argon2id  | m=19456 KiB, t=2, p=1 | OWASP defaults; see ADR-018                                  |
 | Refresh tokens       | bcrypt    | cost = 12  | Token is opaque random bytes — bcrypt used for storage safety |
 | Invite tokens        | bcrypt    | cost = 12  | Single-use; short TTL                                         |
 | Share link passwords | bcrypt    | cost = 12  | Optional; set by link creator                                 |
@@ -314,7 +314,7 @@ Every access to a share link is recorded in `audit_logs` with:
 | Email OTP codes      | bcrypt    | cost = 10  | Short-lived in Redis; lower cost for lookup speed             |
 | Share link tokens    | SHA-256   | —          | 32-byte random token; SHA-256 sufficient (not a password)     |
 
-bcrypt cost 12 results in ~250ms per hash on a modern CPU — sufficient to make online brute-force attacks impractical while remaining fast enough for login latency.
+User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet defaults: 19 MiB memory, 2 iterations, parallelism 1) via `golang.org/x/crypto/argon2`. Argon2id is memory-hard and, unlike bcrypt, does not truncate input at 72 bytes. The cost is config-driven (`ARGON2_MEMORY_KIB` / `ARGON2_ITERATIONS` / `ARGON2_PARALLELISM`). See ADR-018.
 
 ---
 
