@@ -54,10 +54,13 @@ type Config struct {
 	VaultMasterKey string `mapstructure:"VAULT_MASTER_KEY"`
 
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
-	// fixed (not tunable); only the cost parameters are exposed.
-	Argon2MemoryKiB   int `mapstructure:"ARGON2_MEMORY_KIB"`
-	Argon2Iterations  int `mapstructure:"ARGON2_ITERATIONS"`
-	Argon2Parallelism int `mapstructure:"ARGON2_PARALLELISM"`
+	// fixed (not tunable); only the cost parameters are exposed. They are
+	// unsigned on purpose: these are non-negative sizes/counts, and matching
+	// argon2's uint32/uint8 parameter types avoids narrowing conversions (and
+	// the gosec G115 nolints they'd require) at the wiring boundary.
+	Argon2MemoryKiB   uint32 `mapstructure:"ARGON2_MEMORY_KIB"`
+	Argon2Iterations  uint32 `mapstructure:"ARGON2_ITERATIONS"`
+	Argon2Parallelism uint8  `mapstructure:"ARGON2_PARALLELISM"`
 }
 
 // Load reads environment variables and returns a Config struct.

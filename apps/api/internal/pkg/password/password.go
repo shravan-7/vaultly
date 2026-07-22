@@ -81,8 +81,12 @@ func (h *Hasher) Check(plain, hash string) bool {
 	if err != nil {
 		return false
 	}
-	// len(key) is the decoded hash length (≤ KeyLength, default 32) — bounded.
-	//nolint:gosec // G115: cannot overflow uint32.
+	// argon2.IDKey requires a uint32 key length; len(key) is the decoded hash
+	// byte count (≤ KeyLength, default 32) and cannot overflow uint32. The
+	// conversion is inherent to argon2's signature — unlike the config-driven
+	// conversions (which unsigned config types eliminate), there is no clean
+	// restructure here, so G115 is suppressed with a scoped, specific nolint.
+	//nolint:gosec // G115: len(key) is the decoded hash size; bounded, cannot overflow uint32.
 	other := argon2.IDKey([]byte(plain), salt, p.Iterations, p.Memory, p.Parallelism, uint32(len(key)))
 	return subtle.ConstantTimeCompare(key, other) == 1
 }

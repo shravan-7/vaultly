@@ -3,8 +3,15 @@ package config
 import (
 	"testing"
 
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+// testEnv is the AppEnv value used by the fixtures below; held in a const so the
+// "development" literal stays under goconst's repeat threshold alongside its use
+// in validate().
+const testEnv = "development"
 
 // validConfig returns a Config that passes every validate() check. Tests mutate
 // one field to assert a specific validation rule.
@@ -15,7 +22,7 @@ func validConfig() *Config {
 		JWTPrivateKey:  "x",
 		JWTPublicKey:   "x",
 		VaultMasterKey: "x",
-		AppEnv:         "development",
+		AppEnv:         testEnv,
 		// OWASP Argon2id defaults — within the validated range.
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,
@@ -33,7 +40,6 @@ func TestValidate_RejectsOutOfRangeArgon2Params(t *testing.T) {
 		mutate func(*Config)
 	}{
 		{"memory zero", func(c *Config) { c.Argon2MemoryKiB = 0 }},
-		{"memory negative", func(c *Config) { c.Argon2MemoryKiB = -1 }},
 		{"memory too large", func(c *Config) { c.Argon2MemoryKiB = 1<<20 + 1 }},
 		{"iterations zero", func(c *Config) { c.Argon2Iterations = 0 }},
 		{"iterations too high", func(c *Config) { c.Argon2Iterations = 11 }},
@@ -47,4 +53,31 @@ func TestValidate_RejectsOutOfRangeArgon2Params(t *testing.T) {
 			assert.ErrorIs(t, validate(c), errInvalidArgon2Params)
 		})
 	}
+}
+
+// TestLoad_PopulatesArgon2ParamsFromEnv confirms Viper deserialises env strings
+// into the unsigned Argon2 fields (uint32/uint8). This is the reason the fields
+// are typed unsigned — so no narrowing conversion is needed at the wiring
+// boundary. Negative or out-of-range uint8 values are rejected at unmarshal.
+func TestLoad_PopulatesArgon2ParamsFromEnv(t *testing.T) {
+	viper.Reset()
+	for k, v := range map[string]string{
+		"APP_ENV":            testEnv,
+		"DATABASE_URL":       "postgres://x",
+		"REDIS_URL":          "redis://x",
+		"JWT_PRIVATE_KEY":    "x",
+		"JWT_PUBLIC_KEY":     "x",
+		"VAULT_MASTER_KEY":   "x",
+		"ARGON2_MEMORY_KIB":  "32768",
+		"ARGON2_ITERATIONS":  "3",
+		"ARGON2_PARALLELISM": "4",
+	} {
+		t.Setenv(k, v)
+	}
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, uint32(32768), cfg.Argon2MemoryKiB)
+	assert.Equal(t, uint32(3), cfg.Argon2Iterations)
+	assert.Equal(t, uint8(4), cfg.Argon2Parallelism)
 }

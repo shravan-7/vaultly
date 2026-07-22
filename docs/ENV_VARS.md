@@ -151,13 +151,13 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 
 #### Password Hashing (Argon2id)
 
-| Variable             | Type | Required | Default | Description                                                                 |
-| -------------------- | ---- | -------- | ------- | --------------------------------------------------------------------------- |
-| `ARGON2_MEMORY_KIB`  | int  | No       | `19456` | Argon2id memory cost in KiB (19 MiB). OWASP default. See ADR-018.          |
-| `ARGON2_ITERATIONS`  | int  | No       | `2`     | Argon2id iteration count (passes over memory). OWASP default.              |
-| `ARGON2_PARALLELISM` | int  | No       | `1`     | Argon2id parallelism (threads). OWASP default.                             |
+| Variable             | Type | Required | Default | Description                                                                                         |
+| -------------------- | ---- | -------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `ARGON2_MEMORY_KIB`  | int  | No       | `19456` | Argon2id memory cost in KiB (19 MiB). Range `1–1048576` (1 GiB), enforced at startup. OWASP default. |
+| `ARGON2_ITERATIONS`  | int  | No       | `2`     | Argon2id iteration count (passes over memory). Range `1–10`, enforced at startup. OWASP default.    |
+| `ARGON2_PARALLELISM` | int  | No       | `1`     | Argon2id parallelism (threads). Range `1–16`, enforced at startup. OWASP default.                   |
 
-> Leave at OWASP defaults unless you have measured CPU/memory headroom at your login volume. See ADR-018 and `SECURITY.md` §6.
+> Ranges are enforced at startup — out-of-range values fail fast with `errInvalidArgon2Params`. Leave at OWASP defaults unless you have measured CPU/memory headroom at your login volume. See ADR-018 and `SECURITY.md` §6.
 
 ---
 

@@ -40,6 +40,12 @@ The cost parameters (`m`, `t`, `p`) are **config-driven** via `ARGON2_MEMORY_KIB
 are fixed and not exposed. The DTO password policy is `min=12, max=128`
 characters.
 
+The config fields are typed **unsigned** (`uint32`, `uint32`, `uint8`) to match
+argon2's parameter types — so there is no narrowing `int → uint` conversion at
+the wiring boundary and no `gosec` G115 suppression there. Ranges are enforced at
+startup (`memory 1–1048576 KiB`, `iterations 1–10`, `parallelism 1–16`); negative
+values are rejected at unmarshal time since the fields are unsigned.
+
 ## No backward-compatibility / migration path
 
 There is no migration shim. bcrypt is removed entirely — `Check` verifies

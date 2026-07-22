@@ -124,9 +124,9 @@ func main() {
 // and not exposed. See ADR-018.
 func newPasswordHasher(cfg *config.Config) *password.Hasher {
 	return password.NewHasher(password.Params{
-		Memory:      uint32(cfg.Argon2MemoryKiB),  //nolint:gosec // G115: operator-set cost; bounded value, overflow non-crashing.
-		Iterations:  uint32(cfg.Argon2Iterations), //nolint:gosec // G115: operator-set cost; bounded value, overflow non-crashing.
-		Parallelism: uint8(cfg.Argon2Parallelism), //nolint:gosec // G115: operator-set thread count; bounded value, overflow non-crashing.
+		Memory:      cfg.Argon2MemoryKiB,
+		Iterations:  cfg.Argon2Iterations,
+		Parallelism: cfg.Argon2Parallelism,
 		SaltLength:  password.DefaultParams().SaltLength,
 		KeyLength:   password.DefaultParams().KeyLength,
 	})
