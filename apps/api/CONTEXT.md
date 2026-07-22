@@ -164,6 +164,11 @@ tokens for three flows: refresh, password-reset, and email-verification.
 - reset + verify share one kind-parametrised `SingleUseTokenStore` (identical
   row shape); refresh has its own store + `RefreshTokenService` because its
   lifecycle differs (revocation + rotation, not single-use) — see ADR-013
+- reset + verify tokens are delivered out-of-band (email) and **never returned in
+  an API response** — returning one would let any caller take over the account.
+  Until the mailer is wired they are emitted at debug-log level only (production
+  runs at info, so never emitted there). The request handlers return the same
+  enumeration-safe message whether or not the email exists.
 
 ### 2FA Options
 

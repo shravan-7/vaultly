@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
@@ -15,6 +16,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
+	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -278,12 +280,21 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 		return
 	}
 
-	// TODO: In production, send email with resetTokenData.Token
-	// For now, return the token in response for testing
+	// The reset token is delivered out-of-band (email) once the mailer is wired.
+	// It must never appear in the response body — returning it would let anyone
+	// who can trigger this request take over the account. Until the mailer exists,
+	// the token is emitted at debug level only: production runs at info, so it is
+	// never emitted there; local dev enables debug to recover it for testing.
+	logger.Debug("password reset token issued",
+		zap.String("user_id", uuid.UUID(user.ID.Bytes).String()),
+		zap.String("token", resetTokenData.Token),
+		zap.String("expires_at", resetTokenData.ExpiresAt.Format(time.RFC3339)),
+	)
+
+	// Same message as the unknown-email branch above, so the response cannot be
+	// used to enumerate which emails have accounts.
 	response.Success(c, http.StatusOK, gin.H{
-		messageKey:   "Password reset token generated (email not implemented)",
-		"resetToken": resetTokenData.Token, // Remove in production - send via email
-		"expiresAt":  resetTokenData.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		messageKey: "If an account exists with this email, a password reset link has been sent.",
 	})
 }
 
@@ -330,12 +341,16 @@ func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
 		return
 	}
 
-	// TODO: In production, send email with verifyToken.Token
-	// For now, return the token in response for testing
+	// The verification token is delivered out-of-band (email) once the mailer is
+	// wired; it must never appear in the response body. Until then it is emitted
+	// at debug level only (production runs at info, so it is never emitted there).
+	logger.Debug("email verification token issued",
+		zap.String("token", verifyToken.Token),
+		zap.String("expires_at", verifyToken.ExpiresAt.Format(time.RFC3339)),
+	)
+
 	response.Success(c, http.StatusOK, gin.H{
-		messageKey:    "Email verification token generated (email not implemented)",
-		"verifyToken": verifyToken.Token, // Remove in production - send via email
-		"expiresAt":   verifyToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		messageKey: "If an account exists with this email, a verification link has been sent.",
 	})
 }
 
