@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -20,7 +21,10 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
+	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
+	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/migrations"
 )
 
@@ -188,4 +192,80 @@ func TestTransactor_RunInTx_CommitsOnSuccess(t *testing.T) {
 	after, err := q.GetRefreshTokenByHash(ctx, token.TokenHash)
 	require.NoError(t, err)
 	assert.True(t, after.RevokedAt.Valid, "commit must persist the revoke")
+}
+
+// failingRefreshStore delegates to a real RefreshTokenStore but forces
+// RevokeAllUserRefreshTokens to error. It lets an integration test drive the
+// real UserService.ResetPassword and make its final cascade write fail, proving
+// the earlier writes — password update + reset-token invalidation — roll back
+// in the same transaction. (refreshTokenStore was already tx-aware via ADR-017;
+// this PR's new surface is userStore + singleUseTokenStore, which is what rolls
+// back here.)
+type failingRefreshStore struct {
+	service.RefreshTokenStore
+	revokeErr error
+}
+
+func (f *failingRefreshStore) RevokeAllUserRefreshTokens(context.Context, pgtype.UUID) error {
+	return f.revokeErr
+}
+
+// TestResetPassword_RollsBackAcrossStores proves the property ADR-019 exists
+// for: a failure in a later write of the password-reset cascade rolls back the
+// earlier writes across all the tx-aware stores. It drives the real
+// UserService.ResetPassword against real Postgres and forces the
+// session-revocation write to fail; the password must be unchanged and the reset
+// token still active. This cannot be tested with the in-memory mock — only a
+// real database proves the rollback.
+func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
+	tx := postgres.NewTransactor(testPool)
+	userStore := postgres.NewUserStore(testPool)
+	singleUseStore := postgres.NewSingleUseTokenStore(testPool)
+	refreshStore := &failingRefreshStore{
+		RefreshTokenStore: postgres.NewRefreshTokenStore(testPool),
+		revokeErr:         errors.New("simulated session-revocation failure"),
+	}
+	refreshSvc := service.NewRefreshTokenService(refreshStore, tx)
+	// Minimal Argon2id params keep the single reset hash fast; the test compares
+	// hash strings, so the cost is irrelevant.
+	hasher := password.NewHasher(password.Params{
+		Memory: 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
+	})
+	svc := service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx)
+
+	ctx := context.Background()
+	q := sqlc.New(testPool)
+
+	// Seed a user with a known password hash (not produced by the service here).
+	user, err := q.CreateUser(ctx, sqlc.CreateUserParams{
+		Email:        "rb-reset@example.com",
+		PasswordHash: pgtype.Text{String: "$argon2id$seedhash", Valid: true},
+		FullName:     "Rollback User",
+	})
+	require.NoError(t, err)
+	userID := uuid.UUID(user.ID.Bytes)
+	beforeHash := user.PasswordHash.String
+
+	// Seed an active reset token through the real store, keeping the plain value
+	// ResetPassword will look up by hash.
+	tok, err := opaquetoken.Generate(time.Hour)
+	require.NoError(t, err)
+	_, err = singleUseStore.Create(ctx, service.KindPasswordReset, userID, tok.Hash, tok.ExpiresAt)
+	require.NoError(t, err)
+
+	// The fourth cascade write (revoke all refresh tokens) fails → RunInTx rolls
+	// the whole thing back.
+	err = svc.ResetPassword(ctx, tok.Plain, "NewPassword123!")
+	require.ErrorContains(t, err, "simulated session-revocation failure")
+
+	// 1. The password update rolled back: the hash is unchanged.
+	after, err := q.GetUserByID(ctx, user.ID)
+	require.NoError(t, err)
+	assert.Equal(t, beforeHash, after.PasswordHash.String,
+		"password update must roll back when the cascade fails")
+
+	// 2. The reset-token invalidation rolled back: the token is still active and
+	// redeemable (used_at stayed NULL).
+	_, err = singleUseStore.GetActiveByHash(ctx, service.KindPasswordReset, tok.Hash)
+	assert.NoError(t, err, "reset token must remain active when the cascade rolls back")
 }

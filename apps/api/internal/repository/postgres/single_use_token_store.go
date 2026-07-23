@@ -21,14 +21,27 @@ import (
 var errUnknownSingleUseKind = errors.New("unknown single-use token kind")
 
 type singleUseTokenStore struct {
-	q *sqlc.Queries
+	pool *database.Pool
 }
 
 // NewSingleUseTokenStore creates a SingleUseTokenStore backed by postgres/sqlc.
 // One store serves all single-use opaque-token kinds; the kind selects the
 // underlying table/query.
 func NewSingleUseTokenStore(pool *database.Pool) service.SingleUseTokenStore {
-	return &singleUseTokenStore{q: sqlc.New(pool)}
+	return &singleUseTokenStore{pool: pool}
+}
+
+// queries returns the sqlc Queries to run against: a transaction-bound Queries
+// when the context carries one (i.e. inside RunInTx), otherwise the pool-bound
+// Queries. This lets UserService.ResetPassword mark the reset token used and
+// revoke its siblings as writes in the same transaction that updates the
+// password, without the store interface knowing transactions exist — the same
+// resolver refreshTokenStore uses.
+func (s *singleUseTokenStore) queries(ctx context.Context) *sqlc.Queries {
+	if tx, ok := txFromContext(ctx); ok {
+		return sqlc.New(tx)
+	}
+	return sqlc.New(s.pool)
 }
 
 // toOpaque maps a stored single-use token row to the unified domain type.
@@ -47,7 +60,7 @@ func (s *singleUseTokenStore) Create(ctx context.Context, kind service.SingleUse
 
 	switch kind {
 	case service.KindPasswordReset:
-		row, err := s.q.CreatePasswordResetToken(ctx, sqlc.CreatePasswordResetTokenParams{
+		row, err := s.queries(ctx).CreatePasswordResetToken(ctx, sqlc.CreatePasswordResetTokenParams{
 			UserID:    pgUserID,
 			TokenHash: tokenHash,
 			ExpiresAt: pgExpires,
@@ -57,7 +70,7 @@ func (s *singleUseTokenStore) Create(ctx context.Context, kind service.SingleUse
 		}
 		return toOpaque(row.ID, row.UserID, row.TokenHash, row.ExpiresAt), nil
 	case service.KindEmailVerification:
-		row, err := s.q.CreateEmailVerificationToken(ctx, sqlc.CreateEmailVerificationTokenParams{
+		row, err := s.queries(ctx).CreateEmailVerificationToken(ctx, sqlc.CreateEmailVerificationTokenParams{
 			UserID:    pgUserID,
 			TokenHash: tokenHash,
 			ExpiresAt: pgExpires,
@@ -74,7 +87,7 @@ func (s *singleUseTokenStore) Create(ctx context.Context, kind service.SingleUse
 func (s *singleUseTokenStore) GetActiveByHash(ctx context.Context, kind service.SingleUseKind, tokenHash string) (service.OpaqueToken, error) {
 	switch kind {
 	case service.KindPasswordReset:
-		row, err := s.q.GetPasswordResetTokenByHash(ctx, tokenHash)
+		row, err := s.queries(ctx).GetPasswordResetTokenByHash(ctx, tokenHash)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return service.OpaqueToken{}, service.ErrUserNotFound
@@ -83,7 +96,7 @@ func (s *singleUseTokenStore) GetActiveByHash(ctx context.Context, kind service.
 		}
 		return toOpaque(row.ID, row.UserID, row.TokenHash, row.ExpiresAt), nil
 	case service.KindEmailVerification:
-		row, err := s.q.GetEmailVerificationTokenByHash(ctx, tokenHash)
+		row, err := s.queries(ctx).GetEmailVerificationTokenByHash(ctx, tokenHash)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return service.OpaqueToken{}, service.ErrUserNotFound
@@ -101,7 +114,7 @@ func (s *singleUseTokenStore) MarkUsed(ctx context.Context, kind service.SingleU
 
 	switch kind {
 	case service.KindPasswordReset:
-		_, err := s.q.MarkPasswordResetTokenUsed(ctx, pgID)
+		_, err := s.queries(ctx).MarkPasswordResetTokenUsed(ctx, pgID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return service.ErrUserNotFound
@@ -110,7 +123,7 @@ func (s *singleUseTokenStore) MarkUsed(ctx context.Context, kind service.SingleU
 		}
 		return nil
 	case service.KindEmailVerification:
-		_, err := s.q.MarkEmailVerificationTokenUsed(ctx, pgID)
+		_, err := s.queries(ctx).MarkEmailVerificationTokenUsed(ctx, pgID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return service.ErrUserNotFound
@@ -126,7 +139,7 @@ func (s *singleUseTokenStore) MarkUsed(ctx context.Context, kind service.SingleU
 func (s *singleUseTokenStore) RevokeAllForUser(ctx context.Context, kind service.SingleUseKind, userID uuid.UUID) error {
 	switch kind {
 	case service.KindPasswordReset:
-		return s.q.RevokeAllUserPasswordResetTokens(ctx, toPgUUID(userID))
+		return s.queries(ctx).RevokeAllUserPasswordResetTokens(ctx, toPgUUID(userID))
 	case service.KindEmailVerification:
 		// No bulk-revoke flow for verification tokens today.
 		return nil

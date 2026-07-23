@@ -62,7 +62,7 @@ func newServiceStack(t *testing.T) (*service.UserService, *service.RefreshTokenS
 	t.Helper()
 	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), mock.NewTransactor())
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, hasher), refreshSvc
+	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, hasher, mock.NewTransactor()), refreshSvc
 }
 
 func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *service.UserService) {

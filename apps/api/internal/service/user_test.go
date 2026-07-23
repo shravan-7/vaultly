@@ -24,9 +24,10 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 	userStore := mock.NewUserStore()
 	singleUseStore := mock.NewSingleUseTokenStore()
 	refreshStore := mock.NewRefreshTokenStore()
-	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor())
+	tx := mock.NewTransactor()
+	refreshSvc := service.NewRefreshTokenService(refreshStore, tx)
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(userStore, singleUseStore, refreshSvc, hasher), refreshSvc
+	return service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx), refreshSvc
 }
 
 func TestUserService_RegisterUser(t *testing.T) {
@@ -163,6 +164,36 @@ func TestUserService_PasswordReset(t *testing.T) {
 		_, _, err = refreshSvc.Rotate(ctx, token2.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.ErrorIs(t, err, service.ErrRefreshTokenReused)
 	})
+}
+
+// TestUserService_ResetPassword_IsTransactional asserts the tier-1 wiring:
+// ResetPassword wraps its cascade writes in RunInTx. The rollback guarantee
+// itself is a postgres-adapter property covered by the integration test in
+// package postgres (TestResetPassword_RollsBackAcrossStores) — the in-memory
+// mock has no transaction semantics.
+func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
+	ctx := context.Background()
+
+	tx := &recordingTransactor{}
+	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
+	svc := service.NewUserService(
+		mock.NewUserStore(), mock.NewSingleUseTokenStore(),
+		refreshSvc, password.NewHasher(password.DefaultParams()), tx,
+	)
+
+	user, err := svc.RegisterUser(ctx, "tx-reset@example.com", "OldPassword123!", "Tx Reset")
+	require.NoError(t, err)
+	userID := uuid.UUID(user.ID.Bytes)
+
+	resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
+	require.NoError(t, err)
+
+	require.NoError(t, svc.ResetPassword(ctx, resetData.Token, "NewPassword456!"))
+	assert.True(t, tx.ran, "ResetPassword must wrap its cascade writes in RunInTx")
+
+	// The password actually changed: the cascade writes ran inside the tx body.
+	_, err = svc.Login(ctx, "tx-reset@example.com", "NewPassword456!")
+	assert.NoError(t, err, "password must be updated after a successful reset")
 }
 
 func TestUserService_EmailVerification(t *testing.T) {

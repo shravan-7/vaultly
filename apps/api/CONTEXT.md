@@ -82,8 +82,10 @@ Handler → Service → Repository → Database
   revoke) and the SECURITY.md reuse invariant — a replayed token mass-revokes
   all sessions, and rotation revokes the old token + issues its replacement in
   one transaction (§3.2 step 3). `UserService` keeps user-CRUD and the
-  cross-facet auth orchestrations (password reset, email verification). See
-  ADR-013 and ADR-017.
+  cross-facet auth orchestrations; its password-reset cascade (update the
+  password, invalidate the reset token, revoke all sessions) runs in one
+  transaction so a failure rolls back the whole change. See ADR-013, ADR-017,
+  and ADR-019.
 
 ### Repository Layer (`internal/repository/`)
 
@@ -93,9 +95,11 @@ Handler → Service → Repository → Database
 - In-memory mock implementation for unit tests (`repository/mock/`)
 - Multi-write service operations run inside a transaction through a
   `service.Transactor` port (`RunInTx`); the tx rides on the context so
-  tx-aware stores enlist without their interface changing. Postgres impl +
-  context helpers in `repository/postgres/tx.go`; no-op in `repository/mock`.
-  See ADR-017.
+  tx-aware stores enlist without their interface changing. All three stores
+  (`UserStore`, `SingleUseTokenStore`, `RefreshTokenStore`) resolve
+  `queries(ctx)` per call. Postgres impl + context helpers in
+  `repository/postgres/tx.go`; no-op in `repository/mock`. See ADR-017 and
+  ADR-019.
 
 ### Supporting Layers
 
@@ -305,3 +309,4 @@ make test
 - [ADR 015 — Refresh-cookie policy module](../../docs/adr/015-refresh-cookie-module.md)
 - [ADR 016 — Handler-layer error resolver](../../docs/adr/016-handler-error-resolver.md)
 - [ADR 017 — Atomic refresh rotation](../../docs/adr/017-atomic-refresh-rotation.md)
+- [ADR 019 — Transactional password reset](../../docs/adr/019-transactional-password-reset.md)

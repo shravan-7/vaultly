@@ -196,6 +196,12 @@ The same AES-256-GCM function is reused:
 | Refresh token replay detected | All refresh tokens for that user revoked (suspicious — may indicate theft)  |
 | 2FA disabled                  | All refresh tokens revoked; re-login required                               |
 
+**Atomicity:** the password-reset cascade — updating the password, invalidating
+the consumed reset token and its siblings, and revoking all refresh tokens — runs
+inside one database transaction. A crash or write failure anywhere in the cascade
+rolls back the whole change, so a changed password is never left with a
+still-valid reset token or lingering sessions (see ADR-019).
+
 ---
 
 ## 4. Two-Factor Authentication Flows

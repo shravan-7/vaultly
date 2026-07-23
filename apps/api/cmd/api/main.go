@@ -62,15 +62,11 @@ func main() {
 
 	logger.Info("database connection established")
 
-	// Wire up dependencies: Database → Stores → Services → Handler.
-	// The old single UserRepository is split into three narrow stores; refresh
-	// token lifecycle (rotation + replay detection) lives in its own service.
-	userStore := postgres.NewUserStore(db)
-	refreshTokenStore := postgres.NewRefreshTokenStore(db)
-	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
-	refreshService := service.NewRefreshTokenService(refreshTokenStore, postgres.NewTransactor(db))
-
-	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, newPasswordHasher(cfg))
+	// Wire up dependencies: Database → Stores → Services → Handler. The three
+	// narrow stores, the refresh service, and the transactional user service are
+	// assembled in newServices; a single Transactor serves every multi-write
+	// operation — refresh-token rotation and the password-reset cascade (ADR-019).
+	userService, refreshService := newServices(db, cfg)
 
 	// Initialize JWT manager for token generation
 	jwtManager, err := jwt.NewManager(cfg)
@@ -117,6 +113,21 @@ func main() {
 	}
 
 	logger.Info("server exited")
+}
+
+// newServices wires the three narrow stores into the refresh and user services
+// over a single Transactor. The Transactor backs every multi-write operation:
+// refresh-token rotation (ADR-017) and the transactional password-reset cascade
+// (ADR-019).
+func newServices(db *database.Pool, cfg *config.Config) (*service.UserService, *service.RefreshTokenService) {
+	userStore := postgres.NewUserStore(db)
+	refreshTokenStore := postgres.NewRefreshTokenStore(db)
+	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
+	transactor := postgres.NewTransactor(db)
+
+	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor)
+	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, newPasswordHasher(cfg), transactor)
+	return userService, refreshService
 }
 
 // newPasswordHasher builds the Argon2id password hasher from config-driven
