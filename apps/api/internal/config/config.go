@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -29,6 +30,12 @@ type Config struct {
 	// Server
 	AppEnv  string `mapstructure:"APP_ENV"`
 	AppPort int    `mapstructure:"APP_PORT"`
+
+	// TrustedProxies is the list of IPs/CIDRs allowed to set X-Forwarded-For,
+	// which Gin's ClientIP honors. Default is loopback-only; set TRUSTED_PROXIES
+	// to your reverse proxy's address when deployed behind one. Set manually in
+	// Load (comma-separated env values don't mapstructure-decode into a slice).
+	TrustedProxies []string
 
 	// Database
 	DatabaseURL             string `mapstructure:"DATABASE_URL"`
@@ -76,7 +83,7 @@ func Load() (*Config, error) {
 	// Bind all environment variables to Viper
 	envVars := []string{
 		// Server
-		"APP_ENV", "APP_PORT",
+		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES",
 		// Database
 		"DATABASE_URL", "DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
 		// Redis
@@ -113,7 +120,35 @@ func Load() (*Config, error) {
 	cfg.JWTAccessTTL = time.Duration(cfg.JWTAccessTokenTTLMinutes) * time.Minute
 	cfg.JWTRefreshTTL = time.Duration(cfg.JWTRefreshTokenTTLDays) * 24 * time.Hour
 
+	// TrustedProxies is a comma-separated env value; viper does not split env
+	// strings into slices, so parse it explicitly (loopback-only default).
+	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
+
 	return &cfg, nil
+}
+
+// defaultTrustedProxies is the loopback-only default: only a proxy on the local
+// machine is trusted to set X-Forwarded-For. Override with TRUSTED_PROXIES (a
+// comma-separated list of IPs/CIDRs) when deployed behind a known reverse proxy
+// — e.g. an AWS ALB's range, or Cloudflare's IPs. See ADR-020.
+var defaultTrustedProxies = []string{"127.0.0.0/8", "::1/128"}
+
+// parseTrustedProxies splits a comma-separated TRUSTED_PROXIES value into a list
+// of IPs/CIDRs. An empty/unset value (or only blanks) yields the loopback-only
+// default. Individual entries are validated by Gin's SetTrustedProxies at
+// startup.
+func parseTrustedProxies(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if v := strings.TrimSpace(p); v != "" {
+			out = append(out, v)
+		}
+	}
+	if len(out) == 0 {
+		return defaultTrustedProxies
+	}
+	return out
 }
 
 func setDefaults() {

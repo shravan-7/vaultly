@@ -87,6 +87,7 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 | `APP_READ_TIMEOUT_SECONDS`     | `int`    | No       | `30`    | HTTP server read timeout in seconds.                                                                                                                                                  |
 | `APP_WRITE_TIMEOUT_SECONDS`    | `int`    | No       | `30`    | HTTP server write timeout in seconds.                                                                                                                                                 |
 | `APP_SHUTDOWN_TIMEOUT_SECONDS` | `int`    | No       | `15`    | Graceful shutdown timeout in seconds.                                                                                                                                                 |
+| `TRUSTED_PROXIES`              | `string` | No       | loopback (`127.0.0.0/8, ::1/128`) | Comma-separated list of IPs/CIDRs trusted to set `X-Forwarded-For` (used by `ClientIP` for audit IP recording). Set to your reverse proxy's address behind a load balancer. A bad entry fails fast at startup. See ADR-020. |
 
 ---
 
@@ -326,6 +327,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `APP_READ_TIMEOUT_SECONDS`           | api         | ❌       |
 | `APP_WRITE_TIMEOUT_SECONDS`          | api         | ❌       |
 | `APP_SHUTDOWN_TIMEOUT_SECONDS`       | api         | ❌       |
+| `TRUSTED_PROXIES`                    | api         | ❌       |
 | `DATABASE_URL`                       | api, worker | ✅       |
 | `DATABASE_MAX_OPEN_CONNS`            | api, worker | ❌       |
 | `DATABASE_MAX_IDLE_CONNS`            | api, worker | ❌       |

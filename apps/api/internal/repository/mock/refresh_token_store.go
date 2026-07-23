@@ -37,6 +37,8 @@ func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, arg *sqlc.Crea
 		ID:        pgtype.UUID{Bytes: uuid.New(), Valid: true},
 		UserID:    arg.UserID,
 		TokenHash: arg.TokenHash,
+		IpAddress: arg.IpAddress,
+		UserAgent: arg.UserAgent,
 		ExpiresAt: pgtype.Timestamptz{Time: arg.ExpiresAt.Time, Valid: true},
 		CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
 		RevokedAt: pgtype.Timestamptz{Valid: false},

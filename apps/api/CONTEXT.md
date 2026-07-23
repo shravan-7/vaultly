@@ -146,7 +146,10 @@ Every authenticated, workspace-scoped request passes through:
   replay detection — reusing a revoked token mass-revokes all the user's
   sessions (`ErrRefreshTokenReused`) per SECURITY.md §rotation. Rotation is
   atomic: the old token is revoked and its replacement issued in one
-  transaction (§3.2 step 3) via the `Transactor` seam — see ADR-017
+  transaction (§3.2 step 3) via the `Transactor` seam — see ADR-017. The
+  requesting client IP is recorded on each row (`ip_address`) for audit, taken
+  from Gin's `ClientIP` which honors `X-Forwarded-For` only from
+  `TRUSTED_PROXIES` (loopback-only by default) — see ADR-020
 - Refresh-cookie policy — the cookie name (`vaultly_refresh`) and the §3.2
   attributes (HttpOnly; Secure; SameSite=Strict; the set/clear ceremony) are
   owned by `internal/api/cookie`. The handler reads, sets, and clears the cookie
@@ -310,3 +313,4 @@ make test
 - [ADR 016 — Handler-layer error resolver](../../docs/adr/016-handler-error-resolver.md)
 - [ADR 017 — Atomic refresh rotation](../../docs/adr/017-atomic-refresh-rotation.md)
 - [ADR 019 — Transactional password reset](../../docs/adr/019-transactional-password-reset.md)
+- [ADR 020 — Session IP persistence + trusted proxies](../../docs/adr/020-session-ip-trusted-proxies.md)

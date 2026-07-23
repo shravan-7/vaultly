@@ -79,8 +79,13 @@ func main() {
 	userHandler := handler.NewUserHandler(userService, refreshService, jwtManager, cfg)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
 
-	// Setup router
-	r := router.Setup(healthHandler, userHandler, authMiddleware)
+	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
+	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
+	// silent trust-everyone / trust-no-one fallback. See ADR-020.
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, cfg.TrustedProxies)
+	if err != nil {
+		logger.Fatal("failed to set up router", zap.Error(err))
+	}
 
 	// Create HTTP server
 	srv := &http.Server{

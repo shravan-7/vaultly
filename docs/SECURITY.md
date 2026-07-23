@@ -158,6 +158,7 @@ The same AES-256-GCM function is reused:
 | Storage (server) | bcrypt hash stored in `refresh_tokens` table                                     |
 | Storage (client) | `HttpOnly; Secure; SameSite=Strict` cookie managed by Next.js middleware         |
 | Rotation         | Rotated on every use — old token immediately revoked on redemption               |
+| Client IP        | Requesting IP recorded on the row for audit (`ip_address`); malformed/empty values stored as NULL, never failing the request |
 
 **Rotation flow:**
 
@@ -166,6 +167,8 @@ The same AES-256-GCM function is reused:
 3. API sets `revoked_at = now()` on the old row **within the same transaction** as issuing the new token.
 4. New access token + new refresh token returned. New refresh token cookie set.
 5. If the same (already-revoked) refresh token is submitted again → immediate session termination (all refresh tokens for that user revoked) — indicates potential token theft.
+
+**Client IP & trusted proxies:** the recorded IP comes from Gin's `ClientIP`, which honors `X-Forwarded-For` **only** from the addresses in `TRUSTED_PROXIES` (loopback-only by default). A request that is not from a trusted proxy has its `X-Forwarded-For` ignored, so a client cannot spoof its address to populate the audit field. Set `TRUSTED_PROXIES` to your reverse proxy's address when deployed behind one (see ADR-020).
 
 ### 3.3 Magic Link Token
 
