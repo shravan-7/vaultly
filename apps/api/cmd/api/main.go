@@ -123,11 +123,14 @@ func main() {
 // cost parameters (OWASP defaults via config). Salt and key lengths are fixed
 // and not exposed. See ADR-018.
 func newPasswordHasher(cfg *config.Config) *password.Hasher {
+	// Salt and key lengths are fixed (not config-tunable); read them once from
+	// the OWASP defaults instead of constructing DefaultParams twice.
+	defaults := password.DefaultParams()
 	return password.NewHasher(password.Params{
 		Memory:      cfg.Argon2MemoryKiB,
 		Iterations:  cfg.Argon2Iterations,
 		Parallelism: cfg.Argon2Parallelism,
-		SaltLength:  password.DefaultParams().SaltLength,
-		KeyLength:   password.DefaultParams().KeyLength,
+		SaltLength:  defaults.SaltLength,
+		KeyLength:   defaults.KeyLength,
 	})
 }

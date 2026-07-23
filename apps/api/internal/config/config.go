@@ -167,11 +167,7 @@ func validate(cfg *Config) error {
 	// Argon2id password-hash parameters — bounded so a misconfigured env fails
 	// fast at startup with a clear error instead of a confusing argon2 failure
 	// (or silent fallback to defaults). OWASP defaults are within range.
-	if err := validateArgon2Params(cfg); err != nil {
-		return err
-	}
-
-	return nil
+	return validateArgon2Params(cfg)
 }
 
 // validateArgon2Params enforces sane ranges for the Argon2id cost parameters:

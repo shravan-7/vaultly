@@ -76,3 +76,26 @@ func TestNewHasher_ZeroValueFallsBackToDefaults(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, password.NewHasher(password.DefaultParams()).Check("Password123!", hash))
 }
+
+func TestHasher_Check_VerifiesUnderDifferentConfiguredParams(t *testing.T) {
+	// Central design invariant: Check re-derives with the hash's OWN params, so
+	// a hash produced under one configuration must verify under a Hasher whose
+	// configured params differ. If Check ever used h.params instead of the
+	// decoded ones, this fails — and so would every future parameter bump.
+	producer := password.NewHasher(password.Params{
+		Memory: 32768, Iterations: 3, Parallelism: 2, SaltLength: 16, KeyLength: 32,
+	})
+	hash, err := producer.Hash("Password123!")
+	require.NoError(t, err)
+
+	verifier := password.NewHasher(password.DefaultParams()) // different m/t/p
+	assert.True(t, verifier.Check("Password123!", hash),
+		"a hash must verify using the params encoded in it, not the verifier's")
+}
+
+func TestHasher_Check_RejectsMalformedArgon2idMissingParams(t *testing.T) {
+	h := newHasher(t)
+	// Six segments (so it reaches decodeParams) but the params segment carries
+	// only m, leaving t/p zero. Must fail closed — not panic in argon2.IDKey.
+	assert.False(t, h.Check("anything", "$argon2id$v=19$m=19456$c2FsdA$a2V5"))
+}

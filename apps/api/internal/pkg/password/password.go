@@ -158,6 +158,13 @@ func decodeParams(segment string) (Params, error) {
 			return Params{}, fmt.Errorf("%w: unknown param %q", ErrInvalidHash, k)
 		}
 	}
+	// All three cost params must be present: a hash missing any of m/t/p (e.g.
+	// "$argon2id$v=19$m=19456$salt$key") leaves them zero, which makes
+	// argon2.IDKey divide by parallelism 0 / run with no iterations. Reject it
+	// here so a malformed stored hash fails closed on verify instead of panicking.
+	if p.Memory == 0 || p.Iterations == 0 || p.Parallelism == 0 {
+		return Params{}, fmt.Errorf("%w: missing m/t/p parameter", ErrInvalidHash)
+	}
 	return p, nil
 }
 
