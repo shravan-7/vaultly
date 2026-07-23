@@ -20,6 +20,7 @@ var (
 	errMissingJWTPublicKey   = errors.New("JWT_PUBLIC_KEY is required")
 	errMissingVaultMasterKey = errors.New("VAULT_MASTER_KEY is required")
 	errInvalidAppEnv         = errors.New("APP_ENV must be one of: development, staging, production")
+	errInvalidArgon2Params   = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
 
 // Config holds all configuration for the application.
@@ -51,6 +52,15 @@ type Config struct {
 
 	// Encryption
 	VaultMasterKey string `mapstructure:"VAULT_MASTER_KEY"`
+
+	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
+	// fixed (not tunable); only the cost parameters are exposed. They are
+	// unsigned on purpose: these are non-negative sizes/counts, and matching
+	// argon2's uint32/uint8 parameter types avoids narrowing conversions (and
+	// the gosec G115 nolints they'd require) at the wiring boundary.
+	Argon2MemoryKiB   uint32 `mapstructure:"ARGON2_MEMORY_KIB"`
+	Argon2Iterations  uint32 `mapstructure:"ARGON2_ITERATIONS"`
+	Argon2Parallelism uint8  `mapstructure:"ARGON2_PARALLELISM"`
 }
 
 // Load reads environment variables and returns a Config struct.
@@ -75,6 +85,8 @@ func Load() (*Config, error) {
 		"JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		// Encryption
 		"VAULT_MASTER_KEY",
+		// Password hashing (Argon2id)
+		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
 	}
 
 	for _, envVar := range envVars {
@@ -122,6 +134,11 @@ func setDefaults() {
 	viper.SetDefault("JWT_ACCESS_TOKEN_TTL_MINUTES", 15)
 	viper.SetDefault("JWT_REFRESH_TOKEN_TTL_DAYS", 7)
 	viper.SetDefault("JWT_ISSUER", "vaultly")
+
+	// Password hashing (Argon2id) — OWASP Password Storage Cheat Sheet defaults.
+	viper.SetDefault("ARGON2_MEMORY_KIB", 19456) // 19 MiB
+	viper.SetDefault("ARGON2_ITERATIONS", 2)
+	viper.SetDefault("ARGON2_PARALLELISM", 1)
 }
 
 func validate(cfg *Config) error {
@@ -147,5 +164,19 @@ func validate(cfg *Config) error {
 		return errInvalidAppEnv
 	}
 
+	// Argon2id password-hash parameters — bounded so a misconfigured env fails
+	// fast at startup with a clear error instead of a confusing argon2 failure
+	// (or silent fallback to defaults). OWASP defaults are within range.
+	return validateArgon2Params(cfg)
+}
+
+// validateArgon2Params enforces sane ranges for the Argon2id cost parameters:
+// memory 1–1048576 KiB (1 GiB), iterations 1–10, parallelism 1–16.
+func validateArgon2Params(cfg *Config) error {
+	if cfg.Argon2MemoryKiB < 1 || cfg.Argon2MemoryKiB > 1048576 ||
+		cfg.Argon2Iterations < 1 || cfg.Argon2Iterations > 10 ||
+		cfg.Argon2Parallelism < 1 || cfg.Argon2Parallelism > 16 {
+		return errInvalidArgon2Params
+	}
 	return nil
 }

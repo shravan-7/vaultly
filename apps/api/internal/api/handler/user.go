@@ -61,8 +61,7 @@ func NewUserHandler(userService *service.UserService, refreshService *service.Re
 // Register handles POST /api/v1/auth/register
 func (h *UserHandler) Register(c *gin.Context) {
 	var req dto.RegisterRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -89,8 +88,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 // Login handles POST /api/v1/auth/login
 func (h *UserHandler) Login(c *gin.Context) {
 	var req dto.LoginRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -257,8 +255,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 // For security, always returns success even if email doesn't exist.
 func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	var req dto.PasswordResetRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -302,8 +299,7 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 // Validates a reset token and updates the user's password.
 func (h *UserHandler) ResetPassword(c *gin.Context) {
 	var req dto.PasswordResetConfirmRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -323,8 +319,7 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 // Generates a new email verification token for the user's email.
 func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
 	var req dto.EmailVerificationRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 
@@ -358,8 +353,7 @@ func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
 // Validates an email verification token and marks the user's email as verified.
 func (h *UserHandler) VerifyEmail(c *gin.Context) {
 	var req dto.VerifyEmailRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.ValidationError(c, err.Error())
+	if !bindJSON(c, &req) {
 		return
 	}
 

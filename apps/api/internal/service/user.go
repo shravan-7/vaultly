@@ -56,14 +56,18 @@ type UserService struct {
 	users   UserStore
 	tokens  SingleUseTokenStore
 	refresh *RefreshTokenService
+	hasher  *password.Hasher
 }
 
-// NewUserService creates a UserService over the given stores and refresh service.
-func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService) *UserService {
+// NewUserService creates a UserService over the given stores, refresh service,
+// and password hasher. The hasher owns the Argon2id cost parameters used to
+// hash and verify user passwords (see ADR-018).
+func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService, hasher *password.Hasher) *UserService {
 	return &UserService{
 		users:   users,
 		tokens:  tokens,
 		refresh: refresh,
+		hasher:  hasher,
 	}
 }
 
@@ -79,7 +83,7 @@ func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fu
 		return sqlc.User{}, err
 	}
 
-	hashedPassword, err := password.HashPassword(plainPassword)
+	hashedPassword, err := s.hasher.Hash(plainPassword)
 	if err != nil {
 		return sqlc.User{}, err
 	}
@@ -98,7 +102,7 @@ func (s *UserService) Login(ctx context.Context, email, plainPassword string) (s
 		return sqlc.User{}, err
 	}
 
-	if !password.CheckPassword(plainPassword, user.PasswordHash.String) {
+	if !s.hasher.Check(plainPassword, user.PasswordHash.String) {
 		return sqlc.User{}, ErrInvalidCredentials
 	}
 
@@ -167,7 +171,7 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 		return err
 	}
 
-	hashedPassword, err := password.HashPassword(newPassword)
+	hashedPassword, err := s.hasher.Hash(newPassword)
 	if err != nil {
 		return err
 	}

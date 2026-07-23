@@ -2,8 +2,12 @@ package dto
 
 // RegisterRequest represents the user registration request body
 type RegisterRequest struct {
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required,min=8"`
+	Email string `json:"email" binding:"required,email"`
+	// Password must be 12–128 chars. The minimum is the strength policy; the
+	// maximum is a sane length cap, not the hashing-DoS bound — Argon2id's cost
+	// is set by its config-locked memory parameter (ARGON2_MEMORY_KIB), not by
+	// input length (see ADR-018).
+	Password string `json:"password" binding:"required,min=12,max=128"`
 	FullName string `json:"fullName" binding:"required,min=1"`
 }
 
@@ -56,7 +60,7 @@ type PasswordResetRequest struct {
 // PasswordResetConfirmRequest represents the password reset confirmation request body
 type PasswordResetConfirmRequest struct {
 	Token    string `json:"token" binding:"required"`
-	Password string `json:"password" binding:"required,min=8"`
+	Password string `json:"password" binding:"required,min=12,max=128"`
 }
 
 // EmailVerificationRequest represents the email verification request body
