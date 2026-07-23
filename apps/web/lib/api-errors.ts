@@ -7,11 +7,17 @@ import type { ErrorResponse } from "@/types";
  */
 
 export function getErrorMessage(error: unknown): string {
-  const err = error as ErrorResponse;
-  const errorData = err.response?.data?.error;
+  const errorData = (error as ErrorResponse).response?.data?.error;
 
-  if (errorData?.details && errorData.details.length > 0) {
-    return errorData.details.map((detail) => `${detail.field}: ${detail.message}`).join(", ");
+  // `details` is an array of {field, message} by contract, but some error paths
+  // omit it and a malformed response could put a non-array there. Guard with
+  // Array.isArray so a raw string/object can never reach .map and throw — an
+  // error formatter must never crash on an unexpected shape (it surfaced as
+  // "errorData.details.map is not a function" when the API sent a string).
+  if (errorData && Array.isArray(errorData.details) && errorData.details.length > 0) {
+    return errorData.details
+      .map((detail) => (detail.field ? `${detail.field}: ${detail.message}` : detail.message))
+      .join(", ");
   }
 
   return errorData?.message ?? "An unexpected error occurred";

@@ -11,6 +11,12 @@ import { authService } from "@/services/auth";
 import { getErrorMessage } from "@/lib/api-errors";
 import { Logo } from "@/components/logo";
 
+// Password length bounds, kept in lockstep with the API's DTO policy
+// (dto.RegisterRequest: min=12, max=128). Centralized so the validator and the
+// strength meter can't drift from the enforced rule — or each other.
+const MIN_PASSWORD_LENGTH = 12;
+const MAX_PASSWORD_LENGTH = 128;
+
 const registerSchema = z
   .object({
     fullName: z
@@ -21,7 +27,14 @@ const registerSchema = z
     password: z
       .string()
       .min(1, "Password is required")
-      .min(8, "Password must be at least 8 characters"),
+      .min(
+        MIN_PASSWORD_LENGTH,
+        `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+      )
+      .max(
+        MAX_PASSWORD_LENGTH,
+        `Password must be at most ${MAX_PASSWORD_LENGTH} characters`,
+      ),
     confirmPassword: z.string().min(1, "Please confirm your password"),
     termsAgreed: z.boolean(),
   })
@@ -96,7 +109,7 @@ export default function SignupPage() {
   // Password strength indicator
   const getPasswordStrength = (pwd: string) => {
     if (!pwd) return null;
-    const hasLength = pwd.length >= 8;
+    const hasLength = pwd.length >= MIN_PASSWORD_LENGTH;
     const hasLower = /[a-z]/.test(pwd);
     const hasUpper = /[A-Z]/.test(pwd);
     const hasNumber = /[0-9]/.test(pwd);
