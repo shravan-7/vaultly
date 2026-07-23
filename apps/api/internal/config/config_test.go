@@ -59,19 +59,27 @@ func TestValidate_RejectsOutOfRangeArgon2Params(t *testing.T) {
 // into the unsigned Argon2 fields (uint32/uint8). This is the reason the fields
 // are typed unsigned — so no narrowing conversion is needed at the wiring
 // boundary. Negative or out-of-range uint8 values are rejected at unmarshal.
+// baseEnv is the minimal env Load() needs to pass validation. Each Load test
+// copies it and adds its own variable, so the required-var literals appear once
+// here instead of in every test (goconst flags them past three occurrences).
+func baseEnv() map[string]string {
+	return map[string]string{
+		"APP_ENV":          testEnv,
+		"DATABASE_URL":     "postgres://x",
+		"REDIS_URL":        "redis://x",
+		"JWT_PRIVATE_KEY":  "x",
+		"JWT_PUBLIC_KEY":   "x",
+		"VAULT_MASTER_KEY": "x",
+	}
+}
+
 func TestLoad_PopulatesArgon2ParamsFromEnv(t *testing.T) {
 	viper.Reset()
-	for k, v := range map[string]string{
-		"APP_ENV":            testEnv,
-		"DATABASE_URL":       "postgres://x",
-		"REDIS_URL":          "redis://x",
-		"JWT_PRIVATE_KEY":    "x",
-		"JWT_PUBLIC_KEY":     "x",
-		"VAULT_MASTER_KEY":   "x",
-		"ARGON2_MEMORY_KIB":  "32768",
-		"ARGON2_ITERATIONS":  "3",
-		"ARGON2_PARALLELISM": "4",
-	} {
+	env := baseEnv()
+	env["ARGON2_MEMORY_KIB"] = "32768"
+	env["ARGON2_ITERATIONS"] = "3"
+	env["ARGON2_PARALLELISM"] = "4"
+	for k, v := range env {
 		t.Setenv(k, v)
 	}
 
@@ -80,4 +88,43 @@ func TestLoad_PopulatesArgon2ParamsFromEnv(t *testing.T) {
 	assert.Equal(t, uint32(32768), cfg.Argon2MemoryKiB)
 	assert.Equal(t, uint32(3), cfg.Argon2Iterations)
 	assert.Equal(t, uint8(4), cfg.Argon2Parallelism)
+}
+
+func TestParseTrustedProxies(t *testing.T) {
+	t.Run("empty falls back to the loopback default", func(t *testing.T) {
+		assert.Equal(t, defaultTrustedProxies, parseTrustedProxies(""))
+	})
+	t.Run("only blanks fall back to the loopback default", func(t *testing.T) {
+		assert.Equal(t, defaultTrustedProxies, parseTrustedProxies("  ,  , "))
+	})
+	t.Run("splits and trims a comma-separated list", func(t *testing.T) {
+		assert.Equal(t,
+			[]string{"10.0.0.0/8", "192.168.0.1"},
+			parseTrustedProxies(" 10.0.0.0/8 , 192.168.0.1 "),
+		)
+	})
+}
+
+func TestLoad_TrustedProxiesFromEnv(t *testing.T) {
+	viper.Reset()
+	env := baseEnv()
+	env["TRUSTED_PROXIES"] = "10.0.0.0/8, 192.168.0.1"
+	for k, v := range env {
+		t.Setenv(k, v)
+	}
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"10.0.0.0/8", "192.168.0.1"}, cfg.TrustedProxies)
+}
+
+func TestLoad_TrustedProxiesDefaultsToLoopback(t *testing.T) {
+	viper.Reset()
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, defaultTrustedProxies, cfg.TrustedProxies)
 }

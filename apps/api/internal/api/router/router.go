@@ -1,18 +1,29 @@
 package router
 
 import (
+	"fmt"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 )
 
-// Setup configures all routes for the API server
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware) *gin.Engine {
+// Setup configures all routes for the API server. trustedProxies is the list of
+// IPs/CIDRs allowed to set X-Forwarded-For (loopback-only by default); a bad
+// entry fails fast here rather than silently trusting no one — or everyone.
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, trustedProxies []string) (*gin.Engine, error) {
 	// Set Gin mode based on environment
 	gin.SetMode(gin.ReleaseMode)
 
 	router := gin.New()
+
+	// Trust only the configured proxies to set X-Forwarded-For, so ClientIP
+	// resolves the real client behind a reverse proxy without accepting a
+	// spoofed header from anyone. Loopback-only by default (ADR-020).
+	if err := router.SetTrustedProxies(trustedProxies); err != nil {
+		return nil, fmt.Errorf("configure trusted proxies: %w", err)
+	}
 
 	// Middleware
 	router.Use(gin.Recovery())
@@ -51,5 +62,5 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 		})
 	}
 
-	return router
+	return router, nil
 }

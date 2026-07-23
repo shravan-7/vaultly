@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -54,10 +55,12 @@ func NewRefreshTokenService(store RefreshTokenStore, tx Transactor) *RefreshToke
 
 // Issue generates and stores a new refresh token for a user.
 //
-// The caller's IP address is accepted to keep the signature stable for the
-// future netip.Addr migration but is not yet persisted — it requires the
-// pgtype conversion, so it is intentionally unused (named _) today.
-func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, _, userAgent string) (*RefreshTokenData, error) {
+// ipAddress is the requesting client's address (as resolved by Gin's
+// ClientIP, which honors X-Forwarded-For only from trusted proxies). It is
+// parsed to a netip.Addr and stored for audit; a malformed or empty value is
+// stored as NULL rather than failing the request — the IP is for audit, not
+// auth.
+func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
 	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return nil, err
@@ -67,7 +70,7 @@ func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl t
 		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
 		TokenHash: token.Hash,
 		ExpiresAt: pgtype.Timestamptz{Time: token.ExpiresAt, Valid: true},
-		IpAddress: nil,
+		IpAddress: parseIP(ipAddress),
 		UserAgent: pgtype.Text{String: userAgent, Valid: userAgent != ""},
 	})
 	if err != nil {
@@ -162,4 +165,19 @@ func (s *RefreshTokenService) Revoke(ctx context.Context, tokenID uuid.UUID) err
 // detection.
 func (s *RefreshTokenService) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
 	return s.store.RevokeAllUserRefreshTokens(ctx, pgtype.UUID{Bytes: userID, Valid: true})
+}
+
+// parseIP parses a client IP string into a netip.Addr for storage. An empty or
+// malformed value returns nil — the refresh-token row records no address rather
+// than failing the request, since the IP is an audit field, not an auth check.
+// netip (not net) is used because sqlc generates the column as *netip.Addr.
+func parseIP(ip string) *netip.Addr {
+	if ip == "" {
+		return nil
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return nil
+	}
+	return &addr
 }
