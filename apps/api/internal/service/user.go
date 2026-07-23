@@ -57,17 +57,20 @@ type UserService struct {
 	tokens  SingleUseTokenStore
 	refresh *RefreshTokenService
 	hasher  *password.Hasher
+	tx      Transactor
 }
 
 // NewUserService creates a UserService over the given stores, refresh service,
-// and password hasher. The hasher owns the Argon2id cost parameters used to
-// hash and verify user passwords (see ADR-018).
-func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService, hasher *password.Hasher) *UserService {
+// and password hasher. tx runs the password-reset cascade atomically (see
+// ADR-019); the hasher owns the Argon2id cost parameters used to hash and
+// verify user passwords (see ADR-018).
+func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService, hasher *password.Hasher, tx Transactor) *UserService {
 	return &UserService{
 		users:   users,
 		tokens:  tokens,
 		refresh: refresh,
 		hasher:  hasher,
+		tx:      tx,
 	}
 }
 
@@ -153,8 +156,22 @@ func (s *UserService) CreatePasswordResetToken(ctx context.Context, userID uuid.
 	}, nil
 }
 
-// ResetPassword validates a reset token and updates the user's password.
-// Also revokes all refresh tokens for security (per security spec).
+// ResetPassword validates a reset token and updates the user's password, then
+// invalidates the token and revokes every active session.
+//
+// The password change, the reset-token invalidation, and the session revocation
+// are the same class of multi-write operation ADR-017 made atomic for rotation:
+// they run inside one transaction so a crash or write error between them can
+// never leave a changed password with a still-valid reset token or lingering
+// sessions (SECURITY.md §3.5). Today the four writes — update the password, mark
+// the token used, revoke its sibling reset tokens, revoke all refresh tokens —
+// all enlist via the context-propagated tx, across userStore,
+// singleUseTokenStore, and refreshTokenStore. A failure rolls back the whole
+// cascade, including the password change. See ADR-019.
+//
+// The token lookup and the (slow, memory-hard) Argon2id hash stay outside the
+// transaction: they make no writes, and computing Argon2id while holding a tx
+// open would needlessly pin a connection for tens of milliseconds.
 func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword string) error {
 	// Hash the opaque token for lookup. A malformed token is treated the same as
 	// an invalid/expired/used one — uniform handling avoids a token-format oracle.
@@ -176,39 +193,33 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 		return err
 	}
 
-	// Update the user's password
-	if _, err := s.users.UpdateUserPassword(ctx, pgtype.UUID{Bytes: storedToken.UserID, Valid: true}, hashedPassword); err != nil {
-		return err
-	}
+	userID := pgtype.UUID{Bytes: storedToken.UserID, Valid: true}
 
-	// Mark the reset token as used
-	if markErr := s.tokens.MarkUsed(ctx, KindPasswordReset, storedToken.ID); markErr != nil {
-		// Log warning but don't fail - password was already updated.
-		// The token will expire naturally.
-		logger.Warn("failed to mark password reset token as used",
-			zap.Error(markErr),
-			zap.String("token_id", storedToken.ID.String()))
-	}
+	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		// 1. Update the user's password.
+		if _, err := s.users.UpdateUserPassword(ctx, userID, hashedPassword); err != nil {
+			return err
+		}
 
-	// Revoke all pending password reset tokens for this user
-	if revokeErr := s.tokens.RevokeAllForUser(ctx, KindPasswordReset, storedToken.UserID); revokeErr != nil {
-		// Log warning but don't fail - password was already updated.
-		// Tokens will expire naturally.
-		logger.Warn("failed to revoke pending password reset tokens",
-			zap.Error(revokeErr),
-			zap.String("user_id", storedToken.UserID.String()))
-	}
+		// 2. Mark the consumed reset token used so it cannot be replayed.
+		if err := s.tokens.MarkUsed(ctx, KindPasswordReset, storedToken.ID); err != nil {
+			return err
+		}
 
-	// Revoke all refresh tokens for security (per security spec 3.5)
-	if revokeErr := s.refresh.RevokeAllForUser(ctx, storedToken.UserID); revokeErr != nil {
-		// Log warning but don't fail - password was already updated.
-		// Tokens will expire naturally or be invalidated on next use.
-		logger.Warn("failed to revoke refresh tokens after password reset",
-			zap.Error(revokeErr),
-			zap.String("user_id", storedToken.UserID.String()))
-	}
+		// 3. Revoke this user's remaining pending reset tokens.
+		if err := s.tokens.RevokeAllForUser(ctx, KindPasswordReset, storedToken.UserID); err != nil {
+			return err
+		}
 
-	return nil
+		// 4. Revoke all refresh tokens — a password change ends every session
+		// (SECURITY.md §3.5). RevokeAllForUser forwards the tx context to the
+		// refresh store, so this enlists in the same transaction.
+		if err := s.refresh.RevokeAllForUser(ctx, storedToken.UserID); err != nil {
+			return err
+		}
+
+		return nil
+	})
 }
 
 // RequestEmailVerification generates a new email verification token for a user.
