@@ -27,14 +27,8 @@ const registerSchema = z
     password: z
       .string()
       .min(1, "Password is required")
-      .min(
-        MIN_PASSWORD_LENGTH,
-        `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
-      )
-      .max(
-        MAX_PASSWORD_LENGTH,
-        `Password must be at most ${MAX_PASSWORD_LENGTH} characters`,
-      ),
+      .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`)
+      .max(MAX_PASSWORD_LENGTH, `Password must be at most ${MAX_PASSWORD_LENGTH} characters`),
     confirmPassword: z.string().min(1, "Please confirm your password"),
     termsAgreed: z.boolean(),
   })
