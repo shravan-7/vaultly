@@ -47,9 +47,8 @@ type TokenManager interface {
 type UserService interface {
 	RegisterUser(ctx context.Context, email, password, fullName string) (service.User, error)
 	Login(ctx context.Context, email, password string) (service.User, error)
-	GetUser(ctx context.Context, email string) (service.User, error)
 	GetUserByID(ctx context.Context, userID uuid.UUID) (service.User, error)
-	CreatePasswordResetToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*service.PasswordResetTokenData, error)
+	RequestPasswordReset(ctx context.Context, email string, ttl time.Duration) (*service.PasswordResetTokenData, error)
 	ResetPassword(ctx context.Context, plainToken, newPassword string) error
 	RequestEmailVerification(ctx context.Context, email string, ttl time.Duration) (*service.EmailVerificationTokenData, error)
 	VerifyEmail(ctx context.Context, plainToken string) (service.User, error)
@@ -290,37 +289,34 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 		return
 	}
 
-	// Get user by email (returns error if not found)
-	user, err := h.userService.GetUser(c.Request.Context(), req.Email)
-	if err != nil {
-		// Don't reveal if email exists - return success anyway
-		// This prevents account enumeration attacks
-		response.Success(c, http.StatusOK, gin.H{
-			messageKey: "If an account exists with this email, a password reset link has been sent.",
-		})
-		return
-	}
-
-	// Generate password reset token (1 hour TTL)
-	resetTokenData, err := h.userService.CreatePasswordResetToken(c.Request.Context(), user.ID, 1*time.Hour)
+	// Delegate the lookup + token creation to the service (mirroring
+	// RequestEmailVerification). The service returns (nil, nil) for an unknown
+	// email, so the response body is identical whether or not the account exists
+	// — it cannot be used to enumerate addresses. A genuine failure (e.g. the
+	// store is unreachable) propagates as an error instead of masquerading as a
+	// successful "link sent".
+	resetTokenData, err := h.userService.RequestPasswordReset(c.Request.Context(), req.Email, 1*time.Hour)
 	if err != nil {
 		response.Error(c, httperr.FromService(err, "Failed to generate reset token."))
 		return
 	}
 
-	// The reset token is delivered out-of-band (email) once the mailer is wired.
-	// It must never appear in the response body — returning it would let anyone
-	// who can trigger this request take over the account. Until the mailer exists,
-	// the token is emitted at debug level only: production runs at info, so it is
-	// never emitted there; local dev enables debug to recover it for testing.
-	h.log.Debug("password reset token issued",
-		zap.String("user_id", user.ID.String()),
-		zap.String("token", resetTokenData.Token),
-		zap.String("expires_at", resetTokenData.ExpiresAt.Format(time.RFC3339)),
-	)
+	if resetTokenData != nil {
+		// The reset token is delivered out-of-band (email) once the mailer is
+		// wired. It must never appear in the response body — returning it would
+		// let anyone who can trigger this request take over the account. Until
+		// the mailer exists, the token is emitted at debug level only:
+		// production runs at info, so it is never emitted there; local dev
+		// enables debug to recover it for testing.
+		h.log.Debug("password reset token issued",
+			zap.String("token", resetTokenData.Token),
+			zap.String("expires_at", resetTokenData.ExpiresAt.Format(time.RFC3339)),
+		)
+	}
 
-	// Same message as the unknown-email branch above, so the response cannot be
-	// used to enumerate which emails have accounts.
+	// This is also the response for an unknown email: resetTokenData is nil then
+	// (the service returns (nil, nil) for it), so the body is identical whether or
+	// not the account exists — it cannot be used for enumeration.
 	response.Success(c, http.StatusOK, gin.H{
 		messageKey: "If an account exists with this email, a password reset link has been sent.",
 	})
