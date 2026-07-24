@@ -3,7 +3,7 @@ CREATE TABLE refresh_tokens (
     id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
 
     user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    token_hash  TEXT        NOT NULL,                   -- bcrypt hash of the opaque token
+    token_hash  TEXT        NOT NULL,                   -- SHA-256 hash of the opaque token
     expires_at  TIMESTAMPTZ NOT NULL,
     revoked_at  TIMESTAMPTZ,                            -- NULL = still valid
     ip_address  INET,
