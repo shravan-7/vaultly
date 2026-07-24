@@ -23,6 +23,8 @@ func validConfig() *Config {
 		JWTPublicKey:   "x",
 		VaultMasterKey: "x",
 		AppEnv:         testEnv,
+		// Required allowlist (credentials CORS) — no default.
+		CORSAllowedOrigins: []string{"http://localhost:3000"},
 		// OWASP Argon2id defaults — within the validated range.
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,
@@ -32,6 +34,14 @@ func validConfig() *Config {
 
 func TestValidate_AcceptsOWASPDefaults(t *testing.T) {
 	assert.NoError(t, validate(validConfig()))
+}
+
+// APP_CORS_ORIGINS is required: credentials mode is on, so an unset allowlist
+// must fail fast rather than fall back to an implicit default.
+func TestValidate_RequiresCORSOrigins(t *testing.T) {
+	c := validConfig()
+	c.CORSAllowedOrigins = nil
+	assert.ErrorIs(t, validate(c), errMissingCORSOrigins)
 }
 
 func TestValidate_RejectsOutOfRangeArgon2Params(t *testing.T) {
@@ -65,6 +75,7 @@ func TestValidate_RejectsOutOfRangeArgon2Params(t *testing.T) {
 func baseEnv() map[string]string {
 	return map[string]string{
 		"APP_ENV":          testEnv,
+		"APP_CORS_ORIGINS": "http://localhost:3000",
 		"DATABASE_URL":     "postgres://x",
 		"REDIS_URL":        "redis://x",
 		"JWT_PRIVATE_KEY":  "x",
@@ -127,4 +138,16 @@ func TestLoad_TrustedProxiesDefaultsToLoopback(t *testing.T) {
 	cfg, err := Load()
 	require.NoError(t, err)
 	assert.Equal(t, defaultTrustedProxies, cfg.TrustedProxies)
+}
+
+// Load rejects a missing APP_CORS_ORIGINS end-to-end (env → parse → validate).
+func TestLoad_RequiresCORSOrigins(t *testing.T) {
+	viper.Reset()
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	t.Setenv("APP_CORS_ORIGINS", "")
+
+	_, err := Load()
+	assert.ErrorIs(t, err, errMissingCORSOrigins)
 }

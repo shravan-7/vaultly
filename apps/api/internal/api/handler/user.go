@@ -22,6 +22,14 @@ import (
 
 const messageKey = "message"
 
+// formatTime renders a timestamp in the API's wire format: RFC 3339 in UTC. The
+// previous "2006-01-02T15:04:05Z" literal hard-coded a "Z" (UTC) suffix, which
+// mislabelled any non-UTC time as UTC; converting to UTC first keeps the
+// trailing-"Z" shape clients expect while making the value truthful.
+func formatTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
+
 // TokenIssuer is the write half of the JWT seam: mint an access token for a
 // user, optionally binding the refresh-token id used for rotation. The handler
 // is the only issuer consumer; the middleware never issues.
@@ -106,7 +114,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	response.Success(c, http.StatusCreated, dto.RegisterResponse{
@@ -155,7 +163,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	// Set the refresh-token cookie — HttpOnly; Secure; SameSite=Strict per
@@ -164,7 +172,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, dto.LoginResponse{
 		AccessToken: accessToken,
-		ExpiresAt:   refreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		ExpiresAt:   formatTime(refreshToken.ExpiresAt),
 		User:        userResp,
 	})
 }
@@ -203,7 +211,7 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, dto.RefreshTokenResponse{
 		AccessToken: newAccessToken,
-		ExpiresAt:   newRefreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		ExpiresAt:   formatTime(newRefreshToken.ExpiresAt),
 	})
 }
 
@@ -229,7 +237,7 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	response.Success(c, http.StatusOK, userResp)
@@ -238,18 +246,10 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 // Logout handles POST /api/v1/auth/logout
 // Revokes the current refresh token
 func (h *UserHandler) Logout(c *gin.Context) {
-	// Get the current access token's claims
-	authHeader := c.GetHeader("Authorization")
-	if authHeader == "" {
-		response.Error(c, apperrors.InvalidAuth("Missing authorization header"))
-		return
-	}
-
-	var accessToken string
-	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		accessToken = authHeader[7:]
-	} else {
-		response.Error(c, apperrors.InvalidAuth("Invalid authorization header format"))
+	// Extract the bearer token via the shared parser used by the auth middleware.
+	accessToken, err := middleware.ParseBearerToken(c.GetHeader("Authorization"))
+	if err != nil {
+		response.Error(c, apperrors.InvalidAuth("Missing or invalid authorization header"))
 		return
 	}
 
@@ -266,9 +266,15 @@ func (h *UserHandler) Logout(c *gin.Context) {
 		// we still return success since the logout is effective from the client's perspective.
 		revokeErr := h.refreshService.Revoke(c.Request.Context(), *claims.RefreshTokenID)
 		if revokeErr != nil {
-			// Token might already be expired/revoked - acceptable for logout.
-			// The access token will expire naturally, fully terminating the session.
-			_ = revokeErr
+			// A failed revoke is acceptable for logout — the token may already be
+			// expired/revoked, and the access token expires naturally, ending the
+			// session regardless — but surface it at warn so a persistent failure
+			// (store down, not a benign already-revoked token) is observable
+			// instead of silently dropped.
+			h.log.Warn("logout: failed to revoke refresh token",
+				zap.String("refresh_token_id", claims.RefreshTokenID.String()),
+				zap.Error(revokeErr),
+			)
 		}
 	}
 
@@ -397,7 +403,7 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	response.Success(c, http.StatusOK, gin.H{

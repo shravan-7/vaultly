@@ -20,9 +20,28 @@ var (
 	errMissingJWTPrivateKey  = errors.New("JWT_PRIVATE_KEY is required")
 	errMissingJWTPublicKey   = errors.New("JWT_PUBLIC_KEY is required")
 	errMissingVaultMasterKey = errors.New("VAULT_MASTER_KEY is required")
+	errMissingCORSOrigins    = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv         = errors.New("APP_ENV must be one of: development, staging, production")
 	errInvalidArgon2Params   = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
+
+// Canonical APP_ENV values. Defined here in the config layer rather than reused
+// from the sqlc-generated database AppEnvType: that type maps a DB enum column
+// and importing it would make config reach into the persistence layer. Callers
+// comparing cfg.AppEnv should use these constants instead of literal strings.
+const (
+	AppEnvDevelopment = "development"
+	AppEnvStaging     = "staging"
+	AppEnvProduction  = "production"
+)
+
+// validAppEnvs is the accepted set of APP_ENV values; validation is one map
+// lookup rather than a chain of string comparisons.
+var validAppEnvs = map[string]struct{}{
+	AppEnvDevelopment: {},
+	AppEnvStaging:     {},
+	AppEnvProduction:  {},
+}
 
 // Config holds all configuration for the application.
 // Variables are loaded from environment variables using Viper.
@@ -36,6 +55,13 @@ type Config struct {
 	// to your reverse proxy's address when deployed behind one. Set manually in
 	// Load (comma-separated env values don't mapstructure-decode into a slice).
 	TrustedProxies []string
+
+	// CORSAllowedOrigins is the list of origins the CORS middleware permits
+	// (Access-Control-Allow-Origin). Required — credentials mode is on, so the
+	// allowlist is security-critical and has no implicit default; set
+	// APP_CORS_ORIGINS explicitly (e.g. the web app origin(s)). Set manually in
+	// Load for the same reason as TrustedProxies.
+	CORSAllowedOrigins []string
 
 	// Database
 	DatabaseURL             string `mapstructure:"DATABASE_URL"`
@@ -83,7 +109,7 @@ func Load() (*Config, error) {
 	// Bind all environment variables to Viper
 	envVars := []string{
 		// Server
-		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES",
+		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES", "APP_CORS_ORIGINS",
 		// Database
 		"DATABASE_URL", "DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
 		// Redis
@@ -111,6 +137,13 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
 	}
 
+	// TrustedProxies and CORSAllowedOrigins are comma-separated env values;
+	// viper does not split env strings into slices, so parse them explicitly
+	// before validate() — CORSAllowedOrigins is required, and the check needs
+	// the parsed slice. TrustedProxies defaults to loopback-only when unset.
+	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
+	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(viper.GetString("APP_CORS_ORIGINS"))
+
 	// Validate required fields
 	if err := validate(&cfg); err != nil {
 		return nil, fmt.Errorf("config validation failed: %w", err)
@@ -119,10 +152,6 @@ func Load() (*Config, error) {
 	// Convert duration fields
 	cfg.JWTAccessTTL = time.Duration(cfg.JWTAccessTokenTTLMinutes) * time.Minute
 	cfg.JWTRefreshTTL = time.Duration(cfg.JWTRefreshTokenTTLDays) * 24 * time.Hour
-
-	// TrustedProxies is a comma-separated env value; viper does not split env
-	// strings into slices, so parse it explicitly (loopback-only default).
-	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
 
 	return &cfg, nil
 }
@@ -133,11 +162,10 @@ func Load() (*Config, error) {
 // — e.g. an AWS ALB's range, or Cloudflare's IPs. See ADR-020.
 var defaultTrustedProxies = []string{"127.0.0.0/8", "::1/128"}
 
-// parseTrustedProxies splits a comma-separated TRUSTED_PROXIES value into a list
-// of IPs/CIDRs. An empty/unset value (or only blanks) yields the loopback-only
-// default. Individual entries are validated by Gin's SetTrustedProxies at
-// startup.
-func parseTrustedProxies(raw string) []string {
+// splitCSV splits a comma-separated env value into trimmed, non-empty entries.
+// An empty/unset value (or only blanks) yields def. Viper does not split env
+// strings into slices, so the list-shaped config values route through this.
+func splitCSV(raw string, def []string) []string {
 	parts := strings.Split(raw, ",")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
@@ -146,14 +174,30 @@ func parseTrustedProxies(raw string) []string {
 		}
 	}
 	if len(out) == 0 {
-		return defaultTrustedProxies
+		return def
 	}
 	return out
 }
 
+// parseTrustedProxies splits TRUSTED_PROXIES into IPs/CIDRs, defaulting to the
+// loopback-only set. Individual entries are validated by Gin's
+// SetTrustedProxies at startup.
+func parseTrustedProxies(raw string) []string {
+	return splitCSV(raw, defaultTrustedProxies)
+}
+
+// parseCORSAllowedOrigins splits APP_CORS_ORIGINS into origins. Unlike
+// parseTrustedProxies it has no default: the allowlist is required (validated in
+// validate()) because credentials mode is on, so an implicit localhost fallback
+// would mask a misconfigured deployment. The CORS middleware rejects a "*"
+// entry at runtime (incompatible with credentials mode).
+func parseCORSAllowedOrigins(raw string) []string {
+	return splitCSV(raw, nil)
+}
+
 func setDefaults() {
 	// Server
-	viper.SetDefault("APP_ENV", "development")
+	viper.SetDefault("APP_ENV", AppEnvDevelopment)
 	viper.SetDefault("APP_PORT", 8080)
 
 	// Database
@@ -193,9 +237,12 @@ func validate(cfg *Config) error {
 	if cfg.VaultMasterKey == "" {
 		return errMissingVaultMasterKey
 	}
+	if len(cfg.CORSAllowedOrigins) == 0 {
+		return errMissingCORSOrigins
+	}
 
 	// Validate format
-	if cfg.AppEnv != "development" && cfg.AppEnv != "staging" && cfg.AppEnv != "production" {
+	if _, ok := validAppEnvs[cfg.AppEnv]; !ok {
 		return errInvalidAppEnv
 	}
 

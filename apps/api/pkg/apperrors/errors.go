@@ -51,12 +51,22 @@ type AppError struct {
 	Field      string
 }
 
-// Error returns the error message
+// Error renders the error for logging and standard-error use. It includes the
+// Message (the human text) — previously only the Code and any wrapped cause
+// were shown, so logging an *AppError dropped its most useful field. The Code
+// always prefixes so the typed value is still machine-greppable; Unwrap
+// (below) preserves errors.Is matching on the wrapped cause.
 func (e *AppError) Error() string {
-	if e.Err != nil {
+	switch {
+	case e.Err != nil && e.Message != "":
+		return fmt.Sprintf("%s: %s: %v", e.Code, e.Message, e.Err)
+	case e.Err != nil:
 		return fmt.Sprintf("%s: %v", e.Code, e.Err)
+	case e.Message != "":
+		return fmt.Sprintf("%s: %s", e.Code, e.Message)
+	default:
+		return string(e.Code)
 	}
-	return string(e.Code)
 }
 
 // Unwrap returns the underlying error

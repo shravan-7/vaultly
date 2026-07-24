@@ -80,15 +80,18 @@ func main() {
 		zapLog.Fatal("failed to initialize JWT manager", zap.Error(err))
 	}
 
-	// Setup handlers
-	healthHandler := handler.NewHealthHandler()
+	// Setup handlers. The health handler takes the DB pool so /readyz can ping
+	// it; /healthz stays dependency-free.
+	healthHandler := handler.NewHealthHandler(db)
 	userHandler := handler.NewUserHandler(userService, refreshService, jwtManager, cfg, zapLog)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
-	// silent trust-everyone / trust-no-one fallback. See ADR-020.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, cfg.TrustedProxies)
+	// silent trust-everyone / trust-no-one fallback. See ADR-020. The Gin run
+	// mode is set inside Setup from appEnv (debug in development, release
+	// elsewhere) so it cannot drift from the configured environment.
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, cfg.TrustedProxies, cfg.CORSAllowedOrigins, cfg.AppEnv)
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
