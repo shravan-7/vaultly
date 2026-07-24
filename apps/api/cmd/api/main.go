@@ -32,17 +32,22 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Initialize logger
-	if err = logger.Initialize(&logger.Config{
+	// Initialize the root *zap.Logger and thread it through component
+	// constructors; pkg/logger holds no global, so nothing can nil-deref before
+	// this point and every log site declares its dependency explicitly. The var
+	// is named zapLog (not log) because gocritic's exitAfterDefer treats a
+	// `log.Fatal` call as stdlib log.Fatal and would flag the defer above.
+	zapLog, err := logger.Initialize(&logger.Config{
 		Environment: cfg.AppEnv,
 		Level:       "info",
-	}); err != nil {
+	})
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
 		os.Exit(1)
 	}
-	defer logger.Sync()
+	defer logger.Sync(zapLog)
 
-	logger.Info("starting vaultly api",
+	zapLog.Info("starting vaultly api",
 		zap.String("env", cfg.AppEnv),
 		zap.Int("port", cfg.AppPort),
 	)
@@ -56,28 +61,28 @@ func main() {
 		time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute,
 	)
 	if err != nil {
-		logger.Fatal("failed to connect to database", zap.Error(err))
+		zapLog.Fatal("failed to connect to database", zap.Error(err))
 	}
 	defer db.Close()
 
-	logger.Info("database connection established")
+	zapLog.Info("database connection established")
 
 	// Wire up dependencies: Database → Stores → Services → Handler. The three
 	// narrow stores, the refresh service, and the transactional user service are
 	// assembled in newServices; a single Transactor serves every multi-write
 	// operation — refresh-token rotation and the password-reset cascade (ADR-019).
-	userService, refreshService := newServices(db, cfg)
+	userService, refreshService := newServices(db, cfg, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
 	jwtManager, err := newJWTManager(cfg)
 	if err != nil {
-		logger.Fatal("failed to initialize JWT manager", zap.Error(err))
+		zapLog.Fatal("failed to initialize JWT manager", zap.Error(err))
 	}
 
 	// Setup handlers
 	healthHandler := handler.NewHealthHandler()
-	userHandler := handler.NewUserHandler(userService, refreshService, jwtManager, cfg)
+	userHandler := handler.NewUserHandler(userService, refreshService, jwtManager, cfg, zapLog)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
@@ -85,7 +90,7 @@ func main() {
 	// silent trust-everyone / trust-no-one fallback. See ADR-020.
 	r, err := router.Setup(healthHandler, userHandler, authMiddleware, cfg.TrustedProxies)
 	if err != nil {
-		logger.Fatal("failed to set up router", zap.Error(err))
+		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
 
 	// Create HTTP server
@@ -98,9 +103,9 @@ func main() {
 
 	// Start server in a goroutine
 	go func() {
-		logger.Info("server listening", zap.String("addr", srv.Addr))
+		zapLog.Info("server listening", zap.String("addr", srv.Addr))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Fatal("server failed to start", zap.Error(err))
+			zapLog.Fatal("server failed to start", zap.Error(err))
 		}
 	}()
 
@@ -109,30 +114,30 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
-	logger.Info("shutting down server...")
+	zapLog.Info("shutting down server...")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
-		logger.Error("server forced to shutdown", zap.Error(err))
+		zapLog.Error("server forced to shutdown", zap.Error(err))
 	}
 
-	logger.Info("server exited")
+	zapLog.Info("server exited")
 }
 
 // newServices wires the three narrow stores into the refresh and user services
 // over a single Transactor. The Transactor backs every multi-write operation:
 // refresh-token rotation (ADR-017) and the transactional password-reset cascade
 // (ADR-019).
-func newServices(db *database.Pool, cfg *config.Config) (*service.UserService, *service.RefreshTokenService) {
+func newServices(db *database.Pool, cfg *config.Config, log *zap.Logger) (*service.UserService, *service.RefreshTokenService) {
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
 	transactor := postgres.NewTransactor(db)
 
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor)
-	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, newPasswordHasher(cfg), transactor)
+	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, newPasswordHasher(cfg), transactor, log)
 	return userService, refreshService
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -21,16 +20,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/service"
-	"github.com/shravan-7/vaultly/pkg/logger"
 )
-
-// TestMain installs a no-op logger so handler paths that log (the debug token
-// logs on password-reset / email-verification) don't nil-deref the package-level
-// *zap.Logger, which is only initialized in real binaries via logger.Initialize.
-func TestMain(m *testing.M) {
-	logger.Logger = zap.NewNop()
-	os.Exit(m.Run())
-}
 
 // tokenManagerStub satisfies handler.TokenManager (TokenIssuer +
 // middleware.TokenValidator) with canned outcomes — no crypto. It records
@@ -62,7 +52,7 @@ func newServiceStack(t *testing.T) (*service.UserService, *service.RefreshTokenS
 	t.Helper()
 	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), mock.NewTransactor())
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, hasher, mock.NewTransactor()), refreshSvc
+	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, hasher, mock.NewTransactor(), zap.NewNop()), refreshSvc
 }
 
 func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *service.UserService) {
@@ -71,7 +61,7 @@ func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *serv
 	return handler.NewUserHandler(userSvc, refreshSvc, tm, &config.Config{
 		AppEnv:        "development",
 		JWTRefreshTTL: 7 * 24 * time.Hour,
-	}), userSvc
+	}, zap.NewNop()), userSvc
 }
 
 func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {

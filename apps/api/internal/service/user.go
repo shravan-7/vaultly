@@ -12,7 +12,6 @@ import (
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
-	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
 var (
@@ -58,19 +57,22 @@ type UserService struct {
 	refresh *RefreshTokenService
 	hasher  *password.Hasher
 	tx      Transactor
+	log     *zap.Logger
 }
 
 // NewUserService creates a UserService over the given stores, refresh service,
 // and password hasher. tx runs the password-reset cascade atomically (see
 // ADR-019); the hasher owns the Argon2id cost parameters used to hash and
-// verify user passwords (see ADR-018).
-func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService, hasher *password.Hasher, tx Transactor) *UserService {
+// verify user passwords (see ADR-018). log receives non-fatal warnings (e.g. a
+// verification token that could not be marked used after a successful verify).
+func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService, hasher *password.Hasher, tx Transactor, log *zap.Logger) *UserService {
 	return &UserService{
 		users:   users,
 		tokens:  tokens,
 		refresh: refresh,
 		hasher:  hasher,
 		tx:      tx,
+		log:     log,
 	}
 }
 
@@ -279,7 +281,7 @@ func (s *UserService) VerifyEmail(ctx context.Context, plainToken string) (sqlc.
 	// Mark the verification token as used
 	if markErr := s.tokens.MarkUsed(ctx, KindEmailVerification, storedToken.ID); markErr != nil {
 		// Log warning but don't fail - email was already verified.
-		logger.Warn("failed to mark email verification token as used",
+		s.log.Warn("failed to mark email verification token as used",
 			zap.Error(markErr),
 			zap.String("token_id", storedToken.ID.String()),
 			zap.String("user_id", storedToken.UserID.String()))
