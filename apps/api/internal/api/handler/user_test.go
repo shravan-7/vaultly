@@ -46,8 +46,10 @@ func (s *tokenManagerStub) ValidateToken(string) (*jwt.Claims, error) {
 }
 
 // newServiceStack wires real services over in-memory stores — the same harness
-// the service tests use. The handler takes concrete *service types, so the real
-// service logic runs and only the JWT seam is stubbed.
+// the service tests use. The handler depends on consumer-owned service ports
+// (handler.UserService / RefreshService); the real *service.UserService /
+// *RefreshTokenService satisfy them structurally, so the real service logic
+// runs and only the JWT seam is stubbed.
 func newServiceStack(t *testing.T) (*service.UserService, *service.RefreshTokenService) {
 	t.Helper()
 	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), mock.NewTransactor())
