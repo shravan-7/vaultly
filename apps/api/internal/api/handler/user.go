@@ -266,9 +266,15 @@ func (h *UserHandler) Logout(c *gin.Context) {
 		// we still return success since the logout is effective from the client's perspective.
 		revokeErr := h.refreshService.Revoke(c.Request.Context(), *claims.RefreshTokenID)
 		if revokeErr != nil {
-			// Token might already be expired/revoked - acceptable for logout.
-			// The access token will expire naturally, fully terminating the session.
-			_ = revokeErr
+			// A failed revoke is acceptable for logout — the token may already be
+			// expired/revoked, and the access token expires naturally, ending the
+			// session regardless — but surface it at warn so a persistent failure
+			// (store down, not a benign already-revoked token) is observable
+			// instead of silently dropped.
+			h.log.Warn("logout: failed to revoke refresh token",
+				zap.String("refresh_token_id", claims.RefreshTokenID.String()),
+				zap.Error(revokeErr),
+			)
 		}
 	}
 
