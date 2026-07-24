@@ -7,16 +7,23 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
+	"github.com/shravan-7/vaultly/internal/config"
 )
 
 // Setup configures all routes for the API server. trustedProxies is the list of
 // IPs/CIDRs allowed to set X-Forwarded-For (loopback-only by default); a bad
 // entry fails fast here rather than silently trusting no one — or everyone.
 // corsAllowedOrigins is the allowlist the CORS middleware enforces (localhost
-// dev origins by default).
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, trustedProxies, corsAllowedOrigins []string) (*gin.Engine, error) {
-	// Set Gin mode based on environment
-	gin.SetMode(gin.ReleaseMode)
+// dev origins by default). appEnv selects the Gin run mode (debug in
+// development, release in staging/production).
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, trustedProxies, corsAllowedOrigins []string, appEnv string) (*gin.Engine, error) {
+	// Set the Gin run mode from the environment: debug in development (verbose
+	// routing logs), release in staging/production.
+	if appEnv == config.AppEnvDevelopment {
+		gin.SetMode(gin.DebugMode)
+	} else {
+		gin.SetMode(gin.ReleaseMode)
+	}
 
 	router := gin.New()
 

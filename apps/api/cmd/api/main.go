@@ -87,8 +87,10 @@ func main() {
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
-	// silent trust-everyone / trust-no-one fallback. See ADR-020.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, cfg.TrustedProxies, cfg.CORSAllowedOrigins)
+	// silent trust-everyone / trust-no-one fallback. See ADR-020. The Gin run
+	// mode is set inside Setup from appEnv (debug in development, release
+	// elsewhere) so it cannot drift from the configured environment.
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, cfg.TrustedProxies, cfg.CORSAllowedOrigins, cfg.AppEnv)
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
