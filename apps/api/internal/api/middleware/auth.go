@@ -52,23 +52,14 @@ func NewAuthMiddleware(validator TokenValidator) *AuthMiddleware {
 // RequireAuth validates the JWT token and sets the user ID in the context
 func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Get Authorization header
-		authHeader := c.GetHeader("Authorization")
-		if authHeader == "" {
-			response.Error(c, apperrors.Unauthorized("Missing authorization header"))
+		// Extract the bearer token via the shared parser (also used by the
+		// Logout handler) so the two can't drift apart on header-shape rules.
+		tokenString, err := ParseBearerToken(c.GetHeader("Authorization"))
+		if err != nil {
+			response.Error(c, apperrors.Unauthorized("Missing or invalid authorization header"))
 			c.Abort()
 			return
 		}
-
-		// Check Bearer format
-		parts := strings.Split(authHeader, " ")
-		if len(parts) != 2 || parts[0] != "Bearer" {
-			response.Error(c, apperrors.Unauthorized("Invalid authorization header format"))
-			c.Abort()
-			return
-		}
-
-		tokenString := parts[1]
 
 		// Validate token
 		claims, err := m.validator.ValidateToken(tokenString)
@@ -93,6 +84,27 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 
 		c.Next()
 	}
+}
+
+// ErrMalformedAuthHeader is returned by ParseBearerToken when the Authorization
+// header is absent or not a single "Bearer <token>" value. It is a comparable
+// sentinel so callers can match it via errors.Is, though most just translate it
+// to a 401 in their preferred error code.
+var ErrMalformedAuthHeader = errors.New("authorization header must be 'Bearer <token>'")
+
+// ParseBearerToken extracts the opaque token from a "Bearer <token>"
+// Authorization header. It is the single place that parsing lives, so the auth
+// middleware and the Logout handler cannot drift apart on header-shape rules —
+// they previously each hand-rolled it (Split vs. prefix-slice) with subtly
+// different behavior. It demands exactly two space-separated parts whose scheme
+// is "Bearer" (case-sensitive, RFC 6750 §2.1); an empty or otherwise-shaped
+// header yields ErrMalformedAuthHeader for the caller to map to its error code.
+func ParseBearerToken(authHeader string) (string, error) {
+	parts := strings.Split(authHeader, " ")
+	if len(parts) != 2 || parts[0] != "Bearer" {
+		return "", ErrMalformedAuthHeader
+	}
+	return parts[1], nil
 }
 
 // GetUserID extracts the user ID from the Gin context

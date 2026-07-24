@@ -246,18 +246,10 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 // Logout handles POST /api/v1/auth/logout
 // Revokes the current refresh token
 func (h *UserHandler) Logout(c *gin.Context) {
-	// Get the current access token's claims
-	authHeader := c.GetHeader("Authorization")
-	if authHeader == "" {
-		response.Error(c, apperrors.InvalidAuth("Missing authorization header"))
-		return
-	}
-
-	var accessToken string
-	if len(authHeader) > 7 && authHeader[:7] == "Bearer " {
-		accessToken = authHeader[7:]
-	} else {
-		response.Error(c, apperrors.InvalidAuth("Invalid authorization header format"))
+	// Extract the bearer token via the shared parser used by the auth middleware.
+	accessToken, err := middleware.ParseBearerToken(c.GetHeader("Authorization"))
+	if err != nil {
+		response.Error(c, apperrors.InvalidAuth("Missing or invalid authorization header"))
 		return
 	}
 
