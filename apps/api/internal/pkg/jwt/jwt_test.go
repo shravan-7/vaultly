@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/shravan-7/vaultly/internal/config"
 	vaultjwt "github.com/shravan-7/vaultly/internal/pkg/jwt"
 )
 
@@ -49,16 +48,25 @@ func b64PublicPEM(t *testing.T, pub *rsa.PublicKey) string {
 	}))
 }
 
-// newManager builds a *jwt.Manager over the given keypair and issuer, mirroring
-// production wiring (base64-PEM keys decoded from config).
+// managerConfig builds the narrow ManagerConfig for a test keypair + issuer,
+// mirroring production wiring (base64-PEM keys decoded from config). Shared by
+// newManager (happy path) and the weak-key rejection test, which asserts
+// NewManager's error rather than the returned manager.
+func managerConfig(t *testing.T, key *rsa.PrivateKey, issuer string) vaultjwt.ManagerConfig {
+	t.Helper()
+	return vaultjwt.ManagerConfig{
+		PrivateKey: b64PrivatePEM(t, key),
+		PublicKey:  b64PublicPEM(t, &key.PublicKey),
+		Issuer:     issuer,
+		AccessTTL:  15 * time.Minute,
+	}
+}
+
+// newManager builds a *jwt.Manager over the given keypair + issuer for
+// happy-path tests, failing the test if NewManager errors.
 func newManager(t *testing.T, key *rsa.PrivateKey, issuer string) *vaultjwt.Manager {
 	t.Helper()
-	m, err := vaultjwt.NewManager(&config.Config{
-		JWTPrivateKey: b64PrivatePEM(t, key),
-		JWTPublicKey:  b64PublicPEM(t, &key.PublicKey),
-		JWTIssuer:     issuer,
-		JWTAccessTTL:  15 * time.Minute,
-	})
+	m, err := vaultjwt.NewManager(managerConfig(t, key, issuer))
 	require.NoError(t, err)
 	return m
 }
@@ -147,11 +155,6 @@ func TestManager_RejectsWeakRSAKey(t *testing.T) {
 	weak, err := rsa.GenerateKey(rand.Reader, 1024)
 	require.NoError(t, err)
 
-	_, err = vaultjwt.NewManager(&config.Config{
-		JWTPrivateKey: b64PrivatePEM(t, weak),
-		JWTPublicKey:  b64PublicPEM(t, &weak.PublicKey),
-		JWTIssuer:     "vaultly",
-		JWTAccessTTL:  15 * time.Minute,
-	})
+	_, err = vaultjwt.NewManager(managerConfig(t, weak, "vaultly"))
 	require.ErrorIs(t, err, vaultjwt.ErrWeakRSAKey)
 }

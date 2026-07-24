@@ -68,8 +68,9 @@ func main() {
 	// operation — refresh-token rotation and the password-reset cascade (ADR-019).
 	userService, refreshService := newServices(db, cfg)
 
-	// Initialize JWT manager for token generation
-	jwtManager, err := jwt.NewManager(cfg)
+	// Initialize JWT manager for token generation. newJWTManager narrows config
+	// to just the fields the signer uses (see its doc comment).
+	jwtManager, err := newJWTManager(cfg)
 	if err != nil {
 		logger.Fatal("failed to initialize JWT manager", zap.Error(err))
 	}
@@ -133,6 +134,20 @@ func newServices(db *database.Pool, cfg *config.Config) (*service.UserService, *
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor)
 	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, newPasswordHasher(cfg), transactor)
 	return userService, refreshService
+}
+
+// newJWTManager builds the JWT manager from config, handing it only the fields
+// it uses — the RSA keypair, the issuer bound on both mint and validate, and
+// the access-token TTL — rather than the whole *config.Config. The signer can
+// therefore never reach unrelated secrets such as the vault master key or the
+// database URL. Mirrors newPasswordHasher as the config→component seam.
+func newJWTManager(cfg *config.Config) (*jwt.Manager, error) {
+	return jwt.NewManager(jwt.ManagerConfig{
+		PrivateKey: cfg.JWTPrivateKey,
+		PublicKey:  cfg.JWTPublicKey,
+		Issuer:     cfg.JWTIssuer,
+		AccessTTL:  cfg.JWTAccessTTL,
+	})
 }
 
 // newPasswordHasher builds the Argon2id password hasher from config-driven
