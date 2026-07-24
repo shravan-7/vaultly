@@ -39,57 +39,75 @@ func toPgUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
 }
 
-func (s *userStore) CreateUser(ctx context.Context, email, passwordHash, fullName string) (sqlc.User, error) {
-	return s.queries(ctx).CreateUser(ctx, sqlc.CreateUserParams{
+// toUser maps a generated sqlc.User row into the domain service.User. It is the
+// only place that knows the sqlc/pgtype field shapes exist (ADR-021); everything
+// above the store seam receives the clean domain type.
+func toUser(u *sqlc.User) service.User {
+	return service.User{
+		ID:            uuid.UUID(u.ID.Bytes),
+		Email:         u.Email,
+		PasswordHash:  u.PasswordHash.String,
+		FullName:      u.FullName,
+		EmailVerified: u.EmailVerifiedAt.Valid,
+		CreatedAt:     u.CreatedAt.Time,
+	}
+}
+
+func (s *userStore) CreateUser(ctx context.Context, email, passwordHash, fullName string) (service.User, error) {
+	u, err := s.queries(ctx).CreateUser(ctx, sqlc.CreateUserParams{
 		Email:        email,
 		PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
 		FullName:     fullName,
 	})
+	if err != nil {
+		return service.User{}, err
+	}
+	return toUser(&u), nil
 }
 
-func (s *userStore) GetUserByEmail(ctx context.Context, email string) (sqlc.User, error) {
-	user, err := s.queries(ctx).GetUserByEmail(ctx, email)
+func (s *userStore) GetUserByEmail(ctx context.Context, email string) (service.User, error) {
+	u, err := s.queries(ctx).GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return sqlc.User{}, service.ErrUserNotFound
+			return service.User{}, service.ErrUserNotFound
 		}
-		return sqlc.User{}, err
+		return service.User{}, err
 	}
-	return user, nil
+	return toUser(&u), nil
 }
 
-func (s *userStore) GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error) {
-	user, err := s.queries(ctx).GetUserByID(ctx, toPgUUID(userID))
+func (s *userStore) GetUserByID(ctx context.Context, userID uuid.UUID) (service.User, error) {
+	u, err := s.queries(ctx).GetUserByID(ctx, toPgUUID(userID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return sqlc.User{}, service.ErrUserNotFound
+			return service.User{}, service.ErrUserNotFound
 		}
-		return sqlc.User{}, err
+		return service.User{}, err
 	}
-	return user, nil
+	return toUser(&u), nil
 }
 
-func (s *userStore) UpdateUserPassword(ctx context.Context, userID pgtype.UUID, passwordHash string) (sqlc.User, error) {
-	user, err := s.queries(ctx).UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{
-		ID:           userID,
+func (s *userStore) UpdateUserPassword(ctx context.Context, userID uuid.UUID, passwordHash string) (service.User, error) {
+	u, err := s.queries(ctx).UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{
+		ID:           toPgUUID(userID),
 		PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return sqlc.User{}, service.ErrUserNotFound
+			return service.User{}, service.ErrUserNotFound
 		}
-		return sqlc.User{}, err
+		return service.User{}, err
 	}
-	return user, nil
+	return toUser(&u), nil
 }
 
-func (s *userStore) VerifyUserEmail(ctx context.Context, userID pgtype.UUID) (sqlc.User, error) {
-	user, err := s.queries(ctx).VerifyUserEmail(ctx, userID)
+func (s *userStore) VerifyUserEmail(ctx context.Context, userID uuid.UUID) (service.User, error) {
+	u, err := s.queries(ctx).VerifyUserEmail(ctx, toPgUUID(userID))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return sqlc.User{}, service.ErrUserNotFound
+			return service.User{}, service.ErrUserNotFound
 		}
-		return sqlc.User{}, err
+		return service.User{}, err
 	}
-	return user, nil
+	return toUser(&u), nil
 }

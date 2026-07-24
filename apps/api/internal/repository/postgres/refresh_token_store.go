@@ -3,7 +3,10 @@ package postgres
 import (
 	"context"
 	"errors"
+	"net/netip"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -33,34 +36,62 @@ func (s *refreshTokenStore) queries(ctx context.Context) *sqlc.Queries {
 	return sqlc.New(s.pool)
 }
 
-func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, arg *sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error) {
-	return s.queries(ctx).CreateRefreshToken(ctx, *arg)
+// toStoredRefreshToken maps a generated sqlc.RefreshToken row into the domain
+// service.StoredRefreshToken. It is the only place that knows the sqlc/pgtype
+// field shapes exist (ADR-021); everything above the store seam receives the
+// clean domain type. A NULL revoked_at becomes a nil *time.Time (active).
+func toStoredRefreshToken(t *sqlc.RefreshToken) service.StoredRefreshToken {
+	var revokedAt *time.Time
+	if t.RevokedAt.Valid {
+		at := t.RevokedAt.Time
+		revokedAt = &at
+	}
+	return service.StoredRefreshToken{
+		ID:        uuid.UUID(t.ID.Bytes),
+		UserID:    uuid.UUID(t.UserID.Bytes),
+		ExpiresAt: t.ExpiresAt.Time,
+		RevokedAt: revokedAt,
+	}
+}
+
+func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (service.StoredRefreshToken, error) {
+	t, err := s.queries(ctx).CreateRefreshToken(ctx, sqlc.CreateRefreshTokenParams{
+		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
+		TokenHash: tokenHash,
+		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
+		IpAddress: ipAddress,
+		UserAgent: pgtype.Text{String: userAgent, Valid: userAgent != ""},
+	})
+	if err != nil {
+		return service.StoredRefreshToken{}, err
+	}
+	return toStoredRefreshToken(&t), nil
 }
 
 // GetRefreshTokenByHash returns the raw row including revoked/expired tokens;
 // see service.RefreshTokenStore for why this must not filter.
-func (s *refreshTokenStore) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (sqlc.RefreshToken, error) {
-	token, err := s.queries(ctx).GetRefreshTokenByHash(ctx, tokenHash)
+func (s *refreshTokenStore) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (service.StoredRefreshToken, error) {
+	t, err := s.queries(ctx).GetRefreshTokenByHash(ctx, tokenHash)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return sqlc.RefreshToken{}, service.ErrUserNotFound
+			return service.StoredRefreshToken{}, service.ErrUserNotFound
 		}
-		return sqlc.RefreshToken{}, err
+		return service.StoredRefreshToken{}, err
 	}
-	return token, nil
+	return toStoredRefreshToken(&t), nil
 }
 
-func (s *refreshTokenStore) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error) {
-	token, err := s.queries(ctx).RevokeRefreshToken(ctx, id)
+func (s *refreshTokenStore) RevokeRefreshToken(ctx context.Context, id uuid.UUID) (service.StoredRefreshToken, error) {
+	t, err := s.queries(ctx).RevokeRefreshToken(ctx, toPgUUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return sqlc.RefreshToken{}, service.ErrUserNotFound
+			return service.StoredRefreshToken{}, service.ErrUserNotFound
 		}
-		return sqlc.RefreshToken{}, err
+		return service.StoredRefreshToken{}, err
 	}
-	return token, nil
+	return toStoredRefreshToken(&t), nil
 }
 
-func (s *refreshTokenStore) RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error {
-	return s.queries(ctx).RevokeAllUserRefreshTokens(ctx, userID)
+func (s *refreshTokenStore) RevokeAllUserRefreshTokens(ctx context.Context, userID uuid.UUID) error {
+	return s.queries(ctx).RevokeAllUserRefreshTokens(ctx, toPgUUID(userID))
 }

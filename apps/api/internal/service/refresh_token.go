@@ -8,9 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 )
 
@@ -66,19 +64,13 @@ func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl t
 		return nil, err
 	}
 
-	created, err := s.store.CreateRefreshToken(ctx, &sqlc.CreateRefreshTokenParams{
-		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
-		TokenHash: token.Hash,
-		ExpiresAt: pgtype.Timestamptz{Time: token.ExpiresAt, Valid: true},
-		IpAddress: parseIP(ipAddress),
-		UserAgent: pgtype.Text{String: userAgent, Valid: userAgent != ""},
-	})
+	created, err := s.store.CreateRefreshToken(ctx, userID, token.Hash, token.ExpiresAt, parseIP(ipAddress), userAgent)
 	if err != nil {
 		return nil, err
 	}
 
 	return &RefreshTokenData{
-		ID:        uuid.UUID(created.ID.Bytes),
+		ID:        created.ID,
 		Token:     token.Plain,
 		ExpiresAt: token.ExpiresAt,
 	}, nil
@@ -108,18 +100,18 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 		return uuid.Nil, nil, err
 	}
 
-	userID := uuid.UUID(stored.UserID.Bytes)
+	userID := stored.UserID
 
 	// Replay detection: a revoked token submitted again indicates possible
 	// theft — revoke every refresh token for this user (SECURITY.md §rotation).
-	if stored.RevokedAt.Valid {
+	if stored.RevokedAt != nil {
 		if revokeErr := s.RevokeAllForUser(ctx, userID); revokeErr != nil {
 			return uuid.Nil, nil, fmt.Errorf("%w: failed to revoke all tokens: %w", ErrRefreshTokenReused, revokeErr)
 		}
 		return uuid.Nil, nil, ErrRefreshTokenReused
 	}
 
-	if stored.ExpiresAt.Time.Before(time.Now()) {
+	if stored.ExpiresAt.Before(time.Now()) {
 		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}
 
@@ -150,7 +142,7 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 
 // Revoke revokes a specific refresh token by ID.
 func (s *RefreshTokenService) Revoke(ctx context.Context, tokenID uuid.UUID) error {
-	_, err := s.store.RevokeRefreshToken(ctx, pgtype.UUID{Bytes: tokenID, Valid: true})
+	_, err := s.store.RevokeRefreshToken(ctx, tokenID)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
 			return ErrInvalidRefreshToken
@@ -164,7 +156,7 @@ func (s *RefreshTokenService) Revoke(ctx context.Context, tokenID uuid.UUID) err
 // password-reset cascade (a reset invalidates all sessions) and by replay
 // detection.
 func (s *RefreshTokenService) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
-	return s.store.RevokeAllUserRefreshTokens(ctx, pgtype.UUID{Bytes: userID, Valid: true})
+	return s.store.RevokeAllUserRefreshTokens(ctx, userID)
 }
 
 // parseIP parses a client IP string into a netip.Addr for storage. An empty or

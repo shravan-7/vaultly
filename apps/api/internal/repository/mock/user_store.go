@@ -6,9 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
@@ -16,35 +14,33 @@ import (
 // It is safe for concurrent use.
 type UserStore struct {
 	mu           sync.RWMutex
-	users        map[uuid.UUID]sqlc.User
-	usersByEmail map[string]*sqlc.User
+	users        map[uuid.UUID]service.User
+	usersByEmail map[string]*service.User
 }
 
 // NewUserStore creates a new in-memory user store.
 func NewUserStore() *UserStore {
 	return &UserStore{
-		users:        make(map[uuid.UUID]sqlc.User),
-		usersByEmail: make(map[string]*sqlc.User),
+		users:        make(map[uuid.UUID]service.User),
+		usersByEmail: make(map[string]*service.User),
 	}
 }
 
-func (s *UserStore) CreateUser(_ context.Context, email, passwordHash, fullName string) (sqlc.User, error) {
+func (s *UserStore) CreateUser(_ context.Context, email, passwordHash, fullName string) (service.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if _, exists := s.usersByEmail[email]; exists {
-		return sqlc.User{}, service.ErrUserAlreadyExists
+		return service.User{}, service.ErrUserAlreadyExists
 	}
 
 	id := uuid.New()
-	now := time.Now()
-	user := sqlc.User{
-		ID:           pgtype.UUID{Bytes: id, Valid: true},
+	user := service.User{
+		ID:           id,
 		Email:        email,
-		PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
+		PasswordHash: passwordHash,
 		FullName:     fullName,
-		CreatedAt:    pgtype.Timestamptz{Time: now, Valid: true},
-		UpdatedAt:    pgtype.Timestamptz{Time: now, Valid: true},
+		CreatedAt:    time.Now(),
 	}
 
 	s.users[id] = user
@@ -52,67 +48,58 @@ func (s *UserStore) CreateUser(_ context.Context, email, passwordHash, fullName 
 	return user, nil
 }
 
-func (s *UserStore) GetUserByEmail(_ context.Context, email string) (sqlc.User, error) {
+func (s *UserStore) GetUserByEmail(_ context.Context, email string) (service.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	user, exists := s.usersByEmail[email]
 	if !exists {
-		return sqlc.User{}, service.ErrUserNotFound
+		return service.User{}, service.ErrUserNotFound
 	}
 	return *user, nil
 }
 
-func (s *UserStore) GetUserByID(_ context.Context, userID uuid.UUID) (sqlc.User, error) {
+func (s *UserStore) GetUserByID(_ context.Context, userID uuid.UUID) (service.User, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	user, exists := s.users[userID]
 	if !exists {
-		return sqlc.User{}, service.ErrUserNotFound
+		return service.User{}, service.ErrUserNotFound
 	}
 	return user, nil
 }
 
-func (s *UserStore) UpdateUserPassword(_ context.Context, userID pgtype.UUID, passwordHash string) (sqlc.User, error) {
+func (s *UserStore) UpdateUserPassword(_ context.Context, userID uuid.UUID, passwordHash string) (service.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	userIDUUID := uuid.UUID(userID.Bytes)
-	user, exists := s.users[userIDUUID]
+	user, exists := s.users[userID]
 	if !exists {
-		return sqlc.User{}, service.ErrUserNotFound
+		return service.User{}, service.ErrUserNotFound
 	}
 
-	user.PasswordHash = pgtype.Text{String: passwordHash, Valid: true}
-	user.UpdatedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
-
-	s.users[userIDUUID] = user
-	if s.usersByEmail[user.Email] != nil {
-		s.usersByEmail[user.Email].PasswordHash = user.PasswordHash
-		s.usersByEmail[user.Email].UpdatedAt = user.UpdatedAt
+	user.PasswordHash = passwordHash
+	s.users[userID] = user
+	if byEmail := s.usersByEmail[user.Email]; byEmail != nil {
+		byEmail.PasswordHash = passwordHash
 	}
 	return user, nil
 }
 
-func (s *UserStore) VerifyUserEmail(_ context.Context, userID pgtype.UUID) (sqlc.User, error) {
+func (s *UserStore) VerifyUserEmail(_ context.Context, userID uuid.UUID) (service.User, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	userIDUUID := uuid.UUID(userID.Bytes)
-	user, exists := s.users[userIDUUID]
+	user, exists := s.users[userID]
 	if !exists {
-		return sqlc.User{}, service.ErrUserNotFound
+		return service.User{}, service.ErrUserNotFound
 	}
 
-	now := time.Now()
-	user.EmailVerifiedAt = pgtype.Timestamptz{Time: now, Valid: true}
-	user.UpdatedAt = pgtype.Timestamptz{Time: now, Valid: true}
-
-	s.users[userIDUUID] = user
-	if s.usersByEmail[user.Email] != nil {
-		s.usersByEmail[user.Email].EmailVerifiedAt = user.EmailVerifiedAt
-		s.usersByEmail[user.Email].UpdatedAt = user.UpdatedAt
+	user.EmailVerified = true
+	s.users[userID] = user
+	if byEmail := s.usersByEmail[user.Email]; byEmail != nil {
+		byEmail.EmailVerified = true
 	}
 	return user, nil
 }

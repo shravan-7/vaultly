@@ -314,3 +314,4 @@ make test
 - [ADR 017 — Atomic refresh rotation](../../docs/adr/017-atomic-refresh-rotation.md)
 - [ADR 019 — Transactional password reset](../../docs/adr/019-transactional-password-reset.md)
 - [ADR 020 — Session IP persistence + trusted proxies](../../docs/adr/020-session-ip-trusted-proxies.md)
+- [ADR 021 — Domain model over leaked sqlc types](../../docs/adr/021-domain-types.md)
