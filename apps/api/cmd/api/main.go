@@ -80,8 +80,9 @@ func main() {
 		zapLog.Fatal("failed to initialize JWT manager", zap.Error(err))
 	}
 
-	// Setup handlers
-	healthHandler := handler.NewHealthHandler()
+	// Setup handlers. The health handler takes the DB pool so /readyz can ping
+	// it; /healthz stays dependency-free.
+	healthHandler := handler.NewHealthHandler(db)
 	userHandler := handler.NewUserHandler(userService, refreshService, jwtManager, cfg, zapLog)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
 

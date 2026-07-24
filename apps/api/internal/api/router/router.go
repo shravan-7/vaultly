@@ -39,8 +39,10 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	router.Use(gin.Logger())
 	router.Use(middleware.CORS(corsAllowedOrigins))
 
-	// Health check endpoint (no auth required)
+	// Health endpoints (no auth required): /healthz is a dependency-free liveness
+	// probe; /readyz pings the datastore and withholds traffic when it is down.
 	router.GET("/healthz", healthHandler.GetHealth)
+	router.GET("/readyz", healthHandler.GetReady)
 
 	// API v1 routes
 	v1 := router.Group("/api/v1")
