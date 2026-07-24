@@ -39,11 +39,11 @@ func TestUserService_RegisterUser(t *testing.T) {
 		user, err := svc.RegisterUser(ctx, "test@example.com", "Password123!", "Test User")
 
 		require.NoError(t, err)
-		assert.NotEqual(t, uuid.Nil, uuid.UUID(user.ID.Bytes))
+		assert.NotEqual(t, uuid.Nil, user.ID)
 		assert.Equal(t, "test@example.com", user.Email)
 		assert.Equal(t, "Test User", user.FullName)
-		assert.False(t, user.EmailVerifiedAt.Valid)
-		assert.True(t, user.CreatedAt.Valid)
+		assert.False(t, user.EmailVerified)
+		assert.False(t, user.CreatedAt.IsZero())
 	})
 
 	t.Run("returns error when email already exists", func(t *testing.T) {
@@ -59,12 +59,12 @@ func TestUserService_RegisterUser(t *testing.T) {
 		require.NoError(t, err)
 
 		// Password hash should not equal the plaintext password
-		assert.NotEmpty(t, user.PasswordHash.String)
-		assert.NotEqual(t, "MyPassword123!", user.PasswordHash.String)
+		assert.NotEmpty(t, user.PasswordHash)
+		assert.NotEqual(t, "MyPassword123!", user.PasswordHash)
 
 		// Argon2id hashes are PHC-encoded with the $argon2id$ marker.
-		assert.True(t, strings.HasPrefix(user.PasswordHash.String, "$argon2id$"),
-			"got %q", user.PasswordHash.String)
+		assert.True(t, strings.HasPrefix(user.PasswordHash, "$argon2id$"),
+			"got %q", user.PasswordHash)
 	})
 }
 
@@ -101,7 +101,7 @@ func TestUserService_PasswordReset(t *testing.T) {
 
 	user, err := svc.RegisterUser(ctx, "reset@example.com", "OldPassword123!", "Reset User")
 	require.NoError(t, err)
-	userID := uuid.UUID(user.ID.Bytes)
+	userID := user.ID
 
 	t.Run("creates and validates password reset token", func(t *testing.T) {
 		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
@@ -184,7 +184,7 @@ func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
 
 	user, err := svc.RegisterUser(ctx, "tx-reset@example.com", "OldPassword123!", "Tx Reset")
 	require.NoError(t, err)
-	userID := uuid.UUID(user.ID.Bytes)
+	userID := user.ID
 
 	resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
 	require.NoError(t, err)
@@ -226,13 +226,13 @@ func TestUserService_EmailVerification(t *testing.T) {
 		require.NoError(t, err)
 
 		// User should not be verified yet
-		assert.False(t, user.EmailVerifiedAt.Valid)
+		assert.False(t, user.EmailVerified)
 
 		// Verify email
 		verifiedUser, err := svc.VerifyEmail(ctx, verifyData.Token)
 		require.NoError(t, err)
 
-		assert.True(t, verifiedUser.EmailVerifiedAt.Valid)
+		assert.True(t, verifiedUser.EmailVerified)
 		assert.Equal(t, user.Email, verifiedUser.Email)
 	})
 
@@ -276,11 +276,11 @@ func TestUserService_GetUser(t *testing.T) {
 		created, err := svc.RegisterUser(ctx, "getbyid@example.com", "Password123!", "Get By ID User")
 		require.NoError(t, err)
 
-		userID := uuid.UUID(created.ID.Bytes)
+		userID := created.ID
 		found, err := svc.GetUserByID(ctx, userID)
 		require.NoError(t, err)
 		assert.Equal(t, created.Email, found.Email)
-		assert.Equal(t, userID.String(), uuid.UUID(found.ID.Bytes).String())
+		assert.Equal(t, userID.String(), found.ID.String())
 	})
 
 	t.Run("returns error for non-existent user", func(t *testing.T) {

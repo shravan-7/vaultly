@@ -1,6 +1,7 @@
 package service
 
-// This file defines the narrow storage ports each domain service depends on.
+// This file defines the narrow storage ports each domain service depends on,
+// and the domain types those ports exchange.
 //
 // Previously a single 17-method UserRepository spanned four entities (users,
 // refresh tokens, password-reset tokens, email-verification tokens), forcing
@@ -10,37 +11,65 @@ package service
 // (a security invariant) can live behind one deep module (RefreshTokenService)
 // instead of being smeared across store + service + handler.
 //
-// Per the deepening vocabulary these are internal seams (DEEPENING Category 2,
-// local-substitutable): postgres is the production adapter, the in-memory mock
-// is the test adapter. They live in the service package because they are the
-// consumers' internal contracts, not a public API.
+// The ports and the domain types they return (User, StoredRefreshToken,
+// OpaqueToken) speak only simple value types (uuid, time, string, bool,
+// netip.Addr). The generated sqlc/pgtype types never cross this seam: the
+// postgres adapter owns
+// the sqlc ↔ domain mapping (ADR-021), and the in-memory mock is the second
+// adapter. Per the deepening vocabulary these are internal seams (DEEPENING
+// Category 2, local-substitutable). They live in the service package because
+// they are the consumers' internal contracts, not a public API.
 
 import (
 	"context"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/shravan-7/vaultly/internal/database/sqlc"
 )
+
+// User is the domain representation of a user record, exposing only the fields
+// the service and handler layers use. It replaces the leaked sqlc.User (14
+// fields, pgtype-typed) with a minimal, stdlib-typed value; the postgres
+// userStore owns the sqlc.User → User mapping. See ADR-021.
+type User struct {
+	ID            uuid.UUID
+	Email         string
+	PasswordHash  string
+	FullName      string
+	EmailVerified bool // derived from the sqlc email_verified_at column's nullability
+	CreatedAt     time.Time
+}
 
 // UserStore is the persistence port for user records.
 type UserStore interface {
 	// CreateUser creates a new user with the given email, password hash, and full name.
-	CreateUser(ctx context.Context, email, passwordHash, fullName string) (sqlc.User, error)
+	CreateUser(ctx context.Context, email, passwordHash, fullName string) (User, error)
 
 	// GetUserByEmail returns the active user with the given email, or ErrUserNotFound.
-	GetUserByEmail(ctx context.Context, email string) (sqlc.User, error)
+	GetUserByEmail(ctx context.Context, email string) (User, error)
 
 	// GetUserByID returns the user with the given ID, or ErrUserNotFound.
-	GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error)
+	GetUserByID(ctx context.Context, userID uuid.UUID) (User, error)
 
 	// UpdateUserPassword sets the user's password hash.
-	UpdateUserPassword(ctx context.Context, userID pgtype.UUID, passwordHash string) (sqlc.User, error)
+	UpdateUserPassword(ctx context.Context, userID uuid.UUID, passwordHash string) (User, error)
 
 	// VerifyUserEmail marks the user's email as verified.
-	VerifyUserEmail(ctx context.Context, userID pgtype.UUID) (sqlc.User, error)
+	VerifyUserEmail(ctx context.Context, userID uuid.UUID) (User, error)
+}
+
+// StoredRefreshToken is the domain representation of a stored refresh-token row
+// as the rotation/replay policy sees it. The plaintext token is never stored;
+// TokenHash, IpAddress, UserAgent, and CreatedAt are not consumed above the
+// store and are dropped. RevokedAt is nil for an active token. The postgres
+// refreshTokenStore owns the sqlc.RefreshToken → StoredRefreshToken mapping.
+// See ADR-021.
+type StoredRefreshToken struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	ExpiresAt time.Time
+	RevokedAt *time.Time // nil = active (not revoked)
 }
 
 // RefreshTokenStore is the persistence port for refresh tokens.
@@ -51,10 +80,10 @@ type UserStore interface {
 // replay (a reused token triggers mass-revocation per SECURITY.md). It returns
 // ErrUserNotFound only when no row matches the hash at all.
 type RefreshTokenStore interface {
-	CreateRefreshToken(ctx context.Context, arg *sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error)
-	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (sqlc.RefreshToken, error)
-	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (sqlc.RefreshToken, error)
-	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
+	CreateRefreshToken(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (StoredRefreshToken, error)
+	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (StoredRefreshToken, error)
+	RevokeRefreshToken(ctx context.Context, id uuid.UUID) (StoredRefreshToken, error)
+	RevokeAllUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
 }
 
 // SingleUseKind identifies a single-use opaque-token flow. Password-reset and

@@ -163,7 +163,7 @@ func TestTransactor_RunInTx_RollsBackOnError(t *testing.T) {
 
 	sentinel := errors.New("simulated issue failure")
 	err := tx.RunInTx(ctx, func(ctx context.Context) error {
-		if _, revokeErr := store.RevokeRefreshToken(ctx, token.ID); revokeErr != nil {
+		if _, revokeErr := store.RevokeRefreshToken(ctx, uuid.UUID(token.ID.Bytes)); revokeErr != nil {
 			return revokeErr
 		}
 		return sentinel // the revoke ran, but the rotation then failed
@@ -186,7 +186,7 @@ func TestTransactor_RunInTx_CommitsOnSuccess(t *testing.T) {
 	token := seedRefreshToken(t, q, "commit-hash")
 
 	require.NoError(t, tx.RunInTx(ctx, func(ctx context.Context) error {
-		_, err := store.RevokeRefreshToken(ctx, token.ID)
+		_, err := store.RevokeRefreshToken(ctx, uuid.UUID(token.ID.Bytes))
 		return err
 	}))
 
@@ -207,7 +207,7 @@ type failingRefreshStore struct {
 	revokeErr error
 }
 
-func (f *failingRefreshStore) RevokeAllUserRefreshTokens(context.Context, pgtype.UUID) error {
+func (f *failingRefreshStore) RevokeAllUserRefreshTokens(context.Context, uuid.UUID) error {
 	return f.revokeErr
 }
 

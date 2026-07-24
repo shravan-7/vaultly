@@ -15,7 +15,6 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
-	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -44,16 +43,16 @@ type TokenManager interface {
 // inverts the dependency — the handler owns the contract it needs, and the
 // concrete *service.UserService satisfies it structurally at the call site (no
 // adapter glue), mirroring the consumer-side TokenIssuer/TokenValidator ports
-// (ADR-014). The sqlc.User returns are refined to a domain type in a follow-up.
+// (ADR-014). Methods return the domain service.User (ADR-021).
 type UserService interface {
-	RegisterUser(ctx context.Context, email, password, fullName string) (sqlc.User, error)
-	Login(ctx context.Context, email, password string) (sqlc.User, error)
-	GetUser(ctx context.Context, email string) (sqlc.User, error)
-	GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error)
+	RegisterUser(ctx context.Context, email, password, fullName string) (service.User, error)
+	Login(ctx context.Context, email, password string) (service.User, error)
+	GetUser(ctx context.Context, email string) (service.User, error)
+	GetUserByID(ctx context.Context, userID uuid.UUID) (service.User, error)
 	CreatePasswordResetToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*service.PasswordResetTokenData, error)
 	ResetPassword(ctx context.Context, plainToken, newPassword string) error
 	RequestEmailVerification(ctx context.Context, email string, ttl time.Duration) (*service.EmailVerificationTokenData, error)
-	VerifyEmail(ctx context.Context, plainToken string) (sqlc.User, error)
+	VerifyEmail(ctx context.Context, plainToken string) (service.User, error)
 }
 
 // RefreshService is the consumer-owned port for the auth handler's refresh-
@@ -104,11 +103,11 @@ func (h *UserHandler) Register(c *gin.Context) {
 	}
 
 	userResp := dto.UserResponse{
-		ID:            uuid.UUID(user.ID.Bytes).String(),
+		ID:            user.ID.String(),
 		Email:         user.Email,
 		FullName:      user.FullName,
-		EmailVerified: user.EmailVerifiedAt.Valid,
-		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
+		EmailVerified: user.EmailVerified,
+		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
 	}
 
 	response.Success(c, http.StatusCreated, dto.RegisterResponse{
@@ -130,7 +129,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
-	userID := uuid.UUID(user.ID.Bytes)
+	userID := user.ID
 
 	// Create refresh token
 	refreshToken, err := h.refreshService.Issue(
@@ -156,8 +155,8 @@ func (h *UserHandler) Login(c *gin.Context) {
 		ID:            userID.String(),
 		Email:         user.Email,
 		FullName:      user.FullName,
-		EmailVerified: user.EmailVerifiedAt.Valid,
-		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
+		EmailVerified: user.EmailVerified,
+		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
 	}
 
 	// Set the refresh-token cookie — HttpOnly; Secure; SameSite=Strict per
@@ -230,8 +229,8 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 		ID:            userID.String(),
 		Email:         user.Email,
 		FullName:      user.FullName,
-		EmailVerified: user.EmailVerifiedAt.Valid,
-		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
+		EmailVerified: user.EmailVerified,
+		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
 	}
 
 	response.Success(c, http.StatusOK, userResp)
@@ -303,7 +302,7 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	}
 
 	// Generate password reset token (1 hour TTL)
-	resetTokenData, err := h.userService.CreatePasswordResetToken(c.Request.Context(), uuid.UUID(user.ID.Bytes), 1*time.Hour)
+	resetTokenData, err := h.userService.CreatePasswordResetToken(c.Request.Context(), user.ID, 1*time.Hour)
 	if err != nil {
 		response.Error(c, httperr.FromService(err, "Failed to generate reset token."))
 		return
@@ -315,7 +314,7 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	// the token is emitted at debug level only: production runs at info, so it is
 	// never emitted there; local dev enables debug to recover it for testing.
 	h.log.Debug("password reset token issued",
-		zap.String("user_id", uuid.UUID(user.ID.Bytes).String()),
+		zap.String("user_id", user.ID.String()),
 		zap.String("token", resetTokenData.Token),
 		zap.String("expires_at", resetTokenData.ExpiresAt.Format(time.RFC3339)),
 	)
@@ -398,11 +397,11 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 	}
 
 	userResp := dto.UserResponse{
-		ID:            uuid.UUID(user.ID.Bytes).String(),
+		ID:            user.ID.String(),
 		Email:         user.Email,
 		FullName:      user.FullName,
-		EmailVerified: user.EmailVerifiedAt.Valid,
-		CreatedAt:     user.CreatedAt.Time.Format("2006-01-02T15:04:05Z"),
+		EmailVerified: user.EmailVerified,
+		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
 	}
 
 	response.Success(c, http.StatusOK, gin.H{

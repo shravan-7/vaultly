@@ -2,13 +2,12 @@ package mock
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
@@ -18,69 +17,77 @@ import (
 // detection. It does NOT encode active/revoked/expired policy — that is the
 // service's job.
 type RefreshTokenStore struct {
-	mu     sync.RWMutex
-	byHash map[string]*sqlc.RefreshToken
+	mu           sync.RWMutex
+	byHash       map[string]*service.StoredRefreshToken
+	lastCreateIP *netip.Addr
 }
 
 // NewRefreshTokenStore creates a new in-memory refresh-token store.
 func NewRefreshTokenStore() *RefreshTokenStore {
 	return &RefreshTokenStore{
-		byHash: make(map[string]*sqlc.RefreshToken),
+		byHash: make(map[string]*service.StoredRefreshToken),
 	}
 }
 
-func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, arg *sqlc.CreateRefreshTokenParams) (sqlc.RefreshToken, error) {
+func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, _ string) (service.StoredRefreshToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	token := sqlc.RefreshToken{
-		ID:        pgtype.UUID{Bytes: uuid.New(), Valid: true},
-		UserID:    arg.UserID,
-		TokenHash: arg.TokenHash,
-		IpAddress: arg.IpAddress,
-		UserAgent: arg.UserAgent,
-		ExpiresAt: pgtype.Timestamptz{Time: arg.ExpiresAt.Time, Valid: true},
-		CreatedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
-		RevokedAt: pgtype.Timestamptz{Valid: false},
+	token := service.StoredRefreshToken{
+		ID:        uuid.New(),
+		UserID:    userID,
+		ExpiresAt: expiresAt,
 	}
-	s.byHash[arg.TokenHash] = &token
+	s.byHash[tokenHash] = &token
+	s.lastCreateIP = ipAddress
 	return token, nil
 }
 
+// LastCreateIPAddress returns the client IP passed to the most recent
+// CreateRefreshToken call (nil if that call passed nil — a malformed or empty
+// IP). The domain StoredRefreshToken drops IpAddress as unused above the store
+// (ADR-021), so the service's IP-persistence behavior is inspected here at the
+// adapter boundary rather than through the returned row.
+func (s *RefreshTokenStore) LastCreateIPAddress() *netip.Addr {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lastCreateIP
+}
+
 // GetRefreshTokenByHash returns the raw row, including revoked/expired tokens.
-func (s *RefreshTokenStore) GetRefreshTokenByHash(_ context.Context, tokenHash string) (sqlc.RefreshToken, error) {
+func (s *RefreshTokenStore) GetRefreshTokenByHash(_ context.Context, tokenHash string) (service.StoredRefreshToken, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	token, exists := s.byHash[tokenHash]
 	if !exists {
-		return sqlc.RefreshToken{}, service.ErrUserNotFound
+		return service.StoredRefreshToken{}, service.ErrUserNotFound
 	}
 	return *token, nil
 }
 
-func (s *RefreshTokenStore) RevokeRefreshToken(_ context.Context, id pgtype.UUID) (sqlc.RefreshToken, error) {
+func (s *RefreshTokenStore) RevokeRefreshToken(_ context.Context, id uuid.UUID) (service.StoredRefreshToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	for _, token := range s.byHash {
-		if uuid.UUID(token.ID.Bytes) == uuid.UUID(id.Bytes) {
-			token.RevokedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+		if token.ID == id {
+			now := time.Now()
+			token.RevokedAt = &now
 			return *token, nil
 		}
 	}
-	return sqlc.RefreshToken{}, service.ErrUserNotFound
+	return service.StoredRefreshToken{}, service.ErrUserNotFound
 }
 
-func (s *RefreshTokenStore) RevokeAllUserRefreshTokens(_ context.Context, userID pgtype.UUID) error {
+func (s *RefreshTokenStore) RevokeAllUserRefreshTokens(_ context.Context, userID uuid.UUID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
-	target := uuid.UUID(userID.Bytes)
+	now := time.Now()
 	for _, token := range s.byHash {
-		if uuid.UUID(token.UserID.Bytes) == target {
-			token.RevokedAt = now
+		if token.UserID == userID {
+			token.RevokedAt = &now
 		}
 	}
 	return nil

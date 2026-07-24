@@ -6,10 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 	"go.uber.org/zap"
 
-	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 )
@@ -78,19 +76,19 @@ func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *Refres
 
 // RegisterUser creates a new user account.
 // The password is hashed before being stored in the database.
-func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fullName string) (sqlc.User, error) {
+func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fullName string) (User, error) {
 	// Check if user already exists
 	_, err := s.users.GetUserByEmail(ctx, email)
 	if err == nil {
-		return sqlc.User{}, ErrUserAlreadyExists
+		return User{}, ErrUserAlreadyExists
 	}
 	if !errors.Is(err, ErrUserNotFound) {
-		return sqlc.User{}, err
+		return User{}, err
 	}
 
 	hashedPassword, err := s.hasher.Hash(plainPassword)
 	if err != nil {
-		return sqlc.User{}, err
+		return User{}, err
 	}
 
 	return s.users.CreateUser(ctx, email, hashedPassword, fullName)
@@ -98,29 +96,29 @@ func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fu
 
 // Login authenticates a user with email and password.
 // Returns the user if credentials are valid, or an error otherwise.
-func (s *UserService) Login(ctx context.Context, email, plainPassword string) (sqlc.User, error) {
+func (s *UserService) Login(ctx context.Context, email, plainPassword string) (User, error) {
 	user, err := s.users.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
-			return sqlc.User{}, ErrInvalidCredentials
+			return User{}, ErrInvalidCredentials
 		}
-		return sqlc.User{}, err
+		return User{}, err
 	}
 
-	if !s.hasher.Check(plainPassword, user.PasswordHash.String) {
-		return sqlc.User{}, ErrInvalidCredentials
+	if !s.hasher.Check(plainPassword, user.PasswordHash) {
+		return User{}, ErrInvalidCredentials
 	}
 
 	return user, nil
 }
 
 // GetUser retrieves a user by email.
-func (s *UserService) GetUser(ctx context.Context, email string) (sqlc.User, error) {
+func (s *UserService) GetUser(ctx context.Context, email string) (User, error) {
 	return s.users.GetUserByEmail(ctx, email)
 }
 
 // GetUserByID retrieves a user by ID.
-func (s *UserService) GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error) {
+func (s *UserService) GetUserByID(ctx context.Context, userID uuid.UUID) (User, error) {
 	return s.users.GetUserByID(ctx, userID)
 }
 
@@ -138,7 +136,7 @@ func (s *UserService) RequestPasswordReset(ctx context.Context, email string, tt
 		return nil, err
 	}
 
-	return s.CreatePasswordResetToken(ctx, uuid.UUID(user.ID.Bytes), ttl)
+	return s.CreatePasswordResetToken(ctx, user.ID, ttl)
 }
 
 // CreatePasswordResetToken creates a new password reset token for a user.
@@ -195,7 +193,7 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 		return err
 	}
 
-	userID := pgtype.UUID{Bytes: storedToken.UserID, Valid: true}
+	userID := storedToken.UserID
 
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		// 1. Update the user's password.
@@ -235,7 +233,7 @@ func (s *UserService) RequestEmailVerification(ctx context.Context, email string
 		return nil, err
 	}
 
-	return s.CreateEmailVerificationToken(ctx, uuid.UUID(user.ID.Bytes), ttl)
+	return s.CreateEmailVerificationToken(ctx, user.ID, ttl)
 }
 
 // CreateEmailVerificationToken creates a new email verification token for a user.
@@ -256,26 +254,26 @@ func (s *UserService) CreateEmailVerificationToken(ctx context.Context, userID u
 }
 
 // VerifyEmail validates an email verification token and marks the user's email as verified.
-func (s *UserService) VerifyEmail(ctx context.Context, plainToken string) (sqlc.User, error) {
+func (s *UserService) VerifyEmail(ctx context.Context, plainToken string) (User, error) {
 	// Hash the opaque token for lookup. A malformed token is treated the same as
 	// an invalid/expired/used one — uniform handling avoids a token-format oracle.
 	tokenHash, err := opaquetoken.Hash(plainToken)
 	if err != nil {
-		return sqlc.User{}, ErrInvalidEmailVerificationToken
+		return User{}, ErrInvalidEmailVerificationToken
 	}
 
 	storedToken, err := s.tokens.GetActiveByHash(ctx, KindEmailVerification, tokenHash)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
-			return sqlc.User{}, ErrInvalidEmailVerificationToken
+			return User{}, ErrInvalidEmailVerificationToken
 		}
-		return sqlc.User{}, err
+		return User{}, err
 	}
 
 	// Mark the user's email as verified
-	user, err := s.users.VerifyUserEmail(ctx, pgtype.UUID{Bytes: storedToken.UserID, Valid: true})
+	user, err := s.users.VerifyUserEmail(ctx, storedToken.UserID)
 	if err != nil {
-		return sqlc.User{}, err
+		return User{}, err
 	}
 
 	// Mark the verification token as used

@@ -9,8 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/shravan-7/vaultly/internal/database/sqlc"
-	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/service"
 )
@@ -43,52 +41,45 @@ func TestRefreshTokenService_Issue(t *testing.T) {
 }
 
 // TestRefreshTokenService_Issue_PersistsClientIP covers the audit behavior
-// added in P1 #6: the requesting client IP is parsed and stored on the refresh
-// token row, and a malformed/empty IP is stored as NULL rather than failing
-// issuance (the IP is for audit, not auth).
+// added in P1 #6: the requesting client IP is parsed and handed to the store,
+// and a malformed/empty IP is passed as nil rather than failing issuance (the
+// IP is for audit, not auth). The domain StoredRefreshToken drops IpAddress as
+// unused above the store (ADR-021), so the parsed IP is inspected at the
+// adapter boundary via the mock's LastCreateIPAddress.
 func TestRefreshTokenService_Issue_PersistsClientIP(t *testing.T) {
 	ctx := context.Background()
 	userID := uuid.New()
 
-	stored := func(t *testing.T, store *mock.RefreshTokenStore, plain string) sqlc.RefreshToken {
-		t.Helper()
-		hash, err := opaquetoken.Hash(plain)
-		require.NoError(t, err)
-		row, err := store.GetRefreshTokenByHash(ctx, hash)
-		require.NoError(t, err)
-		return row
-	}
-
-	t.Run("stores a valid client IP", func(t *testing.T) {
+	t.Run("hands a valid client IP to the store", func(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
 		svc := service.NewRefreshTokenService(store, mock.NewTransactor())
 
-		data, err := svc.Issue(ctx, userID, 24*time.Hour, "203.0.113.7", "TestAgent")
+		_, err := svc.Issue(ctx, userID, 24*time.Hour, "203.0.113.7", "TestAgent")
 		require.NoError(t, err)
 
-		row := stored(t, store, data.Token)
-		require.NotNil(t, row.IpAddress, "client IP must be persisted")
-		assert.Equal(t, "203.0.113.7", row.IpAddress.String())
+		ip := store.LastCreateIPAddress()
+		require.NotNil(t, ip, "client IP must reach the store")
+		assert.Equal(t, "203.0.113.7", ip.String())
 	})
 
-	t.Run("stores nil for a malformed IP without failing", func(t *testing.T) {
+	t.Run("hands nil for a malformed IP without failing", func(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
 		svc := service.NewRefreshTokenService(store, mock.NewTransactor())
 
-		data, err := svc.Issue(ctx, userID, 24*time.Hour, "not-an-ip", "TestAgent")
+		_, err := svc.Issue(ctx, userID, 24*time.Hour, "not-an-ip", "TestAgent")
 		require.NoError(t, err, "a malformed IP must not fail issuance")
 
-		assert.Nil(t, stored(t, store, data.Token).IpAddress, "malformed IP must be stored as NULL")
+		assert.Nil(t, store.LastCreateIPAddress(), "malformed IP must be passed as nil")
 	})
 
-	t.Run("stores nil for an empty IP", func(t *testing.T) {
+	t.Run("hands nil for an empty IP", func(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
 		svc := service.NewRefreshTokenService(store, mock.NewTransactor())
 
-		data, err := svc.Issue(ctx, userID, 24*time.Hour, "", "TestAgent")
+		_, err := svc.Issue(ctx, userID, 24*time.Hour, "", "TestAgent")
 		require.NoError(t, err)
 
-		assert.Nil(t, stored(t, store, data.Token).IpAddress, "empty IP must be stored as NULL")
+		assert.Nil(t, store.LastCreateIPAddress(), "empty IP must be passed as nil")
 	})
 }
 
