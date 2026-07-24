@@ -24,6 +24,24 @@ var (
 	errInvalidArgon2Params   = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
 
+// Canonical APP_ENV values. Defined here in the config layer rather than reused
+// from the sqlc-generated database AppEnvType: that type maps a DB enum column
+// and importing it would make config reach into the persistence layer. Callers
+// comparing cfg.AppEnv should use these constants instead of literal strings.
+const (
+	AppEnvDevelopment = "development"
+	AppEnvStaging     = "staging"
+	AppEnvProduction  = "production"
+)
+
+// validAppEnvs is the accepted set of APP_ENV values; validation is one map
+// lookup rather than a chain of string comparisons.
+var validAppEnvs = map[string]struct{}{
+	AppEnvDevelopment: {},
+	AppEnvStaging:     {},
+	AppEnvProduction:  {},
+}
+
 // Config holds all configuration for the application.
 // Variables are loaded from environment variables using Viper.
 type Config struct {
@@ -153,7 +171,7 @@ func parseTrustedProxies(raw string) []string {
 
 func setDefaults() {
 	// Server
-	viper.SetDefault("APP_ENV", "development")
+	viper.SetDefault("APP_ENV", AppEnvDevelopment)
 	viper.SetDefault("APP_PORT", 8080)
 
 	// Database
@@ -195,7 +213,7 @@ func validate(cfg *Config) error {
 	}
 
 	// Validate format
-	if cfg.AppEnv != "development" && cfg.AppEnv != "staging" && cfg.AppEnv != "production" {
+	if _, ok := validAppEnvs[cfg.AppEnv]; !ok {
 		return errInvalidAppEnv
 	}
 
