@@ -8,9 +8,14 @@ import (
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 )
 
-// Envelope is the standard response format for all API endpoints
+// Envelope is the standard response format for all API endpoints.
+//
+// Data carries `omitempty` so error responses (which set only Error) don't emit
+// a misleading `"data":null` — a present-but-null data field reads as "the
+// operation returned null," which is wrong for an error. Success responses
+// always set Data, so this only trims the error path.
 type Envelope struct {
-	Data  interface{} `json:"data"`
+	Data  interface{} `json:"data,omitempty"`
 	Meta  interface{} `json:"meta,omitempty"`
 	Error *ErrorBody  `json:"error,omitempty"`
 }
