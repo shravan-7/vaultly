@@ -97,8 +97,10 @@ var ErrMalformedAuthHeader = errors.New("authorization header must be 'Bearer <t
 // middleware and the Logout handler cannot drift apart on header-shape rules —
 // they previously each hand-rolled it (Split vs. prefix-slice) with subtly
 // different behavior. It demands exactly two space-separated parts whose scheme
-// is "Bearer" (case-sensitive, RFC 6750 §2.1); an empty or otherwise-shaped
-// header yields ErrMalformedAuthHeader for the caller to map to its error code.
+// is exactly "Bearer" (case-sensitive, matching the prior middleware — RFC 6750
+// §2.1 permits case-insensitive schemes, but we keep it strict for simplicity);
+// an empty or otherwise-shaped header yields ErrMalformedAuthHeader for the
+// caller to map to its error code.
 func ParseBearerToken(authHeader string) (string, error) {
 	parts := strings.Split(authHeader, " ")
 	if len(parts) != 2 || parts[0] != "Bearer" {

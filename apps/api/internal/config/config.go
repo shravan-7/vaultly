@@ -57,7 +57,7 @@ type Config struct {
 
 	// CORSAllowedOrigins is the list of origins the CORS middleware permits
 	// (Access-Control-Allow-Origin). Defaults to the localhost dev origins; set
-	// CORS_ALLOWED_ORIGINS to your deployed origins when a browser calls the API
+	// APP_CORS_ORIGINS to your deployed origins when a browser calls the API
 	// cross-origin. Set manually in Load for the same reason as TrustedProxies.
 	CORSAllowedOrigins []string
 
@@ -184,7 +184,7 @@ func parseTrustedProxies(raw string) []string {
 }
 
 // defaultCORSAllowedOrigins is the dev-only default: the web dev servers on
-// localhost/loopback. Override with CORS_ALLOWED_ORIGINS (comma-separated) for
+// localhost/loopback. Override with APP_CORS_ORIGINS (comma-separated) for
 // deployed origins when browsers call the API cross-origin.
 var defaultCORSAllowedOrigins = []string{
 	"http://localhost:3000",
@@ -193,7 +193,7 @@ var defaultCORSAllowedOrigins = []string{
 	"http://127.0.0.1:3001",
 }
 
-// parseCORSAllowedOrigins splits CORS_ALLOWED_ORIGINS into origins, defaulting
+// parseCORSAllowedOrigins splits APP_CORS_ORIGINS into origins, defaulting
 // to the localhost dev set. The CORS middleware rejects a "*" entry at runtime
 // (incompatible with credentials mode).
 func parseCORSAllowedOrigins(raw string) []string {
