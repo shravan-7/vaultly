@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -37,10 +39,37 @@ type TokenManager interface {
 	middleware.TokenValidator
 }
 
+// UserService is the consumer-owned port for the auth handler's user-service
+// dependency: the subset of *service.UserService methods the handler calls. It
+// inverts the dependency — the handler owns the contract it needs, and the
+// concrete *service.UserService satisfies it structurally at the call site (no
+// adapter glue), mirroring the consumer-side TokenIssuer/TokenValidator ports
+// (ADR-014). The sqlc.User returns are refined to a domain type in a follow-up.
+type UserService interface {
+	RegisterUser(ctx context.Context, email, password, fullName string) (sqlc.User, error)
+	Login(ctx context.Context, email, password string) (sqlc.User, error)
+	GetUser(ctx context.Context, email string) (sqlc.User, error)
+	GetUserByID(ctx context.Context, userID uuid.UUID) (sqlc.User, error)
+	CreatePasswordResetToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*service.PasswordResetTokenData, error)
+	ResetPassword(ctx context.Context, plainToken, newPassword string) error
+	RequestEmailVerification(ctx context.Context, email string, ttl time.Duration) (*service.EmailVerificationTokenData, error)
+	VerifyEmail(ctx context.Context, plainToken string) (sqlc.User, error)
+}
+
+// RefreshService is the consumer-owned port for the auth handler's refresh-
+// token dependency: Issue / Rotate / Revoke. Same consumer-side pattern as
+// UserService (ADR-014); the concrete *service.RefreshTokenService satisfies it
+// structurally at the call site.
+type RefreshService interface {
+	Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*service.RefreshTokenData, error)
+	Rotate(ctx context.Context, plainToken string, ttl time.Duration, ipAddress, userAgent string) (uuid.UUID, *service.RefreshTokenData, error)
+	Revoke(ctx context.Context, tokenID uuid.UUID) error
+}
+
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
-	userService    *service.UserService
-	refreshService *service.RefreshTokenService
+	userService    UserService
+	refreshService RefreshService
 	tokenManager   TokenManager
 	refreshCookie  *cookie.RefreshCookie
 	cfg            *config.Config
@@ -50,7 +79,7 @@ type UserHandler struct {
 // NewUserHandler creates a new user handler. log receives debug-level token
 // telemetry (reset / verification tokens issued out-of-band) until the mailer
 // is wired.
-func NewUserHandler(userService *service.UserService, refreshService *service.RefreshTokenService, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
+func NewUserHandler(userService UserService, refreshService RefreshService, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
 		refreshService: refreshService,
