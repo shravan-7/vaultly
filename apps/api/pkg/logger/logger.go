@@ -8,22 +8,23 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// Logger is the global logger instance
-var Logger *zap.Logger
-
-// Config holds logger configuration
+// Config holds logger configuration.
 type Config struct {
 	Environment string // development, staging, production
 	Level       string // debug, info, warn, error
 }
 
-// Initialize creates and returns a new zap logger instance
-func Initialize(cfg *Config) error {
+// Initialize builds and returns a *zap.Logger configured for the given
+// environment. The caller owns the returned logger and threads it through
+// component constructors — there is no package-global instance, so every log
+// site declares its dependency explicitly (injectable, testable, and no
+// nil-deref before initialization).
+func Initialize(cfg *Config) (*zap.Logger, error) {
 	// Parse log level
 	level := zapcore.InfoLevel
 	if cfg.Level != "" {
 		if err := level.UnmarshalText([]byte(cfg.Level)); err != nil {
-			return fmt.Errorf("invalid log level %q: %w", cfg.Level, err)
+			return nil, fmt.Errorf("invalid log level %q: %w", cfg.Level, err)
 		}
 	}
 
@@ -59,43 +60,17 @@ func Initialize(cfg *Config) error {
 		level,
 	)
 
-	// Create logger
-	Logger = zap.New(core, zap.AddCaller(), zap.AddStacktrace(zapcore.ErrorLevel))
-
-	return nil
+	return zap.New(core, zap.AddCaller(), zap.AddStacktrace(zapcore.ErrorLevel)), nil
 }
 
-// Sync flushes any buffered log entries
-func Sync() {
-	if Logger != nil {
-		// Log sync errors to stderr as the logger may be shutting down
-		if err := Logger.Sync(); err != nil {
-			fmt.Fprintf(os.Stderr, "logger sync error: %v\n", err)
-		}
+// Sync flushes any buffered log entries for l. It writes sync errors to stderr,
+// since the logger may be shutting down and logging the failure through the
+// logger itself is unreliable at shutdown. A nil logger is a no-op.
+func Sync(l *zap.Logger) {
+	if l == nil {
+		return
 	}
-}
-
-// Debug logs a debug message
-func Debug(msg string, fields ...zap.Field) {
-	Logger.Debug(msg, fields...)
-}
-
-// Info logs an info message
-func Info(msg string, fields ...zap.Field) {
-	Logger.Info(msg, fields...)
-}
-
-// Warn logs a warning message
-func Warn(msg string, fields ...zap.Field) {
-	Logger.Warn(msg, fields...)
-}
-
-// Error logs an error message
-func Error(msg string, fields ...zap.Field) {
-	Logger.Error(msg, fields...)
-}
-
-// Fatal logs a fatal message and exits
-func Fatal(msg string, fields ...zap.Field) {
-	Logger.Fatal(msg, fields...)
+	if err := l.Sync(); err != nil {
+		fmt.Fprintf(os.Stderr, "logger sync error: %v\n", err)
+	}
 }

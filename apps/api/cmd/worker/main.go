@@ -20,17 +20,20 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Initialize logger
-	if err := logger.Initialize(&logger.Config{
+	// Initialize the root *zap.Logger (no package global — the caller owns it).
+	// Named zapLog to mirror cmd/api (gocritic reads a `log` var's Fatal as
+	// stdlib log.Fatal).
+	zapLog, err := logger.Initialize(&logger.Config{
 		Environment: cfg.AppEnv,
 		Level:       "info",
-	}); err != nil {
+	})
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
 		os.Exit(1)
 	}
-	defer logger.Sync()
+	defer logger.Sync(zapLog)
 
-	logger.Info("starting vaultly worker",
+	zapLog.Info("starting vaultly worker",
 		zap.String("env", cfg.AppEnv),
 	)
 
@@ -42,5 +45,5 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
-	logger.Info("worker shutting down...")
+	zapLog.Info("worker shutting down...")
 }

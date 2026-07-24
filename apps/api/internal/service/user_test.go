@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/mock"
@@ -27,7 +28,7 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 	tx := mock.NewTransactor()
 	refreshSvc := service.NewRefreshTokenService(refreshStore, tx)
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx), refreshSvc
+	return service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx, zap.NewNop()), refreshSvc
 }
 
 func TestUserService_RegisterUser(t *testing.T) {
@@ -178,7 +179,7 @@ func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
 	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
 	svc := service.NewUserService(
 		mock.NewUserStore(), mock.NewSingleUseTokenStore(),
-		refreshSvc, password.NewHasher(password.DefaultParams()), tx,
+		refreshSvc, password.NewHasher(password.DefaultParams()), tx, zap.NewNop(),
 	)
 
 	user, err := svc.RegisterUser(ctx, "tx-reset@example.com", "OldPassword123!", "Tx Reset")

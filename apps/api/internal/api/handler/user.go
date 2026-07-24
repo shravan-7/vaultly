@@ -16,7 +16,6 @@ import (
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
-	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -45,16 +44,20 @@ type UserHandler struct {
 	tokenManager   TokenManager
 	refreshCookie  *cookie.RefreshCookie
 	cfg            *config.Config
+	log            *zap.Logger
 }
 
-// NewUserHandler creates a new user handler
-func NewUserHandler(userService *service.UserService, refreshService *service.RefreshTokenService, tokenManager TokenManager, cfg *config.Config) *UserHandler {
+// NewUserHandler creates a new user handler. log receives debug-level token
+// telemetry (reset / verification tokens issued out-of-band) until the mailer
+// is wired.
+func NewUserHandler(userService *service.UserService, refreshService *service.RefreshTokenService, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
 		refreshService: refreshService,
 		tokenManager:   tokenManager,
 		refreshCookie:  cookie.NewRefreshCookie(cfg.AppEnv),
 		cfg:            cfg,
+		log:            log,
 	}
 }
 
@@ -282,7 +285,7 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	// who can trigger this request take over the account. Until the mailer exists,
 	// the token is emitted at debug level only: production runs at info, so it is
 	// never emitted there; local dev enables debug to recover it for testing.
-	logger.Debug("password reset token issued",
+	h.log.Debug("password reset token issued",
 		zap.String("user_id", uuid.UUID(user.ID.Bytes).String()),
 		zap.String("token", resetTokenData.Token),
 		zap.String("expires_at", resetTokenData.ExpiresAt.Format(time.RFC3339)),
@@ -339,7 +342,7 @@ func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
 	// The verification token is delivered out-of-band (email) once the mailer is
 	// wired; it must never appear in the response body. Until then it is emitted
 	// at debug level only (production runs at info, so it is never emitted there).
-	logger.Debug("email verification token issued",
+	h.log.Debug("email verification token issued",
 		zap.String("token", verifyToken.Token),
 		zap.String("expires_at", verifyToken.ExpiresAt.Format(time.RFC3339)),
 	)

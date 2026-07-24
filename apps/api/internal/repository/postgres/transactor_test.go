@@ -18,6 +18,7 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
+	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
@@ -231,7 +232,7 @@ func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
 	hasher := password.NewHasher(password.Params{
 		Memory: 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
 	})
-	svc := service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx)
+	svc := service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx, zap.NewNop())
 
 	ctx := context.Background()
 	q := sqlc.New(testPool)
