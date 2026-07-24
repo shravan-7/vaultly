@@ -150,6 +150,30 @@ func TestUserHandler_RequestPasswordReset_DoesNotLeakToken(t *testing.T) {
 	assert.NotContains(t, body, "expiresAt", "response must not include the token expiry")
 }
 
+// RequestPasswordReset must not reveal whether an email belongs to an account:
+// an unknown address gets the same 200 + enumeration-safe message as a known
+// one (service.RequestPasswordReset returns (nil, nil) for unknown emails), with
+// no token and no error body. This characterizes the not-found path so the
+// delegation to the service method stays behavior-preserving.
+func TestUserHandler_RequestPasswordReset_UnknownEmail_IsEnumerationSafe(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	h, _ := newHandler(t, &tokenManagerStub{})
+
+	r := gin.New()
+	r.POST("/password-reset/request", h.RequestPasswordReset)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/password-reset/request",
+		strings.NewReader(`{"email":"no-such-user@example.com"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	body := w.Body.String()
+	assert.Contains(t, body, "password reset link has been sent")
+	assert.NotContains(t, body, "token", "unknown email must not leak any token")
+}
+
 // RequestEmailVerification must NOT return the verification token in the body.
 func TestUserHandler_RequestEmailVerification_DoesNotLeakToken(t *testing.T) {
 	gin.SetMode(gin.TestMode)
