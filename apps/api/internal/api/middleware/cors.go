@@ -2,18 +2,16 @@ package middleware
 
 import (
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-// CORS returns a middleware that handles Cross-Origin Resource Sharing
-func CORS() gin.HandlerFunc {
+// CORS returns a middleware that handles Cross-Origin Resource Sharing against
+// the given allowedOrigins. The set is parsed once at startup (in config.Load)
+// and passed in here, so a request never re-reads the environment.
+func CORS(allowedOrigins []string) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		// Get allowed origins from environment or use defaults
-		allowedOrigins := getAllowedOrigins()
-
 		origin := c.Request.Header.Get("Origin")
 
 		// Check if the origin is allowed
@@ -34,20 +32,6 @@ func CORS() gin.HandlerFunc {
 
 		c.Next()
 	}
-}
-
-func getAllowedOrigins() []string {
-	originsStr := os.Getenv("CORS_ALLOWED_ORIGINS")
-	if originsStr == "" {
-		// Default origins for development
-		return []string{
-			"http://localhost:3000",
-			"http://localhost:3001",
-			"http://127.0.0.1:3000",
-			"http://127.0.0.1:3001",
-		}
-	}
-	return strings.Split(originsStr, ",")
 }
 
 // isAllowedOrigin checks if the origin is in the allowed list.

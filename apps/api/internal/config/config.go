@@ -55,6 +55,12 @@ type Config struct {
 	// Load (comma-separated env values don't mapstructure-decode into a slice).
 	TrustedProxies []string
 
+	// CORSAllowedOrigins is the list of origins the CORS middleware permits
+	// (Access-Control-Allow-Origin). Defaults to the localhost dev origins; set
+	// CORS_ALLOWED_ORIGINS to your deployed origins when a browser calls the API
+	// cross-origin. Set manually in Load for the same reason as TrustedProxies.
+	CORSAllowedOrigins []string
+
 	// Database
 	DatabaseURL             string `mapstructure:"DATABASE_URL"`
 	DatabaseMaxOpenConns    int    `mapstructure:"DATABASE_MAX_OPEN_CONNS"`
@@ -101,7 +107,7 @@ func Load() (*Config, error) {
 	// Bind all environment variables to Viper
 	envVars := []string{
 		// Server
-		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES",
+		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES", "CORS_ALLOWED_ORIGINS",
 		// Database
 		"DATABASE_URL", "DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
 		// Redis
@@ -138,9 +144,11 @@ func Load() (*Config, error) {
 	cfg.JWTAccessTTL = time.Duration(cfg.JWTAccessTokenTTLMinutes) * time.Minute
 	cfg.JWTRefreshTTL = time.Duration(cfg.JWTRefreshTokenTTLDays) * 24 * time.Hour
 
-	// TrustedProxies is a comma-separated env value; viper does not split env
-	// strings into slices, so parse it explicitly (loopback-only default).
+	// TrustedProxies and CORSAllowedOrigins are comma-separated env values;
+	// viper does not split env strings into slices, so parse them explicitly
+	// (loopback / localhost defaults).
 	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
+	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(viper.GetString("CORS_ALLOWED_ORIGINS"))
 
 	return &cfg, nil
 }
@@ -151,11 +159,10 @@ func Load() (*Config, error) {
 // — e.g. an AWS ALB's range, or Cloudflare's IPs. See ADR-020.
 var defaultTrustedProxies = []string{"127.0.0.0/8", "::1/128"}
 
-// parseTrustedProxies splits a comma-separated TRUSTED_PROXIES value into a list
-// of IPs/CIDRs. An empty/unset value (or only blanks) yields the loopback-only
-// default. Individual entries are validated by Gin's SetTrustedProxies at
-// startup.
-func parseTrustedProxies(raw string) []string {
+// splitCSV splits a comma-separated env value into trimmed, non-empty entries.
+// An empty/unset value (or only blanks) yields def. Viper does not split env
+// strings into slices, so the list-shaped config values route through this.
+func splitCSV(raw string, def []string) []string {
 	parts := strings.Split(raw, ",")
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
@@ -164,9 +171,33 @@ func parseTrustedProxies(raw string) []string {
 		}
 	}
 	if len(out) == 0 {
-		return defaultTrustedProxies
+		return def
 	}
 	return out
+}
+
+// parseTrustedProxies splits TRUSTED_PROXIES into IPs/CIDRs, defaulting to the
+// loopback-only set. Individual entries are validated by Gin's
+// SetTrustedProxies at startup.
+func parseTrustedProxies(raw string) []string {
+	return splitCSV(raw, defaultTrustedProxies)
+}
+
+// defaultCORSAllowedOrigins is the dev-only default: the web dev servers on
+// localhost/loopback. Override with CORS_ALLOWED_ORIGINS (comma-separated) for
+// deployed origins when browsers call the API cross-origin.
+var defaultCORSAllowedOrigins = []string{
+	"http://localhost:3000",
+	"http://localhost:3001",
+	"http://127.0.0.1:3000",
+	"http://127.0.0.1:3001",
+}
+
+// parseCORSAllowedOrigins splits CORS_ALLOWED_ORIGINS into origins, defaulting
+// to the localhost dev set. The CORS middleware rejects a "*" entry at runtime
+// (incompatible with credentials mode).
+func parseCORSAllowedOrigins(raw string) []string {
+	return splitCSV(raw, defaultCORSAllowedOrigins)
 }
 
 func setDefaults() {
