@@ -107,7 +107,7 @@ func Load() (*Config, error) {
 	// Bind all environment variables to Viper
 	envVars := []string{
 		// Server
-		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES", "CORS_ALLOWED_ORIGINS",
+		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES", "APP_CORS_ORIGINS",
 		// Database
 		"DATABASE_URL", "DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
 		// Redis
@@ -148,7 +148,7 @@ func Load() (*Config, error) {
 	// viper does not split env strings into slices, so parse them explicitly
 	// (loopback / localhost defaults).
 	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
-	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(viper.GetString("CORS_ALLOWED_ORIGINS"))
+	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(viper.GetString("APP_CORS_ORIGINS"))
 
 	return &cfg, nil
 }
