@@ -9,8 +9,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-
-	"github.com/shravan-7/vaultly/internal/config"
 )
 
 // Sentinel errors for token validation. The signing-method and generic
@@ -69,23 +67,40 @@ func NewClaims(userID uuid.UUID, refreshTokenID *uuid.UUID) *Claims {
 	}
 }
 
+// ManagerConfig carries only the inputs the JWT manager needs: the base64-PEM
+// RSA keypair, the issuer bound into both minted and validated tokens, and the
+// access-token lifetime. NewManager previously took the whole *config.Config
+// and retained it, leaving the signer able to reach VaultMasterKey,
+// DatabaseURL, Argon2 params, and other unrelated secrets. Taking a narrow
+// value here removes that surface: the manager physically cannot reference
+// config it never uses (Interface Segregation; least privilege at the seam).
+type ManagerConfig struct {
+	PrivateKey string // base64-PEM RSA private key, used to sign tokens
+	PublicKey  string // base64-PEM RSA public key, used to validate tokens
+	Issuer     string // `iss` claim written on mint and enforced on validate
+	AccessTTL  time.Duration
+}
+
 // Manager handles JWT token generation and validation
 type Manager struct {
 	privateKey *rsa.PrivateKey
 	publicKey  *rsa.PublicKey
-	cfg        *config.Config
+	issuer     string
+	accessTTL  time.Duration
 }
 
-// NewManager creates a new JWT manager from config
-func NewManager(cfg *config.Config) (*Manager, error) {
+// NewManager creates a new JWT manager from the narrow ManagerConfig: it decodes
+// and parses the RSA keypair, rejects keys weaker than minRSAKeyBits, and stores
+// only the issuer + access TTL alongside the parsed keys.
+func NewManager(cfg ManagerConfig) (*Manager, error) {
 	// Decode base64-encoded private key
-	privateKeyPEM, err := base64.StdEncoding.DecodeString(cfg.JWTPrivateKey)
+	privateKeyPEM, err := base64.StdEncoding.DecodeString(cfg.PrivateKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode private key: %w", err)
 	}
 
 	// Decode base64-encoded public key
-	publicKeyPEM, err := base64.StdEncoding.DecodeString(cfg.JWTPublicKey)
+	publicKeyPEM, err := base64.StdEncoding.DecodeString(cfg.PublicKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode public key: %w", err)
 	}
@@ -112,7 +127,8 @@ func NewManager(cfg *config.Config) (*Manager, error) {
 	return &Manager{
 		privateKey: privateKey,
 		publicKey:  publicKey,
-		cfg:        cfg,
+		issuer:     cfg.Issuer,
+		accessTTL:  cfg.AccessTTL,
 	}, nil
 }
 
@@ -123,10 +139,10 @@ func (m *Manager) GenerateAccessToken(userID uuid.UUID, refreshTokenID *uuid.UUI
 	claims := Claims{
 		RefreshTokenID: refreshTokenID,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    m.cfg.JWTIssuer,
+			Issuer:    m.issuer,
 			Subject:   userID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(m.cfg.JWTAccessTTL)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(m.accessTTL)),
 		},
 	}
 
@@ -146,7 +162,7 @@ func (m *Manager) ValidateToken(tokenString string) (*Claims, error) {
 			return nil, fmt.Errorf("%w: %v", errUnexpectedSigningMethod, token.Header["alg"])
 		}
 		return m.publicKey, nil
-	}, jwt.WithIssuer(m.cfg.JWTIssuer))
+	}, jwt.WithIssuer(m.issuer))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse token: %w", err)
 	}
