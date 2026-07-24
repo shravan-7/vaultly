@@ -22,6 +22,14 @@ import (
 
 const messageKey = "message"
 
+// formatTime renders a timestamp in the API's wire format: RFC 3339 in UTC. The
+// previous "2006-01-02T15:04:05Z" literal hard-coded a "Z" (UTC) suffix, which
+// mislabelled any non-UTC time as UTC; converting to UTC first keeps the
+// trailing-"Z" shape clients expect while making the value truthful.
+func formatTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
+
 // TokenIssuer is the write half of the JWT seam: mint an access token for a
 // user, optionally binding the refresh-token id used for rotation. The handler
 // is the only issuer consumer; the middleware never issues.
@@ -106,7 +114,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	response.Success(c, http.StatusCreated, dto.RegisterResponse{
@@ -155,7 +163,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	// Set the refresh-token cookie — HttpOnly; Secure; SameSite=Strict per
@@ -164,7 +172,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, dto.LoginResponse{
 		AccessToken: accessToken,
-		ExpiresAt:   refreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		ExpiresAt:   formatTime(refreshToken.ExpiresAt),
 		User:        userResp,
 	})
 }
@@ -203,7 +211,7 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, dto.RefreshTokenResponse{
 		AccessToken: newAccessToken,
-		ExpiresAt:   newRefreshToken.ExpiresAt.Format("2006-01-02T15:04:05Z"),
+		ExpiresAt:   formatTime(newRefreshToken.ExpiresAt),
 	})
 }
 
@@ -229,7 +237,7 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	response.Success(c, http.StatusOK, userResp)
@@ -397,7 +405,7 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 		Email:         user.Email,
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
-		CreatedAt:     user.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
 	response.Success(c, http.StatusOK, gin.H{
