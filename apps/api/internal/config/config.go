@@ -20,6 +20,7 @@ var (
 	errMissingJWTPrivateKey  = errors.New("JWT_PRIVATE_KEY is required")
 	errMissingJWTPublicKey   = errors.New("JWT_PUBLIC_KEY is required")
 	errMissingVaultMasterKey = errors.New("VAULT_MASTER_KEY is required")
+	errMissingCORSOrigins    = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv         = errors.New("APP_ENV must be one of: development, staging, production")
 	errInvalidArgon2Params   = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
@@ -56,9 +57,10 @@ type Config struct {
 	TrustedProxies []string
 
 	// CORSAllowedOrigins is the list of origins the CORS middleware permits
-	// (Access-Control-Allow-Origin). Defaults to the localhost dev origins; set
-	// APP_CORS_ORIGINS to your deployed origins when a browser calls the API
-	// cross-origin. Set manually in Load for the same reason as TrustedProxies.
+	// (Access-Control-Allow-Origin). Required — credentials mode is on, so the
+	// allowlist is security-critical and has no implicit default; set
+	// APP_CORS_ORIGINS explicitly (e.g. the web app origin(s)). Set manually in
+	// Load for the same reason as TrustedProxies.
 	CORSAllowedOrigins []string
 
 	// Database
@@ -135,6 +137,13 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
 	}
 
+	// TrustedProxies and CORSAllowedOrigins are comma-separated env values;
+	// viper does not split env strings into slices, so parse them explicitly
+	// before validate() — CORSAllowedOrigins is required, and the check needs
+	// the parsed slice. TrustedProxies defaults to loopback-only when unset.
+	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
+	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(viper.GetString("APP_CORS_ORIGINS"))
+
 	// Validate required fields
 	if err := validate(&cfg); err != nil {
 		return nil, fmt.Errorf("config validation failed: %w", err)
@@ -143,12 +152,6 @@ func Load() (*Config, error) {
 	// Convert duration fields
 	cfg.JWTAccessTTL = time.Duration(cfg.JWTAccessTokenTTLMinutes) * time.Minute
 	cfg.JWTRefreshTTL = time.Duration(cfg.JWTRefreshTokenTTLDays) * 24 * time.Hour
-
-	// TrustedProxies and CORSAllowedOrigins are comma-separated env values;
-	// viper does not split env strings into slices, so parse them explicitly
-	// (loopback / localhost defaults).
-	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
-	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(viper.GetString("APP_CORS_ORIGINS"))
 
 	return &cfg, nil
 }
@@ -183,21 +186,13 @@ func parseTrustedProxies(raw string) []string {
 	return splitCSV(raw, defaultTrustedProxies)
 }
 
-// defaultCORSAllowedOrigins is the dev-only default: the web dev servers on
-// localhost/loopback. Override with APP_CORS_ORIGINS (comma-separated) for
-// deployed origins when browsers call the API cross-origin.
-var defaultCORSAllowedOrigins = []string{
-	"http://localhost:3000",
-	"http://localhost:3001",
-	"http://127.0.0.1:3000",
-	"http://127.0.0.1:3001",
-}
-
-// parseCORSAllowedOrigins splits APP_CORS_ORIGINS into origins, defaulting
-// to the localhost dev set. The CORS middleware rejects a "*" entry at runtime
-// (incompatible with credentials mode).
+// parseCORSAllowedOrigins splits APP_CORS_ORIGINS into origins. Unlike
+// parseTrustedProxies it has no default: the allowlist is required (validated in
+// validate()) because credentials mode is on, so an implicit localhost fallback
+// would mask a misconfigured deployment. The CORS middleware rejects a "*"
+// entry at runtime (incompatible with credentials mode).
 func parseCORSAllowedOrigins(raw string) []string {
-	return splitCSV(raw, defaultCORSAllowedOrigins)
+	return splitCSV(raw, nil)
 }
 
 func setDefaults() {
@@ -241,6 +236,9 @@ func validate(cfg *Config) error {
 	}
 	if cfg.VaultMasterKey == "" {
 		return errMissingVaultMasterKey
+	}
+	if len(cfg.CORSAllowedOrigins) == 0 {
+		return errMissingCORSOrigins
 	}
 
 	// Validate format
