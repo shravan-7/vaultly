@@ -2,8 +2,8 @@ package config
 
 import (
 	"testing"
+	"time"
 
-	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -65,10 +65,6 @@ func TestValidate_RejectsOutOfRangeArgon2Params(t *testing.T) {
 	}
 }
 
-// TestLoad_PopulatesArgon2ParamsFromEnv confirms Viper deserialises env strings
-// into the unsigned Argon2 fields (uint32/uint8). This is the reason the fields
-// are typed unsigned — so no narrowing conversion is needed at the wiring
-// boundary. Negative or out-of-range uint8 values are rejected at unmarshal.
 // baseEnv is the minimal env Load() needs to pass validation. Each Load test
 // copies it and adds its own variable, so the required-var literals appear once
 // here instead of in every test (goconst flags them past three occurrences).
@@ -84,8 +80,12 @@ func baseEnv() map[string]string {
 	}
 }
 
+// TestLoad_PopulatesArgon2ParamsFromEnv confirms the env library deserialises
+// env strings into the unsigned Argon2 fields (uint32/uint8). This is the
+// reason the fields are typed unsigned — so no narrowing conversion is needed
+// at the wiring boundary. Negative or out-of-range uint8 values are rejected at
+// parse time.
 func TestLoad_PopulatesArgon2ParamsFromEnv(t *testing.T) {
-	viper.Reset()
 	env := baseEnv()
 	env["ARGON2_MEMORY_KIB"] = "32768"
 	env["ARGON2_ITERATIONS"] = "3"
@@ -117,7 +117,6 @@ func TestParseTrustedProxies(t *testing.T) {
 }
 
 func TestLoad_TrustedProxiesFromEnv(t *testing.T) {
-	viper.Reset()
 	env := baseEnv()
 	env["TRUSTED_PROXIES"] = "10.0.0.0/8, 192.168.0.1"
 	for k, v := range env {
@@ -130,7 +129,6 @@ func TestLoad_TrustedProxiesFromEnv(t *testing.T) {
 }
 
 func TestLoad_TrustedProxiesDefaultsToLoopback(t *testing.T) {
-	viper.Reset()
 	for k, v := range baseEnv() {
 		t.Setenv(k, v)
 	}
@@ -142,7 +140,6 @@ func TestLoad_TrustedProxiesDefaultsToLoopback(t *testing.T) {
 
 // Load rejects a missing APP_CORS_ORIGINS end-to-end (env → parse → validate).
 func TestLoad_RequiresCORSOrigins(t *testing.T) {
-	viper.Reset()
 	for k, v := range baseEnv() {
 		t.Setenv(k, v)
 	}
@@ -150,4 +147,43 @@ func TestLoad_RequiresCORSOrigins(t *testing.T) {
 
 	_, err := Load()
 	assert.ErrorIs(t, err, errMissingCORSOrigins)
+}
+
+// TestLoad_AppliesDefaultsForOptionalVars confirms the envDefault tags are
+// honored end-to-end through Load(): with only the required vars set and every
+// optional var forced to empty, each optional field falls back to its documented
+// default. Guards against an envDefault being silently dropped — which would
+// zero the field and (for APP_PORT and the Argon2 params) break startup or
+// hashing. Empty-string is treated as unset for fields that have an envDefault,
+// so clearing via t.Setenv(name, "") is robust against the ambient shell env.
+func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	for _, name := range []string{
+		"APP_ENV", "APP_PORT",
+		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
+		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
+		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE",
+		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
+	} {
+		t.Setenv(name, "")
+	}
+
+	cfg, err := Load()
+	require.NoError(t, err)
+
+	assert.Equal(t, AppEnvDevelopment, cfg.AppEnv)
+	assert.Equal(t, 8080, cfg.AppPort)
+	assert.Equal(t, "vaultly", cfg.JWTIssuer)
+	assert.Equal(t, 15*time.Minute, cfg.JWTAccessTTL)
+	assert.Equal(t, 7*24*time.Hour, cfg.JWTRefreshTTL)
+	assert.Equal(t, 25, cfg.DatabaseMaxOpenConns)
+	assert.Equal(t, 5, cfg.DatabaseMaxIdleConns)
+	assert.Equal(t, 30, cfg.DatabaseConnMaxLifetime)
+	assert.Equal(t, 3, cfg.RedisMaxRetries)
+	assert.Equal(t, 10, cfg.RedisPoolSize)
+	assert.Equal(t, uint32(19456), cfg.Argon2MemoryKiB)
+	assert.Equal(t, uint32(2), cfg.Argon2Iterations)
+	assert.Equal(t, uint8(1), cfg.Argon2Parallelism)
 }

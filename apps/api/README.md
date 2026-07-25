@@ -45,7 +45,7 @@ apps/api/
 │   │   └── sender.go
 │   ├── storage/          # S3 upload/download/presign
 │   ├── crypto/           # AES-256-GCM encryption helpers
-│   └── config/           # Viper config loader
+│   └── config/           # Config struct (env-tag loader)
 ├── pkg/                  # Shared utilities (errors, logger, pagination)
 ├── migrations/           # Database migration files
 ├── sqlc/

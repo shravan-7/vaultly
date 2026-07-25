@@ -57,11 +57,16 @@ Four decisions:
      `SetTrustedProxies` validates each entry (IP or CIDR) and a malformed
      `TRUSTED_PROXIES` is a startup error, not a silent trust-everyone or
      trust-no-one fallback. `main` fatals on it.
-   - **Parse the slice explicitly.** Viper does not split comma-separated env
-     strings into slices, so `parseTrustedProxies(viper.GetString(...))` reads
-     and splits the value in `Load` (once, at startup) rather than per request.
-     This is the fix the analysis (P4 #17) recommended for the CORS origins
-     `os.Getenv`-per-request smell: read config values once at construction.
+   - **Parse the slice explicitly.** The env loader does not split
+     comma-separated env strings into slices with the whitespace-trim and
+     blank-collapse this field needs, so `parseTrustedProxies(os.Getenv(...))`
+     reads and splits the value in `Load` (once, at startup) rather than per
+     request. This is the fix the analysis (P4 #17) recommended for the CORS
+     origins `os.Getenv`-per-request smell: read config values once at
+     construction. (At the time of this ADR the loader was viper's
+     `GetString`; ADR-022 later swapped to `caarlos0/env`, but the
+     explicit-parse decision stands — neither loader's built-in splitting does
+     the trimming.)
 
 ## Consequences
 
@@ -91,10 +96,12 @@ Four decisions:
 - **Validate proxy entries in `config.Load` rather than via `SetTrustedProxies`.**
    Rejected: duplicates Gin's validation. Gin already returns a precise error;
    surfacing it at startup (via `Setup`'s error return) is enough.
-- **Make `TRUSTED_PROXIES` mapstructure-decode into `[]string`.** Rejected: viper
-   does not split env strings into slices without a custom decoder hook; the
-   explicit `parseTrustedProxies` is simpler and keeps the raw value in viper for
-   `.env` consistency.
+- **Make `TRUSTED_PROXIES` decode into `[]string` automatically.** Rejected: the
+   env loader's built-in separator split does not do the whitespace-trim and
+   blank-collapse this field needs, so the explicit `parseTrustedProxies` is
+   simpler. (When this ADR was written the loader was viper with mapstructure,
+   which needed a custom decoder hook for the same reason; ADR-022 swapped the
+   library but reached the same conclusion.)
 
 ## Out of scope
 
