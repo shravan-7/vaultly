@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
-	"github.com/spf13/viper"
 )
 
 // Sentinel errors for required/validated config. Load wraps them as
@@ -44,56 +44,66 @@ var validAppEnvs = map[string]struct{}{
 }
 
 // Config holds all configuration for the application.
-// Variables are loaded from environment variables using Viper.
+// Variables are loaded from environment variables using caarlos0/env.
+//
+// Presence/required checks for every field are intentionally NOT expressed via
+// the `,required` env-tag option. Keeping them all in validate() instead means
+// there is exactly one place that decides what's required and which sentinel
+// error it returns — callers matching via errors.Is (and the tests in
+// config_test.go) don't need to care whether a given field was rejected at
+// parse time or at validation time.
 type Config struct {
 	// Server
-	AppEnv  string `mapstructure:"APP_ENV"`
-	AppPort int    `mapstructure:"APP_PORT"`
+	AppEnv  string `env:"APP_ENV" envDefault:"development"`
+	AppPort int    `env:"APP_PORT" envDefault:"8080"`
 
 	// TrustedProxies is the list of IPs/CIDRs allowed to set X-Forwarded-For,
 	// which Gin's ClientIP honors. Default is loopback-only; set TRUSTED_PROXIES
-	// to your reverse proxy's address when deployed behind one. Set manually in
-	// Load (comma-separated env values don't mapstructure-decode into a slice).
+	// to your reverse proxy's address when deployed behind one. Populated
+	// manually in Load (see parseTrustedProxies) rather than via an env tag,
+	// since TRUSTED_PROXIES needs whitespace-trimming and blank-collapsing that
+	// the env library's built-in envSeparator splitting doesn't do.
 	TrustedProxies []string
 
 	// CORSAllowedOrigins is the list of origins the CORS middleware permits
 	// (Access-Control-Allow-Origin). Required — credentials mode is on, so the
 	// allowlist is security-critical and has no implicit default; set
-	// APP_CORS_ORIGINS explicitly (e.g. the web app origin(s)). Set manually in
-	// Load for the same reason as TrustedProxies.
+	// APP_CORS_ORIGINS explicitly (e.g. the web app origin(s)). Populated
+	// manually in Load for the same reason as TrustedProxies.
 	CORSAllowedOrigins []string
 
 	// Database
-	DatabaseURL             string `mapstructure:"DATABASE_URL"`
-	DatabaseMaxOpenConns    int    `mapstructure:"DATABASE_MAX_OPEN_CONNS"`
-	DatabaseMaxIdleConns    int    `mapstructure:"DATABASE_MAX_IDLE_CONNS"`
-	DatabaseConnMaxLifetime int    `mapstructure:"DATABASE_CONN_MAX_LIFETIME_MINUTES"`
+	DatabaseURL             string `env:"DATABASE_URL"`
+	DatabaseMaxOpenConns    int    `env:"DATABASE_MAX_OPEN_CONNS" envDefault:"25"`
+	DatabaseMaxIdleConns    int    `env:"DATABASE_MAX_IDLE_CONNS" envDefault:"5"`
+	DatabaseConnMaxLifetime int    `env:"DATABASE_CONN_MAX_LIFETIME_MINUTES" envDefault:"30"`
 
 	// Redis
-	RedisURL        string `mapstructure:"REDIS_URL"`
-	RedisMaxRetries int    `mapstructure:"REDIS_MAX_RETRIES"`
-	RedisPoolSize   int    `mapstructure:"REDIS_POOL_SIZE"`
+	RedisURL        string `env:"REDIS_URL"`
+	RedisMaxRetries int    `env:"REDIS_MAX_RETRIES" envDefault:"3"`
+	RedisPoolSize   int    `env:"REDIS_POOL_SIZE" envDefault:"10"`
 
 	// JWT
-	JWTPrivateKey            string `mapstructure:"JWT_PRIVATE_KEY"`
-	JWTPublicKey             string `mapstructure:"JWT_PUBLIC_KEY"`
-	JWTAccessTokenTTLMinutes int    `mapstructure:"JWT_ACCESS_TOKEN_TTL_MINUTES"`
-	JWTRefreshTokenTTLDays   int    `mapstructure:"JWT_REFRESH_TOKEN_TTL_DAYS"`
-	JWTIssuer                string `mapstructure:"JWT_ISSUER"`
+	JWTPrivateKey            string `env:"JWT_PRIVATE_KEY"`
+	JWTPublicKey             string `env:"JWT_PUBLIC_KEY"`
+	JWTAccessTokenTTLMinutes int    `env:"JWT_ACCESS_TOKEN_TTL_MINUTES" envDefault:"15"`
+	JWTRefreshTokenTTLDays   int    `env:"JWT_REFRESH_TOKEN_TTL_DAYS" envDefault:"7"`
+	JWTIssuer                string `env:"JWT_ISSUER" envDefault:"vaultly"`
 	JWTAccessTTL             time.Duration
 	JWTRefreshTTL            time.Duration
 
 	// Encryption
-	VaultMasterKey string `mapstructure:"VAULT_MASTER_KEY"`
+	VaultMasterKey string `env:"VAULT_MASTER_KEY"`
 
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
 	// fixed (not tunable); only the cost parameters are exposed. They are
 	// unsigned on purpose: these are non-negative sizes/counts, and matching
 	// argon2's uint32/uint8 parameter types avoids narrowing conversions (and
-	// the gosec G115 nolints they'd require) at the wiring boundary.
-	Argon2MemoryKiB   uint32 `mapstructure:"ARGON2_MEMORY_KIB"`
-	Argon2Iterations  uint32 `mapstructure:"ARGON2_ITERATIONS"`
-	Argon2Parallelism uint8  `mapstructure:"ARGON2_PARALLELISM"`
+	// the gosec G115 nolints they'd require) at the wiring boundary. The env
+	// library decodes env strings straight into these unsigned fields.
+	Argon2MemoryKiB   uint32 `env:"ARGON2_MEMORY_KIB" envDefault:"19456"` // 19 MiB (OWASP)
+	Argon2Iterations  uint32 `env:"ARGON2_ITERATIONS" envDefault:"2"`
+	Argon2Parallelism uint8  `env:"ARGON2_PARALLELISM" envDefault:"1"`
 }
 
 // Load reads environment variables and returns a Config struct.
@@ -104,45 +114,17 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("failed to load .env file: %w", err)
 	}
 
-	viper.SetEnvPrefix("")
-
-	// Bind all environment variables to Viper
-	envVars := []string{
-		// Server
-		"APP_ENV", "APP_PORT", "TRUSTED_PROXIES", "APP_CORS_ORIGINS",
-		// Database
-		"DATABASE_URL", "DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
-		// Redis
-		"REDIS_URL", "REDIS_MAX_RETRIES", "REDIS_POOL_SIZE",
-		// JWT
-		"JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
-		// Encryption
-		"VAULT_MASTER_KEY",
-		// Password hashing (Argon2id)
-		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
-	}
-
-	for _, envVar := range envVars {
-		if err := viper.BindEnv(envVar); err != nil {
-			return nil, fmt.Errorf("failed to bind %s: %w", envVar, err)
-		}
-	}
-
-	// Set defaults
-	setDefaults()
-
-	// Read into config
 	var cfg Config
-	if err := viper.Unmarshal(&cfg); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal config: %w", err)
+	if err := env.Parse(&cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse config: %w", err)
 	}
 
 	// TrustedProxies and CORSAllowedOrigins are comma-separated env values;
-	// viper does not split env strings into slices, so parse them explicitly
-	// before validate() — CORSAllowedOrigins is required, and the check needs
-	// the parsed slice. TrustedProxies defaults to loopback-only when unset.
-	cfg.TrustedProxies = parseTrustedProxies(viper.GetString("TRUSTED_PROXIES"))
-	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(viper.GetString("APP_CORS_ORIGINS"))
+	// read directly from the environment and parsed explicitly before
+	// validate() — CORSAllowedOrigins is required, and the check needs the
+	// parsed slice. TrustedProxies defaults to loopback-only when unset.
+	cfg.TrustedProxies = parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(os.Getenv("APP_CORS_ORIGINS"))
 
 	// Validate required fields
 	if err := validate(&cfg); err != nil {
@@ -163,8 +145,7 @@ func Load() (*Config, error) {
 var defaultTrustedProxies = []string{"127.0.0.0/8", "::1/128"}
 
 // splitCSV splits a comma-separated env value into trimmed, non-empty entries.
-// An empty/unset value (or only blanks) yields def. Viper does not split env
-// strings into slices, so the list-shaped config values route through this.
+// An empty/unset value (or only blanks) yields def.
 func splitCSV(raw string, def []string) []string {
 	parts := strings.Split(raw, ",")
 	out := make([]string, 0, len(parts))
@@ -189,35 +170,9 @@ func parseTrustedProxies(raw string) []string {
 // parseCORSAllowedOrigins splits APP_CORS_ORIGINS into origins. Unlike
 // parseTrustedProxies it has no default: the allowlist is required (validated in
 // validate()) because credentials mode is on, so an implicit localhost fallback
-// would mask a misconfigured deployment. The CORS middleware rejects a "*"
-// entry at runtime (incompatible with credentials mode).
+// would mask a misconfigured deployment.
 func parseCORSAllowedOrigins(raw string) []string {
 	return splitCSV(raw, nil)
-}
-
-func setDefaults() {
-	// Server
-	viper.SetDefault("APP_ENV", AppEnvDevelopment)
-	viper.SetDefault("APP_PORT", 8080)
-
-	// Database
-	viper.SetDefault("DATABASE_MAX_OPEN_CONNS", 25)
-	viper.SetDefault("DATABASE_MAX_IDLE_CONNS", 5)
-	viper.SetDefault("DATABASE_CONN_MAX_LIFETIME_MINUTES", 30)
-
-	// Redis
-	viper.SetDefault("REDIS_MAX_RETRIES", 3)
-	viper.SetDefault("REDIS_POOL_SIZE", 10)
-
-	// JWT
-	viper.SetDefault("JWT_ACCESS_TOKEN_TTL_MINUTES", 15)
-	viper.SetDefault("JWT_REFRESH_TOKEN_TTL_DAYS", 7)
-	viper.SetDefault("JWT_ISSUER", "vaultly")
-
-	// Password hashing (Argon2id) — OWASP Password Storage Cheat Sheet defaults.
-	viper.SetDefault("ARGON2_MEMORY_KIB", 19456) // 19 MiB
-	viper.SetDefault("ARGON2_ITERATIONS", 2)
-	viper.SetDefault("ARGON2_PARALLELISM", 1)
 }
 
 func validate(cfg *Config) error {

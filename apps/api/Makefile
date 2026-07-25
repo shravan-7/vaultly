@@ -29,7 +29,7 @@ dev-worker: ## Run the background worker locally
 # Database
 # -----------------------------------------------------------------------------
 # The golang-migrate CLI does not load .env on its own, and the Go app loads
-# .env via viper/godotenv. Rather than source the whole .env (which breaks on
+# .env via godotenv + caarlos0/env. Rather than source the whole .env (which breaks on
 # values containing spaces or angle brackets), grep out DATABASE_URL only.
 
 migrate-up: ## Apply all pending migrations

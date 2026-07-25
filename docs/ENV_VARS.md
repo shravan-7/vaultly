@@ -53,13 +53,13 @@ Variables prefixed with `NEXT_PUBLIC_` are embedded into the browser bundle at b
 
 ### API & Worker (`apps/api`)
 
-Variables are loaded via `joho/godotenv` at the very start of `main.go` (before anything else initialises), then read into a typed `Config` struct via `spf13/viper`.
+Variables are loaded via `joho/godotenv` at the very start of `main.go` (before anything else initialises), then parsed into a typed `Config` struct via `caarlos0/env` (struct tags map each field to its env var; see ADR-022).
 
 ```go
 // cmd/api/main.go and cmd/worker/main.go — first lines
 _ = godotenv.Load() // loads apps/api/.env; silently ignored if absent (prod uses real env)
 
-cfg, err := config.Load() // viper reads os.Getenv into Config struct
+cfg, err := config.Load() // caarlos0/env parses os.Getenv into the Config struct
 if err != nil {
     log.Fatal("failed to load config", zap.Error(err))
 }

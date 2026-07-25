@@ -161,7 +161,7 @@ This keeps the codebase unified (shared service, repository, and crypto layers) 
 | Email                       | `resendlabs/resend-go`                  |
 | AWS S3                      | `aws/aws-sdk-go-v2`                     |
 | Structured logging          | `uber-go/zap`                           |
-| Config                      | `spf13/viper`                           |
+| Config                      | `caarlos0/env/v11`                      |
 | Env loading                 | `joho/godotenv`                         |
 | Validation                  | `go-playground/validator/v10`           |
 | Rate limiting               | `ulule/limiter/v3` (Redis store)        |
@@ -232,7 +232,7 @@ vaultly/                              ← repo root
 │   │   │   │   └── sender.go
 │   │   │   ├── storage/              ← S3 upload / download / presign
 │   │   │   ├── crypto/               ← AES-256-GCM encrypt / decrypt helpers
-│   │   │   └── config/               ← Viper loader, Config struct
+│   │   │   └── config/               ← env-tag loader, Config struct
 │   │   ├── pkg/
 │   │   │   ├── apperrors/            ← typed error codes
 │   │   │   ├── logger/               ← Zap setup
