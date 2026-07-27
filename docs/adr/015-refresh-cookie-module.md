@@ -1,8 +1,19 @@
 # ADR 015 — Own the refresh-cookie policy (internal/api/cookie)
 
-**Status:** Accepted
+**Status:** Accepted (revised 2026-07-27)
 **Date:** 2026-07-14
 **Context:** API Service
+
+> **Revision (2026-07-27) — Gin→Chi migration ([ADR-023](023-router-chi-over-gin.md)).**
+> The module no longer imports Gin: `Set`/`Clear` take
+> `(w http.ResponseWriter, …)` and `Get` takes `(*http.Request)`, implemented
+> with `http.SetCookie` / `r.Cookie`. That removes the premise of Decision 5 —
+> "gin-coupled HTTP-layer policy" — so the `internal/api/cookie` **location is
+> now framework-agnostic** and could move to `internal/pkg/cookie`. The location
+> is **kept** here to minimize migration churn; relocating is a documented
+> follow-up. The §3.2 flag-pinning tests (Secure per env, HttpOnly,
+> SameSite=Strict, Path, MaxAge) are preserved verbatim — the wire contract is
+> unchanged.
 
 ## Context
 
