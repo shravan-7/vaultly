@@ -17,17 +17,19 @@ import (
 // (logfmt) and prod (JSON) timestamps line up.
 const logfmtTimeFormat = "2006-01-02T15:04:05.000Z07:00"
 
-// logfmtEncoder renders one log record as a single line of space-separated
-// key=value pairs — the human-readable counterpart to the JSON encoder used in
-// production. Unlike zap's console encoder (which wraps structured fields in a
-// trailing JSON object), every field is rendered inline as key=value, and
-// segments are single-space-separated with no level padding, so lines stay
-// dense and greppable.
+// logfmtEncoder renders one log record as a single line for dev/staging — the
+// human-readable counterpart to the JSON encoder used in production. Meta fields
+// are positional with no redundant keys (timestamp, level, then the message
+// always quoted, then caller); only the structured fields the call site passes
+// keep key=value. Segments are single-space-separated with no level padding, so
+// lines stay dense and greppable:
+//
+//	2026-07-27T14:32:01.487Z INFO "starting vaultly api" api/main.go:49 env=development port=8080
 //
 // Values are quoted only when they contain a byte that would break logfmt
 // parsing (space, '=', '"', a control byte, 0x7f) or when empty — matching the
 // quoting rules used by kr/logfmt and slog's TextHandler. Plain values
-// (method=GET, status=200, client_ip=127.0.0.1) pass through unquoted.
+// (env=development, port=8080, client_ip=127.0.0.1) pass through unquoted.
 //
 // Time, level and duration are formatted directly here rather than via
 // EncoderConfig's Encode* hooks; those hooks still drive the production JSON
@@ -52,20 +54,27 @@ func (e *logfmtEncoder) Clone() zapcore.Encoder {
 	return &logfmtEncoder{cfg: e.cfg, pool: e.pool}
 }
 
-// EncodeEntry renders the record. It works on a per-call clone so concurrent
-// log calls never race on the shared encoder's scratch buffer.
+// EncodeEntry renders the record as "<time> <LEVEL> \"<msg>\" <caller> [fields]
+// [stacktrace]". Meta fields are positional (no redundant keys) and the message
+// is always quoted so it is an unambiguous token between the level and the
+// caller. Works on a per-call clone so concurrent log calls never race on the
+// shared encoder's scratch buffer.
 func (e *logfmtEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (*buffer.Buffer, error) { //nolint:gocritic // signature is mandated by the zapcore.Encoder interface
 	local := &logfmtEncoder{cfg: e.cfg, pool: e.pool}
 
 	var line bytes.Buffer
-	appendKV(&line, e.cfg.TimeKey, ent.Time.Format(logfmtTimeFormat))
-	appendKV(&line, e.cfg.LevelKey, strings.ToUpper(ent.Level.String()))
-	if ent.LoggerName != "" && e.cfg.NameKey != "" {
-		appendKV(&line, e.cfg.NameKey, ent.LoggerName)
-	}
-	appendKV(&line, e.cfg.MessageKey, ent.Message)
+	line.WriteString(ent.Time.Format(logfmtTimeFormat))
+	line.WriteByte(' ')
+	line.WriteString(strings.ToUpper(ent.Level.String()))
+	line.WriteByte(' ')
+	appendQuotedString(&line, ent.Message)
 	if ent.Caller.Defined && e.cfg.CallerKey != "" {
-		appendKV(&line, e.cfg.CallerKey, ent.Caller.TrimmedPath())
+		line.WriteByte(' ')
+		line.WriteString(ent.Caller.TrimmedPath())
+	}
+	if ent.LoggerName != "" && e.cfg.NameKey != "" {
+		line.WriteByte(' ')
+		appendKV(&line, e.cfg.NameKey, ent.LoggerName)
 	}
 
 	// Each field renders itself via its AddTo dispatch on the per-call encoder,
@@ -114,6 +123,13 @@ func appendValue(w *bytes.Buffer, s string) {
 		w.WriteString(s)
 		return
 	}
+	appendQuotedString(w, s)
+}
+
+// appendQuotedString wraps s in double quotes, escaping the bytes that would
+// terminate or break the quoted value. Used both for the always-quoted message
+// and for values that need quoting.
+func appendQuotedString(w *bytes.Buffer, s string) {
 	w.WriteByte('"')
 	for i := 0; i < len(s); i++ {
 		switch c := s[i]; c {

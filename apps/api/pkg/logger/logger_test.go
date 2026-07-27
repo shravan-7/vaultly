@@ -40,10 +40,14 @@ func TestNewLogger_DevEmitsLogfmt(t *testing.T) {
 	line := strings.TrimRight(buf.String(), "\n")
 	t.Logf("emitted: %s", line)
 
-	// Meta + every field renders as inline key=value.
-	assert.Contains(t, line, "ts=")
-	assert.Contains(t, line, "level=INFO")
-	assert.Contains(t, line, `msg="http request"`) // message with spaces is quoted
+	// Meta fields are positional (no keys); the message is always quoted and
+	// the caller follows it with no "caller=" prefix.
+	assert.Regexp(t, `^\d{4}-\d{2}-\d{2}T`, line) // starts with a timestamp, not "ts="
+	assert.Contains(t, line, " INFO ")
+	assert.Contains(t, line, `"http request"`)
+	assert.Contains(t, line, "logger/logger_test.go:")
+
+	// Dynamic fields keep key=value.
 	assert.Contains(t, line, "method=GET")
 	assert.Contains(t, line, "path=/api/v1/users/me")
 	assert.Contains(t, line, "status=200")
@@ -52,10 +56,12 @@ func TestNewLogger_DevEmitsLogfmt(t *testing.T) {
 	assert.Contains(t, line, "request_id=HkLm9xQ")
 	assert.Contains(t, line, "client_ip=127.0.0.1") // plain value, unquoted
 
-	// No JSON object wrapping the fields — the whole point of the switch.
+	// No redundant keys on meta fields, and no JSON braces.
+	assert.NotContains(t, line, "ts=")
+	assert.NotContains(t, line, "level=")
+	assert.NotContains(t, line, "msg=")
+	assert.NotContains(t, line, "caller=")
 	assert.NotContains(t, line, "{")
-	assert.NotContains(t, line, `"method"`)
-	assert.NotContains(t, line, `"status"`)
 }
 
 func TestNewLogger_DevQuotesValuesWithSpaces(t *testing.T) {
