@@ -60,7 +60,7 @@ Teams can grant time-limited access to vaults, approve requests through a formal
 ```mermaid
 graph LR
     B["Browser - Next.js"]
-    A["Go API - Gin"]
+    A["Go API - Chi"]
     P["PostgreSQL"]
     W["WebSocket Hub"]
     R["Redis - asynq"]
@@ -132,7 +132,7 @@ The API will be available at http://localhost:8080 and the web app at http://loc
 
 | Component      | Technology             | Purpose                           |
 | -------------- | ---------------------- | --------------------------------- |
-| Backend        | Go 1.23, Gin           | REST API + WebSocket server       |
+| Backend        | Go 1.23, Chi           | REST API + WebSocket server       |
 | Frontend       | Next.js 15, TypeScript | React web application             |
 | Database       | PostgreSQL 17          | Primary data store                |
 | Cache/Queue    | Redis 7.4              | Job queue + cache + rate limiting |

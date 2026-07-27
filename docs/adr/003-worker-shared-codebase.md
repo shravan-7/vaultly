@@ -12,7 +12,7 @@ Vaultly needs background job processing (emails, exports, cron jobs). The worker
 
 **Shared Go module, two binary entrypoints:**
 
-- `apps/api/cmd/api/main.go` — starts Gin HTTP server
+- `apps/api/cmd/api/main.go` — starts the HTTP server
 - `apps/api/cmd/worker/main.go` — starts asynq consumer + cron scheduler
 - Both share all of `internal/` — services, repositories, crypto, email, storage
 

@@ -168,7 +168,7 @@ The same AES-256-GCM function is reused:
 4. New access token + new refresh token returned. New refresh token cookie set.
 5. If the same (already-revoked) refresh token is submitted again → immediate session termination (all refresh tokens for that user revoked) — indicates potential token theft.
 
-**Client IP & trusted proxies:** the recorded IP comes from Gin's `ClientIP`, which honors `X-Forwarded-For` **only** from the addresses in `TRUSTED_PROXIES` (loopback-only by default). A request that is not from a trusted proxy has its `X-Forwarded-For` ignored, so a client cannot spoof its address to populate the audit field. Set `TRUSTED_PROXIES` to your reverse proxy's address when deployed behind one (see ADR-020).
+**Client IP & trusted proxies:** the recorded IP comes from the `realip` middleware (`internal/api/middleware/realip.go`), which honors `X-Forwarded-For` **only** from the addresses in `TRUSTED_PROXIES` (loopback-only by default). A request that is not from a trusted proxy has its `X-Forwarded-For` ignored, so a client cannot spoof its address to populate the audit field. Set `TRUSTED_PROXIES` to your reverse proxy's address when deployed behind one (see ADR-020).
 
 ### 3.3 Magic Link Token
 
@@ -358,7 +358,7 @@ WHERE id = $1
 
 ### Layer 2 — Workspace Middleware
 
-The `WorkspaceMiddleware` Gin middleware runs on all authenticated, workspace-scoped routes:
+The `WorkspaceMiddleware` runs on all authenticated, workspace-scoped routes:
 
 1. Reads `workspace_id` from the `X-Workspace-ID` header.
 2. Verifies the calling user has an active `workspace_memberships` row for that workspace.
