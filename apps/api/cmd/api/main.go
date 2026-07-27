@@ -32,20 +32,19 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Initialize the root *zap.Logger and thread it through component
-	// constructors; pkg/logger holds no global, so nothing can nil-deref before
-	// this point and every log site declares its dependency explicitly. The var
-	// is named zapLog (not log) because gocritic's exitAfterDefer treats a
-	// `log.Fatal` call as stdlib log.Fatal and would flag the defer above.
-	zapLog, err := logger.Initialize(&logger.Config{
-		Environment: cfg.AppEnv,
-		Level:       "info",
-	})
+	// Root app logger + dedicated HTTP access logger. pkg/logger holds no
+	// global, so nothing can nil-deref before this point and every log site
+	// declares its dependency explicitly. Both are built before the Sync defers
+	// are registered, so an init failure can os.Exit without tripping gocritic's
+	// exitAfterDefer. The var is named zapLog (not log) because gocritic treats
+	// a `log.Fatal` call as stdlib log.Fatal.
+	zapLog, accessLogger, err := newLoggers(cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Failed to initialize loggers: %v\n", err)
 		os.Exit(1)
 	}
 	defer logger.Sync(zapLog)
+	defer logger.Sync(accessLogger)
 
 	zapLog.Info("starting vaultly api",
 		zap.String("env", cfg.AppEnv),
@@ -89,7 +88,7 @@ func main() {
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
 	// silent trust-everyone / trust-no-one fallback. See ADR-020.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, zapLog, cfg.TrustedProxies, cfg.CORSAllowedOrigins)
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins)
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
@@ -125,6 +124,23 @@ func main() {
 	}
 
 	zapLog.Info("server exited")
+}
+
+// newLoggers builds the root app logger and the dedicated HTTP access logger
+// from config. The access logger renders a compact positional line in dev and
+// structured JSON in prod (see pkg/logger.NewAccessLogger); it is separate from
+// the root logger because the dev access line uses a different encoder, which
+// zap fixes at core construction.
+func newLoggers(cfg *config.Config) (root, access *zap.Logger, err error) {
+	root, err = logger.Initialize(&logger.Config{Environment: cfg.AppEnv, Level: "info"})
+	if err != nil {
+		return nil, nil, fmt.Errorf("root logger: %w", err)
+	}
+	access, err = logger.NewAccessLogger(&logger.Config{Environment: cfg.AppEnv, Level: "info"})
+	if err != nil {
+		return nil, nil, fmt.Errorf("access logger: %w", err)
+	}
+	return root, access, nil
 }
 
 // newServices wires the three narrow stores into the refresh and user services

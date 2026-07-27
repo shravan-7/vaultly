@@ -1,0 +1,107 @@
+package logger
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+)
+
+// captureLogger builds a dev/prod logger whose output is captured in a buffer
+// instead of stdout, so the tests can assert the exact encoded line.
+func captureLogger(t *testing.T, env string) (*zap.Logger, *bytes.Buffer) {
+	t.Helper()
+	var buf bytes.Buffer
+	log, err := newLogger(&Config{Environment: env, Level: "info"}, zapcore.AddSync(&buf))
+	require.NoError(t, err)
+	return log, &buf
+}
+
+func TestNewLogger_DevEmitsLogfmt(t *testing.T) {
+	log, buf := captureLogger(t, "development")
+
+	log.Info("http request",
+		zap.String("method", "GET"),
+		zap.String("path", "/api/v1/users/me"),
+		zap.Int("status", 200),
+		zap.Int("bytes", 1234),
+		zap.Duration("duration", 12*time.Millisecond),
+		zap.String("request_id", "HkLm9xQ"),
+		zap.String("client_ip", "127.0.0.1"),
+	)
+
+	line := strings.TrimRight(buf.String(), "\n")
+	t.Logf("emitted: %s", line)
+
+	// Meta + every field renders as inline key=value.
+	assert.Contains(t, line, "ts=")
+	assert.Contains(t, line, "level=INFO")
+	assert.Contains(t, line, `msg="http request"`) // message with spaces is quoted
+	assert.Contains(t, line, "method=GET")
+	assert.Contains(t, line, "path=/api/v1/users/me")
+	assert.Contains(t, line, "status=200")
+	assert.Contains(t, line, "bytes=1234")
+	assert.Contains(t, line, "duration=12ms") // human-friendly, not 0.012
+	assert.Contains(t, line, "request_id=HkLm9xQ")
+	assert.Contains(t, line, "client_ip=127.0.0.1") // plain value, unquoted
+
+	// No JSON object wrapping the fields — the whole point of the switch.
+	assert.NotContains(t, line, "{")
+	assert.NotContains(t, line, `"method"`)
+	assert.NotContains(t, line, `"status"`)
+}
+
+func TestNewLogger_DevQuotesValuesWithSpaces(t *testing.T) {
+	log, buf := captureLogger(t, "development")
+
+	log.Info("user action",
+		zap.String("name", "Ada Lovelace"), // contains a space → quoted
+		zap.String("plain", "ok"),          // no space → unquoted
+	)
+	line := strings.TrimRight(buf.String(), "\n")
+
+	assert.Contains(t, line, `name="Ada Lovelace"`)
+	assert.Contains(t, line, "plain=ok")
+	assert.NotContains(t, line, `"ok"`)
+}
+
+func TestNewLogger_DevErrorStaysSingleLine(t *testing.T) {
+	// Stacktraces contain newlines; the encoder escapes them so each record is
+	// one line (a multi-line record would break log shippers that split on \n).
+	log, buf := captureLogger(t, "development")
+
+	log.Error("boom", zap.Error(errors.New("inner failure")))
+
+	// Exactly one trailing newline ⇒ a single record on one line.
+	assert.Equal(t, 1, strings.Count(buf.String(), "\n"))
+}
+
+func TestNewLogger_ProductionEmitsJSON(t *testing.T) {
+	log, buf := captureLogger(t, "production")
+
+	log.Info("http request",
+		zap.String("method", "GET"),
+		zap.Int("status", 200),
+		zap.Duration("duration", 12*time.Millisecond),
+	)
+	line := strings.TrimRight(buf.String(), "\n")
+	t.Logf("emitted: %s", line)
+
+	// Production must remain machine-parseable JSON.
+	dec := json.NewDecoder(strings.NewReader(line))
+	dec.UseNumber()
+	var obj map[string]any
+	require.NoError(t, dec.Decode(&obj), "prod log line must be valid JSON")
+
+	assert.Equal(t, "info", obj["level"])
+	assert.Equal(t, "http request", obj["msg"])
+	assert.Equal(t, "GET", obj["method"])
+	assert.Equal(t, json.Number("200"), obj["status"])
+}

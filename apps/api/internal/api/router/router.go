@@ -19,8 +19,10 @@ import (
 // to set X-Forwarded-For (loopback-only by default); a bad entry fails fast
 // here rather than silently trusting no one — or everyone (ADR-020).
 // corsAllowedOrigins is the allowlist the CORS middleware enforces (localhost
-// dev origins by default). log drives the per-request access log.
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, log *zap.Logger, trustedProxies, corsAllowedOrigins []string) (http.Handler, error) {
+// dev origins by default). accessLogger drives the per-request access log — in
+// dev it renders a compact positional line, in prod structured JSON; build it
+// with logger.NewAccessLogger.
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string) (http.Handler, error) {
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
@@ -39,7 +41,7 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	r.Use(chimw.Recoverer)
 	r.Use(chimw.RequestID)
 	r.Use(middleware.RealIP(trusted))
-	r.Use(accessLog(log))
+	r.Use(accessLog(accessLogger))
 	r.Use(middleware.CORS(corsAllowedOrigins))
 
 	// Health endpoints (no auth required): /healthz is a dependency-free liveness

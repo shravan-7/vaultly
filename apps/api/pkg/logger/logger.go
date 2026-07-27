@@ -14,22 +14,61 @@ type Config struct {
 	Level       string // debug, info, warn, error
 }
 
-// Initialize builds and returns a *zap.Logger configured for the given
-// environment. The caller owns the returned logger and threads it through
-// component constructors — there is no package-global instance, so every log
-// site declares its dependency explicitly (injectable, testable, and no
+// Initialize builds and returns a *zap.Logger that writes to stdout, configured
+// for the given environment. The caller owns the returned logger and threads it
+// through component constructors — there is no package-global instance, so every
+// log site declares its dependency explicitly (injectable, testable, and no
 // nil-deref before initialization).
 func Initialize(cfg *Config) (*zap.Logger, error) {
-	// Parse log level
-	level := zapcore.InfoLevel
-	if cfg.Level != "" {
-		if err := level.UnmarshalText([]byte(cfg.Level)); err != nil {
-			return nil, fmt.Errorf("invalid log level %q: %w", cfg.Level, err)
-		}
+	return newLogger(cfg, zapcore.AddSync(os.Stdout))
+}
+
+// newLogger builds a *zap.Logger writing to ws. It is split out from Initialize
+// so tests can inject a buffer and assert the encoded output directly.
+//
+// Encoding follows the standard split: production emits JSON (machine-parseable
+// for log aggregators), while development/staging emit logfmt (key=value) for
+// human reading — no JSON braces around fields, single-space segments, and
+// human-friendly durations (12ms rather than 0.012).
+func newLogger(cfg *Config, ws zapcore.WriteSyncer) (*zap.Logger, error) {
+	level, err := parseLevel(cfg.Level)
+	if err != nil {
+		return nil, err
 	}
 
-	// Encoder config
-	encoderConfig := zapcore.EncoderConfig{
+	// The Encode* hooks drive the production JSON encoder; the logfmt encoder
+	// formats time/level/duration itself and ignores them.
+	encoderConfig := defaultEncoderConfig()
+
+	var encoder zapcore.Encoder
+	if cfg.Environment == "production" {
+		encoder = zapcore.NewJSONEncoder(encoderConfig)
+	} else {
+		encoder = newLogfmtEncoder(&encoderConfig)
+	}
+
+	core := zapcore.NewCore(encoder, ws, level)
+	return zap.New(core, zap.AddCaller(), zap.AddStacktrace(zapcore.ErrorLevel)), nil
+}
+
+// parseLevel maps a config level string ("debug"/"info"/...) to a zapcore.Level,
+// defaulting to info when empty.
+func parseLevel(s string) (zapcore.Level, error) {
+	level := zapcore.InfoLevel
+	if s == "" {
+		return level, nil
+	}
+	if err := level.UnmarshalText([]byte(s)); err != nil {
+		return level, fmt.Errorf("invalid log level %q: %w", s, err)
+	}
+	return level, nil
+}
+
+// defaultEncoderConfig is the shared key set and Encode* hooks for both the app
+// logger and the access logger. The logfmt/access encoders format time, level
+// and duration themselves, so these hooks only affect the production JSON path.
+func defaultEncoderConfig() zapcore.EncoderConfig {
+	return zapcore.EncoderConfig{
 		TimeKey:        "ts",
 		LevelKey:       "level",
 		NameKey:        "logger",
@@ -42,25 +81,6 @@ func Initialize(cfg *Config) (*zap.Logger, error) {
 		EncodeDuration: zapcore.SecondsDurationEncoder,
 		EncodeCaller:   zapcore.ShortCallerEncoder,
 	}
-
-	// Choose encoder based on environment
-	var encoder zapcore.Encoder
-	if cfg.Environment == "production" {
-		encoderConfig.EncodeLevel = zapcore.LowercaseLevelEncoder
-		encoder = zapcore.NewJSONEncoder(encoderConfig)
-	} else {
-		encoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
-		encoder = zapcore.NewConsoleEncoder(encoderConfig)
-	}
-
-	// Create core
-	core := zapcore.NewCore(
-		encoder,
-		zapcore.AddSync(os.Stdout),
-		level,
-	)
-
-	return zap.New(core, zap.AddCaller(), zap.AddStacktrace(zapcore.ErrorLevel)), nil
 }
 
 // Sync flushes any buffered log entries for l. It writes sync errors to stderr,
