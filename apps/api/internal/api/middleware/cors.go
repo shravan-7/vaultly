@@ -13,6 +13,16 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			origin := r.Header.Get("Origin")
 
+			// Vary by Origin whenever a request carries one. With credentials
+			// enabled (Allow-Credentials: true) and a dynamic Allow-Origin that
+			// echoes the request Origin, a shared cache must distinguish
+			// responses per Origin or it can serve one caller's credentialed
+			// CORS response to a different caller. Add (not Set) so any existing
+			// Vary value is preserved.
+			if origin != "" {
+				w.Header().Add("Vary", "Origin")
+			}
+
 			// Check if the origin is allowed
 			if isAllowedOrigin(origin, allowedOrigins) {
 				w.Header().Set("Access-Control-Allow-Origin", origin)

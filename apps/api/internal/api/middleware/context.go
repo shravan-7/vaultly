@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/google/uuid"
 )
@@ -51,14 +50,4 @@ func UserIDFromContext(ctx context.Context) (uuid.UUID, error) {
 		return uuid.Nil, errInvalidUserIDType
 	}
 	return id, nil
-}
-
-// MustUserIDFromContext returns the user ID or panics. Use only on routes behind
-// RequireAuth, where the middleware is guaranteed to have run.
-func MustUserIDFromContext(ctx context.Context) uuid.UUID {
-	id, err := UserIDFromContext(ctx)
-	if err != nil {
-		panic(fmt.Sprintf("middleware: %v", err))
-	}
-	return id
 }

@@ -7,28 +7,24 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
-)
 
-// defaultTrustedPrefixes is the loopback-only fallback used when no trusted
-// proxies are configured. It mirrors config.defaultTrustedProxies
-// (["127.0.0.0/8", "::1/128"]); both must stay in sync (ADR-020). config already
-// substitutes this default when TRUSTED_PROXIES is unset, so in production this
-// fallback only matters if a caller bypasses config — it keeps the safe default.
-var defaultTrustedPrefixes = []string{"127.0.0.0/8", "::1/128"}
+	"github.com/shravan-7/vaultly/internal/config"
+)
 
 // ParseTrustedProxies parses the IPs/CIDRs produced by config.parseTrustedProxies
 // into validated netip.Prefixes. A bare IP is treated as a single-host prefix
 // (/32 for v4, /128 for v6), matching Gin's SetTrustedProxies. An empty input
-// falls back to loopback-only. A malformed entry returns an error so the caller
-// (router.Setup) can fail fast at startup — a typo in TRUSTED_PROXIES is a
-// startup error, not a silent trust-everyone or trust-no-one fallback (ADR-020).
+// falls back to the loopback-only config.DefaultTrustedProxies. A malformed entry
+// returns an error so the caller (router.Setup) can fail fast at startup — a typo
+// in TRUSTED_PROXIES is a startup error, not a silent trust-everyone or
+// trust-no-one fallback (ADR-020).
 //
 // This replaces the validation Gin performed inside engine.SetTrustedProxies; the
 // parsing now lives where the data is used (the realip middleware) rather than
 // inside the framework.
 func ParseTrustedProxies(entries []string) ([]netip.Prefix, error) {
 	if len(entries) == 0 {
-		entries = defaultTrustedPrefixes
+		entries = config.DefaultTrustedProxies
 	}
 	prefixes := make([]netip.Prefix, 0, len(entries))
 	for _, e := range entries {
@@ -114,7 +110,7 @@ func resolveClientIP(r *http.Request, trusted []netip.Prefix) string {
 
 	// Untrusted peer → XFF is spoofable and is ignored.
 	if !isTrusted(peerAddr, trusted) {
-		return peer
+		return peerAddr.String()
 	}
 
 	// Trusted peer → walk XFF right-to-left for the first untrusted hop.
@@ -125,15 +121,21 @@ func resolveClientIP(r *http.Request, trusted []netip.Prefix) string {
 			continue // skip malformed entries, matching Gin
 		}
 		if !isTrusted(hopAddr, trusted) {
-			return hops[i]
+			// Normalize via netip so the wire form is byte-identical to gin's
+			// ClientIP (which returns ip.String()), even for pathological XFF
+			// entries that netip accepts but renders differently.
+			return hopAddr.String()
 		}
 	}
 
-	// Every hop trusted, or XFF empty: leftmost hop, else the peer.
+	// Every hop trusted, or XFF empty: leftmost hop, else the peer. Both are
+	// normalized the same way as the returns above.
 	if len(hops) > 0 {
-		return hops[0]
+		if leftAddr, ok := parseAddrLoose(hops[0]); ok {
+			return leftAddr.String()
+		}
 	}
-	return peer
+	return peerAddr.String()
 }
 
 // peerIP extracts the IP portion of a host:port RemoteAddr. A value without a

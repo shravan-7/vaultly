@@ -23,14 +23,3 @@ func TestUserIDFromContext_Absent(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorIs(t, err, errUserIDNotInContext)
 }
-
-func TestMustUserIDFromContext_Present(t *testing.T) {
-	id := uuid.New()
-	assert.Equal(t, id, MustUserIDFromContext(WithUserID(context.Background(), id)))
-}
-
-func TestMustUserIDFromContext_AbsentPanics(t *testing.T) {
-	assert.Panics(t, func() {
-		MustUserIDFromContext(context.Background())
-	})
-}

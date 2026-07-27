@@ -32,13 +32,14 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	r := chi.NewRouter()
 
 	// Middleware chain (ARCHITECTURE.md §3): recover from panics, tag each
-	// request with an id, log the request line via zap, resolve the trusted
-	// client IP, then enforce CORS. RealIP runs before the auth handlers so
-	// ClientIPFromContext is always populated.
+	// request with an id, resolve the trusted client IP, log the request line
+	// via zap (carrying that IP), then enforce CORS. RealIP runs outer to
+	// accessLog so the logger reads the resolved IP from the request context,
+	// and before the auth handlers so ClientIPFromContext is always populated.
 	r.Use(chimw.Recoverer)
 	r.Use(chimw.RequestID)
-	r.Use(accessLog(log))
 	r.Use(middleware.RealIP(trusted))
+	r.Use(accessLog(log))
 	r.Use(middleware.CORS(corsAllowedOrigins))
 
 	// Health endpoints (no auth required): /healthz is a dependency-free liveness
@@ -80,11 +81,12 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 }
 
 // accessLog returns net/http middleware that logs each request via zap at info
-// level, replacing gin's gin.Logger(). It relies on chimw.RequestID running
-// before it so the request id is included. chi's WrapResponseWriter captures the
-// status code and bytes written, which a plain http.ResponseWriter does not
-// expose — that is the only chi-specific piece, kept here in the router package
-// so the middleware package stays pure net/http.
+// level, replacing gin's gin.Logger(). It relies on chimw.RequestID and
+// middleware.RealIP running before it so the request id and resolved client IP
+// are populated on the context. chi's WrapResponseWriter captures the status
+// code and bytes written, which a plain http.ResponseWriter does not expose —
+// that is the only chi-specific piece, kept here in the router package so the
+// middleware package stays pure net/http.
 func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -98,6 +100,7 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 				zap.Int("bytes", ww.BytesWritten()),
 				zap.Duration("duration", time.Since(start)),
 				zap.String("request_id", chimw.GetReqID(r.Context())),
+				zap.String("client_ip", middleware.ClientIPFromContext(r.Context())),
 			)
 		})
 	}

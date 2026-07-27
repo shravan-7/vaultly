@@ -30,14 +30,15 @@ var validate = func() *validator.Validate {
 	return v
 }()
 
-// BindJSON decodes the request body into dst, validates it, and on failure
+// bindJSON decodes the request body into dst, validates it, and on failure
 // writes a 400 with structured field-level details and returns false (the caller
 // then `return`s). On success it returns true. It is the net/http replacement
-// for the previous gin-flavored bindJSON, reusing the same
-// validationDetails/validationMessage rendering so the wire shape of validation
-// errors is unchanged. A malformed body (bad JSON, wrong type) yields a single
-// generic detail; a validator failure yields one entry per field.
-func BindJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+// for gin's ShouldBindJSON, reusing the same validationDetails/validationMessage
+// rendering so the wire shape of validation errors is unchanged. A malformed
+// body (bad JSON, wrong type) yields a single generic detail; a validator
+// failure yields one entry per field. Unexported because every caller lives in
+// the handler package.
+func bindJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
 		response.ValidationError(w, validationDetails(err))
 		return false

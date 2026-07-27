@@ -112,6 +112,16 @@ func TestResolveClientIP(t *testing.T) {
 			trusted:    loopback, // ::1/128 is in the loopback default
 			want:       "2001:db8::1",
 		},
+		{
+			// gin's ClientIP returns ip.String(), which normalizes pathological
+			// forms. An IPv4-mapped IPv6 XFF entry must come back as its plain
+			// v4 form, not the raw "::ffff:..." text — byte-identical to gin.
+			name:       "XFF entry is normalized via netip.String()",
+			remoteAddr: "127.0.0.1:4000",
+			xff:        "::ffff:203.0.113.5",
+			trusted:    loopback,
+			want:       "203.0.113.5",
+		},
 	}
 
 	for _, tt := range tests {

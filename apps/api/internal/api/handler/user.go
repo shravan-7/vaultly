@@ -98,7 +98,7 @@ func NewUserHandler(userService UserService, refreshService RefreshService, toke
 // Register handles POST /api/v1/auth/register
 func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req dto.RegisterRequest
-	if !BindJSON(w, r, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
@@ -125,7 +125,7 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 // Login handles POST /api/v1/auth/login
 func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req dto.LoginRequest
-	if !BindJSON(w, r, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
@@ -291,7 +291,7 @@ func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 // For security, always returns success even if email doesn't exist.
 func (h *UserHandler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var req dto.PasswordResetRequest
-	if !BindJSON(w, r, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
@@ -332,7 +332,7 @@ func (h *UserHandler) RequestPasswordReset(w http.ResponseWriter, r *http.Reques
 // Validates a reset token and updates the user's password.
 func (h *UserHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	var req dto.PasswordResetConfirmRequest
-	if !BindJSON(w, r, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
@@ -352,7 +352,7 @@ func (h *UserHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 // Generates a new email verification token for the user's email.
 func (h *UserHandler) RequestEmailVerification(w http.ResponseWriter, r *http.Request) {
 	var req dto.EmailVerificationRequest
-	if !BindJSON(w, r, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
@@ -386,7 +386,7 @@ func (h *UserHandler) RequestEmailVerification(w http.ResponseWriter, r *http.Re
 // Validates an email verification token and marks the user's email as verified.
 func (h *UserHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 	var req dto.VerifyEmailRequest
-	if !BindJSON(w, r, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
