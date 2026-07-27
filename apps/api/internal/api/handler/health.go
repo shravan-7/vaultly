@@ -4,8 +4,6 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/gin-gonic/gin"
-
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
@@ -35,8 +33,8 @@ func NewHealthHandler(pinger Pinger) *HealthHandler {
 // GetHealth handles GET /healthz — a dependency-free liveness probe. It returns
 // 200 while the process is running and never touches the datastore, so a store
 // blip does not get the pod killed (use /readyz for dependency health).
-func (h *HealthHandler) GetHealth(c *gin.Context) {
-	response.Success(c, http.StatusOK, gin.H{
+func (h *HealthHandler) GetHealth(w http.ResponseWriter, _ *http.Request) {
+	response.Success(w, http.StatusOK, map[string]any{
 		"status":  "ok",
 		"service": "vaultly-api",
 	})
@@ -45,10 +43,10 @@ func (h *HealthHandler) GetHealth(c *gin.Context) {
 // GetReady handles GET /readyz — a readiness probe that pings the datastore. A
 // reachable store yields 200; an unreachable one yields 503 so a load balancer
 // stops routing before clients see failures.
-func (h *HealthHandler) GetReady(c *gin.Context) {
-	if err := h.pinger.Ping(c.Request.Context()); err != nil {
-		response.Error(c, apperrors.New(apperrors.ErrInternal, "datastore unreachable", http.StatusServiceUnavailable))
+func (h *HealthHandler) GetReady(w http.ResponseWriter, r *http.Request) {
+	if err := h.pinger.Ping(r.Context()); err != nil {
+		response.Error(w, apperrors.New(apperrors.ErrInternal, "datastore unreachable", http.StatusServiceUnavailable))
 		return
 	}
-	response.Success(c, http.StatusOK, gin.H{"status": "ready"})
+	response.Success(w, http.StatusOK, map[string]any{"status": "ready"})
 }

@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -80,7 +81,7 @@ func TestResolveClientIP(t *testing.T) {
 			name:       "trusted peer multi-hop all trusted returns leftmost",
 			remoteAddr: "127.0.0.1:4000",
 			xff:        "203.0.113.5, 10.0.0.2, 10.0.0.3",
-			trusted:    broad, // all three hops are in the trusted set
+			trusted:    broad,         // all three hops are in the trusted set
 			want:       "203.0.113.5", // leftmost
 		},
 		{
@@ -115,7 +116,7 @@ func TestResolveClientIP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
 			req.RemoteAddr = tt.remoteAddr
 			if tt.xff != "" {
 				req.Header.Set("X-Forwarded-For", tt.xff)
@@ -136,7 +137,7 @@ func TestRealIP_StoresResolvedIPInContext(t *testing.T) {
 		got = ClientIPFromContext(r.Context())
 	}))
 
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
 	req.RemoteAddr = "127.0.0.1:4000" // trusted peer
 	req.Header.Set("X-Forwarded-For", "203.0.113.55")
 
@@ -146,5 +147,5 @@ func TestRealIP_StoresResolvedIPInContext(t *testing.T) {
 
 // Without realip in the chain, ClientIPFromContext returns "" (the safe default).
 func TestClientIPFromContext_Absent(t *testing.T) {
-	assert.Equal(t, "", ClientIPFromContext(httptest.NewRequest(http.MethodGet, "/", nil).Context()))
+	assert.Empty(t, ClientIPFromContext(httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody).Context()))
 }

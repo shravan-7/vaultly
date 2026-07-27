@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -22,7 +21,7 @@ func TestUserIDFromContext_RoundTrip(t *testing.T) {
 func TestUserIDFromContext_Absent(t *testing.T) {
 	_, err := UserIDFromContext(context.Background())
 	require.Error(t, err)
-	assert.True(t, errors.Is(err, errUserIDNotInContext))
+	assert.ErrorIs(t, err, errUserIDNotInContext)
 }
 
 func TestMustUserIDFromContext_Present(t *testing.T) {

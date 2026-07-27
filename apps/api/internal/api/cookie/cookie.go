@@ -8,8 +8,6 @@ package cookie
 import (
 	"net/http"
 	"time"
-
-	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -37,34 +35,42 @@ func NewRefreshCookie(appEnv string) *RefreshCookie {
 }
 
 // Set writes the refresh-token cookie with the given token and TTL. MaxAge is
-// derived from ttl, since gin's SetCookie expects seconds.
-func (r *RefreshCookie) Set(c *gin.Context, token string, ttl time.Duration) {
-	r.writeCookie(c, token, int(ttl.Seconds()))
+// derived from ttl.
+func (rc *RefreshCookie) Set(w http.ResponseWriter, token string, ttl time.Duration) {
+	rc.writeCookie(w, token, int(ttl.Seconds()))
 }
 
-// Clear deletes the refresh-token cookie by writing an empty value with
-// MaxAge -1, which instructs the browser to remove it immediately. The
-// remaining attributes are preserved so the deletion matches the original cookie.
-func (r *RefreshCookie) Clear(c *gin.Context) {
-	r.writeCookie(c, "", -1)
+// Clear deletes the refresh-token cookie by writing an empty value with MaxAge
+// -1, which instructs the browser to remove it immediately. The remaining
+// attributes are preserved so the deletion matches the original cookie.
+func (rc *RefreshCookie) Clear(w http.ResponseWriter) {
+	rc.writeCookie(w, "", -1)
 }
 
 // writeCookie emits the Set-Cookie with the full §3.2 policy — name, HttpOnly,
 // Secure, SameSite=Strict, Path — applied. Set and Clear differ only in value
 // and MaxAge, so the flag set is stated once here and cannot drift between them.
-func (r *RefreshCookie) writeCookie(c *gin.Context, value string, maxAge int) {
-	c.SetSameSite(http.SameSiteStrictMode)
-	c.SetCookie(refreshCookieName, value, maxAge, "/", "", r.secure, true)
+func (rc *RefreshCookie) writeCookie(w http.ResponseWriter, value string, maxAge int) {
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is derived from appEnv (false only in development); staging/production pin Secure=true in cookie_test.go
+		Name:     refreshCookieName,
+		Value:    value,
+		MaxAge:   maxAge,
+		Path:     "/",
+		Secure:   rc.secure,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
 }
 
-// Get reads the refresh-token cookie. It returns "" when the cookie is absent,
-// so callers need not distinguish a missing cookie from an empty one.
-func (r *RefreshCookie) Get(c *gin.Context) string {
-	v, err := c.Cookie(refreshCookieName)
+// Get reads the refresh-token cookie from the request. It returns "" when the
+// cookie is absent, so callers need not distinguish a missing cookie from an
+// empty one.
+func (rc *RefreshCookie) Get(r *http.Request) string {
+	c, err := r.Cookie(refreshCookieName)
 	if err != nil {
 		// Absent cookie (http.ErrNoCookie) reads as empty, so callers need
 		// not distinguish "missing" from "empty".
 		return ""
 	}
-	return v
+	return c.Value
 }

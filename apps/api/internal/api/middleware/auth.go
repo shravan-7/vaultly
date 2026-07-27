@@ -2,29 +2,12 @@ package middleware
 
 import (
 	"errors"
+	"net/http"
 	"strings"
-
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
-)
-
-const (
-	// UserIDKey is the context key where the user ID is stored
-	UserIDKey ctxKey = "user_id"
-)
-
-type ctxKey string
-
-// Sentinel errors for GetUserID. These are programming errors — the auth
-// middleware must run first to inject the user ID — so they are package-level
-// sentinels (comparable via errors.Is) rather than ad-hoc errors.New calls.
-var (
-	errUserIDNotInContext = errors.New("user ID not found in context")
-	errInvalidUserIDType  = errors.New("invalid user ID type in context")
 )
 
 // TokenValidator is the read half of the JWT seam: validate an access token and
@@ -37,52 +20,52 @@ type TokenValidator interface {
 	ValidateToken(tokenString string) (*jwt.Claims, error)
 }
 
-// AuthMiddleware validates JWT tokens and injects user ID into context
+// AuthMiddleware validates JWT tokens and injects user ID into the request
+// context.
 type AuthMiddleware struct {
 	validator TokenValidator
 }
 
-// NewAuthMiddleware creates a new auth middleware
+// NewAuthMiddleware creates a new auth middleware.
 func NewAuthMiddleware(validator TokenValidator) *AuthMiddleware {
 	return &AuthMiddleware{
 		validator: validator,
 	}
 }
 
-// RequireAuth validates the JWT token and sets the user ID in the context
-func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// Extract the bearer token via the shared parser (also used by the
-		// Logout handler) so the two can't drift apart on header-shape rules.
-		tokenString, err := ParseBearerToken(c.GetHeader("Authorization"))
-		if err != nil {
-			response.Error(c, apperrors.Unauthorized("Missing or invalid authorization header"))
-			c.Abort()
-			return
-		}
+// RequireAuth validates the JWT bearer token and, on success, injects the user
+// ID into the request context via WithUserID so downstream handlers read it with
+// UserIDFromContext. On any failure it writes a 401 envelope and does not call
+// the next handler. It is plain net/http middleware (ADR-023), replacing the
+// previous gin.HandlerFunc.
+func (m *AuthMiddleware) RequireAuth() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Extract the bearer token via the shared parser (also used by the
+			// Logout handler) so the two can't drift apart on header-shape rules.
+			tokenString, err := ParseBearerToken(r.Header.Get("Authorization"))
+			if err != nil {
+				response.Error(w, apperrors.Unauthorized("Missing or invalid authorization header"))
+				return
+			}
 
-		// Validate token
-		claims, err := m.validator.ValidateToken(tokenString)
-		if err != nil {
-			response.Error(c, apperrors.Unauthorized("Invalid or expired token"))
-			c.Abort()
-			return
-		}
+			claims, err := m.validator.ValidateToken(tokenString)
+			if err != nil {
+				response.Error(w, apperrors.Unauthorized("Invalid or expired token"))
+				return
+			}
 
-		// The subject carries the user's UUID; parse it before stashing in
-		// context. A valid token always has a UUID subject, so a parse failure
-		// means the token is malformed.
-		userID, err := claims.UserID()
-		if err != nil {
-			response.Error(c, apperrors.Unauthorized("Invalid token subject"))
-			c.Abort()
-			return
-		}
+			// The subject carries the user's UUID; parse it before stashing in
+			// context. A valid token always has a UUID subject, so a parse failure
+			// means the token is malformed.
+			userID, err := claims.UserID()
+			if err != nil {
+				response.Error(w, apperrors.Unauthorized("Invalid token subject"))
+				return
+			}
 
-		// Set user ID in context
-		c.Set(string(UserIDKey), userID)
-
-		c.Next()
+			next.ServeHTTP(w, r.WithContext(WithUserID(r.Context(), userID)))
+		})
 	}
 }
 
@@ -107,29 +90,4 @@ func ParseBearerToken(authHeader string) (string, error) {
 		return "", ErrMalformedAuthHeader
 	}
 	return parts[1], nil
-}
-
-// GetUserID extracts the user ID from the Gin context
-func GetUserID(c *gin.Context) (uuid.UUID, error) {
-	userID, exists := c.Get(string(UserIDKey))
-	if !exists {
-		return uuid.Nil, errUserIDNotInContext
-	}
-
-	uid, ok := userID.(uuid.UUID)
-	if !ok {
-		return uuid.Nil, errInvalidUserIDType
-	}
-
-	return uid, nil
-}
-
-// MustGetUserID extracts the user ID or panics
-// Use this only when you're sure the middleware has run
-func MustGetUserID(c *gin.Context) uuid.UUID {
-	userID, err := GetUserID(c)
-	if err != nil {
-		panic(err)
-	}
-	return userID
 }

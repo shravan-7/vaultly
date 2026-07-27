@@ -53,7 +53,7 @@ func parseTrustedEntry(entry string) (netip.Prefix, error) {
 	}
 	// A bare IP is a single-host prefix: /32 (v4) or /128 (v6). Prefix only
 	// errors on an out-of-range bit count, and BitLen() is exactly the max, so
-	// the error is unreachable in practice — but the API returns one, so handle it.
+	// the error is unreachable in practice — but the API returns one, so propagate it.
 	return addr.Prefix(addr.BitLen())
 }
 
@@ -72,8 +72,10 @@ func WithClientIP(ctx context.Context, ip string) context.Context {
 // Callers that persist the IP treat "" as "no address" (ADR-020 #2), so the
 // absence is safe.
 func ClientIPFromContext(ctx context.Context) string {
-	v, _ := ctx.Value(clientIPKey{}).(string)
-	return v
+	if v, ok := ctx.Value(clientIPKey{}).(string); ok {
+		return v
+	}
+	return ""
 }
 
 // RealIP returns middleware that resolves the requesting client's IP using the
@@ -175,10 +177,11 @@ func parseXFF(xff string) []string {
 	return out
 }
 
-// isTrusted reports whether addr falls within any trusted prefix.
+// isTrusted reports whether addr falls within any trusted prefix. It indexes
+// rather than ranging over the slice to avoid copying each 32-byte netip.Prefix.
 func isTrusted(addr netip.Addr, trusted []netip.Prefix) bool {
-	for _, p := range trusted {
-		if p.Contains(addr) {
+	for i := range trusted {
+		if trusted[i].Contains(addr) {
 			return true
 		}
 	}

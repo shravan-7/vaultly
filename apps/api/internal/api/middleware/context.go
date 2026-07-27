@@ -2,9 +2,20 @@ package middleware
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
+)
+
+// Sentinel errors for UserIDFromContext. These are programming errors — the auth
+// middleware must run first to inject the user ID — so they are package-level
+// sentinels (comparable via errors.Is) rather than ad-hoc errors.New calls. They
+// moved here from auth.go when the gin-flavored GetUserID was removed, so the
+// canonical home is next to the accessor that returns them.
+var (
+	errUserIDNotInContext = errors.New("user ID not found in context")
+	errInvalidUserIDType  = errors.New("invalid user ID type in context")
 )
 
 // userIDKey is the context.Context key for the authenticated user's ID. The auth

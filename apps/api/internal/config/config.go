@@ -58,7 +58,7 @@ type Config struct {
 	AppPort int    `env:"APP_PORT" envDefault:"8080"`
 
 	// TrustedProxies is the list of IPs/CIDRs allowed to set X-Forwarded-For,
-	// which Gin's ClientIP honors. Default is loopback-only; set TRUSTED_PROXIES
+	// which the realip middleware honors. Default is loopback-only; set TRUSTED_PROXIES
 	// to your reverse proxy's address when deployed behind one. Populated
 	// manually in Load (see parseTrustedProxies) rather than via an env tag,
 	// since TRUSTED_PROXIES needs whitespace-trimming and blank-collapsing that
