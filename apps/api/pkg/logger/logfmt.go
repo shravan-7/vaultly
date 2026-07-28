@@ -5,7 +5,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.uber.org/zap/buffer"
@@ -36,6 +35,9 @@ const logfmtTimeFormat = "2006-01-02T15:04:05.000Z07:00"
 // encoder and are intentionally left in place for it.
 type logfmtEncoder struct {
 	cfg *zapcore.EncoderConfig
+	// color, when true, wraps the level in its ANSI color (dev only). Carried
+	// through Clone and the per-call clone so every record honors it.
+	color bool
 	// pool backs the *buffer.Buffer returned from EncodeEntry (zap frees it
 	// after writing). It is safe to share across clones.
 	pool buffer.Pool
@@ -44,14 +46,14 @@ type logfmtEncoder struct {
 	scratch bytes.Buffer
 }
 
-func newLogfmtEncoder(cfg *zapcore.EncoderConfig) *logfmtEncoder {
-	return &logfmtEncoder{cfg: cfg, pool: buffer.NewPool()}
+func newLogfmtEncoder(cfg *zapcore.EncoderConfig, color bool) *logfmtEncoder {
+	return &logfmtEncoder{cfg: cfg, color: color, pool: buffer.NewPool()}
 }
 
 // Clone returns a fresh encoder sharing only the (safe) pool. zap calls this
 // for logger.With(...) accumulation, which this codebase does not use.
 func (e *logfmtEncoder) Clone() zapcore.Encoder {
-	return &logfmtEncoder{cfg: e.cfg, pool: e.pool}
+	return &logfmtEncoder{cfg: e.cfg, color: e.color, pool: e.pool}
 }
 
 // EncodeEntry renders the record as "<time> <LEVEL> \"<msg>\" <caller> [fields]
@@ -60,12 +62,12 @@ func (e *logfmtEncoder) Clone() zapcore.Encoder {
 // caller. Works on a per-call clone so concurrent log calls never race on the
 // shared encoder's scratch buffer.
 func (e *logfmtEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (*buffer.Buffer, error) { //nolint:gocritic // signature is mandated by the zapcore.Encoder interface
-	local := &logfmtEncoder{cfg: e.cfg, pool: e.pool}
+	local := &logfmtEncoder{cfg: e.cfg, color: e.color, pool: e.pool}
 
 	var line bytes.Buffer
 	line.WriteString(ent.Time.Format(logfmtTimeFormat))
 	line.WriteByte(' ')
-	line.WriteString(strings.ToUpper(ent.Level.String()))
+	line.WriteString(renderLevel(ent.Level, e.color))
 	line.WriteByte(' ')
 	appendQuotedString(&line, ent.Message)
 	if ent.Caller.Defined && e.cfg.CallerKey != "" {

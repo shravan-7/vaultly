@@ -136,11 +136,12 @@ func main() {
 // construction. The returned atom lets the caller change both loggers' level at
 // runtime.
 func newLoggers(cfg *config.Config) (root, access *zap.Logger, atom *zap.AtomicLevel, err error) {
-	root, atom, err = logger.Initialize(&logger.Config{Environment: cfg.AppEnv, Level: "info"})
+	color := logger.ShouldColor(cfg.AppEnv)
+	root, atom, err = logger.Initialize(&logger.Config{Environment: cfg.AppEnv, Level: "info", Color: color})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("root logger: %w", err)
 	}
-	access, err = logger.NewAccessLogger(&logger.Config{Environment: cfg.AppEnv, Level: "info"}, atom)
+	access, err = logger.NewAccessLogger(&logger.Config{Environment: cfg.AppEnv, Level: "info", Color: color}, atom)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("access logger: %w", err)
 	}

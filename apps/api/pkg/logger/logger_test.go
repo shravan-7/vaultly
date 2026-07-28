@@ -15,11 +15,18 @@ import (
 )
 
 // captureLogger builds a dev/prod logger whose output is captured in a buffer
-// instead of stdout, so the tests can assert the exact encoded line.
+// instead of stdout, so the tests can assert the exact encoded line. Color is
+// off (the zero value), so existing assertions see plain output.
 func captureLogger(t *testing.T, env string) (*zap.Logger, *bytes.Buffer) {
+	return captureLoggerWith(t, env, false)
+}
+
+// captureLoggerWith is captureLogger with explicit control over the Color flag,
+// so color tests can force it on without depending on whether stdout is a TTY.
+func captureLoggerWith(t *testing.T, env string, color bool) (*zap.Logger, *bytes.Buffer) {
 	t.Helper()
 	var buf bytes.Buffer
-	log := newLogger(&Config{Environment: env, Level: "info"}, zapcore.AddSync(&buf), zapcore.InfoLevel)
+	log := newLogger(&Config{Environment: env, Level: "info", Color: color}, zapcore.AddSync(&buf), zapcore.InfoLevel)
 	return log, &buf
 }
 

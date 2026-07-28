@@ -14,11 +14,17 @@ import (
 )
 
 // logAccess emits one access record through a logger built for the given env,
-// capturing its output in a buffer.
+// capturing its output in a buffer. Color is off (the zero value).
 func logAccess(t *testing.T, env string, fields ...zap.Field) string {
+	return logAccessWith(t, env, false, fields...)
+}
+
+// logAccessWith is logAccess with explicit control over the Color flag, so color
+// tests can force it on without depending on whether stdout is a TTY.
+func logAccessWith(t *testing.T, env string, color bool, fields ...zap.Field) string {
 	t.Helper()
 	var buf bytes.Buffer
-	log, err := newAccessLoggerWith(&Config{Environment: env, Level: "info"}, zapcore.AddSync(&buf), zapcore.InfoLevel)
+	log, err := newAccessLoggerWith(&Config{Environment: env, Level: "info", Color: color}, zapcore.AddSync(&buf), zapcore.InfoLevel)
 	require.NoError(t, err)
 	log.Info("http request", fields...)
 	return strings.TrimRight(buf.String(), "\n")

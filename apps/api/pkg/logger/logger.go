@@ -13,6 +13,10 @@ import (
 type Config struct {
 	Environment string // development, staging, production
 	Level       string // debug, info, warn, error
+	// Color, when true, ANSI-colorizes dev output (the app-log level; access-log
+	// level, status, and slow duration). It is a no-op in production, whose JSON
+	// encoder is always plain. Build it with ShouldColor.
+	Color bool
 }
 
 // envProduction is the config.Environment value that selects production
@@ -53,7 +57,7 @@ func newLogger(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.LevelEnabler
 	if cfg.Environment == envProduction {
 		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	} else {
-		encoder = newLogfmtEncoder(&encoderConfig)
+		encoder = newLogfmtEncoder(&encoderConfig, cfg.Color)
 	}
 
 	core := zapcore.NewCore(encoder, ws, enabler)

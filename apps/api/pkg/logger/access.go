@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -34,8 +33,8 @@ type accessLogEncoder struct {
 	*logfmtEncoder
 }
 
-func newAccessLogEncoder(cfg *zapcore.EncoderConfig) *accessLogEncoder {
-	return &accessLogEncoder{logfmtEncoder: newLogfmtEncoder(cfg)}
+func newAccessLogEncoder(cfg *zapcore.EncoderConfig, color bool) *accessLogEncoder {
+	return &accessLogEncoder{logfmtEncoder: newLogfmtEncoder(cfg, color)}
 }
 
 // Clone returns another *accessLogEncoder so zap's Clone dispatch keeps this
@@ -43,7 +42,7 @@ func newAccessLogEncoder(cfg *zapcore.EncoderConfig) *accessLogEncoder {
 // the positional rendering.) Zap calls Clone only for logger.With, which the
 // access logger does not use.
 func (e *accessLogEncoder) Clone() zapcore.Encoder {
-	return &accessLogEncoder{logfmtEncoder: newLogfmtEncoder(e.cfg)}
+	return &accessLogEncoder{logfmtEncoder: newLogfmtEncoder(e.cfg, e.color)}
 }
 
 // EncodeEntry renders the access fields positionally. It looks the known fields
@@ -51,23 +50,49 @@ func (e *accessLogEncoder) Clone() zapcore.Encoder {
 // shows "ip="), which is harmless for an access line.
 func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (*buffer.Buffer, error) { //nolint:gocritic // signature is mandated by the zapcore.Encoder interface
 	vals := make(map[string]string, len(fields))
+	// Capture the raw status and duration so they can be colored by value below;
+	// the display strings in vals ("12ms", "200") don't carry the magnitude or
+	// class a color decision needs.
+	var (
+		status int
+		dur    time.Duration
+	)
 	for i := range fields {
 		f := fields[i]
+		switch f.Key {
+		case "status":
+			if f.Type == zapcore.Int64Type {
+				status = int(f.Integer)
+			}
+		case "duration":
+			if f.Type == zapcore.DurationType {
+				dur = time.Duration(f.Integer)
+			}
+		}
 		vals[f.Key] = accessFieldString(f)
+	}
+
+	statusStr := vals["status"]
+	if e.color {
+		statusStr = colorize(statusStr, statusColor(status))
+	}
+	durStr := vals["duration"]
+	if e.color {
+		durStr = colorize(durStr, durationColor(dur))
 	}
 
 	var line bytes.Buffer
 	line.WriteString(ent.Time.Format(logfmtTimeFormat))
 	line.WriteByte(' ')
-	line.WriteString(strings.ToUpper(ent.Level.String()))
+	line.WriteString(renderLevel(ent.Level, e.color))
 	line.WriteByte(' ')
 	line.WriteString(vals["method"])
 	line.WriteByte(' ')
 	line.WriteString(vals["path"])
 	line.WriteByte(' ')
-	line.WriteString(vals["status"])
+	line.WriteString(statusStr)
 	line.WriteByte(' ')
-	line.WriteString(vals["duration"])
+	line.WriteString(durStr)
 	line.WriteByte(' ')
 	line.WriteString(vals["bytes"])
 	line.WriteString("B rid=")
@@ -124,7 +149,7 @@ func newAccessLoggerWith(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.Le
 	if cfg.Environment == envProduction {
 		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	} else {
-		encoder = newAccessLogEncoder(&encoderConfig)
+		encoder = newAccessLogEncoder(&encoderConfig, cfg.Color)
 	}
 
 	core := zapcore.NewCore(encoder, ws, enabler)
