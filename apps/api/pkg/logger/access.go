@@ -12,6 +12,22 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
+// Access-field keys emitted by the HTTP access-log middleware and rendered by
+// the dev accessLogEncoder. Defined once here so the producer (router.accessLog)
+// and the consumer (this encoder) share a single source of truth: a rename at
+// one site can't silently drift the dev positional line away from prod JSON
+// (e.g. request_id → req_id would otherwise empty the dev "rid=" tail while prod
+// JSON kept the new key, with no test linking the two).
+const (
+	AccessFieldMethod    = "method"
+	AccessFieldPath      = "path"
+	AccessFieldStatus    = "status"
+	AccessFieldBytes     = "bytes"
+	AccessFieldDuration  = "duration"
+	AccessFieldRequestID = "request_id"
+	AccessFieldClientIP  = "client_ip"
+)
+
 // accessLogEncoder renders an HTTP access-log record as a compact positional
 // line for dev/staging:
 //
@@ -60,11 +76,11 @@ func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field
 	for i := range fields {
 		f := fields[i]
 		switch f.Key {
-		case "status":
+		case AccessFieldStatus:
 			if f.Type == zapcore.Int64Type {
 				status = int(f.Integer)
 			}
-		case "duration":
+		case AccessFieldDuration:
 			if f.Type == zapcore.DurationType {
 				dur = time.Duration(f.Integer)
 			}
@@ -72,38 +88,33 @@ func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field
 		vals[f.Key] = accessFieldString(f)
 	}
 
-	statusStr := vals["status"]
+	statusStr := vals[AccessFieldStatus]
 	if e.color {
 		statusStr = colorize(statusStr, statusColor(status))
 	}
-	durStr := vals["duration"]
+	durStr := vals[AccessFieldDuration]
 	if e.color {
 		durStr = colorize(durStr, durationColor(dur))
 	}
 
 	var line bytes.Buffer
-	line.WriteString(ent.Time.Format(logfmtTimeFormat))
+	writePrefix(&line, &ent, e.color)
+	line.WriteString(vals[AccessFieldMethod])
 	line.WriteByte(' ')
-	line.WriteString(renderLevel(ent.Level, e.color))
-	line.WriteByte(' ')
-	line.WriteString(vals["method"])
-	line.WriteByte(' ')
-	line.WriteString(vals["path"])
+	line.WriteString(vals[AccessFieldPath])
 	line.WriteByte(' ')
 	line.WriteString(statusStr)
 	line.WriteByte(' ')
 	line.WriteString(durStr)
 	line.WriteByte(' ')
-	line.WriteString(vals["bytes"])
+	line.WriteString(vals[AccessFieldBytes])
 	line.WriteString("B rid=")
-	line.WriteString(vals["request_id"])
+	line.WriteString(vals[AccessFieldRequestID])
 	line.WriteString(" ip=")
-	line.WriteString(vals["client_ip"])
+	line.WriteString(vals[AccessFieldClientIP])
 	line.WriteByte('\n')
 
-	out := e.pool.Get()
-	out.AppendString(line.String())
-	return out, nil
+	return flushLine(e.pool, &line)
 }
 
 // accessFieldString renders one access field's value to its display string. The
@@ -146,14 +157,14 @@ func newAccessLoggerWith(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.Le
 	encoderConfig := defaultEncoderConfig()
 
 	var encoder zapcore.Encoder
-	if cfg.Environment == envProduction {
+	if cfg.IsProduction() {
 		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	} else {
 		encoder = newAccessLogEncoder(&encoderConfig, cfg.Color)
 	}
 
 	core := zapcore.NewCore(encoder, ws, enabler)
-	if cfg.Environment == envProduction {
+	if cfg.IsProduction() {
 		// Sample under flood: first N per tick, then 1 in M. The sampler buckets
 		// by level, so all INFO access records share a counter — exactly the
 		// flood protection the access stream needs.

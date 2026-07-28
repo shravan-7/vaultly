@@ -144,3 +144,60 @@ func TestNewLogger_DynamicLevel(t *testing.T) {
 	log.Debug("secret debug detail")
 	assert.Contains(t, buf.String(), "secret debug detail")
 }
+
+func TestParseLevel(t *testing.T) {
+	t.Run("empty defaults to info", func(t *testing.T) {
+		lvl, err := parseLevel("")
+		require.NoError(t, err)
+		assert.Equal(t, zapcore.InfoLevel, lvl)
+	})
+	t.Run("known levels map through", func(t *testing.T) {
+		for _, s := range []string{"debug", "info", "warn", "error"} {
+			lvl, err := parseLevel(s)
+			require.NoError(t, err)
+			assert.Equal(t, s, lvl.String())
+		}
+	})
+	t.Run("invalid errors", func(t *testing.T) {
+		_, err := parseLevel("bogus")
+		require.Error(t, err)
+	})
+}
+
+func TestInitialize(t *testing.T) {
+	t.Run("builds logger and shared level", func(t *testing.T) {
+		// Initialize writes to os.Stdout; construction is silent, and we don't
+		// log through it here, so the test stays free of stdout noise.
+		log, atom, err := Initialize(&Config{Environment: "development", Level: "info"})
+		require.NoError(t, err)
+		require.NotNil(t, log)
+		require.NotNil(t, atom)
+
+		// The returned AtomicLevel is the one backing the logger, so a change is
+		// observable through it.
+		atom.SetLevel(zapcore.DebugLevel)
+		assert.Equal(t, zapcore.DebugLevel, atom.Level())
+	})
+	t.Run("invalid level errors", func(t *testing.T) {
+		_, _, err := Initialize(&Config{Level: "bogus"})
+		require.Error(t, err)
+	})
+}
+
+// errSyncer is a zapcore.WriteSyncer whose Sync always errors, used to cover
+// Sync's stderr branch (sync failures can't be logged through the logger at
+// shutdown, so they go to stderr rather than panicking).
+type errSyncer struct{}
+
+func (errSyncer) Write(p []byte) (int, error) { return len(p), nil }
+func (errSyncer) Sync() error                 { return errors.New("sync failed") }
+
+func TestSync(t *testing.T) {
+	t.Run("nil is a no-op", func(t *testing.T) {
+		assert.NotPanics(t, func() { Sync(nil) })
+	})
+	t.Run("sync error surfaces to stderr not a panic", func(t *testing.T) {
+		log := newLogger(&Config{Environment: "development"}, errSyncer{}, zapcore.InfoLevel)
+		assert.NotPanics(t, func() { Sync(log) })
+	})
+}

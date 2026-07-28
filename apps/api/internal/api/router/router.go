@@ -11,6 +11,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
+	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -96,13 +97,13 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(ww, r)
 			log.Info("http request",
-				zap.String("method", r.Method),
-				zap.String("path", r.URL.Path),
-				zap.Int("status", ww.Status()),
-				zap.Int("bytes", ww.BytesWritten()),
-				zap.Duration("duration", time.Since(start)),
-				zap.String("request_id", chimw.GetReqID(r.Context())),
-				zap.String("client_ip", middleware.ClientIPFromContext(r.Context())),
+				zap.String(logger.AccessFieldMethod, r.Method),
+				zap.String(logger.AccessFieldPath, r.URL.Path),
+				zap.Int(logger.AccessFieldStatus, ww.Status()),
+				zap.Int(logger.AccessFieldBytes, ww.BytesWritten()),
+				zap.Duration(logger.AccessFieldDuration, time.Since(start)),
+				zap.String(logger.AccessFieldRequestID, chimw.GetReqID(r.Context())),
+				zap.String(logger.AccessFieldClientIP, middleware.ClientIPFromContext(r.Context())),
 			)
 		})
 	}

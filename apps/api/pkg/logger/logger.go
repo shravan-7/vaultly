@@ -24,6 +24,13 @@ type Config struct {
 // rather than a repeated literal (goconst).
 const envProduction = "production"
 
+// IsProduction reports whether cfg selects production behavior. Centralizes the
+// environment check so the prod/dev branches in this package (and ShouldColor)
+// share one definition of "production" instead of repeating the string compare.
+func (c *Config) IsProduction() bool {
+	return c.Environment == envProduction
+}
+
 // Initialize builds a *zap.Logger that writes to stdout and returns the
 // AtomicLevel backing it, so the caller can change the level at runtime (the
 // access logger shares the same level — see NewAccessLogger). The caller owns
@@ -54,7 +61,7 @@ func newLogger(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.LevelEnabler
 	encoderConfig := defaultEncoderConfig()
 
 	var encoder zapcore.Encoder
-	if cfg.Environment == envProduction {
+	if cfg.IsProduction() {
 		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	} else {
 		encoder = newLogfmtEncoder(&encoderConfig, cfg.Color)

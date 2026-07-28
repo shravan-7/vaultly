@@ -65,19 +65,18 @@ func (e *logfmtEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (
 	local := &logfmtEncoder{cfg: e.cfg, color: e.color, pool: e.pool}
 
 	var line bytes.Buffer
-	line.WriteString(ent.Time.Format(logfmtTimeFormat))
-	line.WriteByte(' ')
-	line.WriteString(renderLevel(ent.Level, e.color))
-	line.WriteByte(' ')
+	// Shared "<time> <LEVEL> " head; the app log follows it with the quoted
+	// message, the access log with method/path/… (see writePrefix).
+	writePrefix(&line, &ent, e.color)
 	appendQuotedString(&line, ent.Message)
 	if ent.Caller.Defined && e.cfg.CallerKey != "" {
 		line.WriteByte(' ')
 		line.WriteString(ent.Caller.TrimmedPath())
 	}
-	if ent.LoggerName != "" && e.cfg.NameKey != "" {
-		line.WriteByte(' ')
-		appendKV(&line, e.cfg.NameKey, ent.LoggerName)
-	}
+	// No named-logger rendering: both loggers are built bare (zap.New(core)),
+	// so ent.LoggerName is always "" and a "logger=" segment would be dead
+	// weight. NameKey stays in defaultEncoderConfig for the production JSON
+	// encoder, which is unaffected.
 
 	// Each field renders itself via its AddTo dispatch on the per-call encoder,
 	// so every zap field type (String/Int/Duration/Error/...) is handled the
@@ -98,8 +97,25 @@ func (e *logfmtEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (
 	}
 
 	line.WriteByte('\n')
+	return flushLine(e.pool, &line)
+}
 
-	out := e.pool.Get()
+// writePrefix writes the "<time> <LEVEL> " head shared by the app-log and
+// access-log dev lines. Time and level are formatted here directly; the
+// EncoderConfig Encode* hooks drive only the production JSON path. ent is taken
+// by pointer because zapcore.Entry is a heavy value type.
+func writePrefix(w *bytes.Buffer, ent *zapcore.Entry, color bool) {
+	w.WriteString(ent.Time.Format(logfmtTimeFormat))
+	w.WriteByte(' ')
+	w.WriteString(renderLevel(ent.Level, color))
+	w.WriteByte(' ')
+}
+
+// flushLine copies line into a pooled buffer for zap to write and free,
+// completing an EncodeEntry. Shared by the app and access dev encoders so the
+// tail (pool.Get → AppendString → return) isn't duplicated.
+func flushLine(pool buffer.Pool, line *bytes.Buffer) (*buffer.Buffer, error) {
+	out := pool.Get()
 	out.AppendString(line.String())
 	return out, nil
 }
@@ -272,16 +288,18 @@ func (e *logfmtEncoder) AddComplex64(key string, val complex64) {
 }
 
 // AddObject/AddArray/AddReflected are not used by this codebase (it logs only
-// flat scalars). They render a best-effort Go string so the interface is
-// satisfied; switch to slog if structured nesting is needed.
+// flat scalars). They render a best-effort Go string under the caller's key so
+// the key=value contract every other Add* honors still holds — a future caller
+// of zap.Object("user", o) gets "user=…", not a hardcoded "object=". Switch to
+// slog if structured nesting is ever needed.
 
-func (e *logfmtEncoder) AddObject(_ string, obj zapcore.ObjectMarshaler) error {
-	appendKV(&e.scratch, "object", fmt.Sprintf("%v", obj))
+func (e *logfmtEncoder) AddObject(key string, obj zapcore.ObjectMarshaler) error {
+	appendKV(&e.scratch, key, fmt.Sprintf("%v", obj))
 	return nil
 }
 
-func (e *logfmtEncoder) AddArray(_ string, arr zapcore.ArrayMarshaler) error {
-	appendKV(&e.scratch, "array", fmt.Sprintf("%v", arr))
+func (e *logfmtEncoder) AddArray(key string, arr zapcore.ArrayMarshaler) error {
+	appendKV(&e.scratch, key, fmt.Sprintf("%v", arr))
 	return nil
 }
 

@@ -30,13 +30,15 @@ const (
 	slowDurationErr  = time.Second
 )
 
-// ShouldColor reports whether dev log output should be colorized for the given
-// environment: never in production (escapes break grep and JSON parsers), and
-// only when stdout is an interactive terminal elsewhere so redirected dev output
-// stays clean. Callers pass the result into Config.Color, keeping the encoders
-// free of os/terminal dependencies and deterministic in tests.
-func ShouldColor(env string) bool {
-	if env == envProduction {
+// ShouldColor reports whether log output should be colorized: never in
+// production (escapes break grep and JSON parsers), and only when stdout is an
+// interactive terminal elsewhere so redirected dev output stays clean. Pass the
+// app's production flag (config.Config.IsProduction) so this helper stays free
+// of environment-string vocabulary. Callers carry the result into Config.Color,
+// keeping the encoders free of os/terminal dependencies and deterministic in
+// tests.
+func ShouldColor(isProduction bool) bool {
+	if isProduction {
 		return false
 	}
 	return term.IsTerminal(int(os.Stdout.Fd()))

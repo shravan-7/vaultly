@@ -45,10 +45,12 @@ func TestDurationColor(t *testing.T) {
 	assert.Equal(t, ansiRed, durationColor(2*time.Second))
 }
 
-func TestShouldColor_NeverInProduction(t *testing.T) {
-	// Production is gated off unconditionally; the dev/TTY branch depends on the
-	// runner's stdout, so only the production half is asserted here.
-	assert.False(t, ShouldColor(envProduction))
+func TestShouldColor(t *testing.T) {
+	// Production is gated off unconditionally.
+	assert.False(t, ShouldColor(true), "production ⇒ never color")
+	// In dev/staging color follows whether stdout is a TTY; the exact result is
+	// runner-dependent, so only the branch executing without panic is asserted.
+	_ = ShouldColor(false)
 }
 
 func TestNewLogger_DevColorsLevelWhenEnabled(t *testing.T) {

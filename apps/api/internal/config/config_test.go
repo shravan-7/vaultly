@@ -36,6 +36,13 @@ func TestValidate_AcceptsOWASPDefaults(t *testing.T) {
 	assert.NoError(t, validate(validConfig()))
 }
 
+func TestConfig_IsProduction(t *testing.T) {
+	c := validConfig() // AppEnv == development
+	assert.False(t, c.IsProduction())
+	c.AppEnv = AppEnvProduction
+	assert.True(t, c.IsProduction())
+}
+
 // APP_CORS_ORIGINS is required: credentials mode is on, so an unset allowlist
 // must fail fast rather than fall back to an implicit default.
 func TestValidate_RequiresCORSOrigins(t *testing.T) {

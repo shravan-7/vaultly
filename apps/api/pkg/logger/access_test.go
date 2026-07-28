@@ -113,3 +113,38 @@ func TestNewAccessLogger_ProductionSamplesUnderFlood(t *testing.T) {
 	t.Logf("emitted %d of %d access records", emitted, total)
 	assert.Less(t, emitted, total, "sampling should drop access records under flood")
 }
+
+// TestAccessFieldString covers the three field types the access middleware
+// emits (String/Int64/Duration) plus the default branch for any other type.
+func TestAccessFieldString(t *testing.T) {
+	assert.Equal(t, "GET", accessFieldString(zap.String("method", "GET")))
+	assert.Equal(t, "200", accessFieldString(zap.Int("status", 200)))
+	assert.Equal(t, "12ms", accessFieldString(zap.Duration("duration", 12*time.Millisecond)))
+	// A non-access field type falls through to a best-effort Go string.
+	assert.Equal(t, "42", accessFieldString(zap.Reflect("x", 42)))
+}
+
+// TestAccessLogEncoder_CloneKeepsType guards against an inherited Clone
+// yielding a bare *logfmtEncoder (which would lose the positional rendering).
+func TestAccessLogEncoder_CloneKeepsType(t *testing.T) {
+	e := newAccessLogEncoder(testEncoderConfig(), true)
+	clone, ok := e.Clone().(*accessLogEncoder)
+	require.True(t, ok, "Clone must return an *accessLogEncoder, not a bare *logfmtEncoder")
+	assert.True(t, clone.color, "clone inherits the color flag")
+}
+
+// TestNewAccessLogger covers the public constructor for both environments
+// (otherwise 0%). It writes to os.Stdout, but construction is silent and we
+// don't log through it, so the test produces no stdout noise.
+func TestNewAccessLogger(t *testing.T) {
+	t.Run("dev builds a logger", func(t *testing.T) {
+		log, err := NewAccessLogger(&Config{Environment: "development", Level: "info"}, zapcore.InfoLevel)
+		require.NoError(t, err)
+		require.NotNil(t, log)
+	})
+	t.Run("prod builds a logger", func(t *testing.T) {
+		log, err := NewAccessLogger(&Config{Environment: envProduction, Level: "info"}, zapcore.InfoLevel)
+		require.NoError(t, err)
+		require.NotNil(t, log)
+	})
+}

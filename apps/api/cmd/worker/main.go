@@ -26,7 +26,7 @@ func main() {
 	zapLog, _, err := logger.Initialize(&logger.Config{
 		Environment: cfg.AppEnv,
 		Level:       "info",
-		Color:       logger.ShouldColor(cfg.AppEnv),
+		Color:       logger.ShouldColor(cfg.IsProduction()),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
