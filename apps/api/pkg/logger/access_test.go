@@ -18,7 +18,7 @@ import (
 func logAccess(t *testing.T, env string, fields ...zap.Field) string {
 	t.Helper()
 	var buf bytes.Buffer
-	log, err := newAccessLoggerWith(&Config{Environment: env, Level: "info"}, zapcore.AddSync(&buf))
+	log, err := newAccessLoggerWith(&Config{Environment: env, Level: "info"}, zapcore.AddSync(&buf), zapcore.InfoLevel)
 	require.NoError(t, err)
 	log.Info("http request", fields...)
 	return strings.TrimRight(buf.String(), "\n")
@@ -50,7 +50,7 @@ func TestNewAccessLogger_DevErrorLevelPropagates(t *testing.T) {
 	// The encoder uppercases whatever level the record carries, so a 500 logged
 	// at Error still reads cleanly and stays a single line.
 	var buf bytes.Buffer
-	log, err := newAccessLoggerWith(&Config{Environment: "development"}, zapcore.AddSync(&buf))
+	log, err := newAccessLoggerWith(&Config{Environment: "development"}, zapcore.AddSync(&buf), zapcore.InfoLevel)
 	require.NoError(t, err)
 
 	log.Error("http request",
@@ -67,7 +67,7 @@ func TestNewAccessLogger_DevErrorLevelPropagates(t *testing.T) {
 }
 
 func TestNewAccessLogger_ProductionEmitsJSON(t *testing.T) {
-	line := logAccess(t, "production",
+	line := logAccess(t, envProduction,
 		zap.String("method", "GET"),
 		zap.String("path", "/api/v1/users/me"),
 		zap.Int("status", 200),
@@ -89,4 +89,21 @@ func TestNewAccessLogger_ProductionEmitsJSON(t *testing.T) {
 	assert.Equal(t, json.Number("200"), obj["status"])
 	assert.Equal(t, json.Number("1234"), obj["bytes"])
 	assert.Equal(t, "HkLm9xQ", obj["request_id"])
+}
+
+func TestNewAccessLogger_ProductionSamplesUnderFlood(t *testing.T) {
+	var buf bytes.Buffer
+	log, err := newAccessLoggerWith(&Config{Environment: envProduction}, zapcore.AddSync(&buf), zapcore.InfoLevel)
+	require.NoError(t, err)
+
+	// A flood well past accessSampleFirst in one tick: the sampler must drop the
+	// bulk of records. (Dev is unsampled, so this is production-only.)
+	const total = 300
+	for i := 0; i < total; i++ {
+		log.Info("http request", zap.String("method", "GET"), zap.Int("status", 200))
+	}
+
+	emitted := strings.Count(buf.String(), "\n")
+	t.Logf("emitted %d of %d access records", emitted, total)
+	assert.Less(t, emitted, total, "sampling should drop access records under flood")
 }

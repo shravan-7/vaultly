@@ -19,8 +19,7 @@ import (
 func captureLogger(t *testing.T, env string) (*zap.Logger, *bytes.Buffer) {
 	t.Helper()
 	var buf bytes.Buffer
-	log, err := newLogger(&Config{Environment: env, Level: "info"}, zapcore.AddSync(&buf))
-	require.NoError(t, err)
+	log := newLogger(&Config{Environment: env, Level: "info"}, zapcore.AddSync(&buf), zapcore.InfoLevel)
 	return log, &buf
 }
 
@@ -90,7 +89,7 @@ func TestNewLogger_DevErrorStaysSingleLine(t *testing.T) {
 }
 
 func TestNewLogger_ProductionEmitsJSON(t *testing.T) {
-	log, buf := captureLogger(t, "production")
+	log, buf := captureLogger(t, envProduction)
 
 	log.Info("http request",
 		zap.String("method", "GET"),
@@ -110,4 +109,31 @@ func TestNewLogger_ProductionEmitsJSON(t *testing.T) {
 	assert.Equal(t, "http request", obj["msg"])
 	assert.Equal(t, "GET", obj["method"])
 	assert.Equal(t, json.Number("200"), obj["status"])
+}
+
+func TestNewLogger_ProductionTimestampsAreUTC(t *testing.T) {
+	log, buf := captureLogger(t, envProduction)
+	log.Info("x")
+	line := strings.TrimRight(buf.String(), "\n")
+
+	var obj map[string]any
+	require.NoError(t, json.Unmarshal([]byte(line), &obj))
+	ts, _ := obj["ts"].(string)
+	// Z0700 renders "Z" for the zero offset ⇒ prod timestamps are UTC.
+	assert.True(t, strings.HasSuffix(ts, "Z"), "prod ts should be UTC (trailing Z), got %q", ts)
+}
+
+func TestNewLogger_DynamicLevel(t *testing.T) {
+	var buf bytes.Buffer
+	atom := zap.NewAtomicLevelAt(zapcore.InfoLevel)
+	log := newLogger(&Config{Environment: "development"}, zapcore.AddSync(&buf), &atom)
+
+	// At info, debug is filtered out.
+	log.Debug("secret debug detail")
+	assert.Empty(t, buf.String())
+
+	// Raise the shared level to debug; the same logger now emits it.
+	atom.SetLevel(zapcore.DebugLevel)
+	log.Debug("secret debug detail")
+	assert.Contains(t, buf.String(), "secret debug detail")
 }

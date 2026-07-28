@@ -97,29 +97,43 @@ func accessFieldString(f zapcore.Field) string {
 	}
 }
 
+// Access-log sampling (production only): within each tick the first N records
+// pass through, then 1 in M thereafter, so a hot endpoint can't flood the log
+// shipper. Tunable.
+const (
+	accessSampleTick       = time.Second
+	accessSampleFirst      = 100
+	accessSampleThereafter = 100
+)
+
 // NewAccessLogger builds the logger the HTTP access-log middleware writes
 // through. dev/staging use the positional accessLogEncoder for a compact,
-// human-readable line; production uses the same JSON encoder as the app logger
-// so access records stay structured and machine-parseable. It carries no caller
-// — an access line is identified by method/path, not a source location.
-func NewAccessLogger(cfg *Config) (*zap.Logger, error) {
-	return newAccessLoggerWith(cfg, zapcore.AddSync(os.Stdout))
+// human-readable line; production uses JSON and wraps the core in a sampler so a
+// hot endpoint can't flood the log shipper. enabler is shared with the app
+// logger (pass the *zap.AtomicLevel from logger.Initialize) so a runtime level
+// change applies to both. The access logger carries no caller — an access line
+// is identified by method/path, not a source location.
+func NewAccessLogger(cfg *Config, enabler zapcore.LevelEnabler) (*zap.Logger, error) {
+	return newAccessLoggerWith(cfg, zapcore.AddSync(os.Stdout), enabler)
 }
 
-func newAccessLoggerWith(cfg *Config, ws zapcore.WriteSyncer) (*zap.Logger, error) {
-	level, err := parseLevel(cfg.Level)
-	if err != nil {
-		return nil, err
-	}
+func newAccessLoggerWith(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.LevelEnabler) (*zap.Logger, error) {
 	encoderConfig := defaultEncoderConfig()
 
 	var encoder zapcore.Encoder
-	if cfg.Environment == "production" {
+	if cfg.Environment == envProduction {
 		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	} else {
 		encoder = newAccessLogEncoder(&encoderConfig)
 	}
 
-	core := zapcore.NewCore(encoder, ws, level)
+	core := zapcore.NewCore(encoder, ws, enabler)
+	if cfg.Environment == envProduction {
+		// Sample under flood: first N per tick, then 1 in M. The sampler buckets
+		// by level, so all INFO access records share a counter — exactly the
+		// flood protection the access stream needs.
+		core = zapcore.NewSamplerWithOptions(core, accessSampleTick, accessSampleFirst, accessSampleThereafter)
+	}
+
 	return zap.New(core), nil
 }
