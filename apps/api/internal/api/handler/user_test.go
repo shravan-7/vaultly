@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,7 +67,6 @@ func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *serv
 }
 
 func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	tm := &tokenManagerStub{accessToken: "stub-access-token"}
 	h, userSvc := newHandler(t, tm)
 
@@ -75,8 +74,8 @@ func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {
 	_, err := userSvc.RegisterUser(context.Background(), "login@example.com", "Password123!", "Login User")
 	require.NoError(t, err)
 
-	r := gin.New()
-	r.POST("/login", h.Login)
+	r := chi.NewRouter()
+	r.Post("/login", h.Login)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/login", strings.NewReader(`{"email":"login@example.com","password":"Password123!"}`))
@@ -98,13 +97,12 @@ func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {
 }
 
 func TestUserHandler_Logout_ValidatesViaSeamAndClearsCookie(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	rti := uuid.New()
 	tm := &tokenManagerStub{claims: jwt.NewClaims(uuid.New(), &rti)}
 	h, _ := newHandler(t, tm)
 
-	r := gin.New()
-	r.POST("/logout", h.Logout)
+	r := chi.NewRouter()
+	r.Post("/logout", h.Logout)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/logout", nil)
@@ -128,14 +126,13 @@ func TestUserHandler_Logout_ValidatesViaSeamAndClearsCookie(t *testing.T) {
 // lives only in the debug log now; the body carries just the enumeration-safe
 // message (identical to the unknown-email branch).
 func TestUserHandler_RequestPasswordReset_DoesNotLeakToken(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	h, userSvc := newHandler(t, &tokenManagerStub{})
 
 	_, err := userSvc.RegisterUser(context.Background(), "reset@example.com", "Password123!", "Reset User")
 	require.NoError(t, err)
 
-	r := gin.New()
-	r.POST("/password-reset/request", h.RequestPasswordReset)
+	r := chi.NewRouter()
+	r.Post("/password-reset/request", h.RequestPasswordReset)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/password-reset/request",
@@ -156,11 +153,10 @@ func TestUserHandler_RequestPasswordReset_DoesNotLeakToken(t *testing.T) {
 // no token and no error body. This characterizes the not-found path so the
 // delegation to the service method stays behavior-preserving.
 func TestUserHandler_RequestPasswordReset_UnknownEmail_IsEnumerationSafe(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	h, _ := newHandler(t, &tokenManagerStub{})
 
-	r := gin.New()
-	r.POST("/password-reset/request", h.RequestPasswordReset)
+	r := chi.NewRouter()
+	r.Post("/password-reset/request", h.RequestPasswordReset)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/password-reset/request",
@@ -176,14 +172,13 @@ func TestUserHandler_RequestPasswordReset_UnknownEmail_IsEnumerationSafe(t *test
 
 // RequestEmailVerification must NOT return the verification token in the body.
 func TestUserHandler_RequestEmailVerification_DoesNotLeakToken(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	h, userSvc := newHandler(t, &tokenManagerStub{})
 
 	_, err := userSvc.RegisterUser(context.Background(), "verify@example.com", "Password123!", "Verify User")
 	require.NoError(t, err)
 
-	r := gin.New()
-	r.POST("/email-verification/request", h.RequestEmailVerification)
+	r := chi.NewRouter()
+	r.Post("/email-verification/request", h.RequestEmailVerification)
 
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/email-verification/request",

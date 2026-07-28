@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,17 +14,9 @@ import (
 )
 
 // These tests pin the full §3.2 refresh-cookie policy (Secure/SameSite/HttpOnly/
-// Path/MaxAge) at the module's interface. The handler tests (#4) only assert the
+// Path/MaxAge) at the module's interface. The handler tests only assert the
 // cookie's name and MaxAge; the security flags themselves were previously
 // untested. With the policy centralized here, the seam is where it is locked.
-
-// newContext returns a gin.Context backed by an httptest recorder, ready for a
-// Set/Clear/Get call. Get callers must attach c.Request themselves.
-func newContext() (*gin.Context, *httptest.ResponseRecorder) {
-	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
-	return c, w
-}
 
 // findRefresh returns the parsed refresh cookie emitted to the recorder, or nil
 // if none was written.
@@ -38,13 +29,21 @@ func findRefresh(w *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
+// reqWithCookie builds a request carrying the given Cookie header for Get tests.
+func reqWithCookie(cookieHeader string) *http.Request {
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+	if cookieHeader != "" {
+		r.Header.Set("Cookie", cookieHeader)
+	}
+	return r
+}
+
 func TestRefreshCookie_Set_DevelopmentRelaxesSecure(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	rc := cookie.NewRefreshCookie("development")
 	ttl := 7 * 24 * time.Hour
-	c, w := newContext()
+	w := httptest.NewRecorder()
 
-	rc.Set(c, "dev-refresh-token", ttl)
+	rc.Set(w, "dev-refresh-token", ttl)
 
 	ck := findRefresh(w)
 	require.NotNil(t, ck, "Set must write the refresh cookie")
@@ -58,15 +57,14 @@ func TestRefreshCookie_Set_DevelopmentRelaxesSecure(t *testing.T) {
 }
 
 func TestRefreshCookie_Set_NonDevelopmentIsSecure(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	ttl := time.Hour
 
 	for _, env := range []string{"staging", "production"} {
 		t.Run(env, func(t *testing.T) {
 			rc := cookie.NewRefreshCookie(env)
-			c, w := newContext()
+			w := httptest.NewRecorder()
 
-			rc.Set(c, env+"-token", ttl)
+			rc.Set(w, env+"-token", ttl)
 
 			ck := findRefresh(w)
 			require.NotNil(t, ck)
@@ -79,16 +77,19 @@ func TestRefreshCookie_Set_NonDevelopmentIsSecure(t *testing.T) {
 }
 
 func TestRefreshCookie_Clear_DeletesImmediately(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	rc := cookie.NewRefreshCookie("production")
-	c, w := newContext()
+	w := httptest.NewRecorder()
 
-	rc.Clear(c)
+	rc.Clear(w)
 
 	ck := findRefresh(w)
 	require.NotNil(t, ck, "Clear must still emit a cookie to overwrite the old one")
 	assert.Empty(t, ck.Value, "Clear writes an empty value")
-	assert.Equal(t, -1, ck.MaxAge, "MaxAge -1 tells the browser to delete the cookie now")
+	// MaxAge -1 is what we hand http.SetCookie; on the wire net/http renders it
+	// as Max-Age=0 + a past Expires, which is what deletes the cookie. We assert
+	// the raw header carries a Max-Age of 0 so the deletion semantics are pinned
+	// regardless of how net/http round-trips the parsed MaxAge field.
+	assertCookieDeleted(t, w)
 	// The policy flags are intact on clear, so the deletion targets the same cookie.
 	assert.True(t, ck.Secure)
 	assert.True(t, ck.HttpOnly)
@@ -97,23 +98,28 @@ func TestRefreshCookie_Clear_DeletesImmediately(t *testing.T) {
 }
 
 func TestRefreshCookie_Get_PresentAndAbsent(t *testing.T) {
-	gin.SetMode(gin.TestMode)
 	rc := cookie.NewRefreshCookie("development")
 
 	t.Run("present", func(t *testing.T) {
-		c, _ := newContext()
-		c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
-		// Set the inbound Cookie header directly: Secure/HttpOnly/SameSite are
-		// Set-Cookie concerns, not request-cookie ones, so no http.Cookie struct.
-		c.Request.Header.Set("Cookie", "vaultly_refresh=stored-token")
-
-		assert.Equal(t, "stored-token", rc.Get(c))
+		// Secure/HttpOnly/SameSite are Set-Cookie concerns, not request-cookie
+		// ones, so the inbound Cookie header is all that matters here.
+		assert.Equal(t, "stored-token", rc.Get(reqWithCookie("vaultly_refresh=stored-token")))
 	})
 
 	t.Run("absent collapses to empty", func(t *testing.T) {
-		c, _ := newContext()
-		c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
-
-		assert.Empty(t, rc.Get(c), "a missing cookie must read as empty, not error")
+		assert.Empty(t, rc.Get(reqWithCookie("")), "a missing cookie must read as empty, not error")
 	})
+}
+
+// assertCookieDeleted confirms the Set-Cookie header instructs the browser to
+// delete the cookie immediately (Max-Age=0 and an Expires in the past).
+func assertCookieDeleted(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	var raw string
+	for _, v := range w.Result().Header.Values("Set-Cookie") {
+		if len(v) > len(raw) {
+			raw = v // the refresh cookie is the longest (carries all §3.2 flags)
+		}
+	}
+	assert.Contains(t, raw, "Max-Age=0", "Clear must render Max-Age=0 to delete the cookie")
 }

@@ -103,10 +103,10 @@ func TestLoad_PopulatesArgon2ParamsFromEnv(t *testing.T) {
 
 func TestParseTrustedProxies(t *testing.T) {
 	t.Run("empty falls back to the loopback default", func(t *testing.T) {
-		assert.Equal(t, defaultTrustedProxies, parseTrustedProxies(""))
+		assert.Equal(t, DefaultTrustedProxies, parseTrustedProxies(""))
 	})
 	t.Run("only blanks fall back to the loopback default", func(t *testing.T) {
-		assert.Equal(t, defaultTrustedProxies, parseTrustedProxies("  ,  , "))
+		assert.Equal(t, DefaultTrustedProxies, parseTrustedProxies("  ,  , "))
 	})
 	t.Run("splits and trims a comma-separated list", func(t *testing.T) {
 		assert.Equal(t,
@@ -135,7 +135,7 @@ func TestLoad_TrustedProxiesDefaultsToLoopback(t *testing.T) {
 
 	cfg, err := Load()
 	require.NoError(t, err)
-	assert.Equal(t, defaultTrustedProxies, cfg.TrustedProxies)
+	assert.Equal(t, DefaultTrustedProxies, cfg.TrustedProxies)
 }
 
 // Load rejects a missing APP_CORS_ORIGINS end-to-end (env → parse → validate).

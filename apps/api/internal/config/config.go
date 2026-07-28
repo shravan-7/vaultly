@@ -58,7 +58,7 @@ type Config struct {
 	AppPort int    `env:"APP_PORT" envDefault:"8080"`
 
 	// TrustedProxies is the list of IPs/CIDRs allowed to set X-Forwarded-For,
-	// which Gin's ClientIP honors. Default is loopback-only; set TRUSTED_PROXIES
+	// which the realip middleware honors. Default is loopback-only; set TRUSTED_PROXIES
 	// to your reverse proxy's address when deployed behind one. Populated
 	// manually in Load (see parseTrustedProxies) rather than via an env tag,
 	// since TRUSTED_PROXIES needs whitespace-trimming and blank-collapsing that
@@ -138,11 +138,14 @@ func Load() (*Config, error) {
 	return &cfg, nil
 }
 
-// defaultTrustedProxies is the loopback-only default: only a proxy on the local
+// DefaultTrustedProxies is the loopback-only default: only a proxy on the local
 // machine is trusted to set X-Forwarded-For. Override with TRUSTED_PROXIES (a
 // comma-separated list of IPs/CIDRs) when deployed behind a known reverse proxy
 // — e.g. an AWS ALB's range, or Cloudflare's IPs. See ADR-020.
-var defaultTrustedProxies = []string{"127.0.0.0/8", "::1/128"}
+//
+// Exported so the realip middleware references the same single source of truth
+// for its empty-input fallback, instead of keeping a second copy that can drift.
+var DefaultTrustedProxies = []string{"127.0.0.0/8", "::1/128"}
 
 // splitCSV splits a comma-separated env value into trimmed, non-empty entries.
 // An empty/unset value (or only blanks) yields def.
@@ -161,10 +164,10 @@ func splitCSV(raw string, def []string) []string {
 }
 
 // parseTrustedProxies splits TRUSTED_PROXIES into IPs/CIDRs, defaulting to the
-// loopback-only set. Individual entries are validated by Gin's
-// SetTrustedProxies at startup.
+// loopback-only set. Individual entries are validated by
+// middleware.ParseTrustedProxies at startup.
 func parseTrustedProxies(raw string) []string {
-	return splitCSV(raw, defaultTrustedProxies)
+	return splitCSV(raw, DefaultTrustedProxies)
 }
 
 // parseCORSAllowedOrigins splits APP_CORS_ORIGINS into origins. Unlike

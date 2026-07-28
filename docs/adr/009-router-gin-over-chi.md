@@ -1,8 +1,14 @@
 # ADR 009 — Router: Gin over Chi for the API Server
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-023](023-router-chi-over-gin.md) (2026-07-27)
 **Date:** 2026-05-16
 **Context:** API Service
+
+> **Superseded (2026-07-27):** This decision was reversed by
+> [ADR-023](023-router-chi-over-gin.md). The goal it optimized for — job-market
+> Gin fluency — no longer holds; the project now prioritizes minimal abstraction
+> and closeness to `net/http`, and no roadmap feature needs Gin. The text below
+> is preserved as the original rationale.
 
 ## Context
 

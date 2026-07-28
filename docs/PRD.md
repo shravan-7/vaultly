@@ -112,7 +112,7 @@ graph TD
         CSR["Client Components\nvault UI · real-time · forms"]
     end
 
-    subgraph API["Go API Server — Gin"]
+    subgraph API["Go API Server — Chi"]
         HANDLERS["Auth · Vault · Secret · Audit Log Handlers"]
         LAYERS["Service → Repository — sqlc + pgx\nCrypto — AES-256-GCM"]
     end
@@ -150,7 +150,7 @@ This keeps the codebase unified (shared service, repository, and crypto layers) 
 
 | Concern                     | Package                                 |
 | --------------------------- | --------------------------------------- |
-| Router & middleware         | `gin-gonic/gin`                         |
+| Router & middleware         | `go-chi/chi/v5`                         |
 | PostgreSQL driver           | `jackc/pgx/v5`                          |
 | Type-safe SQL codegen       | `sqlc-dev/sqlc`                         |
 | DB migrations               | `golang-migrate/migrate/v4`             |
@@ -214,7 +214,7 @@ vaultly/                              ← repo root
 │   │   │       └── main.go           ← asynq worker entrypoint
 │   │   ├── internal/
 │   │   │   ├── api/
-│   │   │   │   ├── handler/          ← Gin handlers
+│   │   │   │   ├── handler/          ← HTTP handlers
 │   │   │   │   ├── middleware/       ← auth, RBAC, plan guard, rate limit
 │   │   │   │   ├── router/           ← route registration
 │   │   │   │   └── dto/              ← request / response structs

@@ -2,24 +2,24 @@ package dto
 
 // RegisterRequest represents the user registration request body
 type RegisterRequest struct {
-	Email string `json:"email" binding:"required,email"`
+	Email string `json:"email" validate:"required,email"`
 	// Password must be 12–128 chars. The minimum is the strength policy; the
 	// maximum is a sane length cap, not the hashing-DoS bound — Argon2id's cost
 	// is set by its config-locked memory parameter (ARGON2_MEMORY_KIB), not by
 	// input length (see ADR-018).
-	Password string `json:"password" binding:"required,min=12,max=128"`
-	FullName string `json:"fullName" binding:"required,min=1"`
+	Password string `json:"password" validate:"required,min=12,max=128"`
+	FullName string `json:"fullName" validate:"required,min=1"`
 }
 
 // LoginRequest represents the user login request body
 type LoginRequest struct {
-	Email    string `json:"email" binding:"required,email"`
-	Password string `json:"password" binding:"required"`
+	Email    string `json:"email" validate:"required,email"`
+	Password string `json:"password" validate:"required"`
 }
 
 // RefreshTokenRequest represents the refresh token request body
 type RefreshTokenRequest struct {
-	RefreshToken string `json:"refreshToken" binding:"required"`
+	RefreshToken string `json:"refreshToken" validate:"required"`
 }
 
 // UserResponse represents the user data returned in responses
@@ -54,21 +54,21 @@ type RefreshTokenResponse struct {
 
 // PasswordResetRequest represents the password reset request body
 type PasswordResetRequest struct {
-	Email string `json:"email" binding:"required,email"`
+	Email string `json:"email" validate:"required,email"`
 }
 
 // PasswordResetConfirmRequest represents the password reset confirmation request body
 type PasswordResetConfirmRequest struct {
-	Token    string `json:"token" binding:"required"`
-	Password string `json:"password" binding:"required,min=12,max=128"`
+	Token    string `json:"token" validate:"required"`
+	Password string `json:"password" validate:"required,min=12,max=128"`
 }
 
 // EmailVerificationRequest represents the email verification request body
 type EmailVerificationRequest struct {
-	Email string `json:"email" binding:"required,email"`
+	Email string `json:"email" validate:"required,email"`
 }
 
 // VerifyEmailRequest represents the email verification confirmation request body
 type VerifyEmailRequest struct {
-	Token string `json:"token" binding:"required"`
+	Token string `json:"token" validate:"required"`
 }

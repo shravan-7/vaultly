@@ -34,7 +34,7 @@ graph TD
     end
 
     subgraph API["Go API Server — :8080"]
-        GIN["Gin Router & Middleware Chain"]
+        CHI["Chi Router & Middleware Chain"]
         SVC["Service Layer"]
         REPO["Repository Layer"]
         CRYPTO["Crypto Layer — AES-256-GCM"]
@@ -84,6 +84,7 @@ flowchart TD
     REQ(["Incoming HTTP Request"])
     REC["Recovery Middleware"]
     LOG["Request Logger"]
+    REALIP["RealIP Middleware"]
     CORS["CORS Middleware"]
     RL["Rate Limit Middleware"]
     AUTH["Auth Middleware"]
@@ -93,7 +94,8 @@ flowchart TD
 
     REQ --> REC
     REC -- "panic → 500" --> LOG
-    LOG -- "attaches X-Request-ID" --> CORS
+    LOG -- "attaches X-Request-ID" --> REALIP
+    REALIP -- "resolves trusted client IP" --> CORS
     CORS -- "validates Origin" --> RL
     RL -- "429 if exceeded" --> AUTH
     AUTH -- "401 if invalid/missing" --> WS

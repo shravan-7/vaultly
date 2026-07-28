@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -14,16 +13,13 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
-func init() { gin.SetMode(gin.TestMode) }
-
 // Error responses must not carry a "data" field. With Data omitempty, an error
 // response emits only the error body; a present-but-null "data":null would read
 // as "the operation returned null," which is misleading on an error path.
 func TestError_OmitsDataField(t *testing.T) {
 	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
 
-	response.Error(c, apperrors.NotFound("no such thing"))
+	response.Error(w, apperrors.NotFound("no such thing"))
 
 	var body map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
@@ -35,9 +31,8 @@ func TestError_OmitsDataField(t *testing.T) {
 // Success responses always set Data, so omitempty must not drop it.
 func TestSuccess_IncludesDataField(t *testing.T) {
 	w := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(w)
 
-	response.Success(c, http.StatusOK, gin.H{"hello": "world"})
+	response.Success(w, http.StatusOK, map[string]any{"hello": "world"})
 
 	var body map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))

@@ -1,8 +1,17 @@
 # ADR 016 — Handler-layer error resolver (internal/api/httperr)
 
-**Status:** Accepted
+**Status:** Accepted (revised 2026-07-27)
 **Date:** 2026-07-14
 **Context:** API Service
+
+> **Revision (2026-07-27) — Gin→Chi migration ([ADR-023](023-router-chi-over-gin.md)).**
+> `response.Error` / `Success` / `SuccessWithMeta` / `ValidationError` now write
+> via `net/http` (`json.NewEncoder(w)` after `WriteHeader`) instead of `c.JSON`,
+> and take `(w http.ResponseWriter, …)` rather than `*gin.Context`. The envelope
+> contract (`{data, meta, error}` with `omitempty`), the `invalid_auth` /
+> `unauthorized` split (Decision 5), and `httperr.FromService`'s status↔code
+> pairings are all unchanged. `httperr` itself was already gin-free and is
+> untouched.
 
 ## Context
 

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
@@ -97,15 +96,15 @@ func NewUserHandler(userService UserService, refreshService RefreshService, toke
 }
 
 // Register handles POST /api/v1/auth/register
-func (h *UserHandler) Register(c *gin.Context) {
+func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req dto.RegisterRequest
-	if !bindJSON(c, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
-	user, err := h.userService.RegisterUser(c.Request.Context(), req.Email, req.Password, req.FullName)
+	user, err := h.userService.RegisterUser(r.Context(), req.Email, req.Password, req.FullName)
 	if err != nil {
-		response.Error(c, httperr.FromService(err, "Failed to create user."))
+		response.Error(w, httperr.FromService(err, "Failed to create user."))
 		return
 	}
 
@@ -117,44 +116,45 @@ func (h *UserHandler) Register(c *gin.Context) {
 		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
-	response.Success(c, http.StatusCreated, dto.RegisterResponse{
+	response.Success(w, http.StatusCreated, dto.RegisterResponse{
 		User:    userResp,
 		Message: "Registration successful. Please check your email to verify your account.",
 	})
 }
 
 // Login handles POST /api/v1/auth/login
-func (h *UserHandler) Login(c *gin.Context) {
+func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req dto.LoginRequest
-	if !bindJSON(c, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
-	user, err := h.userService.Login(c.Request.Context(), req.Email, req.Password)
+	user, err := h.userService.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
-		response.Error(c, httperr.FromService(err, "Failed to authenticate user."))
+		response.Error(w, httperr.FromService(err, "Failed to authenticate user."))
 		return
 	}
 
 	userID := user.ID
 
-	// Create refresh token
+	// Create refresh token. The client IP comes from the realip middleware
+	// (replacing gin's c.ClientIP()) and the user agent from the request header.
 	refreshToken, err := h.refreshService.Issue(
-		c.Request.Context(),
+		r.Context(),
 		userID,
 		h.cfg.JWTRefreshTTL,
-		c.ClientIP(),
-		c.GetHeader("User-Agent"),
+		middleware.ClientIPFromContext(r.Context()),
+		r.Header.Get("User-Agent"),
 	)
 	if err != nil {
-		response.Error(c, apperrors.Internal(err, "Failed to create refresh token."))
+		response.Error(w, apperrors.Internal(err, "Failed to create refresh token."))
 		return
 	}
 
 	// Generate JWT access token with refresh token ID
 	accessToken, err := h.tokenManager.GenerateAccessToken(userID, &refreshToken.ID)
 	if err != nil {
-		response.Error(c, apperrors.Internal(err, "Failed to generate access token."))
+		response.Error(w, apperrors.Internal(err, "Failed to generate access token."))
 		return
 	}
 
@@ -168,9 +168,9 @@ func (h *UserHandler) Login(c *gin.Context) {
 
 	// Set the refresh-token cookie — HttpOnly; Secure; SameSite=Strict per
 	// SECURITY.md §3.2 — through the owning cookie module.
-	h.refreshCookie.Set(c, refreshToken.Token, h.cfg.JWTRefreshTTL)
+	h.refreshCookie.Set(w, refreshToken.Token, h.cfg.JWTRefreshTTL)
 
-	response.Success(c, http.StatusOK, dto.LoginResponse{
+	response.Success(w, http.StatusOK, dto.LoginResponse{
 		AccessToken: accessToken,
 		ExpiresAt:   formatTime(refreshToken.ExpiresAt),
 		User:        userResp,
@@ -179,37 +179,37 @@ func (h *UserHandler) Login(c *gin.Context) {
 
 // Refresh handles POST /api/v1/auth/refresh
 // Implements token rotation: validates old token from cookie, revokes it, issues new tokens
-func (h *UserHandler) Refresh(c *gin.Context) {
+func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 	// Read the refresh token from the HttpOnly cookie.
-	refreshToken := h.refreshCookie.Get(c)
+	refreshToken := h.refreshCookie.Get(r)
 	if refreshToken == "" {
-		response.Error(c, apperrors.InvalidAuth("Missing refresh token cookie."))
+		response.Error(w, apperrors.InvalidAuth("Missing refresh token cookie."))
 		return
 	}
 
 	userID, newRefreshToken, err := h.refreshService.Rotate(
-		c.Request.Context(),
+		r.Context(),
 		refreshToken,
 		h.cfg.JWTRefreshTTL,
-		c.ClientIP(),
-		c.GetHeader("User-Agent"),
+		middleware.ClientIPFromContext(r.Context()),
+		r.Header.Get("User-Agent"),
 	)
 	if err != nil {
-		response.Error(c, httperr.FromService(err, "Failed to refresh token."))
+		response.Error(w, httperr.FromService(err, "Failed to refresh token."))
 		return
 	}
 
 	// Generate new access token
 	newAccessToken, err := h.tokenManager.GenerateAccessToken(userID, &newRefreshToken.ID)
 	if err != nil {
-		response.Error(c, apperrors.Internal(err, "Failed to generate access token."))
+		response.Error(w, apperrors.Internal(err, "Failed to generate access token."))
 		return
 	}
 
 	// Rotate the refresh-token cookie with the newly issued token.
-	h.refreshCookie.Set(c, newRefreshToken.Token, h.cfg.JWTRefreshTTL)
+	h.refreshCookie.Set(w, newRefreshToken.Token, h.cfg.JWTRefreshTTL)
 
-	response.Success(c, http.StatusOK, dto.RefreshTokenResponse{
+	response.Success(w, http.StatusOK, dto.RefreshTokenResponse{
 		AccessToken: newAccessToken,
 		ExpiresAt:   formatTime(newRefreshToken.ExpiresAt),
 	})
@@ -217,18 +217,18 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 
 // GetMe handles GET /api/v1/users/me
 // Returns the current authenticated user's information
-func (h *UserHandler) GetMe(c *gin.Context) {
+func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	// Get user ID from context (set by auth middleware)
-	userID, err := middleware.GetUserID(c)
+	userID, err := middleware.UserIDFromContext(r.Context())
 	if err != nil {
-		response.Error(c, apperrors.InvalidAuth("Could not get user from context"))
+		response.Error(w, apperrors.InvalidAuth("Could not get user from context"))
 		return
 	}
 
 	// Fetch user from database
-	user, err := h.userService.GetUserByID(c.Request.Context(), userID)
+	user, err := h.userService.GetUserByID(r.Context(), userID)
 	if err != nil {
-		response.Error(c, httperr.FromService(err, "Failed to fetch user"))
+		response.Error(w, httperr.FromService(err, "Failed to fetch user"))
 		return
 	}
 
@@ -240,23 +240,23 @@ func (h *UserHandler) GetMe(c *gin.Context) {
 		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
-	response.Success(c, http.StatusOK, userResp)
+	response.Success(w, http.StatusOK, userResp)
 }
 
 // Logout handles POST /api/v1/auth/logout
 // Revokes the current refresh token
-func (h *UserHandler) Logout(c *gin.Context) {
+func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	// Extract the bearer token via the shared parser used by the auth middleware.
-	accessToken, err := middleware.ParseBearerToken(c.GetHeader("Authorization"))
+	accessToken, err := middleware.ParseBearerToken(r.Header.Get("Authorization"))
 	if err != nil {
-		response.Error(c, apperrors.InvalidAuth("Missing or invalid authorization header"))
+		response.Error(w, apperrors.InvalidAuth("Missing or invalid authorization header"))
 		return
 	}
 
 	// Validate and extract claims
 	claims, err := h.tokenManager.ValidateToken(accessToken)
 	if err != nil {
-		response.Error(c, apperrors.InvalidAuth("Invalid or expired access token"))
+		response.Error(w, apperrors.InvalidAuth("Invalid or expired access token"))
 		return
 	}
 
@@ -264,7 +264,7 @@ func (h *UserHandler) Logout(c *gin.Context) {
 	if claims.RefreshTokenID != nil {
 		// Attempt to revoke the refresh token. If it fails (already expired/revoked),
 		// we still return success since the logout is effective from the client's perspective.
-		revokeErr := h.refreshService.Revoke(c.Request.Context(), *claims.RefreshTokenID)
+		revokeErr := h.refreshService.Revoke(r.Context(), *claims.RefreshTokenID)
 		if revokeErr != nil {
 			// A failed revoke is acceptable for logout — the token may already be
 			// expired/revoked, and the access token expires naturally, ending the
@@ -279,9 +279,9 @@ func (h *UserHandler) Logout(c *gin.Context) {
 	}
 
 	// Clear the refresh-token cookie.
-	h.refreshCookie.Clear(c)
+	h.refreshCookie.Clear(w)
 
-	response.Success(c, http.StatusOK, gin.H{
+	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "Successfully logged out",
 	})
 }
@@ -289,9 +289,9 @@ func (h *UserHandler) Logout(c *gin.Context) {
 // RequestPasswordReset handles POST /api/v1/auth/password-reset/request
 // Initiates the password reset flow by generating a reset token.
 // For security, always returns success even if email doesn't exist.
-func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
+func (h *UserHandler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var req dto.PasswordResetRequest
-	if !bindJSON(c, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
@@ -301,9 +301,9 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	// — it cannot be used to enumerate addresses. A genuine failure (e.g. the
 	// store is unreachable) propagates as an error instead of masquerading as a
 	// successful "link sent".
-	resetTokenData, err := h.userService.RequestPasswordReset(c.Request.Context(), req.Email, 1*time.Hour)
+	resetTokenData, err := h.userService.RequestPasswordReset(r.Context(), req.Email, 1*time.Hour)
 	if err != nil {
-		response.Error(c, httperr.FromService(err, "Failed to generate reset token."))
+		response.Error(w, httperr.FromService(err, "Failed to generate reset token."))
 		return
 	}
 
@@ -323,49 +323,49 @@ func (h *UserHandler) RequestPasswordReset(c *gin.Context) {
 	// This is also the response for an unknown email: resetTokenData is nil then
 	// (the service returns (nil, nil) for it), so the body is identical whether or
 	// not the account exists — it cannot be used for enumeration.
-	response.Success(c, http.StatusOK, gin.H{
+	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "If an account exists with this email, a password reset link has been sent.",
 	})
 }
 
 // ResetPassword handles POST /api/v1/auth/password-reset/confirm
 // Validates a reset token and updates the user's password.
-func (h *UserHandler) ResetPassword(c *gin.Context) {
+func (h *UserHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	var req dto.PasswordResetConfirmRequest
-	if !bindJSON(c, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
 	// Reset the password (also revokes all refresh tokens). The service hashes
 	// the opaque token; a malformed/expired/used token is uniformly a 401.
-	if err := h.userService.ResetPassword(c.Request.Context(), req.Token, req.Password); err != nil {
-		response.Error(c, httperr.FromService(err, "Failed to reset password."))
+	if err := h.userService.ResetPassword(r.Context(), req.Token, req.Password); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to reset password."))
 		return
 	}
 
-	response.Success(c, http.StatusOK, gin.H{
+	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "Password reset successfully. Please login with your new password.",
 	})
 }
 
 // RequestEmailVerification handles POST /api/v1/auth/email-verification/request
 // Generates a new email verification token for the user's email.
-func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
+func (h *UserHandler) RequestEmailVerification(w http.ResponseWriter, r *http.Request) {
 	var req dto.EmailVerificationRequest
-	if !bindJSON(c, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
 	// Generate email verification token (24 hour TTL)
-	verifyToken, err := h.userService.RequestEmailVerification(c.Request.Context(), req.Email, 24*time.Hour)
+	verifyToken, err := h.userService.RequestEmailVerification(r.Context(), req.Email, 24*time.Hour)
 	if err != nil {
 		// Variant: ErrUserNotFound gets a non-canonical message here, so bypass
 		// the resolver and build the carrier directly.
 		if errors.Is(err, service.ErrUserNotFound) {
-			response.Error(c, apperrors.NotFound("No account found with this email."))
+			response.Error(w, apperrors.NotFound("No account found with this email."))
 			return
 		}
-		response.Error(c, httperr.FromService(err, "Failed to generate verification token."))
+		response.Error(w, httperr.FromService(err, "Failed to generate verification token."))
 		return
 	}
 
@@ -377,24 +377,24 @@ func (h *UserHandler) RequestEmailVerification(c *gin.Context) {
 		zap.String("expires_at", verifyToken.ExpiresAt.Format(time.RFC3339)),
 	)
 
-	response.Success(c, http.StatusOK, gin.H{
+	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "If an account exists with this email, a verification link has been sent.",
 	})
 }
 
 // VerifyEmail handles POST /api/v1/auth/verify-email
 // Validates an email verification token and marks the user's email as verified.
-func (h *UserHandler) VerifyEmail(c *gin.Context) {
+func (h *UserHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 	var req dto.VerifyEmailRequest
-	if !bindJSON(c, &req) {
+	if !bindJSON(w, r, &req) {
 		return
 	}
 
 	// Verify the email. The service hashes the opaque token; a malformed/
 	// expired/used token is uniformly a 401.
-	user, err := h.userService.VerifyEmail(c.Request.Context(), req.Token)
+	user, err := h.userService.VerifyEmail(r.Context(), req.Token)
 	if err != nil {
-		response.Error(c, httperr.FromService(err, "Failed to verify email."))
+		response.Error(w, httperr.FromService(err, "Failed to verify email."))
 		return
 	}
 
@@ -406,7 +406,7 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 		CreatedAt:     formatTime(user.CreatedAt),
 	}
 
-	response.Success(c, http.StatusOK, gin.H{
+	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "Email verified successfully.",
 		"user":     userResp,
 	})

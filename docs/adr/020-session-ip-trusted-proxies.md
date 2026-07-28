@@ -1,8 +1,22 @@
 # ADR 020 — Session IP persistence + trusted proxies
 
-**Status:** Accepted
+**Status:** Accepted (revised 2026-07-27)
 **Date:** 2026-07-23
 **Context:** API Service
+
+> **Revision (2026-07-27) — Gin→Chi migration ([ADR-023](023-router-chi-over-gin.md)).**
+> Gin's `engine.SetTrustedProxies` + `c.ClientIP()` is replaced by a hand-rolled
+> `internal/api/middleware/realip` package that ports Gin's exact algorithm:
+> parse the immediate peer from `RemoteAddr`; if untrusted, ignore
+> `X-Forwarded-For` (spoofing blocked); if trusted, walk XFF **right-to-left**
+> and return the first untrusted hop. The **loopback-only default**
+> (`127.0.0.0/8`, `::1/128`) and the **fail-fast startup validation** of
+> `TRUSTED_PROXIES` (via `ParseTrustedProxies`, surfaced through
+> `router.Setup`'s error return) are preserved. Chi's `middleware.RealIP` was
+> rejected — it checks only the immediate peer and takes the leftmost XFF,
+> without the chained-proxy walk. Handlers read the resolved IP via
+> `middleware.ClientIPFromContext(ctx)` instead of `c.ClientIP()`. A full
+> spoofing/hop test matrix lives in `realip_test.go`; behavior is preserved.
 
 ## Context
 

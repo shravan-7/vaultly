@@ -2,76 +2,106 @@ package router
 
 import (
 	"fmt"
+	"net/http"
+	"time"
 
-	"github.com/gin-gonic/gin"
+	"github.com/go-chi/chi/v5"
+	chimw "github.com/go-chi/chi/v5/middleware"
+	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
-	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/pkg/response"
 )
 
-// Setup configures all routes for the API server. trustedProxies is the list of
-// IPs/CIDRs allowed to set X-Forwarded-For (loopback-only by default); a bad
-// entry fails fast here rather than silently trusting no one — or everyone.
+// Setup configures all routes for the API server and returns the assembled
+// http.Handler (a chi.Router). trustedProxies is the list of IPs/CIDRs allowed
+// to set X-Forwarded-For (loopback-only by default); a bad entry fails fast
+// here rather than silently trusting no one — or everyone (ADR-020).
 // corsAllowedOrigins is the allowlist the CORS middleware enforces (localhost
-// dev origins by default). appEnv selects the Gin run mode (debug in
-// development, release in staging/production).
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, trustedProxies, corsAllowedOrigins []string, appEnv string) (*gin.Engine, error) {
-	// Set the Gin run mode from the environment: debug in development (verbose
-	// routing logs), release in staging/production.
-	if appEnv == config.AppEnvDevelopment {
-		gin.SetMode(gin.DebugMode)
-	} else {
-		gin.SetMode(gin.ReleaseMode)
-	}
-
-	router := gin.New()
-
-	// Trust only the configured proxies to set X-Forwarded-For, so ClientIP
-	// resolves the real client behind a reverse proxy without accepting a
-	// spoofed header from anyone. Loopback-only by default (ADR-020).
-	if err := router.SetTrustedProxies(trustedProxies); err != nil {
+// dev origins by default). log drives the per-request access log.
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, log *zap.Logger, trustedProxies, corsAllowedOrigins []string) (http.Handler, error) {
+	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
+	// startup error (returned to main, which fatals), preserving the fail-fast
+	// posture ADR-020 established for Gin's SetTrustedProxies.
+	trusted, err := middleware.ParseTrustedProxies(trustedProxies)
+	if err != nil {
 		return nil, fmt.Errorf("configure trusted proxies: %w", err)
 	}
 
-	// Middleware
-	router.Use(gin.Recovery())
-	router.Use(gin.Logger())
-	router.Use(middleware.CORS(corsAllowedOrigins))
+	r := chi.NewRouter()
+
+	// Middleware chain (ARCHITECTURE.md §3): recover from panics, tag each
+	// request with an id, resolve the trusted client IP, log the request line
+	// via zap (carrying that IP), then enforce CORS. RealIP runs outer to
+	// accessLog so the logger reads the resolved IP from the request context,
+	// and before the auth handlers so ClientIPFromContext is always populated.
+	r.Use(chimw.Recoverer)
+	r.Use(chimw.RequestID)
+	r.Use(middleware.RealIP(trusted))
+	r.Use(accessLog(log))
+	r.Use(middleware.CORS(corsAllowedOrigins))
 
 	// Health endpoints (no auth required): /healthz is a dependency-free liveness
 	// probe; /readyz pings the datastore and withholds traffic when it is down.
-	router.GET("/healthz", healthHandler.GetHealth)
-	router.GET("/readyz", healthHandler.GetReady)
+	r.Get("/healthz", healthHandler.GetHealth)
+	r.Get("/readyz", healthHandler.GetReady)
 
 	// API v1 routes
-	v1 := router.Group("/api/v1")
-	{
+	r.Route("/api/v1", func(r chi.Router) {
 		// Auth routes (no auth required for login/register/refresh)
-		auth := v1.Group("/auth")
-		auth.POST("/register", userHandler.Register)
-		auth.POST("/login", userHandler.Login)
-		auth.POST("/refresh", userHandler.Refresh)
-		auth.POST("/logout", userHandler.Logout)
+		r.Route("/auth", func(r chi.Router) {
+			r.Post("/register", userHandler.Register)
+			r.Post("/login", userHandler.Login)
+			r.Post("/refresh", userHandler.Refresh)
+			r.Post("/logout", userHandler.Logout)
 
-		// Password reset routes (no auth required)
-		auth.POST("/password-reset/request", userHandler.RequestPasswordReset)
-		auth.POST("/password-reset/confirm", userHandler.ResetPassword)
+			// Password reset routes (no auth required)
+			r.Post("/password-reset/request", userHandler.RequestPasswordReset)
+			r.Post("/password-reset/confirm", userHandler.ResetPassword)
 
-		// Email verification routes (no auth required)
-		auth.POST("/email-verification/request", userHandler.RequestEmailVerification)
-		auth.POST("/verify-email", userHandler.VerifyEmail)
+			// Email verification routes (no auth required)
+			r.Post("/email-verification/request", userHandler.RequestEmailVerification)
+			r.Post("/verify-email", userHandler.VerifyEmail)
+		})
 
 		// Protected routes (auth required)
-		protected := v1.Group("")
-		protected.Use(authMiddleware.RequireAuth())
-		protected.GET("/users/me", userHandler.GetMe)
+		r.Group(func(r chi.Router) {
+			r.Use(authMiddleware.RequireAuth())
+			r.Get("/users/me", userHandler.GetMe)
+		})
 
 		// Ping endpoint for testing
-		v1.GET("/ping", func(c *gin.Context) {
-			c.JSON(200, gin.H{"message": "pong"})
+		r.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
+			response.Success(w, http.StatusOK, map[string]any{"message": "pong"})
+		})
+	})
+
+	return r, nil
+}
+
+// accessLog returns net/http middleware that logs each request via zap at info
+// level, replacing gin's gin.Logger(). It relies on chimw.RequestID and
+// middleware.RealIP running before it so the request id and resolved client IP
+// are populated on the context. chi's WrapResponseWriter captures the status
+// code and bytes written, which a plain http.ResponseWriter does not expose —
+// that is the only chi-specific piece, kept here in the router package so the
+// middleware package stays pure net/http.
+func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(ww, r)
+			log.Info("http request",
+				zap.String("method", r.Method),
+				zap.String("path", r.URL.Path),
+				zap.Int("status", ww.Status()),
+				zap.Int("bytes", ww.BytesWritten()),
+				zap.Duration("duration", time.Since(start)),
+				zap.String("request_id", chimw.GetReqID(r.Context())),
+				zap.String("client_ip", middleware.ClientIPFromContext(r.Context())),
+			)
 		})
 	}
-
-	return router, nil
 }
