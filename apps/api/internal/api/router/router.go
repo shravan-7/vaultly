@@ -11,6 +11,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
+	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -19,8 +20,10 @@ import (
 // to set X-Forwarded-For (loopback-only by default); a bad entry fails fast
 // here rather than silently trusting no one — or everyone (ADR-020).
 // corsAllowedOrigins is the allowlist the CORS middleware enforces (localhost
-// dev origins by default). log drives the per-request access log.
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, log *zap.Logger, trustedProxies, corsAllowedOrigins []string) (http.Handler, error) {
+// dev origins by default). accessLogger drives the per-request access log — in
+// dev it renders a compact positional line, in prod structured JSON; build it
+// with logger.NewAccessLogger.
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string) (http.Handler, error) {
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
@@ -39,7 +42,7 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	r.Use(chimw.Recoverer)
 	r.Use(chimw.RequestID)
 	r.Use(middleware.RealIP(trusted))
-	r.Use(accessLog(log))
+	r.Use(accessLog(accessLogger))
 	r.Use(middleware.CORS(corsAllowedOrigins))
 
 	// Health endpoints (no auth required): /healthz is a dependency-free liveness
@@ -94,13 +97,13 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(ww, r)
 			log.Info("http request",
-				zap.String("method", r.Method),
-				zap.String("path", r.URL.Path),
-				zap.Int("status", ww.Status()),
-				zap.Int("bytes", ww.BytesWritten()),
-				zap.Duration("duration", time.Since(start)),
-				zap.String("request_id", chimw.GetReqID(r.Context())),
-				zap.String("client_ip", middleware.ClientIPFromContext(r.Context())),
+				zap.String(logger.AccessFieldMethod, r.Method),
+				zap.String(logger.AccessFieldPath, r.URL.Path),
+				zap.Int(logger.AccessFieldStatus, ww.Status()),
+				zap.Int(logger.AccessFieldBytes, ww.BytesWritten()),
+				zap.Duration(logger.AccessFieldDuration, time.Since(start)),
+				zap.String(logger.AccessFieldRequestID, chimw.GetReqID(r.Context())),
+				zap.String(logger.AccessFieldClientIP, middleware.ClientIPFromContext(r.Context())),
 			)
 		})
 	}

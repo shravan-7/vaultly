@@ -32,20 +32,21 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Initialize the root *zap.Logger and thread it through component
-	// constructors; pkg/logger holds no global, so nothing can nil-deref before
-	// this point and every log site declares its dependency explicitly. The var
-	// is named zapLog (not log) because gocritic's exitAfterDefer treats a
-	// `log.Fatal` call as stdlib log.Fatal and would flag the defer above.
-	zapLog, err := logger.Initialize(&logger.Config{
-		Environment: cfg.AppEnv,
-		Level:       "info",
-	})
+	// Root app logger + dedicated HTTP access logger, sharing one AtomicLevel so
+	// a runtime level change (SIGHUP — see setupLogLevelToggle) applies to both.
+	// pkg/logger holds no global, so nothing can nil-deref before this point and
+	// every log site declares its dependency explicitly. Both are built before
+	// the Sync defers are registered, so an init failure can os.Exit without
+	// tripping gocritic's exitAfterDefer. The var is named zapLog (not log)
+	// because gocritic treats a `log.Fatal` call as stdlib log.Fatal.
+	zapLog, accessLogger, atom, err := newLoggers(cfg)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Failed to initialize loggers: %v\n", err)
 		os.Exit(1)
 	}
 	defer logger.Sync(zapLog)
+	defer logger.Sync(accessLogger)
+	setupLogLevelToggle(atom, zapLog)
 
 	zapLog.Info("starting vaultly api",
 		zap.String("env", cfg.AppEnv),
@@ -89,7 +90,7 @@ func main() {
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
 	// silent trust-everyone / trust-no-one fallback. See ADR-020.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, zapLog, cfg.TrustedProxies, cfg.CORSAllowedOrigins)
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins)
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
@@ -125,6 +126,46 @@ func main() {
 	}
 
 	zapLog.Info("server exited")
+}
+
+// newLoggers builds the root app logger and the dedicated HTTP access logger
+// from config, sharing one AtomicLevel. The access logger renders a compact
+// positional line in dev and structured (sampled) JSON in prod (see
+// pkg/logger.NewAccessLogger); it is separate from the root logger because the
+// dev access line uses a different encoder, which zap fixes at core
+// construction. The returned atom lets the caller change both loggers' level at
+// runtime.
+func newLoggers(cfg *config.Config) (root, access *zap.Logger, atom *zap.AtomicLevel, err error) {
+	color := logger.ShouldColor(cfg.IsProduction())
+	root, atom, err = logger.Initialize(&logger.Config{Environment: cfg.AppEnv, Level: "info", Color: color})
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("root logger: %w", err)
+	}
+	access, err = logger.NewAccessLogger(&logger.Config{Environment: cfg.AppEnv, Level: "info", Color: color}, atom)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("access logger: %w", err)
+	}
+	return root, access, atom, nil
+}
+
+// setupLogLevelToggle flips the shared log level between the configured baseline
+// and debug on SIGHUP, so debug logging can be enabled at runtime without a
+// redeploy — e.g. `docker compose kill -s HUP api`. An authenticated admin
+// endpoint is the heavier alternative if operators prefer HTTP.
+func setupLogLevelToggle(atom *zap.AtomicLevel, log *zap.Logger) {
+	baseline := atom.Level()
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	go func() {
+		for range hup {
+			next, msg := zap.DebugLevel, "log level set to debug"
+			if atom.Level() == zap.DebugLevel {
+				next, msg = baseline, "log level restored to "+baseline.String()
+			}
+			atom.SetLevel(next)
+			log.Info(msg, zap.String("level", next.String()))
+		}
+	}()
 }
 
 // newServices wires the three narrow stores into the refresh and user services

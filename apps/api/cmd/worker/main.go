@@ -23,9 +23,10 @@ func main() {
 	// Initialize the root *zap.Logger (no package global — the caller owns it).
 	// Named zapLog to mirror cmd/api (gocritic reads a `log` var's Fatal as
 	// stdlib log.Fatal).
-	zapLog, err := logger.Initialize(&logger.Config{
+	zapLog, _, err := logger.Initialize(&logger.Config{
 		Environment: cfg.AppEnv,
 		Level:       "info",
+		Color:       logger.ShouldColor(cfg.IsProduction()),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)

@@ -106,6 +106,14 @@ type Config struct {
 	Argon2Parallelism uint8  `env:"ARGON2_PARALLELISM" envDefault:"1"`
 }
 
+// IsProduction reports whether the app is running with APP_ENV=production. The
+// single named predicate for the production environment — callers (e.g.
+// logger.ShouldColor) use it instead of repeating the string compare, so
+// "production" has one definition.
+func (c *Config) IsProduction() bool {
+	return c.AppEnv == AppEnvProduction
+}
+
 // Load reads environment variables and returns a Config struct.
 // It looks for a .env file in the current directory but does not fail if missing.
 func Load() (*Config, error) {
