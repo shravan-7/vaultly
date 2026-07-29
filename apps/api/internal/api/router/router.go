@@ -11,6 +11,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
+	"github.com/shravan-7/vaultly/internal/api/swagger"
 	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
@@ -23,7 +24,7 @@ import (
 // dev origins by default). accessLogger drives the per-request access log — in
 // dev it renders a compact positional line, in prod structured JSON; build it
 // with logger.NewAccessLogger.
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string) (http.Handler, error) {
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
@@ -49,6 +50,17 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	// probe; /readyz pings the datastore and withholds traffic when it is down.
 	r.Get("/healthz", healthHandler.GetHealth)
 	r.Get("/readyz", healthHandler.GetReady)
+
+	// API docs (dev + staging only). Disabled in production via enableDocs
+	// (= !cfg.IsProduction() at the call site) so the endpoint surface is not
+	// exposed publicly. /docs serves a static Swagger UI shell that loads
+	// swagger-ui-bundle from a CDN and points it at the embedded OpenAPI spec
+	// at /docs/openapi.yaml — no Go swagger library is used.
+	if enableDocs {
+		docs := swagger.NewHandler()
+		r.Get("/docs", docs.UI)
+		r.Get("/docs/openapi.yaml", docs.Spec)
+	}
 
 	// API v1 routes
 	r.Route("/api/v1", func(r chi.Router) {

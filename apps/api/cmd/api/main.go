@@ -89,8 +89,10 @@ func main() {
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
-	// silent trust-everyone / trust-no-one fallback. See ADR-020.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins)
+	// silent trust-everyone / trust-no-one fallback. See ADR-020. The final flag
+	// enables the /docs Swagger UI everywhere except production, where the
+	// endpoint surface should not be exposed.
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
