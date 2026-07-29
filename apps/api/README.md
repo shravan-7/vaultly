@@ -260,4 +260,4 @@ go test ./tests/integration/...
 
 For complete API endpoint documentation, see [docs/API_SPEC.md](../../docs/API_SPEC.md).
 
-Interactive Swagger UI is available at http://localhost:8080/swagger/ when running the API server.
+Interactive API docs (Swagger UI) are served at http://localhost:8080/docs in development and staging only — disabled when `APP_ENV=production`. The backing OpenAPI 3.1 spec is at `/docs/openapi.yaml` (`apps/api/internal/api/swagger/openapi.yaml`).

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Vaultly API — Swagger UI</title>
+    <!--
+      Swagger UI is loaded from unpkg (no vendored JS bundle). The version is
+      pinned and each asset carries a Subresource Integrity hash so a CDN
+      compromise cannot swap the script/CSS — this page is same-origin with the
+      API, so a malicious script could otherwise make cookie-authenticated
+      requests on a logged-in developer's machine.
+
+      To bump the version, fetch the new digests over the exact served bytes:
+        curl -fsSL https://unpkg.com/swagger-ui-dist@<VER>/<file> \
+          | openssl dgst -sha384 -binary | openssl base64 -A
+      and update both the URL and the matching integrity attribute together.
+    -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/swagger-ui-dist@5.20.1/swagger-ui.css"
+      integrity="sha384-19U5QfIgtj822TyFqWtYKqauOZosmdEalgX8htxti5Pkm6oyuyR9ePwNbSaBclKA"
+      crossorigin="anonymous"
+    />
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script
+      src="https://unpkg.com/swagger-ui-dist@5.20.1/swagger-ui-bundle.js"
+      integrity="sha384-ruKaPGhHK3meQYE2qpbX6DhkLiJYbj2qrIqVpEZKKw6B8B6CkJYtFBOyg7DVxV01"
+      crossorigin="anonymous"
+    ></script>
+    <script>
+      window.onload = () => {
+        window.ui = SwaggerUIBundle({
+          url: "/docs/openapi.yaml",
+          dom_id: "#swagger-ui",
+          deepLinking: true,
+          presets: [SwaggerUIBundle.presets.apis],
+          layout: "BaseLayout",
+        });
+      };
+    </script>
+  </body>
+</html>
