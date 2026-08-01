@@ -17,6 +17,7 @@ import (
 // HTTP — request (capturing the token from the debug log), confirm, then verify
 // the password actually changed and the single-use token cannot be replayed.
 func TestPasswordReset_FullFlow(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 	app.login(t, email, testPassword) // prove the starting password works
@@ -51,6 +52,7 @@ func TestPasswordReset_FullFlow(t *testing.T) {
 // register (unverified) → request → verify → confirm the email is now verified
 // both on the wire and in the database, and that the token is single-use.
 func TestEmailVerification_FullFlow(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 	accessToken, _ := app.login(t, email, testPassword)

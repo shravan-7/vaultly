@@ -62,6 +62,7 @@ const (
 // app.db.
 type testApp struct {
 	server *httptest.Server
+	pool   *pgxpool.Pool
 	db     *sqlc.Queries
 	logs   *observer.ObservedLogs
 	client *http.Client // no cookie jar: refresh token is ferried explicitly
@@ -171,6 +172,7 @@ func newTestApp(pool *pgxpool.Pool) *testApp {
 
 	return &testApp{
 		server: httptest.NewServer(r),
+		pool:   pool,
 		db:     sqlc.New(dbPool),
 		logs:   logs,
 		client: &http.Client{Timeout: 30 * time.Second},
@@ -271,6 +273,25 @@ func (a *testApp) do(t *testing.T, method, path string, body any, opts ...reques
 		body:       data,
 		cookies:    resp.Cookies(),
 	}
+}
+
+// resetTables makes each test hermetic by clearing the user-facing tables after
+// the test runs. It registers a t.Cleanup (so a failing or panicking test still
+// resets the schema) and the next test starts from a clean slate. CASCADE
+// follows the user_id FKs on the three child tables; all four are listed
+// explicitly for clarity. Call it as the first line of any test that writes.
+//
+// A fresh context is used instead of t.Context because the test's context is
+// already canceled by the time Cleanup functions run.
+func (a *testApp) resetTables(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := a.pool.Exec(ctx,
+			`TRUNCATE users, refresh_tokens, password_resets, email_verification_tokens RESTART IDENTITY CASCADE`)
+		require.NoError(t, err)
+	})
 }
 
 // decodeData unmarshals the envelope's data field into target. Fails the test

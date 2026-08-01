@@ -16,6 +16,7 @@ import (
 // for that user — including ones that were never touched — must be revoked. The
 // "B" token below is never rotated, yet the replay of "A" must kill it.
 func TestRefresh_Replay_TriggersMassRevocation(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 	_, refreshA := app.login(t, email, testPassword)
@@ -43,6 +44,7 @@ func TestRefresh_Replay_TriggersMassRevocation(t *testing.T) {
 // active session. A session refresh token issued before the reset must be
 // revoked in the database and refused on the next refresh.
 func TestPasswordReset_InvalidatesSessions(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 	_, refreshSession := app.login(t, email, testPassword)

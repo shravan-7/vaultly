@@ -41,6 +41,7 @@ func TestReadyz(t *testing.T) {
 // 201 body: a user with the submitted email/name and emailVerified=false (the
 // column is null until the verification flow runs).
 func TestRegister_CreatesUser(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	user := app.register(t, email)
 
@@ -53,6 +54,7 @@ func TestRegister_CreatesUser(t *testing.T) {
 // TestRegister_DuplicateEmail_Conflict asserts the unique-email constraint
 // surfaces as the canonical 409 conflict rather than a 500.
 func TestRegister_DuplicateEmail_Conflict(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email) // seed
 
@@ -68,6 +70,7 @@ func TestRegister_DuplicateEmail_Conflict(t *testing.T) {
 // TestLogin_WrongPassword_Unauthorized asserts invalid credentials map to 401
 // (invalid_auth), not a leaky "user not found".
 func TestLogin_WrongPassword_Unauthorized(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 
@@ -82,6 +85,7 @@ func TestLogin_WrongPassword_Unauthorized(t *testing.T) {
 // TestLogin_Success_ReturnsTokenAndCookie asserts the happy path: an access
 // token in the body and the HttpOnly refresh token set via Set-Cookie.
 func TestLogin_Success_ReturnsTokenAndCookie(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 
@@ -94,6 +98,7 @@ func TestLogin_Success_ReturnsTokenAndCookie(t *testing.T) {
 // TestUsersMe_WithBearer_ReturnsUser asserts the protected route honors a valid
 // access token issued by the real login flow.
 func TestUsersMe_WithBearer_ReturnsUser(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 	accessToken, _ := app.login(t, email, testPassword)
@@ -123,6 +128,7 @@ func TestUsersMe_RequiresBearer(t *testing.T) {
 // and revokes the consumed (old) refresh token in the database — so it cannot
 // be reused.
 func TestRefresh_RotatesTokenAndRevokesOld(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 	accessBefore, refreshBefore := app.login(t, email, testPassword)
@@ -150,6 +156,7 @@ func TestRefresh_RotatesTokenAndRevokesOld(t *testing.T) {
 // token bound to the access token (DB), clears the cookie, and ends the session
 // — a subsequent refresh with that token fails.
 func TestLogout_RevokesRefreshAndClearsCookie(t *testing.T) {
+	app.resetTables(t)
 	email := uniqueEmail()
 	app.register(t, email)
 	accessToken, refreshToken := app.login(t, email, testPassword)
