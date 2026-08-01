@@ -362,7 +362,7 @@ func (a *testApp) refreshRow(t *testing.T, plainRefreshToken string) sqlc.Refres
 	t.Helper()
 	hash, err := opaquetoken.Hash(plainRefreshToken)
 	require.NoError(t, err)
-	row, err := a.db.GetRefreshTokenByHash(context.Background(), hash)
+	row, err := a.db.GetRefreshTokenByHash(t.Context(), hash)
 	require.NoError(t, err)
 	return row
 }

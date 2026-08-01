@@ -3,7 +3,6 @@
 package integration
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -77,7 +76,7 @@ func TestEmailVerification_FullFlow(t *testing.T) {
 	assert.True(t, post.EmailVerified, "email must be verified after the flow")
 
 	// The database column flipped too — not just the derived response field.
-	row, err := app.db.GetUserByEmail(context.Background(), email)
+	row, err := app.db.GetUserByEmail(t.Context(), email)
 	require.NoError(t, err)
 	assert.True(t, row.EmailVerifiedAt.Valid, "email_verified_at must be set in the database")
 
