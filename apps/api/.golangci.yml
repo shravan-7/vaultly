@@ -3,7 +3,7 @@ version: "2"
 run:
   timeout: 5m
   tests: true
-  build-tags: []
+  build-tags: [integration]
 
 linters:
   # Start from an empty set so this file is the single source of truth for

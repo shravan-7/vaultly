@@ -11,10 +11,12 @@ import (
 )
 
 const (
-	// refreshCookieName is the wire-level name of the HttpOnly refresh-token
+	// RefreshCookieName is the wire-level name of the HttpOnly refresh-token
 	// cookie. It is shared by contract with the Next.js web app, which knows it
-	// as REFRESH_COOKIE (apps/web/lib/auth/constants.ts).
-	refreshCookieName = "vaultly_refresh"
+	// as REFRESH_COOKIE (apps/web/lib/auth/constants.ts). Exported so tests
+	// reference this single source of truth instead of re-inlining the literal
+	// (ADR-015); the exact value is pinned in cookie_test.go.
+	RefreshCookieName = "vaultly_refresh"
 
 	// envDevelopment is the APP_ENV value for which the Secure flag is relaxed
 	// to permit local HTTP. Every other environment sets Secure=true.
@@ -52,7 +54,7 @@ func (rc *RefreshCookie) Clear(w http.ResponseWriter) {
 // and MaxAge, so the flag set is stated once here and cannot drift between them.
 func (rc *RefreshCookie) writeCookie(w http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is derived from appEnv (false only in development); staging/production pin Secure=true in cookie_test.go
-		Name:     refreshCookieName,
+		Name:     RefreshCookieName,
 		Value:    value,
 		MaxAge:   maxAge,
 		Path:     "/",
@@ -66,7 +68,7 @@ func (rc *RefreshCookie) writeCookie(w http.ResponseWriter, value string, maxAge
 // cookie is absent, so callers need not distinguish a missing cookie from an
 // empty one.
 func (rc *RefreshCookie) Get(r *http.Request) string {
-	c, err := r.Cookie(refreshCookieName)
+	c, err := r.Cookie(RefreshCookieName)
 	if err != nil {
 		// Absent cookie (http.ErrNoCookie) reads as empty, so callers need
 		// not distinguish "missing" from "empty".

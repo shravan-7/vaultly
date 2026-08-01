@@ -47,7 +47,7 @@ jobs:
         run: npm run build
 
   api:
-    name: API · lint, format, test, build
+    name: API · lint, unit tests, build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -61,7 +61,11 @@ jobs:
           go-version-file: apps/api/go.mod
           cache: true
 
-      - name: Test
+      # Integration tests live behind the `integration` build tag, so a plain
+      # `go test ./...` compiles only the Docker-free unit suite and gives a fast
+      # signal even when the daemon is down. No path filter needed — the build
+      # tag is the single source of truth for "needs Docker".
+      - name: Unit tests
         run: go test ./...
 
       - name: Build
@@ -71,9 +75,40 @@ jobs:
       # (gofmt/goimports) blocks of .golangci.yml — unformatted files are
       # reported as errors. The `fmt` subcommand is only the auto-fixer, so a
       # single `run` via the official action is sufficient for lint + format.
+      # build-tags: [integration] in .golangci.yml means this also lints the
+      # build-tagged integration suites, so lint coverage is not split.
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.2
           working-directory: apps/api
           args: --timeout=5m
+
+  # Integration tests run as a separate job in parallel with `api` (no `needs:`)
+  # so feedback arrives fast and a slow Docker start doesn't block the
+  # lint/unit/build lane. The suite is small and skips cleanly (exit 0) when
+  # Docker is unavailable, so running it unconditionally is cheap. Add
+  # `needs: api` if you'd rather skip the Docker spin-up when unit already fails.
+  api-integration:
+    name: API · integration tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache: true
+
+      # Integration tests carry the `integration` build tag and start a real
+      # Postgres via testcontainers-go. Two suites: the HTTP end-to-end suite
+      # (tests/integration) and the store-level rollback suite
+      # (internal/repository/postgres). ubuntu-latest ships with Docker, so the
+      # container starts in-process; each suite skips cleanly (exit 0) when
+      # Docker is unavailable. Direct `go test`, not make.
+      - name: Integration tests
+        run: go test -tags=integration ./tests/integration/... ./internal/repository/postgres/...
