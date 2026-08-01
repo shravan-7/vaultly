@@ -57,16 +57,18 @@ sqlc: ## Generate Go code from SQL queries
 # Testing
 # -----------------------------------------------------------------------------
 
-test: ## Run all Go tests
+# Integration tests (anything needing Docker via testcontainers) live behind the
+# `integration` build tag — see .golangci.yml's build-tags and the matching CI
+# steps in .github/workflows/ci.yml. `test-unit` is the fast, Docker-free lane.
+
+test: ## Run all tests (unit + integration; integration needs Docker)
+	go test -tags=integration ./...
+
+test-unit: ## Run unit tests only (fast, no Docker)
 	go test ./...
 
-test-unit: ## Run unit tests (excludes integration tests)
-	go test $$(go list ./... | grep -v '/tests/integration')
-
-test-integration: ## Run integration tests (requires Docker)
-	@if [ -z "$$(find tests/integration -name '*_test.go' -print -quit 2>/dev/null)" ]; then \
-		echo "No integration tests found in tests/integration/"; exit 0; fi
-	go test ./tests/integration/...
+test-integration: ## Run integration tests only (requires Docker)
+	go test -tags=integration ./tests/integration/... ./internal/repository/postgres/...
 
 # -----------------------------------------------------------------------------
 # Linting / formatting

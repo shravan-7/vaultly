@@ -1,3 +1,5 @@
+//go:build integration
+
 // Package integration contains HTTP-level integration tests for the Vaultly
 // API. Each run starts a real Postgres (testcontainers), applies the embedded
 // migrations, wires the real stack (stores → services → handlers → router),

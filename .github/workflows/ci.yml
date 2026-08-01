@@ -61,18 +61,21 @@ jobs:
           go-version-file: apps/api/go.mod
           cache: true
 
-      # Unit tests exclude the testcontainers suite (tests/integration), so they
-      # are Docker-free and give a fast signal even when the daemon is down. The
-      # filter mirrors apps/api/Makefile's test-unit target.
+      # Integration tests live behind the `integration` build tag, so a plain
+      # `go test ./...` compiles only the Docker-free unit suite and gives a fast
+      # signal even when the daemon is down. No path filter needed — the build
+      # tag is the single source of truth for "needs Docker".
       - name: Unit tests
-        run: go test $(go list ./... | grep -v /tests/integration)
+        run: go test ./...
 
-      # Integration tests start a real Postgres via testcontainers-go and drive
-      # the wired HTTP stack end-to-end. ubuntu-latest ships with Docker, so the
-      # container starts in-process; the suite skips cleanly (exit 0, no
-      # failures) when Docker is unavailable. Direct `go test`, not make.
+      # Integration tests carry the `integration` build tag and start a real
+      # Postgres via testcontainers-go. Two suites: the HTTP end-to-end suite
+      # (tests/integration) and the store-level rollback suite
+      # (internal/repository/postgres). ubuntu-latest ships with Docker, so the
+      # container starts in-process; each suite skips cleanly (exit 0) when
+      # Docker is unavailable. Direct `go test`, not make.
       - name: Integration tests
-        run: go test ./tests/integration/...
+        run: go test -tags=integration ./tests/integration/... ./internal/repository/postgres/...
 
       - name: Build
         run: go build ./...
