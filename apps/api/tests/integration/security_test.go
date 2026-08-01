@@ -64,3 +64,36 @@ func TestPasswordReset_InvalidatesSessions(t *testing.T) {
 	require.Equalf(t, http.StatusUnauthorized, res.statusCode,
 		"the pre-reset session must no longer refresh: %s", res.body)
 }
+
+// TestPasswordResetRequest_UnknownEmail_IsEnumerationSafe asserts the password-
+// reset request endpoint is not an account-existence oracle: an unknown email
+// returns the same 200 + body as a known one and issues no reset token. This is
+// the SECURITY.md enumeration guarantee, proven end-to-end — the unit tests can
+// neither observe the response body nor assert the absence of a debug log.
+func TestPasswordResetRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
+	app.resetTables(t)
+	known := uniqueEmail()
+	app.register(t, known)
+
+	// Known email: 200, the canonical message, and a token IS issued (logged).
+	knownBefore := app.logs.Len()
+	knownRes := app.do(t, http.MethodPost, "/api/v1/auth/password-reset/request",
+		map[string]string{"email": known})
+	require.Equalf(t, http.StatusOK, knownRes.statusCode, "known email: %s", knownRes.body)
+	require.NotEmpty(t, app.tokensSince(knownBefore, "password reset token issued"),
+		"a known email must issue a reset token")
+
+	// Unknown email: same status, same body, and no token issued — a client
+	// cannot tell the two responses apart, so the endpoint cannot probe which
+	// addresses have accounts.
+	unknownBefore := app.logs.Len()
+	unknownRes := app.do(t, http.MethodPost, "/api/v1/auth/password-reset/request",
+		map[string]string{"email": uniqueEmail()})
+	require.Equalf(t, http.StatusOK, unknownRes.statusCode, "unknown email: %s", unknownRes.body)
+
+	assert.JSONEq(t, string(knownRes.body), string(unknownRes.body),
+		"reset-request body must be identical for known vs unknown email")
+
+	assert.Empty(t, app.tokensSince(unknownBefore, "password reset token issued"),
+		"an unknown email must not issue a reset token (no enumeration oracle)")
+}

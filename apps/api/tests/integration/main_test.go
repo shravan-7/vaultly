@@ -51,9 +51,10 @@ import (
 // Credentials used across the suite. Both meet the register/reset password
 // policy (min 12, max 128).
 const (
-	testPassword = "Password123!"    // 12 chars — registration + login password
-	newPassword  = "NewPassword123!" // 15 chars — password-reset confirm body
-	testFullName = "Integration User"
+	testPassword  = "Password123!"    // 12 chars — registration + login password
+	newPassword   = "NewPassword123!" // 15 chars — password-reset confirm body
+	testFullName  = "Integration User"
+	testJWTIssuer = "vaultly-test" // matches the issuer newTestApp binds into the server's jwt.Manager
 )
 
 // testApp is the shared, package-wide stack: a real router behind an
@@ -66,6 +67,11 @@ type testApp struct {
 	db     *sqlc.Queries
 	logs   *observer.ObservedLogs
 	client *http.Client // no cookie jar: refresh token is ferried explicitly
+
+	// base64-PEM keypair the server validates with. Tests build a second
+	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
+	// access tokens) so token expiry is exercisable without waiting out a TTL.
+	jwtPriv, jwtPub string
 }
 
 // app holds the stack built in TestMain. It is nil if setup was skipped
@@ -127,7 +133,7 @@ func newTestApp(pool *pgxpool.Pool) *testApp {
 	jwtManager, err := jwt.NewManager(jwt.ManagerConfig{
 		PrivateKey: privB64,
 		PublicKey:  pubB64,
-		Issuer:     "vaultly-test",
+		Issuer:     testJWTIssuer,
 		AccessTTL:  15 * time.Minute,
 	})
 	if err != nil {
@@ -171,11 +177,13 @@ func newTestApp(pool *pgxpool.Pool) *testApp {
 	}
 
 	return &testApp{
-		server: httptest.NewServer(r),
-		pool:   pool,
-		db:     sqlc.New(dbPool),
-		logs:   logs,
-		client: &http.Client{Timeout: 30 * time.Second},
+		server:  httptest.NewServer(r),
+		pool:    pool,
+		db:      sqlc.New(dbPool),
+		logs:    logs,
+		client:  &http.Client{Timeout: 30 * time.Second},
+		jwtPriv: privB64,
+		jwtPub:  pubB64,
 	}
 }
 
@@ -315,6 +323,32 @@ func decodeData(t *testing.T, body []byte, target any) {
 	require.NoError(t, json.Unmarshal(env.Data, target), "body: %s", body)
 }
 
+// decodeError unmarshals the envelope's error field, failing the test if the
+// body carries a success envelope instead. Returns the code and message so
+// callers assert the wire contract exactly instead of substring-matching JSON.
+func decodeError(t *testing.T, body []byte) (code, message string) {
+	t.Helper()
+	var env struct {
+		Error *struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(body, &env))
+	if env.Error == nil {
+		t.Fatalf("expected an error envelope but got success: %s", body)
+	}
+	return env.Error.Code, env.Error.Message
+}
+
+// requireErrorCode decodes the error envelope and asserts the exact code,
+// replacing the substring-on-raw-JSON checks that could match coincidentally.
+func requireErrorCode(t *testing.T, body []byte, want string) {
+	t.Helper()
+	code, _ := decodeError(t, body)
+	require.Equalf(t, want, code, "error code (want %q): %s", want, body)
+}
+
 // uniqueEmail returns a per-call address so tests never collide on the shared
 // migrated database.
 func uniqueEmail() string {
@@ -367,19 +401,61 @@ func (a *testApp) refreshRow(t *testing.T, plainRefreshToken string) sqlc.Refres
 	return row
 }
 
-// extractToken scans observer entries logged since the given index for one
-// carrying the plaintext token field under the given message (the reset /
-// verification "issued" debug lines). Fails the test if none is found.
-func (a *testApp) extractToken(t *testing.T, since int, message string) string {
+// expiredAccessToken mints a JWT signed with the same keypair the server
+// validates with (and the same issuer), but already past its exp — so the auth
+// middleware rejects it on the exp claim without the test waiting out the TTL.
+// userID is a real registered user's id; validation fails on exp before the
+// subject is ever read.
+func (a *testApp) expiredAccessToken(t *testing.T, userID uuid.UUID) string {
 	t.Helper()
+	mgr, err := jwt.NewManager(jwt.ManagerConfig{
+		PrivateKey: a.jwtPriv,
+		PublicKey:  a.jwtPub,
+		Issuer:     testJWTIssuer,
+		AccessTTL:  -time.Minute,
+	})
+	require.NoError(t, err)
+	tok, err := mgr.GenerateAccessToken(userID, nil)
+	require.NoError(t, err)
+	return tok
+}
+
+// expireRefreshToken flips the stored row's expires_at into the past so the
+// refresh service's ExpiresAt.Before(time.Now()) check rejects it — exercising
+// the expired-refresh path over HTTP without waiting out the TTL.
+func (a *testApp) expireRefreshToken(t *testing.T, plainRefreshToken string) {
+	t.Helper()
+	hash, err := opaquetoken.Hash(plainRefreshToken)
+	require.NoError(t, err)
+	_, err = a.pool.Exec(t.Context(),
+		`UPDATE refresh_tokens SET expires_at = NOW() - INTERVAL '1 minute' WHERE token_hash = $1`, hash)
+	require.NoError(t, err)
+}
+
+// tokensSince returns every plaintext token logged under message since the given
+// observer index. extractToken takes the first match; the enumeration-safety
+// test asserts it stays empty for an unknown email (no issued token = no oracle).
+func (a *testApp) tokensSince(since int, message string) []string {
+	var tokens []string
 	entries := a.logs.All()[since:]
-	for i := range entries {
+	for i := range entries { // index, not range-copy: each entry is ~160 bytes
 		if entries[i].Message != message {
 			continue
 		}
 		if v, ok := entries[i].ContextMap()["token"].(string); ok {
-			return v
+			tokens = append(tokens, v)
 		}
+	}
+	return tokens
+}
+
+// extractToken returns the first plaintext token logged under message since the
+// given index (the reset / verification "issued" debug lines). Fails the test if
+// none is found.
+func (a *testApp) extractToken(t *testing.T, since int, message string) string {
+	t.Helper()
+	if tokens := a.tokensSince(since, message); len(tokens) > 0 {
+		return tokens[0]
 	}
 	t.Fatalf("no captured token for message %q since log index %d", message, since)
 	return ""

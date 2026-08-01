@@ -3,6 +3,8 @@
 package integration
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"net/http"
 	"testing"
 
@@ -64,7 +66,7 @@ func TestRegister_DuplicateEmail_Conflict(t *testing.T) {
 		"fullName": testFullName,
 	})
 	require.Equalf(t, http.StatusConflict, res.statusCode, "duplicate register: %s", res.body)
-	assert.Contains(t, string(res.body), "conflict")
+	requireErrorCode(t, res.body, "conflict")
 }
 
 // TestLogin_WrongPassword_Unauthorized asserts invalid credentials map to 401
@@ -79,7 +81,7 @@ func TestLogin_WrongPassword_Unauthorized(t *testing.T) {
 		"password": "wrong-password",
 	})
 	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "wrong password: %s", res.body)
-	assert.Contains(t, string(res.body), "invalid_auth")
+	requireErrorCode(t, res.body, "invalid_auth")
 }
 
 // TestLogin_Success_ReturnsTokenAndCookie asserts the happy path: an access
@@ -116,10 +118,42 @@ func TestUsersMe_RequiresBearer(t *testing.T) {
 	t.Run("missing bearer", func(t *testing.T) {
 		res := app.do(t, http.MethodGet, "/api/v1/users/me", nil)
 		require.Equalf(t, http.StatusUnauthorized, res.statusCode, "no bearer: %s", res.body)
+		requireErrorCode(t, res.body, "unauthorized")
 	})
 	t.Run("garbage bearer", func(t *testing.T) {
 		res := app.do(t, http.MethodGet, "/api/v1/users/me", nil, withBearer("not-a-real-token"))
 		require.Equalf(t, http.StatusUnauthorized, res.statusCode, "garbage bearer: %s", res.body)
+		requireErrorCode(t, res.body, "unauthorized")
+	})
+}
+
+// TestRefresh_MissingOrUnknownCookie_Unauthorized covers the two cookie branches
+// the rotation happy path never hits: no cookie at all (the handler rejects
+// before the service is reached) and a well-formed cookie whose token was never
+// issued (the service hashes it, finds no row, returns ErrInvalidRefreshToken).
+// Both must surface as 401 invalid_auth — never a 500, and never mass-revocation
+// (that path is reserved for a *revoked* token, i.e. proven theft).
+func TestRefresh_MissingOrUnknownCookie_Unauthorized(t *testing.T) {
+	app.resetTables(t)
+
+	t.Run("missing cookie", func(t *testing.T) {
+		res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil)
+		require.Equalf(t, http.StatusUnauthorized, res.statusCode, "missing cookie: %s", res.body)
+		requireErrorCode(t, res.body, "invalid_auth")
+	})
+
+	t.Run("unknown cookie", func(t *testing.T) {
+		// A syntactically valid 64-hex-char token that no row hashes to. Using a
+		// random value (not a constant) keeps it from coincidentally matching a
+		// real hash; 32 bytes hex-encoded is the shape the service expects.
+		unknown := make([]byte, 32)
+		_, err := rand.Read(unknown)
+		require.NoError(t, err)
+		cookieVal := hex.EncodeToString(unknown)
+
+		res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(cookieVal))
+		require.Equalf(t, http.StatusUnauthorized, res.statusCode, "unknown cookie: %s", res.body)
+		requireErrorCode(t, res.body, "invalid_auth")
 	})
 }
 
