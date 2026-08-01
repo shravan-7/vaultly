@@ -23,10 +23,10 @@ jobs:
       run:
         working-directory: apps/web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -53,13 +53,14 @@ jobs:
       run:
         working-directory: apps/api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: apps/api/go.mod
           cache: true
+          cache-dependency-path: apps/api/go.sum
 
       # Integration tests live behind the `integration` build tag, so a plain
       # `go test ./...` compiles only the Docker-free unit suite and gives a fast
@@ -96,13 +97,14 @@ jobs:
       run:
         working-directory: apps/api
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: apps/api/go.mod
           cache: true
+          cache-dependency-path: apps/api/go.sum
 
       # Integration tests carry the `integration` build tag and start a real
       # Postgres via testcontainers-go. Two suites: the HTTP end-to-end suite
