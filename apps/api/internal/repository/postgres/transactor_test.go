@@ -3,10 +3,8 @@ package postgres_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"os"
-	"sort"
 	"testing"
 	"time"
 
@@ -15,9 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/database"
@@ -26,7 +21,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
-	"github.com/shravan-7/vaultly/migrations"
+	"github.com/shravan-7/vaultly/internal/testutil"
 )
 
 // testPool is a single migrated Postgres shared across the package, started once
@@ -42,43 +37,28 @@ var testPool *database.Pool
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 
-	// Wait for the SECOND "ready to accept connections" log line: postgres
-	// emits it once during initialisation (temp server for CREATE DATABASE /
-	// CREATE USER) and again when the real server is up. Waiting for the first
-	// returns mid-init and the first connection is reset by peer.
-	container, err := tcpostgres.Run(ctx, "postgres:17-alpine",
-		tcpostgres.WithDatabase("vaultly"),
-		tcpostgres.WithUsername("test"),
-		tcpostgres.WithPassword("test"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(60*time.Second),
-		),
-	)
+	// One migrated Postgres shared across the package, started via the shared
+	// internal/testutil harness. Each test seeds its own rows with unique
+	// hashes, so they do not interfere. If Docker is unavailable the package is
+	// skipped, not failed — CI has Docker, so the rollback guarantee is
+	// exercised there. Teardown is explicit because os.Exit skips defers.
+	container, connStr, err := testutil.StartPostgres(ctx)
 	if err != nil {
 		log.Printf("postgres integration tests skipped (Docker unavailable?): %v", err)
-		os.Exit(0)
-	}
-
-	connStr, err := container.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		log.Printf("postgres integration tests skipped: connection string: %v", err)
-		_ = container.Terminate(context.Background())
 		os.Exit(0)
 	}
 
 	pool, err := pgxpool.New(ctx, connStr)
 	if err != nil {
 		log.Printf("postgres integration tests skipped: connect: %v", err)
-		_ = container.Terminate(context.Background())
+		_ = container.Terminate(ctx)
 		os.Exit(0)
 	}
 
-	if err := applyMigrations(ctx, pool); err != nil {
+	if err := testutil.ApplyMigrations(ctx, pool); err != nil {
 		log.Printf("postgres integration tests skipped: apply migrations: %v", err)
 		pool.Close()
-		_ = container.Terminate(context.Background())
+		_ = container.Terminate(ctx)
 		os.Exit(0)
 	}
 	testPool = &database.Pool{Pool: pool}
@@ -86,41 +66,10 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 
 	pool.Close()
-	if err := container.Terminate(context.Background()); err != nil {
+	if err := container.Terminate(ctx); err != nil {
 		log.Printf("terminate postgres container: %v", err)
 	}
 	os.Exit(code)
-}
-
-// applyMigrations runs every embedded up-migration against pool in filename
-// order. It uses the pgconn simple-query protocol (PgConn.Exec), which executes
-// every statement in a file — multi-statement DDL and comments — in one round
-// trip, so the migrations apply verbatim with no migration library. It returns
-// an error rather than calling log.Fatalf so the deferred conn.Release() always
-// runs (os.Exit would skip it).
-func applyMigrations(ctx context.Context, pool *pgxpool.Pool) error {
-	entries, err := migrations.FS.ReadDir(".")
-	if err != nil {
-		return fmt.Errorf("read embedded migrations: %w", err)
-	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return fmt.Errorf("acquire connection for migrations: %w", err)
-	}
-	defer conn.Release()
-
-	for _, e := range entries {
-		sqlBytes, err := migrations.FS.ReadFile(e.Name())
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", e.Name(), err)
-		}
-		if _, err := conn.Conn().PgConn().Exec(ctx, string(sqlBytes)).ReadAll(); err != nil {
-			return fmt.Errorf("apply migration %s: %w", e.Name(), err)
-		}
-	}
-	return nil
 }
 
 // seedRefreshToken inserts a user and one unrevoked refresh token, returning it.

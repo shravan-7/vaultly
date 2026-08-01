@@ -21,19 +21,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"sort"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
-	"github.com/testcontainers/testcontainers-go"
-	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
-	"github.com/testcontainers/testcontainers-go/wait"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
@@ -46,7 +43,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
-	"github.com/shravan-7/vaultly/migrations"
+	"github.com/shravan-7/vaultly/internal/testutil"
 )
 
 // Credentials used across the suite. Both meet the register/reset password
@@ -81,7 +78,7 @@ var app *testApp
 func TestMain(m *testing.M) {
 	ctx := context.Background()
 
-	container, connStr, err := startPostgres(ctx)
+	container, connStr, err := testutil.StartPostgres(ctx)
 	if err != nil {
 		log.Printf("integration tests skipped (Docker unavailable?): %v", err)
 		os.Exit(0)
@@ -93,7 +90,7 @@ func TestMain(m *testing.M) {
 		_ = container.Terminate(ctx)
 		os.Exit(0)
 	}
-	if err := applyMigrations(ctx, pool); err != nil {
+	if err := testutil.ApplyMigrations(ctx, pool); err != nil {
 		log.Printf("integration tests skipped: apply migrations: %v", err)
 		pool.Close()
 		_ = container.Terminate(ctx)
@@ -109,60 +106,6 @@ func TestMain(m *testing.M) {
 		log.Printf("terminate postgres container: %v", err)
 	}
 	os.Exit(code)
-}
-
-// startPostgres brings up a postgres:17-alpine container and waits for the
-// SECOND "ready to accept connections" line (postgres emits the first during
-// its own init). Returns the container and a plain-DNS connection string.
-func startPostgres(ctx context.Context) (testcontainers.Container, string, error) {
-	container, err := tcpostgres.Run(ctx, "postgres:17-alpine",
-		tcpostgres.WithDatabase("vaultly"),
-		tcpostgres.WithUsername("test"),
-		tcpostgres.WithPassword("test"),
-		testcontainers.WithWaitStrategy(
-			wait.ForLog("database system is ready to accept connections").
-				WithOccurrence(2).
-				WithStartupTimeout(60*time.Second),
-		),
-	)
-	if err != nil {
-		return nil, "", fmt.Errorf("start postgres container: %w", err)
-	}
-	connStr, err := container.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		_ = container.Terminate(ctx)
-		return nil, "", fmt.Errorf("connection string: %w", err)
-	}
-	return container, connStr, nil
-}
-
-// applyMigrations runs every embedded up-migration against pool in filename
-// order, using the simple-query protocol so multi-statement DDL applies
-// verbatim with no migration library. Copied from the proven harness in
-// internal/repository/postgres/transactor_test.go.
-func applyMigrations(ctx context.Context, pool *pgxpool.Pool) error {
-	entries, err := migrations.FS.ReadDir(".")
-	if err != nil {
-		return fmt.Errorf("read embedded migrations: %w", err)
-	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return fmt.Errorf("acquire connection for migrations: %w", err)
-	}
-	defer conn.Release()
-
-	for _, e := range entries {
-		sqlBytes, err := migrations.FS.ReadFile(e.Name())
-		if err != nil {
-			return fmt.Errorf("read migration %s: %w", e.Name(), err)
-		}
-		if _, err := conn.Conn().PgConn().Exec(ctx, string(sqlBytes)).ReadAll(); err != nil {
-			return fmt.Errorf("apply migration %s: %w", e.Name(), err)
-		}
-	}
-	return nil
 }
 
 // newTestApp wires the real API stack over pool and returns it behind an
@@ -269,7 +212,7 @@ func withBearer(token string) requestOpt {
 func withRefreshCookie(token string) requestOpt {
 	return func(r *http.Request) {
 		if token != "" {
-			r.AddCookie(&http.Cookie{Name: "vaultly_refresh", Value: token}) //nolint:gosec // test-only cookie over loopback
+			r.AddCookie(&http.Cookie{Name: cookie.RefreshCookieName, Value: token}) //nolint:gosec // test-only cookie over loopback
 		}
 	}
 }
@@ -383,7 +326,7 @@ func (a *testApp) login(t *testing.T, email, pw string) (accessToken, refreshTok
 	var out dto.LoginResponse
 	decodeData(t, res.body, &out)
 
-	if c := res.cookie("vaultly_refresh"); c != nil {
+	if c := res.cookie(cookie.RefreshCookieName); c != nil {
 		refreshToken = c.Value
 	}
 	require.NotEmpty(t, refreshToken, "login must set the vaultly_refresh cookie")

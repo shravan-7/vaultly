@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -89,7 +90,7 @@ func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {
 
 	var cookieSet bool
 	for _, c := range w.Result().Cookies() {
-		if c.Name == "vaultly_refresh" {
+		if c.Name == cookie.RefreshCookieName {
 			cookieSet = true
 		}
 	}
@@ -114,7 +115,7 @@ func TestUserHandler_Logout_ValidatesViaSeamAndClearsCookie(t *testing.T) {
 
 	var cleared bool
 	for _, c := range w.Result().Cookies() {
-		if c.Name == "vaultly_refresh" && c.MaxAge == -1 {
+		if c.Name == cookie.RefreshCookieName && c.MaxAge == -1 {
 			cleared = true
 		}
 	}
