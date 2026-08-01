@@ -61,8 +61,18 @@ jobs:
           go-version-file: apps/api/go.mod
           cache: true
 
-      - name: Test
-        run: go test ./...
+      # Unit tests exclude the testcontainers suite (tests/integration), so they
+      # are Docker-free and give a fast signal even when the daemon is down. The
+      # filter mirrors apps/api/Makefile's test-unit target.
+      - name: Unit tests
+        run: go test $(go list ./... | grep -v /tests/integration)
+
+      # Integration tests start a real Postgres via testcontainers-go and drive
+      # the wired HTTP stack end-to-end. ubuntu-latest ships with Docker, so the
+      # container starts in-process; the suite skips cleanly (exit 0, no
+      # failures) when Docker is unavailable. Direct `go test`, not make.
+      - name: Integration tests
+        run: go test ./tests/integration/...
 
       - name: Build
         run: go build ./...
