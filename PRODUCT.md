@@ -1,73 +1,76 @@
 # Product
 
-## Register
+<!-- impeccable:product-schema 1 -->
 
-product
+## Platform
+
+web
 
 ## Users
 
-### Primary Users
-- **Solo Developer** — Manages personal API keys, SSH keys, and environment files. Needs quick access, version history, and expiry reminders.
-- **Engineering Team Lead (Org Admin)** — Manages multiple project vaults, approves access requests, reviews audit logs for compliance. Needs oversight and control.
-- **Junior Developer (Org Member)** — Requests access to vaults, retrieves credentials once approved. Needs clear permission boundaries and request workflows.
-- **External Collaborator** — Receives secure share links without a Vaultly account. Needs frictionless access to shared secrets.
+- **Solo developer** — keeps personal API keys, SSH keys, and environment files in a personal vault; needs fast retrieval, version history, and expiry reminders.
+- **Engineering team lead (org admin)** — runs project vaults for a team, approves access requests with optional time-limited grants, reviews audit logs; needs oversight and control.
+- **Junior developer (org member)** — requests access to vault collections and retrieves credentials once approved; needs clear permission boundaries and a legible request workflow.
+- **External collaborator** — opens a secure share link without a Vaultly account; needs frictionless access to exactly what was shared and nothing more.
 
-### Context
-Users work in technical environments (IDEs, terminals, dashboards) and value efficiency. Security is critical but should never feel bureaucratic. The interface should respect their technical literacy.
+All primary users work in technical environments (IDEs, terminals, dashboards) and value efficiency. Security is critical to them but must never feel bureaucratic.
 
 ## Product Purpose
 
-Vaultly provides a secure, auditable platform for storing, sharing, and monitoring access to sensitive credentials. Secrets are encrypted at rest using AES-256-GCM, organized in project vaults, and access is controlled via role-based permissions with full audit logging.
+Vaultly is a secure, team-oriented credential and secret sharing SaaS. Teams store, share, and audit access to sensitive credentials — API keys, passwords, SSH keys, environment configs, database credentials — organized in project vaults, encrypted at rest with AES-256-GCM at the application layer, with role-based permissions and immutable audit logging of every interaction.
 
-Success means: teams stop sharing secrets through chat, email, or unencrypted spreadsheets while maintaining productivity. The interface should make security operations feel natural, not administrative.
+Success means: teams stop moving secrets through chat, email, and unencrypted spreadsheets without losing speed. The product is a **pre-launch commercial SaaS** — it is intended for real teams and real onboarding, pricing, and trust decisions, using only evidence that actually exists today.
 
-## Brand Personality
+## Positioning
 
-**Technical Precision** — Confidence through restraint. Precise, purposeful, no-nonsense. Every element earns its place. The interface should feel like a tool built by engineers who understand the workflow, not a marketing surface.
+**Visible security.** Vaultly's differentiating claim is that security state is surfaced, not buried: encryption status, who has access to what, and a complete, immutable audit trail are verifiable at a glance in the interface itself. Neighboring products (1Password, Doppler, HashiCorp Vault) also encrypt, but they keep that machinery invisible; Vaultly turns a verifiable security posture into the product experience.
 
-**Three words:** Exact, Controlled, Transparent
+## Operating Context
 
-**Voice:** Direct and functional. Avoid enthusiasm, reassurance, or marketing fluff. Write for people who read documentation. Status is clear, actions are explicit, errors explain what happened and what to do next.
+- Daily use happens inside technical workflows: IDE side-panels, terminal splits, dense dashboards on large monitors. High information density is acceptable when organized.
+- Core loops: create/version/rotate secrets; request access → admin approval (optionally time-limited) → retrieve; share via link cross-org with optional password; review audit trails for compliance.
+- Recipients of share links are outside the product's accounts entirely — the share page is their only Vaultly surface.
+- Real-time notifications (WebSocket) and email carry approval workflow and team activity.
+- Pre-launch stage: marketing, onboarding, pricing, and share pages are first-impression surfaces for teams with no prior trust in the product.
 
-**References:** Linear's surgical efficiency. The interface steps back, puts the content forward. Information density balanced with clarity. Not sterile, but never decorative.
+## Capabilities and Constraints
 
-## Anti-references
+Confirmed (from approved PRD v1.1 and implemented repo):
 
-**SaaS-cream clichés** — Generic startup aesthetics that signal "we didn't make design choices." Avoid:
-- Gradient text, gradient buttons, gradient accents used decoratively
-- Indigo as the "tech SaaS default" primary color
-- Hero metric templates (big number, small label, supporting stats, gradient accent)
-- Identical card grids with icon + heading + text repeated endlessly
-- Side-stripe borders as colored accents (border-left > 1px)
-- Glassmorphism used as default backdrop treatment
+- AES-256-GCM application-layer encryption; sensitive fields stored as one encrypted JSONB blob per secret version
+- Project vaults with role-based access control; multi-tenant orgs with strict tenant isolation
+- Secret lifecycle as first-class: versioning, custom expiry dates, automated rotation reminders, trash retention
+- Access request → approval workflow with optional time-limited grants
+- Immutable audit logging of every secret interaction
+- Cross-org share links, optionally password-protected, requiring no Vaultly account for recipients
+- Free and Pro plans: Free is truly free (no credit card, no billing info collected); Pro upgrade UI (plan comparison, CTA) exists but **no live Stripe processing in v1**
+- API rate limiting per plan
 
-**Consumer-warm** — Overly playful, emoji-heavy, casual copy that undermines security messaging. This is a security tool, not a social app.
+Constraints (v1 non-goals): web only, no mobile app; no secret injection into CI/CD pipelines.
 
-**Overly terminal** — Heavy brutalist dark mode that ignores light environments. Engineers work in varied lighting; the interface should work everywhere.
+Open decisions:
 
-## Design Principles
+- Brand voice and visual identity — a prior PRODUCT.md/DESIGN.md pair was deliberately discarded (recoverable from git history); nothing from it is binding until explicitly re-committed.
+- Launch timeline and go-to-market sequencing.
 
-### 1. Security State is Visible
-Encryption, access control, and audit logging are the product. Don't hide security behind marketing language. Show permissions, expose audit trails, make state transparent.
+## Brand Commitments
 
-### 2. Precision Over Persuasion
-Every UI element should communicate exact state. Labels describe what things *are*, not how great they are. Actions are explicit: "Revoke access" not "Manage access."
+- The name **Vaultly** is binding.
+- Existing identity assets: `apps/web/app/icon.png`, `apps/web/app/apple-icon.png`, `apps/web/app/manifest.ts`. No other brand assets exist.
 
-### 3. Workflow Efficiency
-Secret retrieval, access requests, and approval flows are high-frequency operations. Optimize for the path that happens most often. Never gate common tasks behind modals or multi-step flows.
+## Evidence on Hand
 
-### 4. Error as Information
-Errors explain what happened and what to do next. No generic "something went wrong." Reference the specific resource, the constraint that was hit, and the action to resolve.
+- Approved product documentation: `docs/PRD.md` (v1.1), `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_SPEC.md`, ADRs in `docs/adr/`
+- Hand-written OpenAPI 3.1 spec with Swagger UI (commit 47fd350 lineage)
+- Integration test suite covering token expiry, enumeration-safety, and exact error codes
+- Working web app: marketing, auth, app, and share surfaces under `apps/web/app/`
+- Icon assets listed under Brand Commitments
 
-### 5. Test in Real Context
-Design for the environment where it's used: IDE side-panels, terminal splits, 27-inch monitors with multiple windows. High information density is acceptable when organized. White space serves readability, not aesthetics.
+Absences future work must not fabricate: no customers, testimonials, case studies, usage metrics, benchmarks, or third-party security audits exist. Trust surfaces may only use the evidence above.
 
-## Accessibility & Inclusion
+## Product Principles
 
-**WCAG 2.1 AA** — Target compliance across all interfaces. Minimum contrast 4.5:1 for normal text, 3:1 for large text and UI components. Focus indicators visible on all interactive elements. Semantic HTML with ARIA where components are custom.
-
-**Keyboard navigation:** All actions available without a mouse. Focus order follows logical reading flow. Modals trap focus appropriately.
-
-**Reduced motion:** Respect `prefers-reduced-motion`. Animations are functional (state transitions, loading feedback), never decorative.
-
-**Color blindness:** Don't rely on color alone to convey state. Combine color with icons, labels, or patterns. Status indicators work without color vision.
+1. **Security state is visible.** Encryption, permissions, and audit trails are product surfaces, not implementation details — a user can verify the security posture at a glance.
+2. **Evidence over assertion.** Pre-launch trust is earned only with what actually exists: real docs, real architecture, real specs. No invented customers, metrics, or claims.
+3. **The secure path is the fast path.** Security without bureaucracy: retrieval, request, and approval take the shortest honest path, and sharing works even for people without accounts.
+4. **Every action leaves a trace.** The audit log is a first-class surface — who did what, when, is always answerable.

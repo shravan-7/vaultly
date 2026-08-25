@@ -1,0 +1,127 @@
+{
+  "title": "Choose the visual world",
+  "question": "The roll assigned The Security Envelope. Keep it, take an alternate, or re-roll.",
+  "options": [
+    {
+      "id": "assigned",
+      "label": "The Security Envelope",
+      "kicker": "THE ROLL",
+      "lineage": "tamper-evident mailing stock and evidence seals",
+      "thesis": "Every secret ships sealed, and opening it leaves evidence.",
+      "palette": ["#16181d", "#f4f5f2", "#2c4a9a", "#c2331f"],
+      "materials": ["security-tint crosshatch", "evidence seals and VOID tape"],
+      "viewport": "A full-bleed sealed mailer torn open over the offer, with a live secret row mid-unseal beside the primary action.",
+      "risk": "Evidence-bag register can read crime-scene rather than engineering tool if the red wins too much ground.",
+      "raised": [
+        { "from": "challenger-wax-pack", "raise": "Ruled mono stat-grids: opened secrets render as ruled fixed-width tables, never prose." },
+        { "from": "challenger-shader", "raise": "One orchestrated motion: a pointer-following tear highlight on sealed fields, bounded and reduced-motion-safe." },
+        { "from": "challenger-akari", "raise": "No neutral ground: every region is sealed hatch or opened cream, nothing sits between." },
+        { "from": "challenger-accretion", "raise": "Irreversible stamps: revocations stamp VOID permanently and the demo ledger only ever appends." }
+      ]
+    },
+    {
+      "id": "model-pick",
+      "label": "The Custody Ledger",
+      "kicker": "IMPECCABLE'S PICK",
+      "lineage": "forensic chain-of-custody registers",
+      "thesis": "The audit log is the artifact: numbered entries, signed transfers, no erasures.",
+      "palette": ["#e8ece3", "#1d2b1f", "#8a2a1e", "#33537d"],
+      "materials": ["eye-ease green ruled paper", "hand-ruled entry lines and stamp boxes"],
+      "viewport": "An open register fills the first screen, the newest custody entry mid-transfer where a hero belongs.",
+      "risk": "Closest to compliance paperwork, it risks the bureaucratic feel the product forbids.",
+      "comp": ".impeccable/mocks/decision/model-pick.webp"
+    },
+    {
+      "id": "challenger-splitflap",
+      "label": "The Departure Board",
+      "verdict": "competitive",
+      "lineage": "rail concourse split-flap boards",
+      "thesis": "Access state is a live board: vaults as rows, grants and revocations as flaps.",
+      "palette": ["#111214", "#eceae4", "#e0a437", "#b4362a"],
+      "materials": ["matte flap faces", "brushed steel board frame"],
+      "viewport": "A full-width board of live access rows cascading one character at a time.",
+      "case": "Fuses cleanly: the real-time audit feed is literally a WebSocket-fed board; loses narrowly on clarity because fixed cells truncate dense explanation and the dark board flirts with the hacker-dark guardrail.",
+      "risk": "Reads transit-nostalgia rather than security when the cascade is the only trick.",
+      "hero": "https://impeccable.style/worlds/cards/signals-instruments-split-flap-concourse-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/signals-instruments-split-flap-concourse.webp"
+    },
+    {
+      "id": "challenger-flyerwall",
+      "label": "The Torn Flyer Wall",
+      "verdict": "competitive",
+      "lineage": "stapled gig-poster walls, layers torn back",
+      "thesis": "History is physical: tear a strip and earlier access events are still there underneath.",
+      "palette": ["#17161a", "#f2e34c", "#58b4d8", "#e8452c"],
+      "materials": ["photocopy black on fluorescent stock", "staple holes and sun-bleached underlayers"],
+      "viewport": "The newest sheet pasted crooked over four older, partially torn-back generations.",
+      "case": "Holds one axis: layered revelation is a genuinely strong audit metaphor, but fluorescent photocopy chaos fights the stranger-must-get-it-in-seconds guardrail.",
+      "risk": "Gig-culture energy reads music venue, not security tool, the moment legibility slips.",
+      "hero": "https://impeccable.style/worlds/cards/posters-covers-sleeves-torn-flyer-photocopy-wall-hero.webp",
+      "board": "https://impeccable.style/worlds/cards/posters-covers-sleeves-torn-flyer-photocopy-wall.webp"
+    },
+    {
+      "id": "challenger-waxpack",
+      "label": "The Wax Pack",
+      "verdict": "declined",
+      "lineage": "wax-sealed trading card packs",
+      "thesis": "Secrets as a dealt stack: team borders up front, stat backs on the flip.",
+      "palette": ["#f5f2e8", "#1c4fa1", "#b93a2c", "#caa64a"],
+      "materials": ["gum-gray cardstock", "team-color border pairs"],
+      "viewport": "The pack cracked open, the rookie flag card dealt on top.",
+      "case": "Fuses weakly: collectible framing says trade and hoard, the opposite of controlled access, and the rookie-flag whimsy trips the playful guardrail.",
+      "kept": "The stat back's ruled fixed-grid data table.",
+      "hero": "https://impeccable.style/worlds/cards/pop-culture-shelf-wax-pack-card-hero.webp"
+    },
+    {
+      "id": "challenger-shader",
+      "label": "The Shader Portal",
+      "verdict": "declined",
+      "lineage": "experiential-studio WebGL portals",
+      "thesis": "Encryption as a living field the cursor displaces.",
+      "palette": ["#0d1524", "#dfe6f2", "#e0a437", "#7d8ba8"],
+      "materials": ["single-hue fragment shader", "film grain"],
+      "viewport": "One oversized hero word over a full-screen breathing shader.",
+      "case": "Fuses poorly: atmosphere over information reads design agency, not security tool, and a stranger cannot get the offer from dissolving meshes.",
+      "kept": "Total motion commitment, orchestrated once.",
+      "hero": "https://impeccable.style/worlds/cards/webgl-shader-portal-hero.webp"
+    },
+    {
+      "id": "challenger-akari",
+      "label": "The Akari Workshop",
+      "verdict": "declined",
+      "lineage": "washi-over-bamboo light sculptures",
+      "thesis": "Secrets as lit paper volumes, warm when inhabited, folded flat when dismissed.",
+      "palette": ["#f2e9d8", "#b98d55", "#26221e", "#c2331f"],
+      "materials": ["translucent washi", "bamboo rib structure lines"],
+      "viewport": "Glowing volumes at different heights in one dim room.",
+      "case": "Fuses poorly: diffused domestic warmth says nothing about access control and lands squarely in the warm-cream rendition cluster this subject should dodge.",
+      "kept": "Every state visible as light, no uncommitted volume.",
+      "hero": "https://impeccable.style/worlds/cards/paper-folds-pleats-deployable-akari-light-sculpture-hero.webp"
+    },
+    {
+      "id": "challenger-accretion",
+      "label": "The Accretion Disk",
+      "verdict": "declined",
+      "lineage": "black-hole thresholds and time-dilated rings",
+      "thesis": "Revocation as a horizon: matter that crosses never returns.",
+      "palette": ["#0a0c10", "#dfe8f2", "#caa64a", "#a33d2a"],
+      "materials": ["graded disk light", "hairline ring bands"],
+      "viewport": "Rings bending around an unmarked black center.",
+      "case": "Fuses thinly: a gorgeous revocation metaphor with no room for dense product fact, and a void ground adjacent to the hacker-dark guardrail.",
+      "kept": "The irreversible threshold, state you cannot fake.",
+      "hero": "https://impeccable.style/worlds/cards/galaxies-nebulae-deep-time-accretion-disk-threshold-hero.webp"
+    }
+  ],
+  "reroll": { "registers": ["safer", "bolder"] },
+  "buildPath": { "value": "code" },
+  "canon": true,
+  "canonCard": {
+    "label": "The category standard",
+    "thesis": "What this category ships, executed impeccably.",
+    "palette": ["#ffffff", "#111827", "#2563eb"],
+    "materials": ["clean grid", "product screenshot mock"],
+    "viewport": "Badge, gradient-accent headline, app mock, bento grids, accent CTA band, at full craft.",
+    "risk": "Indistinguishable from the competition by design."
+  },
+  "steer": true
+}
