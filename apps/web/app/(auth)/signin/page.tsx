@@ -70,7 +70,7 @@ export default function LoginPage() {
     <div>
       {/* The opened sheet */}
       <div className="env-cream-field env-shadow-paper rounded-sm p-1.5">
-        <div className="rounded-sm border border-[var(--env-cream-line)] px-6 py-8 sm:px-8">
+        <div className="border-env-cream-line rounded-sm border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -81,7 +81,7 @@ export default function LoginPage() {
               <Logo size={36} />
             </Link>
             <p className="env-label text-env-ink-mid mt-8">Sign in</p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--env-ink)]">
+            <h1 className="text-env-ink mt-2 text-2xl font-semibold tracking-[-0.02em]">
               Open your vault
             </h1>
             <p className="env-num text-env-ink-mid mt-2 text-[12.5px]">
@@ -108,13 +108,11 @@ export default function LoginPage() {
                 autoComplete="email"
                 disabled={isLoading}
                 {...register("email")}
-                className="env-num placeholder:text-env-ink-dim mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] transition-colors focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="env-num placeholder:text-env-ink-dim border-env-cream-line bg-env-cream text-env-ink focus:border-env-indigo mt-2 w-full rounded-sm border px-3 py-2.5 text-[13px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder="you@example.com"
               />
               {errors.email && (
-                <p className="env-num mt-1.5 text-[11.5px] text-[var(--env-red)]">
-                  {errors.email.message}
-                </p>
+                <p className="env-num text-env-red mt-1.5 text-[11.5px]">{errors.email.message}</p>
               )}
             </label>
 
@@ -125,12 +123,6 @@ export default function LoginPage() {
                     Password
                   </span>
                 </label>
-                <Link
-                  href="/forgot-password"
-                  className="env-num decoration-env-indigo-wash text-[11px] text-[var(--env-indigo)] underline underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
-                >
-                  Forgot?
-                </Link>
               </div>
               <div className="relative mt-2">
                 <input
@@ -139,14 +131,14 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   disabled={isLoading}
                   {...register("password")}
-                  className="env-num placeholder:text-env-ink-dim w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 pr-10 text-[13px] text-[var(--env-ink)] transition-colors focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  className="env-num placeholder:text-env-ink-dim border-env-cream-line bg-env-cream text-env-ink focus:border-env-indigo w-full rounded-sm border px-3 py-2.5 pr-10 text-[13px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
-                  className="text-env-ink-mid absolute top-1/2 right-3 -translate-y-1/2 transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-3 -translate-y-1/2 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -157,7 +149,7 @@ export default function LoginPage() {
                 </button>
               </div>
               {errors.password && (
-                <p className="env-num mt-1.5 text-[11.5px] text-[var(--env-red)]">
+                <p className="env-num text-env-red mt-1.5 text-[11.5px]">
                   {errors.password.message}
                 </p>
               )}
@@ -166,7 +158,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="env-num inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm bg-[var(--env-indigo)] px-6 text-[13px] font-semibold tracking-wide text-[var(--env-cream)] transition-colors hover:bg-[var(--env-indigo-bright)] disabled:pointer-events-none disabled:opacity-50"
+              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
               {isLoading ? (
                 <>
@@ -193,11 +185,11 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="env-num text-env-ink-mid mt-6 border-t border-[var(--env-cream-line)] pt-5 text-center text-[12.5px]">
+          <div className="env-num text-env-ink-mid border-env-cream-line mt-6 border-t pt-5 text-center text-[12.5px]">
             No vault yet?{" "}
             <Link
               href="/signup"
-              className="decoration-env-indigo-wash text-[var(--env-indigo)] underline underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+              className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
             >
               Start one — free
             </Link>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Certificate, SealButton } from "@/components/marketing";
 
 export const metadata: Metadata = {
   title: "Pricing",
@@ -57,9 +57,9 @@ const faqs = [
 
 export default function PricingPage() {
   return (
-    <main className="env-surface env-hatch min-h-screen font-[family-name:var(--env-grotesk)] text-[var(--env-cream)]">
+    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
       {/* Header */}
-      <section className="border-b border-[var(--env-line)]">
+      <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <p className="env-postmark">rate card · rev 2026-08</p>
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
@@ -74,84 +74,32 @@ export default function PricingPage() {
       </section>
 
       {/* The certificates */}
-      <section className="border-b border-[var(--env-line)]">
+      <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="env-hatch-strong flex flex-col rounded-sm border border-[var(--env-line)] p-8">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-semibold">Free</h2>
-                  <p className="env-num text-env-cream-mid mt-1 text-[13px]">
-                    for solo vaults and small teams
-                  </p>
-                </div>
-                <span className="env-num text-env-cream-mid rounded-sm border border-[var(--env-line)] px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
-                  no card
-                </span>
-              </div>
-              <div className="env-num mt-6 flex items-baseline gap-2">
-                <span className="text-4xl font-semibold tracking-tight">$0</span>
-                <span className="text-env-cream-mid text-sm">forever</span>
-              </div>
-              <dl className="env-num mt-6 space-y-0 border-t border-[var(--env-line-soft)] text-[12.5px]">
-                {freeLimits.map(([term, value]) => (
-                  <div
-                    key={term}
-                    className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-2.5"
-                  >
-                    <dt className="text-env-cream-mid">{term}</dt>
-                    <dd className="text-[var(--env-cream)]">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <div className="env-perf mt-8 h-3.5" aria-hidden />
-              <Link
-                href="/signup"
-                className="border-env-cream-dim hover:bg-env-cream-faint mt-5 inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
-              >
-                Tear off a free vault
-              </Link>
-            </div>
-
-            {/* Double-rule certificate frame (the inset before:-border) is
-               the Pro tier marker from DESIGN.md */}
-            <div className="bg-env-indigo-wash before:border-env-indigo-line relative flex flex-col rounded-sm border border-[var(--env-indigo)] p-8 before:pointer-events-none before:absolute before:inset-[5px] before:rounded-sm before:border">
-              <span className="env-num border-env-indigo-line text-env-cream-strong absolute top-6 right-6 rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
-                unlimited
-              </span>
-              <h2 className="text-xl font-semibold">Pro</h2>
-              <p className="env-num text-env-cream-mid mt-1 text-[13px]">
-                for orgs that run on their secrets
-              </p>
-              <div className="env-num mt-6 flex items-baseline gap-2">
-                <span className="text-4xl font-semibold tracking-tight">Pro</span>
-                <span className="text-env-cream-mid text-sm">unlimited everything</span>
-              </div>
-              <dl className="env-num mt-6 space-y-0 border-t border-[var(--env-line-soft)] text-[12.5px]">
-                {proLimits.map(([term, value]) => (
-                  <div
-                    key={term}
-                    className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-2.5"
-                  >
-                    <dt className="text-env-cream-strong">{term}</dt>
-                    <dd className="text-[var(--env-cream)]">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              <Link
-                href="/signup"
-                className="mt-8 inline-flex h-12 items-center justify-center rounded-sm bg-[var(--env-indigo)] px-6 text-sm font-semibold tracking-wide text-[var(--env-cream)] transition-colors hover:bg-[var(--env-indigo-bright)]"
-              >
-                Start free, upgrade later
-              </Link>
-              <p className="env-label mt-4">No charge processing today · no trial clock</p>
-            </div>
+            <Certificate
+              tier="free"
+              tagline="for solo vaults and small teams"
+              price="$0"
+              priceNote="forever"
+              limits={freeLimits}
+              cta={{ href: "/signup", label: "Tear off a free vault" }}
+            />
+            <Certificate
+              tier="pro"
+              tagline="for orgs that run on their secrets"
+              price="Pro"
+              priceNote="unlimited everything"
+              limits={proLimits}
+              cta={{ href: "/signup", label: "Start free, upgrade later" }}
+              footnote="No charge processing today · no trial clock"
+            />
           </div>
         </div>
       </section>
 
       {/* FAQ, as a ruled ledger */}
-      <section className="border-b border-[var(--env-line)] bg-[var(--env-ink-2)]">
+      <section className="border-env-line bg-env-ink-2 border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
@@ -161,11 +109,11 @@ export default function PricingPage() {
               Especially the one about why you can&apos;t give us money yet.
             </p>
           </div>
-          <div className="mt-12 border-t border-[var(--env-line)]">
+          <div className="border-env-line mt-12 border-t">
             {faqs.map((faq) => (
-              <details key={faq.q} className="group border-b border-[var(--env-line-soft)]">
+              <details key={faq.q} className="group border-env-line-soft border-b">
                 <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-5 marker:hidden">
-                  <span className="max-w-[52ch] text-[15px] font-medium text-[var(--env-cream)]">
+                  <span className="text-env-cream max-w-[52ch] text-[15px] font-medium">
                     {faq.q}
                   </span>
                   <span
@@ -187,25 +135,16 @@ export default function PricingPage() {
       {/* Close */}
       <section>
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-          <div className="env-hatch-strong rounded-sm border border-[var(--env-line)] px-6 py-12 text-center sm:px-12">
+          <div className="env-hatch-strong border-env-line rounded-sm border px-6 py-12 text-center sm:px-12">
             <h2 className="mx-auto max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
               Start on the free certificate.
             </h2>
             <p className="text-env-cream-mid mx-auto mt-4 max-w-[44ch] leading-relaxed">
               Two minutes to a working vault. If Pro ever matters to you, it will still be there.
             </p>
-            <Link
-              href="/signup"
-              className="env-seal group mt-8 inline-flex h-14 items-center justify-center gap-3 px-9 text-[15px] font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
-            >
+            <SealButton href="/signup" className="mt-8">
               Start a vault — free
-              <span
-                aria-hidden
-                className="font-mono text-xs opacity-70 transition-transform group-hover:translate-x-1"
-              >
-                →
-              </span>
-            </Link>
+            </SealButton>
           </div>
         </div>
       </section>

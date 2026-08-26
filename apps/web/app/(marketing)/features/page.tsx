@@ -115,9 +115,9 @@ const CATEGORIES = [
 
 export default function FeaturesPage() {
   return (
-    <main className="env-surface env-hatch min-h-screen font-[family-name:var(--env-grotesk)] text-[var(--env-cream)]">
+    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
       {/* Header */}
-      <section className="border-b border-[var(--env-line)]">
+      <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <p className="env-postmark">feature manifest · rev 2026-08</p>
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
@@ -133,14 +133,14 @@ export default function FeaturesPage() {
       {/* Category jump strip */}
       <nav
         aria-label="Categories"
-        className="sticky top-16 z-30 border-b border-[var(--env-line)] bg-[var(--env-ink)]"
+        className="border-env-line bg-env-ink sticky top-16 z-30 border-b"
       >
         <div className="mx-auto flex max-w-7xl gap-6 overflow-x-auto px-4 py-3 sm:px-6 lg:px-8">
           {CATEGORIES.map((category, i) => (
             <a
               key={category.id}
               href={`#${category.id}`}
-              className="env-num text-env-cream-mid shrink-0 text-[11px] tracking-[0.18em] uppercase transition-colors hover:text-[var(--env-cream)]"
+              className="env-num text-env-cream-mid hover:text-env-cream shrink-0 text-[11px] tracking-[0.18em] uppercase transition-colors"
             >
               <span className="text-env-cream-dim mr-2">{String(i + 1).padStart(2, "0")}</span>
               {category.title}
@@ -154,9 +154,7 @@ export default function FeaturesPage() {
         <section
           key={category.id}
           id={category.id}
-          className={`scroll-mt-32 border-b border-[var(--env-line)] ${
-            i % 2 === 1 ? "bg-[var(--env-ink-2)]" : ""
-          }`}
+          className={`border-env-line scroll-mt-32 border-b ${i % 2 === 1 ? "bg-env-ink-2" : ""}`}
         >
           <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
             <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
@@ -167,13 +165,13 @@ export default function FeaturesPage() {
                 {category.intro}
               </p>
             </div>
-            <ul className="mt-10 border-t border-[var(--env-line)]">
+            <ul className="border-env-line mt-10 border-t">
               {category.features.map((feature) => (
                 <li
                   key={feature.name}
-                  className="grid gap-1.5 border-b border-[var(--env-line-soft)] py-5 sm:grid-cols-[20ch_1fr] sm:gap-8"
+                  className="border-env-line-soft grid gap-1.5 border-b py-5 sm:grid-cols-[20ch_1fr] sm:gap-8"
                 >
-                  <span className="env-num text-[13px] font-medium tracking-[0.04em] text-[var(--env-cream)]">
+                  <span className="env-num text-env-cream text-[13px] font-medium tracking-[0.04em]">
                     {feature.name}
                   </span>
                   <p className="text-env-cream-mid max-w-[60ch] text-[15px] leading-relaxed">
@@ -189,7 +187,7 @@ export default function FeaturesPage() {
       {/* Close */}
       <section>
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-          <div className="env-hatch-strong rounded-sm border border-[var(--env-line)] px-6 py-12 sm:px-12">
+          <div className="env-hatch-strong border-env-line rounded-sm border px-6 py-12 sm:px-12">
             <div className="grid items-center gap-8 lg:grid-cols-12">
               <div className="lg:col-span-8">
                 <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">

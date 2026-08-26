@@ -14,15 +14,15 @@ export function MarketingHeader() {
   ];
 
   return (
-    <header className="env-surface sticky top-0 z-50 border-b border-[var(--env-line)] bg-[var(--env-ink)]">
+    <header className="env-surface border-env-line bg-env-ink sticky top-0 z-50 border-b">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link
           href="/"
           className="flex items-center gap-3 transition-opacity hover:opacity-90"
           aria-label="Vaultly home"
         >
-          <Logo size={30} showText={false} />
-          <span className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--env-cream)]">
+          <Logo size={30} showText={false} priority />
+          <span className="text-env-cream text-[17px] font-semibold tracking-[-0.01em]">
             Vaultly
           </span>
           <span className="env-num text-env-cream-mid ml-1 hidden text-[10px] tracking-[0.22em] uppercase sm:inline">
@@ -35,7 +35,7 @@ export function MarketingHeader() {
             <Link
               key={item.href}
               href={item.href}
-              className="env-num text-env-cream-mid text-[12px] tracking-[0.18em] uppercase transition-colors hover:text-[var(--env-cream)]"
+              className="env-num text-env-cream-mid hover:text-env-cream text-[12px] tracking-[0.18em] uppercase transition-colors"
             >
               {item.label}
             </Link>
@@ -45,7 +45,7 @@ export function MarketingHeader() {
         <div className="hidden items-center gap-3 sm:flex">
           <Link
             href="/signin"
-            className="text-env-cream-mid inline-flex h-10 items-center px-4 text-sm transition-colors hover:text-[var(--env-cream)]"
+            className="text-env-cream-mid hover:text-env-cream inline-flex h-10 items-center px-4 text-sm transition-colors"
           >
             Sign in
           </Link>
@@ -59,7 +59,7 @@ export function MarketingHeader() {
 
         <button
           onClick={() => setOpen(!open)}
-          className="env-num text-env-cream-mid flex size-10 items-center justify-center rounded-sm border border-[var(--env-line)] text-[11px] tracking-[0.18em] uppercase sm:hidden"
+          className="env-num text-env-cream-mid border-env-line flex size-10 items-center justify-center rounded-sm border text-[11px] tracking-[0.18em] uppercase sm:hidden"
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
         >
@@ -68,14 +68,14 @@ export function MarketingHeader() {
       </div>
 
       {open && (
-        <div className="env-hatch-strong border-t border-[var(--env-line)] sm:hidden">
+        <div className="env-hatch-strong border-env-line border-t sm:hidden">
           <nav className="mx-auto max-w-7xl px-4 py-4 sm:px-6" aria-label="Mobile">
             {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="env-num text-env-cream-strong block border-b border-[var(--env-line-soft)] py-4 text-[13px] tracking-[0.18em] uppercase last:border-0"
+                className="env-num text-env-cream-strong border-env-line-soft block border-b py-4 text-[13px] tracking-[0.18em] uppercase last:border-0"
               >
                 {item.label}
               </Link>
@@ -84,7 +84,7 @@ export function MarketingHeader() {
               <Link
                 href="/signin"
                 onClick={() => setOpen(false)}
-                className="text-env-cream-strong inline-flex h-11 items-center justify-center rounded-sm border border-[var(--env-line)] text-sm"
+                className="text-env-cream-strong border-env-line inline-flex h-11 items-center justify-center rounded-sm border text-sm"
               >
                 Sign in
               </Link>

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./envelope.css";
 
 @theme inline {
   --color-background: var(--background);
@@ -64,6 +65,11 @@
   --color-env-red: var(--env-red);
   --color-env-red-ink: var(--env-red-ink);
 
+  /* Rules and lines as utilities: border-env-line, border-env-cream-line */
+  --color-env-line: var(--env-line);
+  --color-env-line-soft: var(--env-line-soft);
+  --color-env-cream-line: var(--env-cream-line);
+
   /* Alpha ladder as utilities: text-env-cream-mid, border-env-ink-dim, etc. */
   --color-env-cream-faint: var(--env-cream-faint);
   --color-env-cream-dim: var(--env-cream-dim);
@@ -75,6 +81,10 @@
   --color-env-ink-strong: var(--env-ink-strong);
   --color-env-indigo-wash: var(--env-indigo-wash);
   --color-env-indigo-line: var(--env-indigo-line);
+
+  /* The world's typefaces as utilities: font-grotesk, font-env-mono */
+  --font-grotesk: var(--env-grotesk);
+  --font-env-mono: var(--env-mono);
 }
 
 :root {
@@ -105,15 +115,17 @@
   --env-cream-line: oklch(0.2091 0.0104 268.24 / 0.18);
 
   /* Alpha ladder — the sanctioned opacity steps for text, borders, and
-     washes on both stocks. Surfaces use these via Tailwind slash-alpha
-     (e.g. text-env-cream/70); do not mint new steps ad hoc. */
+     washes on both stocks. dim and up pass WCAG AA for text on their
+     stock (cream-dim 4.61:1 on ink; ink-dim 4.82:1 on cream); faint is
+     decorative only. Surfaces use these via the @theme utilities
+     (text-env-cream-mid, etc.); do not mint new steps ad hoc. */
   --env-cream-faint: oklch(0.9685 0.0041 120.89 / 0.08);
-  --env-cream-dim: oklch(0.9685 0.0041 120.89 / 0.45);
+  --env-cream-dim: oklch(0.9685 0.0041 120.89 / 0.48);
   --env-cream-mid: oklch(0.9685 0.0041 120.89 / 0.7);
   --env-cream-strong: oklch(0.9685 0.0041 120.89 / 0.85);
   --env-ink-faint: oklch(0.2091 0.0104 268.24 / 0.15);
-  --env-ink-dim: oklch(0.2091 0.0104 268.24 / 0.4);
-  --env-ink-mid: oklch(0.2091 0.0104 268.24 / 0.6);
+  --env-ink-dim: oklch(0.2091 0.0104 268.24 / 0.62);
+  --env-ink-mid: oklch(0.2091 0.0104 268.24 / 0.72);
   --env-ink-strong: oklch(0.2091 0.0104 268.24 / 0.85);
   --env-indigo-wash: oklch(0.4328 0.1356 265.57 / 0.14);
   --env-indigo-line: oklch(0.5495 0.1409 265.89 / 0.5);
@@ -239,7 +251,7 @@
   }
 
   html {
-    scrollbar-color: oklch(0.3687 0.025 269.73) var(--env-ink);
+    scrollbar-color: var(--env-indigo-deep) var(--env-ink);
   }
 }
 

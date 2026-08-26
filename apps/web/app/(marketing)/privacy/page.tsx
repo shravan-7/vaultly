@@ -15,8 +15,8 @@ const SECTIONS = [
 
 export default function PrivacyPage() {
   return (
-    <main className="env-surface env-hatch min-h-screen font-[family-name:var(--env-grotesk)] text-[var(--env-cream)]">
-      <section className="border-b border-[var(--env-line)]">
+    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
+      <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <p className="env-postmark">privacy policy · rev 2026-08</p>
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
@@ -32,17 +32,17 @@ export default function PrivacyPage() {
             {/* Contents, as a routing strip */}
             <nav aria-label="On this page" className="lg:col-span-4">
               <h2 className="env-label">Contents</h2>
-              <ol className="mt-5 border-t border-[var(--env-line)]">
+              <ol className="border-env-line mt-5 border-t">
                 {SECTIONS.map((section, i) => (
-                  <li key={section.id} className="border-b border-[var(--env-line-soft)]">
+                  <li key={section.id} className="border-env-line-soft border-b">
                     <a
                       href={`#${section.id}`}
-                      className="group flex items-baseline gap-4 py-3 transition-colors hover:text-[var(--env-cream)]"
+                      className="group hover:text-env-cream flex items-baseline gap-4 py-3 transition-colors"
                     >
                       <span className="env-num text-env-cream-dim text-[11px]">
                         {String(i + 1).padStart(2, "0")}
                       </span>
-                      <span className="text-env-cream-mid text-[14px] transition-colors group-hover:text-[var(--env-cream)]">
+                      <span className="text-env-cream-mid group-hover:text-env-cream text-[14px] transition-colors">
                         {section.title}
                       </span>
                     </a>
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
                   append-only audit log. The full security posture is stated on the{" "}
                   <a
                     href="/security"
-                    className="decoration-env-indigo-line underline underline-offset-[4px] transition-colors hover:text-[var(--env-cream)]"
+                    className="decoration-env-indigo-line hover:text-env-cream underline underline-offset-[4px] transition-colors"
                   >
                     security page
                   </a>
@@ -103,7 +103,7 @@ export default function PrivacyPage() {
                   Questions about this policy:{" "}
                   <a
                     href="mailto:hello@vaultly.dev"
-                    className="env-num decoration-env-indigo-line text-[14px] underline underline-offset-[4px] transition-colors hover:text-[var(--env-cream)]"
+                    className="env-num decoration-env-indigo-line hover:text-env-cream text-[14px] underline underline-offset-[4px] transition-colors"
                   >
                     hello@vaultly.dev
                   </a>

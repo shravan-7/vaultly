@@ -30,9 +30,13 @@
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  border: 1px solid oklch(0.9685 0.0041 120.89 / 0.35);
+  border: 1px solid color-mix(in oklab, var(--env-cream) 35%, transparent);
   background:
-    radial-gradient(circle at 38% 32%, oklch(0.9685 0.0041 120.89 / 0.22), transparent 55%),
+    radial-gradient(
+      circle at 38% 32%,
+      color-mix(in oklab, var(--env-cream) 22%, transparent),
+      transparent 55%
+    ),
     var(--env-indigo);
   color: var(--env-cream);
 }
@@ -67,12 +71,11 @@
   font-size: var(--env-text-caption);
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: oklch(0.9685 0.0041 120.89 / 0.55);
+  color: var(--env-cream-dim);
 }
 
-.env-cream-field .env-label,
-.env-cream-field + * .env-label {
-  color: oklch(0.2091 0.0104 268.24 / 0.55);
+.env-cream-field .env-label {
+  color: var(--env-ink-dim);
 }
 
 /* --- Motion: the one authored moment --------------------------------- */
@@ -105,8 +108,8 @@
   font-size: var(--env-text-stamp);
   letter-spacing: 0.3em;
   text-transform: uppercase;
-  color: oklch(0.9685 0.0041 120.89 / 0.62);
-  border-block: 1px solid oklch(0.9685 0.0041 120.89 / 0.22);
+  color: var(--env-cream-mid);
+  border-block: 1px solid color-mix(in oklab, var(--env-cream) 22%, transparent);
   padding-block: 0.35em;
   transform: rotate(-1.2deg);
 }
@@ -124,18 +127,13 @@
 }
 
 .env-surface a:not(.env-no-theme) {
-  text-decoration-color: oklch(0.5495 0.1409 265.89 / 0.5);
+  text-decoration-color: var(--env-indigo-line);
   text-underline-offset: 3px;
 }
 
 .env-surface {
-  scrollbar-color: oklch(0.3687 0.025 269.73) var(--env-ink);
-}
-
-/* Also defined in globals.css; kept in sync so this file works alone. */
-.env-num {
-  font-family: var(--env-mono);
-  font-variant-numeric: tabular-nums;
+  /* One step above the muted panel tone; matches globals.css body rule. */
+  scrollbar-color: var(--env-indigo-deep) var(--env-ink);
 }
 
 .env-surface :focus-visible {

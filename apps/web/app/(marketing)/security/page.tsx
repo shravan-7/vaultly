@@ -41,9 +41,9 @@ const boundaries = [
 
 export default function SecurityPage() {
   return (
-    <main className="env-surface env-hatch min-h-screen font-[family-name:var(--env-grotesk)] text-[var(--env-cream)]">
+    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
       {/* Header */}
-      <section className="border-b border-[var(--env-line)]">
+      <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <p className="env-postmark">security specification · rev 2026-08</p>
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
@@ -58,7 +58,7 @@ export default function SecurityPage() {
       </section>
 
       {/* The spec sheet */}
-      <section className="border-b border-[var(--env-line)]">
+      <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-4">
@@ -69,16 +69,14 @@ export default function SecurityPage() {
               <p className="env-label mt-8">Spec VAULT-SEC-01</p>
             </div>
             <div className="lg:col-span-8">
-              <dl className="grid grid-cols-1 border-t border-[var(--env-line)] sm:grid-cols-2">
+              <dl className="border-env-line grid grid-cols-1 border-t sm:grid-cols-2">
                 {spec.map(([term, value]) => (
                   <div
                     key={term}
-                    className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-3.5 pr-2"
+                    className="border-env-line-soft flex items-baseline justify-between gap-6 border-b py-3.5 pr-2"
                   >
                     <dt className="env-label tracking-[0.14em] normal-case">{term}</dt>
-                    <dd className="env-num text-right text-[12.5px] text-[var(--env-cream)]">
-                      {value}
-                    </dd>
+                    <dd className="env-num text-env-cream text-right text-[12.5px]">{value}</dd>
                   </div>
                 ))}
               </dl>
@@ -88,7 +86,7 @@ export default function SecurityPage() {
       </section>
 
       {/* The pipeline, as an opened sheet */}
-      <section className="border-b border-[var(--env-line)] bg-[var(--env-ink-2)]">
+      <section className="border-env-line bg-env-ink-2 border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="grid items-center gap-14 lg:grid-cols-2">
             <div>
@@ -101,7 +99,7 @@ export default function SecurityPage() {
                 The auth tag on every blob certifies that the stored bytes were not altered.
               </p>
               <div className="mt-8 inline-flex items-center gap-3">
-                <span className="env-num border-env-indigo-line rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] text-[var(--env-indigo-bright)] uppercase">
+                <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
                   stamped: encrypted at rest
                 </span>
                 <span className="env-num text-env-cream-dim text-[11px]">
@@ -111,7 +109,7 @@ export default function SecurityPage() {
             </div>
 
             <div className="env-cream-field env-shadow-paper-soft rounded-sm p-1.5">
-              <div className="rounded-sm border border-[var(--env-cream-line)] px-5 py-5">
+              <div className="border-env-cream-line rounded-sm border px-5 py-5">
                 <div className="env-num space-y-3 text-[12.5px] leading-relaxed">
                   <div className="flex items-baseline gap-3">
                     <span className="text-env-ink-dim w-4">1</span>
@@ -136,7 +134,7 @@ export default function SecurityPage() {
                       store base64(nonce ‖ ciphertext), one blob per version
                     </span>
                   </div>
-                  <div className="text-env-ink-mid mt-4 border-t border-[var(--env-cream-line)] pt-3 text-[11px]">
+                  <div className="text-env-ink-mid border-env-cream-line mt-4 border-t pt-3 text-[11px]">
                     key lives in the server environment · GCM auth tag certifies integrity · every
                     retrieval is logged before decryption returns
                   </div>
@@ -148,7 +146,7 @@ export default function SecurityPage() {
       </section>
 
       {/* Verified vs not claimed — the honest ledger */}
-      <section className="env-hatch border-b border-[var(--env-line)]">
+      <section className="env-hatch border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <h2 className="max-w-[18ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
@@ -163,18 +161,18 @@ export default function SecurityPage() {
             {boundaries.map((col) => (
               <div key={col.title}>
                 <h3 className="env-label">{col.title}</h3>
-                <ul className="mt-5 border-t border-[var(--env-line)]">
+                <ul className="border-env-line mt-5 border-t">
                   {col.items.map((item) => (
                     <li
                       key={item}
-                      className="flex items-baseline gap-3 border-b border-[var(--env-line-soft)] py-3.5"
+                      className="border-env-line-soft flex items-baseline gap-3 border-b py-3.5"
                     >
                       <span
                         aria-hidden
                         className={`env-num text-[12px] ${
                           col.title === "Not claimed"
-                            ? "text-[var(--env-red-ink)]"
-                            : "text-[var(--env-indigo-bright)]"
+                            ? "text-env-red-ink"
+                            : "text-env-indigo-bright"
                         }`}
                       >
                         {col.title === "Not claimed" ? "✕" : "●"}
@@ -195,7 +193,7 @@ export default function SecurityPage() {
       </section>
 
       {/* Report a vulnerability */}
-      <section className="border-b border-[var(--env-line)] bg-[var(--env-ink-2)]">
+      <section className="border-env-line bg-env-ink-2 border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-8">
@@ -221,7 +219,7 @@ export default function SecurityPage() {
       {/* Close */}
       <section>
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
-          <div className="env-hatch-strong rounded-sm border border-[var(--env-line)] px-6 py-12 sm:px-12">
+          <div className="env-hatch-strong border-env-line rounded-sm border px-6 py-12 sm:px-12">
             <div className="grid items-center gap-8 lg:grid-cols-12">
               <div className="lg:col-span-8">
                 <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">

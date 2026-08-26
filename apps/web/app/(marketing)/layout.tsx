@@ -1,5 +1,4 @@
 import { MarketingHeader, MarketingFooter } from "@/components/marketing";
-import "./envelope.css";
 
 /**
  * Marketing Layout - Public pages (homepage, pricing)
@@ -9,7 +8,7 @@ import "./envelope.css";
  */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="env-surface flex min-h-screen flex-col bg-[var(--env-ink)] text-[var(--env-cream)] antialiased">
+    <div className="env-surface bg-env-ink text-env-cream flex min-h-screen flex-col antialiased">
       <MarketingHeader />
       {children}
       <MarketingFooter />

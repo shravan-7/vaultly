@@ -24,19 +24,19 @@ export function MarketingFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="env-surface border-t border-[var(--env-line)] bg-[var(--env-ink)]">
+    <footer className="env-surface border-env-line bg-env-ink border-t">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-12">
           <div className="lg:col-span-5">
             <div className="flex items-center gap-3">
               <Logo size={26} showText={false} />
-              <span className="text-[15px] font-semibold text-[var(--env-cream)]">Vaultly</span>
+              <span className="text-env-cream text-[15px] font-semibold">Vaultly</span>
             </div>
             <p className="text-env-cream-mid mt-4 max-w-[36ch] text-sm leading-relaxed">
               Sealed credential sharing for engineering teams. Every secret encrypted, every access
               logged, every grant revocable.
             </p>
-            <div className="env-num text-env-cream-dim mt-6 inline-flex items-center gap-3 rounded-sm border border-[var(--env-line-soft)] px-3 py-2 text-[10px] tracking-[0.18em] uppercase">
+            <div className="env-num text-env-cream-dim border-env-line-soft mt-6 inline-flex items-center gap-3 rounded-sm border px-3 py-2 text-[10px] tracking-[0.18em] uppercase">
               <span aria-hidden>✉</span>
               hello@vaultly.dev
             </div>
@@ -52,7 +52,7 @@ export function MarketingFooter() {
                   <li key={link.href}>
                     <Link
                       href={link.href}
-                      className="text-env-cream-mid hover:decoration-env-indigo-line text-sm underline decoration-transparent underline-offset-[5px] transition-colors hover:text-[var(--env-cream)]"
+                      className="text-env-cream-mid hover:decoration-env-indigo-line hover:text-env-cream text-sm underline decoration-transparent underline-offset-[5px] transition-colors"
                     >
                       {link.label}
                     </Link>
@@ -67,11 +67,11 @@ export function MarketingFooter() {
               Spec
             </h3>
             <dl className="env-num text-env-cream-mid mt-5 space-y-2.5 text-[11.5px]">
-              <div className="flex justify-between gap-4 border-b border-[var(--env-line-soft)] pb-2">
+              <div className="border-env-line-soft flex justify-between gap-4 border-b pb-2">
                 <dt>Cipher</dt>
                 <dd className="text-env-cream-strong">AES-256-GCM</dd>
               </div>
-              <div className="flex justify-between gap-4 border-b border-[var(--env-line-soft)] pb-2">
+              <div className="border-env-line-soft flex justify-between gap-4 border-b pb-2">
                 <dt>Audit</dt>
                 <dd className="text-env-cream-strong">append-only</dd>
               </div>
@@ -83,7 +83,7 @@ export function MarketingFooter() {
           </div>
         </div>
 
-        <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-[var(--env-line-soft)] pt-6 sm:flex-row sm:items-center">
+        <div className="border-env-line-soft mt-14 flex flex-col items-start justify-between gap-4 border-t pt-6 sm:flex-row sm:items-center">
           <p className="env-num text-env-cream-mid text-[11px]">
             © {year} Vaultly · all rights reserved
           </p>
