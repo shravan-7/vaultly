@@ -22,9 +22,7 @@ export default function PrivacyPage() {
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
             What we hold, and why.
           </h1>
-          <p className="env-num mt-6 text-[13px] text-[rgba(244,245,242,0.6)]">
-            Last updated: June 15, 2026
-          </p>
+          <p className="env-num text-env-cream-mid mt-6 text-[13px]">Last updated: June 15, 2026</p>
         </div>
       </section>
 
@@ -41,10 +39,10 @@ export default function PrivacyPage() {
                       href={`#${section.id}`}
                       className="group flex items-baseline gap-4 py-3 transition-colors hover:text-[var(--env-cream)]"
                     >
-                      <span className="env-num text-[11px] text-[rgba(244,245,242,0.4)]">
+                      <span className="env-num text-env-cream-dim text-[11px]">
                         {String(i + 1).padStart(2, "0")}
                       </span>
-                      <span className="text-[14px] text-[rgba(244,245,242,0.72)] transition-colors group-hover:text-[var(--env-cream)]">
+                      <span className="text-env-cream-mid text-[14px] transition-colors group-hover:text-[var(--env-cream)]">
                         {section.title}
                       </span>
                     </a>
@@ -58,7 +56,7 @@ export default function PrivacyPage() {
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">
                   Information we collect
                 </h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   Vaultly collects information you provide directly: your email address, name, and
                   account credentials. We also collect information about your use of the service —
                   access logs and authentication events — because that record is the product.
@@ -67,7 +65,7 @@ export default function PrivacyPage() {
 
               <section id="information-use" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">How we use it</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   To provide, maintain, and improve the service: processing your authentication
                   requests, maintaining the audit log, and communicating with you about your
                   account. We do not sell your information.
@@ -76,13 +74,13 @@ export default function PrivacyPage() {
 
               <section id="data-security" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Data security</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   All secrets are encrypted with AES-256-GCM before storage, and the encryption key
                   never leaves the server environment. Every access to your vaults is recorded in an
                   append-only audit log. The full security posture is stated on the{" "}
                   <a
                     href="/security"
-                    className="underline decoration-[rgba(74,108,195,0.5)] underline-offset-[4px] transition-colors hover:text-[var(--env-cream)]"
+                    className="decoration-env-indigo-line underline underline-offset-[4px] transition-colors hover:text-[var(--env-cream)]"
                   >
                     security page
                   </a>
@@ -92,7 +90,7 @@ export default function PrivacyPage() {
 
               <section id="data-retention" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Data retention</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   Audit history follows your plan tier: 30 days on Free, unlimited on Pro. Deleted
                   vaults are permanently removed after the trash window — 7 days on Free, 30 on Pro.
                   You can export your data at any time.
@@ -101,11 +99,11 @@ export default function PrivacyPage() {
 
               <section id="contact" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Contact</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   Questions about this policy:{" "}
                   <a
                     href="mailto:hello@vaultly.dev"
-                    className="env-num text-[14px] underline decoration-[rgba(74,108,195,0.5)] underline-offset-[4px] transition-colors hover:text-[var(--env-cream)]"
+                    className="env-num decoration-env-indigo-line text-[14px] underline underline-offset-[4px] transition-colors hover:text-[var(--env-cream)]"
                   >
                     hello@vaultly.dev
                   </a>

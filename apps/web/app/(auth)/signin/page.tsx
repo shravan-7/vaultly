@@ -69,7 +69,7 @@ export default function LoginPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)]">
+      <div className="env-cream-field env-shadow-paper rounded-sm p-1.5">
         <div className="rounded-sm border border-[var(--env-cream-line)] px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
@@ -80,11 +80,11 @@ export default function LoginPage() {
             >
               <Logo size={36} />
             </Link>
-            <p className="env-label mt-8 text-[rgba(22,24,29,0.55)]">Sign in</p>
+            <p className="env-label text-env-ink-mid mt-8">Sign in</p>
             <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--env-ink)]">
               Open your vault
             </h1>
-            <p className="env-num mt-2 text-[12.5px] text-[rgba(22,24,29,0.62)]">
+            <p className="env-num text-env-ink-mid mt-2 text-[12.5px]">
               every opening is logged · access is revocable
             </p>
           </div>
@@ -99,7 +99,7 @@ export default function LoginPage() {
           {/* Form */}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <label htmlFor="email" className="block">
-              <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+              <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                 Email
               </span>
               <input
@@ -108,7 +108,7 @@ export default function LoginPage() {
                 autoComplete="email"
                 disabled={isLoading}
                 {...register("email")}
-                className="env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] transition-colors placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="env-num placeholder:text-env-ink-dim mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] transition-colors focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder="you@example.com"
               />
               {errors.email && (
@@ -121,13 +121,13 @@ export default function LoginPage() {
             <div>
               <div className="flex items-baseline justify-between">
                 <label htmlFor="password">
-                  <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                  <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                     Password
                   </span>
                 </label>
                 <Link
                   href="/forgot-password"
-                  className="env-num text-[11px] text-[var(--env-indigo)] underline decoration-[rgba(44,74,154,0.4)] underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+                  className="env-num decoration-env-indigo-wash text-[11px] text-[var(--env-indigo)] underline underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
                 >
                   Forgot?
                 </Link>
@@ -139,14 +139,14 @@ export default function LoginPage() {
                   autoComplete="current-password"
                   disabled={isLoading}
                   {...register("password")}
-                  className="env-num w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 pr-10 text-[13px] text-[var(--env-ink)] transition-colors placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  className="env-num placeholder:text-env-ink-dim w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 pr-10 text-[13px] text-[var(--env-ink)] transition-colors focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
-                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[rgba(22,24,29,0.55)] transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-env-ink-mid absolute top-1/2 right-3 -translate-y-1/2 transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -193,11 +193,11 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="env-num mt-6 border-t border-[var(--env-cream-line)] pt-5 text-center text-[12.5px] text-[rgba(22,24,29,0.62)]">
+          <div className="env-num text-env-ink-mid mt-6 border-t border-[var(--env-cream-line)] pt-5 text-center text-[12.5px]">
             No vault yet?{" "}
             <Link
               href="/signup"
-              className="text-[var(--env-indigo)] underline decoration-[rgba(44,74,154,0.4)] underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+              className="decoration-env-indigo-wash text-[var(--env-indigo)] underline underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
             >
               Start one — free
             </Link>

@@ -2,8 +2,6 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -65,6 +63,18 @@
   --color-env-indigo-bright: var(--env-indigo-bright);
   --color-env-red: var(--env-red);
   --color-env-red-ink: var(--env-red-ink);
+
+  /* Alpha ladder as utilities: text-env-cream-mid, border-env-ink-dim, etc. */
+  --color-env-cream-faint: var(--env-cream-faint);
+  --color-env-cream-dim: var(--env-cream-dim);
+  --color-env-cream-mid: var(--env-cream-mid);
+  --color-env-cream-strong: var(--env-cream-strong);
+  --color-env-ink-faint: var(--env-ink-faint);
+  --color-env-ink-dim: var(--env-ink-dim);
+  --color-env-ink-mid: var(--env-ink-mid);
+  --color-env-ink-strong: var(--env-ink-strong);
+  --color-env-indigo-wash: var(--env-indigo-wash);
+  --color-env-indigo-line: var(--env-indigo-line);
 }
 
 :root {
@@ -93,6 +103,25 @@
   --env-line: oklch(0.9685 0.0041 120.89 / 0.16);
   --env-line-soft: oklch(0.9685 0.0041 120.89 / 0.09);
   --env-cream-line: oklch(0.2091 0.0104 268.24 / 0.18);
+
+  /* Alpha ladder — the sanctioned opacity steps for text, borders, and
+     washes on both stocks. Surfaces use these via Tailwind slash-alpha
+     (e.g. text-env-cream/70); do not mint new steps ad hoc. */
+  --env-cream-faint: oklch(0.9685 0.0041 120.89 / 0.08);
+  --env-cream-dim: oklch(0.9685 0.0041 120.89 / 0.45);
+  --env-cream-mid: oklch(0.9685 0.0041 120.89 / 0.7);
+  --env-cream-strong: oklch(0.9685 0.0041 120.89 / 0.85);
+  --env-ink-faint: oklch(0.2091 0.0104 268.24 / 0.15);
+  --env-ink-dim: oklch(0.2091 0.0104 268.24 / 0.4);
+  --env-ink-mid: oklch(0.2091 0.0104 268.24 / 0.6);
+  --env-ink-strong: oklch(0.2091 0.0104 268.24 / 0.85);
+  --env-indigo-wash: oklch(0.4328 0.1356 265.57 / 0.14);
+  --env-indigo-line: oklch(0.5495 0.1409 265.89 / 0.5);
+
+  /* The one shadow role (DESIGN.md Flat Stock Rule): raised paper —
+     a lifted sheet over the stock. 0.7 on ink-deep panels, 0.8 on hatch. */
+  --env-shadow-paper: 0 24px 60px -24px rgba(0, 0, 0, 0.8);
+  --env-shadow-paper-soft: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
   --env-mono: var(--font-geist-mono, ui-monospace, "SF Mono", monospace);
   --env-grotesk: var(--font-geist-sans, system-ui, sans-serif);
 
@@ -106,53 +135,8 @@
   --env-text-body: 15px;
   --env-text-body-lg: 17px;
 
-  /* Light theme — opened paper */
-  --background: var(--env-cream);
-  --foreground: var(--env-ink);
-  --card: var(--env-cream-2);
-  --card-foreground: var(--env-ink);
-  --popover: var(--env-cream-2);
-  --popover-foreground: var(--env-ink);
-  --primary: var(--env-ink);
-  --primary-foreground: var(--env-cream);
-  --secondary: var(--env-cream-2);
-  --secondary-foreground: var(--env-ink);
-  --muted: var(--env-cream-2);
-  --muted-foreground: oklch(0.2091 0.0104 268.24 / 0.62);
-  --accent: var(--env-cream-2);
-  --accent-foreground: var(--env-ink);
-  --destructive: var(--env-red);
-  --border: var(--env-cream-line);
-  --border-subtle: oklch(0.2091 0.0104 268.24 / 0.12);
-  --input: oklch(0.2091 0.0104 268.24 / 0.22);
-  --ring: oklch(0.4328 0.1356 265.57 / 0.5);
-
-  /* Seal indigo — brand accent */
-  --accent-color: var(--env-indigo);
-  --accent-hover: var(--env-indigo-deep);
-  --accent-active: var(--env-indigo-active);
-  --accent-subtle: oklch(0.4328 0.1356 265.57 / 0.12);
-
-  /* States only, never decoration */
-  --success: oklch(0.7 0.18 145);
-  --warning: oklch(0.75 0.15 85);
-  --error: var(--env-red);
-  --info: var(--env-indigo);
-
-  --radius: 0.125rem;
-
-  --sidebar: var(--env-cream-2);
-  --sidebar-foreground: var(--env-ink);
-  --sidebar-primary: var(--env-ink);
-  --sidebar-primary-foreground: var(--env-cream);
-  --sidebar-accent: var(--env-cream);
-  --sidebar-accent-foreground: var(--env-ink);
-  --sidebar-border: var(--env-cream-line);
-  --sidebar-ring: oklch(0.4328 0.1356 265.57 / 0.5);
-}
-
-.dark {
-  /* Dark theme — the envelope stock */
+  /* Single theme — the envelope stock. The app has no light mode and no
+     toggle; these semantic slots exist for the shadcn component layer. */
   --background: var(--env-ink);
   --foreground: var(--env-cream);
   --card: var(--env-ink-2);
@@ -173,15 +157,19 @@
   --input: oklch(0.9685 0.0041 120.89 / 0.22);
   --ring: oklch(0.5495 0.1409 265.89 / 0.5);
 
+  /* Seal indigo — brand accent */
   --accent-color: var(--env-indigo-bright);
   --accent-hover: var(--env-indigo-hover);
   --accent-active: var(--env-indigo-mid);
   --accent-subtle: oklch(0.5495 0.1409 265.89 / 0.16);
 
+  /* States only, never decoration */
   --success: oklch(0.7 0.18 145);
   --warning: oklch(0.75 0.15 85);
   --error: var(--env-red-ink);
   --info: var(--env-indigo-bright);
+
+  --radius: 0.125rem;
 
   --sidebar: var(--env-ink-deep);
   --sidebar-foreground: var(--env-cream);
@@ -256,6 +244,14 @@
 }
 
 @layer utilities {
+  .env-shadow-paper {
+    box-shadow: var(--env-shadow-paper);
+  }
+
+  .env-shadow-paper-soft {
+    box-shadow: var(--env-shadow-paper-soft);
+  }
+
   .text-accent {
     color: var(--accent-color);
   }

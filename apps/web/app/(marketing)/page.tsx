@@ -76,10 +76,10 @@ const ledger: Array<{
 function LedgerRow({ row }: { row: (typeof ledger)[number] }) {
   return (
     <div className="env-num grid grid-cols-[7ch_1fr_auto] items-baseline gap-x-4 border-b border-[var(--env-line-soft)] py-2.5 text-[13px] sm:grid-cols-[7ch_9ch_1fr_auto]">
-      <span className="text-[rgba(244,245,242,0.5)]">{row.time}</span>
-      <span className="hidden text-[rgba(244,245,242,0.75)] sm:block">{row.actor}</span>
+      <span className="text-env-cream-dim">{row.time}</span>
+      <span className="text-env-cream-mid hidden sm:block">{row.actor}</span>
       <span className="truncate">
-        <span className="text-[rgba(244,245,242,0.75)] sm:hidden">{row.actor} </span>
+        <span className="text-env-cream-mid sm:hidden">{row.actor} </span>
         <span className="text-[var(--env-cream)]">{row.action}</span>
         <span> {row.target}</span>
       </span>
@@ -88,9 +88,7 @@ function LedgerRow({ row }: { row: (typeof ledger)[number] }) {
       ) : (
         <span
           className={
-            row.state === "opened"
-              ? "text-[var(--env-indigo-bright)]"
-              : "text-[rgba(244,245,242,0.58)]"
+            row.state === "opened" ? "text-[var(--env-indigo-bright)]" : "text-env-cream-mid"
           }
         >
           {row.state === "opened" ? "◉ unsealed" : "● sealed"}
@@ -129,7 +127,7 @@ export default function HomePage() {
               <h1 className="mt-8 max-w-[13ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
                 Every secret ships sealed.
               </h1>
-              <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-[rgba(244,245,242,0.72)]">
+              <p className="text-env-cream-mid mt-6 max-w-[46ch] text-lg leading-relaxed">
                 Vaultly stores your team&apos;s credentials under tamper-evident encryption. Access
                 is granted by a person, logged forever, revocable in one click. If a secret is
                 opened, you see the evidence.
@@ -138,7 +136,7 @@ export default function HomePage() {
                 <SealButton href="/signup">Start a vault — free</SealButton>
                 <Link
                   href="/security"
-                  className="inline-flex h-14 items-center justify-center px-6 text-sm text-[rgba(244,245,242,0.7)] underline decoration-[rgba(74,108,195,0.5)] underline-offset-[6px] transition-colors hover:text-[var(--env-cream)]"
+                  className="text-env-cream-mid decoration-env-indigo-line inline-flex h-14 items-center justify-center px-6 text-sm underline underline-offset-[6px] transition-colors hover:text-[var(--env-cream)]"
                 >
                   Read the security spec
                 </Link>
@@ -148,11 +146,11 @@ export default function HomePage() {
 
             <div className="lg:col-span-6">
               <div className="relative mx-auto max-w-xl">
-                <div className="env-hatch-strong relative rounded-sm border border-[var(--env-line)] p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)]">
+                <div className="env-hatch-strong env-shadow-paper relative rounded-sm border border-[var(--env-line)] p-1.5">
                   <div className="rounded-sm border border-[var(--env-line-soft)]">
                     <div className="flex items-center justify-between gap-3 border-b border-[var(--env-line-soft)] px-5 py-3">
                       <span className="env-postmark">registry · prod-db · v41</span>
-                      <span className="env-num text-[11px] text-[rgba(244,245,242,0.5)]">
+                      <span className="env-num text-env-cream-dim text-[11px]">
                         EXP 2026-11-30 · demonstration
                       </span>
                     </div>
@@ -163,7 +161,7 @@ export default function HomePage() {
                           <span className="env-num text-sm text-[var(--env-ink)]">
                             DATABASE_URL
                           </span>
-                          <span className="env-num text-xs text-[rgba(22,24,29,0.62)]">
+                          <span className="env-num text-env-ink-mid text-xs">
                             opened by r.singh · grant #4108
                           </span>
                         </div>
@@ -171,7 +169,7 @@ export default function HomePage() {
                           postgres://vault:•••••••••@db-prod-3.internal:5432/••••
                         </div>
                         <div className="mt-3 flex items-center justify-between border-t border-[var(--env-cream-line)] pt-3">
-                          <span className="env-num text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                          <span className="env-num text-env-ink-mid text-[10px] tracking-[0.18em] uppercase">
                             decrypted view · expires in 4h
                           </span>
                           <span className="env-num text-[10px] text-[var(--env-red-ink)]">
@@ -182,7 +180,7 @@ export default function HomePage() {
                     </div>
 
                     <div className="border-t border-[var(--env-line-soft)] px-5 py-3">
-                      <div className="env-num flex items-center justify-between text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.5)] uppercase">
+                      <div className="env-num text-env-cream-dim flex items-center justify-between text-[10px] tracking-[0.18em] uppercase">
                         <span>Sealed 09:41 · Opened 09:52 · 1 view</span>
                         <span className="text-[var(--env-indigo-bright)]">evidence intact</span>
                       </div>
@@ -204,7 +202,7 @@ export default function HomePage() {
                 key={term}
                 className="border-b border-[var(--env-line-soft)] py-5 lg:border-r lg:border-b-0 lg:px-6 lg:first:pl-0 lg:last:border-r-0 lg:last:pr-0"
               >
-                <dt className="env-num text-[10px] tracking-[0.2em] text-[rgba(244,245,242,0.5)] uppercase">
+                <dt className="env-num text-env-cream-dim text-[10px] tracking-[0.2em] uppercase">
                   {term}
                 </dt>
                 <dd className="env-num mt-1.5 text-[12.5px] text-[var(--env-cream)]">{value}</dd>
@@ -221,7 +219,7 @@ export default function HomePage() {
             <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl lg:col-span-6">
               The secure path is the fast path.
             </h2>
-            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+            <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
               Four moves, no ceremony: store a secret, grant access, open it under supervision,
               share it outside. Every move lands in the ledger.
             </p>
@@ -233,13 +231,13 @@ export default function HomePage() {
                 className="border-b border-[var(--env-line-soft)] py-6 last:border-b-0"
               >
                 <div className="grid gap-2 sm:grid-cols-[5ch_13ch_1fr] sm:items-baseline sm:gap-8">
-                  <span className="env-num text-[11px] tracking-[0.22em] text-[rgba(244,245,242,0.45)]">
+                  <span className="env-num text-env-cream-dim text-[11px] tracking-[0.22em]">
                     {entry.step}
                   </span>
                   <span className="env-num text-[13px] font-medium tracking-[0.1em] text-[var(--env-cream)] uppercase">
                     {entry.title}
                   </span>
-                  <p className="max-w-[56ch] text-[15px] leading-relaxed text-[rgba(244,245,242,0.72)]">
+                  <p className="text-env-cream-mid max-w-[56ch] text-[15px] leading-relaxed">
                     {entry.line}
                   </p>
                 </div>
@@ -257,7 +255,7 @@ export default function HomePage() {
               <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
                 A secret in a chat channel is an opened envelope.
               </h2>
-              <p className="mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+              <p className="text-env-cream-mid mt-5 max-w-[44ch] leading-relaxed">
                 Once a credential lands in chat, a spreadsheet, or an email thread, it is
                 searchable, forwardable, and yours forever. There is no log, no expiry, and no
                 taking it back.
@@ -272,16 +270,16 @@ export default function HomePage() {
                     <span aria-hidden className="env-num text-[var(--env-red-ink)]">
                       ✕
                     </span>
-                    <span className="text-[15px] text-[rgba(244,245,242,0.8)]">{line}</span>
+                    <span className="text-env-cream-strong text-[15px]">{line}</span>
                   </li>
                 ))}
               </ul>
             </div>
 
-            <div className="env-cream-field relative rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.7)]">
+            <div className="env-cream-field env-shadow-paper-soft relative rounded-sm p-1.5">
               <div className="rounded-sm border border-[var(--env-cream-line)]">
                 <div className="flex items-center justify-between border-b border-[var(--env-cream-line)] px-4 py-2.5">
-                  <span className="env-num text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                  <span className="env-num text-env-ink-mid text-[10px] tracking-[0.18em] uppercase">
                     #deploy-scripts · demonstration
                   </span>
                   <span className="env-num text-[10px] text-[var(--env-red-ink)]">
@@ -290,26 +288,24 @@ export default function HomePage() {
                 </div>
                 <div className="space-y-4 px-4 py-5">
                   <div className="env-num text-[13px] leading-relaxed">
-                    <span className="text-[rgba(22,24,29,0.62)]">10:02 </span>
+                    <span className="text-env-ink-mid">10:02 </span>
                     <span className="font-semibold">d.moreau </span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
+                    <span className="text-env-ink-strong">
                       can someone drop the prod db url here? deploying now
                     </span>
                   </div>
                   <div className="env-num rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream-2)] p-3 text-[13px] leading-relaxed">
-                    <span className="text-[rgba(22,24,29,0.62)]">10:04 </span>
+                    <span className="text-env-ink-mid">10:04 </span>
                     <span className="font-semibold">j.almeida </span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
-                      postgres://vault:hunter2@db-prod-3…
-                    </span>
+                    <span className="text-env-ink-strong">postgres://vault:hunter2@db-prod-3…</span>
                     <div className="mt-2 border-t border-[var(--env-cream-line)] pt-2 text-[11px] text-[var(--env-red-ink)]">
                       forwardable · searchable · never expires · no log
                     </div>
                   </div>
                   <div className="env-num text-[13px]">
-                    <span className="text-[rgba(22,24,29,0.62)]">10:05 </span>
+                    <span className="text-env-ink-mid">10:05 </span>
                     <span className="font-semibold">d.moreau </span>
-                    <span className="text-[rgba(22,24,29,0.85)]">ty 🙏</span>
+                    <span className="text-env-ink-strong">ty 🙏</span>
                   </div>
                 </div>
               </div>
@@ -325,17 +321,17 @@ export default function HomePage() {
             <h2 className="max-w-[14ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl lg:col-span-6">
               Every open leaves a record.
             </h2>
-            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+            <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
               The audit log is append-only: entries cannot be edited or deleted, by anyone. Grants,
               retrievals, expiries, and revocations all land here, addressed to the person who
               acted.
             </p>
           </div>
           <p className="env-label mt-6">Demonstration data, not a customer</p>
-          <div className="mt-10 rounded-sm border border-[var(--env-line)] bg-[rgba(22,24,29,0.55)]">
+          <div className="bg-env-ink-mid mt-10 rounded-sm border border-[var(--env-line)]">
             <div className="flex items-center justify-between border-b border-[var(--env-line-soft)] px-5 py-3">
               <span className="env-label">Audit ledger · prod-db</span>
-              <span className="env-num flex items-center gap-2 text-[11px] text-[rgba(244,245,242,0.5)]">
+              <span className="env-num text-env-cream-dim flex items-center gap-2 text-[11px]">
                 <span className="inline-block size-1.5 rounded-full bg-[var(--env-indigo-bright)]" />
                 live
               </span>
@@ -346,7 +342,7 @@ export default function HomePage() {
               ))}
             </div>
             <div className="border-t border-[var(--env-line-soft)] px-5 py-3">
-              <span className="env-num text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.58)] uppercase">
+              <span className="env-num text-env-cream-mid text-[10px] tracking-[0.18em] uppercase">
                 append-only · immutable · newest last
               </span>
             </div>
@@ -358,35 +354,33 @@ export default function HomePage() {
       <section className="border-b border-[var(--env-line)] bg-[var(--env-ink-2)]">
         <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-center gap-14 lg:grid-cols-2">
-            <div className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.7)]">
+            <div className="env-cream-field env-shadow-paper-soft rounded-sm p-1.5">
               <div className="rounded-sm border border-[var(--env-cream-line)] px-5 py-5">
                 <div className="env-num space-y-3 text-[12.5px] leading-relaxed">
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">1</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">plaintext arrives over TLS</span>
+                    <span className="text-env-ink-dim w-4">1</span>
+                    <span className="text-env-ink-strong">plaintext arrives over TLS</span>
                   </div>
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">2</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
+                    <span className="text-env-ink-dim w-4">2</span>
+                    <span className="text-env-ink-strong">
                       nonce = random(12){" "}
-                      <span className="text-[rgba(22,24,29,0.62)]">
-                        {"// unique, per operation"}
-                      </span>
+                      <span className="text-env-ink-mid">{"// unique, per operation"}</span>
                     </span>
                   </div>
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">3</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
+                    <span className="text-env-ink-dim w-4">3</span>
+                    <span className="text-env-ink-strong">
                       ciphertext = AES-256-GCM(key, nonce, plaintext)
                     </span>
                   </div>
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">4</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
+                    <span className="text-env-ink-dim w-4">4</span>
+                    <span className="text-env-ink-strong">
                       store base64(nonce ‖ ciphertext), one blob per version
                     </span>
                   </div>
-                  <div className="mt-4 border-t border-[var(--env-cream-line)] pt-3 text-[11px] text-[rgba(22,24,29,0.6)]">
+                  <div className="text-env-ink-mid mt-4 border-t border-[var(--env-cream-line)] pt-3 text-[11px]">
                     key lives in the server environment · GCM auth tag certifies integrity · every
                     retrieval is logged before decryption returns
                   </div>
@@ -398,16 +392,16 @@ export default function HomePage() {
               <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
                 Sealed before it is stored.
               </h2>
-              <p className="mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+              <p className="text-env-cream-mid mt-5 max-w-[44ch] leading-relaxed">
                 Secrets are encrypted at the application layer before they ever reach the database,
                 and decrypted only on an authorized retrieval. This is the actual pipeline, not a
                 summary of it.
               </p>
               <div className="mt-8 inline-flex items-center gap-3">
-                <span className="env-num rounded-sm border border-[rgba(74,108,195,0.55)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[var(--env-indigo-bright)] uppercase">
+                <span className="env-num border-env-indigo-line rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] text-[var(--env-indigo-bright)] uppercase">
                   stamped: encrypted at rest
                 </span>
-                <span className="env-num text-[11px] text-[rgba(244,245,242,0.5)]">
+                <span className="env-num text-env-cream-dim text-[11px]">
                   on every stored version
                 </span>
               </div>
@@ -423,7 +417,7 @@ export default function HomePage() {
             <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl lg:col-span-6">
               Two certificates. One is free.
             </h2>
-            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+            <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
               The free plan is a complete vault — one vault, twenty secrets, five members, and the
               full audit log. Pro lifts the limits when the team grows past them.
             </p>
@@ -433,17 +427,17 @@ export default function HomePage() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h3 className="text-xl font-semibold">Free</h3>
-                  <p className="env-num mt-1 text-[13px] text-[rgba(244,245,242,0.6)]">
+                  <p className="env-num text-env-cream-mid mt-1 text-[13px]">
                     for solo vaults and small teams
                   </p>
                 </div>
-                <span className="env-num rounded-sm border border-[var(--env-line)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.6)] uppercase">
+                <span className="env-num text-env-cream-mid rounded-sm border border-[var(--env-line)] px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
                   no card
                 </span>
               </div>
               <div className="env-num mt-6 flex items-baseline gap-2">
                 <span className="text-4xl font-semibold tracking-tight">$0</span>
-                <span className="text-sm text-[rgba(244,245,242,0.58)]">forever</span>
+                <span className="text-env-cream-mid text-sm">forever</span>
               </div>
               <dl className="env-num mt-6 space-y-0 border-t border-[var(--env-line-soft)] text-[12.5px]">
                 {[
@@ -460,7 +454,7 @@ export default function HomePage() {
                     key={term}
                     className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-2.5"
                   >
-                    <dt className="text-[rgba(244,245,242,0.75)]">{term}</dt>
+                    <dt className="text-env-cream-mid">{term}</dt>
                     <dd className="text-[var(--env-cream)]">{value}</dd>
                   </div>
                 ))}
@@ -468,7 +462,7 @@ export default function HomePage() {
               <div className="env-perf mt-8 h-3.5" aria-hidden />
               <Link
                 href="/signup"
-                className="mt-5 inline-flex h-12 items-center justify-center rounded-sm border border-[rgba(244,245,242,0.4)] px-6 text-sm font-semibold tracking-wide transition-colors hover:bg-[rgba(244,245,242,0.08)]"
+                className="border-env-cream-dim hover:bg-env-cream-faint mt-5 inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
               >
                 Tear off a free vault
               </Link>
@@ -476,17 +470,17 @@ export default function HomePage() {
 
             {/* Double-rule certificate frame (the inset before:-border) is
                the Pro tier marker from DESIGN.md */}
-            <div className="relative flex flex-col rounded-sm border border-[var(--env-indigo)] bg-[rgba(44,74,154,0.14)] p-8 before:pointer-events-none before:absolute before:inset-[5px] before:rounded-sm before:border before:border-[rgba(74,108,195,0.45)]">
-              <span className="env-num absolute top-6 right-6 rounded-sm border border-[rgba(74,108,195,0.55)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.85)] uppercase">
+            <div className="bg-env-indigo-wash before:border-env-indigo-line relative flex flex-col rounded-sm border border-[var(--env-indigo)] p-8 before:pointer-events-none before:absolute before:inset-[5px] before:rounded-sm before:border">
+              <span className="env-num border-env-indigo-line text-env-cream-strong absolute top-6 right-6 rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
                 unlimited
               </span>
               <h3 className="text-xl font-semibold">Pro</h3>
-              <p className="env-num mt-1 text-[13px] text-[rgba(244,245,242,0.6)]">
+              <p className="env-num text-env-cream-mid mt-1 text-[13px]">
                 for orgs that run on their secrets
               </p>
               <div className="env-num mt-6 flex items-baseline gap-2">
                 <span className="text-4xl font-semibold tracking-tight">Pro</span>
-                <span className="text-sm text-[rgba(244,245,242,0.58)]">unlimited everything</span>
+                <span className="text-env-cream-mid text-sm">unlimited everything</span>
               </div>
               <dl className="env-num mt-6 space-y-0 border-t border-[var(--env-line-soft)] text-[12.5px]">
                 {[
@@ -504,7 +498,7 @@ export default function HomePage() {
                     key={term}
                     className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-2.5"
                   >
-                    <dt className="text-[rgba(244,245,242,0.85)]">{term}</dt>
+                    <dt className="text-env-cream-strong">{term}</dt>
                     <dd className="text-[var(--env-cream)]">{value}</dd>
                   </div>
                 ))}
@@ -528,7 +522,7 @@ export default function HomePage() {
             <h2 className="mx-auto max-w-[20ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
               Seal the next secret you share.
             </h2>
-            <p className="mx-auto mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+            <p className="text-env-cream-mid mx-auto mt-5 max-w-[44ch] leading-relaxed">
               Two minutes to a working vault. Free, no card, and the audit log starts recording from
               your first secret.
             </p>
@@ -536,7 +530,7 @@ export default function HomePage() {
               <SealButton href="/signup">Start a vault — free</SealButton>
               <Link
                 href="/signin"
-                className="text-sm text-[rgba(244,245,242,0.7)] underline decoration-[rgba(74,108,195,0.5)] underline-offset-[6px] transition-colors hover:text-[var(--env-cream)]"
+                className="text-env-cream-mid decoration-env-indigo-line text-sm underline underline-offset-[6px] transition-colors hover:text-[var(--env-cream)]"
               >
                 Sign in
               </Link>

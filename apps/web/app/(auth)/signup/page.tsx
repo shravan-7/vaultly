@@ -44,7 +44,7 @@ const registerSchema = z
 type RegisterForm = z.infer<typeof registerSchema>;
 
 const inputClass =
-  "env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] transition-colors placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+  "env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] transition-colors placeholder:text-env-ink-dim focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -126,13 +126,13 @@ export default function SignupPage() {
   if (isSuccess) {
     return (
       <div>
-        <div className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)]">
+        <div className="env-cream-field env-shadow-paper rounded-sm p-1.5">
           <div className="rounded-sm border border-[var(--env-cream-line)] px-6 py-10 text-center sm:px-8">
             <p className="env-stamp mx-auto px-3 py-1.5 text-[11px]">registered</p>
             <h1 className="mt-6 text-2xl font-semibold tracking-[-0.02em] text-[var(--env-ink)]">
               Vault requested
             </h1>
-            <p className="env-num mt-3 text-[12.5px] leading-relaxed text-[rgba(22,24,29,0.62)]">
+            <p className="env-num text-env-ink-mid mt-3 text-[12.5px] leading-relaxed">
               Check your email to verify the address, then sign in. Redirecting you now...
             </p>
           </div>
@@ -144,7 +144,7 @@ export default function SignupPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)]">
+      <div className="env-cream-field env-shadow-paper rounded-sm p-1.5">
         <div className="rounded-sm border border-[var(--env-cream-line)] px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
@@ -155,11 +155,11 @@ export default function SignupPage() {
             >
               <Logo size={36} />
             </Link>
-            <p className="env-label mt-8 text-[rgba(22,24,29,0.55)]">Sign up</p>
+            <p className="env-label text-env-ink-mid mt-8">Sign up</p>
             <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--env-ink)]">
               Tear off a free vault
             </h1>
-            <p className="env-num mt-2 text-[12.5px] text-[rgba(22,24,29,0.62)]">
+            <p className="env-num text-env-ink-mid mt-2 text-[12.5px]">
               free plan · no card · two minutes to first secret
             </p>
           </div>
@@ -174,7 +174,7 @@ export default function SignupPage() {
           {/* Form */}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <label htmlFor="fullName" className="block">
-              <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+              <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                 Full name
               </span>
               <input
@@ -194,7 +194,7 @@ export default function SignupPage() {
             </label>
 
             <label htmlFor="email" className="block">
-              <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+              <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                 Email
               </span>
               <input
@@ -215,7 +215,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="password">
-                <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                   Password · min {MIN_PASSWORD_LENGTH} chars
                 </span>
               </label>
@@ -233,7 +233,7 @@ export default function SignupPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
-                  className="absolute top-1/2 right-3 mt-2 -translate-y-1/2 text-[rgba(22,24,29,0.55)] transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-env-ink-mid absolute top-1/2 right-3 mt-2 -translate-y-1/2 transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -250,7 +250,7 @@ export default function SignupPage() {
               )}
               {/* Strength, as filled seal segments */}
               {password && passwordStrength && (
-                <div className="env-num mt-2.5 flex items-center gap-2 text-[11px] text-[rgba(22,24,29,0.62)]">
+                <div className="env-num text-env-ink-mid mt-2.5 flex items-center gap-2 text-[11px]">
                   <span className="flex gap-1" aria-hidden>
                     {[1, 2, 3, 4].map((seg) => (
                       <span
@@ -258,7 +258,7 @@ export default function SignupPage() {
                         className={`h-1.5 w-6 rounded-sm ${
                           seg <= passwordStrength.met
                             ? "bg-[var(--env-indigo)]"
-                            : "bg-[rgba(22,24,29,0.15)]"
+                            : "bg-env-ink-faint"
                         }`}
                       />
                     ))}
@@ -270,7 +270,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="confirmPassword">
-                <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                   Confirm password
                 </span>
               </label>
@@ -288,7 +288,7 @@ export default function SignupPage() {
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   disabled={isLoading}
-                  className="absolute top-1/2 right-3 mt-2 -translate-y-1/2 text-[rgba(22,24,29,0.55)] transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-env-ink-mid absolute top-1/2 right-3 mt-2 -translate-y-1/2 transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 >
                   {showConfirmPassword ? (
@@ -309,12 +309,12 @@ export default function SignupPage() {
                   {password === confirmPassword ? (
                     <>
                       <Check className="size-3.5 text-[var(--env-indigo)]" strokeWidth={2.5} />
-                      <span className="text-[rgba(22,24,29,0.62)]">passwords match</span>
+                      <span className="text-env-ink-mid">passwords match</span>
                     </>
                   ) : (
                     <>
                       <X className="size-3.5 text-[var(--env-red)]" strokeWidth={2.5} />
-                      <span className="text-[rgba(22,24,29,0.62)]">passwords do not match</span>
+                      <span className="text-env-ink-mid">passwords do not match</span>
                     </>
                   )}
                 </div>
@@ -332,19 +332,19 @@ export default function SignupPage() {
               />
               <label
                 htmlFor="terms"
-                className="env-num text-[12px] leading-relaxed text-[rgba(22,24,29,0.72)]"
+                className="env-num text-env-ink-mid text-[12px] leading-relaxed"
               >
                 I agree to the{" "}
                 <Link
                   href="/terms"
-                  className="text-[var(--env-indigo)] underline decoration-[rgba(44,74,154,0.4)] underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+                  className="decoration-env-indigo-wash text-[var(--env-indigo)] underline underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
                 >
                   Terms of Service
                 </Link>{" "}
                 and{" "}
                 <Link
                   href="/privacy"
-                  className="text-[var(--env-indigo)] underline decoration-[rgba(44,74,154,0.4)] underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+                  className="decoration-env-indigo-wash text-[var(--env-indigo)] underline underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
                 >
                   Privacy Policy
                 </Link>
@@ -386,11 +386,11 @@ export default function SignupPage() {
             </button>
           </form>
 
-          <div className="env-num mt-6 border-t border-[var(--env-cream-line)] pt-5 text-center text-[12.5px] text-[rgba(22,24,29,0.62)]">
+          <div className="env-num text-env-ink-mid mt-6 border-t border-[var(--env-cream-line)] pt-5 text-center text-[12.5px]">
             Already sealed in?{" "}
             <Link
               href="/signin"
-              className="text-[var(--env-indigo)] underline decoration-[rgba(44,74,154,0.4)] underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+              className="decoration-env-indigo-wash text-[var(--env-indigo)] underline underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
             >
               Sign in
             </Link>

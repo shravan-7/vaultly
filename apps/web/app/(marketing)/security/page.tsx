@@ -49,7 +49,7 @@ export default function SecurityPage() {
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
             The security posture, as a spec.
           </h1>
-          <p className="mt-6 max-w-[56ch] text-lg leading-relaxed text-[rgba(244,245,242,0.72)]">
+          <p className="text-env-cream-mid mt-6 max-w-[56ch] text-lg leading-relaxed">
             Pre-launch trust is earned with what actually exists. This page states the properties
             the running system has today, and marks the ones it does not claim. The architecture and
             design records behind each line are public in the repository.
@@ -63,7 +63,7 @@ export default function SecurityPage() {
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">System properties</h2>
-              <p className="mt-4 max-w-[40ch] text-[15px] leading-relaxed text-[rgba(244,245,242,0.7)]">
+              <p className="text-env-cream-mid mt-4 max-w-[40ch] text-[15px] leading-relaxed">
                 Every value below describes the implemented system, not a roadmap.
               </p>
               <p className="env-label mt-8">Spec VAULT-SEC-01</p>
@@ -95,50 +95,48 @@ export default function SecurityPage() {
               <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
                 Sealed before it is stored.
               </h2>
-              <p className="mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+              <p className="text-env-cream-mid mt-5 max-w-[44ch] leading-relaxed">
                 Encryption happens at the application layer, before data reaches the database, and
                 decryption happens only on an authorized retrieval inside the server environment.
                 The auth tag on every blob certifies that the stored bytes were not altered.
               </p>
               <div className="mt-8 inline-flex items-center gap-3">
-                <span className="env-num rounded-sm border border-[rgba(74,108,195,0.55)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[var(--env-indigo-bright)] uppercase">
+                <span className="env-num border-env-indigo-line rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] text-[var(--env-indigo-bright)] uppercase">
                   stamped: encrypted at rest
                 </span>
-                <span className="env-num text-[11px] text-[rgba(244,245,242,0.5)]">
+                <span className="env-num text-env-cream-dim text-[11px]">
                   on every stored version
                 </span>
               </div>
             </div>
 
-            <div className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.7)]">
+            <div className="env-cream-field env-shadow-paper-soft rounded-sm p-1.5">
               <div className="rounded-sm border border-[var(--env-cream-line)] px-5 py-5">
                 <div className="env-num space-y-3 text-[12.5px] leading-relaxed">
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">1</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">plaintext arrives over TLS</span>
+                    <span className="text-env-ink-dim w-4">1</span>
+                    <span className="text-env-ink-strong">plaintext arrives over TLS</span>
                   </div>
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">2</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
+                    <span className="text-env-ink-dim w-4">2</span>
+                    <span className="text-env-ink-strong">
                       nonce = random(12){" "}
-                      <span className="text-[rgba(22,24,29,0.62)]">
-                        {"// unique, per operation"}
-                      </span>
+                      <span className="text-env-ink-mid">{"// unique, per operation"}</span>
                     </span>
                   </div>
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">3</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
+                    <span className="text-env-ink-dim w-4">3</span>
+                    <span className="text-env-ink-strong">
                       ciphertext = AES-256-GCM(key, nonce, plaintext)
                     </span>
                   </div>
                   <div className="flex items-baseline gap-3">
-                    <span className="w-4 text-[rgba(22,24,29,0.4)]">4</span>
-                    <span className="text-[rgba(22,24,29,0.85)]">
+                    <span className="text-env-ink-dim w-4">4</span>
+                    <span className="text-env-ink-strong">
                       store base64(nonce ‖ ciphertext), one blob per version
                     </span>
                   </div>
-                  <div className="mt-4 border-t border-[var(--env-cream-line)] pt-3 text-[11px] text-[rgba(22,24,29,0.6)]">
+                  <div className="text-env-ink-mid mt-4 border-t border-[var(--env-cream-line)] pt-3 text-[11px]">
                     key lives in the server environment · GCM auth tag certifies integrity · every
                     retrieval is logged before decryption returns
                   </div>
@@ -156,7 +154,7 @@ export default function SecurityPage() {
             <h2 className="max-w-[18ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
               What is verified, and what is not claimed.
             </h2>
-            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+            <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
               The left column is enforceable in the running system. The right column is the set of
               things Vaultly does not have — listed so nobody has to guess.
             </p>
@@ -181,7 +179,7 @@ export default function SecurityPage() {
                       >
                         {col.title === "Not claimed" ? "✕" : "●"}
                       </span>
-                      <span className="text-[15px] leading-relaxed text-[rgba(244,245,242,0.8)]">
+                      <span className="text-env-cream-strong text-[15px] leading-relaxed">
                         {item}
                       </span>
                     </li>
@@ -202,7 +200,7 @@ export default function SecurityPage() {
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-8">
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">Found a vulnerability?</h2>
-              <p className="mt-4 max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+              <p className="text-env-cream-mid mt-4 max-w-[52ch] leading-relaxed">
                 We want to know before anyone else does. Report it to security@vaultly.dev with
                 reproduction steps; we treat every report seriously and respond during business
                 days.
@@ -211,7 +209,7 @@ export default function SecurityPage() {
             <div className="lg:col-span-4 lg:text-right">
               <a
                 href="mailto:security@vaultly.dev"
-                className="env-num inline-flex h-12 items-center justify-center rounded-sm border border-[rgba(244,245,242,0.4)] px-6 text-sm font-semibold tracking-wide transition-colors hover:bg-[rgba(244,245,242,0.08)]"
+                className="env-num border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
               >
                 security@vaultly.dev
               </a>
@@ -229,7 +227,7 @@ export default function SecurityPage() {
                 <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
                   Read the records, then run the vault.
                 </h2>
-                <p className="mt-4 max-w-[48ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+                <p className="text-env-cream-mid mt-4 max-w-[48ch] leading-relaxed">
                   The design records are in the repository; the vault is free to start and takes two
                   minutes.
                 </p>
@@ -237,7 +235,7 @@ export default function SecurityPage() {
               <div className="flex flex-col gap-4 sm:flex-row lg:col-span-4 lg:justify-end">
                 <Link
                   href="/features"
-                  className="inline-flex h-12 items-center justify-center rounded-sm border border-[rgba(244,245,242,0.4)] px-6 text-sm font-semibold tracking-wide transition-colors hover:bg-[rgba(244,245,242,0.08)]"
+                  className="border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
                 >
                   See the features
                 </Link>

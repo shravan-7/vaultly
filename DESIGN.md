@@ -120,6 +120,9 @@ A restrained postal palette: one ground, one opened field, one seal blue, one st
 - **Opened Cream** (oklch(0.9685 0.0041 120.89)): the unsealed sheet. Appears only where content has been deliberately opened — decrypted values, the leak demo, the encryption pipeline.
 - **Cream Deep** (oklch(0.9346 0.0081 113.9)): inset fields inside opened sheets.
 
+### Alpha Ladder
+Opacity is drawn from a fixed ladder per stock — no ad-hoc alpha steps. On ink: cream at 8% (faint), 45% (dim), 70% (mid), 85% (strong). On cream: ink at 15% (faint), 40% (dim), 60% (mid), 85% (strong). Indigo contributes two: wash (14% on seal indigo, for certificate fills and quiet borders) and line (50% on bright, for underlines and rules). Exposed as Tailwind utilities (`text-env-cream-mid`, `border-env-ink-dim`, …) backed by `--env-*` tokens in globals.css.
+
 ### Named Rules
 **The Two-Envelope Rule.** Every surface is sealed (hatch over ink) or opened (cream). A neutral panel on the navy ground, or a hatched panel on cream, is a system violation — the two-state logic is the design.
 **The Irreversible Red Rule.** Red marks only what cannot be undone: revocations, VOID, logged openings. Red as decoration, emphasis, or a generic error accent empties the stamp of meaning.

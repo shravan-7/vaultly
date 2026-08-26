@@ -123,7 +123,7 @@ export default function FeaturesPage() {
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
             Everything the vault does, itemized.
           </h1>
-          <p className="mt-6 max-w-[56ch] text-lg leading-relaxed text-[rgba(244,245,242,0.72)]">
+          <p className="text-env-cream-mid mt-6 max-w-[56ch] text-lg leading-relaxed">
             No roadmap items dressed as features. Every line below ships in the product today — and
             the list is organized the way a team actually uses it: store, grant, open, share, audit.
           </p>
@@ -140,11 +140,9 @@ export default function FeaturesPage() {
             <a
               key={category.id}
               href={`#${category.id}`}
-              className="env-num shrink-0 text-[11px] tracking-[0.18em] text-[rgba(244,245,242,0.6)] uppercase transition-colors hover:text-[var(--env-cream)]"
+              className="env-num text-env-cream-mid shrink-0 text-[11px] tracking-[0.18em] uppercase transition-colors hover:text-[var(--env-cream)]"
             >
-              <span className="mr-2 text-[rgba(244,245,242,0.35)]">
-                {String(i + 1).padStart(2, "0")}
-              </span>
+              <span className="text-env-cream-dim mr-2">{String(i + 1).padStart(2, "0")}</span>
               {category.title}
             </a>
           ))}
@@ -165,7 +163,7 @@ export default function FeaturesPage() {
               <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
                 {category.title}
               </h2>
-              <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+              <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
                 {category.intro}
               </p>
             </div>
@@ -178,7 +176,7 @@ export default function FeaturesPage() {
                   <span className="env-num text-[13px] font-medium tracking-[0.04em] text-[var(--env-cream)]">
                     {feature.name}
                   </span>
-                  <p className="max-w-[60ch] text-[15px] leading-relaxed text-[rgba(244,245,242,0.72)]">
+                  <p className="text-env-cream-mid max-w-[60ch] text-[15px] leading-relaxed">
                     {feature.line}
                   </p>
                 </li>
@@ -197,7 +195,7 @@ export default function FeaturesPage() {
                 <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
                   The manifest is short. The vault is free.
                 </h2>
-                <p className="mt-4 max-w-[48ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+                <p className="text-env-cream-mid mt-4 max-w-[48ch] leading-relaxed">
                   One vault, twenty secrets, five members, and the full audit log — no card, two
                   minutes.
                 </p>
@@ -205,7 +203,7 @@ export default function FeaturesPage() {
               <div className="flex flex-col gap-4 sm:flex-row lg:col-span-4 lg:justify-end">
                 <Link
                   href="/security"
-                  className="inline-flex h-12 items-center justify-center rounded-sm border border-[rgba(244,245,242,0.4)] px-6 text-sm font-semibold tracking-wide transition-colors hover:bg-[rgba(244,245,242,0.08)]"
+                  className="border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
                 >
                   Read the security spec
                 </Link>

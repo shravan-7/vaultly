@@ -25,7 +25,7 @@ export function MarketingHeader() {
           <span className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--env-cream)]">
             Vaultly
           </span>
-          <span className="env-num ml-1 hidden text-[10px] tracking-[0.22em] text-[rgba(244,245,242,0.58)] uppercase sm:inline">
+          <span className="env-num text-env-cream-mid ml-1 hidden text-[10px] tracking-[0.22em] uppercase sm:inline">
             sealed
           </span>
         </Link>
@@ -35,7 +35,7 @@ export function MarketingHeader() {
             <Link
               key={item.href}
               href={item.href}
-              className="env-num text-[12px] tracking-[0.18em] text-[rgba(244,245,242,0.65)] uppercase transition-colors hover:text-[var(--env-cream)]"
+              className="env-num text-env-cream-mid text-[12px] tracking-[0.18em] uppercase transition-colors hover:text-[var(--env-cream)]"
             >
               {item.label}
             </Link>
@@ -45,7 +45,7 @@ export function MarketingHeader() {
         <div className="hidden items-center gap-3 sm:flex">
           <Link
             href="/signin"
-            className="inline-flex h-10 items-center px-4 text-sm text-[rgba(244,245,242,0.75)] transition-colors hover:text-[var(--env-cream)]"
+            className="text-env-cream-mid inline-flex h-10 items-center px-4 text-sm transition-colors hover:text-[var(--env-cream)]"
           >
             Sign in
           </Link>
@@ -59,7 +59,7 @@ export function MarketingHeader() {
 
         <button
           onClick={() => setOpen(!open)}
-          className="env-num flex size-10 items-center justify-center rounded-sm border border-[var(--env-line)] text-[11px] tracking-[0.18em] text-[rgba(244,245,242,0.7)] uppercase sm:hidden"
+          className="env-num text-env-cream-mid flex size-10 items-center justify-center rounded-sm border border-[var(--env-line)] text-[11px] tracking-[0.18em] uppercase sm:hidden"
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
         >
@@ -75,7 +75,7 @@ export function MarketingHeader() {
                 key={item.href}
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="env-num block border-b border-[var(--env-line-soft)] py-4 text-[13px] tracking-[0.18em] text-[rgba(244,245,242,0.8)] uppercase last:border-0"
+                className="env-num text-env-cream-strong block border-b border-[var(--env-line-soft)] py-4 text-[13px] tracking-[0.18em] uppercase last:border-0"
               >
                 {item.label}
               </Link>
@@ -84,7 +84,7 @@ export function MarketingHeader() {
               <Link
                 href="/signin"
                 onClick={() => setOpen(false)}
-                className="inline-flex h-11 items-center justify-center rounded-sm border border-[var(--env-line)] text-sm text-[rgba(244,245,242,0.8)]"
+                className="text-env-cream-strong inline-flex h-11 items-center justify-center rounded-sm border border-[var(--env-line)] text-sm"
               >
                 Sign in
               </Link>

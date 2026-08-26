@@ -22,9 +22,7 @@ export default function TermsPage() {
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
             The terms of carriage.
           </h1>
-          <p className="env-num mt-6 text-[13px] text-[rgba(244,245,242,0.6)]">
-            Last updated: June 15, 2026
-          </p>
+          <p className="env-num text-env-cream-mid mt-6 text-[13px]">Last updated: June 15, 2026</p>
         </div>
       </section>
 
@@ -41,10 +39,10 @@ export default function TermsPage() {
                       href={`#${section.id}`}
                       className="group flex items-baseline gap-4 py-3 transition-colors hover:text-[var(--env-cream)]"
                     >
-                      <span className="env-num text-[11px] text-[rgba(244,245,242,0.4)]">
+                      <span className="env-num text-env-cream-dim text-[11px]">
                         {String(i + 1).padStart(2, "0")}
                       </span>
-                      <span className="text-[14px] text-[rgba(244,245,242,0.72)] transition-colors group-hover:text-[var(--env-cream)]">
+                      <span className="text-env-cream-mid text-[14px] transition-colors group-hover:text-[var(--env-cream)]">
                         {section.title}
                       </span>
                     </a>
@@ -56,7 +54,7 @@ export default function TermsPage() {
             <div className="max-w-[64ch] lg:col-span-8">
               <section id="acceptance" className="scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Acceptance of terms</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   By accessing or using Vaultly, you agree to be bound by these Terms of Service. If
                   you do not agree to these terms, please do not use the service.
                 </p>
@@ -66,7 +64,7 @@ export default function TermsPage() {
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">
                   Account responsibilities
                 </h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   You are responsible for maintaining the confidentiality of your account
                   credentials and for all activities that occur under your account. You agree to
                   notify us immediately of any unauthorized use of your account.
@@ -75,7 +73,7 @@ export default function TermsPage() {
 
               <section id="acceptable-use" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Acceptable use</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   You agree not to use Vaultly to store illegal content, violate the security of any
                   computer network, or attempt to gain unauthorized access to any service or data.
                   We reserve the right to terminate accounts that violate these terms.
@@ -84,7 +82,7 @@ export default function TermsPage() {
 
               <section id="service-availability" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Service availability</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   Vaultly is provided &quot;as is&quot; without warranties of any kind. We do not
                   guarantee uninterrupted service or that the service will be free of errors.
                 </p>
@@ -92,7 +90,7 @@ export default function TermsPage() {
 
               <section id="changes" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Changes to terms</h2>
-                <p className="mt-4 leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
                   We reserve the right to modify these terms at any time. Continued use of the
                   service after changes constitutes acceptance of the new terms.
                 </p>

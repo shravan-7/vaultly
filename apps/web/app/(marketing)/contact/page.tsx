@@ -33,7 +33,7 @@ export default function ContactPage() {
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
             Write to the registry.
           </h1>
-          <p className="mt-6 max-w-[56ch] text-lg leading-relaxed text-[rgba(244,245,242,0.72)]">
+          <p className="text-env-cream-mid mt-6 max-w-[56ch] text-lg leading-relaxed">
             Three addresses, three duties. Pick the one that matches the errand and it lands with
             the person who can act on it.
           </p>
@@ -48,21 +48,21 @@ export default function ContactPage() {
               <li
                 key={route.address}
                 className={`grid gap-3 border-b border-[var(--env-line-soft)] py-6 sm:grid-cols-[5ch_16ch_1fr_auto] sm:items-baseline sm:gap-8 ${
-                  route.label === "Security" ? "bg-[rgba(44,74,154,0.1)]" : ""
+                  route.label === "Security" ? "bg-env-indigo-wash" : ""
                 }`}
               >
-                <span className="env-num text-[11px] tracking-[0.22em] text-[rgba(244,245,242,0.45)]">
+                <span className="env-num text-env-cream-dim text-[11px] tracking-[0.22em]">
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 <span className="env-num text-[13px] font-medium tracking-[0.1em] text-[var(--env-cream)] uppercase">
                   {route.label}
                 </span>
-                <p className="max-w-[52ch] text-[15px] leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid max-w-[52ch] text-[15px] leading-relaxed">
                   {route.line}
                 </p>
                 <a
                   href={`mailto:${route.address}`}
-                  className="env-num text-[13px] text-[var(--env-indigo-bright)] underline decoration-[rgba(74,108,195,0.5)] underline-offset-[5px] transition-colors hover:text-[var(--env-cream)]"
+                  className="env-num decoration-env-indigo-line text-[13px] text-[var(--env-indigo-bright)] underline underline-offset-[5px] transition-colors hover:text-[var(--env-cream)]"
                 >
                   {route.address}
                 </a>
@@ -83,7 +83,7 @@ export default function ContactPage() {
               <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
                 Or put it in writing here.
               </h2>
-              <p className="mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+              <p className="text-env-cream-mid mt-5 max-w-[44ch] leading-relaxed">
                 The form drafts the message in your own mail client — nothing is sent through our
                 servers, and nothing is stored. If you prefer, the addresses above work the same
                 way.
@@ -95,12 +95,12 @@ export default function ContactPage() {
               action="mailto:hello@vaultly.dev"
               method="post"
               encType="text/plain"
-              className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.7)]"
+              className="env-cream-field env-shadow-paper-soft rounded-sm p-1.5"
             >
               <div className="rounded-sm border border-[var(--env-cream-line)] px-5 py-5">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                    <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                       Name
                     </span>
                     <input
@@ -108,11 +108,11 @@ export default function ContactPage() {
                       name="name"
                       required
                       placeholder="Your name"
-                      className="env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none"
+                      className="env-num placeholder:text-env-ink-dim mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] focus:border-[var(--env-indigo)] focus:outline-none"
                     />
                   </label>
                   <label className="block">
-                    <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                    <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                       Email
                     </span>
                     <input
@@ -120,12 +120,12 @@ export default function ContactPage() {
                       name="email"
                       required
                       placeholder="you@example.com"
-                      className="env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none"
+                      className="env-num placeholder:text-env-ink-dim mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] focus:border-[var(--env-indigo)] focus:outline-none"
                     />
                   </label>
                 </div>
                 <label className="mt-4 block">
-                  <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                  <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
                     Message
                   </span>
                   <textarea
@@ -133,7 +133,7 @@ export default function ContactPage() {
                     required
                     rows={5}
                     placeholder="How can we help?"
-                    className="env-num mt-2 w-full resize-none rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--env-ink)] placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none"
+                    className="env-num placeholder:text-env-ink-dim mt-2 w-full resize-none rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--env-ink)] focus:border-[var(--env-indigo)] focus:outline-none"
                   />
                 </label>
                 <button

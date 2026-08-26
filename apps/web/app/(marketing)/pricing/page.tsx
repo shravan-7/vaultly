@@ -65,7 +65,7 @@ export default function PricingPage() {
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
             Two certificates. One is free.
           </h1>
-          <p className="mt-6 max-w-[56ch] text-lg leading-relaxed text-[rgba(244,245,242,0.72)]">
+          <p className="text-env-cream-mid mt-6 max-w-[56ch] text-lg leading-relaxed">
             The free plan is a complete vault, not a trial — no card, no billing details, no clock.
             Pro lifts every limit when the team grows past them.
           </p>
@@ -81,17 +81,17 @@ export default function PricingPage() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-semibold">Free</h2>
-                  <p className="env-num mt-1 text-[13px] text-[rgba(244,245,242,0.6)]">
+                  <p className="env-num text-env-cream-mid mt-1 text-[13px]">
                     for solo vaults and small teams
                   </p>
                 </div>
-                <span className="env-num rounded-sm border border-[var(--env-line)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.6)] uppercase">
+                <span className="env-num text-env-cream-mid rounded-sm border border-[var(--env-line)] px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
                   no card
                 </span>
               </div>
               <div className="env-num mt-6 flex items-baseline gap-2">
                 <span className="text-4xl font-semibold tracking-tight">$0</span>
-                <span className="text-sm text-[rgba(244,245,242,0.58)]">forever</span>
+                <span className="text-env-cream-mid text-sm">forever</span>
               </div>
               <dl className="env-num mt-6 space-y-0 border-t border-[var(--env-line-soft)] text-[12.5px]">
                 {freeLimits.map(([term, value]) => (
@@ -99,7 +99,7 @@ export default function PricingPage() {
                     key={term}
                     className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-2.5"
                   >
-                    <dt className="text-[rgba(244,245,242,0.75)]">{term}</dt>
+                    <dt className="text-env-cream-mid">{term}</dt>
                     <dd className="text-[var(--env-cream)]">{value}</dd>
                   </div>
                 ))}
@@ -107,7 +107,7 @@ export default function PricingPage() {
               <div className="env-perf mt-8 h-3.5" aria-hidden />
               <Link
                 href="/signup"
-                className="mt-5 inline-flex h-12 items-center justify-center rounded-sm border border-[rgba(244,245,242,0.4)] px-6 text-sm font-semibold tracking-wide transition-colors hover:bg-[rgba(244,245,242,0.08)]"
+                className="border-env-cream-dim hover:bg-env-cream-faint mt-5 inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
               >
                 Tear off a free vault
               </Link>
@@ -115,17 +115,17 @@ export default function PricingPage() {
 
             {/* Double-rule certificate frame (the inset before:-border) is
                the Pro tier marker from DESIGN.md */}
-            <div className="relative flex flex-col rounded-sm border border-[var(--env-indigo)] bg-[rgba(44,74,154,0.14)] p-8 before:pointer-events-none before:absolute before:inset-[5px] before:rounded-sm before:border before:border-[rgba(74,108,195,0.45)]">
-              <span className="env-num absolute top-6 right-6 rounded-sm border border-[rgba(74,108,195,0.55)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.85)] uppercase">
+            <div className="bg-env-indigo-wash before:border-env-indigo-line relative flex flex-col rounded-sm border border-[var(--env-indigo)] p-8 before:pointer-events-none before:absolute before:inset-[5px] before:rounded-sm before:border">
+              <span className="env-num border-env-indigo-line text-env-cream-strong absolute top-6 right-6 rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
                 unlimited
               </span>
               <h2 className="text-xl font-semibold">Pro</h2>
-              <p className="env-num mt-1 text-[13px] text-[rgba(244,245,242,0.6)]">
+              <p className="env-num text-env-cream-mid mt-1 text-[13px]">
                 for orgs that run on their secrets
               </p>
               <div className="env-num mt-6 flex items-baseline gap-2">
                 <span className="text-4xl font-semibold tracking-tight">Pro</span>
-                <span className="text-sm text-[rgba(244,245,242,0.58)]">unlimited everything</span>
+                <span className="text-env-cream-mid text-sm">unlimited everything</span>
               </div>
               <dl className="env-num mt-6 space-y-0 border-t border-[var(--env-line-soft)] text-[12.5px]">
                 {proLimits.map(([term, value]) => (
@@ -133,7 +133,7 @@ export default function PricingPage() {
                     key={term}
                     className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-2.5"
                   >
-                    <dt className="text-[rgba(244,245,242,0.85)]">{term}</dt>
+                    <dt className="text-env-cream-strong">{term}</dt>
                     <dd className="text-[var(--env-cream)]">{value}</dd>
                   </div>
                 ))}
@@ -157,7 +157,7 @@ export default function PricingPage() {
             <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
               Questions, answered plainly.
             </h2>
-            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+            <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
               Especially the one about why you can&apos;t give us money yet.
             </p>
           </div>
@@ -170,12 +170,12 @@ export default function PricingPage() {
                   </span>
                   <span
                     aria-hidden
-                    className="env-num shrink-0 text-[13px] text-[rgba(244,245,242,0.5)] transition-transform group-open:rotate-45"
+                    className="env-num text-env-cream-dim shrink-0 text-[13px] transition-transform group-open:rotate-45"
                   >
                     +
                   </span>
                 </summary>
-                <p className="max-w-[64ch] pb-6 text-[15px] leading-relaxed text-[rgba(244,245,242,0.72)]">
+                <p className="text-env-cream-mid max-w-[64ch] pb-6 text-[15px] leading-relaxed">
                   {faq.a}
                 </p>
               </details>
@@ -191,7 +191,7 @@ export default function PricingPage() {
             <h2 className="mx-auto max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
               Start on the free certificate.
             </h2>
-            <p className="mx-auto mt-4 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+            <p className="text-env-cream-mid mx-auto mt-4 max-w-[44ch] leading-relaxed">
               Two minutes to a working vault. If Pro ever matters to you, it will still be there.
             </p>
             <Link
