@@ -1,157 +1,104 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, X, Menu } from "lucide-react";
 import { useState } from "react";
 import { Logo } from "@/components/logo";
 
 export function MarketingHeader() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  const nav = [
+    { href: "/features", label: "Features" },
+    { href: "/security", label: "Security" },
+    { href: "/pricing", label: "Pricing" },
+  ];
 
   return (
-    <nav className="border-border bg-card/90 sticky top-0 z-50 border-b backdrop-blur-md">
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-20 items-center justify-between">
-          {/* Logo - Amplified scale */}
-          <Link href="/" className="transition-opacity hover:opacity-90">
-            <Logo size={44} />
-          </Link>
+    <header className="env-surface sticky top-0 z-50 border-b border-[var(--env-line)] bg-[var(--env-ink)]">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <Link
+          href="/"
+          className="flex items-center gap-3 transition-opacity hover:opacity-90"
+          aria-label="Vaultly home"
+        >
+          <Logo size={30} showText={false} />
+          <span className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--env-cream)]">
+            Vaultly
+          </span>
+          <span className="env-num ml-1 hidden text-[10px] tracking-[0.22em] text-[rgba(244,245,242,0.58)] uppercase sm:inline">
+            sealed
+          </span>
+        </Link>
 
-          {/* Desktop Navigation links - More prominent */}
-          <div className="hidden items-center gap-10 sm:flex">
+        <nav className="hidden items-center gap-8 sm:flex" aria-label="Main">
+          {nav.map((item) => (
             <Link
-              href="/features"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+              key={item.href}
+              href={item.href}
+              className="env-num text-[12px] tracking-[0.18em] text-[rgba(244,245,242,0.65)] uppercase transition-colors hover:text-[var(--env-cream)]"
             >
-              Features
+              {item.label}
             </Link>
-            <a
-              href="/security"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Security
-            </a>
-            <Link
-              href="/pricing"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background after:bg-accent relative rounded-md px-2 py-1 text-sm font-medium transition-colors after:absolute after:-bottom-4 after:left-0 after:h-0.5 after:w-full after:scale-x-0 after:transition-transform after:content-[''] after:hover:scale-x-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Pricing
-            </Link>
-          </div>
+          ))}
+        </nav>
 
-          {/* CTA buttons - Amplified hierarchy */}
-          <div className="hidden items-center gap-4 sm:flex">
-            <Link
-              href="/signin"
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background rounded-lg px-4 py-2.5 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/signup"
-              className="group bg-accent text-accent-foreground hover:bg-accent-hover hover:shadow-accent/25 active:bg-accent-active focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-12 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all hover:-translate-y-px hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:translate-y-0"
-            >
-              Get Started
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
-            </Link>
-          </div>
-
-          {/* Mobile menu button */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="focus-visible:ring-accent/50 focus-visible:ring-offset-background hover:bg-muted/50 flex size-11 items-center justify-center rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none sm:hidden"
-            aria-expanded={mobileMenuOpen}
-            aria-label="Toggle menu"
+        <div className="hidden items-center gap-3 sm:flex">
+          <Link
+            href="/signin"
+            className="inline-flex h-10 items-center px-4 text-sm text-[rgba(244,245,242,0.75)] transition-colors hover:text-[var(--env-cream)]"
           >
-            {mobileMenuOpen ? (
-              <X className="size-6" strokeWidth={1.5} />
-            ) : (
-              <Menu className="size-6" strokeWidth={1.5} />
-            )}
-          </button>
+            Sign in
+          </Link>
+          <Link
+            href="/signup"
+            className="env-seal inline-flex h-10 items-center px-5 text-[13px] font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
+          >
+            Start free
+          </Link>
         </div>
+
+        <button
+          onClick={() => setOpen(!open)}
+          className="env-num flex size-10 items-center justify-center rounded-sm border border-[var(--env-line)] text-[11px] tracking-[0.18em] text-[rgba(244,245,242,0.7)] uppercase sm:hidden"
+          aria-expanded={open}
+          aria-label={open ? "Close menu" : "Open menu"}
+        >
+          {open ? "close" : "menu"}
+        </button>
       </div>
 
-      {/* Mobile menu - Slide-out drawer */}
-      <div
-        className={`bg-card border-border fixed inset-y-0 right-0 z-50 w-full max-w-sm transform border-l shadow-2xl transition-transform duration-300 ease-out sm:hidden ${
-          mobileMenuOpen ? "translate-x-0" : "translate-x-full"
-        }`}
-        aria-hidden={!mobileMenuOpen}
-      >
-        {/* Backdrop */}
-        {mobileMenuOpen && (
-          <div
-            className="bg-background/90 fixed inset-0 backdrop-blur-sm transition-opacity"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-        )}
-
-        {/* Menu content */}
-        <div className="relative flex h-full flex-col">
-          {/* Header */}
-          <div className="border-border flex items-center justify-between border-b px-4 py-5">
-            <Link href="/" onClick={() => setMobileMenuOpen(false)}>
-              <Logo size={40} />
-            </Link>
-            <button
-              onClick={() => setMobileMenuOpen(false)}
-              className="focus-visible:ring-accent/50 hover:bg-muted/50 flex size-9 items-center justify-center rounded-xl transition-colors focus-visible:ring-2 focus-visible:outline-none"
-              aria-label="Close menu"
-            >
-              <X className="size-5" strokeWidth={1.5} />
-            </button>
-          </div>
-
-          {/* Navigation links */}
-          <div className="flex-1 overflow-y-auto px-4 py-6">
-            <div className="space-y-1">
+      {open && (
+        <div className="env-hatch-strong border-t border-[var(--env-line)] sm:hidden">
+          <nav className="mx-auto max-w-7xl px-4 py-4 sm:px-6" aria-label="Mobile">
+            {nav.map((item) => (
               <Link
-                href="/features"
-                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
+                key={item.href}
+                href={item.href}
+                onClick={() => setOpen(false)}
+                className="env-num block border-b border-[var(--env-line-soft)] py-4 text-[13px] tracking-[0.18em] text-[rgba(244,245,242,0.8)] uppercase last:border-0"
               >
-                Features
+                {item.label}
               </Link>
-              <Link
-                href="/security"
-                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Security
-              </Link>
-              <Link
-                href="/pricing"
-                className="text-foreground hover:bg-accent/10 block rounded-xl px-4 py-3.5 text-base font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Pricing
-              </Link>
-            </div>
-          </div>
-
-          {/* CTA buttons */}
-          <div className="border-border border-t px-4 py-6">
-            <div className="space-y-3">
+            ))}
+            <div className="mt-4 grid grid-cols-2 gap-3 pb-2">
               <Link
                 href="/signin"
-                className="text-muted-foreground hover:text-foreground hover:bg-muted/50 block w-full rounded-xl px-4 py-3 text-center text-sm font-medium transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => setOpen(false)}
+                className="inline-flex h-11 items-center justify-center rounded-sm border border-[var(--env-line)] text-sm text-[rgba(244,245,242,0.8)]"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="group bg-accent text-accent-foreground hover:bg-accent-hover hover:shadow-accent/25 focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold transition-all hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => setOpen(false)}
+                className="env-seal inline-flex h-11 items-center justify-center text-[13px] font-semibold tracking-wide"
               >
-                Get Started
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+                Start free
               </Link>
             </div>
-          </div>
+          </nav>
         </div>
-      </div>
-    </nav>
+      )}
+    </header>
   );
 }

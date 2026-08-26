@@ -1,16 +1,15 @@
 import { MarketingHeader, MarketingFooter } from "@/components/marketing";
+import "./envelope.css";
+
 /**
  * Marketing Layout - Public pages (homepage, pricing)
  *
- * This layout wraps public-facing pages with marketing navigation and footer.
- * Uses Server Components for optimal SEO and zero client JS.
- *
  * @see apps/web/app/(marketing)/page.tsx - Homepage
- * @see apps/web/app/(marketing)/pricing/page.tsx - Pricing comparison
+ * @see apps/web/app/(marketing)/pricing/page.tsx - Pricing
  */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
+    <div className="env-surface flex min-h-screen flex-col bg-[var(--env-ink)] text-[var(--env-cream)] antialiased">
       <MarketingHeader />
       {children}
       <MarketingFooter />

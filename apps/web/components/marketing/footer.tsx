@@ -1,150 +1,95 @@
 import Link from "next/link";
-import { Lock, Code, X, Mail } from "lucide-react";
 import { Logo } from "@/components/logo";
 
-const footerLinks = {
-  product: [
-    { href: "/pricing", label: "Pricing" },
-    { href: "/features", label: "Features" },
-    { href: "/security", label: "Security" },
-  ],
-  company: [
-    { href: "/contact", label: "Contact" },
-    { href: "/privacy", label: "Privacy" },
-    { href: "/terms", label: "Terms" },
-  ],
-  social: [
-    { href: "https://github.com/vaultly", label: "GitHub", icon: Code },
-    { href: "https://twitter.com/vaultly", label: "Twitter", icon: X },
-    { href: "mailto:hello@vaultly.dev", label: "Email", icon: Mail },
-  ],
-};
+const columns = [
+  {
+    heading: "Product",
+    links: [
+      { href: "/features", label: "Features" },
+      { href: "/security", label: "Security" },
+      { href: "/pricing", label: "Pricing" },
+    ],
+  },
+  {
+    heading: "Company",
+    links: [
+      { href: "/contact", label: "Contact" },
+      { href: "/privacy", label: "Privacy" },
+      { href: "/terms", label: "Terms" },
+    ],
+  },
+];
 
 export function MarketingFooter() {
-  const currentYear = new Date().getFullYear();
+  const year = new Date().getFullYear();
 
   return (
-    <footer className="border-border bg-card border-t">
+    <footer className="env-surface border-t border-[var(--env-line)] bg-[var(--env-ink)]">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Brand column */}
-          <div className="space-y-4">
-            <Link href="/" className="flex items-center">
-              <Logo size={32} />
-            </Link>
-            <p className="text-muted-foreground max-w-xs text-sm">
-              Secure credential sharing for engineering teams. Encrypt, organize, and monitor access
-              with full audit logging.
+        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="lg:col-span-5">
+            <div className="flex items-center gap-3">
+              <Logo size={26} showText={false} />
+              <span className="text-[15px] font-semibold text-[var(--env-cream)]">Vaultly</span>
+            </div>
+            <p className="mt-4 max-w-[36ch] text-sm leading-relaxed text-[rgba(244,245,242,0.6)]">
+              Sealed credential sharing for engineering teams. Every secret encrypted, every access
+              logged, every grant revocable.
             </p>
-            <div className="flex gap-4">
-              {footerLinks.social.map((social) => {
-                const Icon = social.icon;
-                return (
-                  <a
-                    key={social.label}
-                    href={social.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="border-border bg-card text-muted-foreground hover:text-foreground hover:border-border-subtle focus-visible:ring-accent/50 flex size-9 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                    aria-label={social.label}
-                  >
-                    <Icon className="size-4" strokeWidth={1.5} />
-                  </a>
-                );
-              })}
+            <div className="env-num mt-6 inline-flex items-center gap-3 rounded-sm border border-[var(--env-line-soft)] px-3 py-2 text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.5)] uppercase">
+              <span aria-hidden>✉</span>
+              hello@vaultly.dev
             </div>
           </div>
 
-          {/* Product links */}
-          <div>
-            <h3 className="mb-4 text-sm font-semibold">Product</h3>
-            <ul className="space-y-3">
-              {footerLinks.product.map((link) => (
-                <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 rounded-md text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {columns.map((col) => (
+            <nav key={col.heading} className="lg:col-span-2" aria-label={col.heading}>
+              <h3 className="env-num text-[10px] tracking-[0.22em] text-[rgba(244,245,242,0.58)] uppercase">
+                {col.heading}
+              </h3>
+              <ul className="mt-5 space-y-3">
+                {col.links.map((link) => (
+                  <li key={link.href}>
+                    <Link
+                      href={link.href}
+                      className="text-sm text-[rgba(244,245,242,0.7)] underline decoration-transparent underline-offset-[5px] transition-colors hover:text-[var(--env-cream)] hover:decoration-[rgba(74,108,195,0.6)]"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
 
-          {/* Company links */}
-          <div>
-            <h3 className="mb-4 text-sm font-semibold">Company</h3>
-            <ul className="space-y-3">
-              {footerLinks.company.map((link) => (
-                <li key={link.label}>
-                  <Link
-                    href={link.href}
-                    className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 rounded-md text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Security badge */}
-          <div>
-            <h3 className="mb-4 text-sm font-semibold">Security</h3>
-            <div className="space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="bg-accent/10 mt-0.5 flex size-5 shrink-0 items-center justify-center rounded">
-                  <Lock className="text-accent size-3" strokeWidth={2} />
-                </div>
-                <div className="text-muted-foreground text-xs">
-                  <p className="text-foreground mb-1 font-medium">AES-256-GCM</p>
-                  <p>Encryption at rest</p>
-                </div>
+          <div className="lg:col-span-3">
+            <h3 className="env-num text-[10px] tracking-[0.22em] text-[rgba(244,245,242,0.58)] uppercase">
+              Spec
+            </h3>
+            <dl className="env-num mt-5 space-y-2.5 text-[11.5px] text-[rgba(244,245,242,0.6)]">
+              <div className="flex justify-between gap-4 border-b border-[var(--env-line-soft)] pb-2">
+                <dt>Cipher</dt>
+                <dd className="text-[rgba(244,245,242,0.85)]">AES-256-GCM</dd>
               </div>
-              <div className="flex items-start gap-3">
-                <div className="bg-accent/10 mt-0.5 flex size-5 shrink-0 items-center justify-center rounded">
-                  <svg
-                    className="text-accent size-3"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    strokeWidth="2"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"
-                    />
-                  </svg>
-                </div>
-                <div className="text-muted-foreground text-xs">
-                  <p className="text-foreground mb-1 font-medium">SOC 2 Type II</p>
-                  <p>Compliant</p>
-                </div>
+              <div className="flex justify-between gap-4 border-b border-[var(--env-line-soft)] pb-2">
+                <dt>Audit</dt>
+                <dd className="text-[rgba(244,245,242,0.85)]">append-only</dd>
               </div>
-            </div>
+              <div className="flex justify-between gap-4">
+                <dt>Isolation</dt>
+                <dd className="text-[rgba(244,245,242,0.85)]">workspace</dd>
+              </div>
+            </dl>
           </div>
         </div>
 
-        {/* Bottom bar */}
-        <div className="border-border mt-12 flex flex-col items-center justify-between gap-4 border-t pt-8 sm:flex-row">
-          <p className="text-muted-foreground text-sm">
-            © {currentYear} Vaultly. All rights reserved.
+        <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-[var(--env-line-soft)] pt-6 sm:flex-row sm:items-center">
+          <p className="env-num text-[11px] text-[rgba(244,245,242,0.58)]">
+            © {year} Vaultly · all rights reserved
           </p>
-          <div className="text-muted-foreground flex gap-6 text-sm">
-            <Link
-              href="/privacy"
-              className="hover:text-foreground focus-visible:ring-accent/50 rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
-            >
-              Privacy
-            </Link>
-            <Link
-              href="/terms"
-              className="hover:text-foreground focus-visible:ring-accent/50 rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
-            >
-              Terms
-            </Link>
-          </div>
+          <p className="env-num text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.55)] uppercase">
+            every open leaves a record
+          </p>
         </div>
       </div>
     </footer>

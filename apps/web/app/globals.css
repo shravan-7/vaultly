@@ -37,105 +37,160 @@
   --color-warning: var(--warning);
   --color-error: var(--error);
   --color-info: var(--info);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* Envelope type ramp (DESIGN.md typography.scale) as utilities. */
+  --text-micro: var(--env-text-micro);
+  --text-stamp: var(--env-text-stamp);
+  --text-caption: var(--env-text-caption);
+  --text-caption-2: var(--env-text-caption-2);
+  --text-data-sm: var(--env-text-data-sm);
+  --text-data: var(--env-text-data);
+  --text-data-lg: var(--env-text-data-lg);
+  --text-body: var(--env-text-body);
+  --text-body-lg: var(--env-text-body-lg);
+
+  /* Envelope palette as utilities: bg-env-ink, text-env-cream, etc. */
+  --color-env-ink: var(--env-ink);
+  --color-env-ink-2: var(--env-ink-2);
+  --color-env-cream: var(--env-cream);
+  --color-env-cream-2: var(--env-cream-2);
+  --color-env-indigo: var(--env-indigo);
+  --color-env-indigo-bright: var(--env-indigo-bright);
+  --color-env-red: var(--env-red);
+  --color-env-red-ink: var(--env-red-ink);
 }
 
 :root {
-  /* Light theme - Vaultly OKLCH neutrals */
-  --background: oklch(0.98 0 0);
-  --foreground: oklch(0.2 0 0);
-  --card: oklch(0.94 0 0);
-  --card-foreground: oklch(0.2 0 0);
-  --popover: oklch(0.94 0 0);
-  --popover-foreground: oklch(0.2 0 0);
-  --primary: oklch(0.2 0 0);
-  --primary-foreground: oklch(0.98 0 0);
-  --secondary: oklch(0.94 0 0);
-  --secondary-foreground: oklch(0.2 0 0);
-  --muted: oklch(0.9 0 0);
-  --muted-foreground: oklch(0.45 0 0);
-  --accent: oklch(0.94 0 0);
-  --accent-foreground: oklch(0.2 0 0);
-  --destructive: oklch(0.65 0.2 25);
-  --border: oklch(0.85 0 0);
-  --border-subtle: oklch(0.9 0 0);
-  --input: oklch(0.85 0 0);
-  --ring: oklch(0.65 0.15 160 / 50%);
+  /*
+   * The Security Envelope — world tokens. DESIGN.md is normative.
+   * Sealed state: hatch over ink. Opened state: cream. Red: irreversible.
+   * Palette authored in OKLCH (ink/indigo hue ≈ 268, cream ≈ 120, red ≈ 31);
+   * values are browser-exact conversions, not hand-rounded. Alpha colors
+   * use OKLCH slash syntax derived from the same three hues.
+   */
+  --env-ink: oklch(0.2091 0.0104 268.24);
+  --env-ink-2: oklch(0.2435 0.0141 267.03);
+  --env-ink-deep: oklch(0.1914 0.0106 268.17);
+  --env-cream: oklch(0.9685 0.0041 120.89);
+  --env-cream-2: oklch(0.9346 0.0081 113.9);
+  --env-indigo: oklch(0.4328 0.1356 265.57);
+  --env-indigo-bright: oklch(0.5495 0.1409 265.89);
+  --env-indigo-hover: oklch(0.6356 0.1206 267.78);
+  --env-indigo-deep: oklch(0.3633 0.1158 266.69);
+  --env-indigo-active: oklch(0.2992 0.0855 266.79);
+  --env-indigo-mid: oklch(0.4901 0.1419 265.99);
+  --env-red: oklch(0.5397 0.1829 31.22);
+  --env-red-ink: oklch(0.6861 0.1666 31.77);
+  --env-hatch: oklch(0.9685 0.0041 120.89 / 0.055);
+  --env-hatch-strong: oklch(0.9685 0.0041 120.89 / 0.09);
+  --env-line: oklch(0.9685 0.0041 120.89 / 0.16);
+  --env-line-soft: oklch(0.9685 0.0041 120.89 / 0.09);
+  --env-cream-line: oklch(0.2091 0.0104 268.24 / 0.18);
+  --env-mono: var(--font-geist-mono, ui-monospace, "SF Mono", monospace);
+  --env-grotesk: var(--font-geist-sans, system-ui, sans-serif);
 
-  /* Emerald accent - Vaultly brand */
-  --accent-color: oklch(0.65 0.15 160);
-  --accent-hover: oklch(0.6 0.18 160);
-  --accent-active: oklch(0.55 0.2 160);
-  --accent-subtle: oklch(0.65 0.15 160 / 15%);
+  --env-text-micro: 9px;
+  --env-text-stamp: 10px;
+  --env-text-caption: 11px;
+  --env-text-caption-2: 11.5px;
+  --env-text-data-sm: 12px;
+  --env-text-data: 12.5px;
+  --env-text-data-lg: 13px;
+  --env-text-body: 15px;
+  --env-text-body-lg: 17px;
 
-  /* Semantic colors */
+  /* Light theme — opened paper */
+  --background: var(--env-cream);
+  --foreground: var(--env-ink);
+  --card: var(--env-cream-2);
+  --card-foreground: var(--env-ink);
+  --popover: var(--env-cream-2);
+  --popover-foreground: var(--env-ink);
+  --primary: var(--env-ink);
+  --primary-foreground: var(--env-cream);
+  --secondary: var(--env-cream-2);
+  --secondary-foreground: var(--env-ink);
+  --muted: var(--env-cream-2);
+  --muted-foreground: oklch(0.2091 0.0104 268.24 / 0.62);
+  --accent: var(--env-cream-2);
+  --accent-foreground: var(--env-ink);
+  --destructive: var(--env-red);
+  --border: var(--env-cream-line);
+  --border-subtle: oklch(0.2091 0.0104 268.24 / 0.12);
+  --input: oklch(0.2091 0.0104 268.24 / 0.22);
+  --ring: oklch(0.4328 0.1356 265.57 / 0.5);
+
+  /* Seal indigo — brand accent */
+  --accent-color: var(--env-indigo);
+  --accent-hover: var(--env-indigo-deep);
+  --accent-active: var(--env-indigo-active);
+  --accent-subtle: oklch(0.4328 0.1356 265.57 / 0.12);
+
+  /* States only, never decoration */
   --success: oklch(0.7 0.18 145);
   --warning: oklch(0.75 0.15 85);
-  --error: oklch(0.65 0.2 25);
-  --info: oklch(0.65 0.15 220);
+  --error: var(--env-red);
+  --info: var(--env-indigo);
 
-  --radius: 0.375rem;
+  --radius: 0.125rem;
 
-  /* Sidebar light */
-  --sidebar: oklch(0.94 0 0);
-  --sidebar-foreground: oklch(0.2 0 0);
-  --sidebar-primary: oklch(0.2 0 0);
-  --sidebar-primary-foreground: oklch(0.98 0 0);
-  --sidebar-accent: oklch(0.9 0 0);
-  --sidebar-accent-foreground: oklch(0.2 0 0);
-  --sidebar-border: oklch(0.85 0 0);
-  --sidebar-ring: oklch(0.65 0.15 160 / 50%);
+  --sidebar: var(--env-cream-2);
+  --sidebar-foreground: var(--env-ink);
+  --sidebar-primary: var(--env-ink);
+  --sidebar-primary-foreground: var(--env-cream);
+  --sidebar-accent: var(--env-cream);
+  --sidebar-accent-foreground: var(--env-ink);
+  --sidebar-border: var(--env-cream-line);
+  --sidebar-ring: oklch(0.4328 0.1356 265.57 / 0.5);
 }
 
 .dark {
-  /* Dark theme - Vaultly OKLCH neutrals */
-  --background: oklch(0.15 0 0);
-  --foreground: oklch(0.95 0 0);
-  --card: oklch(0.2 0 0);
-  --card-foreground: oklch(0.95 0 0);
-  --popover: oklch(0.2 0 0);
-  --popover-foreground: oklch(0.95 0 0);
-  --primary: oklch(0.95 0 0);
-  --primary-foreground: oklch(0.15 0 0);
-  --secondary: oklch(0.2 0 0);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.25 0 0);
-  --muted-foreground: oklch(0.7 0 0);
-  --accent: oklch(0.2 0 0);
-  --accent-foreground: oklch(0.95 0 0);
-  --destructive: oklch(0.65 0.2 25);
-  --border: oklch(0.3 0 0);
-  --border-subtle: oklch(0.25 0 0);
-  --input: oklch(0.3 0 0);
-  --ring: oklch(0.65 0.15 160 / 50%);
+  /* Dark theme — the envelope stock */
+  --background: var(--env-ink);
+  --foreground: var(--env-cream);
+  --card: var(--env-ink-2);
+  --card-foreground: var(--env-cream);
+  --popover: var(--env-ink-2);
+  --popover-foreground: var(--env-cream);
+  --primary: var(--env-cream);
+  --primary-foreground: var(--env-ink);
+  --secondary: var(--env-ink-2);
+  --secondary-foreground: var(--env-cream);
+  --muted: oklch(0.3015 0.019 268.09);
+  --muted-foreground: oklch(0.9685 0.0041 120.89 / 0.65);
+  --accent: var(--env-ink-2);
+  --accent-foreground: var(--env-cream);
+  --destructive: var(--env-red);
+  --border: var(--env-line);
+  --border-subtle: var(--env-line-soft);
+  --input: oklch(0.9685 0.0041 120.89 / 0.22);
+  --ring: oklch(0.5495 0.1409 265.89 / 0.5);
 
-  /* Emerald accent - Vaultly brand */
-  --accent-color: oklch(0.65 0.15 160);
-  --accent-hover: oklch(0.6 0.18 160);
-  --accent-active: oklch(0.55 0.2 160);
-  --accent-subtle: oklch(0.65 0.15 160 / 15%);
+  --accent-color: var(--env-indigo-bright);
+  --accent-hover: var(--env-indigo-hover);
+  --accent-active: var(--env-indigo-mid);
+  --accent-subtle: oklch(0.5495 0.1409 265.89 / 0.16);
 
-  /* Semantic colors */
   --success: oklch(0.7 0.18 145);
   --warning: oklch(0.75 0.15 85);
-  --error: oklch(0.65 0.2 25);
-  --info: oklch(0.65 0.15 220);
+  --error: var(--env-red-ink);
+  --info: var(--env-indigo-bright);
 
-  /* Sidebar dark */
-  --sidebar: oklch(0.12 0 0);
-  --sidebar-foreground: oklch(0.95 0 0);
-  --sidebar-primary: oklch(0.65 0.15 160);
-  --sidebar-primary-foreground: oklch(0.98 0 0);
-  --sidebar-accent: oklch(0.2 0 0);
-  --sidebar-accent-foreground: oklch(0.95 0 0);
-  --sidebar-border: oklch(0.3 0 0);
-  --sidebar-ring: oklch(0.65 0.15 160 / 50%);
+  --sidebar: var(--env-ink-deep);
+  --sidebar-foreground: var(--env-cream);
+  --sidebar-primary: var(--env-indigo-bright);
+  --sidebar-primary-foreground: var(--env-cream);
+  --sidebar-accent: var(--env-ink-2);
+  --sidebar-accent-foreground: var(--env-cream);
+  --sidebar-border: var(--env-line);
+  --sidebar-ring: oklch(0.5495 0.1409 265.89 / 0.5);
 }
 
 @layer base {
@@ -153,29 +208,34 @@
     @apply font-sans;
   }
 
-  /* Typography scale from DESIGN.md */
   h1 {
-    @apply text-3xl leading-10 font-semibold tracking-tight;
+    font-size: clamp(2.25rem, 3.4vw, 3.6rem);
+    line-height: 1.05;
+    font-weight: 600;
+    letter-spacing: -0.03em;
   }
 
   h2 {
-    @apply text-2xl leading-8 font-semibold;
+    font-size: clamp(1.875rem, 3.2vw, 2.25rem);
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
 
   h3 {
-    @apply text-xl leading-7 font-semibold;
+    @apply text-[17px] leading-snug font-semibold;
   }
 
   h4 {
-    @apply text-lg font-medium;
+    @apply text-[15px] font-medium;
   }
 
   p {
-    @apply text-base leading-6;
+    @apply text-[15px] leading-relaxed;
   }
 
   small {
-    @apply text-sm leading-5;
+    @apply text-[13px] leading-relaxed;
   }
 
   /* Mono font for code, secrets, timestamps */
@@ -184,10 +244,18 @@
   .font-mono {
     @apply font-mono;
   }
+
+  ::selection {
+    background: var(--env-indigo);
+    color: var(--env-cream);
+  }
+
+  html {
+    scrollbar-color: oklch(0.3687 0.025 269.73) var(--env-ink);
+  }
 }
 
 @layer utilities {
-  /* Accent color shortcuts */
   .text-accent {
     color: var(--accent-color);
   }
@@ -200,7 +268,6 @@
     border-color: var(--accent-color);
   }
 
-  /* Semantic color shortcuts */
   .text-success {
     color: var(--success);
   }
@@ -233,7 +300,11 @@
     background-color: var(--info);
   }
 
-  /* Reduced motion support */
+  .env-num {
+    font-family: var(--env-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

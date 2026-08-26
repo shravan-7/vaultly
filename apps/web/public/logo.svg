@@ -1,21 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
-  <defs>
-    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#10b981" />
-      <stop offset="100%" style="stop-color:#047857" />
-    </linearGradient>
-    <linearGradient id="darkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#1e293b" />
-      <stop offset="100%" style="stop-color:#0f172a" />
-    </linearGradient>
-  </defs>
-
-  <!-- Shield outer - dark (scaled up to fill space) -->
-  <path d="M100 10 L175 35 L175 105 Q175 165 100 188 Q25 165 25 105 L25 35 Z" fill="url(#darkGrad)" />
-
-  <!-- Shield inner - emerald (scaled proportionally) -->
-  <path d="M100 28 L152 48 L152 100 Q152 148 100 168 Q48 148 48 100 L48 48 Z" fill="url(#emeraldGrad)" />
-
-  <!-- Filled V shape - dark (scaled and centered) -->
-  <path d="M62 68 L100 140 L138 68 L116 68 L100 108 L84 68 Z" fill="#0f172a" />
+  <path
+        d="M100 12 L170 34 L170 100 Q170 156 100 180 Q30 156 30 100 L30 34 Z"
+        fill="#2c4a9a"
+    />
+  <path
+        d="M100 30 L152 48 L152 100 Q152 144 100 164 Q48 144 48 100 L48 48 Z"
+        fill="#f4f5f2"
+    />
+  <path d="M66 66 L100 136 L134 66 L118 66 L100 102 L82 66 Z" fill="#16181d" />
 </svg>

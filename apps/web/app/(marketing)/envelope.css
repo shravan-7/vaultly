@@ -1,0 +1,157 @@
+/* The Security Envelope — materials and signature components for the
+   marketing surfaces. Tokens live in app/globals.css (--env-* block);
+   DESIGN.md is normative for the system. */
+
+/* --- Materials ------------------------------------------------------- */
+
+/* Security tint: the crosshatch printed over every sealed region. */
+.env-hatch {
+  background-color: var(--env-ink);
+  background-image:
+    repeating-linear-gradient(45deg, var(--env-hatch) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(-45deg, var(--env-hatch) 0 1px, transparent 1px 9px);
+}
+
+.env-hatch-strong {
+  background-color: var(--env-ink);
+  background-image:
+    repeating-linear-gradient(45deg, var(--env-hatch-strong) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, var(--env-hatch-strong) 0 1px, transparent 1px 8px);
+}
+
+.env-cream-field {
+  background: var(--env-cream);
+  color: var(--env-ink);
+}
+
+/* The system's one round object — everything else is 2px (Cut Corner Rule). */
+.env-seal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid oklch(0.9685 0.0041 120.89 / 0.35);
+  background:
+    radial-gradient(circle at 38% 32%, oklch(0.9685 0.0041 120.89 / 0.22), transparent 55%),
+    var(--env-indigo);
+  color: var(--env-cream);
+}
+
+/* Irreversible Red Rule: reserved for facts that cannot be undone. */
+.env-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  border: 2px solid var(--env-red);
+  color: var(--env-red-ink);
+  font-family: var(--env-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  border-radius: 2px;
+  transform: rotate(-4deg);
+  background: transparent;
+}
+
+.env-perf {
+  background-image: radial-gradient(circle at 50% 0, transparent 5px, var(--env-ink) 5.5px);
+  background-size: 14px 14px;
+  background-repeat: repeat-x;
+  background-position: top;
+}
+
+/* Fill stays hex on purpose: data URIs cannot reference custom properties. */
+.env-tear-top-cream {
+  background-repeat: repeat-x;
+  background-position: top;
+  background-size: 152px 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='152' height='14' viewBox='0 0 152 14'%3E%3Cpath d='M0 14 L4 5 L10 11 L16 2 L24 9 L29 3 L38 12 L43 4 L52 7 L58 12 L66 3 L71 10 L80 5 L86 12 L95 2 L101 9 L110 4 L116 11 L124 3 L131 10 L139 5 L146 12 L152 14 Z' fill='%23f4f5f2'/%3E%3C/svg%3E");
+}
+
+/* --- Type ------------------------------------------------------------- */
+
+.env-label {
+  font-family: var(--env-mono);
+  font-size: var(--env-text-caption);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: oklch(0.9685 0.0041 120.89 / 0.55);
+}
+
+.env-cream-field .env-label,
+.env-cream-field + * .env-label {
+  color: oklch(0.2091 0.0104 268.24 / 0.55);
+}
+
+/* --- Motion: the one authored moment --------------------------------- */
+
+/* The page's single animation (DESIGN.md: nothing else moves). */
+@keyframes env-unseal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.env-reveal {
+  animation: env-unseal 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .env-reveal {
+    animation: none;
+  }
+}
+
+.env-postmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  font-family: var(--env-mono);
+  font-size: var(--env-text-stamp);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: oklch(0.9685 0.0041 120.89 / 0.62);
+  border-block: 1px solid oklch(0.9685 0.0041 120.89 / 0.22);
+  padding-block: 0.35em;
+  transform: rotate(-1.2deg);
+}
+
+/* --- Browser surfaces ------------------------------------------------- */
+
+::selection {
+  background: var(--env-indigo);
+  color: var(--env-cream);
+}
+
+.env-surface ::selection {
+  background: var(--env-red);
+  color: var(--env-cream);
+}
+
+.env-surface a:not(.env-no-theme) {
+  text-decoration-color: oklch(0.5495 0.1409 265.89 / 0.5);
+  text-underline-offset: 3px;
+}
+
+.env-surface {
+  scrollbar-color: oklch(0.3687 0.025 269.73) var(--env-ink);
+}
+
+/* Also defined in globals.css; kept in sync so this file works alone. */
+.env-num {
+  font-family: var(--env-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.env-surface :focus-visible {
+  outline: 2px solid var(--env-cream);
+  outline-offset: 2px;
+}
+
+.env-cream-field :focus-visible {
+  outline: 2px solid var(--env-ink);
+  outline-offset: 2px;
+}
