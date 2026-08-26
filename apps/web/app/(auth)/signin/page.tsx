@@ -67,143 +67,147 @@ export default function LoginPage() {
   };
 
   return (
-    <>
-      {/* Logo/Brand */}
-      <div className="mb-8 flex items-center justify-center gap-3">
-        <Link href="/" className="transition-opacity hover:opacity-90">
-          <Logo size={44} />
-        </Link>
-      </div>
-
-      {/* Header */}
-      <div className="mb-8 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Sign in</h1>
-        <p className="text-muted-foreground mt-2 text-base">Access your vaults and secrets</p>
-      </div>
-
-      {/* Error alert */}
-      {error && (
-        <div className="bg-error/10 border-error/30 text-error mb-6 flex items-start gap-3 rounded-lg border p-4">
-          <svg className="size-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <circle
-              cx="12"
-              cy="12"
-              r="10"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M12 8v4m0 4h.01"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <p className="text-sm leading-relaxed">{error}</p>
-        </div>
-      )}
-
-      {/* Form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-        {/* Email field */}
-        <div className="space-y-2">
-          <label htmlFor="email" className="text-muted-foreground block text-sm font-medium">
-            Email
-          </label>
-          <input
-            id="email"
-            type="email"
-            autoComplete="email"
-            disabled={isLoading}
-            {...register("email")}
-            className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-            placeholder="you@example.com"
-          />
-          {errors.email && <p className="text-error text-sm">{errors.email.message}</p>}
-        </div>
-
-        {/* Password field */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label htmlFor="password" className="text-muted-foreground block text-sm font-medium">
-              Password
-            </label>
+    <div>
+      {/* The opened sheet */}
+      <div className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.8)]">
+        <div className="rounded-sm border border-[var(--env-cream-line)] px-6 py-8 sm:px-8">
+          {/* Brand + header */}
+          <div className="mb-8">
             <Link
-              href="/forgot-password"
-              className="text-accent hover:text-accent-hover text-sm font-medium transition-colors"
+              href="/"
+              className="inline-flex transition-opacity hover:opacity-90"
+              aria-label="Vaultly home"
             >
-              Forgot password?
+              <Logo size={36} />
             </Link>
+            <p className="env-label mt-8 text-[rgba(22,24,29,0.55)]">Sign in</p>
+            <h1 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-[var(--env-ink)]">
+              Open your vault
+            </h1>
+            <p className="env-num mt-2 text-[12.5px] text-[rgba(22,24,29,0.62)]">
+              every opening is logged · access is revocable
+            </p>
           </div>
-          <div className="relative">
-            <input
-              id="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              disabled={isLoading}
-              {...register("password")}
-              className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 pr-10 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              placeholder="••••••••"
-            />
+
+          {/* Error stamp — irreversible-red, per the world's rule */}
+          {error && (
+            <div className="env-stamp mb-6 w-full justify-start px-3 py-2.5 text-[11px] tracking-[0.04em] normal-case">
+              {error}
+            </div>
+          )}
+
+          {/* Form */}
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+            <label htmlFor="email" className="block">
+              <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                Email
+              </span>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                disabled={isLoading}
+                {...register("email")}
+                className="env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] transition-colors placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                placeholder="you@example.com"
+              />
+              {errors.email && (
+                <p className="env-num mt-1.5 text-[11.5px] text-[var(--env-red)]">
+                  {errors.email.message}
+                </p>
+              )}
+            </label>
+
+            <div>
+              <div className="flex items-baseline justify-between">
+                <label htmlFor="password">
+                  <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
+                    Password
+                  </span>
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="env-num text-[11px] text-[var(--env-indigo)] underline decoration-[rgba(44,74,154,0.4)] underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+                >
+                  Forgot?
+                </Link>
+              </div>
+              <div className="relative mt-2">
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  disabled={isLoading}
+                  {...register("password")}
+                  className="env-num w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 pr-10 text-[13px] text-[var(--env-ink)] transition-colors placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  placeholder="••••••••"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  disabled={isLoading}
+                  className="absolute top-1/2 right-3 -translate-y-1/2 text-[rgba(22,24,29,0.55)] transition-colors hover:text-[var(--env-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" strokeWidth={2} />
+                  ) : (
+                    <Eye className="size-4" strokeWidth={2} />
+                  )}
+                </button>
+              </div>
+              {errors.password && (
+                <p className="env-num mt-1.5 text-[11.5px] text-[var(--env-red)]">
+                  {errors.password.message}
+                </p>
+              )}
+            </div>
+
             <button
-              type="button"
-              onClick={() => setShowPassword(!showPassword)}
+              type="submit"
               disabled={isLoading}
-              className="text-muted-foreground hover:text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background absolute top-1/2 right-3 -translate-y-1/2 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="env-num inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm bg-[var(--env-indigo)] px-6 text-[13px] font-semibold tracking-wide text-[var(--env-cream)] transition-colors hover:bg-[var(--env-indigo-bright)] disabled:pointer-events-none disabled:opacity-50"
             >
-              {showPassword ? (
-                <EyeOff className="size-4" strokeWidth={2} />
+              {isLoading ? (
+                <>
+                  <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                    />
+                  </svg>
+                  Opening...
+                </>
               ) : (
-                <Eye className="size-4" strokeWidth={2} />
+                "Sign in"
               )}
             </button>
+          </form>
+
+          <div className="env-num mt-6 border-t border-[var(--env-cream-line)] pt-5 text-center text-[12.5px] text-[rgba(22,24,29,0.62)]">
+            No vault yet?{" "}
+            <Link
+              href="/signup"
+              className="text-[var(--env-indigo)] underline decoration-[rgba(44,74,154,0.4)] underline-offset-[4px] transition-colors hover:text-[var(--env-ink)]"
+            >
+              Start one — free
+            </Link>
           </div>
-          {errors.password && <p className="text-error text-sm">{errors.password.message}</p>}
         </div>
-
-        {/* Submit button */}
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="group bg-accent text-accent-foreground hover:bg-accent-hover hover:shadow-accent/25 active:bg-accent-active focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-sm font-medium transition-all hover:-translate-y-px hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:translate-y-0 disabled:pointer-events-none disabled:opacity-50"
-        >
-          {isLoading ? (
-            <>
-              <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                />
-              </svg>
-              Signing in...
-            </>
-          ) : (
-            "Sign in"
-          )}
-        </button>
-      </form>
-
-      {/* Sign up link */}
-      <div className="mt-8 text-center text-sm">
-        <span className="text-muted-foreground">Don&apos;t have an account?</span>{" "}
-        <Link
-          href="/signup"
-          className="text-accent hover:text-accent-hover font-medium transition-colors"
-        >
-          Sign up
-        </Link>
       </div>
-    </>
+
+      <p className="env-label mt-6 text-center">
+        Free plan · no card · audit log from the first secret
+      </p>
+    </div>
   );
 }

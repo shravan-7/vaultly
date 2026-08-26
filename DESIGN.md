@@ -97,7 +97,7 @@ components:
 
 Vaultly's interface is tamper-evident mailing stock. The page ground is ink navy printed with a fine diagonal crosshatch — the security tint inside a courier envelope — and every region is either sealed (hatch over ink) or opened (a flat cream sheet). There is no third, neutral surface: a visitor can classify any region at a glance as sealed or opened, which is the product's entire thesis made visible. Opened content is the product's proof, sealed content is its promise, and the red stamp ink marks only what is irreversible.
 
-Density is documentation-grade: mono for everything measured (fields, values, timestamps, ledger rows, prices), one grotesk for prose. The system refuses the SaaS defaults — no badge-plus-gradient hero, no icon-in-tinted-square bento, no full-accent CTA band — in favor of postal artifacts: evidence seals, VOID stamps, torn edges, perforations, registry postmarks.
+Density is documentation-grade: mono for everything measured (fields, values, timestamps, ledger rows, prices), one grotesk for prose. The system refuses the SaaS defaults — no badge-plus-gradient hero, no icon-in-tinted-square bento, no full-accent CTA band — in favor of postal artifacts: evidence seals, VOID stamps, perforations, registry postmarks.
 
 **Key Characteristics:**
 - Two-state surfaces only: sealed hatch (ink ground) or opened cream — never a neutral in between
@@ -108,7 +108,7 @@ Density is documentation-grade: mono for everything measured (fields, values, ti
 
 ## Colors
 
-A restrained postal palette: one ground, one opened field, one seal blue, one stamp red. Authored in OKLCH (ink/indigo hue ≈ 268, cream ≈ 120, red ≈ 31); values are browser-exact. The tear-edge SVG fill is the one hex survivor — data URIs cannot reference custom properties.
+A restrained postal palette: one ground, one opened field, one seal blue, one stamp red. Authored in OKLCH (ink/indigo hue ≈ 268, cream ≈ 120, red ≈ 31); values are browser-exact.
 
 ### Primary
 - **Seal Indigo** (oklch(0.4328 0.1356 265.57)): the federal-seal blue of certified mail. Primary actions (evidence-seal buttons), the Pro certificate's frame and fill, positive ledger states. Hover brightens to oklch(0.5495 0.1409 265.89); it darkens, never glows.
@@ -158,7 +158,7 @@ One shadow role only: raised paper. The three lifted artifacts (hero envelope, l
 
 ## Shapes
 
-Corners are cut, not molded: 2px radius everywhere (`rounded-sm`), including buttons, fields, certificates, and stamps. Seals are the one exception — the evidence seal is a fully round pill (9999px), referencing certified-mail seals. Torn edges are irregular SVG rips (152×14px tiles, non-uniform teeth), never uniform zigzags. Perforations are 14px-period punched scallops. Stamps rotate −4°; postmarks −1.2° — hand-placed, never axis-aligned.
+Corners are cut, not molded: 2px radius everywhere (`rounded-sm`), including buttons, fields, certificates, and stamps. Seals are the one exception — the evidence seal is a fully round pill (9999px), referencing certified-mail seals. Perforations are 14px-period punched scallops. Stamps rotate −4°; postmarks −1.2° — hand-placed, never axis-aligned.
 
 ### Named Rules
 **The Cut Corner Rule.** If it isn't round like a seal, it's 2px. Intermediate radii (8–16px "friendly" corners) belong to another product.
@@ -179,7 +179,6 @@ Corners are cut, not molded: 2px radius everywhere (`rounded-sm`), including but
 - **Evidence seal (`.env-seal`):** round pill, indigo radial sheen, cream text — the only round object in the system.
 - **VOID stamp (`.env-stamp`):** 2px red border, red ink (oklch(0.6861 0.1666 31.77) text on oklch(0.5397 0.1829 31.22) border), −4° rotation, mono uppercase 0.18em tracking. Immutable semantics: once stamped, part of the record.
 - **Tamper hatch (`.env-hatch` / `.env-hatch-strong`):** 1px cream-alpha diagonal crosshatch at 8–9px pitch over ink. The sealed-state material.
-- **Tear edge (`.env-tear-top-cream`):** irregular 152×14 SVG rip in cream, announcing an opened sheet.
 - **Postmark (`.env-postmark`):** rotated registry line with block rules above and below.
 - **Ledger row:** mono grid (time / actor / action / state), sealed● / unsealed◉ states, VOID stamps for revoked rows.
 

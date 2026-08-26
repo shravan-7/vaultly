@@ -10,13 +10,34 @@ export const metadata: Metadata = {
     "Vaultly seals every credential in tamper-evident storage. AES-256-GCM encryption, approval-gated access, and an append-only audit trail that shows who opened what, when.",
 };
 
-const sealedSpec: Array<[string, string]> = [
-  ["Cipher", "AES-256-GCM"],
-  ["Key custody", "Server-side, isolated env"],
-  ["Nonce", "12 bytes, unique per operation"],
-  ["Audit log", "Append-only, immutable"],
-  ["Tenant isolation", "Workspace-scoped"],
-  ["Share links", "Optional password + TTL"],
+const facts: Array<[string, string]> = [
+  ["Cipher", "AES-256-GCM at rest"],
+  ["Custody", "server-side keys"],
+  ["Audit", "append-only ledger"],
+  ["Tenancy", "workspace isolation"],
+];
+
+const lifecycle: Array<{ step: string; title: string; line: string }> = [
+  {
+    step: "01",
+    title: "Store",
+    line: "A secret enters the vault and is sealed under AES-256-GCM before it is stored.",
+  },
+  {
+    step: "02",
+    title: "Grant",
+    line: "A lead approves a request — whole-vault, or scoped and time-limited.",
+  },
+  {
+    step: "03",
+    title: "Open",
+    line: "A member retrieves; the value opens on a sheet, and the opening is logged first.",
+  },
+  {
+    step: "04",
+    title: "Share",
+    line: "A link goes out cross-org with optional password and TTL — no account needed.",
+  },
 ];
 
 // Demo trail for the ledger section — synthetic data; the rendered
@@ -29,13 +50,6 @@ const ledger: Array<{
   state: "sealed" | "opened" | "void";
 }> = [
   { time: "09:41:07", actor: "m.okafor", action: "granted", target: "prod-db", state: "sealed" },
-  {
-    time: "09:41:07",
-    actor: "vaultly",
-    action: "encrypted",
-    target: "prod-db v41",
-    state: "sealed",
-  },
   {
     time: "09:52:31",
     actor: "r.singh",
@@ -86,43 +100,50 @@ function LedgerRow({ row }: { row: (typeof ledger)[number] }) {
   );
 }
 
+function SealButton({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="env-seal group inline-flex h-14 items-center justify-center gap-3 px-9 text-[15px] font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
+    >
+      {children}
+      <span
+        aria-hidden
+        className="font-mono text-xs opacity-70 transition-transform group-hover:translate-x-1"
+      >
+        →
+      </span>
+    </Link>
+  );
+}
+
 export default function HomePage() {
   return (
     <main className="env-surface env-hatch min-h-screen font-[family-name:var(--env-grotesk)] text-[var(--env-cream)]">
       {/* First viewport: offer + the sealed transfer, torn open */}
       <section className="relative overflow-hidden border-b border-[var(--env-line)]">
-        <div className="mx-auto max-w-7xl px-4 pt-20 pb-24 sm:px-6 lg:px-8 lg:pt-28">
+        <div className="mx-auto max-w-7xl px-4 pt-16 pb-20 sm:px-6 sm:pt-24 lg:px-8">
           <div className="grid items-center gap-16 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-6">
-              <h1 className="max-w-[13ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
+              <p className="env-postmark">sealed credential registry</p>
+              <h1 className="mt-8 max-w-[13ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
                 Every secret ships sealed.
               </h1>
               <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-[rgba(244,245,242,0.72)]">
                 Vaultly stores your team&apos;s credentials under tamper-evident encryption. Access
-                is granted by a person, logged forever, and revocable in one click. If a secret is
-                opened, you&apos;ll see the evidence.
+                is granted by a person, logged forever, revocable in one click. If a secret is
+                opened, you see the evidence.
               </p>
               <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center">
+                <SealButton href="/signup">Start a vault — free</SealButton>
                 <Link
-                  href="/signup"
-                  className="env-seal group inline-flex h-14 items-center justify-center gap-3 px-9 text-[15px] font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
-                >
-                  Start a vault — free
-                  <span
-                    aria-hidden
-                    className="font-mono text-xs opacity-70 transition-transform group-hover:translate-x-1"
-                  >
-                    →
-                  </span>
-                </Link>
-                <Link
-                  href="#evidence"
+                  href="/security"
                   className="inline-flex h-14 items-center justify-center px-6 text-sm text-[rgba(244,245,242,0.7)] underline decoration-[rgba(74,108,195,0.5)] underline-offset-[6px] transition-colors hover:text-[var(--env-cream)]"
                 >
-                  See the audit trail
+                  Read the security spec
                 </Link>
               </div>
-              <p className="env-label mt-8">Free plan · no card · 2-minute setup</p>
+              <p className="env-label mt-8">Free plan · no card · two minutes to first secret</p>
             </div>
 
             <div className="lg:col-span-6">
@@ -136,10 +157,8 @@ export default function HomePage() {
                       </span>
                     </div>
 
-                    {/* env-tear-top-cream: the torn envelope mouth — the hatch
-                        must stay opaque behind it or the teeth disappear */}
-                    <div className="env-tear-top-cream px-5 pt-7 pb-6">
-                      <div className="env-cream-field env-reveal relative rounded-sm px-5 py-4">
+                    <div className="env-cream-field env-reveal relative m-5 mt-0 rounded-sm">
+                      <div className="px-5 py-4">
                         <div className="flex items-baseline justify-between gap-4">
                           <span className="env-num text-sm text-[var(--env-ink)]">
                             DATABASE_URL
@@ -176,42 +195,63 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Sealed spec */}
+      {/* Routing strip: the four facts, as a manifest band */}
+      <section aria-label="Product facts" className="border-b border-[var(--env-line)]">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <dl className="grid grid-cols-2 lg:grid-cols-4">
+            {facts.map(([term, value]) => (
+              <div
+                key={term}
+                className="border-b border-[var(--env-line-soft)] py-5 lg:border-r lg:border-b-0 lg:px-6 lg:first:pl-0 lg:last:border-r-0 lg:last:pr-0"
+              >
+                <dt className="env-num text-[10px] tracking-[0.2em] text-[rgba(244,245,242,0.5)] uppercase">
+                  {term}
+                </dt>
+                <dd className="env-num mt-1.5 text-[12.5px] text-[var(--env-cream)]">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      {/* The lifecycle, written as ledger rows — the product's loop */}
       <section className="border-b border-[var(--env-line)]">
-        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
-          <div className="grid gap-14 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <h2 className="max-w-[18ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
-                The vault, as a sealed data sheet.
-              </h2>
-              <p className="mt-5 max-w-[42ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
-                No claims we can&apos;t show. These are the properties of every secret stored in
-                Vaultly, stated the way a spec states them.
-              </p>
-              <p className="env-label mt-8">Spec VAULT-01 · rev 2026-08</p>
-            </div>
-            <div className="lg:col-span-7">
-              <dl className="grid grid-cols-1 border-t border-[var(--env-line)] sm:grid-cols-2">
-                {sealedSpec.map(([term, value]) => (
-                  <div
-                    key={term}
-                    className="flex items-baseline justify-between gap-6 border-b border-[var(--env-line-soft)] py-4 pr-2"
-                  >
-                    <dt className="env-label tracking-[0.14em] normal-case">{term}</dt>
-                    <dd className="env-num text-right text-[13px] text-[var(--env-cream)]">
-                      {value}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </div>
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+            <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl lg:col-span-6">
+              The secure path is the fast path.
+            </h2>
+            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+              Four moves, no ceremony: store a secret, grant access, open it under supervision,
+              share it outside. Every move lands in the ledger.
+            </p>
           </div>
+          <ol className="mt-12 border-t border-[var(--env-line)]">
+            {lifecycle.map((entry) => (
+              <li
+                key={entry.step}
+                className="border-b border-[var(--env-line-soft)] py-6 last:border-b-0"
+              >
+                <div className="grid gap-2 sm:grid-cols-[5ch_13ch_1fr] sm:items-baseline sm:gap-8">
+                  <span className="env-num text-[11px] tracking-[0.22em] text-[rgba(244,245,242,0.45)]">
+                    {entry.step}
+                  </span>
+                  <span className="env-num text-[13px] font-medium tracking-[0.1em] text-[var(--env-cream)] uppercase">
+                    {entry.title}
+                  </span>
+                  <p className="max-w-[56ch] text-[15px] leading-relaxed text-[rgba(244,245,242,0.72)]">
+                    {entry.line}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
 
       {/* The leak, as an opened channel */}
       <section className="border-b border-[var(--env-line)] bg-[var(--env-ink-2)]">
-        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-center gap-14 lg:grid-cols-2">
             <div>
               <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
@@ -280,39 +320,35 @@ export default function HomePage() {
 
       {/* Evidence: the ledger */}
       <section id="evidence" className="env-hatch border-b border-[var(--env-line)]">
-        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
-          <div className="grid gap-12 lg:grid-cols-12">
-            <div className="lg:col-span-4">
-              <h2 className="max-w-[14ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
-                Every open leaves a record.
-              </h2>
-              <p className="mt-5 max-w-[40ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
-                The audit log is append-only: entries cannot be edited or deleted, by anyone.
-                Grants, retrievals, expiries, and revocations all land here, addressed to the person
-                who acted.
-              </p>
-              <p className="env-label mt-8">Demonstration data, not a customer</p>
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+            <h2 className="max-w-[14ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl lg:col-span-6">
+              Every open leaves a record.
+            </h2>
+            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+              The audit log is append-only: entries cannot be edited or deleted, by anyone. Grants,
+              retrievals, expiries, and revocations all land here, addressed to the person who
+              acted.
+            </p>
+          </div>
+          <p className="env-label mt-6">Demonstration data, not a customer</p>
+          <div className="mt-10 rounded-sm border border-[var(--env-line)] bg-[rgba(22,24,29,0.55)]">
+            <div className="flex items-center justify-between border-b border-[var(--env-line-soft)] px-5 py-3">
+              <span className="env-label">Audit ledger · prod-db</span>
+              <span className="env-num flex items-center gap-2 text-[11px] text-[rgba(244,245,242,0.5)]">
+                <span className="inline-block size-1.5 rounded-full bg-[var(--env-indigo-bright)]" />
+                live
+              </span>
             </div>
-            <div className="lg:col-span-8">
-              <div className="rounded-sm border border-[var(--env-line)] bg-[rgba(22,24,29,0.55)]">
-                <div className="flex items-center justify-between border-b border-[var(--env-line-soft)] px-5 py-3">
-                  <span className="env-label">Audit ledger · prod-db</span>
-                  <span className="env-num flex items-center gap-2 text-[11px] text-[rgba(244,245,242,0.5)]">
-                    <span className="inline-block size-1.5 rounded-full bg-[var(--env-indigo-bright)]" />
-                    live
-                  </span>
-                </div>
-                <div className="px-5 py-1">
-                  {ledger.map((row, i) => (
-                    <LedgerRow key={i} row={row} />
-                  ))}
-                </div>
-                <div className="border-t border-[var(--env-line-soft)] px-5 py-3">
-                  <span className="env-num text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.58)] uppercase">
-                    append-only · immutable · newest last
-                  </span>
-                </div>
-              </div>
+            <div className="px-5 py-1">
+              {ledger.map((row, i) => (
+                <LedgerRow key={i} row={row} />
+              ))}
+            </div>
+            <div className="border-t border-[var(--env-line-soft)] px-5 py-3">
+              <span className="env-num text-[10px] tracking-[0.18em] text-[rgba(244,245,242,0.58)] uppercase">
+                append-only · immutable · newest last
+              </span>
             </div>
           </div>
         </div>
@@ -320,27 +356,8 @@ export default function HomePage() {
 
       {/* Encryption pipeline */}
       <section className="border-b border-[var(--env-line)] bg-[var(--env-ink-2)]">
-        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
-          <div className="grid items-start gap-14 lg:grid-cols-2">
-            <div>
-              <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
-                Sealed before it is stored.
-              </h2>
-              <p className="mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
-                Secrets are encrypted at the application layer before they ever reach the database,
-                and decrypted only on an authorized retrieval. This is the actual pipeline, not a
-                summary of it.
-              </p>
-              <div className="mt-8 inline-flex items-center gap-3">
-                <span className="env-num rounded-sm border border-[rgba(74,108,195,0.55)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[var(--env-indigo-bright)] uppercase">
-                  stamped: encrypted at rest
-                </span>
-                <span className="env-num text-[11px] text-[rgba(244,245,242,0.5)]">
-                  on every stored version
-                </span>
-              </div>
-            </div>
-
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="grid items-center gap-14 lg:grid-cols-2">
             <div className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.7)]">
               <div className="rounded-sm border border-[var(--env-cream-line)] px-5 py-5">
                 <div className="env-num space-y-3 text-[12.5px] leading-relaxed">
@@ -376,20 +393,42 @@ export default function HomePage() {
                 </div>
               </div>
             </div>
+
+            <div>
+              <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
+                Sealed before it is stored.
+              </h2>
+              <p className="mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+                Secrets are encrypted at the application layer before they ever reach the database,
+                and decrypted only on an authorized retrieval. This is the actual pipeline, not a
+                summary of it.
+              </p>
+              <div className="mt-8 inline-flex items-center gap-3">
+                <span className="env-num rounded-sm border border-[rgba(74,108,195,0.55)] px-2.5 py-1 text-[10px] tracking-[0.18em] text-[var(--env-indigo-bright)] uppercase">
+                  stamped: encrypted at rest
+                </span>
+                <span className="env-num text-[11px] text-[rgba(244,245,242,0.5)]">
+                  on every stored version
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* Plans, as stamped certificates */}
       <section className="border-b border-[var(--env-line)]">
-        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
-          <h2 className="max-w-[20ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
-            Two certificates. No card required to start.
-          </h2>
-          <p className="mt-5 max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
-            The free plan is a complete vault, not a trial. Upgrade when your team outgrows it.
-          </p>
-          <div className="mt-14 grid gap-6 md:grid-cols-2">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+            <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl lg:col-span-6">
+              Two certificates. One is free.
+            </h2>
+            <p className="max-w-[52ch] leading-relaxed text-[rgba(244,245,242,0.7)] lg:col-span-6">
+              The free plan is a complete vault — one vault, twenty secrets, five members, and the
+              full audit log. Pro lifts the limits when the team grows past them.
+            </p>
+          </div>
+          <div className="mt-14 grid gap-6 lg:grid-cols-2">
             <div className="env-hatch-strong flex flex-col rounded-sm border border-[var(--env-line)] p-8">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -484,7 +523,7 @@ export default function HomePage() {
 
       {/* Close */}
       <section className="relative overflow-hidden">
-        <div className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="env-hatch-strong relative overflow-hidden rounded-sm border border-[var(--env-line)] px-6 py-16 text-center sm:px-12">
             <h2 className="mx-auto max-w-[20ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
               Seal the next secret you share.
@@ -494,18 +533,7 @@ export default function HomePage() {
               your first secret.
             </p>
             <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <Link
-                href="/signup"
-                className="env-seal group inline-flex h-14 items-center justify-center gap-3 px-9 text-[15px] font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
-              >
-                Start a vault — free
-                <span
-                  aria-hidden
-                  className="font-mono text-xs opacity-70 transition-transform group-hover:translate-x-1"
-                >
-                  →
-                </span>
-              </Link>
+              <SealButton href="/signup">Start a vault — free</SealButton>
               <Link
                 href="/signin"
                 className="text-sm text-[rgba(244,245,242,0.7)] underline decoration-[rgba(74,108,195,0.5)] underline-offset-[6px] transition-colors hover:text-[var(--env-cream)]"

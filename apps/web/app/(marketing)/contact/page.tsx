@@ -1,217 +1,152 @@
-"use client";
+import type { Metadata } from "next";
 
-import { useState } from "react";
-import { Mail, MessageSquare, Shield, Send, Check } from "lucide-react";
+export const metadata: Metadata = {
+  title: "Contact",
+  description: "Reach the Vaultly team: general, support, and security.",
+};
+
+const routes = [
+  {
+    label: "General",
+    address: "hello@vaultly.dev",
+    line: "Questions about the product, the docs, or the plan.",
+  },
+  {
+    label: "Support",
+    address: "support@vaultly.dev",
+    line: "Something in the vault behaving badly.",
+  },
+  {
+    label: "Security",
+    address: "security@vaultly.dev",
+    line: "Vulnerability reports. Treated seriously, answered on business days.",
+  },
+];
 
 export default function ContactPage() {
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-
-    // Simulate form submission
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-
-    setIsSubmitting(false);
-    setIsSubmitted(true);
-  };
-
-  if (isSubmitted) {
-    return (
-      <>
-        <main className="flex-1">
-          <div className="mx-auto max-w-2xl px-4 py-24 text-center sm:px-6 lg:px-8">
-            <div className="bg-success/10 text-success mx-auto mb-6 flex size-16 items-center justify-center rounded-full">
-              <Check className="size-8" strokeWidth={2.5} />
-            </div>
-            <h1 className="mb-4 text-3xl font-semibold tracking-tight">Message sent</h1>
-            <p className="text-muted-foreground text-lg">
-              Thanks for reaching out. We will get back to you within 24 hours during business days.
-            </p>
-            <button
-              onClick={() => setIsSubmitted(false)}
-              className="border-border bg-card hover:bg-muted mt-8 inline-flex items-center gap-2 rounded-lg border px-6 py-3 text-sm font-medium transition-colors"
-            >
-              Send another message
-            </button>
-          </div>
-        </main>
-      </>
-    );
-  }
-
   return (
-    <>
-      <main className="flex-1">
-        <div className="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">
-          <div className="mb-12">
-            <h1 className="mb-4 text-3xl font-semibold tracking-tight sm:text-4xl">Contact Us</h1>
-            <p className="text-muted-foreground text-lg">
-              Questions about Vaultly? We are here to help.
-            </p>
-          </div>
+    <main className="env-surface env-hatch min-h-screen font-[family-name:var(--env-grotesk)] text-[var(--env-cream)]">
+      {/* Header */}
+      <section className="border-b border-[var(--env-line)]">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+          <p className="env-postmark">correspondence · rev 2026-08</p>
+          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
+            Write to the registry.
+          </h1>
+          <p className="mt-6 max-w-[56ch] text-lg leading-relaxed text-[rgba(244,245,242,0.72)]">
+            Three addresses, three duties. Pick the one that matches the errand and it lands with
+            the person who can act on it.
+          </p>
+        </div>
+      </section>
 
-          <div className="grid gap-12 lg:grid-cols-3">
-            {/* Contact form */}
-            <div className="lg:col-span-2">
-              <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="name"
-                      className="text-muted-foreground block text-sm font-medium"
-                    >
+      {/* The three routes, as an addressed manifest */}
+      <section className="border-b border-[var(--env-line)]">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <ul className="border-t border-[var(--env-line)]">
+            {routes.map((route, i) => (
+              <li
+                key={route.address}
+                className={`grid gap-3 border-b border-[var(--env-line-soft)] py-6 sm:grid-cols-[5ch_16ch_1fr_auto] sm:items-baseline sm:gap-8 ${
+                  route.label === "Security" ? "bg-[rgba(44,74,154,0.1)]" : ""
+                }`}
+              >
+                <span className="env-num text-[11px] tracking-[0.22em] text-[rgba(244,245,242,0.45)]">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <span className="env-num text-[13px] font-medium tracking-[0.1em] text-[var(--env-cream)] uppercase">
+                  {route.label}
+                </span>
+                <p className="max-w-[52ch] text-[15px] leading-relaxed text-[rgba(244,245,242,0.72)]">
+                  {route.line}
+                </p>
+                <a
+                  href={`mailto:${route.address}`}
+                  className="env-num text-[13px] text-[var(--env-indigo-bright)] underline decoration-[rgba(74,108,195,0.5)] underline-offset-[5px] transition-colors hover:text-[var(--env-cream)]"
+                >
+                  {route.address}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="env-label mt-8">
+            We answer on business days · vulnerability reports are prioritized
+          </p>
+        </div>
+      </section>
+
+      {/* Compose, on an opened sheet */}
+      <section className="border-b border-[var(--env-line)] bg-[var(--env-ink-2)]">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+          <div className="grid items-start gap-14 lg:grid-cols-2">
+            <div>
+              <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
+                Or put it in writing here.
+              </h2>
+              <p className="mt-5 max-w-[44ch] leading-relaxed text-[rgba(244,245,242,0.7)]">
+                The form drafts the message in your own mail client — nothing is sent through our
+                servers, and nothing is stored. If you prefer, the addresses above work the same
+                way.
+              </p>
+              <p className="env-label mt-8">Opens your mail client · no server-side copy</p>
+            </div>
+
+            <form
+              action="mailto:hello@vaultly.dev"
+              method="post"
+              encType="text/plain"
+              className="env-cream-field rounded-sm p-1.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.7)]"
+            >
+              <div className="rounded-sm border border-[var(--env-cream-line)] px-5 py-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
                       Name
-                    </label>
+                    </span>
                     <input
                       type="text"
-                      id="name"
                       name="name"
                       required
-                      className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                       placeholder="Your name"
+                      className="env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none"
                     />
-                  </div>
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="email"
-                      className="text-muted-foreground block text-sm font-medium"
-                    >
+                  </label>
+                  <label className="block">
+                    <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
                       Email
-                    </label>
+                    </span>
                     <input
                       type="email"
-                      id="email"
                       name="email"
                       required
-                      className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
                       placeholder="you@example.com"
+                      className="env-num mt-2 w-full rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] text-[var(--env-ink)] placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none"
                     />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label
-                    htmlFor="subject"
-                    className="text-muted-foreground block text-sm font-medium"
-                  >
-                    Subject
                   </label>
-                  <select
-                    id="subject"
-                    name="subject"
-                    required
-                    className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-                  >
-                    <option value="">Select a topic</option>
-                    <option value="general">General inquiry</option>
-                    <option value="support">Technical support</option>
-                    <option value="sales">Sales question</option>
-                    <option value="feedback">Product feedback</option>
-                    <option value="other">Other</option>
-                  </select>
                 </div>
-
-                <div className="space-y-2">
-                  <label
-                    htmlFor="message"
-                    className="text-muted-foreground block text-sm font-medium"
-                  >
+                <label className="mt-4 block">
+                  <span className="env-num block text-[10px] tracking-[0.18em] text-[rgba(22,24,29,0.62)] uppercase">
                     Message
-                  </label>
+                  </span>
                   <textarea
-                    id="message"
                     name="message"
                     required
                     rows={5}
-                    className="border-input bg-card text-foreground focus-visible:ring-accent/50 focus-visible:ring-offset-background placeholder:text-muted-foreground/60 w-full resize-none rounded-lg border px-4 py-2.5 text-sm transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-                    placeholder="How can we help you?"
+                    placeholder="How can we help?"
+                    className="env-num mt-2 w-full resize-none rounded-sm border border-[var(--env-cream-line)] bg-[var(--env-cream)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--env-ink)] placeholder:text-[rgba(22,24,29,0.4)] focus:border-[var(--env-indigo)] focus:outline-none"
                   />
-                </div>
-
+                </label>
                 <button
                   type="submit"
-                  disabled={isSubmitting}
-                  className="group bg-accent text-accent-foreground hover:bg-accent-hover active:bg-accent-active focus-visible:ring-accent/50 focus-visible:ring-offset-background inline-flex h-12 items-center justify-center gap-2 rounded-lg px-8 text-base font-medium transition-all hover:-translate-y-px hover:shadow-lg focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none active:translate-y-0 disabled:pointer-events-none disabled:opacity-50"
+                  className="env-num mt-5 inline-flex h-11 w-full items-center justify-center rounded-sm bg-[var(--env-indigo)] px-6 text-[13px] font-semibold tracking-wide text-[var(--env-cream)] transition-colors hover:bg-[var(--env-indigo-bright)] sm:w-auto"
                 >
-                  {isSubmitting ? (
-                    <>
-                      <svg className="size-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                        <circle
-                          className="opacity-25"
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="4"
-                        />
-                        <path
-                          className="opacity-75"
-                          fill="currentColor"
-                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                        />
-                      </svg>
-                      Sending...
-                    </>
-                  ) : (
-                    <>
-                      Send message
-                      <Send className="size-4" />
-                    </>
-                  )}
+                  Draft in your mail client
                 </button>
-              </form>
-
-              <p className="text-muted-foreground mt-6 text-center text-sm">
-                We typically respond within 24 hours during business days.
-              </p>
-            </div>
-
-            {/* Quick contact options */}
-            <div className="space-y-4">
-              <div className="border-border bg-card rounded-xl border p-5">
-                <div className="bg-accent/10 text-accent mb-3 flex size-10 items-center justify-center rounded-lg">
-                  <Mail className="size-5" strokeWidth={1.5} />
-                </div>
-                <h3 className="mb-1 text-sm font-semibold">General</h3>
-                <a href="mailto:hello@vaultly.dev" className="text-accent text-sm hover:underline">
-                  hello@vaultly.dev
-                </a>
               </div>
-
-              <div className="border-border bg-card rounded-xl border p-5">
-                <div className="bg-accent/10 text-accent mb-3 flex size-10 items-center justify-center rounded-lg">
-                  <MessageSquare className="size-5" strokeWidth={1.5} />
-                </div>
-                <h3 className="mb-1 text-sm font-semibold">Support</h3>
-                <a
-                  href="mailto:support@vaultly.dev"
-                  className="text-accent text-sm hover:underline"
-                >
-                  support@vaultly.dev
-                </a>
-              </div>
-
-              {/* Security contact - highlighted */}
-              <div className="border-accent/20 bg-accent/5 rounded-xl border p-5">
-                <div className="bg-accent/20 text-accent mb-3 flex size-10 items-center justify-center rounded-lg">
-                  <Shield className="size-5" strokeWidth={1.5} />
-                </div>
-                <h3 className="mb-1 text-sm font-semibold">Report a vulnerability</h3>
-                <p className="text-muted-foreground mb-2 text-xs">Found a security issue?</p>
-                <a
-                  href="mailto:security@vaultly.dev"
-                  className="text-accent text-sm hover:underline"
-                >
-                  security@vaultly.dev
-                </a>
-              </div>
-            </div>
+            </form>
           </div>
         </div>
-      </main>
-    </>
+      </section>
+    </main>
   );
 }
