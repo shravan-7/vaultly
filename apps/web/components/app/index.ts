@@ -6,3 +6,5 @@ export { PageHeader } from "./page-header";
 export { PageStub } from "./page-stub";
 export { CommandPalette, CommandPaletteTrigger, openCommandPalette } from "./command-palette";
 export { Toaster, toast } from "./toast";
+export { WorkspaceSwitcher } from "./workspace-switcher";
+export { SettingsNav } from "./settings-nav";

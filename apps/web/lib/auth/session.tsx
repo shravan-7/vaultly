@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import type { LoginRequest } from "@/types";
 import { apiClient } from "@/services/api-client";
+import { queryClient } from "@/lib/query-client";
+import { useWorkspaceStore } from "@/lib/workspace/store";
 import { loginRequest, logoutRequest } from "./service";
 import { registerAuthInterceptors } from "./interceptors";
 import { authStore } from "./store";
@@ -18,7 +20,8 @@ export async function login(credentials: LoginRequest): Promise<void> {
 
 /**
  * Tear down the session. Best-effort on the server call: local state is always
- * cleared and the app hard-navigates to signin so interceptors and store reset cleanly.
+ * cleared and the app hard-navigates to signin so interceptors and store reset
+ * cleanly — session, the workspace choice, and any cached workspace data.
  */
 export async function logout(): Promise<void> {
   try {
@@ -27,6 +30,8 @@ export async function logout(): Promise<void> {
     // Network/server failure during logout must not strand the user in a half-cleared state.
   } finally {
     authStore.getState().clearSession();
+    useWorkspaceStore.getState().clearWorkspace();
+    queryClient.clear();
     if (typeof window !== "undefined") {
       window.location.assign("/signin");
     }

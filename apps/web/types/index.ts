@@ -11,3 +11,4 @@ export * from "./api/auth";
 
 // Entity types
 export * from "./entities/user";
+export * from "./entities/workspace";
