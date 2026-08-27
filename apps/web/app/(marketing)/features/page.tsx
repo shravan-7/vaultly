@@ -1,174 +1,114 @@
-import {
-  Shield,
-  Users,
-  Lock,
-  FileText,
-  Clock,
-  Globe,
-  Eye,
-  Key,
-  Link,
-  Timer,
-  Zap,
-  Code,
-  Terminal,
-  Webhook,
-  Check,
-} from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { SealButton } from "@/components/marketing";
+
+export const metadata: Metadata = {
+  title: "Features",
+  description:
+    "What Vaultly does today: sealed storage with versioning, approval-gated access, cross-org share links, and an append-only audit ledger — every feature listed as a manifest.",
+};
 
 const CATEGORIES = [
   {
-    id: "security",
-    title: "Security & Encryption",
-    description: "Enterprise-grade security built into every layer",
+    id: "storage",
+    title: "Storage & lifecycle",
+    intro: "A secret is a record with a life, not a string in a file.",
     features: [
       {
-        icon: Lock,
-        name: "AES-256-GCM encryption",
-        description:
-          "Military-grade encryption at rest and in transit. Every secret is encrypted before storage with unique nonces.",
+        name: "AES-256-GCM storage",
+        line: "Every secret encrypted at the application layer before it reaches the database, one blob per version.",
       },
       {
-        icon: Users,
-        name: "Tenant isolation",
-        description:
-          "Workspace-scoped data separation ensures your secrets never mix with other customers.",
+        name: "Version history",
+        line: "Every save creates a new version; prior values stay retrievable within the plan's retention window.",
       },
       {
-        icon: Key,
-        name: "Zero-knowledge architecture",
-        description:
-          "Encryption keys never leave our server environment. Not even our team can access your raw secrets.",
+        name: "Custom expiry",
+        line: "Set an expiry date on a secret and get rotation reminders as it approaches.",
       },
       {
-        icon: Shield,
-        name: "Unique nonce per operation",
-        description:
-          "Each encryption uses a fresh 12-byte nonce, ensuring identical secrets encrypt differently.",
-      },
-    ],
-  },
-  {
-    id: "sharing",
-    title: "Secret Sharing",
-    description: "Share secrets securely with your team and external partners",
-    features: [
-      {
-        icon: Link,
-        name: "Secure share links",
-        description:
-          "Generate time-limited links to share secrets with anyone, even without a Vaultly account.",
-      },
-      {
-        icon: Timer,
-        name: "Time-limited access",
-        description:
-          "Set expiration times on shared secrets. Links automatically expire after minutes, hours, or days.",
-      },
-      {
-        icon: Lock,
-        name: "Password-protected shares",
-        description:
-          "Add an optional password requirement for additional security on sensitive shares.",
-      },
-      {
-        icon: Zap,
-        name: "One-time access tokens",
-        description:
-          "Generate tokens that work once. Perfect for on-call rotations and emergency access.",
+        name: "Trash retention",
+        line: "Deleted secrets sit in a trash window before permanent purge — 7 days free, 30 on Pro.",
       },
     ],
   },
   {
     id: "access",
-    title: "Access & Permissions",
-    description: "Control who sees what with role-based access control",
+    title: "Access & permissions",
+    intro: "Nobody reads a secret without a grant that names them.",
     features: [
       {
-        icon: Users,
-        name: "Role-based access control",
-        description:
-          "Define roles (Owner, Admin, Member, Viewer) with granular permissions at the API layer.",
+        name: "Request → approve",
+        line: "Members request access to a vault; an admin approves, optionally scoped and time-limited.",
       },
       {
-        icon: Globe,
-        name: "Team workspaces",
-        description:
-          "Organize secrets into workspaces by team, project, or environment with clear boundaries.",
+        name: "Role-based control",
+        line: "Owner, admin, member, viewer — roles enforced at the service layer, not the UI.",
       },
       {
-        icon: Eye,
-        name: "Granular permissions",
-        description:
-          "Control access at the vault or secret level. Fine-tune who can read, write, or delete.",
+        name: "Time-limited grants",
+        line: "Approvals can expire on their own; access lapses without anyone remembering to revoke it.",
       },
       {
-        icon: Check,
-        name: "Access requests",
-        description:
-          "Team members can request access to restricted vaults. Owners approve with one click.",
+        name: "Tenant isolation",
+        line: "Workspace-scoped data separation on every query; no cross-tenant access paths exist.",
+      },
+    ],
+  },
+  {
+    id: "sharing",
+    title: "Sharing",
+    intro: "The secure path has to be usable by people outside the product.",
+    features: [
+      {
+        name: "Cross-org share links",
+        line: "Send a secret to someone with no Vaultly account; the share page is their only surface.",
+      },
+      {
+        name: "Optional password",
+        line: "Add a password requirement on top of the link for sensitive shares.",
+      },
+      {
+        name: "Expiring links",
+        line: "Links carry a TTL and die on schedule; opening one is logged like any other access.",
       },
     ],
   },
   {
     id: "audit",
-    title: "Audit & Compliance",
-    description: "Complete visibility into who accessed what and when",
+    title: "Audit",
+    intro: "The ledger is the product's memory, and it cannot be edited.",
     features: [
       {
-        icon: FileText,
-        name: "Immutable audit logs",
-        description:
-          "Every access is logged in an append-only ledger. Logs cannot be modified or deleted.",
+        name: "Append-only ledger",
+        line: "Every interaction with a secret lands as an immutable row: grants, retrievals, expiries, revocations.",
       },
       {
-        icon: Clock,
-        name: "Full access history",
-        description:
-          "See who accessed which secret, when, and from which IP address. Complete historical trail.",
+        name: "Addressed records",
+        line: "Each entry names the actor, the action, the target, and the time — answerable, not anonymized.",
       },
       {
-        icon: Shield,
-        name: "SOC 2 principles",
-        description:
-          "Built with SOC 2 Type II principles in mind. Third-party audit planned for 2026.",
-      },
-      {
-        icon: Users,
-        name: "Data retention policies",
-        description:
-          "Configurable log retention. Free plans include 30 days; Pro plans include unlimited history.",
+        name: "Plan-scoped window",
+        line: "30 days of history on Free, unlimited on Pro; rows are never physically rewritten either way.",
       },
     ],
   },
   {
-    id: "developer",
-    title: "Developer Experience",
-    description: "Integrate Vaultly into your existing workflows",
+    id: "platform",
+    title: "Platform",
+    intro: "The interfaces that exist today, and their boundaries.",
     features: [
       {
-        icon: Code,
         name: "REST API",
-        description:
-          "Full-featured API for programmatic access to secrets, vaults, and audit logs.",
+        line: "A hand-written OpenAPI 3.1 spec with Swagger UI covers every endpoint.",
       },
       {
-        icon: Terminal,
-        name: "CLI tool",
-        description:
-          "Command-line interface for quick secret retrieval in scripts and CI/CD pipelines.",
+        name: "Rate limiting",
+        line: "Per-plan request limits at the API edge: 60/min free, 300/min Pro.",
       },
       {
-        icon: Webhook,
-        name: "Webhooks",
-        description:
-          "Get notified when secrets are created, updated, or accessed. Integrates with Slack and Discord.",
-      },
-      {
-        icon: Zap,
-        name: "SDK availability",
-        description:
-          "Official SDKs for Python, Go, JavaScript, and Rust. Community contributions welcomed.",
+        name: "Real-time notifications",
+        line: "WebSocket and email carry approval workflow and team activity.",
       },
     ],
   },
@@ -176,82 +116,104 @@ const CATEGORIES = [
 
 export default function FeaturesPage() {
   return (
-    <>
-      <main className="flex-1">
-        <div className="mx-auto max-w-6xl px-4 py-24 sm:px-6 lg:px-8">
-          {/* Header */}
-          <div className="mb-16 text-center">
-            <h1 className="mb-4 text-4xl font-semibold tracking-tight sm:text-5xl">Features</h1>
-            <p className="text-muted-foreground mx-auto max-w-2xl text-lg">
-              Everything you need to secure, share, and monitor credentials across your team.
-            </p>
-          </div>
+    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
+      {/* Header */}
+      <section className="border-env-line border-b">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+          <p className="env-postmark">feature manifest · rev 2026-08</p>
+          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
+            Everything the vault does, itemized.
+          </h1>
+          <p className="text-env-cream-mid mt-6 max-w-[52ch] text-lg leading-relaxed">
+            No roadmap items dressed as features. Every line below ships in the product today — and
+            the list is organized the way a team actually uses it: store, grant, open, share, audit.
+          </p>
+        </div>
+      </section>
 
-          {/* Quick nav */}
-          <nav className="border-border bg-muted/30 mb-12 rounded-lg border p-6">
-            <h2 className="text-muted-foreground mb-3 text-sm font-medium uppercase">
-              Jump to category
-            </h2>
-            <div className="flex flex-wrap gap-x-6 gap-y-2">
-              {CATEGORIES.map((category) => (
-                <a
-                  key={category.id}
-                  href={`#${category.id}`}
-                  className="text-muted-foreground hover:text-foreground text-sm transition-colors"
-                >
-                  {category.title}
-                </a>
-              ))}
-            </div>
-          </nav>
-
-          {/* Categories */}
-          {CATEGORIES.map((category) => (
-            <section id={category.id} key={category.id} className="mb-20 scroll-mt-24">
-              <div className="mb-8">
-                <h2 className="mb-2 text-2xl font-semibold tracking-tight">{category.title}</h2>
-                <p className="text-muted-foreground text-lg">{category.description}</p>
-              </div>
-
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                {category.features.map((feature) => {
-                  const Icon = feature.icon;
-                  return (
-                    <div
-                      key={feature.name}
-                      className="border-border bg-card hover:border-accent/30 rounded-xl border p-6 transition-colors"
-                    >
-                      <div className="bg-accent/10 text-accent mb-4 flex size-12 items-center justify-center rounded-lg">
-                        <Icon className="size-6" strokeWidth={1.5} />
-                      </div>
-                      <h3 className="mb-2 font-semibold">{feature.name}</h3>
-                      <p className="text-muted-foreground text-sm leading-relaxed">
-                        {feature.description}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-
-          {/* CTA */}
-          <div className="border-border bg-muted/30 mt-20 rounded-xl border p-12 text-center">
-            <h2 className="mb-4 text-2xl font-semibold tracking-tight">
-              Ready to secure your secrets?
-            </h2>
-            <p className="text-muted-foreground mb-8 text-lg">
-              Start for free. No credit card required.
-            </p>
+      {/* Category jump strip — sealed stock, seated under the 72px bar.
+          Below lg the manifest is wider than the stock, so it scrolls;
+          the right edge tears off into the hatch to say so. */}
+      <nav
+        aria-label="Categories"
+        className="env-hatch border-env-line sticky top-18 z-30 border-b"
+      >
+        <div className="mx-auto flex max-w-7xl gap-6 overflow-x-auto overscroll-x-contain px-4 py-3 max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-36px),transparent)] sm:px-6 lg:px-8">
+          {CATEGORIES.map((category, i) => (
             <a
-              href="/signup"
-              className="bg-accent text-accent-foreground hover:bg-accent-hover inline-flex h-12 items-center justify-center gap-2 rounded-lg px-8 text-base font-medium transition-all hover:-translate-y-px"
+              key={category.id}
+              href={`#${category.id}`}
+              className="env-num text-env-cream-mid hover:text-env-cream shrink-0 text-[11px] tracking-[0.18em] uppercase transition-colors"
             >
-              Get started free
+              <span className="text-env-cream-dim mr-2">{String(i + 1).padStart(2, "0")}</span>
+              {category.title}
             </a>
+          ))}
+        </div>
+      </nav>
+
+      {/* Categories, as ruled manifests */}
+      {CATEGORIES.map((category, i) => (
+        <section
+          key={category.id}
+          id={category.id}
+          className={`border-env-line scroll-mt-32 border-b ${i % 2 === 1 ? "bg-env-ink-2" : ""}`}
+        >
+          <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+            <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
+              <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
+                {category.title}
+              </h2>
+              <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
+                {category.intro}
+              </p>
+            </div>
+            <ul className="border-env-line mt-10 border-t">
+              {category.features.map((feature) => (
+                <li
+                  key={feature.name}
+                  className="border-env-line-soft grid gap-1.5 border-b py-5 sm:grid-cols-[20ch_1fr] sm:gap-8"
+                >
+                  <span className="env-num text-env-cream text-[13px] font-medium tracking-[0.04em]">
+                    {feature.name}
+                  </span>
+                  <p className="text-env-cream-mid max-w-[52ch] text-[15px] leading-relaxed">
+                    {feature.line}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ))}
+
+      {/* Close */}
+      <section>
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="env-hatch-strong border-env-line rounded-sm border px-6 py-12 sm:px-12">
+            <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto]">
+              <div>
+                <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
+                  The manifest is short. The vault is free.
+                </h2>
+                <p className="text-env-cream-mid mt-4 max-w-[48ch] leading-relaxed">
+                  One vault, twenty secrets, five members, and the full audit log — no card, two
+                  minutes.
+                </p>
+              </div>
+              <div className="flex flex-col gap-4 sm:flex-row lg:justify-end">
+                <Link
+                  href="/security"
+                  className="border-env-cream-dim hover:bg-env-cream-faint inline-flex h-14 items-center justify-center rounded-sm border px-6 text-[15px] font-semibold tracking-wide whitespace-nowrap transition-colors"
+                >
+                  Read the security spec
+                </Link>
+                <SealButton href="/signup">Start a vault — free</SealButton>
+              </div>
+            </div>
           </div>
         </div>
-      </main>
-    </>
+      </section>
+    </main>
   );
 }

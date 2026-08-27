@@ -1,85 +1,118 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy",
+  description: "What Vaultly collects, why, and for how long.",
+};
+
 const SECTIONS = [
-  { id: "information-collected", title: "Information We Collect" },
-  { id: "information-use", title: "How We Use Your Information" },
-  { id: "data-security", title: "Data Security" },
-  { id: "data-retention", title: "Data Retention" },
-  { id: "contact", title: "Contact Us" },
+  { id: "information-collected", title: "Information we collect" },
+  { id: "information-use", title: "How we use it" },
+  { id: "data-security", title: "Data security" },
+  { id: "data-retention", title: "Data retention" },
+  { id: "contact", title: "Contact" },
 ];
 
 export default function PrivacyPage() {
   return (
-    <>
-      <main className="flex-1">
-        <div className="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">
-          <h1 className="mb-4 text-3xl font-semibold tracking-tight sm:text-4xl">Privacy Policy</h1>
-          <p className="text-muted-foreground text-lg">Last updated: June 15, 2026</p>
+    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
+      <section className="border-env-line border-b">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+          <p className="env-postmark">privacy policy · rev 2026-08</p>
+          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
+            What we hold, and why.
+          </h1>
+          <p className="env-num text-env-cream-mid mt-6 text-[13px]">Last updated: August 2026</p>
+        </div>
+      </section>
 
-          {/* Table of Contents */}
-          <nav className="border-border bg-muted/30 my-8 rounded-lg border p-6">
-            <h2 className="text-muted-foreground mb-3 text-sm font-medium uppercase">
-              On this page
-            </h2>
-            <ul className="space-y-2">
-              {SECTIONS.map((section) => (
-                <li key={section.id}>
+      <section>
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="grid gap-12 lg:grid-cols-12">
+            {/* Contents, as a routing strip */}
+            <nav aria-label="On this page" className="lg:col-span-4">
+              <h2 className="env-label">Contents</h2>
+              <ol className="border-env-line mt-5 border-t">
+                {SECTIONS.map((section, i) => (
+                  <li key={section.id} className="border-env-line-soft border-b">
+                    <a
+                      href={`#${section.id}`}
+                      className="group hover:text-env-cream flex items-baseline gap-4 py-3 transition-colors"
+                    >
+                      <span className="env-num text-env-cream-dim text-[11px]">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <span className="text-env-cream-mid group-hover:text-env-cream text-[14px] transition-colors">
+                        {section.title}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+
+            <div className="max-w-[52ch] lg:col-span-8">
+              <section id="information-collected" className="scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">
+                  Information we collect
+                </h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  Vaultly collects information you provide directly: your email address, name, and
+                  account credentials. We also collect information about your use of the service —
+                  access logs and authentication events — because that record is the product.
+                </p>
+              </section>
+
+              <section id="information-use" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">How we use it</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  To provide, maintain, and improve the service: processing your authentication
+                  requests, maintaining the audit log, and communicating with you about your
+                  account. We do not sell your information.
+                </p>
+              </section>
+
+              <section id="data-security" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">Data security</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  All secrets are encrypted with AES-256-GCM before storage, and the encryption key
+                  never leaves the server environment. Every access to your vaults is recorded in an
+                  append-only audit log. The full security posture is stated on the{" "}
                   <a
-                    href={`#${section.id}`}
-                    className="text-muted-foreground hover:text-foreground text-sm transition-colors"
+                    href="/security"
+                    className="decoration-env-indigo-line hover:text-env-cream underline underline-offset-[4px] transition-colors"
                   >
-                    {section.title}
+                    security page
                   </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+                  .
+                </p>
+              </section>
 
-          <div className="prose prose-invert prose-headings:font-semibold prose-p:leading-relaxed prose-p:text-muted-foreground prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-4 prose-a:text-accent prose-a:no-underline hover:prose-a:underline max-w-3xl">
-            <section id="information-collected" className="scroll-mt-24">
-              <h2>Information We Collect</h2>
-              <p>
-                Vaultly collects information you provide directly to us, including your email
-                address, name, and account credentials. We also collect information about your use
-                of our service, including access logs and authentication events.
-              </p>
-            </section>
+              <section id="data-retention" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">Data retention</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  Audit history follows your plan tier: 30 days on Free, unlimited on Pro. Deleted
+                  vaults are permanently removed after the trash window — 7 days on Free, 30 on Pro.
+                  You can export your data at any time.
+                </p>
+              </section>
 
-            <section id="information-use" className="scroll-mt-24">
-              <h2>How We Use Your Information</h2>
-              <p>
-                We use your information to provide, maintain, and improve our services. This
-                includes processing your authentication requests, maintaining audit logs, and
-                communicating with you about your account.
-              </p>
-            </section>
-
-            <section id="data-security" className="scroll-mt-24">
-              <h2>Data Security</h2>
-              <p>
-                All secrets stored in Vaultly are encrypted using AES-256-GCM encryption before
-                storage. The encryption key never leaves our server environment. We maintain
-                comprehensive audit logs of all access to your vaults.
-              </p>
-            </section>
-
-            <section id="data-retention" className="scroll-mt-24">
-              <h2>Data Retention</h2>
-              <p>
-                Audit logs are retained according to your plan tier. Free plans retain 30 days of
-                history, while Pro plans retain unlimited history. Deleted vaults are permanently
-                removed after 30 days.
-              </p>
-            </section>
-
-            <section id="contact" className="scroll-mt-24">
-              <h2>Contact Us</h2>
-              <p>
-                Questions about this privacy policy? Contact us at{" "}
-                <a href="mailto:hello@vaultly.dev">hello@vaultly.dev</a>
-              </p>
-            </section>
+              <section id="contact" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">Contact</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  Questions about this policy:{" "}
+                  <a
+                    href="mailto:hello@vaultly.dev"
+                    className="env-num decoration-env-indigo-line hover:text-env-cream text-[14px] underline underline-offset-[4px] transition-colors"
+                  >
+                    hello@vaultly.dev
+                  </a>
+                </p>
+              </section>
+            </div>
           </div>
         </div>
-      </main>
-    </>
+      </section>
+    </main>
   );
 }

@@ -1,24 +1,25 @@
 /**
- * Auth Layout - Authentication pages (signin, signup, magic link)
+ * Auth Layout - Authentication pages (signin, signup)
  *
- * This layout provides the full-page structure for authentication flows.
- * Pages within this route group provide only the card content.
+ * Full-page structure for authentication flows, rendered as a sealed
+ * envelope: hatch over ink, with the form on an opened cream sheet.
+ * Pages within this route group provide only the sheet content; each
+ * route carries its own metadata in its layout, so no title leaks
+ * across the group.
  *
  * @see apps/web/app/(auth)/signin/page.tsx - Login page
  * @see apps/web/app/(auth)/signup/page.tsx - Registration page
  */
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
-      {/* Subtle background treatment - emerald accent */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="bg-accent/5 absolute top-0 -right-20 size-60 rounded-full blur-[80px]"></div>
-        <div className="bg-accent/5 absolute -bottom-20 -left-20 size-60 rounded-full blur-[80px]"></div>
-      </div>
-
+    <main
+      id="main"
+      className="env-surface env-hatch bg-env-ink font-grotesk text-env-cream flex min-h-screen flex-col antialiased"
+    >
       <div className="relative flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-md">{children}</div>
       </div>
-    </div>
+    </main>
   );
 }

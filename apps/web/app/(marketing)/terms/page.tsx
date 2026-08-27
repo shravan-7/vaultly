@@ -1,85 +1,104 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Terms of Service",
+  description: "The terms that govern use of Vaultly.",
+};
+
 const SECTIONS = [
-  { id: "acceptance", title: "Acceptance of Terms" },
-  { id: "account-responsibilities", title: "Account Responsibilities" },
-  { id: "acceptable-use", title: "Acceptable Use" },
-  { id: "service-availability", title: "Service Availability" },
-  { id: "changes", title: "Changes to Terms" },
+  { id: "acceptance", title: "Acceptance of terms" },
+  { id: "account-responsibilities", title: "Account responsibilities" },
+  { id: "acceptable-use", title: "Acceptable use" },
+  { id: "service-availability", title: "Service availability" },
+  { id: "changes", title: "Changes to terms" },
 ];
 
 export default function TermsPage() {
   return (
-    <>
-      <main className="flex-1">
-        <div className="mx-auto max-w-3xl px-4 py-24 sm:px-6 lg:px-8">
-          <h1 className="mb-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Terms of Service
+    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
+      <section className="border-env-line border-b">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+          <p className="env-postmark">terms of service · rev 2026-08</p>
+          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
+            The terms of carriage.
           </h1>
-          <p className="text-muted-foreground text-lg">Last updated: June 15, 2026</p>
+          <p className="env-num text-env-cream-mid mt-6 text-[13px]">Last updated: August 2026</p>
+        </div>
+      </section>
 
-          {/* Table of Contents */}
-          <nav className="border-border bg-muted/30 my-8 rounded-lg border p-6">
-            <h2 className="text-muted-foreground mb-3 text-sm font-medium uppercase">
-              On this page
-            </h2>
-            <ul className="space-y-2">
-              {SECTIONS.map((section) => (
-                <li key={section.id}>
-                  <a
-                    href={`#${section.id}`}
-                    className="text-muted-foreground hover:text-foreground text-sm transition-colors"
-                  >
-                    {section.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+      <section>
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="grid gap-12 lg:grid-cols-12">
+            {/* Contents, as a routing strip */}
+            <nav aria-label="On this page" className="lg:col-span-4">
+              <h2 className="env-label">Contents</h2>
+              <ol className="border-env-line mt-5 border-t">
+                {SECTIONS.map((section, i) => (
+                  <li key={section.id} className="border-env-line-soft border-b">
+                    <a
+                      href={`#${section.id}`}
+                      className="group hover:text-env-cream flex items-baseline gap-4 py-3 transition-colors"
+                    >
+                      <span className="env-num text-env-cream-dim text-[11px]">
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <span className="text-env-cream-mid group-hover:text-env-cream text-[14px] transition-colors">
+                        {section.title}
+                      </span>
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
 
-          <div className="prose prose-invert prose-headings:font-semibold prose-p:leading-relaxed prose-p:text-muted-foreground prose-h2:text-xl prose-h2:mt-8 prose-h2:mb-4 max-w-3xl">
-            <section id="acceptance" className="scroll-mt-24">
-              <h2>Acceptance of Terms</h2>
-              <p>
-                By accessing or using Vaultly, you agree to be bound by these Terms of Service. If
-                you do not agree to these terms, please do not use our service.
-              </p>
-            </section>
+            <div className="max-w-[52ch] lg:col-span-8">
+              <section id="acceptance" className="scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">Acceptance of terms</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  By accessing or using Vaultly, you agree to be bound by these Terms of Service. If
+                  you do not agree to these terms, please do not use the service.
+                </p>
+              </section>
 
-            <section id="account-responsibilities" className="scroll-mt-24">
-              <h2>Account Responsibilities</h2>
-              <p>
-                You are responsible for maintaining the confidentiality of your account credentials
-                and for all activities that occur under your account. You agree to notify us
-                immediately of any unauthorized use of your account.
-              </p>
-            </section>
+              <section id="account-responsibilities" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">
+                  Account responsibilities
+                </h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  You are responsible for maintaining the confidentiality of your account
+                  credentials and for all activities that occur under your account. You agree to
+                  notify us immediately of any unauthorized use of your account.
+                </p>
+              </section>
 
-            <section id="acceptable-use" className="scroll-mt-24">
-              <h2>Acceptable Use</h2>
-              <p>
-                You agree not to use Vaultly to store illegal content, violate the security of any
-                computer network, or attempt to gain unauthorized access to any service or data. We
-                reserve the right to terminate accounts that violate these terms.
-              </p>
-            </section>
+              <section id="acceptable-use" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">Acceptable use</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  You agree not to use Vaultly to store illegal content, violate the security of any
+                  computer network, or attempt to gain unauthorized access to any service or data.
+                  We reserve the right to terminate accounts that violate these terms.
+                </p>
+              </section>
 
-            <section id="service-availability" className="scroll-mt-24">
-              <h2>Service Availability</h2>
-              <p>
-                Vaultly is provided &quot;as is&quot; without warranties of any kind. We do not
-                guarantee uninterrupted service or that the service will be free of errors.
-              </p>
-            </section>
+              <section id="service-availability" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">Service availability</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  Vaultly is provided &quot;as is&quot; without warranties of any kind. We do not
+                  guarantee uninterrupted service or that the service will be free of errors.
+                </p>
+              </section>
 
-            <section id="changes" className="scroll-mt-24">
-              <h2>Changes to Terms</h2>
-              <p>
-                We reserve the right to modify these terms at any time. Continued use of the service
-                after changes constitutes acceptance of the new terms.
-              </p>
-            </section>
+              <section id="changes" className="mt-12 scroll-mt-32">
+                <h2 className="text-2xl font-semibold tracking-[-0.02em]">Changes to terms</h2>
+                <p className="text-env-cream-mid mt-4 leading-relaxed">
+                  We reserve the right to modify these terms at any time. Continued use of the
+                  service after changes constitutes acceptance of the new terms.
+                </p>
+              </section>
+            </div>
           </div>
         </div>
-      </main>
-    </>
+      </section>
+    </main>
   );
 }

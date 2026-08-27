@@ -1,0 +1,182 @@
+/* The Security Envelope — materials and signature components for the
+   marketing surfaces. Tokens live in app/globals.css (--env-* block);
+   DESIGN.md is normative for the system. */
+
+/* --- Materials ------------------------------------------------------- */
+
+/* Security tint: the crosshatch printed over every sealed region. */
+.env-hatch {
+  background-color: var(--env-ink);
+  background-image:
+    repeating-linear-gradient(45deg, var(--env-hatch) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(-45deg, var(--env-hatch) 0 1px, transparent 1px 9px);
+}
+
+.env-hatch-strong {
+  background-color: var(--env-ink);
+  background-image:
+    repeating-linear-gradient(45deg, var(--env-hatch-strong) 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(-45deg, var(--env-hatch-strong) 0 1px, transparent 1px 8px);
+}
+
+.env-cream-field {
+  background: var(--env-cream);
+  color: var(--env-ink);
+}
+
+/* The system's one round object — everything else is 2px (Cut Corner Rule). */
+.env-seal {
+  --env-seal-fill: var(--env-indigo);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in oklab, var(--env-cream) 35%, transparent);
+  background:
+    radial-gradient(
+      circle at 38% 32%,
+      color-mix(in oklab, var(--env-cream) 22%, transparent),
+      transparent 55%
+    ),
+    var(--env-seal-fill);
+  color: var(--env-cream);
+}
+
+/* DESIGN button-seal-hover: the seal brightens — it darkens, never glows. */
+.env-seal:hover {
+  --env-seal-fill: var(--env-indigo-bright);
+}
+
+/* Irreversible Red Rule: reserved for facts that cannot be undone. */
+.env-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  border: 2px solid var(--env-red);
+  color: var(--env-red-ink);
+  font-family: var(--env-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  border-radius: 2px;
+  transform: rotate(-4deg);
+  background: transparent;
+}
+
+.env-perf {
+  background-image: radial-gradient(circle at 50% 0, transparent 5px, var(--env-ink) 5.5px);
+  background-size: 14px 14px;
+  background-repeat: repeat-x;
+  background-position: top;
+}
+
+/* The torn top edge: where an opened sheet was ripped off the perf.
+   Applied to a wrapper so the env-reveal wipe (clip-path on the inner
+   element) reveals through the rip instead of fighting it. */
+.env-torn-top {
+  clip-path: polygon(
+    0 6px,
+    3% 2px,
+    7% 7px,
+    12% 3px,
+    18% 6px,
+    24% 2px,
+    29% 8px,
+    35% 3px,
+    41% 7px,
+    47% 2px,
+    53% 6px,
+    59% 3px,
+    65% 8px,
+    71% 2px,
+    76% 6px,
+    82% 3px,
+    88% 7px,
+    94% 2px,
+    100% 5px,
+    100% 100%,
+    0 100%
+  );
+}
+
+/* --- Type ------------------------------------------------------------- */
+
+.env-label {
+  font-family: var(--env-mono);
+  font-size: var(--env-text-caption);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--env-cream-dim);
+}
+
+.env-cream-field .env-label {
+  color: var(--env-ink-dim);
+}
+
+/* --- Motion: the one authored moment --------------------------------- */
+
+/* The page's single animation (DESIGN.md: nothing else moves). */
+@keyframes env-unseal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+.env-reveal {
+  animation: env-unseal 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .env-reveal {
+    animation: none;
+  }
+}
+
+.env-postmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  font-family: var(--env-mono);
+  font-size: var(--env-text-stamp);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--env-cream-mid);
+  border-block: 1px solid color-mix(in oklab, var(--env-cream) 22%, transparent);
+  padding-block: 0.35em;
+  transform: rotate(-1.2deg);
+}
+
+/* --- Browser surfaces ------------------------------------------------- */
+
+::selection {
+  background: var(--env-indigo);
+  color: var(--env-cream);
+}
+
+.env-surface ::selection {
+  background: var(--env-red);
+  color: var(--env-cream);
+}
+
+.env-surface a:not(.env-no-theme) {
+  text-decoration-color: var(--env-indigo-line);
+  text-underline-offset: 3px;
+}
+
+.env-surface {
+  /* One step above the muted panel tone; matches globals.css body rule. */
+  scrollbar-color: var(--env-indigo-deep) var(--env-ink);
+}
+
+.env-surface :focus-visible {
+  outline: 2px solid var(--env-cream);
+  outline-offset: 2px;
+}
+
+.env-cream-field :focus-visible {
+  outline: 2px solid var(--env-ink);
+  outline-offset: 2px;
+}
