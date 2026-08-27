@@ -1,4 +1,5 @@
 import { Construction } from "lucide-react";
+import { PageHeader } from "./page-header";
 
 /**
  * PageStub - an honest pending surface
@@ -19,12 +20,7 @@ interface PageStubProps {
 export function PageStub({ title, description, planned }: PageStubProps) {
   return (
     <div className="mx-auto max-w-3xl">
-      <h1 className="text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
-        {title}
-      </h1>
-      <p className="text-env-cream-mid mt-2.5 max-w-[52ch] text-[15px] leading-relaxed">
-        {description}
-      </p>
+      <PageHeader title={title} description={description} />
 
       <div className="bg-env-ink-2 border-env-line mt-8 rounded-sm border p-6 sm:p-8">
         <div className="flex items-start gap-4">

@@ -24,11 +24,12 @@ Thumbs.db
 # Unanchored: .impeccable may sit at the repo root or under a nested
 # workspace (apps/web/.impeccable/...); anchored patterns would miss it.
 # Shared artifacts stay tracked: config.json, live/config.json,
-# design.json, critique/*.md.
+# design.json. Critique snapshots are per-dev output and stay local.
 .impeccable/config.local.json
 .impeccable/hook.cache.json
 .impeccable/hook.pending.json
 .impeccable/*.png
+.impeccable/critique/
 .impeccable/live/server.json
 .impeccable/live/sessions/
 .impeccable/live/previews/

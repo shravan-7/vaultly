@@ -30,12 +30,22 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, logout } = useSession();
   const [signingOut, setSigningOut] = useState(false);
 
+  // Pre-hydration (persisted session not yet read): skeleton bars where
+  // the name and address will land, so the block doesn't pop in.
   if (!user) {
     return (
-      <span
-        className="env-seal size-8 text-[11px] font-semibold tracking-[0.04em] uppercase opacity-70"
+      <div
         aria-hidden="true"
-      />
+        className={`flex items-center gap-3 ${compact ? "size-11 justify-center" : "w-full p-2"}`}
+      >
+        <span className="env-seal size-8 shrink-0 opacity-60" />
+        {!compact && (
+          <span className="min-w-0 flex-1 space-y-1.5">
+            <span className="bg-env-cream-faint block h-3 w-24 animate-pulse rounded-sm" />
+            <span className="bg-env-cream-faint block h-2.5 w-36 animate-pulse rounded-sm [animation-delay:150ms]" />
+          </span>
+        )}
+      </div>
     );
   }
 
