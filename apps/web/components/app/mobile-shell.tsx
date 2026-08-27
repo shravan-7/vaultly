@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { CommandPaletteTrigger } from "./command-palette";
 import { SidebarNav } from "./sidebar-nav";
 import { UserMenu } from "./user-menu";
 
@@ -97,6 +98,9 @@ export function MobileShell() {
               </span>
             </div>
             <div className="flex-1 overflow-y-auto p-3">
+              <div className="mb-4">
+                <CommandPaletteTrigger />
+              </div>
               <SidebarNav onNavigate={close} />
             </div>
             <div className="border-env-line-soft border-t p-3">

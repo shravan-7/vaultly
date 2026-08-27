@@ -1,5 +1,7 @@
+import { CommandPalette } from "@/components/app/command-palette";
 import { MobileShell } from "@/components/app/mobile-shell";
 import { Sidebar } from "@/components/app/sidebar";
+import { Toaster } from "@/components/app/toast";
 
 /**
  * App Layout - the authenticated shell
@@ -30,6 +32,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      <CommandPalette />
+      <Toaster />
     </div>
   );
 }
