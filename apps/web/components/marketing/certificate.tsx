@@ -13,9 +13,10 @@ export interface CertificateProps {
 /**
  * Certificate - A plan card, as stamped postal stock
  *
- * Free prints on hatch-strong with a perf strip; Pro takes the
+ * Free prints on hatch-strong with a perf strip and carries the filled
+ * seal — it is the action, and it is real today. Pro takes the
  * double-rule indigo frame (the inset before:-border is the tier
- * marker from DESIGN.md).
+ * marker from DESIGN.md); the frame marks the tier, not the fill.
  */
 export function Certificate({
   tier,
@@ -40,7 +41,7 @@ export function Certificate({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-xl font-semibold">{pro ? "Pro" : "Free"}</h3>
-          <p className="env-num text-env-cream-dim mt-1 text-[13px]">{tagline}</p>
+          <p className="text-env-cream-dim mt-1 text-[13px]">{tagline}</p>
         </div>
         <span
           className={`env-num rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase ${
@@ -68,24 +69,26 @@ export function Certificate({
         ))}
       </dl>
       {footnote && <p className="env-label mt-4">{footnote}</p>}
-      {pro ? (
-        <Link
-          href={cta.href}
-          className="bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-8 inline-flex h-12 items-center justify-center rounded-sm px-6 text-sm font-semibold tracking-wide transition-colors"
-        >
-          {cta.label}
-        </Link>
-      ) : (
-        <>
-          <div className="env-perf mt-8 h-3.5" aria-hidden />
+      <div className="mt-auto pt-8">
+        {pro ? (
           <Link
             href={cta.href}
-            className="env-num border-env-cream-dim hover:bg-env-cream-faint mt-5 inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
+            className="env-num border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
           >
             {cta.label}
           </Link>
-        </>
-      )}
+        ) : (
+          <>
+            <div className="env-perf h-3.5" aria-hidden />
+            <Link
+              href={cta.href}
+              className="bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-5 inline-flex h-12 items-center justify-center rounded-sm px-6 text-sm font-semibold tracking-wide transition-colors"
+            >
+              {cta.label}
+            </Link>
+          </>
+        )}
+      </div>
     </div>
   );
 }

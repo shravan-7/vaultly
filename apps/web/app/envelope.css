@@ -70,6 +70,35 @@
   background-position: top;
 }
 
+/* The torn top edge: where an opened sheet was ripped off the perf.
+   Applied to a wrapper so the env-reveal wipe (clip-path on the inner
+   element) reveals through the rip instead of fighting it. */
+.env-torn-top {
+  clip-path: polygon(
+    0 6px,
+    3% 2px,
+    7% 7px,
+    12% 3px,
+    18% 6px,
+    24% 2px,
+    29% 8px,
+    35% 3px,
+    41% 7px,
+    47% 2px,
+    53% 6px,
+    59% 3px,
+    65% 8px,
+    71% 2px,
+    76% 6px,
+    82% 3px,
+    88% 7px,
+    94% 2px,
+    100% 5px,
+    100% 100%,
+    0 100%
+  );
+}
+
 /* --- Type ------------------------------------------------------------- */
 
 .env-label {

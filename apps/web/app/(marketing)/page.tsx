@@ -79,7 +79,7 @@ function LedgerRow({ row }: { row: (typeof ledger)[number] }) {
     <div className="env-num border-env-line-soft grid grid-cols-[7ch_1fr_auto] items-baseline gap-x-4 border-b py-2.5 text-[13px] sm:grid-cols-[7ch_9ch_1fr_auto]">
       <span className="text-env-cream-dim">{row.time}</span>
       <span className="text-env-cream-mid hidden sm:block">{row.actor}</span>
-      <span className="truncate">
+      <span className="min-w-0 truncate">
         <span className="text-env-cream-mid sm:hidden">{row.actor} </span>
         <span className="text-env-cream">{row.action}</span>
         <span> {row.target}</span>
@@ -102,7 +102,7 @@ export default function HomePage() {
       <section className="border-env-line relative overflow-hidden border-b">
         <div className="mx-auto max-w-7xl px-4 pt-16 pb-20 sm:px-6 sm:pt-24 lg:px-8">
           <div className="grid items-center gap-16 lg:grid-cols-12 lg:gap-10">
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <p className="env-postmark">sealed credential registry</p>
               <h1 className="mt-8 max-w-[13ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
                 Every secret ships sealed.
@@ -124,41 +124,45 @@ export default function HomePage() {
               <p className="env-label mt-8">Free plan · no card · two minutes to first secret</p>
             </div>
 
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <div className="relative mx-auto max-w-xl">
                 <div className="env-hatch-strong env-shadow-paper border-env-line relative rounded-sm border p-1.5">
                   <div className="border-env-line-soft rounded-sm border">
-                    <div className="border-env-line-soft flex items-center justify-between gap-3 border-b px-5 py-3">
+                    <div className="border-env-line-soft flex flex-col gap-2 border-b px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                       <span className="env-postmark">registry · prod-db · v41</span>
                       <span className="env-num text-env-cream-dim text-[11px]">
                         EXP 2026-11-30 · demonstration
                       </span>
                     </div>
 
-                    <div className="env-cream-field env-reveal relative m-5 mt-0 rounded-sm">
-                      <div className="px-5 py-4">
-                        <div className="flex items-baseline justify-between gap-4">
-                          <span className="env-num text-env-ink text-sm">DATABASE_URL</span>
-                          <span className="env-num text-env-ink-mid text-xs">
-                            opened by r.singh · grant #4108
-                          </span>
-                        </div>
-                        <div className="env-num text-env-indigo mt-2 truncate text-[13px] tracking-tight">
-                          postgres://vault:•••••••••@db-prod-3.internal:5432/••••
-                        </div>
-                        <div className="border-env-cream-line mt-3 flex items-center justify-between border-t pt-3">
-                          <span className="env-num text-env-ink-mid text-[10px] tracking-[0.18em] uppercase">
-                            decrypted view · expires in 4h
-                          </span>
-                          <span className="env-num text-env-red-ink text-[10px]">
-                            ⬤ opening logged
-                          </span>
+                    <div className="env-perf h-3.5" aria-hidden="true" />
+
+                    <div className="env-torn-top m-5 mt-0">
+                      <div className="env-cream-field env-reveal relative rounded-sm">
+                        <div className="px-5 py-4">
+                          <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                            <span className="env-num text-env-ink text-sm">DATABASE_URL</span>
+                            <span className="env-num text-env-ink-mid text-xs">
+                              opened by r.singh · grant #4108
+                            </span>
+                          </div>
+                          <div className="env-num text-env-indigo mt-2 truncate text-[13px] tracking-tight">
+                            postgres://vault:•••••••••@db-prod-3.internal:5432/••••
+                          </div>
+                          <div className="border-env-cream-line mt-3 flex flex-col gap-1.5 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+                            <span className="env-num text-env-ink-mid text-[10px] tracking-[0.18em] uppercase">
+                              decrypted view · expires in 4h
+                            </span>
+                            <span className="env-num text-env-red-ink text-[10px]">
+                              ⬤ opening logged
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </div>
 
                     <div className="border-env-line-soft border-t px-5 py-3">
-                      <div className="env-num text-env-cream-dim flex items-center justify-between text-[10px] tracking-[0.18em] uppercase">
+                      <div className="env-num text-env-cream-dim flex flex-col gap-1 text-[10px] tracking-[0.18em] uppercase sm:flex-row sm:items-center sm:justify-between">
                         <span>Sealed 09:41 · Opened 09:52 · 1 view</span>
                         <span className="text-env-indigo-bright">evidence intact</span>
                       </div>
@@ -272,7 +276,9 @@ export default function HomePage() {
                   <div className="env-num border-env-cream-line bg-env-cream-2 rounded-sm border p-3 text-[13px] leading-relaxed">
                     <span className="text-env-ink-mid">10:04 </span>
                     <span className="font-semibold">j.almeida </span>
-                    <span className="text-env-ink-strong">postgres://vault:hunter2@db-prod-3…</span>
+                    <span className="text-env-ink-strong break-all">
+                      postgres://vault:hunter2@db-prod-3…
+                    </span>
                     <div className="border-env-cream-line text-env-red-ink mt-2 border-t pt-2 text-[11px]">
                       forwardable · searchable · never expires · no log
                     </div>
@@ -308,7 +314,7 @@ export default function HomePage() {
               <span className="env-label">Audit ledger · prod-db</span>
               <span className="env-num text-env-cream-dim flex items-center gap-2 text-[11px]">
                 <span className="bg-env-indigo-bright inline-block size-1.5 rounded-full" />
-                live
+                live format
               </span>
             </div>
             <div className="px-5 py-1">
@@ -419,7 +425,7 @@ export default function HomePage() {
               tier="pro"
               tagline="for orgs that run on their secrets"
               price="Pro"
-              priceNote="unlimited everything"
+              priceNote="no metered limits"
               limits={[
                 ["Vaults", "unlimited"],
                 ["Secrets per vault", "unlimited"],
