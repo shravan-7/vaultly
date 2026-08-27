@@ -26,6 +26,7 @@
 
 /* The system's one round object — everything else is 2px (Cut Corner Rule). */
 .env-seal {
+  --env-seal-fill: var(--env-indigo);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -37,8 +38,13 @@
       color-mix(in oklab, var(--env-cream) 22%, transparent),
       transparent 55%
     ),
-    var(--env-indigo);
+    var(--env-seal-fill);
   color: var(--env-cream);
+}
+
+/* DESIGN button-seal-hover: the seal brightens — it darkens, never glows. */
+.env-seal:hover {
+  --env-seal-fill: var(--env-indigo-bright);
 }
 
 /* Irreversible Red Rule: reserved for facts that cannot be undone. */
