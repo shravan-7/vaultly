@@ -64,6 +64,7 @@
   --color-env-indigo-bright: var(--env-indigo-bright);
   --color-env-red: var(--env-red);
   --color-env-red-ink: var(--env-red-ink);
+  --color-env-red-print: var(--env-red-print);
 
   /* Rules and lines as utilities: border-env-line, border-env-cream-line */
   --color-env-line: var(--env-line);
@@ -108,6 +109,7 @@
   --env-indigo-mid: oklch(0.4901 0.1419 265.99);
   --env-red: oklch(0.5397 0.1829 31.22);
   --env-red-ink: oklch(0.6861 0.1666 31.77);
+  --env-red-print: oklch(0.45 0.17 31.22);
   --env-hatch: oklch(0.9685 0.0041 120.89 / 0.055);
   --env-hatch-strong: oklch(0.9685 0.0041 120.89 / 0.09);
   --env-line: oklch(0.9685 0.0041 120.89 / 0.16);

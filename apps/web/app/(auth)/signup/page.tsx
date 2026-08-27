@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -47,7 +46,6 @@ const inputClass =
   "env-num mt-2 w-full rounded-sm border border-env-cream-line bg-env-cream px-3 py-2.5 text-[13px] text-env-ink transition-colors placeholder:text-env-ink-dim focus:border-env-indigo focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function SignupPage() {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -89,13 +87,9 @@ export default function SignupPage() {
         password: data.password,
       });
 
-      // Registration successful
+      // Registration successful — the panel below carries its own exit;
+      // no auto-redirect cutting the instructions short
       setIsSuccess(true);
-
-      // Redirect to signin after 2 seconds
-      setTimeout(() => {
-        router.push("/signin");
-      }, 2000);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -126,15 +120,25 @@ export default function SignupPage() {
   if (isSuccess) {
     return (
       <div>
-        <div className="env-cream-field env-shadow-paper rounded-sm p-1.5">
-          <div className="border-env-cream-line rounded-sm border px-6 py-10 text-center sm:px-8">
+        <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
+          <div
+            role="status"
+            className="border-env-cream-line rounded-sm border px-6 py-10 text-center sm:px-8"
+          >
             <p className="env-stamp mx-auto px-3 py-1.5 text-[11px]">registered</p>
             <h1 className="text-env-ink mt-6 text-2xl font-semibold tracking-[-0.02em]">
               Vault requested
             </h1>
-            <p className="env-num text-env-ink-mid mt-3 text-[12.5px] leading-relaxed">
-              Check your email to verify the address, then sign in. Redirecting you now...
+            <p className="env-num text-env-ink-mid mx-auto mt-3 max-w-[38ch] text-[12.5px] leading-relaxed">
+              Check your email to verify the address, then sign in. The vault is waiting — nothing
+              expires while you do.
             </p>
+            <Link
+              href="/signin"
+              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-6 inline-flex h-11 items-center justify-center rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors"
+            >
+              Continue to sign in
+            </Link>
           </div>
         </div>
       </div>
@@ -144,7 +148,7 @@ export default function SignupPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="env-cream-field env-shadow-paper rounded-sm p-1.5">
+      <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
         <div className="border-env-cream-line rounded-sm border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
@@ -164,52 +168,63 @@ export default function SignupPage() {
             </p>
           </div>
 
-          {/* Error stamp */}
+          {/* Correction ink — a retryable error is a correction, not a
+              record; red print on cream, never the irreversible stamp */}
           {error && (
-            <div className="env-stamp mb-6 w-full justify-start px-3 py-2.5 text-[11px] tracking-[0.04em] normal-case">
+            <p role="alert" className="env-num text-env-red-print mb-6 text-[12px] leading-relaxed">
               {error}
-            </div>
+            </p>
           )}
 
           {/* Form */}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            <label htmlFor="fullName" className="block">
-              <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
-                Full name
-              </span>
+            <div>
+              <label htmlFor="fullName">
+                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+                  Full name
+                </span>
+              </label>
               <input
                 id="fullName"
                 type="text"
                 autoComplete="name"
                 disabled={isLoading}
+                aria-invalid={errors.fullName ? true : undefined}
+                aria-describedby={errors.fullName ? "fullName-error" : undefined}
                 {...register("fullName")}
                 className={inputClass}
                 placeholder="Jane Doe"
               />
               {errors.fullName && (
-                <p className="env-num text-env-red mt-1.5 text-[11.5px]">
+                <p id="fullName-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
                   {errors.fullName.message}
                 </p>
               )}
-            </label>
+            </div>
 
-            <label htmlFor="email" className="block">
-              <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
-                Email
-              </span>
+            <div>
+              <label htmlFor="email">
+                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+                  Email
+                </span>
+              </label>
               <input
                 id="email"
                 type="email"
                 autoComplete="email"
                 disabled={isLoading}
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? "email-error" : undefined}
                 {...register("email")}
                 className={inputClass}
                 placeholder="you@example.com"
               />
               {errors.email && (
-                <p className="env-num text-env-red mt-1.5 text-[11.5px]">{errors.email.message}</p>
+                <p id="email-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
+                  {errors.email.message}
+                </p>
               )}
-            </label>
+            </div>
 
             <div>
               <label htmlFor="password">
@@ -223,15 +238,17 @@ export default function SignupPage() {
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
                   disabled={isLoading}
+                  aria-invalid={errors.password ? true : undefined}
+                  aria-describedby={errors.password ? "password-error" : undefined}
                   {...register("password")}
-                  className={`${inputClass} pr-10`}
+                  className={`${inputClass} pr-14`}
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
-                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-3 mt-2 -translate-y-1/2 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -242,7 +259,7 @@ export default function SignupPage() {
                 </button>
               </div>
               {errors.password && (
-                <p className="env-num text-env-red mt-1.5 text-[11.5px]">
+                <p id="password-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
                   {errors.password.message}
                 </p>
               )}
@@ -276,15 +293,17 @@ export default function SignupPage() {
                   type={showConfirmPassword ? "text" : "password"}
                   autoComplete="new-password"
                   disabled={isLoading}
+                  aria-invalid={errors.confirmPassword ? true : undefined}
+                  aria-describedby={errors.confirmPassword ? "confirmPassword-error" : undefined}
                   {...register("confirmPassword")}
-                  className={`${inputClass} pr-10`}
+                  className={`${inputClass} pr-14`}
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   disabled={isLoading}
-                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-3 mt-2 -translate-y-1/2 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 >
                   {showConfirmPassword ? (
@@ -295,7 +314,10 @@ export default function SignupPage() {
                 </button>
               </div>
               {errors.confirmPassword && (
-                <p className="env-num text-env-red mt-1.5 text-[11.5px]">
+                <p
+                  id="confirmPassword-error"
+                  className="env-num text-env-red-print mt-1.5 text-[11.5px]"
+                >
                   {errors.confirmPassword.message}
                 </p>
               )}
@@ -317,37 +339,42 @@ export default function SignupPage() {
               )}
             </div>
 
-            {/* Terms */}
-            <div className="border-env-cream-line flex items-start gap-3 border-t pt-5">
-              <input
-                type="checkbox"
-                id="terms"
-                disabled={isLoading}
-                {...register("termsAgreed")}
-                className="env-num border-env-cream-line accent-env-indigo mt-0.5 size-4 rounded-sm border disabled:cursor-not-allowed disabled:opacity-50"
-              />
-              <label
-                htmlFor="terms"
-                className="env-num text-env-ink-mid text-[12px] leading-relaxed"
-              >
-                I agree to the{" "}
-                <Link
-                  href="/terms"
-                  className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
+            {/* Terms — the whole ruled row is the touch target for the box;
+                padding rides the row, so box and text stay on one line */}
+            <div className="border-env-cream-line border-t pt-5">
+              <div className="flex min-h-11 items-start gap-3 py-1">
+                <input
+                  type="checkbox"
+                  id="terms"
+                  disabled={isLoading}
+                  aria-invalid={errors.termsAgreed ? true : undefined}
+                  aria-describedby={errors.termsAgreed ? "terms-error" : undefined}
+                  {...register("termsAgreed")}
+                  className="env-num border-env-cream-line accent-env-indigo mt-0.5 size-4 rounded-sm border disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <label
+                  htmlFor="terms"
+                  className="env-num text-env-ink-mid flex-1 text-[12px] leading-relaxed"
                 >
-                  Terms of Service
-                </Link>{" "}
-                and{" "}
-                <Link
-                  href="/privacy"
-                  className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
-                >
-                  Privacy Policy
-                </Link>
-              </label>
+                  I agree to the{" "}
+                  <Link
+                    href="/terms"
+                    className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
+                  >
+                    Terms of Service
+                  </Link>{" "}
+                  and{" "}
+                  <Link
+                    href="/privacy"
+                    className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
+                  >
+                    Privacy Policy
+                  </Link>
+                </label>
+              </div>
             </div>
             {errors.termsAgreed && (
-              <p className="env-num text-env-red -mt-2 text-[11.5px]">
+              <p id="terms-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
                 {errors.termsAgreed.message}
               </p>
             )}

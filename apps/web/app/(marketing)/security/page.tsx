@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SealButton } from "@/components/marketing";
 
 export const metadata: Metadata = {
   title: "Security",
@@ -46,20 +47,21 @@ export default function SecurityPage() {
       <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <p className="env-postmark">security specification · rev 2026-08</p>
-          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
+          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             The security posture, as a spec.
           </h1>
-          <p className="text-env-cream-mid mt-6 max-w-[56ch] text-lg leading-relaxed">
+          <p className="text-env-cream-mid mt-6 max-w-[52ch] text-lg leading-relaxed">
             Pre-launch trust is earned with what actually exists. This page states the properties
-            the running system has today, and marks the ones it does not claim. The architecture and
-            design records behind each line are public in the repository.
+            the running system has today, and marks the ones it does not claim. Every line is backed
+            by a written record — the security spec, the architecture, and the decision log that
+            produced it.
           </p>
         </div>
       </section>
 
       {/* The spec sheet */}
       <section className="border-env-line border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">System properties</h2>
@@ -87,7 +89,7 @@ export default function SecurityPage() {
 
       {/* The pipeline, as an opened sheet */}
       <section className="border-env-line bg-env-ink-2 border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-center gap-14 lg:grid-cols-2">
             <div>
               <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
@@ -99,7 +101,7 @@ export default function SecurityPage() {
                 The auth tag on every blob certifies that the stored bytes were not altered.
               </p>
               <div className="mt-8 inline-flex items-center gap-3">
-                <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
+                <span className="env-num border-env-indigo-line text-env-cream rounded-sm border px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase">
                   stamped: encrypted at rest
                 </span>
                 <span className="env-num text-env-cream-dim text-[11px]">
@@ -108,7 +110,7 @@ export default function SecurityPage() {
               </div>
             </div>
 
-            <div className="env-cream-field env-shadow-paper-soft rounded-sm p-1.5">
+            <div className="env-cream-field env-shadow-paper-soft env-reveal rounded-sm p-1.5">
               <div className="border-env-cream-line rounded-sm border px-5 py-5">
                 <div className="env-num space-y-3 text-[12.5px] leading-relaxed">
                   <div className="flex items-baseline gap-3">
@@ -147,7 +149,7 @@ export default function SecurityPage() {
 
       {/* Verified vs not claimed — the honest ledger */}
       <section className="env-hatch border-env-line border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <h2 className="max-w-[18ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
               What is verified, and what is not claimed.
@@ -187,14 +189,15 @@ export default function SecurityPage() {
             ))}
           </div>
           <p className="env-label mt-8">
-            Evidence: docs/SECURITY.md · docs/ARCHITECTURE.md · adr/ in the repository
+            Records: docs/SECURITY.md · docs/ARCHITECTURE.md · adr/ — on file in the source
+            repository, not yet published
           </p>
         </div>
       </section>
 
       {/* Report a vulnerability */}
       <section className="border-env-line bg-env-ink-2 border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-8">
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">Found a vulnerability?</h2>
@@ -218,10 +221,10 @@ export default function SecurityPage() {
 
       {/* Close */}
       <section>
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="env-hatch-strong border-env-line rounded-sm border px-6 py-12 sm:px-12">
-            <div className="grid items-center gap-8 lg:grid-cols-12">
-              <div className="lg:col-span-8">
+            <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto]">
+              <div>
                 <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
                   Read the records, then run the vault.
                 </h2>
@@ -230,19 +233,14 @@ export default function SecurityPage() {
                   minutes.
                 </p>
               </div>
-              <div className="flex flex-col gap-4 sm:flex-row lg:col-span-4 lg:justify-end">
+              <div className="flex flex-col gap-4 sm:flex-row lg:justify-end">
                 <Link
                   href="/features"
-                  className="border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
+                  className="border-env-cream-dim hover:bg-env-cream-faint inline-flex h-14 items-center justify-center rounded-sm border px-6 text-[15px] font-semibold tracking-wide whitespace-nowrap transition-colors"
                 >
                   See the features
                 </Link>
-                <Link
-                  href="/signup"
-                  className="env-seal inline-flex h-12 items-center justify-center px-6 text-sm font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
-                >
-                  Start free
-                </Link>
+                <SealButton href="/signup">Start a vault — free</SealButton>
               </div>
             </div>
           </div>

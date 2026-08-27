@@ -69,7 +69,7 @@ export default function LoginPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="env-cream-field env-shadow-paper rounded-sm p-1.5">
+      <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
         <div className="border-env-cream-line rounded-sm border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
@@ -89,32 +89,39 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {/* Error stamp — irreversible-red, per the world's rule */}
+          {/* Correction ink — a retryable error is a correction, not a
+              record; red print on cream, never the irreversible stamp */}
           {error && (
-            <div className="env-stamp mb-6 w-full justify-start px-3 py-2.5 text-[11px] tracking-[0.04em] normal-case">
+            <p role="alert" className="env-num text-env-red-print mb-6 text-[12px] leading-relaxed">
               {error}
-            </div>
+            </p>
           )}
 
           {/* Form */}
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            <label htmlFor="email" className="block">
-              <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
-                Email
-              </span>
+            <div>
+              <label htmlFor="email">
+                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+                  Email
+                </span>
+              </label>
               <input
                 id="email"
                 type="email"
                 autoComplete="email"
                 disabled={isLoading}
+                aria-invalid={errors.email ? true : undefined}
+                aria-describedby={errors.email ? "email-error" : undefined}
                 {...register("email")}
                 className="env-num placeholder:text-env-ink-dim border-env-cream-line bg-env-cream text-env-ink focus:border-env-indigo mt-2 w-full rounded-sm border px-3 py-2.5 text-[13px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 placeholder="you@example.com"
               />
               {errors.email && (
-                <p className="env-num text-env-red mt-1.5 text-[11.5px]">{errors.email.message}</p>
+                <p id="email-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
+                  {errors.email.message}
+                </p>
               )}
-            </label>
+            </div>
 
             <div>
               <div className="flex items-baseline justify-between">
@@ -130,15 +137,17 @@ export default function LoginPage() {
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   disabled={isLoading}
+                  aria-invalid={errors.password ? true : undefined}
+                  aria-describedby={errors.password ? "password-error" : undefined}
                   {...register("password")}
-                  className="env-num placeholder:text-env-ink-dim border-env-cream-line bg-env-cream text-env-ink focus:border-env-indigo w-full rounded-sm border px-3 py-2.5 pr-10 text-[13px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  className="env-num placeholder:text-env-ink-dim border-env-cream-line bg-env-cream text-env-ink focus:border-env-indigo w-full rounded-sm border px-3 py-2.5 pr-14 text-[13px] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
-                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-3 -translate-y-1/2 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -149,7 +158,7 @@ export default function LoginPage() {
                 </button>
               </div>
               {errors.password && (
-                <p className="env-num text-env-red mt-1.5 text-[11.5px]">
+                <p id="password-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
                   {errors.password.message}
                 </p>
               )}

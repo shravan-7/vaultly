@@ -19,15 +19,15 @@ export default function PrivacyPage() {
       <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <p className="env-postmark">privacy policy · rev 2026-08</p>
-          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
+          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             What we hold, and why.
           </h1>
-          <p className="env-num text-env-cream-mid mt-6 text-[13px]">Last updated: June 15, 2026</p>
+          <p className="env-num text-env-cream-mid mt-6 text-[13px]">Last updated: August 2026</p>
         </div>
       </section>
 
       <section>
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-12 lg:grid-cols-12">
             {/* Contents, as a routing strip */}
             <nav aria-label="On this page" className="lg:col-span-4">
@@ -51,7 +51,7 @@ export default function PrivacyPage() {
               </ol>
             </nav>
 
-            <div className="max-w-[64ch] lg:col-span-8">
+            <div className="max-w-[52ch] lg:col-span-8">
               <section id="information-collected" className="scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">
                   Information we collect

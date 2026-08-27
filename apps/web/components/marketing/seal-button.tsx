@@ -18,7 +18,7 @@ export function SealButton({
   return (
     <Link
       href={href}
-      className={`env-seal group inline-flex h-14 items-center justify-center gap-3 px-9 text-[15px] font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99] ${className}`}
+      className={`env-seal group inline-flex h-14 items-center justify-center gap-3 px-9 text-[15px] font-semibold tracking-wide whitespace-nowrap transition-transform hover:scale-[1.02] active:scale-[0.99] ${className}`}
     >
       {children}
       <span

@@ -28,7 +28,7 @@ const proLimits: Array<[string, string]> = [
   ["Cross-org share links", "unlimited"],
   ["Exports", "unlimited"],
   ["Trash window", "30 days"],
-  ["Admin 2FA", "mandatory"],
+  ["Admin 2FA", "mandatory †"],
   ["API rate limit", "300 req/min"],
 ];
 
@@ -62,10 +62,10 @@ export default function PricingPage() {
       <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <p className="env-postmark">rate card · rev 2026-08</p>
-          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl">
+          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             Two certificates. One is free.
           </h1>
-          <p className="text-env-cream-mid mt-6 max-w-[56ch] text-lg leading-relaxed">
+          <p className="text-env-cream-mid mt-6 max-w-[52ch] text-lg leading-relaxed">
             The free plan is a complete vault, not a trial — no card, no billing details, no clock.
             Pro lifts every limit when the team grows past them.
           </p>
@@ -75,7 +75,8 @@ export default function PricingPage() {
 
       {/* The certificates */}
       <section className="border-env-line border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <h2 className="sr-only">Plans</h2>
           <div className="grid gap-6 lg:grid-cols-2">
             <Certificate
               tier="free"
@@ -92,7 +93,7 @@ export default function PricingPage() {
               priceNote="unlimited everything"
               limits={proLimits}
               cta={{ href: "/signup", label: "Start free, upgrade later" }}
-              footnote="No charge processing today · no trial clock"
+              footnote="† Admin 2FA is planned for Pro — not yet live · no charge processing today · no trial clock"
             />
           </div>
         </div>
@@ -100,7 +101,7 @@ export default function PricingPage() {
 
       {/* FAQ, as a ruled ledger */}
       <section className="border-env-line bg-env-ink-2 border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
               Questions, answered plainly.
@@ -123,7 +124,7 @@ export default function PricingPage() {
                     +
                   </span>
                 </summary>
-                <p className="text-env-cream-mid max-w-[64ch] pb-6 text-[15px] leading-relaxed">
+                <p className="text-env-cream-mid max-w-[52ch] pb-6 text-[15px] leading-relaxed">
                   {faq.a}
                 </p>
               </details>
@@ -134,7 +135,7 @@ export default function PricingPage() {
 
       {/* Close */}
       <section>
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="env-hatch-strong border-env-line rounded-sm border px-6 py-12 text-center sm:px-12">
             <h2 className="mx-auto max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
               Start on the free certificate.

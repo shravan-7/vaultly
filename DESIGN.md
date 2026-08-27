@@ -18,6 +18,8 @@ colors:
     value: "oklch(0.5397 0.1829 31.22)"
   stamp-red-ink:
     value: "oklch(0.6861 0.1666 31.77)"
+  stamp-red-print:
+    value: "oklch(0.45 0.17 31.22)"
 typography:
   scale:
     micro: "9px"
@@ -112,7 +114,7 @@ A restrained postal palette: one ground, one opened field, one seal blue, one st
 
 ### Primary
 - **Seal Indigo** (oklch(0.4328 0.1356 265.57)): the federal-seal blue of certified mail. Primary actions (evidence-seal buttons), the Pro certificate's frame and fill, positive ledger states. Hover brightens to oklch(0.5495 0.1409 265.89); it darkens, never glows.
-- **Stamp Red** (oklch(0.5397 0.1829 31.22)): irreversible ink. VOID stamps, revoked rows, "opening logged" marks, correction-red leak labels. Text-bearing red lightens to oklch(0.6861 0.1666 31.77) for contrast at small sizes; the border stays oklch(0.5397 0.1829 31.22).
+- **Stamp Red** (oklch(0.5397 0.1829 31.22)): irreversible ink. VOID stamps, revoked rows, "opening logged" marks, correction-red leak labels. Text-bearing red lightens to oklch(0.6861 0.1666 31.77) for contrast at small sizes; the border stays oklch(0.5397 0.1829 31.22). On cream sheets the same ink darkens to Red Print (oklch(0.45 0.17 31.22), `--env-red-print`) so small correction text holds 4.5:1 on the opened field.
 
 ### Neutral
 - **Ink** (oklch(0.2091 0.0104 268.24)): the envelope stock and page ground. Slightly blue, never pure black.
@@ -171,7 +173,7 @@ Corners are cut, not molded: 2px radius everywhere (`rounded-sm`), including but
 ### Buttons
 - **Shape:** primary CTAs are the round evidence seal (9999px pill — the system's one round object); all other buttons are 2px-cut rectangles, 48px height.
 - **Primary (seal):** indigo fill (oklch(0.4328 0.1356 265.57)), cream text, 56px height, hover scale 1.02 — the certified-mail seal.
-- **Secondary (outline):** 1px cream-alpha border (0.4), transparent ground, hover washes 8% cream. Never a filled neutral button.
+- **Secondary (outline):** 1px cream-alpha border (0.4), transparent ground, hover washes 8% cream. Never a filled neutral button. Standalone outlines run 48px; an outline seated beside a seal in a CTA pair runs 56px at 15px type, so the pair reads as one size.
 - **Tertiary:** quiet underlined links, indigo decoration, 6px offset.
 
 ### Cards / Containers

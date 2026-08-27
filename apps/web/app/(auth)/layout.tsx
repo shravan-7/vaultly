@@ -1,18 +1,15 @@
-import type { Metadata } from "next";
-
 /**
- * Auth Layout - Authentication pages (signin, signup, magic link)
+ * Auth Layout - Authentication pages (signin, signup)
  *
  * Full-page structure for authentication flows, rendered as a sealed
  * envelope: hatch over ink, with the form on an opened cream sheet.
- * Pages within this route group provide only the sheet content.
+ * Pages within this route group provide only the sheet content; each
+ * route carries its own metadata in its layout, so no title leaks
+ * across the group.
  *
  * @see apps/web/app/(auth)/signin/page.tsx - Login page
  * @see apps/web/app/(auth)/signup/page.tsx - Registration page
  */
-export const metadata: Metadata = {
-  title: "Sign in",
-};
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
