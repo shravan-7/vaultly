@@ -1,69 +1,32 @@
-import Link from "next/link";
-import { AppHeader } from "@/components/app-header";
+import { MobileShell } from "@/components/app/mobile-shell";
+import { Sidebar } from "@/components/app/sidebar";
 
 /**
- * App Layout - Authenticated application shell
+ * App Layout - the authenticated shell
  *
- * This layout wraps all authenticated pages with:
- * - Sidebar navigation
- * - Top bar with user menu
- * - WebSocket connection provider
- * - Workspace context
+ * Standard product structure: a fixed sidebar (identity, the five
+ * destinations, the session) beside the working surface; below lg the
+ * sidebar's contents move into a top bar plus overlay drawer. Materials
+ * stay in the committed world - ink ground, one quieter panel tone for
+ * chrome, the seal for identity moments - at product register.
  *
  * Session lifecycle (token refresh, 401 recovery) is handled by the session
  * module's request interceptor, wired at the root via <SessionProvider>, so
  * this layout needs no auth wiring of its own.
  *
- * @see apps/web/app/(app)/dashboard/page.tsx - Dashboard
+ * @see apps/web/app/(app)/dashboard/page.tsx - Dashboard (landing page)
  * @see apps/web/app/(app)/vaults/ - Vault management
  * @see apps/web/app/(app)/audit-log/page.tsx - Audit log viewer
  * @see apps/web/app/(app)/access-requests/page.tsx - Access request management
+ * @see apps/web/app/(app)/settings/page.tsx - Settings
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-background flex min-h-screen flex-col">
-      <AppHeader />
-      <div className="flex flex-1">
-        {/* Sidebar - navigation */}
-        <aside className="border-border bg-card w-64 border-r">
-          <nav className="p-2">
-            <div className="space-y-1">
-              <Link
-                href="/dashboard"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Dashboard
-              </Link>
-              <Link
-                href="/vaults"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Vaults
-              </Link>
-              <Link
-                href="/audit-log"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Audit Log
-              </Link>
-              <Link
-                href="/access-requests"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Access Requests
-              </Link>
-              <Link
-                href="/settings"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Settings
-              </Link>
-            </div>
-          </nav>
-        </aside>
-
-        {/* Main content area */}
-        <main id="main" className="flex-1">
+    <div className="env-surface bg-env-ink font-grotesk text-env-cream min-h-dvh">
+      <MobileShell />
+      <div className="flex">
+        <Sidebar />
+        <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
           {children}
         </main>
       </div>

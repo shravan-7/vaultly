@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+import { PageStub } from "@/components/app";
+
 /**
  * Audit Log Page
  *
@@ -8,11 +11,21 @@
  * - Filter by action, actor, date range
  * - CSV export trigger
  */
+export const metadata: Metadata = {
+  title: "Audit log",
+  description: "The append-only record of every interaction with a secret.",
+};
+
 export default function AuditLogPage() {
   return (
-    <div className="p-8">
-      <h1 className="mb-4 text-2xl font-semibold">Audit Log</h1>
-      <p className="text-muted-foreground">Audit log to be implemented.</p>
-    </div>
+    <PageStub
+      title="Audit log"
+      description="The append-only ledger of every interaction with a secret — addressed, filterable, and exportable. Rows are never rewritten."
+      planned={[
+        "Cursor-paginated ledger entries",
+        "Filter by action, actor, and date range",
+        "CSV export",
+      ]}
+    />
   );
 }

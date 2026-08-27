@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
+import { PageStub } from "@/components/app";
+
 /**
  * Settings Page
  *
- * Settings entry point - redirects to profile settings.
+ * Settings entry point.
  *
  * TODO: Implement settings pages:
  * - Profile (name, avatar, password change)
@@ -10,11 +13,23 @@
  * - Members (member list, invite, role change, remove)
  * - Billing (plan display, usage bars, upgrade CTA)
  */
+export const metadata: Metadata = {
+  title: "Settings",
+  description: "Profile, two-factor authentication, workspace, members, and billing.",
+};
+
 export default function SettingsPage() {
   return (
-    <div className="p-8">
-      <h1 className="mb-4 text-2xl font-semibold">Settings</h1>
-      <p className="text-muted-foreground">Settings to be implemented.</p>
-    </div>
+    <PageStub
+      title="Settings"
+      description="Your account and your workspace: who you are, how you sign in, who belongs, and what the vault costs."
+      planned={[
+        "Profile — name, avatar, password change",
+        "Two-factor — TOTP setup, email OTP, backup codes",
+        "Workspace — name, slug, logo, danger zone",
+        "Members — invite, role change, remove",
+        "Billing — plan display, usage, upgrade",
+      ]}
+    />
   );
 }
