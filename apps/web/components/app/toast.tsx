@@ -1,0 +1,88 @@
+"use client";
+
+import { Toast } from "@base-ui/react/toast";
+import { Check, CircleAlert, Info, X } from "lucide-react";
+
+/**
+ * Toaster - the app's feedback channel
+ *
+ * One imperative manager so any code (pages, services, interceptors)
+ * can raise a toast without prop drilling: toast.success("Saved"),
+ * toast.error("Failed", "The vault was not changed."). Bottom-right,
+ * auto-dismissing, dismissible, announced politely; errors announce
+ * urgently.
+ *
+ * Ink discipline follows the world's red rule: success carries the
+ * indigo check, errors stay neutral (they are corrections, not
+ * irreversible facts). The day a destructive action confirms something
+ * that cannot be undone, THAT toast may wear red.
+ */
+
+const manager = Toast.createToastManager();
+
+export const toast = {
+  success: (title: string, description?: string) =>
+    manager.add({ title, description, type: "success" }),
+  error: (title: string, description?: string) =>
+    manager.add({ title, description, type: "error", priority: "high" }),
+  info: (title: string, description?: string) => manager.add({ title, description, type: "info" }),
+};
+
+const TYPE_ICON = {
+  success: Check,
+  error: CircleAlert,
+  info: Info,
+} as const;
+
+export function Toaster() {
+  return (
+    <Toast.Provider toastManager={manager} limit={3}>
+      <ToastList />
+    </Toast.Provider>
+  );
+}
+
+/** Reads the manager from context — must sit inside the Provider. */
+function ToastList() {
+  const { toasts } = Toast.useToastManager();
+
+  return (
+    <>
+      {toasts.map((t) => {
+        const Icon = TYPE_ICON[(t.type as keyof typeof TYPE_ICON) ?? "info"] ?? Info;
+        return (
+          <Toast.Portal key={t.id}>
+            <Toast.Positioner toast={t} side="bottom" className="fixed right-4 bottom-4 z-[70]">
+              <Toast.Root toast={t} swipeDirection={["right", "down"]}>
+                <Toast.Content className="bg-env-ink-2 border-env-line env-shadow-paper-soft flex w-80 items-start gap-3 rounded-sm border p-4">
+                  <Icon
+                    size={16}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="text-env-cream-mid mt-0.5 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <Toast.Title className="text-env-cream text-[13px] leading-snug font-semibold">
+                      {t.title}
+                    </Toast.Title>
+                    {t.description ? (
+                      <Toast.Description className="text-env-cream-mid mt-0.5 text-[12.5px] leading-relaxed">
+                        {t.description}
+                      </Toast.Description>
+                    ) : null}
+                  </div>
+                  <Toast.Close
+                    aria-label="Dismiss"
+                    className="text-env-cream-dim hover:bg-env-cream-faint hover:text-env-cream -m-1.5 flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors"
+                  >
+                    <X size={14} strokeWidth={1.75} aria-hidden="true" />
+                  </Toast.Close>
+                </Toast.Content>
+              </Toast.Root>
+            </Toast.Positioner>
+          </Toast.Portal>
+        );
+      })}
+    </>
+  );
+}

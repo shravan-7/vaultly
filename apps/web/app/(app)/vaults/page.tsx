@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+import { PageStub } from "@/components/app";
+
 /**
  * Vaults List Page
  *
@@ -9,11 +12,22 @@
  * - Filter by environment tag (prod, staging, dev)
  * - Create new vault button
  */
+export const metadata: Metadata = {
+  title: "Vaults",
+  description: "Every vault you can open, with search and filtering.",
+};
+
 export default function VaultsPage() {
   return (
-    <div className="p-8">
-      <h1 className="mb-4 text-2xl font-semibold">Vaults</h1>
-      <p className="text-muted-foreground">Vaults list to be implemented.</p>
-    </div>
+    <PageStub
+      title="Vaults"
+      description="Every vault you have a grant to open — searchable, filterable, and extendable."
+      planned={[
+        "Vault list with name, description, and secret count",
+        "Search by vault name",
+        "Filter by environment tag (prod, staging, dev)",
+        "Create a new vault",
+      ]}
+    />
   );
 }

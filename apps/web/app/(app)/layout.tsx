@@ -1,72 +1,44 @@
-import Link from "next/link";
-import { AppHeader } from "@/components/app-header";
+import { CommandPalette } from "@/components/app/command-palette";
+import { Sidebar } from "@/components/app/sidebar";
+import { Toaster } from "@/components/app/toast";
+import { TopBar } from "@/components/app/top-bar";
 
 /**
- * App Layout - Authenticated application shell
+ * App Layout - the authenticated shell
  *
- * This layout wraps all authenticated pages with:
- * - Sidebar navigation
- * - Top bar with user menu
- * - WebSocket connection provider
- * - Workspace context
+ * Standard product structure: a full-height sidebar of destinations
+ * (brand, search, nav, session) beside the working surface, with the
+ * top bar spanning the surface only - workspace switcher, plus the
+ * expand control while the rail is collapsed. The bar's width never
+ * changes, which is what lets it hold that control; below lg the
+ * sidebar's contents move into the bar's drawer. Materials stay in the
+ * committed world - ink ground, one quieter panel tone for chrome, the
+ * seal for identity moments - at product register.
  *
  * Session lifecycle (token refresh, 401 recovery) is handled by the session
  * module's request interceptor, wired at the root via <SessionProvider>, so
  * this layout needs no auth wiring of its own.
  *
- * @see apps/web/app/(app)/dashboard/page.tsx - Dashboard
+ * @see apps/web/app/(app)/dashboard/page.tsx - Dashboard (landing page)
  * @see apps/web/app/(app)/vaults/ - Vault management
  * @see apps/web/app/(app)/audit-log/page.tsx - Audit log viewer
  * @see apps/web/app/(app)/access-requests/page.tsx - Access request management
+ * @see apps/web/app/(app)/settings/ - Settings sections
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="bg-background flex min-h-screen flex-col">
-      <AppHeader />
-      <div className="flex flex-1">
-        {/* Sidebar - navigation */}
-        <aside className="border-border bg-card w-64 border-r">
-          <nav className="p-2">
-            <div className="space-y-1">
-              <Link
-                href="/dashboard"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Dashboard
-              </Link>
-              <Link
-                href="/vaults"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Vaults
-              </Link>
-              <Link
-                href="/audit-log"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Audit Log
-              </Link>
-              <Link
-                href="/access-requests"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Access Requests
-              </Link>
-              <Link
-                href="/settings"
-                className="text-muted-foreground hover:bg-muted hover:text-foreground block rounded-lg px-3 py-2 text-sm"
-              >
-                Settings
-              </Link>
-            </div>
-          </nav>
-        </aside>
-
-        {/* Main content area */}
-        <main id="main" className="flex-1">
-          {children}
-        </main>
+    <div className="env-surface bg-env-ink font-grotesk text-env-cream min-h-dvh">
+      <div className="flex">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+          <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+            {children}
+          </main>
+        </div>
       </div>
+      <CommandPalette />
+      <Toaster />
     </div>
   );
 }

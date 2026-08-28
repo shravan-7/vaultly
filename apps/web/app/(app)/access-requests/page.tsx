@@ -1,3 +1,6 @@
+import type { Metadata } from "next";
+import { PageStub } from "@/components/app";
+
 /**
  * Access Requests Page
  *
@@ -9,11 +12,21 @@
  * - Request approval/rejection for admins
  * - TTL grant configuration on approval
  */
+export const metadata: Metadata = {
+  title: "Access requests",
+  description: "Access requests you submitted, and the queue awaiting a decision.",
+};
+
 export default function AccessRequestsPage() {
   return (
-    <div className="p-8">
-      <h1 className="mb-4 text-2xl font-semibold">Access Requests</h1>
-      <p className="text-muted-foreground">Access requests to be implemented.</p>
-    </div>
+    <PageStub
+      title="Access requests"
+      description="Nobody reads a secret without a grant that names them. Members see the requests they submitted; admins see the queue and decide."
+      planned={[
+        "Submitted requests with status",
+        "Admin approval and rejection",
+        "TTL grant configuration on approval",
+      ]}
+    />
   );
 }
