@@ -1,16 +1,19 @@
 import { CommandPalette } from "@/components/app/command-palette";
-import { MobileShell } from "@/components/app/mobile-shell";
 import { Sidebar } from "@/components/app/sidebar";
 import { Toaster } from "@/components/app/toast";
+import { TopBar } from "@/components/app/top-bar";
 
 /**
  * App Layout - the authenticated shell
  *
- * Standard product structure: a fixed sidebar (identity, the five
- * destinations, the session) beside the working surface; below lg the
- * sidebar's contents move into a top bar plus overlay drawer. Materials
- * stay in the committed world - ink ground, one quieter panel tone for
- * chrome, the seal for identity moments - at product register.
+ * Standard product structure: a full-height sidebar of destinations
+ * (brand, search, nav, session) beside the working surface, with the
+ * top bar spanning the surface only - workspace switcher, plus the
+ * expand control while the rail is collapsed. The bar's width never
+ * changes, which is what lets it hold that control; below lg the
+ * sidebar's contents move into the bar's drawer. Materials stay in the
+ * committed world - ink ground, one quieter panel tone for chrome, the
+ * seal for identity moments - at product register.
  *
  * Session lifecycle (token refresh, 401 recovery) is handled by the session
  * module's request interceptor, wired at the root via <SessionProvider>, so
@@ -20,17 +23,19 @@ import { Toaster } from "@/components/app/toast";
  * @see apps/web/app/(app)/vaults/ - Vault management
  * @see apps/web/app/(app)/audit-log/page.tsx - Audit log viewer
  * @see apps/web/app/(app)/access-requests/page.tsx - Access request management
- * @see apps/web/app/(app)/settings/page.tsx - Settings
+ * @see apps/web/app/(app)/settings/ - Settings sections
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="env-surface bg-env-ink font-grotesk text-env-cream min-h-dvh">
-      <MobileShell />
       <div className="flex">
         <Sidebar />
-        <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-          {children}
-        </main>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+          <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
+            {children}
+          </main>
+        </div>
       </div>
       <CommandPalette />
       <Toaster />

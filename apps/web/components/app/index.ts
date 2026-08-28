@@ -1,5 +1,5 @@
-export { MobileShell } from "./mobile-shell";
-export { Sidebar } from "./sidebar";
+export { TopBar } from "./top-bar";
+export { Sidebar, useSidebarCollapsed, toggleSidebar } from "./sidebar";
 export { SidebarNav } from "./sidebar-nav";
 export { UserMenu } from "./user-menu";
 export { PageHeader } from "./page-header";

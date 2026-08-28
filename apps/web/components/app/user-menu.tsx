@@ -89,40 +89,42 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
       <Menu.Portal>
         <Menu.Positioner align="start" side="top" sideOffset={8} className="z-50">
           <Menu.Popup className="bg-env-ink-2 border-env-line env-shadow-paper-soft w-60 rounded-sm border p-1.5">
-            <Menu.GroupLabel className="px-3 pt-2 pb-2.5">
-              <span className="text-env-cream-strong block truncate text-[13px] font-medium">
-                {name}
-              </span>
-              <span className="env-num text-env-cream-dim mt-0.5 block truncate text-[11px]">
-                {user.email}
-              </span>
-            </Menu.GroupLabel>
-            <Menu.Separator className="bg-env-line mx-1 mb-1.5 h-px" />
-            <Menu.LinkItem
-              render={<Link href="/settings" />}
-              className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
-            >
-              <Settings
-                size={16}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="text-env-cream-dim"
-              />
-              Settings
-            </Menu.LinkItem>
-            <Menu.Item
-              onClick={handleSignOut}
-              disabled={signingOut}
-              className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
-            >
-              <LogOut
-                size={16}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="text-env-cream-dim"
-              />
-              {signingOut ? "Signing out" : "Sign out"}
-            </Menu.Item>
+            <Menu.Group>
+              <Menu.GroupLabel className="px-3 pt-2 pb-2.5">
+                <span className="text-env-cream-strong block truncate text-[13px] font-medium">
+                  {name}
+                </span>
+                <span className="env-num text-env-cream-dim mt-0.5 block truncate text-[11px]">
+                  {user.email}
+                </span>
+              </Menu.GroupLabel>
+              <Menu.Separator className="bg-env-line mx-1 mb-1.5 h-px" />
+              <Menu.LinkItem
+                render={<Link href="/settings" />}
+                className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
+              >
+                <Settings
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-env-cream-dim"
+                />
+                Settings
+              </Menu.LinkItem>
+              <Menu.Item
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
+              >
+                <LogOut
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-env-cream-dim"
+                />
+                {signingOut ? "Signing out" : "Sign out"}
+              </Menu.Item>
+            </Menu.Group>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

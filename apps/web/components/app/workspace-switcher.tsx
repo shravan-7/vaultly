@@ -16,9 +16,10 @@ import { workspaceService } from "@/services/workspaces";
  * with the others a menu away. The choice persists and drives the
  * X-Workspace-ID header on every workspace-scoped request.
  *
- * Until memberships resolve it is a skeleton bar; if the API is
- * unreachable it falls back to the plain wordmark — no fabricated
- * workspace names.
+ * Until memberships resolve it is a skeleton bar; while the endpoint
+ * is unbuilt or unreachable it falls back to a quiet placeholder in
+ * the trigger's shape — no fabricated workspace names, and no brand
+ * wordmark (the sidebar already names the app).
  */
 export function WorkspaceSwitcher() {
   const { isAuthenticated } = useSession();
@@ -42,11 +43,26 @@ export function WorkspaceSwitcher() {
     );
   }
 
-  // Offline or no memberships: keep the brand wordmark, offer no menu.
+  // The workspaces endpoint is not implemented yet (API spec only).
+  // Render the switcher's shape as a quiet placeholder so the bar
+  // reads correctly - generic label, no menu, no fabricated names.
+  // The real trigger takes this seat the moment the API answers.
   if (isError || !current) {
     return (
-      <span className="text-env-cream min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.01em]">
-        Vaultly
+      <span
+        aria-disabled="true"
+        title="Workspaces arrive with the API"
+        className="text-env-cream-dim flex min-w-0 flex-1 cursor-default items-center gap-1.5 py-1.5 pr-1 opacity-70"
+      >
+        <span className="min-w-0 flex-1 truncate text-[15px] leading-tight font-semibold tracking-[-0.01em]">
+          Workspace
+        </span>
+        <ChevronsUpDown
+          size={14}
+          strokeWidth={1.75}
+          aria-hidden="true"
+          className="shrink-0 opacity-70"
+        />
       </span>
     );
   }
@@ -67,40 +83,42 @@ export function WorkspaceSwitcher() {
       <Menu.Portal>
         <Menu.Positioner align="start" side="bottom" sideOffset={6} className="z-50">
           <Menu.Popup className="bg-env-ink-2 border-env-line env-shadow-paper-soft w-64 rounded-sm border p-1.5">
-            <Menu.GroupLabel className="env-label px-3 pt-2 pb-2">Workspaces</Menu.GroupLabel>
-            {memberships.map((workspace) => {
-              const active = workspace.id === current.id;
-              return (
-                <Menu.Item
-                  key={workspace.id}
-                  onClick={() => setWorkspace(workspace.id)}
-                  className={`flex h-11 cursor-pointer items-center gap-3 rounded-sm px-3 transition-colors outline-none ${
-                    active
-                      ? "bg-env-cream-faint"
-                      : "hover:bg-env-cream-faint data-[highlighted]:bg-env-cream-faint"
-                  }`}
-                >
-                  <span className="flex w-4 shrink-0 justify-center">
-                    {active && (
-                      <Check
-                        size={15}
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                        className="text-env-cream"
-                      />
-                    )}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="text-env-cream block truncate text-[13px] leading-tight font-medium">
-                      {workspace.name}
+            <Menu.Group>
+              <Menu.GroupLabel className="env-label px-3 pt-2 pb-2">Workspaces</Menu.GroupLabel>
+              {memberships.map((workspace) => {
+                const active = workspace.id === current.id;
+                return (
+                  <Menu.Item
+                    key={workspace.id}
+                    onClick={() => setWorkspace(workspace.id)}
+                    className={`flex h-11 cursor-pointer items-center gap-3 rounded-sm px-3 transition-colors outline-none ${
+                      active
+                        ? "bg-env-cream-faint"
+                        : "hover:bg-env-cream-faint data-[highlighted]:bg-env-cream-faint"
+                    }`}
+                  >
+                    <span className="flex w-4 shrink-0 justify-center">
+                      {active && (
+                        <Check
+                          size={15}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                          className="text-env-cream"
+                        />
+                      )}
                     </span>
-                    <span className="env-num text-env-cream-dim mt-0.5 block truncate text-[10px] leading-tight">
-                      {workspace.type} · {workspace.role}
+                    <span className="min-w-0 flex-1">
+                      <span className="text-env-cream block truncate text-[13px] leading-tight font-medium">
+                        {workspace.name}
+                      </span>
+                      <span className="env-num text-env-cream-dim mt-0.5 block truncate text-[10px] leading-tight">
+                        {workspace.type} · {workspace.role}
+                      </span>
                     </span>
-                  </span>
-                </Menu.Item>
-              );
-            })}
+                  </Menu.Item>
+                );
+              })}
+            </Menu.Group>
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

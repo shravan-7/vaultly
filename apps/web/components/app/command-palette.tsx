@@ -29,10 +29,12 @@ export function openCommandPalette() {
 }
 
 /**
- * The Search row that opens the palette — seated at the top of the
- * sidebar and the mobile drawer. Collapses to a lone icon on the rail.
+ * The Search control that opens the palette. Two seats:
+ * - "row" (default): the full-width bordered row in the sidebar (and
+ *   the mobile drawer) — prompt text and the kbd chip
+ * - "icon": the square icon-only seat in the collapsed rail
  */
-export function CommandPaletteTrigger({ collapsed = false }: { collapsed?: boolean }) {
+export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "icon" }) {
   // Platform-modifier shown on the kbd chip; suppressed hydration so a
   // non-Mac client can relabel without a mismatch warning.
   const modKey = useMemo(
@@ -41,18 +43,20 @@ export function CommandPaletteTrigger({ collapsed = false }: { collapsed?: boole
     [],
   );
 
+  const bar = variant === "icon";
+
   return (
     <button
       type="button"
       onClick={openCommandPalette}
       aria-label="Search (command palette)"
       aria-keyshortcuts="Meta+K"
-      className={`text-env-cream-dim border-env-line hover:bg-env-cream-faint hover:text-env-cream flex h-9 items-center gap-3 rounded-sm border transition-colors ${
-        collapsed ? "w-full justify-center" : "w-full px-3"
+      className={`text-env-cream-dim border-env-line hover:bg-env-cream-faint hover:text-env-cream flex h-9 items-center gap-2.5 rounded-sm border transition-colors ${
+        bar ? "size-9 justify-center" : "w-full px-3"
       }`}
     >
       <Search size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-      {!collapsed && (
+      {bar ? null : (
         <>
           <span className="flex-1 text-left text-[13px]">Search…</span>
           <kbd
@@ -103,7 +107,15 @@ export function CommandPalette() {
   // ⌘K / Ctrl+K toggles from anywhere; triggers dispatch the open event.
   useEffect(() => {
     const onKeydown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      // Shift/alt-modified variants stay with the browser - Ctrl+Shift+K
+      // is the Firefox devtools console, Cmd+Opt+K is the Mac variant.
+      // Only the bare modifier+K belongs to the palette.
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key.toLowerCase() === "k"
+      ) {
         event.preventDefault();
         setOpen((current) => !current);
       }
