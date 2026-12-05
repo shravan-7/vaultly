@@ -38,13 +38,26 @@ func (q *Queries) PurgeExpiredPasswordResets(ctx context.Context) (int64, error)
 }
 
 const purgeExpiredRefreshTokens = `-- name: PurgeExpiredRefreshTokens :execrows
-DELETE FROM refresh_tokens
-WHERE expires_at < now()
+DELETE FROM refresh_tokens r
+WHERE r.expires_at < now()
+  AND (
+    r.expires_at < now() - interval '90 days'
+    OR NOT EXISTS (
+      SELECT 1 FROM refresh_tokens live
+      WHERE live.user_id = r.user_id
+        AND live.revoked_at IS NULL
+        AND live.expires_at > now()
+    )
+  )
 `
 
-// Expired refresh tokens can never rotate again (Rotate rejects them), so the
-// rows only cost space. A replay of an already-expired token is rejected as
-// invalid either way.
+// An expired refresh token can never rotate again, but its row still powers
+// reuse detection: if an attacker stole and rotated it, the real user later
+// presenting it is what ends the attacker's session (ADR-029). So an expired
+// row is only purged when:
+//   - its user has no live refresh token left (no session to protect), or
+//   - it expired more than 90 days ago (a cap so active users' rotation
+//     history can't grow forever; a replay that late goes undetected).
 func (q *Queries) PurgeExpiredRefreshTokens(ctx context.Context) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeExpiredRefreshTokens)
 	if err != nil {

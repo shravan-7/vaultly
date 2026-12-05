@@ -27,8 +27,13 @@ on every logout as a stopgap, "until the worker is wired."
 
 3. **First job: `maintenance:purge_expired_tokens`** on the `low` queue,
    scheduled by `CRON_PURGE_SCHEDULE` (default `0 2 * * *`).
-   `TokenCleanupService` deletes `expires_at < now()` rows from all four tables
-   and logs the counts. A failure returns an error, so asynq retries with
+   `TokenCleanupService` deletes expired rows from all four tables and logs
+   the counts. **Refresh tokens are the exception**: an expired refresh-token
+   row still powers reuse detection. If an attacker stole and rotated a
+   token, the real user later presenting it is what ends the attacker's
+   session. So an expired refresh token is purged only once its user has no
+   live session left, or after a 90-day hard cap so active users' rotation
+   history stays bounded. A failure returns an error, so asynq retries with
    backoff. Completed tasks are kept for `WORKER_TASK_RETENTION_HOURS`.
 
 4. **The per-logout denylist purge moves here** (ADR-024 Decision 6), so
@@ -45,10 +50,14 @@ on every logout as a stopgap, "until the worker is wired."
 - **The worker must run** for the purge to happen (`make dev-worker` locally;
   a separate container in production, per ADR-003). If it doesn't, nothing
   breaks: expired rows are inert, they just accumulate.
-- A replay of a refresh token that is both revoked and expired now returns
-  "invalid" instead of triggering reuse detection once the row is purged.
-  That's harmless: an expired token can't be used, and the session it came
-  from is already over.
+- **Reuse detection is preserved while it matters.** The first version purged
+  every expired refresh token, and a security review showed that broke theft
+  detection: once a stolen-and-rotated token's original expired and was
+  purged, the real user replaying it no longer ended the attacker's session.
+  `TestTokenPurge_KeepsReuseDetectionWhileSessionsAreLive` now covers that
+  scenario. **Remaining window:** a replay more than 90 days after the
+  original's expiry, by a user who stayed signed in the whole time, goes
+  undetected. The cap trades that unlikely case for bounded storage.
 
 ## References
 

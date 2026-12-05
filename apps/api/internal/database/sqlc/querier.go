@@ -38,9 +38,13 @@ type Querier interface {
 	PurgeExpiredEmailVerificationTokens(ctx context.Context) (int64, error)
 	// Used or not, a reset token past its expiry can't be redeemed.
 	PurgeExpiredPasswordResets(ctx context.Context) (int64, error)
-	// Expired refresh tokens can never rotate again (Rotate rejects them), so the
-	// rows only cost space. A replay of an already-expired token is rejected as
-	// invalid either way.
+	// An expired refresh token can never rotate again, but its row still powers
+	// reuse detection: if an attacker stole and rotated it, the real user later
+	// presenting it is what ends the attacker's session (ADR-029). So an expired
+	// row is only purged when:
+	//   - its user has no live refresh token left (no session to protect), or
+	//   - it expired more than 90 days ago (a cap so active users' rotation
+	//     history can't grow forever; a replay that late goes undetected).
 	PurgeExpiredRefreshTokens(ctx context.Context) (int64, error)
 	// Denylist rows whose access token has expired anyway (ADR-024). The worker's
 	// scheduled purge replaces the old per-logout purge.

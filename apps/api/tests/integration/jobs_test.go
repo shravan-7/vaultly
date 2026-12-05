@@ -45,7 +45,8 @@ func TestTokenPurgeJob_DeletesExpiredTokensOnly(t *testing.T) {
 		}
 	}
 	tokenRow := func(id uuid.UUID, exp time.Time) []any { return []any{id, userID, "hash-" + id.String(), exp} }
-	insert("refresh_tokens", `INSERT INTO refresh_tokens (id, user_id, token_hash, expires_at) VALUES ($1,$2,$3,$4)`, tokenRow)
+	// Refresh tokens have their own retention rule (kept while the user has a
+	// live session); see TestTokenPurge_RefreshTokenRetention.
 	insert("password_resets", `INSERT INTO password_resets (id, user_id, token_hash, expires_at) VALUES ($1,$2,$3,$4)`, tokenRow)
 	insert("email_verification_tokens", `INSERT INTO email_verification_tokens (id, user_id, token_hash, expires_at) VALUES ($1,$2,$3,$4)`, tokenRow)
 	insert("revoked_access_tokens", `INSERT INTO revoked_access_tokens (jti, user_id, expires_at) VALUES ($1,$2,$3)`,
