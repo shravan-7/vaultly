@@ -1,9 +1,13 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
@@ -20,16 +24,27 @@ type TokenValidator interface {
 	ValidateToken(tokenString string) (*jwt.Claims, error)
 }
 
-// AuthMiddleware validates JWT tokens and injects user ID into the request
-// context.
-type AuthMiddleware struct {
-	validator TokenValidator
+// RevocationChecker reports whether a signature-valid access token has been
+// revoked: individually by jti (logout), or by the user's cutoff because it was
+// issued at or before a password change (ADR-024). The concrete
+// *service.AccessTokenService satisfies it; tests supply a stub.
+type RevocationChecker interface {
+	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error)
 }
 
-// NewAuthMiddleware creates a new auth middleware.
-func NewAuthMiddleware(validator TokenValidator) *AuthMiddleware {
+// AuthMiddleware validates JWT tokens, rejects revoked ones, and injects user
+// ID into the request context.
+type AuthMiddleware struct {
+	validator   TokenValidator
+	revocations RevocationChecker
+}
+
+// NewAuthMiddleware creates a new auth middleware. Every signature-valid token
+// is also checked against revocations before the request proceeds.
+func NewAuthMiddleware(validator TokenValidator, revocations RevocationChecker) *AuthMiddleware {
 	return &AuthMiddleware{
-		validator: validator,
+		validator:   validator,
+		revocations: revocations,
 	}
 }
 
@@ -61,6 +76,28 @@ func (m *AuthMiddleware) RequireAuth() func(http.Handler) http.Handler {
 			userID, err := claims.UserID()
 			if err != nil {
 				response.Error(w, apperrors.Unauthorized("Invalid token subject"))
+				return
+			}
+
+			// Revocation (ADR-024, #45). A token without a UUID jti and an iat
+			// could never be revoked, so it is refused. This also covers tokens
+			// minted before jti existed; the client's 401 → refresh path re-issues
+			// them.
+			jti, err := claims.TokenID()
+			if err != nil || claims.IssuedAt == nil {
+				response.Error(w, apperrors.Unauthorized("Invalid or expired token"))
+				return
+			}
+			revoked, err := m.revocations.IsRevoked(r.Context(), jti, userID, claims.IssuedAt.Time)
+			if err != nil {
+				// Fail closed, but with 500 rather than 401: the token is not
+				// known to be bad, and a 401 would push the client into a
+				// refresh/logout cycle over a transient store outage.
+				response.Error(w, apperrors.Internal(err, "Failed to verify access token."))
+				return
+			}
+			if revoked {
+				response.Error(w, apperrors.Unauthorized("Token has been revoked"))
 				return
 			}
 

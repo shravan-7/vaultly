@@ -68,11 +68,12 @@ func main() {
 
 	zapLog.Info("database connection established")
 
-	// Wire up dependencies: Database → Stores → Services → Handler. The three
-	// narrow stores, the refresh service, and the transactional user service are
-	// assembled in newServices; a single Transactor serves every multi-write
-	// operation — refresh-token rotation and the password-reset cascade (ADR-019).
-	userService, refreshService := newServices(db, cfg, zapLog)
+	// Wire up dependencies: Database → Stores → Services → Handler. The narrow
+	// stores, the refresh and access-token services, and the transactional user
+	// service are assembled in newServices; a single Transactor serves every
+	// multi-write operation — refresh-token rotation and the password-reset
+	// cascade (ADR-019).
+	svcs := newServices(db, cfg, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
@@ -84,8 +85,10 @@ func main() {
 	// Setup handlers. The health handler takes the DB pool so /readyz can ping
 	// it; /healthz stays dependency-free.
 	healthHandler := handler.NewHealthHandler(db)
-	userHandler := handler.NewUserHandler(userService, refreshService, jwtManager, cfg, zapLog)
-	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
+	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, jwtManager, cfg, zapLog)
+	// The middleware checks every signature-valid token against the revocation
+	// store, so logout and password change take effect immediately (ADR-024).
+	authMiddleware := middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens)
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
@@ -170,19 +173,30 @@ func setupLogLevelToggle(atom *zap.AtomicLevel, log *zap.Logger) {
 	}()
 }
 
-// newServices wires the three narrow stores into the refresh and user services
-// over a single Transactor. The Transactor backs every multi-write operation:
-// refresh-token rotation (ADR-017) and the transactional password-reset cascade
-// (ADR-019).
-func newServices(db *database.Pool, cfg *config.Config, log *zap.Logger) (*service.UserService, *service.RefreshTokenService) {
+// services groups the domain services main wires into the handler and the
+// auth middleware.
+type services struct {
+	user         *service.UserService
+	refresh      *service.RefreshTokenService
+	accessTokens *service.AccessTokenService
+}
+
+// newServices wires the four narrow stores into the refresh, access-token, and
+// user services over a single Transactor. The Transactor backs every
+// multi-write operation: refresh-token rotation (ADR-017) and the transactional
+// password-reset cascade (ADR-019), which also sets the access-token
+// revocation cutoff (ADR-024).
+func newServices(db *database.Pool, cfg *config.Config, log *zap.Logger) services {
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
+	accessTokenStore := postgres.NewAccessTokenStore(db)
 	transactor := postgres.NewTransactor(db)
 
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor)
-	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, newPasswordHasher(cfg), transactor, log)
-	return userService, refreshService
+	accessTokenService := service.NewAccessTokenService(accessTokenStore, log)
+	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, accessTokenService, newPasswordHasher(cfg), transactor, log)
+	return services{user: userService, refresh: refreshService, accessTokens: accessTokenService}
 }
 
 // newJWTManager builds the JWT manager from config, handing it only the fields

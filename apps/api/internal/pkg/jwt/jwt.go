@@ -53,6 +53,20 @@ func (c *Claims) UserID() (uuid.UUID, error) {
 	return uuid.Parse(c.Subject)
 }
 
+// errMissingJTI is returned by TokenID for a token without a jti claim.
+var errMissingJTI = errors.New("token has no jti")
+
+// TokenID parses the standard `jti` claim into the token's UUID. Every token
+// GenerateAccessToken mints carries one, so an access token can be revoked
+// individually (ADR-024). A missing or non-UUID jti is an error; the auth
+// middleware rejects such a token, because it could never be revoked.
+func (c *Claims) TokenID() (uuid.UUID, error) {
+	if c.ID == "" {
+		return uuid.Nil, errMissingJTI
+	}
+	return uuid.Parse(c.ID)
+}
+
 // NewClaims builds a Claims carrying the user identity on the standard `sub`
 // claim, plus the optional refresh-token id used for rotation. It sets only
 // identity — not iss/iat/exp, which the manager adds at signing time — so it is
@@ -133,12 +147,15 @@ func NewManager(cfg ManagerConfig) (*Manager, error) {
 }
 
 // GenerateAccessToken creates a new JWT access token for a user
-// Optionally accepts a refresh token ID to include in claims for rotation
+// Optionally accepts a refresh token ID to include in claims for rotation.
+// Each token gets a fresh random UUID jti so it can be revoked on its own
+// (ADR-024).
 func (m *Manager) GenerateAccessToken(userID uuid.UUID, refreshTokenID *uuid.UUID) (string, error) {
 	now := time.Now()
 	claims := Claims{
 		RefreshTokenID: refreshTokenID,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        uuid.NewString(),
 			Issuer:    m.issuer,
 			Subject:   userID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),

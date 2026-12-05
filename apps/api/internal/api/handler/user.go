@@ -70,10 +70,18 @@ type RefreshService interface {
 	Revoke(ctx context.Context, tokenID uuid.UUID) error
 }
 
+// AccessTokenRevoker is the consumer-owned port Logout uses to revoke the
+// presented access token by jti (ADR-024). The concrete
+// *service.AccessTokenService satisfies it structurally.
+type AccessTokenRevoker interface {
+	Revoke(ctx context.Context, jti, userID uuid.UUID, expiresAt time.Time) error
+}
+
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
 	userService    UserService
 	refreshService RefreshService
+	accessTokens   AccessTokenRevoker
 	tokenManager   TokenManager
 	refreshCookie  *cookie.RefreshCookie
 	cfg            *config.Config
@@ -83,10 +91,11 @@ type UserHandler struct {
 // NewUserHandler creates a new user handler. log receives debug-level token
 // telemetry (reset / verification tokens issued out-of-band) in development
 // only, until the mailer is wired — see logIssuedTokenInDev.
-func NewUserHandler(userService UserService, refreshService RefreshService, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
+func NewUserHandler(userService UserService, refreshService RefreshService, accessTokens AccessTokenRevoker, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
 		refreshService: refreshService,
+		accessTokens:   accessTokens,
 		tokenManager:   tokenManager,
 		refreshCookie:  cookie.NewRefreshCookie(cfg.AppEnv),
 		cfg:            cfg,
@@ -243,7 +252,8 @@ func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 }
 
 // Logout handles POST /api/v1/auth/logout
-// Revokes the current refresh token
+// Revokes the current refresh token and the presented access token, then
+// clears the refresh cookie.
 func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	// Extract the bearer token via the shared parser used by the auth middleware.
 	accessToken, err := middleware.ParseBearerToken(r.Header.Get("Authorization"))
@@ -266,8 +276,7 @@ func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		revokeErr := h.refreshService.Revoke(r.Context(), *claims.RefreshTokenID)
 		if revokeErr != nil {
 			// A failed revoke is acceptable for logout — the token may already be
-			// expired/revoked, and the access token expires naturally, ending the
-			// session regardless — but surface it at warn so a persistent failure
+			// expired/revoked — but surface it at warn so a persistent failure
 			// (store down, not a benign already-revoked token) is observable
 			// instead of silently dropped.
 			h.log.Warn("logout: failed to revoke refresh token",
@@ -277,8 +286,27 @@ func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Clear the refresh-token cookie.
+	// Clear the refresh-token cookie. Done before the access-token revoke so
+	// the browser drops the session even if that revoke fails below.
 	h.refreshCookie.Clear(w)
+
+	// Revoke the presented access token so it stops working now, not at its
+	// exp (ADR-024, #45). A token with no jti predates revocation and is
+	// already refused by the auth middleware, so there is nothing to revoke.
+	// Unlike the refresh revoke above, a failure here is reported: answering
+	// "logged out" while the access token is still live would be a false
+	// security guarantee.
+	if jti, jtiErr := claims.TokenID(); jtiErr == nil && claims.ExpiresAt != nil {
+		userID, uidErr := claims.UserID()
+		if uidErr != nil {
+			response.Error(w, apperrors.InvalidAuth("Invalid or expired access token"))
+			return
+		}
+		if err := h.accessTokens.Revoke(r.Context(), jti, userID, claims.ExpiresAt.Time); err != nil {
+			response.Error(w, apperrors.Internal(err, "Failed to revoke access token."))
+			return
+		}
+	}
 
 	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "Successfully logged out",

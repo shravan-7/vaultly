@@ -143,7 +143,8 @@ The same AES-256-GCM function is reused:
 | Algorithm | RS256 (RSA + SHA-256) — asymmetric                                                           |
 | Key size  | 2048-bit minimum, **enforced at startup** — `jwt.NewManager` rejects weaker keys (`ErrWeakRSAKey`) per NIST SP 800-57 |
 | TTL       | 15 minutes (configurable via `JWT_ACCESS_TOKEN_TTL_MINUTES`)                                 |
-| Claims    | `sub` (user_id), `iss`, `iat`, `exp`, `workspace_id` (optional, set on workspace-scoped ops) |
+| Claims    | `sub` (user_id), `iss`, `iat`, `exp`, `jti` (UUID, unique per token), `rti` (refresh-token id), `workspace_id` (optional, set on workspace-scoped ops) |
+| Revocation | Checked on every authenticated request: `jti` denylist (logout) + per-user `iat` cutoff (password change). Tokens without `jti`/`iat` are refused. See §3.5 and ADR-024 |
 | Storage   | In memory only (Zustand store in browser) — never in localStorage or sessionStorage          |
 | Signing   | API server holds private key; worker and future services verify with public key only         |
 
@@ -193,8 +194,8 @@ The same AES-256-GCM function is reused:
 
 | Scenario                      | Action                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------- |
-| User logs out                 | Current refresh token revoked (`revoked_at = now()`)                        |
-| User changes password         | All refresh tokens for that user revoked                                    |
+| User logs out                 | Current refresh token revoked (`revoked_at = now()`); presented access token denylisted by `jti` |
+| User changes password         | All refresh tokens for that user revoked; every access token issued at or before the change rejected (per-user cutoff) |
 | Admin removes member          | All refresh tokens for that user revoked; active WS connection force-closed |
 | Refresh token replay detected | All refresh tokens for that user revoked (suspicious — may indicate theft)  |
 | 2FA disabled                  | All refresh tokens revoked; re-login required                               |
@@ -203,7 +204,26 @@ The same AES-256-GCM function is reused:
 the consumed reset token and its siblings, and revoking all refresh tokens — runs
 inside one database transaction. A crash or write failure anywhere in the cascade
 rolls back the whole change, so a changed password is never left with a
-still-valid reset token or lingering sessions (see ADR-019).
+still-valid reset token or lingering sessions (see ADR-019). The access-token
+cutoff is part of that same transaction.
+
+**Access tokens (ADR-024).** Access tokens are JWTs, so revocation needs
+server-side state. The auth middleware runs one indexed Postgres query per
+authenticated request:
+
+- **Denylist:** `revoked_access_tokens` holds the `jti` of each individually
+  revoked token until its `exp`. Logout revokes only its own token, so other
+  devices stay signed in. Expired rows are purged on each revoke.
+- **Per-user cutoff:** `users.access_tokens_revoked_at` rejects every token with
+  `iat <=` the cutoff. JWT `iat` is whole seconds, so a token issued in the same
+  second as the cutoff is treated as revoked (fail closed). The cutoff only ever
+  moves forward.
+- **Fail closed:** if the revocation lookup errors, the request gets `500`, not
+  `401`. The token is never accepted unchecked, and the client is not pushed
+  into a logout by a transient outage.
+- **Not yet covered:** refresh-token replay, member removal, and 2FA disable
+  still revoke refresh tokens only. They should call the per-user cutoff as
+  well (see ADR-024, "Out of scope").
 
 ### 3.6 Account Enumeration
 

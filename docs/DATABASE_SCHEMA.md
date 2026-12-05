@@ -16,6 +16,7 @@
    - 4.1 [users](#41-users)
    - 4.2 [oauth_accounts](#42-oauth_accounts)
    - 4.3 [refresh_tokens](#43-refresh_tokens)
+   - 4.3a [revoked_access_tokens](#43a-revoked_access_tokens)
    - 4.4 [workspaces](#44-workspaces)
    - 4.5 [workspace_memberships](#45-workspace_memberships)
    - 4.6 [workspace_invites](#46-workspace_invites)
@@ -197,6 +198,37 @@ CREATE INDEX refresh_tokens_expires_at_idx        ON refresh_tokens (expires_at)
 
 - A background job (or on-demand cleanup) should purge rows where `expires_at < now()` and `revoked_at IS NOT NULL` to keep this table lean.
 - On refresh: look up by `token_hash`, verify `revoked_at IS NULL AND expires_at > now()`, then immediately set `revoked_at = now()` and insert a new row.
+
+---
+
+### 4.3a revoked_access_tokens
+
+Denylist of individually revoked access-token `jti`s (logout). Together with
+`users.access_tokens_revoked_at`, it lets a stateless JWT be rejected before its
+`exp`. See ADR-024.
+
+```sql
+-- apps/api/migrations/000007_access_token_revocation.up.sql
+
+CREATE TABLE revoked_access_tokens (
+    jti         UUID        PRIMARY KEY,
+    user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at  TIMESTAMPTZ NOT NULL,                   -- the token's own exp; row is purgeable after this
+    revoked_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX revoked_access_tokens_expires_at_idx ON revoked_access_tokens (expires_at);
+CREATE INDEX revoked_access_tokens_user_id_idx    ON revoked_access_tokens (user_id);
+
+ALTER TABLE users
+    ADD COLUMN access_tokens_revoked_at TIMESTAMPTZ;    -- per-user cutoff; NULL = none
+```
+
+**Notes:**
+
+- A row is only needed until `expires_at`. After that, signature validation rejects the token anyway. Expired rows are purged on every revoke, which keeps the table to about one access-token TTL of logouts.
+- `users.access_tokens_revoked_at` is the per-user cutoff set by a password change (inside the ADR-019 transaction). Every access token with `iat <=` the cutoff is rejected. The cutoff only moves forward (`GREATEST`).
+- The auth middleware checks both in a single query per authenticated request (`IsAccessTokenRevoked`).
 
 ---
 
@@ -664,6 +696,9 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage;
 | refresh_tokens        | `refresh_tokens_token_hash_idx`          | `token_hash`                                         | Unique | Token rotation lookup  |
 | refresh_tokens        | `refresh_tokens_user_id_idx`             | `user_id`                                            | B-tree | Revoke all user tokens |
 | refresh_tokens        | `refresh_tokens_expires_at_idx`          | `expires_at`                                         | B-tree | Cleanup job            |
+| revoked_access_tokens | `revoked_access_tokens_pkey`             | `jti`                                                | Unique | Per-request revocation check |
+| revoked_access_tokens | `revoked_access_tokens_expires_at_idx`   | `expires_at`                                         | B-tree | Purge on revoke        |
+| revoked_access_tokens | `revoked_access_tokens_user_id_idx`      | `user_id`                                            | B-tree | FK cascade on user delete |
 | workspaces            | `workspaces_slug_unique_idx`             | `slug` WHERE `deleted_at IS NULL`                    | Unique | Slug uniqueness        |
 | workspaces            | `workspaces_owner_id_idx`                | `owner_id`                                           | B-tree | Owner lookup           |
 | workspace_memberships | `workspace_memberships_unique_idx`       | `workspace_id, user_id` WHERE active                 | Unique | Duplicate prevention   |

@@ -137,6 +137,12 @@ Every authenticated, workspace-scoped request passes through:
   `NewClaims` — no custom `UserID` field (it collided with `sub`) and no
   `golang-jwt` import at the seam
 - Access token lifetime: 15 minutes
+- Revocable before `exp` (ADR-024): every token carries a UUID `jti`, and the
+  auth middleware checks it on every request via `middleware.RevocationChecker`
+  (`service.AccessTokenService`). Logout denylists the presented `jti`; a
+  password change sets the per-user `iat` cutoff inside the reset transaction.
+  Tokens with no `jti`/`iat` are refused, and a failed lookup fails closed
+  with 500
 - Validation binds the issuer (`iss`) to the configured `JWT_ISSUER` — a token
   with a foreign/missing `iss` is rejected (matches SECURITY.md §3.1)
 - Issued through a consumer-side seam: `middleware.TokenValidator` (read) +
