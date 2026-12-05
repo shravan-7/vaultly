@@ -31,12 +31,16 @@ type Handlers struct {
 	Health    *handler.HealthHandler
 	User      *handler.UserHandler
 	Workspace *handler.WorkspaceHandler
+	Vault     *handler.VaultHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
 type Middleware struct {
 	// Auth validates the bearer token (RequireAuth).
 	Auth *middleware.AuthMiddleware
+	// Workspace verifies X-Workspace-ID on workspace-scoped routes
+	// (middleware.RequireWorkspace; ADR-030).
+	Workspace func(http.Handler) http.Handler
 }
 
 // Setup configures all routes for the API server and returns the assembled
@@ -133,6 +137,20 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 				r.Get("/{id}", h.Workspace.Get)
 				r.Patch("/{id}", h.Workspace.Update)
 				r.Delete("/{id}", h.Workspace.Delete)
+			})
+
+			// Workspace-scoped routes: X-Workspace-ID is verified once here,
+			// and handlers read the workspace only from the context
+			// (SECURITY.md §8, layer 2).
+			r.Group(func(r chi.Router) {
+				r.Use(mw.Workspace)
+				r.Route("/vaults", func(r chi.Router) {
+					r.Get("/", h.Vault.List)
+					r.Post("/", h.Vault.Create)
+					r.Get("/{id}", h.Vault.Get)
+					r.Patch("/{id}", h.Vault.Update)
+					r.Delete("/{id}", h.Vault.Delete)
+				})
 			})
 		})
 

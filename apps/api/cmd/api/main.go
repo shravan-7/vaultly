@@ -81,11 +81,16 @@ func main() {
 		Health:    handler.NewHealthHandler(db, rdb),
 		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog),
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
+		Vault:     handler.NewVaultHandler(svcs.vaults),
 	}
-	// The auth middleware checks every signature-valid token against the
-	// revocation store, so logout and password change take effect immediately
-	// (ADR-024).
-	mw := router.Middleware{Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens)}
+	mw := router.Middleware{
+		// The auth middleware checks every signature-valid token against the
+		// revocation store, so logout and password change take effect
+		// immediately (ADR-024).
+		Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens),
+		// Workspace-scoped routes are authorized against the owner (ADR-030).
+		Workspace: middleware.RequireWorkspace(svcs.workspaces, zapLog),
+	}
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
@@ -230,6 +235,7 @@ type services struct {
 	accessTokens *service.AccessTokenService
 	sessions     *service.SessionRevoker
 	workspaces   *service.WorkspaceService
+	vaults       *service.VaultService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -257,6 +263,7 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 		accessTokens: accessTokenService,
 		sessions:     sessionRevoker,
 		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db)),
+		vaults:       service.NewVaultService(postgres.NewVaultStore(db)),
 	}
 }
 

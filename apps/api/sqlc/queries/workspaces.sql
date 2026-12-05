@@ -7,19 +7,23 @@ VALUES (@name, @slug, @owner_id, 'org', 'free')
 RETURNING *;
 
 -- name: ListWorkspacesByOwner :many
-SELECT *
-FROM workspaces
-WHERE owner_id = @owner_id
-  AND deleted_at IS NULL
-ORDER BY created_at, id;
+SELECT w.*,
+       (SELECT count(*) FROM vaults v
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+FROM workspaces w
+WHERE w.owner_id = @owner_id
+  AND w.deleted_at IS NULL
+ORDER BY w.created_at, w.id;
 
 -- name: GetWorkspaceByID :one
 -- Not owner-filtered on purpose: the service must tell "no such workspace"
 -- (404) from "someone else's" (403).
-SELECT *
-FROM workspaces
-WHERE id = @id
-  AND deleted_at IS NULL;
+SELECT w.*,
+       (SELECT count(*) FROM vaults v
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+FROM workspaces w
+WHERE w.id = @id
+  AND w.deleted_at IS NULL;
 
 -- name: RenameWorkspace :one
 UPDATE workspaces

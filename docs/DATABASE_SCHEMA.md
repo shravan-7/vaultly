@@ -333,7 +333,7 @@ CREATE INDEX workspace_invites_email_idx             ON workspace_invites (email
 
 ### 4.7 vaults
 
-Groups of secrets within a workspace.
+Groups of secrets within a workspace (ADR-031).
 
 ```sql
 -- 000009_vaults.up.sql
@@ -349,15 +349,19 @@ CREATE TABLE vaults (
 
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at      TIMESTAMPTZ
+    deleted_at      TIMESTAMPTZ,
+
+    CONSTRAINT vaults_name_length_chk CHECK (char_length(btrim(name)) BETWEEN 1 AND 64),
+    CONSTRAINT vaults_description_length_chk CHECK (char_length(description) <= 500),
+    CONSTRAINT vaults_color_format_chk CHECK (color ~ '^#[0-9a-f]{6}$')
 );
 
 CREATE INDEX vaults_workspace_id_idx  ON vaults (workspace_id);
 CREATE INDEX vaults_deleted_at_idx    ON vaults (deleted_at);
 
--- Unique vault name per workspace (among non-deleted vaults)
+-- Unique vault name per workspace (case-insensitive, among non-deleted vaults)
 CREATE UNIQUE INDEX vaults_name_workspace_unique_idx
-    ON vaults (workspace_id, name)
+    ON vaults (workspace_id, lower(name))
     WHERE deleted_at IS NULL;
 ```
 

@@ -203,7 +203,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Health:    healthHandler,
 		User:      userHandler,
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
+		Vault:     handler.NewVaultHandler(service.NewVaultService(postgres.NewVaultStore(dbPool))),
 	}
+	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 
 	// buildRouter assembles the real router over this stack with a real
 	// Redis-backed auth rate limiter. Access logger is a nop so the observer
@@ -216,7 +218,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			User: middleware.UserRateLimit(store, scope+"-user", ratelimit.FreePlanLimits{RPM: userLimit}, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
-			handlers, router.Middleware{Auth: authMiddleware}, limits, zap.NewNop(),
+			handlers, mw, limits, zap.NewNop(),
 			config.DefaultTrustedProxies, []string{"https://example.com"}, false,
 		)
 		if err != nil {
@@ -354,7 +356,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_, err := a.pool.Exec(ctx,
-			`TRUNCATE workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE`)
+			`TRUNCATE vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE`)
 		require.NoError(t, err)
 	})
 }

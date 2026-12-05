@@ -73,6 +73,24 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 	case errors.Is(err, service.ErrInvalidWorkspaceSlug):
 		return apperrors.ValidationError("Address must be 2 to 48 lowercase letters, digits, and single hyphens.", "slug")
 	default:
+		return fromVaultError(err)
+	}
+}
+
+// fromVaultError maps the vault errors (Slice 1.3).
+func fromVaultError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrVaultNotFound):
+		return apperrors.NotFound("Vault not found.")
+	case errors.Is(err, service.ErrVaultNameTaken):
+		return apperrors.Conflict("This workspace already has a vault with this name.").WithField("name")
+	case errors.Is(err, service.ErrInvalidVaultName):
+		return apperrors.ValidationError("Name must be 1 to 64 characters on one line.", "name")
+	case errors.Is(err, service.ErrInvalidVaultDescription):
+		return apperrors.ValidationError("Description must be at most 500 characters.", "description")
+	case errors.Is(err, service.ErrInvalidVaultColor):
+		return apperrors.ValidationError("Color must be a hex color like #6366f1.", "color")
+	default:
 		return nil
 	}
 }
