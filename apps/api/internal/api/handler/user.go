@@ -82,8 +82,8 @@ type UserHandler struct {
 }
 
 // NewUserHandler creates a new user handler. log receives debug-level token
-// telemetry (reset / verification tokens issued out-of-band) until the mailer
-// is wired.
+// telemetry (reset / verification tokens issued out-of-band) in development
+// only, until the mailer is wired — see logIssuedTokenInDev.
 func NewUserHandler(userService UserService, refreshService RefreshService, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
@@ -286,6 +286,26 @@ func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// logIssuedTokenInDev is the only place a plaintext reset / verification token
+// may leave the process, and it does so in development only (#23). Until the
+// mailer is wired there is no out-of-band delivery, so local dev and the
+// integration suite recover the token from this debug line.
+//
+// The APP_ENV check is the real gate; the debug level is not. The log level can
+// be flipped to debug at runtime via SIGHUP (cmd/api setupLogLevelToggle), so a
+// level-only gate would let an operator troubleshooting staging or production
+// ship every live account-takeover token to the log aggregator. Outside
+// development the token is never logged at any level.
+func (h *UserHandler) logIssuedTokenInDev(message, token string, expiresAt time.Time) {
+	if h.cfg.AppEnv != config.AppEnvDevelopment {
+		return
+	}
+	h.log.Debug(message,
+		zap.String("token", token),
+		zap.String("expires_at", expiresAt.Format(time.RFC3339)),
+	)
+}
+
 // RequestPasswordReset handles POST /api/v1/auth/password-reset/request
 // Initiates the password reset flow by generating a reset token.
 // For security, always returns success even if email doesn't exist.
@@ -310,14 +330,8 @@ func (h *UserHandler) RequestPasswordReset(w http.ResponseWriter, r *http.Reques
 	if resetTokenData != nil {
 		// The reset token is delivered out-of-band (email) once the mailer is
 		// wired. It must never appear in the response body — returning it would
-		// let anyone who can trigger this request take over the account. Until
-		// the mailer exists, the token is emitted at debug level only:
-		// production runs at info, so it is never emitted there; local dev
-		// enables debug to recover it for testing.
-		h.log.Debug("password reset token issued",
-			zap.String("token", resetTokenData.Token),
-			zap.String("expires_at", resetTokenData.ExpiresAt.Format(time.RFC3339)),
-		)
+		// let anyone who can trigger this request take over the account.
+		h.logIssuedTokenInDev("password reset token issued", resetTokenData.Token, resetTokenData.ExpiresAt)
 	}
 
 	// This is also the response for an unknown email: resetTokenData is nil then
@@ -370,12 +384,8 @@ func (h *UserHandler) RequestEmailVerification(w http.ResponseWriter, r *http.Re
 	}
 
 	// The verification token is delivered out-of-band (email) once the mailer is
-	// wired; it must never appear in the response body. Until then it is emitted
-	// at debug level only (production runs at info, so it is never emitted there).
-	h.log.Debug("email verification token issued",
-		zap.String("token", verifyToken.Token),
-		zap.String("expires_at", verifyToken.ExpiresAt.Format(time.RFC3339)),
-	)
+	// wired; it must never appear in the response body.
+	h.logIssuedTokenInDev("email verification token issued", verifyToken.Token, verifyToken.ExpiresAt)
 
 	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "If an account exists with this email, a verification link has been sent.",

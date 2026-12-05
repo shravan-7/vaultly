@@ -173,8 +173,10 @@ tokens for three flows: refresh, password-reset, and email-verification.
   lifecycle differs (revocation + rotation, not single-use) — see ADR-013
 - reset + verify tokens are delivered out-of-band (email) and **never returned in
   an API response** — returning one would let any caller take over the account.
-  Until the mailer is wired they are emitted at debug-log level only (production
-  runs at info, so never emitted there). The request handlers return the same
+  Until the mailer is wired they are emitted to the debug log **in development
+  only** (`APP_ENV=development`, `handler.logIssuedTokenInDev`). The log level is
+  not the gate — SIGHUP can flip a running API to debug — so in staging and
+  production the token is never logged at any level (#23). The request handlers return the same
   enumeration-safe message whether or not the email exists.
 
 ### 2FA Options
