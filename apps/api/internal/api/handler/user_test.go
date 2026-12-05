@@ -19,6 +19,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/handler"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
@@ -54,13 +55,15 @@ func (s *tokenManagerStub) ValidateToken(string) (*jwt.Claims, error) {
 // (handler.UserService / RefreshService); the real *service.UserService /
 // *RefreshTokenService satisfy them structurally, so the real service logic
 // runs and only the JWT seam is stubbed.
-func newServiceStack(t *testing.T, accessStore *mock.AccessTokenStore) (*service.UserService, *service.RefreshTokenService, *service.AccessTokenService) {
+func newServiceStack(t *testing.T, accessStore *mock.AccessTokenStore) (*service.UserService, *service.RefreshTokenService, *service.AccessTokenService, *service.SessionRevoker) {
 	t.Helper()
-	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), mock.NewTransactor())
+	refreshStore := mock.NewRefreshTokenStore()
 	accessSvc := service.NewAccessTokenService(accessStore, zap.NewNop())
+	sessions := service.NewSessionRevoker(refreshStore, accessSvc, mock.NewTransactor())
+	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor(), sessions)
 	hasher := password.NewHasher(password.DefaultParams())
-	userSvc := service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, accessSvc, hasher, mock.NewTransactor(), zap.NewNop())
-	return userSvc, refreshSvc, accessSvc
+	userSvc := service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), sessions, hasher, mock.NewTransactor(), zap.NewNop())
+	return userSvc, refreshSvc, accessSvc, sessions
 }
 
 func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *service.UserService) {
@@ -79,8 +82,8 @@ func newHandlerFor(t *testing.T, tm *tokenManagerStub, appEnv string, log *zap.L
 // access-token store, so Logout tests can inspect the denylist.
 func buildHandler(t *testing.T, tm *tokenManagerStub, appEnv string, log *zap.Logger, accessStore *mock.AccessTokenStore) (*handler.UserHandler, *service.UserService) {
 	t.Helper()
-	userSvc, refreshSvc, accessSvc := newServiceStack(t, accessStore)
-	return handler.NewUserHandler(userSvc, refreshSvc, accessSvc, tm, &config.Config{
+	userSvc, refreshSvc, accessSvc, sessions := newServiceStack(t, accessStore)
+	return handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, tm, &config.Config{
 		AppEnv:        appEnv,
 		JWTRefreshTTL: 7 * 24 * time.Hour,
 	}, log), userSvc
@@ -361,4 +364,52 @@ func TestUserHandler_IssuedTokenLog_IsDevelopmentOnly(t *testing.T) {
 			})
 		}
 	}
+}
+
+// postLogoutAll runs POST /logout-all through h as userID (the auth middleware
+// would have put the user id on the context).
+func postLogoutAll(h *handler.UserHandler, userID uuid.UUID) *httptest.ResponseRecorder {
+	r := chi.NewRouter()
+	r.Post("/logout-all", h.LogoutAll)
+	w := httptest.NewRecorder()
+	ctx := middleware.WithUserID(context.Background(), userID)
+	r.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/logout-all", nil))
+	return w
+}
+
+// "Sign out everywhere" ends every session (ADR-025): the user's access tokens
+// issued so far are rejected and the refresh cookie is cleared.
+func TestUserHandler_LogoutAll_EndsEverySession(t *testing.T) {
+	store := mock.NewAccessTokenStore()
+	h, _ := buildHandler(t, &tokenManagerStub{}, config.AppEnvDevelopment, zap.NewNop(), store)
+	userID := uuid.New()
+	issuedBefore := time.Now().Add(-2 * time.Second).Truncate(time.Second)
+
+	w := postLogoutAll(h, userID)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	revoked, err := store.IsRevoked(context.Background(), uuid.New(), userID, issuedBefore)
+	require.NoError(t, err)
+	assert.True(t, revoked, "every access token issued before must be cut off")
+
+	var cleared bool
+	for _, c := range w.Result().Cookies() {
+		if c.Name == cookie.RefreshCookieName && c.MaxAge == -1 {
+			cleared = true
+		}
+	}
+	assert.True(t, cleared, "this browser's refresh cookie must be cleared")
+}
+
+// If revocation fails, nothing was revoked (one transaction), so LogoutAll must
+// not claim success and must keep the still-valid cookie.
+func TestUserHandler_LogoutAll_Failure_Returns500AndKeepsCookie(t *testing.T) {
+	store := mock.NewAccessTokenStore()
+	store.Err = errors.New("store down")
+	h, _ := buildHandler(t, &tokenManagerStub{}, config.AppEnvDevelopment, zap.NewNop(), store)
+
+	w := postLogoutAll(h, uuid.New())
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Empty(t, w.Result().Cookies(), "the session is still valid, so the cookie stays")
 }

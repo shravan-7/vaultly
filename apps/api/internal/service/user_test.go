@@ -24,12 +24,10 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 	t.Helper()
 	userStore := mock.NewUserStore()
 	singleUseStore := mock.NewSingleUseTokenStore()
-	refreshStore := mock.NewRefreshTokenStore()
 	tx := mock.NewTransactor()
-	refreshSvc := service.NewRefreshTokenService(refreshStore, tx)
-	accessSvc := service.NewAccessTokenService(mock.NewAccessTokenStore(), zap.NewNop())
+	st := newSessionStack(mock.NewRefreshTokenStore(), tx)
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(userStore, singleUseStore, refreshSvc, accessSvc, hasher, tx, zap.NewNop()), refreshSvc
+	return service.NewUserService(userStore, singleUseStore, st.sessions, hasher, tx, zap.NewNop()), st.refresh
 }
 
 // newUserServiceWithAccess is newUserService that also returns the access-token
@@ -37,10 +35,9 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 func newUserServiceWithAccess(t *testing.T) (*service.UserService, *service.AccessTokenService) {
 	t.Helper()
 	tx := mock.NewTransactor()
-	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
-	accessSvc := service.NewAccessTokenService(mock.NewAccessTokenStore(), zap.NewNop())
+	st := newSessionStack(mock.NewRefreshTokenStore(), tx)
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, accessSvc, hasher, tx, zap.NewNop()), accessSvc
+	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), st.sessions, hasher, tx, zap.NewNop()), st.access
 }
 
 // A password change revokes every access token already issued (#45): a
@@ -219,10 +216,9 @@ func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
 	ctx := context.Background()
 
 	tx := &recordingTransactor{}
-	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
 	svc := service.NewUserService(
 		mock.NewUserStore(), mock.NewSingleUseTokenStore(),
-		refreshSvc, service.NewAccessTokenService(mock.NewAccessTokenStore(), zap.NewNop()),
+		newSessionStack(mock.NewRefreshTokenStore(), tx).sessions,
 		password.NewHasher(password.DefaultParams()), tx, zap.NewNop(),
 	)
 

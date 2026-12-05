@@ -244,6 +244,37 @@ paths:
         "401": { $ref: "#/components/responses/InvalidAuth" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/auth/logout-all:
+    post:
+      tags: [Auth]
+      operationId: logoutAll
+      summary: Sign out everywhere
+      description: |
+        Ends every session the authenticated user has (ADR-025): every
+        refresh token is revoked and every access token issued so far,
+        including this one, is rejected from now on. Clears this browser's
+        refresh cookie. All devices must sign in again.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Every session ended; the refresh cookie is cleared.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+                  meta: { type: [object, "null"] }
+                  error: { type: [object, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500":
+          description: Nothing was revoked (one transaction); the session is still valid and the cookie is kept. Code `internal_error`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
   /api/v1/auth/password-reset/request:
     post:
       tags: [Auth]

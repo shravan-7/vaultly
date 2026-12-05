@@ -195,10 +195,16 @@ The same AES-256-GCM function is reused:
 | Scenario                      | Action                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------- |
 | User logs out                 | Current refresh token revoked (`revoked_at = now()`); presented access token denylisted by `jti` |
-| User changes password         | All refresh tokens for that user revoked; every access token issued at or before the change rejected (per-user cutoff) |
-| Admin removes member          | All refresh tokens for that user revoked; active WS connection force-closed |
-| Refresh token replay detected | All refresh tokens for that user revoked (suspicious — may indicate theft)  |
-| 2FA disabled                  | All refresh tokens revoked; re-login required                               |
+| User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
+| User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction |
+| Admin removes member          | All sessions ended; active WS connection force-closed _(flow not built yet; must call `SessionRevoker`)_ |
+| Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft) |
+| 2FA disabled                  | All sessions ended; re-login required _(flow not built yet; must call `SessionRevoker`)_ |
+
+**"All sessions ended"** always means `SessionRevoker.RevokeAllForUser`
+(ADR-025): every refresh token revoked **and** the access-token cutoff set, in
+one transaction. Every flow goes through it, so none can revoke refresh tokens
+while leaving issued access tokens live for up to their TTL.
 
 **Atomicity:** the password-reset cascade — updating the password, invalidating
 the consumed reset token and its siblings, and revoking all refresh tokens — runs
@@ -221,9 +227,9 @@ authenticated request:
 - **Fail closed:** if the revocation lookup errors, the request gets `500`, not
   `401`. The token is never accepted unchecked, and the client is not pushed
   into a logout by a transient outage.
-- **Not yet covered:** refresh-token replay, member removal, and 2FA disable
-  still revoke refresh tokens only. They should call the per-user cutoff as
-  well (see ADR-024, "Out of scope").
+- **Ending all sessions:** replay detection, password change, and
+  `POST /auth/logout-all` set the cutoff through `SessionRevoker` (ADR-025).
+  Member removal and 2FA disable must use it too when they are built.
 
 ### 3.6 Account Enumeration
 

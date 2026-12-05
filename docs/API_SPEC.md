@@ -248,7 +248,8 @@ Refresh token set as `HttpOnly` cookie.
 
 **Auth required:** Yes
 
-Revokes the current refresh token.
+Revokes the current refresh token and the presented access token (ADR-024).
+Other sessions of the same user are unaffected.
 
 **Request:** _(empty body)_
 
@@ -257,6 +258,27 @@ Revokes the current refresh token.
 ```json
 { "data": { "message": "Logged out successfully." } }
 ```
+
+---
+
+### POST /auth/logout-all
+
+**Auth required:** Yes
+
+Signs the user out everywhere (ADR-025). This revokes every refresh token the
+user has and every access token issued so far, including the one making the
+call, and clears this browser's refresh cookie. All devices must sign in again.
+
+**Request:** _(empty body)_
+
+**Response `200`:**
+
+```json
+{ "data": { "message": "Signed out of all sessions." } }
+```
+
+**Errors:** `unauthorized` (missing, invalid, or revoked bearer), `internal_error`
+(nothing was revoked; the session is still valid)
 
 ---
 

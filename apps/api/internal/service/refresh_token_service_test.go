@@ -15,8 +15,7 @@ import (
 
 func newRefreshService(t *testing.T) *service.RefreshTokenService {
 	t.Helper()
-	store := mock.NewRefreshTokenStore()
-	return service.NewRefreshTokenService(store, mock.NewTransactor())
+	return newSessionStack(mock.NewRefreshTokenStore(), mock.NewTransactor()).refresh
 }
 
 func TestRefreshTokenService_Issue(t *testing.T) {
@@ -52,7 +51,7 @@ func TestRefreshTokenService_Issue_PersistsClientIP(t *testing.T) {
 
 	t.Run("hands a valid client IP to the store", func(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
-		svc := service.NewRefreshTokenService(store, mock.NewTransactor())
+		svc := newSessionStack(store, mock.NewTransactor()).refresh
 
 		_, err := svc.Issue(ctx, userID, 24*time.Hour, "203.0.113.7", "TestAgent")
 		require.NoError(t, err)
@@ -64,7 +63,7 @@ func TestRefreshTokenService_Issue_PersistsClientIP(t *testing.T) {
 
 	t.Run("hands nil for a malformed IP without failing", func(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
-		svc := service.NewRefreshTokenService(store, mock.NewTransactor())
+		svc := newSessionStack(store, mock.NewTransactor()).refresh
 
 		_, err := svc.Issue(ctx, userID, 24*time.Hour, "not-an-ip", "TestAgent")
 		require.NoError(t, err, "a malformed IP must not fail issuance")
@@ -74,7 +73,7 @@ func TestRefreshTokenService_Issue_PersistsClientIP(t *testing.T) {
 
 	t.Run("hands nil for an empty IP", func(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
-		svc := service.NewRefreshTokenService(store, mock.NewTransactor())
+		svc := newSessionStack(store, mock.NewTransactor()).refresh
 
 		_, err := svc.Issue(ctx, userID, 24*time.Hour, "", "TestAgent")
 		require.NoError(t, err)
@@ -171,7 +170,7 @@ func TestRefreshTokenService_Rotate_IsTransactional(t *testing.T) {
 	userID := uuid.New()
 
 	tx := &recordingTransactor{}
-	svc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
+	svc := newSessionStack(mock.NewRefreshTokenStore(), tx).refresh
 
 	old, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)

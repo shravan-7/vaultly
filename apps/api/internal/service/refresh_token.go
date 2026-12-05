@@ -34,21 +34,24 @@ type RefreshTokenData struct {
 //
 // It is the deep module that holds the SECURITY.md reuse invariant behind one
 // interface. A reused (already-revoked) token signals possible theft: every
-// refresh token for that user is revoked and ErrRefreshTokenReused is returned.
+// session the user has is ended (all refresh tokens revoked and every issued
+// access token cut off, via SessionEnder) and ErrRefreshTokenReused is returned.
 // Previously this invariant was dead code — the store's lookup filtered out
 // revoked tokens before the service could see them — so replay was only
 // "prevented" weakly (a reused token looked like any invalid token). The
 // narrow RefreshTokenStore port now returns the raw row, and the policy about
 // what is active/revoked/expired lives here, in one tested place.
 type RefreshTokenService struct {
-	store RefreshTokenStore
-	tx    Transactor
+	store    RefreshTokenStore
+	tx       Transactor
+	sessions SessionEnder
 }
 
 // NewRefreshTokenService creates a RefreshTokenService over the given store,
 // running multi-write operations (rotation) through tx so they are atomic.
-func NewRefreshTokenService(store RefreshTokenStore, tx Transactor) *RefreshTokenService {
-	return &RefreshTokenService{store: store, tx: tx}
+// sessions ends all of a user's sessions when replay is detected (ADR-025).
+func NewRefreshTokenService(store RefreshTokenStore, tx Transactor, sessions SessionEnder) *RefreshTokenService {
+	return &RefreshTokenService{store: store, tx: tx, sessions: sessions}
 }
 
 // Issue generates and stores a new refresh token for a user.
@@ -80,8 +83,9 @@ func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl t
 // implementing token rotation with replay detection (SECURITY.md):
 //   - a malformed (non-hex) token is treated as invalid, not a server error;
 //   - an unknown token is invalid;
-//   - an already-revoked token signals theft → all the user's refresh tokens
-//     are revoked and ErrRefreshTokenReused is returned;
+//   - an already-revoked token signals theft → every session the user has is
+//     ended (refresh tokens + issued access tokens) and ErrRefreshTokenReused
+//     is returned;
 //   - an expired token is invalid;
 //   - a valid token is revoked and replaced with a fresh one.
 func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl time.Duration, ipAddress, userAgent string) (uuid.UUID, *RefreshTokenData, error) {
@@ -103,9 +107,11 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	userID := stored.UserID
 
 	// Replay detection: a revoked token submitted again indicates possible
-	// theft — revoke every refresh token for this user (SECURITY.md §rotation).
+	// theft. End every session this user has (SECURITY.md §rotation): revoking
+	// only the refresh tokens would leave a stolen access token live for up to
+	// its TTL (ADR-025).
 	if stored.RevokedAt != nil {
-		if revokeErr := s.RevokeAllForUser(ctx, userID); revokeErr != nil {
+		if revokeErr := s.sessions.RevokeAllForUser(ctx, userID); revokeErr != nil {
 			return uuid.Nil, nil, fmt.Errorf("%w: failed to revoke all tokens: %w", ErrRefreshTokenReused, revokeErr)
 		}
 		return uuid.Nil, nil, ErrRefreshTokenReused
@@ -120,8 +126,8 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	// A failure between the two writes rolls back, so a crash or issue-error
 	// never leaves the user with a revoked token and no replacement. The read
 	// above and the replay/expired branches stay outside the tx: they make no
-	// writes, and the replay path's RevokeAllForUser is a single write that is
-	// atomic on its own.
+	// writes, and the replay path delegates to SessionRevoker, which runs its
+	// own transaction.
 	var newToken *RefreshTokenData
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		if _, revokeErr := s.store.RevokeRefreshToken(ctx, stored.ID); revokeErr != nil {
@@ -150,13 +156,6 @@ func (s *RefreshTokenService) Revoke(ctx context.Context, tokenID uuid.UUID) err
 		return err
 	}
 	return nil
-}
-
-// RevokeAllForUser revokes all active refresh tokens for a user. Used by the
-// password-reset cascade (a reset invalidates all sessions) and by replay
-// detection.
-func (s *RefreshTokenService) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
-	return s.store.RevokeAllUserRefreshTokens(ctx, userID)
 }
 
 // parseIP parses a client IP string into a netip.Addr for storage. An empty or

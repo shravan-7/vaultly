@@ -18,6 +18,12 @@ import "context"
 // or issue-error between them could leave a user with a revoked token and no
 // replacement. Future multi-write operations (e.g. vault creation paired with
 // an audit-log row) reuse the same seam.
+//
+// Nesting joins: if ctx already carries a transaction, RunInTx runs fn inside
+// it rather than starting a second one, and the outermost call alone commits
+// or rolls back (ADR-025). This lets a self-contained operation such as
+// SessionRevoker.RevokeAllForUser be atomic when called on its own and still
+// enlist in a larger cascade (password reset) when called from one.
 type Transactor interface {
 	RunInTx(ctx context.Context, fn func(ctx context.Context) error) error
 }

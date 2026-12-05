@@ -146,6 +146,37 @@ func TestTransactor_RunInTx_CommitsOnSuccess(t *testing.T) {
 	assert.True(t, after.RevokedAt.Valid, "commit must persist the revoke")
 }
 
+// A RunInTx called while a transaction is already open joins it (ADR-025): its
+// writes are not committed on their own, so when the outer call fails they roll
+// back too. This is what keeps the password-reset cascade atomic now that it
+// ends sessions through SessionRevoker, which opens its own RunInTx. Without
+// joining, the inner call would BEGIN and COMMIT independently and its write
+// would survive the outer rollback.
+func TestTransactor_RunInTx_NestedCallJoinsOuter(t *testing.T) {
+	store := postgres.NewRefreshTokenStore(testPool)
+	tx := postgres.NewTransactor(testPool)
+	q := sqlc.New(testPool)
+	ctx := context.Background()
+
+	token := seedRefreshToken(t, q, "nested-join-hash")
+
+	sentinel := errors.New("simulated failure after the nested call")
+	err := tx.RunInTx(ctx, func(ctx context.Context) error {
+		innerErr := tx.RunInTx(ctx, func(ctx context.Context) error {
+			_, revokeErr := store.RevokeRefreshToken(ctx, uuid.UUID(token.ID.Bytes))
+			return revokeErr
+		})
+		require.NoError(t, innerErr, "the nested call itself succeeds")
+		return sentinel
+	})
+	require.ErrorIs(t, err, sentinel)
+
+	after, err := q.GetRefreshTokenByHash(ctx, token.TokenHash)
+	require.NoError(t, err)
+	assert.False(t, after.RevokedAt.Valid,
+		"the nested write must roll back with the outer transaction, not commit on its own")
+}
+
 // failingRefreshStore delegates to a real RefreshTokenStore but forces
 // RevokeAllUserRefreshTokens to error. It lets an integration test drive the
 // real UserService.ResetPassword and make its final cascade write fail, proving
@@ -177,14 +208,14 @@ func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
 		RefreshTokenStore: postgres.NewRefreshTokenStore(testPool),
 		revokeErr:         errors.New("simulated session-revocation failure"),
 	}
-	refreshSvc := service.NewRefreshTokenService(refreshStore, tx)
 	// Minimal Argon2id params keep the single reset hash fast; the test compares
 	// hash strings, so the cost is irrelevant.
 	hasher := password.NewHasher(password.Params{
 		Memory: 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
 	})
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(testPool), zap.NewNop())
-	svc := service.NewUserService(userStore, singleUseStore, refreshSvc, accessSvc, hasher, tx, zap.NewNop())
+	sessions := service.NewSessionRevoker(refreshStore, accessSvc, tx)
+	svc := service.NewUserService(userStore, singleUseStore, sessions, hasher, tx, zap.NewNop())
 
 	ctx := context.Background()
 	q := sqlc.New(testPool)

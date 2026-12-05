@@ -4,6 +4,12 @@
 **Date:** 2026-12-05
 **Context:** API Service
 
+> **Revision (2026-12-05), ADR-025.** Two "Out of scope" items below are now
+> done. Refresh-token replay sets the access-token cutoff, and "revoke all
+> sessions" exists as `SessionRevoker` and `POST /auth/logout-all`. Member
+> removal and 2FA disable will call `SessionRevoker` when those flows are
+> built.
+
 ## Context
 
 Access tokens are stateless RS256 JWTs with a 15-minute TTL (ADR-008). Before
