@@ -78,11 +78,19 @@ type AccessTokenRevoker interface {
 	Revoke(ctx context.Context, jti, userID uuid.UUID, expiresAt time.Time) error
 }
 
+// SessionRevoker is the consumer-owned port LogoutAll uses to end every
+// session a user has (ADR-025). The concrete *service.SessionRevoker
+// satisfies it structurally.
+type SessionRevoker interface {
+	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
+}
+
 // UserHandler handles user-related HTTP requests
 type UserHandler struct {
 	userService    UserService
 	refreshService RefreshService
 	accessTokens   AccessTokenRevoker
+	sessions       SessionRevoker
 	tokenManager   TokenManager
 	refreshCookie  *cookie.RefreshCookie
 	cfg            *config.Config
@@ -92,11 +100,12 @@ type UserHandler struct {
 // NewUserHandler creates a new user handler. log receives debug-level token
 // telemetry (reset / verification tokens issued out-of-band) in development
 // only, until the mailer is wired — see logIssuedTokenInDev.
-func NewUserHandler(userService UserService, refreshService RefreshService, accessTokens AccessTokenRevoker, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
+func NewUserHandler(userService UserService, refreshService RefreshService, accessTokens AccessTokenRevoker, sessions SessionRevoker, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
 		refreshService: refreshService,
 		accessTokens:   accessTokens,
+		sessions:       sessions,
 		tokenManager:   tokenManager,
 		refreshCookie:  cookie.NewRefreshCookie(cfg.AppEnv),
 		cfg:            cfg,
@@ -320,6 +329,31 @@ func (h *UserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 
 	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "Successfully logged out",
+	})
+}
+
+// LogoutAll handles POST /api/v1/auth/logout-all ("sign out everywhere").
+// It runs behind the auth middleware, so the caller is identified by a valid,
+// non-revoked access token. It ends every session the user has (all refresh
+// tokens, and every access token issued so far, including this one) and
+// clears this browser's refresh cookie (ADR-025).
+func (h *UserHandler) LogoutAll(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.UserIDFromContext(r.Context())
+	if err != nil {
+		response.Error(w, apperrors.Unauthorized("Could not get user from context"))
+		return
+	}
+
+	if err := h.sessions.RevokeAllForUser(r.Context(), userID); err != nil {
+		// Nothing was revoked (one transaction), so don't claim otherwise. The
+		// cookie stays too: the session is still valid.
+		response.Error(w, apperrors.Internal(err, "Failed to sign out of all sessions."))
+		return
+	}
+
+	h.refreshCookie.Clear(w)
+	response.Success(w, http.StatusOK, map[string]any{
+		messageKey: "Signed out of all sessions.",
 	})
 }
 

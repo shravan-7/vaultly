@@ -45,36 +45,34 @@ type EmailVerificationTokenData struct {
 
 // UserService handles business logic related to users and the cross-facet
 // auth orchestrations (password reset, email verification). It depends on a
-// narrow UserStore and SingleUseTokenStore, and on RefreshTokenService and
-// AccessTokenService for the password-reset cascade that revokes all sessions
-// and all outstanding access tokens.
+// narrow UserStore and SingleUseTokenStore, and on SessionRevoker for the
+// password-reset cascade that ends every session (refresh tokens and
+// outstanding access tokens).
 //
 // Refresh-token issuance/rotation lives in RefreshTokenService, not here.
 type UserService struct {
-	users        UserStore
-	tokens       SingleUseTokenStore
-	refresh      *RefreshTokenService
-	accessTokens *AccessTokenService
-	hasher       *password.Hasher
-	tx           Transactor
-	log          *zap.Logger
+	users    UserStore
+	tokens   SingleUseTokenStore
+	sessions *SessionRevoker
+	hasher   *password.Hasher
+	tx       Transactor
+	log      *zap.Logger
 }
 
-// NewUserService creates a UserService over the given stores, refresh service,
-// access-token revocation service, and password hasher. tx runs the
+// NewUserService creates a UserService over the given stores, the session
+// revoker, and password hasher. tx runs the
 // password-reset cascade atomically (see ADR-019); the hasher owns the Argon2id
 // cost parameters used to hash and verify user passwords (see ADR-018). log
 // receives non-fatal warnings (e.g. a verification token that could not be
 // marked used after a successful verify).
-func NewUserService(users UserStore, tokens SingleUseTokenStore, refresh *RefreshTokenService, accessTokens *AccessTokenService, hasher *password.Hasher, tx Transactor, log *zap.Logger) *UserService {
+func NewUserService(users UserStore, tokens SingleUseTokenStore, sessions *SessionRevoker, hasher *password.Hasher, tx Transactor, log *zap.Logger) *UserService {
 	return &UserService{
-		users:        users,
-		tokens:       tokens,
-		refresh:      refresh,
-		accessTokens: accessTokens,
-		hasher:       hasher,
-		tx:           tx,
-		log:          log,
+		users:    users,
+		tokens:   tokens,
+		sessions: sessions,
+		hasher:   hasher,
+		tx:       tx,
+		log:      log,
 	}
 }
 
@@ -168,11 +166,11 @@ func (s *UserService) CreatePasswordResetToken(ctx context.Context, userID uuid.
 // they run inside one transaction so a crash or write error between them can
 // never leave a changed password with a still-valid reset token or lingering
 // sessions (SECURITY.md §3.5). Today the five writes — update the password, mark
-// the token used, revoke its sibling reset tokens, set the access-token cutoff,
-// revoke all refresh tokens — all enlist via the context-propagated tx, across
-// userStore, singleUseTokenStore, accessTokenStore, and refreshTokenStore. A
-// failure rolls back the whole cascade, including the password change. See
-// ADR-019 and ADR-024.
+// the token used, revoke its sibling reset tokens, and (via SessionRevoker) set
+// the access-token cutoff and revoke all refresh tokens — all enlist via the
+// context-propagated tx, across userStore, singleUseTokenStore,
+// accessTokenStore, and refreshTokenStore. A failure rolls back the whole
+// cascade, including the password change. See ADR-019, ADR-024, and ADR-025.
 //
 // The token lookup and the (slow, memory-hard) Argon2id hash stay outside the
 // transaction: they make no writes, and computing Argon2id while holding a tx
@@ -216,17 +214,11 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 			return err
 		}
 
-		// 4. Revoke every access token already issued (ADR-024, #45). Without
-		// this, a stolen access token would outlive the password change by up to
-		// its TTL. Same tx, so the cutoff never commits without the password change.
-		if err := s.accessTokens.RevokeAllForUser(ctx, storedToken.UserID); err != nil {
-			return err
-		}
-
-		// 5. Revoke all refresh tokens — a password change ends every session
-		// (SECURITY.md §3.5). RevokeAllForUser forwards the tx context to the
-		// refresh store, so this enlists in the same transaction.
-		if err := s.refresh.RevokeAllForUser(ctx, storedToken.UserID); err != nil {
+		// 4. End every session: set the access-token cutoff (ADR-024) and
+		// revoke all refresh tokens (SECURITY.md §3.5). SessionRevoker's
+		// RunInTx joins this transaction (ADR-025), so neither commits without
+		// the password change.
+		if err := s.sessions.RevokeAllForUser(ctx, storedToken.UserID); err != nil {
 			return err
 		}
 

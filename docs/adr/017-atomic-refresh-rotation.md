@@ -4,6 +4,13 @@
 **Date:** 2026-07-15
 **Context:** API Service
 
+> **Revision (2026-12-05), ADR-025.** Decision 3 kept the replay path's
+> revoke-all outside a transaction because it was a single write. Replay now
+> ends every session through `SessionRevoker`, which is two writes (refresh
+> tokens and the access-token cutoff) inside its own `RunInTx`. `RunInTx` also
+> gained join semantics: a nested call enlists in the caller's transaction
+> instead of opening a second one.
+
 ## Context
 
 SECURITY.md §3.2 step 3 mandates that refresh-token rotation revoke the old

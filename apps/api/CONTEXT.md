@@ -143,6 +143,11 @@ Every authenticated, workspace-scoped request passes through:
   password change sets the per-user `iat` cutoff inside the reset transaction.
   Tokens with no `jti`/`iat` are refused, and a failed lookup fails closed
   with 500
+- "End all sessions" is one primitive, `service.SessionRevoker` (ADR-025): it
+  revokes every refresh token and sets the access-token cutoff in one
+  transaction, joining the caller's if there is one. Password reset, refresh
+  replay detection, and `POST /auth/logout-all` all use it; future member
+  removal and 2FA disable must too
 - Validation binds the issuer (`iss`) to the configured `JWT_ISSUER` — a token
   with a foreign/missing `iss` is rejected (matches SECURITY.md §3.1)
 - Issued through a consumer-side seam: `middleware.TokenValidator` (read) +

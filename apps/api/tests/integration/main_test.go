@@ -152,7 +152,6 @@ func newTestApp(pool *pgxpool.Pool) *testApp {
 	singleUseStore := postgres.NewSingleUseTokenStore(dbPool)
 	transactor := postgres.NewTransactor(dbPool)
 
-	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor)
 	// Minimal Argon2id params keep the (per-request) hash fast; security of the
 	// hash is irrelevant to these behavior tests.
 	hasher := password.NewHasher(password.Params{
@@ -161,10 +160,12 @@ func newTestApp(pool *pgxpool.Pool) *testApp {
 	core, logs := observer.New(zap.DebugLevel)
 	logger := zap.New(core)
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
-	userSvc := service.NewUserService(userStore, singleUseStore, refreshSvc, accessSvc, hasher, transactor, logger)
+	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor)
+	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions)
+	userSvc := service.NewUserService(userStore, singleUseStore, sessions, hasher, transactor, logger)
 
 	healthHandler := handler.NewHealthHandler(dbPool)
-	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, jwtManager, cfg, logger)
+	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
 
 	// Access logger is a nop so the observer holds only the user handler's

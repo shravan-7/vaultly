@@ -85,7 +85,7 @@ func main() {
 	// Setup handlers. The health handler takes the DB pool so /readyz can ping
 	// it; /healthz stays dependency-free.
 	healthHandler := handler.NewHealthHandler(db)
-	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, jwtManager, cfg, zapLog)
+	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog)
 	// The middleware checks every signature-valid token against the revocation
 	// store, so logout and password change take effect immediately (ADR-024).
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens)
@@ -179,13 +179,15 @@ type services struct {
 	user         *service.UserService
 	refresh      *service.RefreshTokenService
 	accessTokens *service.AccessTokenService
+	sessions     *service.SessionRevoker
 }
 
-// newServices wires the four narrow stores into the refresh, access-token, and
-// user services over a single Transactor. The Transactor backs every
-// multi-write operation: refresh-token rotation (ADR-017) and the transactional
-// password-reset cascade (ADR-019), which also sets the access-token
-// revocation cutoff (ADR-024).
+// newServices wires the four narrow stores into the refresh, access-token,
+// session-revocation, and user services over a single Transactor. The
+// Transactor backs every multi-write operation: refresh-token rotation
+// (ADR-017), the transactional password-reset cascade (ADR-019), and ending
+// all of a user's sessions (ADR-025), which joins the reset transaction when
+// called from it.
 func newServices(db *database.Pool, cfg *config.Config, log *zap.Logger) services {
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
@@ -193,10 +195,11 @@ func newServices(db *database.Pool, cfg *config.Config, log *zap.Logger) service
 	accessTokenStore := postgres.NewAccessTokenStore(db)
 	transactor := postgres.NewTransactor(db)
 
-	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor)
 	accessTokenService := service.NewAccessTokenService(accessTokenStore, log)
-	userService := service.NewUserService(userStore, singleUseTokenStore, refreshService, accessTokenService, newPasswordHasher(cfg), transactor, log)
-	return services{user: userService, refresh: refreshService, accessTokens: accessTokenService}
+	sessionRevoker := service.NewSessionRevoker(refreshTokenStore, accessTokenService, transactor)
+	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker)
+	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, newPasswordHasher(cfg), transactor, log)
+	return services{user: userService, refresh: refreshService, accessTokens: accessTokenService, sessions: sessionRevoker}
 }
 
 // newJWTManager builds the JWT manager from config, handing it only the fields

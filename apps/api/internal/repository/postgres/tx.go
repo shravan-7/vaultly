@@ -46,10 +46,18 @@ func NewTransactor(pool *database.Pool) service.Transactor {
 // carries the transaction, so any tx-aware store call it makes enlists in it.
 // The transaction commits iff fn returns nil; any error or panic rolls back.
 //
+// If ctx already carries a transaction, fn joins it: no new BEGIN, and the
+// outermost RunInTx alone commits or rolls back. An error from fn propagates
+// to that outer call, which rolls the whole thing back (ADR-025).
+//
 // The committed flag keeps Rollback from being called after a successful
 // Commit (which would return ErrTxClosed) — every error path is therefore
 // explicit rather than discarded, satisfying errcheck without suppression.
 func (t *transactor) RunInTx(ctx context.Context, fn func(context.Context) error) (err error) {
+	if _, inTx := txFromContext(ctx); inTx {
+		return fn(ctx)
+	}
+
 	tx, err := t.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)

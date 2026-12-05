@@ -84,6 +84,9 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.RequireAuth())
 			r.Get("/users/me", userHandler.GetMe)
+			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
+			// so the caller is identified by a valid, non-revoked token.
+			r.Post("/auth/logout-all", userHandler.LogoutAll)
 		})
 
 		// Ping endpoint for testing

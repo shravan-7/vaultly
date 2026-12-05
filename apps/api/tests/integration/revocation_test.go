@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/api/dto"
 )
 
 // getMe calls the protected GET /users/me with the given access token.
@@ -80,5 +82,65 @@ func TestPasswordReset_RevokesOutstandingAccessTokens(t *testing.T) {
 		res = app.getMe(t, token)
 		assert.Equalf(t, http.StatusUnauthorized, res.statusCode,
 			"%s: a pre-reset access token must be rejected: %s", name, res.body)
+	}
+}
+
+// "Sign out everywhere" (ADR-025): one call ends every session the user has on
+// every device. Both devices' access tokens stop working immediately, both
+// refresh tokens stop rotating, and the caller's cookie is cleared.
+func TestLogoutAll_EndsEverySessionOnEveryDevice(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+	accessA, refreshA := app.login(t, email, testPassword)
+	accessB, refreshB := app.login(t, email, testPassword)
+
+	res := app.do(t, http.MethodPost, "/api/v1/auth/logout-all", nil, withBearer(accessA))
+	require.Equalf(t, http.StatusOK, res.statusCode, "logout-all: %s", res.body)
+	if c := res.refreshCookie(); assert.NotNil(t, c, "logout-all must clear the refresh cookie") {
+		assert.Negative(t, c.MaxAge)
+	}
+
+	for name, access := range map[string]string{"device A": accessA, "device B": accessB} {
+		res = app.getMe(t, access)
+		assert.Equalf(t, http.StatusUnauthorized, res.statusCode, "%s access token: %s", name, res.body)
+	}
+	for name, refresh := range map[string]string{"device A": refreshA, "device B": refreshB} {
+		res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(refresh))
+		assert.Equalf(t, http.StatusUnauthorized, res.statusCode, "%s refresh token: %s", name, res.body)
+	}
+}
+
+// logout-all sits behind the auth middleware: no (or a revoked) bearer, no call.
+func TestLogoutAll_RequiresAuth(t *testing.T) {
+	res := app.do(t, http.MethodPost, "/api/v1/auth/logout-all", nil)
+	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "logout-all without bearer: %s", res.body)
+	requireErrorCode(t, res.body, "unauthorized")
+}
+
+// Replay detection ends the user's access tokens, not only their refresh
+// tokens (ADR-025). A thief holding a stolen refresh token and its access
+// token loses both the moment the replay is seen. The access token from the
+// legitimate rotation goes too, so the real user signs in again.
+func TestRefreshReplay_AlsoRevokesAccessTokens(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+	stolenAccess, original := app.login(t, email, testPassword)
+
+	res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
+	require.Equalf(t, http.StatusOK, res.statusCode, "rotate: %s", res.body)
+	var rotated dto.RefreshTokenResponse
+	decodeData(t, res.body, &rotated)
+
+	res = app.getMe(t, stolenAccess)
+	require.Equalf(t, http.StatusOK, res.statusCode, "precondition: access token live before replay: %s", res.body)
+
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original)) // replay
+	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "replay: %s", res.body)
+
+	for name, access := range map[string]string{"pre-replay token": stolenAccess, "rotated token": rotated.AccessToken} {
+		res = app.getMe(t, access)
+		assert.Equalf(t, http.StatusUnauthorized, res.statusCode, "%s must be revoked by replay: %s", name, res.body)
 	}
 }
