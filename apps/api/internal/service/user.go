@@ -101,26 +101,25 @@ func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fu
 // Login authenticates a user with email and password.
 // Returns the user if credentials are valid, or an error otherwise.
 //
-// Too many failed attempts lock the account for a while (LoginGuard, ADR-027).
-// The lock is checked before the password, so a locked account reveals
-// nothing about the password being tried. Unknown emails are counted and
-// locked exactly like real ones.
+// Too many attempts without a success lock the account for a while
+// (LoginGuard, ADR-027). Each attempt reserves its slot atomically before the
+// password is checked, so parallel guesses can't race past the limit and a
+// locked account reveals nothing about the password tried. Unknown emails are
+// counted and locked exactly like real ones.
 func (s *UserService) Login(ctx context.Context, email, plainPassword string) (User, error) {
-	if err := s.guard.Check(ctx, email); err != nil {
+	if err := s.guard.Begin(ctx, email); err != nil {
 		return User{}, err
 	}
 
 	user, err := s.users.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
-			s.guard.Failed(ctx, email)
 			return User{}, ErrInvalidCredentials
 		}
 		return User{}, err
 	}
 
 	if !s.hasher.Check(plainPassword, user.PasswordHash) {
-		s.guard.Failed(ctx, email)
 		return User{}, ErrInvalidCredentials
 	}
 

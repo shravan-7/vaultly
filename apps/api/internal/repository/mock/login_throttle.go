@@ -20,16 +20,7 @@ func NewLoginThrottle() *LoginThrottle {
 	return &LoginThrottle{counts: make(map[string]int64)}
 }
 
-func (t *LoginThrottle) Failures(_ context.Context, key string) (int64, error) {
-	if t.Err != nil {
-		return 0, t.Err
-	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.counts[key], nil
-}
-
-func (t *LoginThrottle) RecordFailure(_ context.Context, key string, _ time.Duration) (int64, error) {
+func (t *LoginThrottle) Attempt(_ context.Context, key string, _ int64, _ time.Duration) (int64, error) {
 	if t.Err != nil {
 		return 0, t.Err
 	}

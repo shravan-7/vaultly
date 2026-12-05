@@ -289,8 +289,9 @@ enforces the same limit (ADR-026).
   `LOGIN_LOCKOUT_MINUTES` (default 15) from the last failure, with
   `401 account_locked`. This stops distributed guessing against one account
   from many IPs, which the per-IP limit can't.
-  - The lock is checked **before** the password, so attempts while locked
-    reveal nothing and don't extend it.
+  - Each attempt **reserves its slot atomically** (a Redis Lua script) before
+    the password is checked. Parallel guesses can't race past the limit, and
+    attempts while locked reveal nothing and don't extend the lock.
   - Unknown emails are counted and locked identically, so it isn't an
     enumeration oracle.
   - The counter key is a SHA-256 of the normalized email, so case or

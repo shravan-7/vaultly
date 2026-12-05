@@ -19,21 +19,29 @@ already documents `401 account_locked` ("Too many failed attempts; locked for
    After `LOGIN_MAX_FAILED_ATTEMPTS` (default 5, matching the PRD's OTP policy)
    failures, the email is locked for `LOGIN_LOCKOUT_MINUTES` (default 15).
 
-2. **Check before the password.** A locked email is refused without hashing
-   the password, so guesses during a lock reveal nothing and aren't counted
-   (the lock doesn't extend itself).
+2. **Reserve the attempt atomically, before the password.** Every attempt
+   first increments the counter in one Redis Lua script and is refused if the
+   new count is past the limit. Concurrent guesses can't race past the limit:
+   of any number of parallel attempts, at most `LOGIN_MAX_FAILED_ATTEMPTS`
+   reach the password check. A locked email is refused without hashing the
+   password, so guesses during a lock reveal nothing. (The first version
+   checked the count, verified the password, then recorded the failure. A
+   security review showed that parallel requests all passed the check while
+   Argon2 ran; 16 of 20 concurrent guesses got through. A regression test now
+   covers this.)
 
 3. **Key on the email, not the user.** Failures for unknown emails are counted
    and locked identically, so the lockout can't reveal which emails have
    accounts (SECURITY.md §3.6). The key is SHA-256 of the lowercased, trimmed
    email: case and whitespace can't reset it, and Redis holds no addresses.
 
-4. **The lock runs from the last failure.** Each failure sets the counter's
-   TTL to the lockout duration (`INCR` + `EXPIRE` in one `MULTI`), so reaching
-   the limit locks for the full duration. A successful sign-in deletes the
-   counter, so occasional typos never add up.
+4. **The lock runs from the last counted attempt.** While the count is
+   within the limit, the script resets the TTL to the lockout duration, so
+   reaching the limit locks for the full duration. Past the limit it leaves the
+   TTL alone, so hammering a locked account doesn't extend the lock. A
+   successful sign-in deletes the counter, so occasional typos never add up.
 
-5. **Storage behind a narrow port.** `service.LoginThrottle` (counts only)
+5. **Storage behind a narrow port.** `service.LoginThrottle` (`Attempt`, `Reset`)
    has a Redis adapter (`ratelimit.RedisLoginThrottle`, shared across
    instances) and an in-memory mock for unit tests.
 

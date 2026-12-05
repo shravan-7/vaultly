@@ -3,7 +3,12 @@
 package integration
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -73,21 +78,106 @@ func TestLoginLockout_SuccessResetsCount(t *testing.T) {
 	}
 }
 
-// The Redis counter really expires, so a lockout ends on its own.
-func TestRedisLoginThrottle_CounterExpires(t *testing.T) {
+// Parallel guesses can't slip past the limit. Every attempt reserves its slot
+// atomically before the password is checked, so of N concurrent wrong-password
+// requests at most LOGIN_MAX_FAILED_ATTEMPTS reach the password check
+// (invalid_auth); the rest are refused (account_locked). With check-then-record
+// they would all pass the check while the slow Argon2 verification ran.
+func TestLoginLockout_ConcurrentGuessesCannotExceedLimit(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+
+	const parallel = 20
+	type outcome struct {
+		code string
+		err  error
+	}
+	results := make(chan outcome, parallel)
+	var wg sync.WaitGroup
+	for range parallel {
+		wg.Add(1)
+		// No require/assert in here: they must run on the test goroutine.
+		go func() {
+			defer wg.Done()
+			code, err := rawLoginErrorCode(t.Context(), email, "wrong-password-123")
+			results <- outcome{code, err}
+		}()
+	}
+	wg.Wait()
+	close(results)
+
+	counts := map[string]int{}
+	for r := range results {
+		require.NoError(t, r.err)
+		counts[r.code]++
+	}
+	assert.LessOrEqualf(t, counts["invalid_auth"], testLoginMaxAttempts,
+		"at most %d guesses may reach the password check; got %v", testLoginMaxAttempts, counts)
+	assert.Equal(t, parallel, counts["invalid_auth"]+counts["account_locked"], "every attempt is one or the other: %v", counts)
+}
+
+// rawLoginErrorCode posts a login and returns the error envelope's code. It
+// makes no assertions, so it is safe to call from any goroutine.
+func rawLoginErrorCode(ctx context.Context, email, pw string) (string, error) {
+	body, err := json.Marshal(map[string]string{"email": email, "password": pw})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, app.server.URL+"/api/v1/auth/login", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var env struct {
+		Error *struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&env); err != nil {
+		return "", err
+	}
+	if env.Error == nil {
+		return "", fmt.Errorf("expected an error envelope, got status %d", resp.StatusCode)
+	}
+	return env.Error.Code, nil
+}
+
+// The Redis counter really expires, so a lockout ends on its own, and
+// attempts made during the lock don't extend it.
+func TestRedisLoginThrottle_LockExpiresAndIsNotExtended(t *testing.T) {
 	throttle := ratelimit.NewRedisLoginThrottle(app.redis)
 	ctx := t.Context()
 	key := "expiry-test-" + uuid.NewString()
+	const maxAttempts, ttl = 1, time.Second
 
-	n, err := throttle.RecordFailure(ctx, key, time.Second)
+	start := time.Now()
+	n, err := throttle.Attempt(ctx, key, maxAttempts, ttl)
 	require.NoError(t, err)
-	assert.Equal(t, int64(1), n)
-	n, err = throttle.Failures(ctx, key)
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), n)
+	assert.Equal(t, int64(1), n, "the first attempt is within the limit and sets the expiry")
 
+	// Keep hammering while locked: each is counted but must not push the
+	// expiry out.
+	for i := int64(2); i <= 4; i++ {
+		n, err = throttle.Attempt(ctx, key, maxAttempts, ttl)
+		require.NoError(t, err)
+		assert.Equal(t, i, n)
+	}
+
+	// Once the original TTL has passed, the counter is gone and a new attempt
+	// starts from 1.
 	require.Eventually(t, func() bool {
-		n, err := throttle.Failures(ctx, key)
-		return err == nil && n == 0
-	}, 5*time.Second, 100*time.Millisecond, "the counter must expire after its TTL")
+		exists, existsErr := app.redis.Exists(ctx, "loginfail:"+key).Result()
+		return existsErr == nil && exists == 0
+	}, 3*time.Second, 50*time.Millisecond, "the lock must expire")
+	assert.Less(t, time.Since(start), 2*time.Second, "attempts during the lock must not extend it")
+
+	n, err = throttle.Attempt(ctx, key, maxAttempts, ttl)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), n)
 }

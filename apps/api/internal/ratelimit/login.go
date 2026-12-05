@@ -2,17 +2,31 @@ package ratelimit
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 )
 
-// loginKeyPrefix namespaces the failed-login counters. Keys are SHA-256
+// loginKeyPrefix namespaces the sign-in attempt counters. Keys are SHA-256
 // hashes of the normalized email (service.LoginGuard derives them), so no
 // email address is stored in Redis.
 const loginKeyPrefix = "loginfail:"
+
+// attemptScript increments the counter and, while it is still within the
+// limit, (re)sets its expiry. It runs atomically in Redis, so concurrent
+// sign-in attempts each get a distinct count: no two can both see a count
+// under the limit after it has been reached. Past the limit the expiry is
+// left alone, so attempts during a lockout don't extend it.
+//
+// KEYS[1] = counter key; ARGV[1] = max attempts; ARGV[2] = ttl in ms.
+var attemptScript = redis.NewScript(`
+local n = redis.call('INCR', KEYS[1])
+if n <= tonumber(ARGV[1]) then
+  redis.call('PEXPIRE', KEYS[1], ARGV[2])
+end
+return n
+`)
 
 // RedisLoginThrottle is the Redis adapter for service.LoginThrottle: one
 // counter per account key, shared by every API instance (ADR-027).
@@ -25,29 +39,13 @@ func NewRedisLoginThrottle(client redis.Cmdable) *RedisLoginThrottle {
 	return &RedisLoginThrottle{client: client}
 }
 
-// Failures returns the current failure count for key, or 0 if there is none.
-func (t *RedisLoginThrottle) Failures(ctx context.Context, key string) (int64, error) {
-	n, err := t.client.Get(ctx, loginKeyPrefix+key).Int64()
-	if errors.Is(err, redis.Nil) {
-		return 0, nil
-	}
+// Attempt atomically records one attempt and returns the new count.
+func (t *RedisLoginThrottle) Attempt(ctx context.Context, key string, maxAttempts int64, ttl time.Duration) (int64, error) {
+	n, err := attemptScript.Run(ctx, t.client, []string{loginKeyPrefix + key}, maxAttempts, ttl.Milliseconds()).Int64()
 	if err != nil {
-		return 0, fmt.Errorf("login throttle get: %w", err)
+		return 0, fmt.Errorf("login throttle attempt: %w", err)
 	}
 	return n, nil
-}
-
-// RecordFailure adds one failure and resets the counter's expiry to ttl, in
-// one MULTI/EXEC so the counter can never be left without an expiry.
-func (t *RedisLoginThrottle) RecordFailure(ctx context.Context, key string, ttl time.Duration) (int64, error) {
-	k := loginKeyPrefix + key
-	pipe := t.client.TxPipeline()
-	incr := pipe.Incr(ctx, k)
-	pipe.Expire(ctx, k, ttl)
-	if _, err := pipe.Exec(ctx); err != nil {
-		return 0, fmt.Errorf("login throttle record: %w", err)
-	}
-	return incr.Val(), nil
 }
 
 // Reset clears the counter for key.
