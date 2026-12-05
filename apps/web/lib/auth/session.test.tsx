@@ -13,16 +13,18 @@ vi.mock("@/services/api-client", () => ({
 vi.mock("./service", () => ({
   loginRequest: vi.fn(),
   logoutRequest: vi.fn(),
+  logoutAllRequest: vi.fn(),
   refreshRequest: vi.fn(),
 }));
 
-import { loginRequest, logoutRequest } from "./service";
-import { SessionProvider, useSession } from "./session";
+import { loginRequest, logoutAllRequest, logoutRequest } from "./service";
+import { SessionProvider, logoutEverywhere, useSession } from "./session";
 import { authStore } from "./store";
 import type { User } from "@/types";
 
 const mockLoginRequest = vi.mocked(loginRequest);
 const mockLogoutRequest = vi.mocked(logoutRequest);
+const mockLogoutAllRequest = vi.mocked(logoutAllRequest);
 
 const USER: User = { id: "u1", email: "a@b.c", fullName: "A B", emailVerified: true };
 
@@ -55,6 +57,8 @@ describe("useSession / SessionProvider", () => {
     authStore.getState().clearSession();
     mockLoginRequest.mockReset();
     mockLogoutRequest.mockReset();
+    mockLogoutAllRequest.mockReset();
+    vi.restoreAllMocks();
     vi.spyOn(window.location, "assign").mockImplementation(() => {});
   });
 
@@ -86,5 +90,29 @@ describe("useSession / SessionProvider", () => {
     await waitFor(() => expect(screen.getByTestId("authed").textContent).toBe("false"));
     expect(mockLogoutRequest).toHaveBeenCalledTimes(1);
     expect(authStore.getState().isAuthenticated).toBe(false);
+  });
+
+  it("logoutEverywhere ends every session, then clears this one and goes to signin", async () => {
+    authStore.getState().setSession("tok", USER);
+    mockLogoutAllRequest.mockResolvedValue(undefined);
+
+    await logoutEverywhere();
+
+    expect(mockLogoutAllRequest).toHaveBeenCalledTimes(1);
+    expect(authStore.getState().isAuthenticated).toBe(false);
+    expect(window.location.assign).toHaveBeenCalledWith("/signin");
+  });
+
+  // Unlike logout, a failure must not be papered over: the other devices
+  // are still signed in, so this one stays signed in too and the caller
+  // reports the error.
+  it("logoutEverywhere keeps the session and rethrows when the server call fails", async () => {
+    authStore.getState().setSession("tok", USER);
+    mockLogoutAllRequest.mockRejectedValue(new Error("500"));
+
+    await expect(logoutEverywhere()).rejects.toThrow("500");
+
+    expect(authStore.getState().isAuthenticated).toBe(true);
+    expect(window.location.assign).not.toHaveBeenCalled();
   });
 });

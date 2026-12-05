@@ -1,0 +1,49 @@
+import { expect, test } from "@playwright/test";
+import {
+  AuthTraffic,
+  registerUser,
+  routeDataThroughRealAuth,
+  signIn,
+  skewClientClockBehind,
+} from "./support";
+
+/**
+ * "Sign out everywhere" from the user menu ends the user's sessions on every
+ * device, through the real API (POST /auth/logout-all, API ADR-025).
+ */
+test("sign out everywhere ends the session on every device", async ({ browser, request }) => {
+  const email = await registerUser(request);
+
+  // Two devices: separate browser contexts, so separate cookie jars.
+  const deviceA = await browser.newContext();
+  const deviceB = await browser.newContext();
+  const pageA = await deviceA.newPage();
+  const pageB = await deviceB.newPage();
+  const trafficB = new AuthTraffic(pageB);
+  for (const [page, traffic] of [
+    [pageA, new AuthTraffic(pageA)],
+    [pageB, trafficB],
+  ] as const) {
+    await routeDataThroughRealAuth(page, traffic);
+    await skewClientClockBehind(page);
+    await signIn(page, email);
+  }
+
+  // Device A: open the user menu and sign out everywhere.
+  await pageA
+    .getByRole("button", { name: /E2E User/ })
+    .first()
+    .click();
+  await pageA.getByRole("menuitem", { name: "Sign out everywhere" }).click();
+  await expect(pageA).toHaveURL(/\/signin$/);
+  expect((await deviceA.cookies()).find((c) => c.name === "vaultly_refresh")).toBeUndefined();
+
+  // Device B never asked to sign out, but its session is gone too: reloading
+  // drops the in-memory token, the refresh is rejected, and it lands on /signin.
+  await pageB.reload();
+  await expect.poll(() => trafficB.refreshes).toEqual([401]);
+  await expect(pageB).toHaveURL(/\/signin$/);
+
+  await deviceA.close();
+  await deviceB.close();
+});
