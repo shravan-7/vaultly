@@ -119,6 +119,15 @@ type Config struct {
 	// Encryption
 	VaultMasterKey string `env:"VAULT_MASTER_KEY"`
 
+	// Worker (asynq; ENV_VARS.md §3.10, ADR-029). Queue weights are relative:
+	// critical tasks are picked 5x as often as default or low ones by default.
+	WorkerConcurrency           int    `env:"WORKER_CONCURRENCY" envDefault:"10"`
+	WorkerQueueCriticalPriority int    `env:"WORKER_QUEUE_CRITICAL_PRIORITY" envDefault:"5"`
+	WorkerQueueDefaultPriority  int    `env:"WORKER_QUEUE_DEFAULT_PRIORITY" envDefault:"1"`
+	WorkerQueueLowPriority      int    `env:"WORKER_QUEUE_LOW_PRIORITY" envDefault:"1"`
+	WorkerTaskRetentionHours    int    `env:"WORKER_TASK_RETENTION_HOURS" envDefault:"24"`
+	CronPurgeSchedule           string `env:"CRON_PURGE_SCHEDULE" envDefault:"0 2 * * *"`
+
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
 	// fixed (not tunable); only the cost parameters are exposed. They are
 	// unsigned on purpose: these are non-negative sizes/counts, and matching

@@ -34,9 +34,17 @@ type Querier interface {
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
-	// Drop denylist rows whose token has expired anyway (signature validation
-	// rejects it on exp), keeping the table bounded to roughly one access-token TTL.
-	PurgeExpiredRevokedAccessTokens(ctx context.Context) error
+	// Used or not, a verification token past its expiry can't be redeemed.
+	PurgeExpiredEmailVerificationTokens(ctx context.Context) (int64, error)
+	// Used or not, a reset token past its expiry can't be redeemed.
+	PurgeExpiredPasswordResets(ctx context.Context) (int64, error)
+	// Expired refresh tokens can never rotate again (Rotate rejects them), so the
+	// rows only cost space. A replay of an already-expired token is rejected as
+	// invalid either way.
+	PurgeExpiredRefreshTokens(ctx context.Context) (int64, error)
+	// Denylist rows whose access token has expired anyway (ADR-024). The worker's
+	// scheduled purge replaces the old per-logout purge.
+	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
 	// Denylist one access token by jti. Idempotent: revoking the same token twice
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error

@@ -95,9 +95,6 @@ type AccessTokenRevocationStore interface {
 	// token's own exp). Idempotent.
 	RevokeAccessToken(ctx context.Context, jti, userID uuid.UUID, expiresAt time.Time) error
 
-	// PurgeExpired drops denylist entries whose token has expired anyway.
-	PurgeExpired(ctx context.Context) error
-
 	// RevokeAllForUser sets the user's cutoff: every access token issued at or
 	// before revokedAt is rejected. The cutoff never moves backwards.
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID, revokedAt time.Time) error

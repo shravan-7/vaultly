@@ -4,6 +4,10 @@
 **Date:** 2026-12-05
 **Context:** API Service
 
+> **Revision (2026-12-05), ADR-029.** Decision 6's purge-on-revoke has moved
+> to the worker's scheduled token purge, as anticipated below. Logout now does
+> one write.
+
 > **Revision (2026-12-05), ADR-025.** Two "Out of scope" items below are now
 > done. Refresh-token replay sets the access-token cutoff, and "revoke all
 > sessions" exists as `SessionRevoker` and `POST /auth/logout-all`. Member
