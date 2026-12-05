@@ -600,7 +600,13 @@ func (s *SecretService) seal(secretID uuid.UUID, fields SecretFields) (string, e
 }
 
 func (s *SecretService) open(secretID uuid.UUID, enc string) (SecretFields, error) {
-	plaintext, err := s.cipher.Open(enc, secretAAD(secretID))
+	return openSecretFields(s.cipher, secretID, enc)
+}
+
+// openSecretFields decrypts a version's blob, bound to its secret. Shared by
+// the secret and share-link services.
+func openSecretFields(c SecretCipher, secretID uuid.UUID, enc string) (SecretFields, error) {
+	plaintext, err := c.Open(enc, secretAAD(secretID))
 	if err != nil {
 		return nil, fmt.Errorf("%w: secret %s", ErrSecretDecrypt, secretID)
 	}

@@ -1,0 +1,229 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Eye, LockKeyhole } from "lucide-react";
+import { Logo } from "@/components/logo";
+import { OpenedSheet } from "@/components/secrets/opened-sheet";
+import { formatDateTime } from "@/lib/format";
+import { secretTypeSpec } from "@/lib/secrets/types";
+import { ShareError, publicShareService } from "@/services/shares";
+import type { PublicShare } from "@/types";
+
+type Phase =
+  | { kind: "loading" }
+  | { kind: "gone"; title: string; message: string }
+  | { kind: "sealed"; share: PublicShare }
+  | { kind: "opened"; share: PublicShare };
+
+function goneFrom(err: unknown): Phase {
+  const code = err instanceof ShareError ? err.code : "";
+  if (code === "share_link_exhausted") {
+    return {
+      kind: "gone",
+      title: "No views left",
+      message: "This link has been opened as many times as it allows.",
+    };
+  }
+  if (code === "share_link_expired") {
+    return {
+      kind: "gone",
+      title: "This link has expired",
+      message: "It ran out of time or was revoked by its sender. Ask them for a new one.",
+    };
+  }
+  if (code === "not_found") {
+    return {
+      kind: "gone",
+      title: "Link not found",
+      message: "Check that you copied the whole link.",
+    };
+  }
+  return {
+    kind: "gone",
+    title: "Something went wrong",
+    message: err instanceof Error ? err.message : "Try again in a moment.",
+  };
+}
+
+/**
+ * PublicShareView - what someone without a Vaultly account sees
+ *
+ * The secret stays sealed until the recipient chooses to open it: each
+ * opening spends a view and is logged, so nothing is revealed on page load
+ * (link previews and crawlers never burn a view). A password-protected link
+ * asks for its password first.
+ */
+export function PublicShareView({ token }: { token: string }) {
+  const [phase, setPhase] = useState<Phase>({ kind: "loading" });
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    publicShareService
+      .inspect(token)
+      .then((share) => live && setPhase({ kind: "sealed", share }))
+      .catch((err: unknown) => live && setPhase(goneFrom(err)));
+    return () => {
+      live = false;
+    };
+  }, [token]);
+
+  const open = async (share: PublicShare) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const unlock = share.passwordProtected
+        ? await publicShareService.unlock(token, password)
+        : undefined;
+      const opened = await publicShareService.reveal(token, unlock);
+      setPhase({ kind: "opened", share: opened });
+      setPassword("");
+    } catch (err) {
+      const code = err instanceof ShareError ? err.code : "";
+      if (code === "invalid_auth") setError("That password isn't right.");
+      else if (code === "account_locked") setError("Too many wrong passwords. Try again later.");
+      else setPhase(goneFrom(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="w-full max-w-xl">
+      <div className="mb-8 flex items-center justify-between">
+        <Link href="/" aria-label="Vaultly home" className="env-no-theme">
+          <Logo size={30} />
+        </Link>
+        <span className="env-label text-[10px]">Shared with you</span>
+      </div>
+
+      {phase.kind === "loading" && (
+        <div
+          className="bg-env-ink-2 border-env-line h-48 animate-pulse rounded-sm border"
+          aria-busy="true"
+        />
+      )}
+
+      {phase.kind === "gone" && (
+        <div className="bg-env-ink border-env-line rounded-sm border p-8 text-center">
+          <h1 className="text-env-cream text-xl font-semibold">{phase.title}</h1>
+          <p className="text-env-cream-mid mt-2 text-[14px]">{phase.message}</p>
+        </div>
+      )}
+
+      {(phase.kind === "sealed" || phase.kind === "opened") && (
+        <ShareBody
+          share={phase.share}
+          opened={phase.kind === "opened"}
+          password={password}
+          setPassword={setPassword}
+          error={error}
+          busy={busy}
+          onOpen={() => void open(phase.share)}
+        />
+      )}
+
+      <p className="env-label mt-8 text-center text-[10px]">Every opening is recorded · Vaultly</p>
+    </div>
+  );
+}
+
+function ShareBody({
+  share,
+  opened,
+  password,
+  setPassword,
+  error,
+  busy,
+  onOpen,
+}: {
+  share: PublicShare;
+  opened: boolean;
+  password: string;
+  setPassword: (v: string) => void;
+  error: string | null;
+  busy: boolean;
+  onOpen: () => void;
+}) {
+  const spec = secretTypeSpec(share.secretType);
+  const views =
+    share.viewsRemaining === null
+      ? null
+      : `${share.viewsRemaining} ${share.viewsRemaining === 1 ? "view" : "views"} left`;
+
+  return (
+    <section aria-labelledby="share-title">
+      <p className="env-num text-env-cream-dim text-[12px]">{spec.label}</p>
+      <h1
+        id="share-title"
+        className="text-env-cream mt-1 text-2xl font-semibold tracking-[-0.02em]"
+      >
+        {share.secretLabel}
+      </h1>
+      <p className="env-num text-env-cream-mid mt-2 text-[12px]">
+        expires {formatDateTime(share.expiresAt)}
+        {views && ` · ${views}`}
+      </p>
+
+      <div className="mt-6">
+        {opened && share.fields ? (
+          <OpenedSheet spec={spec} values={share.fields} note="opened · this view was logged" />
+        ) : (
+          <form
+            className="env-hatch border-env-line rounded-sm border p-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onOpen();
+            }}
+          >
+            <p className="text-env-cream-strong text-[14px]">
+              The values are sealed.{" "}
+              {share.viewsRemaining !== null
+                ? "Opening them uses one of this link's views."
+                : "Opening them is logged."}
+            </p>
+            {share.passwordProtected && (
+              <div className="mt-5">
+                <label htmlFor="share-password" className="env-label block text-[10px]">
+                  <LockKeyhole
+                    size={11}
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                    className="mr-1 inline"
+                  />
+                  Password
+                </label>
+                <input
+                  id="share-password"
+                  type="password"
+                  autoComplete="off"
+                  autoFocus
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={error ? true : undefined}
+                  className="env-num bg-env-ink border-env-line text-env-cream focus:border-env-indigo-bright mt-2 w-full rounded-sm border px-3 py-2.5 text-[13px] focus:outline-none"
+                />
+              </div>
+            )}
+            {error && (
+              <p role="alert" className="env-num text-env-red-ink mt-2 text-[12px]">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={busy || (share.passwordProtected && password === "")}
+              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors disabled:pointer-events-none disabled:opacity-50"
+            >
+              <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
+              {busy ? "Opening…" : "Open the secret"}
+            </button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}

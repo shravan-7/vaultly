@@ -19,9 +19,9 @@ info:
     tokens are short-lived; a long-lived refresh token is carried in the
     `vaultly_refresh` HttpOnly cookie and rotated on each refresh.
 
-    This spec documents only the endpoints currently implemented. The broader
-    product design (share links) lives in
-    `docs/API_SPEC.md` and is added here as each feature ships.
+    This spec documents only the endpoints currently implemented (Milestone 1
+    complete). The broader product design lives in `docs/API_SPEC.md` and is
+    added here as each feature ships.
 
     The Swagger UI is served at `/docs` in development and staging only — it is
     disabled when `APP_ENV=production`.
@@ -47,6 +47,8 @@ tags:
       endpoints name their workspace in the `X-Workspace-ID` header.
   - name: Vaults
     description: Groups of secrets inside a workspace. Requires `X-Workspace-ID`.
+  - name: Share links
+    description: Cross-org sharing without an account (ADR-006, ADR-036).
   - name: Audit
     description: The append-only audit log (ADR-035). Requires `X-Workspace-ID`.
   - name: Secrets
@@ -1193,6 +1195,179 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/secrets/{sid}/share:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Share links]
+      operationId: createShareLink
+      summary: Share a secret's current version
+      description: The token (and path) is returned only here; only its hash is stored.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ttl]
+              properties:
+                ttl: { type: string, enum: ["1h", "24h", "7d"] }
+                maxViews: { type: integer, minimum: 1, maximum: 1000, description: Omit for unlimited. }
+                password: { type: string, minLength: 8, maxLength: 72 }
+      responses:
+        "201":
+          description: The link, with its one-time token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: 
+                    allOf:
+                      - $ref: "#/components/schemas/ShareLink"
+                      - type: object
+                        required: [token, path]
+                        properties:
+                          token: { type: string, pattern: "^[0-9a-f]{64}$" }
+                          path: { type: string, examples: ["/share/<token>"] }
+        "422": { description: "The secret has expired (code secret_expired).", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/share-links:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Share links]
+      operationId: listShareLinks
+      summary: List share links
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: secretId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [active, all], default: active } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: One page of links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/ShareLink" } }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/share-links/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Share links]
+      operationId: revokeShareLink
+      summary: Revoke a share link
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/share/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Share links]
+      operationId: openShareLink
+      summary: Open a share link (public)
+      description: |
+        No account. Without `reveal`, metadata only (never spends a view).
+        With `reveal=true`, atomically spends one view and returns the
+        snapshot's values; a password-protected link also needs
+        `X-Share-Unlock`. Responses are no-store and no-referrer.
+      parameters:
+        - { name: reveal, in: query, schema: { type: boolean } }
+        - { name: X-Share-Unlock, in: header, schema: { type: string }, description: Unlock token from /unlock. }
+      responses:
+        "200":
+          description: The link (values only with reveal=true).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PublicShare" }
+        "401": { $ref: "#/components/responses/InvalidAuth" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/ShareLinkGone" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/share/{token}/unlock:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Share links]
+      operationId: unlockShareLink
+      summary: Unlock a password-protected share link (public)
+      description: Returns an unlock token valid for 5 minutes, bound to the caller. 10 wrong passwords lock the link's unlock for 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, maxLength: 72 }
+      responses:
+        "200":
+          description: Unlocked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: 
+                    type: object
+                    required: [unlockToken, expiresInSeconds]
+                    properties:
+                      unlockToken: { type: string }
+                      expiresInSeconds: { type: integer }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/InvalidAuth" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/ShareLinkGone" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   parameters:
     WorkspaceID:
@@ -1331,6 +1506,13 @@ components:
                   message: "You don't have access to this workspace.",
                 },
             }
+    ShareLinkGone:
+      description: |
+        The share link can't be opened any more: `share_link_expired`
+        (expired, revoked, or its secret is gone) or `share_link_exhausted`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     NotFound:
       description: The resource doesn't exist or was deleted. Code `not_found`.
       content:
@@ -1511,13 +1693,40 @@ components:
         actorId: { type: [string, "null"], format: uuid, description: null for system events. }
         actorEmail: { type: string, description: Snapshot at the time; "system" for system events. }
         action: { type: string, examples: [secret.viewed] }
-        resourceType: { type: string, enum: [secret, vault, workspace] }
+        resourceType: { type: string, enum: [secret, share_link, vault, workspace] }
         resourceId: { type: [string, "null"], format: uuid }
         resourceLabel: { type: string }
         ipAddress: { type: string }
         userAgent: { type: string }
         metadata: { type: object, description: Action-specific; never secret values. }
         createdAt: { type: string, format: date-time }
+    ShareLink:
+      type: object
+      required: [id, secretId, vaultId, secretLabel, versionNumber, passwordProtected, maxViews, viewCount, state, expiresAt, revokedAt, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        secretId: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        secretLabel: { type: string }
+        versionNumber: { type: integer }
+        passwordProtected: { type: boolean }
+        maxViews: { type: [integer, "null"] }
+        viewCount: { type: integer }
+        state: { type: string, enum: [active, expired, exhausted, revoked] }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: [string, "null"], format: date-time }
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    PublicShare:
+      type: object
+      required: [secretType, secretLabel, passwordProtected, expiresAt, viewsRemaining, fields]
+      properties:
+        secretType: { $ref: "#/components/schemas/SecretType" }
+        secretLabel: { type: string }
+        passwordProtected: { type: boolean }
+        expiresAt: { type: string, format: date-time }
+        viewsRemaining: { type: [integer, "null"] }
+        fields: { type: [object, "null"], additionalProperties: { type: string } }
     PageMeta:
       type: object
       required: [page, perPage, total]

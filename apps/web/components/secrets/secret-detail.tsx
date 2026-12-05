@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Eye, EyeOff, KeyRound, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, Pencil, RotateCcw, Share2, Trash2 } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -21,6 +21,8 @@ import { secretTypeSpec } from "@/lib/secrets/types";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { OpenedSheet } from "./opened-sheet";
+import { ShareDialog } from "@/components/shares/share-dialog";
+import { ShareLinkList } from "@/components/shares/share-link-list";
 import { VersionHistory } from "./version-history";
 
 /** Revealed values re-seal on their own after this long. */
@@ -102,6 +104,7 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
   const restore = useRestoreSecret(vault.id, secret.id);
   const [values, setValues] = useState<Record<string, string> | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const trashed = secret.status === "trashed";
 
   // Re-seal on a timer, and always on the way out.
@@ -160,6 +163,16 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
                 <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
                 Edit
               </Link>
+              {secret.status === "active" && (
+                <button
+                  type="button"
+                  className={buttonStyles.outline}
+                  onClick={() => setSharing(true)}
+                >
+                  <Share2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Share
+                </button>
+              )}
               <button
                 type="button"
                 className={buttonStyles.ghost}
@@ -272,7 +285,20 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
         )}
       </section>
 
+      {!trashed && (
+        <section aria-labelledby="share-heading" className="mt-10">
+          <h2 id="share-heading" className={`${labelStyles} mb-3`}>
+            Active share links
+          </h2>
+          <ShareLinkList
+            secretId={secret.id}
+            emptyText="Not shared. Share creates a link for someone without an account."
+          />
+        </section>
+      )}
+
       <VersionHistory vault={vault} secret={secret} />
+      <ShareDialog vaultId={vault.id} secret={secret} open={sharing} onOpenChange={setSharing} />
 
       <ConfirmDialog
         open={confirmTrash}

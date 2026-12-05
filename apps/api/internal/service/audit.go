@@ -43,6 +43,7 @@ var AuditActions = []string{
 	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,
+	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlockFailed,
 }
 
 // ErrInvalidAuditCursor: the pagination cursor isn't one this API issued.
@@ -51,8 +52,11 @@ var ErrInvalidAuditCursor = errors.New("invalid audit log cursor")
 // AuditEvent is one thing that happened, as a service records it. The actor's
 // email, the client IP and the user agent are filled in by the recorder.
 type AuditEvent struct {
-	WorkspaceID   uuid.UUID
-	ActorID       *uuid.UUID // nil for system events
+	WorkspaceID uuid.UUID
+	ActorID     *uuid.UUID // nil for system and anonymous events
+	// ActorLabel names an actor without an account (ActorID nil), e.g. a
+	// share link's recipient; empty means "system".
+	ActorLabel    string
 	Action        string
 	ResourceType  string
 	ResourceID    *uuid.UUID

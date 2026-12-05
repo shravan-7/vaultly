@@ -1,0 +1,67 @@
+-- Share link queries (Slice 1.8).
+
+-- name: CreateShareLink :one
+INSERT INTO share_links (workspace_id, secret_id, secret_version_id, token_hash, password_hash,
+                         max_views, expires_at, created_by)
+VALUES (@workspace_id, @secret_id, @secret_version_id, @token_hash, sqlc.narg(password_hash),
+        sqlc.narg(max_views), @expires_at, @created_by)
+RETURNING *;
+
+-- name: GetShareLinkByTokenHash :one
+-- Public lookup. Also reports whether the shared secret is still reachable:
+-- a trashed secret, deleted vault or deleted workspace ends its links.
+SELECT l.*, s.type AS secret_type, s.label AS secret_label, s.vault_id,
+       (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL)::bool AS secret_live
+FROM share_links l
+JOIN secrets s ON s.id = l.secret_id
+JOIN vaults v ON v.id = s.vault_id
+JOIN workspaces w ON w.id = l.workspace_id
+WHERE l.token_hash = @token_hash;
+
+-- name: ConsumeShareLinkView :one
+-- Atomically spends one view of a usable link and returns the new count.
+-- No row means the link isn't usable (revoked, expired or exhausted), so
+-- concurrent viewers can never exceed max_views.
+UPDATE share_links
+SET view_count = view_count + 1
+WHERE id = @id
+  AND revoked_at IS NULL
+  AND expires_at > now()
+  AND (max_views IS NULL OR view_count < max_views)
+RETURNING view_count;
+
+-- name: ListShareLinks :many
+-- A workspace's links, newest first, optionally for one secret. With
+-- active_only, only links that can still be viewed.
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at,
+       (l.password_hash IS NOT NULL)::bool AS password_protected,
+       s.label AS secret_label, s.vault_id, sv.version_number,
+       count(*) OVER () AS total_count
+FROM share_links l
+JOIN secrets s ON s.id = l.secret_id
+JOIN vaults v ON v.id = s.vault_id
+JOIN secret_versions sv ON sv.id = l.secret_version_id
+WHERE l.workspace_id = @workspace_id
+  AND v.deleted_at IS NULL
+  AND s.deleted_at IS NULL
+  AND (sqlc.narg(secret_id)::uuid IS NULL OR l.secret_id = sqlc.narg(secret_id)::uuid)
+  AND (NOT @active_only::bool
+       OR (l.revoked_at IS NULL AND l.expires_at > now()
+           AND (l.max_views IS NULL OR l.view_count < l.max_views)))
+ORDER BY l.created_at DESC, l.id
+LIMIT @page_limit OFFSET @page_offset;
+
+-- name: GetShareLink :one
+SELECT l.*, s.label AS secret_label, s.vault_id
+FROM share_links l
+JOIN secrets s ON s.id = l.secret_id
+WHERE l.id = @id
+  AND l.workspace_id = @workspace_id;
+
+-- name: RevokeShareLink :execrows
+UPDATE share_links
+SET revoked_at = now()
+WHERE id = @id
+  AND workspace_id = @workspace_id
+  AND revoked_at IS NULL;

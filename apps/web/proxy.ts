@@ -9,6 +9,7 @@ const protectedRoutes = [
   "/dashboard",
   "/workspaces",
   "/vaults",
+  "/share-links",
   "/audit-log",
   "/access-requests",
   "/settings",

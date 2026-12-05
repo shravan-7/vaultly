@@ -38,6 +38,20 @@ export function describeEntry(e: AuditEntry): string {
     }
     case "vault.deleted":
       return `with ${num("secretCount") ?? 0} secrets`;
+    case "share_link.created": {
+      const views = num("maxViews");
+      return `v${num("version")} · ${str("ttl")} · ${views ? `${views} views` : "unlimited views"}${
+        m["passwordProtected"] ? " · password" : ""
+      }`;
+    }
+    case "share_link.viewed": {
+      const max = num("maxViews");
+      return `view ${num("viewCount")}${max ? ` of ${max}` : ""} · v${num("version")}`;
+    }
+    case "share_link.unlock_failed":
+      return `wrong password (attempt ${num("attempt")})`;
+    case "share_link.revoked":
+      return `after ${num("viewCount") ?? 0} views`;
     case "workspace.renamed":
       return `“${str("from")}” → “${str("to")}”`;
     default:
@@ -52,6 +66,8 @@ export function describeEntry(e: AuditEntry): string {
  */
 export function actionTone(action: string): "red" | "indigo" | "neutral" {
   if (
+    action.endsWith(".revoked") ||
+    action.endsWith(".unlock_failed") ||
     action.endsWith(".viewed") ||
     action.endsWith(".version_viewed") ||
     action.endsWith(".deleted")
@@ -68,6 +84,13 @@ export function resourceHref(e: AuditEntry): string | null {
   if (e.resourceType === "vault" && e.action !== "vault.deleted") return `/vaults/${e.resourceId}`;
   if (e.resourceType === "secret" && typeof e.metadata["vaultId"] === "string") {
     return `/vaults/${e.metadata["vaultId"]}/secrets/${e.resourceId}`;
+  }
+  if (
+    e.resourceType === "share_link" &&
+    typeof e.metadata["vaultId"] === "string" &&
+    typeof e.metadata["secretId"] === "string"
+  ) {
+    return `/vaults/${e.metadata["vaultId"]}/secrets/${e.metadata["secretId"]}`;
   }
   return null;
 }

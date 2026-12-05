@@ -1,24 +1,27 @@
+import type { Metadata } from "next";
+import { PublicShareView } from "@/components/shares/public-share-view";
+
 /**
- * Share Link Page - Public
+ * Share Link Page - public
  *
- * Renders password gate or secret viewer for secure share links.
- * This is a Server Component that fetches link metadata from the API.
- *
- * TODO: Implement share link viewer with:
- * - Fetch link metadata server-side
- * - Password gate if link is password-protected
- * - Secret display after authentication
- * - Audit log entry for each view (with IP capture)
+ * Opens a share link for someone without a Vaultly account (ADR-006). The
+ * token lives in the URL, so the page is never indexed and never sends a
+ * referrer. Values are fetched only when the recipient chooses to open them.
  */
-export default function ShareLinkPage({ params }: { params: { token: string } }) {
+export const metadata: Metadata = {
+  title: "Shared secret",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
+
+export default async function ShareLinkPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
   return (
-    <div className="bg-background flex min-h-screen items-center justify-center p-4">
-      <div className="border-border bg-card w-full max-w-md rounded-lg border p-8">
-        <h1 className="mb-4 text-2xl font-semibold">Secure Share</h1>
-        <p className="text-muted-foreground">
-          Share link viewer to be implemented. Token: {params.token}
-        </p>
-      </div>
-    </div>
+    <main
+      id="main"
+      className="env-surface env-hatch bg-env-ink font-grotesk text-env-cream flex min-h-screen items-center justify-center px-4 py-12 antialiased"
+    >
+      <PublicShareView token={token} />
+    </main>
   );
 }

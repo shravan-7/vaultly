@@ -23,6 +23,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/ratelimit"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/internal/shareunlock"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
@@ -76,18 +77,7 @@ func main() {
 		zapLog.Fatal("failed to initialize JWT manager", zap.Error(err))
 	}
 
-	// Setup handlers. The health handler takes the DB pool and Redis so /readyz
-	// can ping both; /healthz stays dependency-free.
-	secretHandler := handler.NewSecretHandler(svcs.secrets, zapLog)
-	handlers := router.Handlers{
-		Health:    handler.NewHealthHandler(db, rdb),
-		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog),
-		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
-		Vault:     handler.NewVaultHandler(svcs.vaults),
-		Secret:    secretHandler,
-		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
-		Audit:     handler.NewAuditHandler(svcs.audit, zapLog),
-	}
+	handlers := newHandlers(&svcs, db, rdb, jwtManager, cfg, zapLog)
 	mw := router.Middleware{
 		// The auth middleware checks every signature-valid token against the
 		// revocation store, so logout and password change take effect
@@ -141,6 +131,22 @@ func main() {
 }
 
 // mustConnectDatabase opens the Postgres pool (pinged on creation) or exits.
+// newHandlers builds the HTTP handlers. The health handler takes the DB pool
+// and Redis so /readyz can ping both; /healthz stays dependency-free.
+func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtManager *jwt.Manager, cfg *config.Config, log *zap.Logger) router.Handlers {
+	secretHandler := handler.NewSecretHandler(svcs.secrets, log)
+	return router.Handlers{
+		Health:    handler.NewHealthHandler(db, rdb),
+		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log),
+		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
+		Vault:     handler.NewVaultHandler(svcs.vaults),
+		Secret:    secretHandler,
+		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
+		Audit:     handler.NewAuditHandler(svcs.audit, log),
+		Share:     handler.NewShareHandler(svcs.shares, log),
+	}
+}
+
 func mustConnectDatabase(cfg *config.Config, log *zap.Logger) *database.Pool {
 	db, err := database.NewPool(
 		context.Background(),
@@ -243,6 +249,7 @@ type services struct {
 	vaults       *service.VaultService
 	secrets      *service.SecretService
 	audit        *service.AuditService
+	shares       *service.ShareService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -266,6 +273,7 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, log)
 	vaultStore := postgres.NewVaultStore(db)
 	auditStore := postgres.NewAuditStore(db)
+	secretStore := postgres.NewSecretStore(db)
 	// The key was validated at config load (SECURITY.md §2.2).
 	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
 	if err != nil {
@@ -278,8 +286,18 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 		sessions:     sessionRevoker,
 		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db), auditStore, transactor),
 		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
-		secrets:      service.NewSecretService(postgres.NewSecretStore(db), vaultStore, cipher, transactor, auditStore),
+		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
 		audit:        service.NewAuditService(auditStore),
+		shares: service.NewShareService(&service.ShareDeps{
+			Links:    postgres.NewShareLinkStore(db),
+			Secrets:  secretStore,
+			Vaults:   vaultStore,
+			Cipher:   cipher,
+			Unlocks:  shareunlock.NewRedisStore(rdb.Client),
+			Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),
+			Audit:    auditStore,
+			Tx:       transactor,
+		}),
 	}
 }
 

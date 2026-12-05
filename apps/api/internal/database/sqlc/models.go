@@ -481,6 +481,21 @@ type SecretVersion struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
+type ShareLink struct {
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	SecretID        pgtype.UUID        `json:"secret_id"`
+	SecretVersionID pgtype.UUID        `json:"secret_version_id"`
+	TokenHash       string             `json:"token_hash"`
+	PasswordHash    pgtype.Text        `json:"password_hash"`
+	MaxViews        pgtype.Int4        `json:"max_views"`
+	ViewCount       int32              `json:"view_count"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+}
+
 type User struct {
 	ID                    pgtype.UUID        `json:"id"`
 	Email                 string             `json:"email"`

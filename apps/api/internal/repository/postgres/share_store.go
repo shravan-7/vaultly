@@ -1,0 +1,174 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+type shareStore struct {
+	pool *database.Pool
+}
+
+// NewShareLinkStore returns a service.ShareLinkStore backed by postgres.
+func NewShareLinkStore(pool *database.Pool) service.ShareLinkStore {
+	return &shareStore{pool: pool}
+}
+
+func (s *shareStore) queries(ctx context.Context) *sqlc.Queries {
+	if tx, ok := txFromContext(ctx); ok {
+		return sqlc.New(tx)
+	}
+	return sqlc.New(s.pool)
+}
+
+func optInt(v *int) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*v), Valid: true} //nolint:gosec // bounded by ShareMaxViewsLimit
+}
+
+func fromOptInt(v pgtype.Int4) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int32)
+	return &n
+}
+
+func toShareLink(l *sqlc.ShareLink) service.ShareLink {
+	return service.ShareLink{
+		ID:              uuid.UUID(l.ID.Bytes),
+		WorkspaceID:     uuid.UUID(l.WorkspaceID.Bytes),
+		SecretID:        uuid.UUID(l.SecretID.Bytes),
+		SecretVersionID: uuid.UUID(l.SecretVersionID.Bytes),
+		PasswordHash:    l.PasswordHash.String,
+		HasPassword:     l.PasswordHash.Valid,
+		MaxViews:        fromOptInt(l.MaxViews),
+		ViewCount:       int(l.ViewCount),
+		ExpiresAt:       l.ExpiresAt.Time,
+		RevokedAt:       optTime(l.RevokedAt),
+		CreatedBy:       uuid.UUID(l.CreatedBy.Bytes),
+		CreatedAt:       l.CreatedAt.Time,
+		SecretLive:      true,
+	}
+}
+
+func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord) (service.ShareLink, error) {
+	l, err := s.queries(ctx).CreateShareLink(ctx, sqlc.CreateShareLinkParams{
+		WorkspaceID:     toPgUUID(rec.WorkspaceID),
+		SecretID:        toPgUUID(rec.SecretID),
+		SecretVersionID: toPgUUID(rec.SecretVersionID),
+		TokenHash:       rec.TokenHash,
+		PasswordHash:    optNonEmpty(rec.PasswordHash),
+		MaxViews:        optInt(rec.MaxViews),
+		ExpiresAt:       pgtype.Timestamptz{Time: rec.ExpiresAt, Valid: true},
+		CreatedBy:       toPgUUID(rec.CreatedBy),
+	})
+	if err != nil {
+		return service.ShareLink{}, err
+	}
+	return toShareLink(&l), nil
+}
+
+func (s *shareStore) GetByTokenHash(ctx context.Context, tokenHash string) (service.ShareLink, error) {
+	q := s.queries(ctx)
+	r, err := q.GetShareLinkByTokenHash(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.ShareLink{}, service.ErrShareLinkNotFound
+		}
+		return service.ShareLink{}, err
+	}
+	link := toShareLink(&sqlc.ShareLink{
+		ID: r.ID, WorkspaceID: r.WorkspaceID, SecretID: r.SecretID, SecretVersionID: r.SecretVersionID,
+		TokenHash: r.TokenHash, PasswordHash: r.PasswordHash, MaxViews: r.MaxViews, ViewCount: r.ViewCount,
+		ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+	})
+	link.SecretType = string(r.SecretType)
+	link.SecretLabel = r.SecretLabel
+	link.VaultID = uuid.UUID(r.VaultID.Bytes)
+	link.SecretLive = r.SecretLive
+	v, err := q.GetSecretVersionByID(ctx, sqlc.GetSecretVersionByIDParams{ID: r.SecretVersionID, WorkspaceID: r.WorkspaceID})
+	if err != nil {
+		return service.ShareLink{}, err
+	}
+	link.VersionNumber = int(v.VersionNumber)
+	return link, nil
+}
+
+func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, error) {
+	n, err := s.queries(ctx).ConsumeShareLinkView(ctx, toPgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, service.ErrShareLinkUnusable
+		}
+		return 0, err
+	}
+	return int(n), nil
+}
+
+func (s *shareStore) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+	rows, err := s.queries(ctx).ListShareLinks(ctx, sqlc.ListShareLinksParams{
+		WorkspaceID: toPgUUID(workspaceID),
+		SecretID:    optUUID(secretID),
+		ActiveOnly:  activeOnly,
+		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
+		PageOffset:  int32(offset), //nolint:gosec // page * perPage of clamped values
+	})
+	if err != nil {
+		return service.ShareLinkPage{}, err
+	}
+	page := service.ShareLinkPage{Links: make([]service.ShareLink, len(rows))}
+	for i := range rows {
+		r := &rows[i]
+		page.Links[i] = service.ShareLink{
+			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes),
+			SecretID: uuid.UUID(r.SecretID.Bytes), SecretVersionID: uuid.UUID(r.SecretVersionID.Bytes),
+			VaultID: uuid.UUID(r.VaultID.Bytes), SecretLabel: r.SecretLabel, VersionNumber: int(r.VersionNumber),
+			MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
+			RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
+			SecretLive: true, HasPassword: r.PasswordProtected,
+		}
+		page.Total = int(r.TotalCount)
+	}
+	return page, nil
+}
+
+func (s *shareStore) Get(ctx context.Context, workspaceID, id uuid.UUID) (service.ShareLink, error) {
+	r, err := s.queries(ctx).GetShareLink(ctx, sqlc.GetShareLinkParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.ShareLink{}, service.ErrShareLinkNotFound
+		}
+		return service.ShareLink{}, err
+	}
+	link := toShareLink(&sqlc.ShareLink{
+		ID: r.ID, WorkspaceID: r.WorkspaceID, SecretID: r.SecretID, SecretVersionID: r.SecretVersionID,
+		PasswordHash: r.PasswordHash, MaxViews: r.MaxViews, ViewCount: r.ViewCount, ExpiresAt: r.ExpiresAt,
+		RevokedAt: r.RevokedAt, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+	})
+	link.SecretLabel = r.SecretLabel
+	link.VaultID = uuid.UUID(r.VaultID.Bytes)
+	link.PasswordHash = "" // not needed outside the public lookup
+	return link, nil
+}
+
+func (s *shareStore) Revoke(ctx context.Context, workspaceID, id uuid.UUID) error {
+	n, err := s.queries(ctx).RevokeShareLink(ctx, sqlc.RevokeShareLinkParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrShareLinkNotFound
+	}
+	return nil
+}

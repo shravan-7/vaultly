@@ -1,0 +1,38 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
+import { shareService, type ShareInput } from "@/services/shares";
+
+/** Share links in the current workspace (or for one secret). */
+export function useShareLinks(params: { secretId?: string; status?: "active" | "all" }) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "share-links", params),
+    queryFn: () => shareService.list(params),
+    enabled: !!current,
+  });
+}
+
+function useInvalidateShares() {
+  const queryClient = useQueryClient();
+  const { current } = useCurrentWorkspace();
+  return () =>
+    queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "share-links") });
+}
+
+export function useCreateShareLink(vaultId: string, secretId: string) {
+  const invalidate = useInvalidateShares();
+  return useMutation({
+    mutationFn: (input: ShareInput) => shareService.create(vaultId, secretId, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRevokeShareLink() {
+  const invalidate = useInvalidateShares();
+  return useMutation({
+    mutationFn: (id: string) => shareService.revoke(id),
+    onSuccess: invalidate,
+  });
+}

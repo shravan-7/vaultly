@@ -48,6 +48,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/ratelimit"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/internal/shareunlock"
 	"github.com/shravan-7/vaultly/internal/testutil"
 )
 
@@ -212,7 +213,15 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	if err != nil {
 		log.Fatalf("integration harness: cipher: %v", err)
 	}
-	secretSvc := service.NewSecretService(postgres.NewSecretStore(dbPool), vaultStore, secretCipher, transactor, auditStore)
+	secretStore := postgres.NewSecretStore(dbPool)
+	secretSvc := service.NewSecretService(secretStore, vaultStore, secretCipher, transactor, auditStore)
+	// Real Redis for unlock grants and the per-link unlock throttle; minimum
+	// bcrypt cost keeps link passwords fast in tests.
+	shareSvc := service.NewShareService(&service.ShareDeps{
+		Links: postgres.NewShareLinkStore(dbPool), Secrets: secretStore, Vaults: vaultStore,
+		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
+		Throttle: ratelimit.NewRedisLoginThrottle(rdb), Audit: auditStore, Tx: transactor, BcryptCost: 4,
+	})
 	secretHandler := handler.NewSecretHandler(secretSvc, logger)
 	handlers := router.Handlers{
 		Health:    healthHandler,
@@ -222,6 +231,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Secret:    secretHandler,
 		Version:   handler.NewSecretVersionHandler(secretSvc, secretHandler),
 		Audit:     handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
+		Share:     handler.NewShareHandler(shareSvc, logger),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 
@@ -377,7 +387,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		// deliberate door, vaultly.audit_purge, set for this transaction only.
 		_, err := a.pool.Exec(ctx, `BEGIN;
 SET LOCAL vaultly.audit_purge = 'on';
-TRUNCATE audit_logs, secret_versions, secrets, vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
+TRUNCATE audit_logs, share_links, secret_versions, secrets, vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
 COMMIT;`)
 		require.NoError(t, err)
 	})
