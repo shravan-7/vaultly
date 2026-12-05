@@ -301,8 +301,12 @@ enforces the same limit (ADR-026).
   - **Accepted tradeoff:** anyone can lock a victim out for 15 minutes by
     failing on purpose. Password reset still works during a lock, and the
     lock always expires on its own.
-- **Not yet built:** the PRD's per-user limits for authenticated endpoints
-  (60/300 per minute by plan) need the workspace/plan slices.
+- **Authenticated endpoints (ADR-028):** a per-user budget at the user's
+  plan limit (PRD §17), keyed by user ID so it follows the user across IPs.
+  It runs after authentication, so unauthenticated requests never spend
+  anyone's budget. Every user is on the free plan until plans exist
+  (`RATE_LIMIT_FREE_RPM`, 60/min). The Pro limit (300/min) plugs in behind
+  the same `PlanLimits` port with the workspace/plan slices.
 
 ---
 

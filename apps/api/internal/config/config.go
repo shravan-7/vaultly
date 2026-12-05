@@ -22,7 +22,7 @@ var (
 	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY is required")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
-	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM must be at least 1")
+	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM and RATE_LIMIT_FREE_RPM must be at least 1")
 	errInvalidLoginLockout    = errors.New("LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
@@ -90,6 +90,11 @@ type Config struct {
 	// the unauthenticated auth endpoints (login, register, password reset,
 	// email verification). Counted in Redis (ADR-026, PRD §17).
 	RateLimitAuthRPM int `env:"RATE_LIMIT_AUTH_RPM" envDefault:"10"`
+
+	// RateLimitFreeRPM is the free plan's per-user budget per minute across
+	// the authenticated endpoints (PRD §17). Every user is on the free plan
+	// until plans exist (ADR-028).
+	RateLimitFreeRPM int `env:"RATE_LIMIT_FREE_RPM" envDefault:"60"`
 
 	// Failed-login lockout (ADR-027): after LoginMaxFailedAttempts failed
 	// sign-ins for one email, that email is locked for LoginLockoutMinutes
@@ -250,7 +255,7 @@ func validate(cfg *Config) error {
 // validateAbuseLimits rejects a rate limit or lockout below 1: a zero would
 // silently disable the control rather than configure it (ADR-026, ADR-027).
 func validateAbuseLimits(cfg *Config) error {
-	if cfg.RateLimitAuthRPM < 1 {
+	if cfg.RateLimitAuthRPM < 1 || cfg.RateLimitFreeRPM < 1 {
 		return errInvalidRateLimit
 	}
 	if cfg.LoginMaxFailedAttempts < 1 || cfg.LoginLockoutMinutes < 1 {

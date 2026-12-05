@@ -62,6 +62,7 @@ export default defineConfig({
         // limit would throttle repeated local runs. The limiter still runs
         // against the real Redis, just with a budget the suite can't exhaust.
         RATE_LIMIT_AUTH_RPM: "1000",
+        RATE_LIMIT_FREE_RPM: "1000",
       },
     },
     {
