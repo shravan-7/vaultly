@@ -155,10 +155,13 @@ func mustConnectRedis(cfg *config.Config, log *zap.Logger) *database.Redis {
 }
 
 // newAuthRateLimit builds the limiter for the unauthenticated auth endpoints:
-// a per-client-IP budget of RATE_LIMIT_AUTH_RPM per minute, counted in Redis
-// so every API instance enforces the same limit (ADR-026).
+// a per-client budget of RATE_LIMIT_AUTH_RPM per minute, counted in Redis so
+// every API instance enforces the same limit. While Redis is unreachable it
+// counts in process instead, so the limit degrades to per-instance rather than
+// disappearing (ADR-026).
 func newAuthRateLimit(cfg *config.Config, rdb *database.Redis, log *zap.Logger) func(http.Handler) http.Handler {
-	return middleware.RateLimit(ratelimit.NewRedisStore(rdb.Client), "auth", cfg.RateLimitAuthRPM, time.Minute, log)
+	store := ratelimit.NewFallbackStore(ratelimit.NewRedisStore(rdb.Client), ratelimit.NewMemoryStore(), log)
+	return middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log)
 }
 
 // closeRedis closes the Redis client at shutdown, logging (not failing on) an

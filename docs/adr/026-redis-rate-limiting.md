@@ -26,9 +26,11 @@ the only brake on credential guessing and reset-email bombing.
    register, login, password-reset request and confirm, email-verification
    request, and verify-email. The response carries `X-RateLimit-*` headers;
    going over returns `429 rate_limit_exceeded` with `Retry-After`. The key is
-   the RealIP-resolved client IP (ADR-020). `/auth/refresh` and `/auth/logout`
-   are excluded: they need high-entropy tokens, and the web client refreshes
-   on every page load.
+   the RealIP-resolved client IP (ADR-020): IPv4 per address, **IPv6 per
+   /64**, since one client typically controls a whole /64 and could rotate
+   through 2^64 addresses. `/auth/refresh` and `/auth/logout` are excluded:
+   they need high-entropy tokens, and the web client refreshes on every page
+   load.
 
 3. **Our own ~30-line counter instead of `ulule/limiter/v3` (a PRD deviation).**
    The library's last release, v3.11.2, is from May 2023. Its module also
@@ -39,9 +41,15 @@ the only brake on credential guessing and reset-email bombing.
    the adapter. The PRD's observable behavior (limits, headers, 429) is
    unchanged.
 
-4. **Fail open.** If Redis errors, the request is allowed and a warning is
-   logged. Rate limiting is abuse protection; failing closed would let a Redis
-   outage take sign-in down. `/readyz` makes the outage visible.
+4. **Degrade, don't drop.** If Redis errors, `ratelimit.FallbackStore` counts
+   in an in-process `MemoryStore` instead, so the limit becomes per instance
+   rather than disappearing. Redis is retried on every request, so recovery is
+   immediate. Each fallback request logs a warning, and `/readyz` reports the
+   outage. Only if the fallback also errors (it can't today) does the
+   middleware let a request through. Rejected: failing closed, because a Redis
+   outage would then take sign-in down. Plain fail-open was the first version
+   of this PR; a security review flagged that it drops the protection exactly
+   when an attacker can cause or wait for an outage.
 
 5. **E2E isolation.** `cmd/e2edb -redis` gives the E2E API logical DB 15,
    flushed per run, so its 127.0.0.1 traffic never spends the dev API's budget.
@@ -54,9 +62,14 @@ the only brake on credential guessing and reset-email bombing.
 - **Fixed windows allow bursts at a window boundary**: up to 2× the limit
   across two adjacent seconds. That's acceptable for abuse protection at
   10/min. A sliding window is a store-only change if needed.
-- **Shared NAT** (an office or a carrier) shares one budget. 10/min per IP is
+- **Per-instance during an outage:** with N instances, an attacker gets up to
+  N × the limit until Redis returns.
+- **Shared NAT** (an office or a carrier), or an IPv6 /64 shared by several
+  users, shares one budget. 10/min per IP is
   the PRD's figure. Revisit with per-account lockouts (SECURITY.md threat
   model) if real users hit it.
+- **No per-account limit yet.** Distributed guessing against one email from
+  many IPs is not throttled. That belongs with the brute-force lockouts.
 - **Still not using Redis:** the asynq job queue (the worker has no jobs yet)
   and the PRD's per-user, plan-based limits for authenticated endpoints (they
   need workspaces and plans).

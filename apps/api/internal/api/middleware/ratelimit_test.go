@@ -108,3 +108,25 @@ func TestRateLimit_StoreError_FailsOpen(t *testing.T) {
 	}
 	assert.Equal(t, 3, *calls)
 }
+
+// One IPv6 client typically controls a whole /64 (2^64 addresses). Keying by
+// full address would let it rotate addresses to dodge the limit, so IPv6 is
+// keyed by /64. IPv4 (including IPv4-mapped IPv6) stays per address.
+func TestRateLimit_KeysIPv6ByPrefix(t *testing.T) {
+	store := newMemoryRateStore()
+	h, _ := limitedHandler(store, 1)
+
+	require.Equal(t, http.StatusOK, fromIP(h, "2001:db8:1:2::1").Code)
+	assert.Equal(t, http.StatusTooManyRequests, fromIP(h, "2001:db8:1:2:ffff::9").Code,
+		"another address in the same /64 shares the budget")
+	assert.Equal(t, http.StatusOK, fromIP(h, "2001:db8:1:3::1").Code, "a different /64 has its own budget")
+
+	require.Equal(t, http.StatusOK, fromIP(h, "::ffff:192.0.2.1").Code)
+	assert.Equal(t, http.StatusTooManyRequests, fromIP(h, "192.0.2.1").Code,
+		"an IPv4-mapped address is the same IPv4 client")
+
+	assert.Equal(t, []string{
+		"auth:2001:db8:1:2::/64", "auth:2001:db8:1:2::/64", "auth:2001:db8:1:3::/64",
+		"auth:192.0.2.1", "auth:192.0.2.1",
+	}, store.keys)
+}

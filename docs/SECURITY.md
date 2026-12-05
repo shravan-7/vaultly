@@ -273,14 +273,20 @@ enforces the same limit (ADR-026).
   `-Reset`.
 - **Client IP:** resolved by the RealIP middleware, so `X-Forwarded-For` counts
   only from `TRUSTED_PROXIES` (ADR-020). A client can't reset its budget by
-  forging the header.
+  forging the header. IPv4 is keyed per address; **IPv6 is keyed by /64**,
+  because one client typically controls a whole /64 and could otherwise rotate
+  through its addresses.
 - **Not limited:** `/auth/refresh` and `/auth/logout`. They need a 256-bit
   refresh token or a valid access token, so there is nothing to guess, and the
   web client refreshes on every page load.
-- **Fails open:** if Redis is unreachable the request is allowed and a warning
-  is logged. This is abuse protection, not authentication, and a Redis outage
-  should not take sign-in down. `/readyz` reports Redis, so an outage is
-  visible.
+- **Redis outage:** each instance falls back to an in-process counter, so the
+  limit becomes per instance instead of disappearing, and sign-in keeps
+  working. Every fallback request logs a warning, and `/readyz` reports Redis,
+  so the outage is visible. Only if the fallback also fails is a request
+  allowed unchecked.
+- **Not yet built:** a per-account limit (failed logins per email), which
+  would stop distributed guessing against one account from many IPs. It
+  belongs with the brute-force lockouts in the threat model.
 - **Not yet built:** the PRD's per-user limits for authenticated endpoints
   (60/300 per minute by plan) need the workspace/plan slices.
 

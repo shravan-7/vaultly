@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -42,14 +43,19 @@ type RateLimitStore interface {
 // only from trusted proxies (ADR-020) and a client can't dodge the limit by
 // forging it.
 //
-// If the store is unreachable the request is allowed (fail open) and the
-// error is logged. Rate limiting is abuse protection, not authentication; a
-// Redis outage should not take sign-in down with it.
+// IPv6 clients are keyed by their /64 (see rateLimitClientKey), since one
+// client typically controls the whole prefix.
+//
+// The production store (ratelimit.FallbackStore) falls back to an in-process
+// counter while Redis is unreachable, so the limit degrades to per-instance
+// rather than disappearing. Only if the store still errors is the request
+// allowed (fail open) and the error logged: rate limiting is abuse
+// protection, not authentication, and must not take sign-in down with it.
 func RateLimit(store RateLimitStore, scope string, limit int, window time.Duration, log *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := ClientIPFromContext(r.Context())
-			count, resetAt, err := store.Hit(r.Context(), scope+":"+ip, window)
+			client := rateLimitClientKey(ClientIPFromContext(r.Context()))
+			count, resetAt, err := store.Hit(r.Context(), scope+":"+client, window)
 			if err != nil {
 				log.Warn("rate limit store unavailable; allowing request",
 					zap.String("scope", scope), zap.Error(err))
@@ -74,4 +80,24 @@ func RateLimit(store RateLimitStore, scope string, limit int, window time.Durati
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// ipv6ClientPrefixBits is the IPv6 prefix treated as one client. ISPs and
+// clouds routinely hand a single subscriber or VM a whole /64.
+const ipv6ClientPrefixBits = 64
+
+// rateLimitClientKey identifies the client a rate-limit budget belongs to.
+// IPv4 (including IPv4-mapped IPv6) is keyed per address. IPv6 is keyed by
+// its /64, because a client holding a /64 could otherwise rotate through 2^64
+// addresses to dodge the limit. An unparseable value is used as-is.
+func rateLimitClientKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr.WithZone(""), ipv6ClientPrefixBits).Masked().String()
 }
