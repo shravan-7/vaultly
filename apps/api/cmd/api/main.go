@@ -86,6 +86,7 @@ func main() {
 		Vault:     handler.NewVaultHandler(svcs.vaults),
 		Secret:    secretHandler,
 		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
+		Audit:     handler.NewAuditHandler(svcs.audit, zapLog),
 	}
 	mw := router.Middleware{
 		// The auth middleware checks every signature-valid token against the
@@ -241,6 +242,7 @@ type services struct {
 	workspaces   *service.WorkspaceService
 	vaults       *service.VaultService
 	secrets      *service.SecretService
+	audit        *service.AuditService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -263,6 +265,7 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, log)
 	vaultStore := postgres.NewVaultStore(db)
+	auditStore := postgres.NewAuditStore(db)
 	// The key was validated at config load (SECURITY.md §2.2).
 	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
 	if err != nil {
@@ -273,9 +276,10 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 		refresh:      refreshService,
 		accessTokens: accessTokenService,
 		sessions:     sessionRevoker,
-		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db)),
-		vaults:       service.NewVaultService(vaultStore),
-		secrets:      service.NewSecretService(postgres.NewSecretStore(db), vaultStore, cipher, transactor),
+		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db), auditStore, transactor),
+		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
+		secrets:      service.NewSecretService(postgres.NewSecretStore(db), vaultStore, cipher, transactor, auditStore),
+		audit:        service.NewAuditService(auditStore),
 	}
 }
 

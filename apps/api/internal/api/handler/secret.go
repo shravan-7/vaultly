@@ -22,10 +22,10 @@ type SecretService interface {
 	Create(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *service.SecretInput) (service.Secret, error)
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *service.SecretFilter, limit, offset int) (service.SecretPage, error)
 	Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, error)
-	Reveal(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, service.SecretFields, error)
+	Reveal(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (service.Secret, service.SecretFields, error)
 	Update(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID, in *service.SecretUpdate) (service.Secret, error)
-	Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
-	Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, error)
+	Trash(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) error
+	Restore(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (service.Secret, error)
 	Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error)
 }
 
@@ -170,7 +170,11 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("reveal") == "true" {
-		sec, fields, err := h.secrets.Reveal(r.Context(), ws, vault, id)
+		userID, ok := currentUser(w, r)
+		if !ok {
+			return
+		}
+		sec, fields, err := h.secrets.Reveal(r.Context(), ws, vault, id, userID)
 		if err != nil {
 			h.fail(w, err, "Failed to reveal secret.", id)
 			return
@@ -226,7 +230,11 @@ func (h *SecretHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.secrets.Trash(r.Context(), ws, vault, id); err != nil {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	if err := h.secrets.Trash(r.Context(), ws, vault, id, userID); err != nil {
 		h.fail(w, err, "Failed to delete secret.", id)
 		return
 	}
@@ -239,7 +247,11 @@ func (h *SecretHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sec, err := h.secrets.Restore(r.Context(), ws, vault, id)
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	sec, err := h.secrets.Restore(r.Context(), ws, vault, id, userID)
 	if err != nil {
 		h.fail(w, err, "Failed to restore secret.", id)
 		return

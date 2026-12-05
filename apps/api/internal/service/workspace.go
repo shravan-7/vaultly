@@ -83,14 +83,35 @@ type WorkspaceStore interface {
 // workspace-scoped request goes through (ADR-030).
 type WorkspaceService struct {
 	store WorkspaceStore
+	audit AuditRecorder
+	tx    Transactor
 	// randomSuffix generates the disambiguating slug suffix; replaceable in
 	// tests so collisions are deterministic.
 	randomSuffix func() string
 }
 
 // NewWorkspaceService returns a WorkspaceService over store.
-func NewWorkspaceService(store WorkspaceStore) *WorkspaceService {
-	return &WorkspaceService{store: store, randomSuffix: randomSlugSuffix}
+func NewWorkspaceService(store WorkspaceStore, audit AuditRecorder, tx Transactor) *WorkspaceService {
+	return &WorkspaceService{store: store, audit: audit, tx: tx, randomSuffix: randomSlugSuffix}
+}
+
+// create inserts the workspace and its workspace.created record in one
+// transaction. Each slug attempt gets its own transaction: a unique violation
+// aborts the transaction it happens in.
+func (s *WorkspaceService) create(ctx context.Context, ownerID uuid.UUID, name, slug string) (Workspace, error) {
+	var ws Workspace
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var err error
+		if ws, err = s.store.Create(ctx, ownerID, name, slug); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, &AuditEvent{
+			WorkspaceID: ws.ID, ActorID: actor(ownerID), Action: AuditWorkspaceCreated,
+			ResourceType: ResourceWorkspace, ResourceID: actor(ws.ID), ResourceLabel: ws.Name,
+			Metadata: map[string]any{"slug": ws.Slug},
+		})
+	})
+	return ws, err
 }
 
 // slugAttempts bounds how many suffixed slugs Create tries after the plain
@@ -111,13 +132,13 @@ func (s *WorkspaceService) Create(ctx context.Context, ownerID uuid.UUID, name, 
 		if !validSlug(slug) {
 			return Workspace{}, ErrInvalidWorkspaceSlug
 		}
-		return s.store.Create(ctx, ownerID, name, slug)
+		return s.create(ctx, ownerID, name, slug)
 	}
 
 	base := Slugify(name)
 	candidate := base
 	for range slugAttempts {
-		ws, err := s.store.Create(ctx, ownerID, name, candidate)
+		ws, err := s.create(ctx, ownerID, name, candidate)
 		if !errors.Is(err, ErrWorkspaceSlugTaken) {
 			return ws, err
 		}
@@ -153,20 +174,42 @@ func (s *WorkspaceService) Rename(ctx context.Context, userID, workspaceID uuid.
 	if err != nil {
 		return Workspace{}, err
 	}
-	if _, err := s.Authorize(ctx, userID, workspaceID); err != nil {
+	before, err := s.Authorize(ctx, userID, workspaceID)
+	if err != nil {
 		return Workspace{}, err
 	}
-	return s.store.Rename(ctx, workspaceID, userID, name)
+	var ws Workspace
+	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var renameErr error
+		if ws, renameErr = s.store.Rename(ctx, workspaceID, userID, name); renameErr != nil {
+			return renameErr
+		}
+		return s.audit.Record(ctx, &AuditEvent{
+			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditWorkspaceRenamed,
+			ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
+			Metadata: map[string]any{"from": before.Name, "to": ws.Name},
+		})
+	})
+	return ws, err
 }
 
 // Delete soft-deletes the workspace. Everything inside it becomes unreachable
 // at once, because every workspace-scoped request is authorized against a
 // live workspace first.
 func (s *WorkspaceService) Delete(ctx context.Context, userID, workspaceID uuid.UUID) error {
-	if _, err := s.Authorize(ctx, userID, workspaceID); err != nil {
+	ws, err := s.Authorize(ctx, userID, workspaceID)
+	if err != nil {
 		return err
 	}
-	return s.store.SoftDelete(ctx, workspaceID, userID)
+	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		if err := s.store.SoftDelete(ctx, workspaceID, userID); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, &AuditEvent{
+			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditWorkspaceDeleted,
+			ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
+		})
+	})
 }
 
 // normalizeWorkspaceName trims surrounding whitespace and enforces the length

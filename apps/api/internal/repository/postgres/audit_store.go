@@ -1,0 +1,131 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/netip"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+type auditStore struct {
+	pool *database.Pool
+}
+
+// NewAuditStore returns a service.AuditStore backed by postgres. Record
+// enlists in the caller's transaction, so an audited change and its record
+// commit or roll back together.
+func NewAuditStore(pool *database.Pool) service.AuditStore {
+	return &auditStore{pool: pool}
+}
+
+func (s *auditStore) queries(ctx context.Context) *sqlc.Queries {
+	if tx, ok := txFromContext(ctx); ok {
+		return sqlc.New(tx)
+	}
+	return sqlc.New(s.pool)
+}
+
+func optUUID(id *uuid.UUID) pgtype.UUID {
+	if id == nil {
+		return pgtype.UUID{}
+	}
+	return toPgUUID(*id)
+}
+
+func fromOptUUID(id pgtype.UUID) *uuid.UUID {
+	if !id.Valid {
+		return nil
+	}
+	v := uuid.UUID(id.Bytes)
+	return &v
+}
+
+func optNonEmpty(s string) pgtype.Text {
+	return pgtype.Text{String: s, Valid: s != ""}
+}
+
+func (s *auditStore) Record(ctx context.Context, e *service.AuditEvent) error {
+	meta := e.Metadata
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	metaJSON, err := json.Marshal(meta)
+	if err != nil {
+		return fmt.Errorf("encode audit metadata: %w", err)
+	}
+	info := service.RequestInfoFrom(ctx)
+	var ip *netip.Addr
+	if addr, parseErr := netip.ParseAddr(info.IP); parseErr == nil {
+		ip = &addr
+	}
+	return s.queries(ctx).InsertAuditLog(ctx, sqlc.InsertAuditLogParams{
+		WorkspaceID:   toPgUUID(e.WorkspaceID),
+		ActorID:       optUUID(e.ActorID),
+		Action:        e.Action,
+		ResourceType:  e.ResourceType,
+		ResourceID:    optUUID(e.ResourceID),
+		ResourceLabel: optNonEmpty(e.ResourceLabel),
+		IpAddress:     ip,
+		UserAgent:     optNonEmpty(info.UserAgent),
+		Metadata:      metaJSON,
+	})
+}
+
+func (s *auditStore) List(ctx context.Context, workspaceID uuid.UUID, f *service.AuditFilter, after *service.AuditCursor, limit int) ([]service.AuditEntry, error) {
+	params := sqlc.ListAuditLogsParams{
+		WorkspaceID:  toPgUUID(workspaceID),
+		ActorID:      optUUID(f.ActorID),
+		ResourceID:   optUUID(f.ResourceID),
+		ResourceType: optNonEmpty(f.ResourceType),
+		Action:       optNonEmpty(f.Action),
+		FromTime:     toPgOptTime(f.From),
+		ToTime:       toPgOptTime(f.To),
+		PageLimit:    int32(limit), //nolint:gosec // bounded by AuditMaxLimit+1
+	}
+	if after != nil {
+		params.CursorTime = pgtype.Timestamptz{Time: after.CreatedAt, Valid: true}
+		params.CursorID = toPgUUID(after.ID)
+	}
+	rows, err := s.queries(ctx).ListAuditLogs(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.AuditEntry, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = service.AuditEntry{
+			ID:            uuid.UUID(r.ID.Bytes),
+			WorkspaceID:   uuid.UUID(r.WorkspaceID.Bytes),
+			ActorID:       fromOptUUID(r.ActorID),
+			ActorEmail:    r.ActorEmail.String,
+			Action:        r.Action,
+			ResourceType:  r.ResourceType,
+			ResourceID:    fromOptUUID(r.ResourceID),
+			ResourceLabel: r.ResourceLabel.String,
+			IPAddress:     r.IpAddress,
+			UserAgent:     r.UserAgent.String,
+			Metadata:      r.Metadata,
+			CreatedAt:     r.CreatedAt.Time,
+		}
+	}
+	return out, nil
+}
+
+func (s *auditStore) Actors(ctx context.Context, workspaceID uuid.UUID) ([]service.AuditActor, error) {
+	rows, err := s.queries(ctx).ListAuditActors(ctx, toPgUUID(workspaceID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.AuditActor, len(rows))
+	for i := range rows {
+		out[i] = service.AuditActor{ID: uuid.UUID(rows[i].ActorID.Bytes), Email: rows[i].ActorEmail.String}
+	}
+	return out, nil
+}

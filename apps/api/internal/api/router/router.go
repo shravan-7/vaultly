@@ -34,6 +34,7 @@ type Handlers struct {
 	Vault     *handler.VaultHandler
 	Secret    *handler.SecretHandler
 	Version   *handler.SecretVersionHandler
+	Audit     *handler.AuditHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -73,6 +74,8 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 	r.Use(chimw.Recoverer)
 	r.Use(chimw.RequestID)
 	r.Use(middleware.RealIP(trusted))
+	// Client IP and user agent for audit records (after RealIP; ADR-035).
+	r.Use(middleware.RequestInfo)
 	r.Use(accessLog(accessLogger))
 	r.Use(middleware.CORS(corsAllowedOrigins))
 
@@ -165,6 +168,11 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 func mountWorkspaceScoped(r chi.Router, h Handlers) {
 	// Tags in use across the workspace, for autocomplete (Slice 1.6).
 	r.Get("/tags", h.Secret.Tags)
+
+	// The append-only audit log (Slice 1.7).
+	r.Get("/audit-logs", h.Audit.List)
+	r.Get("/audit-logs/actors", h.Audit.Actors)
+	r.Get("/audit-logs/export", h.Audit.Export)
 
 	r.Route("/vaults", func(r chi.Router) {
 		r.Get("/", h.Vault.List)

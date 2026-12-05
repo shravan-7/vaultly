@@ -19,6 +19,7 @@ import (
 type secretFixture struct {
 	svc     *service.SecretService
 	store   *mock.SecretStore
+	audit   *mock.AuditStore
 	ws      uuid.UUID
 	vault   uuid.UUID
 	user    uuid.UUID
@@ -34,10 +35,12 @@ func newSecretFixture(t *testing.T) secretFixture {
 	require.NoError(t, err)
 
 	vaults := mock.NewVaultStore()
-	vaultSvc := service.NewVaultService(vaults)
+	audit := mock.NewAuditStore()
+	vaultSvc := service.NewVaultService(vaults, audit, mock.NewTransactor())
 	store := mock.NewSecretStore()
 	f := secretFixture{
-		svc:     service.NewSecretService(store, vaults, cipher, mock.NewTransactor()),
+		svc:     service.NewSecretService(store, vaults, cipher, mock.NewTransactor(), audit),
+		audit:   audit,
 		store:   store,
 		ws:      uuid.New(),
 		user:    uuid.New(),
@@ -49,7 +52,7 @@ func newSecretFixture(t *testing.T) secretFixture {
 	return f
 }
 
-func (f secretFixture) create(t *testing.T, in *service.SecretInput) service.Secret {
+func (f *secretFixture) create(t *testing.T, in *service.SecretInput) service.Secret {
 	t.Helper()
 	sec, err := f.svc.Create(t.Context(), f.ws, f.vault, f.user, in)
 	require.NoError(t, err)
@@ -90,7 +93,7 @@ func TestSecret_AllTypesRoundTrip(t *testing.T) {
 				assert.NotContains(t, stored[0].FieldsEnc, v, "no plaintext at rest")
 			}
 
-			got, revealed, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID)
+			got, revealed, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
 			require.NoError(t, err)
 			assert.Equal(t, sec.ID, got.ID)
 			for k, v := range fields {
@@ -182,7 +185,7 @@ func TestSecret_UpdateVersioning(t *testing.T) {
 	require.Len(t, versions, 2, "history is kept")
 	assert.Equal(t, []int{1, 2}, []int{versions[0].Number, versions[1].Number})
 
-	_, revealed, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID)
+	_, revealed, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
 	require.NoError(t, err)
 	assert.Equal(t, "n3w-value", revealed["password"])
 
@@ -218,11 +221,11 @@ func TestSecret_CiphertextIsBoundToItsSecret(t *testing.T) {
 	b := f.create(t, passwordSecret("B"))
 
 	f.store.SetFieldsEnc(b.ID, 1, f.store.Versions(a.ID)[0].FieldsEnc)
-	_, _, err := f.svc.Reveal(ctx, f.ws, f.vault, b.ID)
+	_, _, err := f.svc.Reveal(ctx, f.ws, f.vault, b.ID, f.user)
 	require.ErrorIs(t, err, service.ErrSecretDecrypt)
 
 	f.store.SetFieldsEnc(a.ID, 1, "dGFtcGVyZWQ=")
-	_, _, err = f.svc.Reveal(ctx, f.ws, f.vault, a.ID)
+	_, _, err = f.svc.Reveal(ctx, f.ws, f.vault, a.ID, f.user)
 	require.ErrorIs(t, err, service.ErrSecretDecrypt)
 }
 
@@ -235,14 +238,14 @@ func TestSecret_ScopedToVaultAndWorkspace(t *testing.T) {
 
 	_, err = f.svc.Get(ctx, f.ws, other.ID, sec.ID)
 	require.ErrorIs(t, err, service.ErrSecretNotFound, "a secret is only reachable through its own vault")
-	_, _, err = f.svc.Reveal(ctx, f.ws, other.ID, sec.ID)
+	_, _, err = f.svc.Reveal(ctx, f.ws, other.ID, sec.ID, f.user)
 	require.ErrorIs(t, err, service.ErrSecretNotFound)
 
 	_, err = f.svc.Get(ctx, uuid.New(), f.vault, sec.ID)
 	require.ErrorIs(t, err, service.ErrVaultNotFound, "another workspace can't reach the vault")
 
-	require.NoError(t, f.vaultSv.Delete(ctx, f.ws, f.vault))
-	_, _, err = f.svc.Reveal(ctx, f.ws, f.vault, sec.ID)
+	require.NoError(t, f.vaultSv.Delete(ctx, f.ws, f.vault, f.user))
+	_, _, err = f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
 	require.ErrorIs(t, err, service.ErrVaultNotFound, "a deleted vault takes its secrets with it")
 }
 
@@ -252,8 +255,8 @@ func TestSecret_TrashAndRestore(t *testing.T) {
 	keep := f.create(t, passwordSecret("Keep"))
 	trash := f.create(t, passwordSecret("Trash me"))
 
-	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, trash.ID))
-	require.ErrorIs(t, f.svc.Trash(ctx, f.ws, f.vault, trash.ID), service.ErrSecretNotFound)
+	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, trash.ID, f.user))
+	require.ErrorIs(t, f.svc.Trash(ctx, f.ws, f.vault, trash.ID, f.user), service.ErrSecretNotFound)
 
 	page, err := f.svc.List(ctx, f.ws, f.vault, &service.SecretFilter{}, 20, 0)
 	require.NoError(t, err)
@@ -269,7 +272,7 @@ func TestSecret_TrashAndRestore(t *testing.T) {
 	_, err = f.svc.Update(ctx, f.ws, f.vault, trash.ID, f.user, &service.SecretUpdate{Label: &label})
 	require.ErrorIs(t, err, service.ErrSecretNotFound, "trashed secrets can't be edited")
 
-	restored, err := f.svc.Restore(ctx, f.ws, f.vault, trash.ID)
+	restored, err := f.svc.Restore(ctx, f.ws, f.vault, trash.ID, f.user)
 	require.NoError(t, err)
 	assert.Equal(t, service.SecretStatusActive, restored.Status)
 }

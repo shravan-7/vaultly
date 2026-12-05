@@ -401,6 +401,21 @@ func (ns NullWorkspaceType) Value() (driver.Value, error) {
 	return string(ns.WorkspaceType), nil
 }
 
+type AuditLog struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	ActorID       pgtype.UUID        `json:"actor_id"`
+	ActorEmail    pgtype.Text        `json:"actor_email"`
+	Action        string             `json:"action"`
+	ResourceType  string             `json:"resource_type"`
+	ResourceID    pgtype.UUID        `json:"resource_id"`
+	ResourceLabel pgtype.Text        `json:"resource_label"`
+	IpAddress     *netip.Addr        `json:"ip_address"`
+	UserAgent     pgtype.Text        `json:"user_agent"`
+	Metadata      []byte             `json:"metadata"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
 type EmailVerificationToken struct {
 	ID        pgtype.UUID        `json:"id"`
 	UserID    pgtype.UUID        `json:"user_id"`

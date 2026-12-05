@@ -242,6 +242,7 @@ type VaultLookup interface {
 // SecretService owns secrets: validation, encryption on save, decryption on
 // explicit reveal, and version creation (ADR-032).
 type SecretService struct {
+	audit  AuditRecorder
 	store  SecretStore
 	vaults VaultLookup
 	cipher SecretCipher
@@ -250,8 +251,23 @@ type SecretService struct {
 }
 
 // NewSecretService returns a SecretService.
-func NewSecretService(store SecretStore, vaults VaultLookup, cipher SecretCipher, tx Transactor) *SecretService {
-	return &SecretService{store: store, vaults: vaults, cipher: cipher, tx: tx, now: time.Now}
+// Every change, and every decryption, is recorded through audit (ADR-035).
+func NewSecretService(store SecretStore, vaults VaultLookup, cipher SecretCipher, tx Transactor, audit AuditRecorder) *SecretService {
+	return &SecretService{store: store, vaults: vaults, cipher: cipher, tx: tx, audit: audit, now: time.Now}
+}
+
+// record appends a secret event. Called inside the change's transaction, or
+// (for reveals) before any value is returned: a secret is never opened
+// without its record.
+func (s *SecretService) record(ctx context.Context, sec *Secret, userID uuid.UUID, action string, meta map[string]any) error {
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["vaultId"] = sec.VaultID.String()
+	return s.audit.Record(ctx, &AuditEvent{
+		WorkspaceID: sec.WorkspaceID, ActorID: actor(userID), Action: action,
+		ResourceType: ResourceSecret, ResourceID: actor(sec.ID), ResourceLabel: sec.Label, Metadata: meta,
+	})
 }
 
 // SecretInput is a new secret.
@@ -331,8 +347,12 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 	var created Secret
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		var createErr error
-		created, createErr = s.store.Create(ctx, rec)
-		return createErr
+		if created, createErr = s.store.Create(ctx, rec); createErr != nil {
+			return createErr
+		}
+		return s.record(ctx, &created, userID, AuditSecretCreated, map[string]any{
+			"type": created.Type, metaVersion: created.CurrentVersion,
+		})
 	})
 	return created, err
 }
@@ -373,7 +393,7 @@ func (s *SecretService) Get(ctx context.Context, workspaceID, vaultID, id uuid.U
 
 // Reveal returns a secret's metadata and its decrypted current values. This
 // is the only path that decrypts (SECURITY.md §2.4).
-func (s *SecretService) Reveal(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, SecretFields, error) {
+func (s *SecretService) Reveal(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (Secret, SecretFields, error) {
 	secret, err := s.Get(ctx, workspaceID, vaultID, id)
 	if err != nil {
 		return Secret{}, nil, err
@@ -384,6 +404,9 @@ func (s *SecretService) Reveal(ctx context.Context, workspaceID, vaultID, id uui
 	}
 	fields, err := s.open(id, version.FieldsEnc)
 	if err != nil {
+		return Secret{}, nil, err
+	}
+	if err := s.record(ctx, &secret, userID, AuditSecretViewed, map[string]any{metaVersion: version.Number}); err != nil {
 		return Secret{}, nil, err
 	}
 	return secret, fields, nil
@@ -405,6 +428,10 @@ func (s *SecretService) Update(ctx context.Context, workspaceID, vaultID, id, us
 		if lockErr != nil {
 			return lockErr
 		}
+		before, getErr := s.store.Get(ctx, workspaceID, vaultID, id)
+		if getErr != nil {
+			return getErr
+		}
 		if in.Fields != nil {
 			versionID, versionErr := s.versionIfChanged(ctx, workspaceID, id, userID, &locked, in.Fields)
 			if versionErr != nil {
@@ -412,7 +439,14 @@ func (s *SecretService) Update(ctx context.Context, workspaceID, vaultID, id, us
 			}
 			u.CurrentVersionID = versionID
 		}
-		return s.store.Update(ctx, workspaceID, vaultID, id, u)
+		if updErr := s.store.Update(ctx, workspaceID, vaultID, id, u); updErr != nil {
+			return updErr
+		}
+		after, getErr := s.store.Get(ctx, workspaceID, vaultID, id)
+		if getErr != nil {
+			return getErr
+		}
+		return s.record(ctx, &after, userID, AuditSecretUpdated, secretChanges(&before, &after))
 	})
 	if err != nil {
 		return Secret{}, err
@@ -445,23 +479,68 @@ func (s *SecretService) versionIfChanged(ctx context.Context, workspaceID, id, u
 	return &v.ID, nil
 }
 
+// secretChanges describes an edit for the audit record: which metadata
+// changed and whether the values (a new version) did. Never the values.
+func secretChanges(before, after *Secret) map[string]any {
+	changed := []string{}
+	if before.Label != after.Label {
+		changed = append(changed, "label")
+	}
+	if before.Description != after.Description {
+		changed = append(changed, "description")
+	}
+	if !slices.Equal(before.Tags, after.Tags) {
+		changed = append(changed, "tags")
+	}
+	if before.EnvironmentTag != after.EnvironmentTag {
+		changed = append(changed, "environmentTag")
+	}
+	if (before.ExpiresAt == nil) != (after.ExpiresAt == nil) ||
+		(before.ExpiresAt != nil && !before.ExpiresAt.Equal(*after.ExpiresAt)) {
+		changed = append(changed, "expiresAt")
+	}
+	meta := map[string]any{"changed": changed, metaVersion: after.CurrentVersion}
+	if after.CurrentVersion != before.CurrentVersion {
+		meta["valuesChanged"] = true
+		meta["previousVersion"] = before.CurrentVersion
+	}
+	return meta
+}
+
 // Trash soft-deletes a secret.
-func (s *SecretService) Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error {
+func (s *SecretService) Trash(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) error {
 	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
 		return err
 	}
-	return s.store.Trash(ctx, workspaceID, vaultID, id)
+	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		sec, err := s.store.Get(ctx, workspaceID, vaultID, id)
+		if err != nil {
+			return err
+		}
+		if err := s.store.Trash(ctx, workspaceID, vaultID, id); err != nil {
+			return err
+		}
+		return s.record(ctx, &sec, userID, AuditSecretDeleted, nil)
+	})
 }
 
 // Restore takes a secret out of the trash.
-func (s *SecretService) Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, error) {
+func (s *SecretService) Restore(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (Secret, error) {
 	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
 		return Secret{}, err
 	}
-	if err := s.store.Restore(ctx, workspaceID, vaultID, id); err != nil {
-		return Secret{}, err
-	}
-	return s.store.Get(ctx, workspaceID, vaultID, id)
+	var sec Secret
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		if err := s.store.Restore(ctx, workspaceID, vaultID, id); err != nil {
+			return err
+		}
+		var err error
+		if sec, err = s.store.Get(ctx, workspaceID, vaultID, id); err != nil {
+			return err
+		}
+		return s.record(ctx, &sec, userID, AuditSecretRestored, map[string]any{"status": sec.Status})
+	})
+	return sec, err
 }
 
 func (s *SecretService) metadataUpdate(in *SecretUpdate) (*SecretMetadataUpdate, error) {

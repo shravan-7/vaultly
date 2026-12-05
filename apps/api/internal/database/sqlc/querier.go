@@ -56,11 +56,21 @@ type Querier interface {
 	// Not owner-filtered on purpose: the service must tell "no such workspace"
 	// (404) from "someone else's" (403).
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error)
+	// Audit log queries (Slice 1.7). Insert and read only: there is no update or
+	// delete query, and the table's triggers refuse them anyway (ADR-035).
+	// actor_email is snapshotted from users at insert time ("system" when there
+	// is no actor), so the record survives a later rename or deletion.
+	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	// The per-request check: a token is revoked if its jti is denylisted, or if it
 	// was issued at or before the user's cutoff. issued_at is the token's iat,
 	// which JWTs carry at second precision, so a token minted in the same second as
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
+	// Who appears in a workspace's log, for the actor filter.
+	ListAuditActors(ctx context.Context, workspaceID pgtype.UUID) ([]ListAuditActorsRow, error)
+	// One page, newest first. The cursor is the (created_at, id) of the last row
+	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
+	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
 	ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error)

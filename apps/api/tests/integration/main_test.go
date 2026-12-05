@@ -199,7 +199,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
-	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool))
+	auditStore := postgres.NewAuditStore(dbPool)
+	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), auditStore, transactor)
 	vaultStore := postgres.NewVaultStore(dbPool)
 	// A fresh random master key per run: nothing committed, and ciphertext
 	// from one run can never open in another.
@@ -211,15 +212,16 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	if err != nil {
 		log.Fatalf("integration harness: cipher: %v", err)
 	}
-	secretSvc := service.NewSecretService(postgres.NewSecretStore(dbPool), vaultStore, secretCipher, transactor)
+	secretSvc := service.NewSecretService(postgres.NewSecretStore(dbPool), vaultStore, secretCipher, transactor, auditStore)
 	secretHandler := handler.NewSecretHandler(secretSvc, logger)
 	handlers := router.Handlers{
 		Health:    healthHandler,
 		User:      userHandler,
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
-		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore)),
+		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
 		Secret:    secretHandler,
 		Version:   handler.NewSecretVersionHandler(secretSvc, secretHandler),
+		Audit:     handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 
@@ -371,8 +373,12 @@ func (a *testApp) resetTables(t *testing.T) {
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, err := a.pool.Exec(ctx,
-			`TRUNCATE secret_versions, secrets, vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE`)
+		// audit_logs is append-only (ADR-035): resets go through its one
+		// deliberate door, vaultly.audit_purge, set for this transaction only.
+		_, err := a.pool.Exec(ctx, `BEGIN;
+SET LOCAL vaultly.audit_purge = 'on';
+TRUNCATE audit_logs, secret_versions, secrets, vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
+COMMIT;`)
 		require.NoError(t, err)
 	})
 }

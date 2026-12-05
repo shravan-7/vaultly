@@ -20,7 +20,7 @@ info:
     `vaultly_refresh` HttpOnly cookie and rotated on each refresh.
 
     This spec documents only the endpoints currently implemented. The broader
-    product design (share links, audit logs) lives in
+    product design (share links) lives in
     `docs/API_SPEC.md` and is added here as each feature ships.
 
     The Swagger UI is served at `/docs` in development and staging only — it is
@@ -47,6 +47,8 @@ tags:
       endpoints name their workspace in the `X-Workspace-ID` header.
   - name: Vaults
     description: Groups of secrets inside a workspace. Requires `X-Workspace-ID`.
+  - name: Audit
+    description: The append-only audit log (ADR-035). Requires `X-Workspace-ID`.
   - name: Secrets
     description: |
       Encrypted secrets inside a vault (AES-256-GCM, ADR-032). Values appear
@@ -1087,6 +1089,110 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/audit-logs:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Audit]
+      operationId: listAuditLogs
+      summary: Read the audit log
+      description: Newest first, keyset cursor pagination. Append-only; there is no write endpoint.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: actor_id, in: query, schema: { type: string, format: uuid } }
+        - { name: resource_id, in: query, schema: { type: string, format: uuid } }
+        - { name: resource_type, in: query, schema: { type: string, enum: [secret, vault, workspace] } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: from, in: query, description: Inclusive., schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: Exclusive., schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AuditLogEntry" } }
+                  meta:
+                    type: object
+                    required: [nextCursor, hasMore, limit]
+                    properties:
+                      nextCursor: { type: string, description: Empty on the last page. }
+                      hasMore: { type: boolean }
+                      limit: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/audit-logs/actors:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Audit]
+      operationId: listAuditActors
+      summary: Who appears in the audit log
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Actors.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, email]
+                      properties:
+                        id: { type: string, format: uuid }
+                        email: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/audit-logs/export:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Audit]
+      operationId: exportAuditLogs
+      summary: Download the filtered audit log as CSV
+      description: Up to 10,000 rows, newest first. Formula-like cells are prefixed with a quote.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: actor_id, in: query, schema: { type: string, format: uuid } }
+        - { name: resource_id, in: query, schema: { type: string, format: uuid } }
+        - { name: resource_type, in: query, schema: { type: string, enum: [secret, vault, workspace] } }
+        - { name: action, in: query, schema: { type: string } }
+        - { name: from, in: query, description: Inclusive., schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: Exclusive., schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: CSV attachment.
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   parameters:
     WorkspaceID:
@@ -1396,6 +1502,21 @@ components:
         fields: { type: [object, "null"], additionalProperties: { type: string } }
         createdBy: { type: string, format: uuid }
         createdByEmail: { type: string }
+        createdAt: { type: string, format: date-time }
+    AuditLogEntry:
+      type: object
+      required: [id, actorId, actorEmail, action, resourceType, resourceId, resourceLabel, ipAddress, userAgent, metadata, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: [string, "null"], format: uuid, description: null for system events. }
+        actorEmail: { type: string, description: Snapshot at the time; "system" for system events. }
+        action: { type: string, examples: [secret.viewed] }
+        resourceType: { type: string, enum: [secret, vault, workspace] }
+        resourceId: { type: [string, "null"], format: uuid }
+        resourceLabel: { type: string }
+        ipAddress: { type: string }
+        userAgent: { type: string }
+        metadata: { type: object, description: Action-specific; never secret values. }
         createdAt: { type: string, format: date-time }
     PageMeta:
       type: object

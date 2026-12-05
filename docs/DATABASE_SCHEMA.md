@@ -601,7 +601,7 @@ If a password is set (`password_hash IS NOT NULL`), the caller must first submit
 Append-only event log. Rows are never updated or deleted.
 
 ```sql
--- 000015_audit_logs.up.sql
+-- 000012_audit_logs.up.sql
 
 CREATE TABLE audit_logs (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -619,13 +619,13 @@ CREATE TABLE audit_logs (
     user_agent      TEXT,
     metadata        JSONB       NOT NULL DEFAULT '{}',  -- action-specific extra fields
 
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
     -- No updated_at, no deleted_at — this table is append-only
 );
 
--- Primary query pattern: workspace + time range (most recent first)
+-- Primary query pattern: workspace, newest first (keyset on created_at, id)
 CREATE INDEX audit_logs_workspace_time_idx
-    ON audit_logs (workspace_id, created_at DESC);
+    ON audit_logs (workspace_id, created_at DESC, id DESC);
 
 -- Filter by actor
 CREATE INDEX audit_logs_actor_id_idx
@@ -638,6 +638,16 @@ CREATE INDEX audit_logs_resource_idx
 -- Filter by action type
 CREATE INDEX audit_logs_action_idx
     ON audit_logs (workspace_id, action);
+
+-- Append-only for every role (ADR-035): a row trigger refuses UPDATE (except
+-- the FK's actor_id → NULL) and DELETE, a statement trigger refuses TRUNCATE,
+-- unless the transaction set vaultly.audit_purge = 'on'.
+CREATE TRIGGER audit_logs_no_update_delete
+    BEFORE UPDATE OR DELETE ON audit_logs
+    FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only();
+CREATE TRIGGER audit_logs_no_truncate
+    BEFORE TRUNCATE ON audit_logs
+    FOR EACH STATEMENT EXECUTE FUNCTION audit_logs_append_only();
 ```
 
 ---
