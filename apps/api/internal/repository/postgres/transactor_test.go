@@ -21,6 +21,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
+	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/testutil"
@@ -215,7 +216,8 @@ func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
 	})
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(testPool), zap.NewNop())
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, tx)
-	svc := service.NewUserService(userStore, singleUseStore, sessions, hasher, tx, zap.NewNop())
+	guard := service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop())
+	svc := service.NewUserService(userStore, singleUseStore, sessions, guard, hasher, tx, zap.NewNop())
 
 	ctx := context.Background()
 	q := sqlc.New(testPool)

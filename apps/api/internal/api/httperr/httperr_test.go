@@ -28,6 +28,7 @@ func TestFromService_RecognizedBusinessErrors(t *testing.T) {
 		{"user already exists", service.ErrUserAlreadyExists, http.StatusConflict, apperrors.ErrConflict, "A user with this email already exists."},
 		{"user not found", service.ErrUserNotFound, http.StatusNotFound, apperrors.ErrNotFound, "User not found"},
 		{"invalid credentials", service.ErrInvalidCredentials, http.StatusUnauthorized, apperrors.ErrInvalidAuth, "Invalid email or password."},
+		{"account locked", service.ErrAccountLocked, http.StatusUnauthorized, apperrors.ErrAccountLocked, "Too many failed sign-in attempts. Try again later, or reset your password."},
 		{"invalid refresh token", service.ErrInvalidRefreshToken, http.StatusUnauthorized, apperrors.ErrInvalidAuth, "Invalid or expired refresh token."},
 		{"reused refresh token", service.ErrRefreshTokenReused, http.StatusUnauthorized, apperrors.ErrInvalidAuth, "Refresh token was revoked. Please login again."},
 		{"invalid reset token", service.ErrInvalidPasswordResetToken, http.StatusUnauthorized, apperrors.ErrInvalidAuth, "Invalid or expired reset token."},

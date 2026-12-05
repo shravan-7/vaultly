@@ -53,6 +53,8 @@ import (
 // Credentials used across the suite. Both meet the register/reset password
 // policy (min 12, max 128).
 const (
+	testLoginMaxAttempts = 5 // failed logins before an account locks (ADR-027)
+
 	testPassword  = "Password123!"    // 12 chars — registration + login password
 	newPassword   = "NewPassword123!" // 15 chars — password-reset confirm body
 	testFullName  = "Integration User"
@@ -186,7 +188,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor)
 	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions)
-	userSvc := service.NewUserService(userStore, singleUseStore, sessions, hasher, transactor, logger)
+	// The real Redis-backed failed-login guard (ADR-027). Tests use unique
+	// emails, so their counters never collide.
+	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb), testLoginMaxAttempts, 15*time.Minute, logger)
+	userSvc := service.NewUserService(userStore, singleUseStore, sessions, loginGuard, hasher, transactor, logger)
 
 	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)

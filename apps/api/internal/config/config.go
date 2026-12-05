@@ -23,6 +23,7 @@ var (
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
 	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM must be at least 1")
+	errInvalidLoginLockout    = errors.New("LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
@@ -89,6 +90,12 @@ type Config struct {
 	// the unauthenticated auth endpoints (login, register, password reset,
 	// email verification). Counted in Redis (ADR-026, PRD §17).
 	RateLimitAuthRPM int `env:"RATE_LIMIT_AUTH_RPM" envDefault:"10"`
+
+	// Failed-login lockout (ADR-027): after LoginMaxFailedAttempts failed
+	// sign-ins for one email, that email is locked for LoginLockoutMinutes
+	// from the last failure. Defaults match the PRD's OTP policy (5 / 15).
+	LoginMaxFailedAttempts int `env:"LOGIN_MAX_FAILED_ATTEMPTS" envDefault:"5"`
+	LoginLockoutMinutes    int `env:"LOGIN_LOCKOUT_MINUTES" envDefault:"15"`
 
 	// JWT
 	JWTPrivateKey            string `env:"JWT_PRIVATE_KEY"`
@@ -230,14 +237,26 @@ func validate(cfg *Config) error {
 	if cfg.JWTAccessTokenTTLSeconds != 0 && cfg.AppEnv != AppEnvDevelopment {
 		return errAccessTTLSecondsNotDev
 	}
-	if cfg.RateLimitAuthRPM < 1 {
-		return errInvalidRateLimit
+	if err := validateAbuseLimits(cfg); err != nil {
+		return err
 	}
 
 	// Argon2id password-hash parameters — bounded so a misconfigured env fails
 	// fast at startup with a clear error instead of a confusing argon2 failure
 	// (or silent fallback to defaults). OWASP defaults are within range.
 	return validateArgon2Params(cfg)
+}
+
+// validateAbuseLimits rejects a rate limit or lockout below 1: a zero would
+// silently disable the control rather than configure it (ADR-026, ADR-027).
+func validateAbuseLimits(cfg *Config) error {
+	if cfg.RateLimitAuthRPM < 1 {
+		return errInvalidRateLimit
+	}
+	if cfg.LoginMaxFailedAttempts < 1 || cfg.LoginLockoutMinutes < 1 {
+		return errInvalidLoginLockout
+	}
+	return nil
 }
 
 // validateArgon2Params enforces sane ranges for the Argon2id cost parameters:

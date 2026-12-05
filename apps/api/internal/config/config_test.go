@@ -24,8 +24,10 @@ func validConfig() *Config {
 		VaultMasterKey: "x",
 		AppEnv:         testEnv,
 		// Required allowlist (credentials CORS) — no default.
-		CORSAllowedOrigins: []string{"http://localhost:3000"},
-		RateLimitAuthRPM:   10,
+		CORSAllowedOrigins:     []string{"http://localhost:3000"},
+		RateLimitAuthRPM:       10,
+		LoginMaxFailedAttempts: 5,
+		LoginLockoutMinutes:    15,
 		// OWASP Argon2id defaults — within the validated range.
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,
@@ -173,6 +175,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_ACCESS_TOKEN_TTL_SECONDS", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
 		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM",
+		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
 	} {
 		t.Setenv(name, "")
@@ -243,4 +246,22 @@ func TestLoad_RateLimitAuthRPM(t *testing.T) {
 	t.Setenv("RATE_LIMIT_AUTH_RPM", "0")
 	_, err = Load()
 	assert.ErrorIs(t, err, errInvalidRateLimit)
+}
+
+// The failed-login lockout (ADR-027) defaults to 5 attempts / 15 minutes, and
+// a value below 1 is a startup error rather than a disabled lockout.
+func TestLoad_LoginLockout(t *testing.T) {
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	t.Setenv("LOGIN_MAX_FAILED_ATTEMPTS", "")
+	t.Setenv("LOGIN_LOCKOUT_MINUTES", "")
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, 5, cfg.LoginMaxFailedAttempts)
+	assert.Equal(t, 15, cfg.LoginLockoutMinutes)
+
+	t.Setenv("LOGIN_MAX_FAILED_ATTEMPTS", "0")
+	_, err = Load()
+	assert.ErrorIs(t, err, errInvalidLoginLockout)
 }

@@ -155,6 +155,11 @@ paths:
         Validates credentials and starts a session: issues an access token in the
         response body and a long-lived refresh token in the `vaultly_refresh`
         HttpOnly cookie.
+
+        After `LOGIN_MAX_FAILED_ATTEMPTS` (default 5) failed attempts for one
+        email, that email is locked for `LOGIN_LOCKOUT_MINUTES` (default 15)
+        from the last failure: every attempt, even with the right password,
+        gets `401 account_locked` (ADR-027). Unknown emails lock the same way.
       security: []
       requestBody:
         required: true
@@ -182,7 +187,26 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
-        "401": { $ref: "#/components/responses/InvalidAuth" }
+        "401":
+          description: |
+            `invalid_auth` for a wrong email or password, or `account_locked`
+            after too many failed attempts (ADR-027).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                invalidAuth:
+                  value:
+                    { error: { code: invalid_auth, message: Invalid email or password. } }
+                accountLocked:
+                  value:
+                    {
+                      error:
+                        {
+                          code: account_locked,
+                          message: "Too many failed sign-in attempts. Try again later, or reset your password.",
+                        },
+                    }
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/refresh:

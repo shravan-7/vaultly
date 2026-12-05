@@ -54,22 +54,24 @@ type UserService struct {
 	users    UserStore
 	tokens   SingleUseTokenStore
 	sessions *SessionRevoker
+	guard    *LoginGuard
 	hasher   *password.Hasher
 	tx       Transactor
 	log      *zap.Logger
 }
 
 // NewUserService creates a UserService over the given stores, the session
-// revoker, and password hasher. tx runs the
+// revoker, the failed-login guard (ADR-027), and password hasher. tx runs the
 // password-reset cascade atomically (see ADR-019); the hasher owns the Argon2id
 // cost parameters used to hash and verify user passwords (see ADR-018). log
 // receives non-fatal warnings (e.g. a verification token that could not be
 // marked used after a successful verify).
-func NewUserService(users UserStore, tokens SingleUseTokenStore, sessions *SessionRevoker, hasher *password.Hasher, tx Transactor, log *zap.Logger) *UserService {
+func NewUserService(users UserStore, tokens SingleUseTokenStore, sessions *SessionRevoker, guard *LoginGuard, hasher *password.Hasher, tx Transactor, log *zap.Logger) *UserService {
 	return &UserService{
 		users:    users,
 		tokens:   tokens,
 		sessions: sessions,
+		guard:    guard,
 		hasher:   hasher,
 		tx:       tx,
 		log:      log,
@@ -98,19 +100,31 @@ func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fu
 
 // Login authenticates a user with email and password.
 // Returns the user if credentials are valid, or an error otherwise.
+//
+// Too many failed attempts lock the account for a while (LoginGuard, ADR-027).
+// The lock is checked before the password, so a locked account reveals
+// nothing about the password being tried. Unknown emails are counted and
+// locked exactly like real ones.
 func (s *UserService) Login(ctx context.Context, email, plainPassword string) (User, error) {
+	if err := s.guard.Check(ctx, email); err != nil {
+		return User{}, err
+	}
+
 	user, err := s.users.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
+			s.guard.Failed(ctx, email)
 			return User{}, ErrInvalidCredentials
 		}
 		return User{}, err
 	}
 
 	if !s.hasher.Check(plainPassword, user.PasswordHash) {
+		s.guard.Failed(ctx, email)
 		return User{}, ErrInvalidCredentials
 	}
 
+	s.guard.Succeeded(ctx, email)
 	return user, nil
 }
 

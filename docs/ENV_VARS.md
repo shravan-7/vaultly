@@ -239,6 +239,8 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 | `RATE_LIMIT_FREE_RPM` | `int` | No       | `60`    | Requests per minute allowed for free-plan users on authenticated endpoints.                                     |
 | `RATE_LIMIT_PRO_RPM`  | `int` | No       | `300`   | Requests per minute allowed for pro-plan users on authenticated endpoints.                                      |
 | `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. Applied regardless of plan. |
+| `LOGIN_MAX_FAILED_ATTEMPTS` | `int` | No | `5` | Failed sign-ins for one email before it is locked (ADR-027). Counted in Redis, keyed by a hash of the normalized email; unknown emails lock the same way. Must be at least 1. |
+| `LOGIN_LOCKOUT_MINUTES` | `int` | No | `15` | How long a locked email stays locked, from its last failed attempt. A successful sign-in clears the count. Must be at least 1. |
 | `RATE_LIMIT_WS_FREE`  | `int` | No       | `3`     | Maximum concurrent WebSocket connections per free-plan user.                                                    |
 | `RATE_LIMIT_WS_PRO`   | `int` | No       | `10`    | Maximum concurrent WebSocket connections per pro-plan user.                                                     |
 
@@ -377,6 +379,8 @@ Quick reference — all variables, their service, and whether they are required.
 | `RATE_LIMIT_FREE_RPM`                | api         | ❌       |
 | `RATE_LIMIT_PRO_RPM`                 | api         | ❌       |
 | `RATE_LIMIT_AUTH_RPM`                | api         | ❌       |
+| `LOGIN_MAX_FAILED_ATTEMPTS`          | api         | ❌       |
+| `LOGIN_LOCKOUT_MINUTES`              | api         | ❌       |
 | `RATE_LIMIT_WS_FREE`                 | api         | ❌       |
 | `RATE_LIMIT_WS_PRO`                  | api         | ❌       |
 | `TOTP_ISSUER`                        | api         | ❌       |
