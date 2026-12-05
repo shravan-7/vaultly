@@ -226,7 +226,7 @@ ALTER TABLE users
 
 **Notes:**
 
-- A row is only needed until `expires_at`. After that, signature validation rejects the token anyway. Expired rows are purged on every revoke, which keeps the table to about one access-token TTL of logouts.
+- A row is only needed until `expires_at`. After that, signature validation rejects the token anyway. Expired rows are removed by the worker's scheduled token purge (`CRON_PURGE_SCHEDULE`, ADR-029), along with expired password-reset and email-verification tokens. Expired refresh tokens are kept while their user still has a live session (reuse detection needs them), with a 90-day cap.
 - `users.access_tokens_revoked_at` is the per-user cutoff set by a password change (inside the ADR-019 transaction). Every access token with `iat <=` the cutoff is rejected. The cutoff only moves forward (`GREATEST`).
 - The auth middleware checks both in a single query per authenticated request (`IsAccessTokenRevoked`).
 
@@ -697,7 +697,7 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage;
 | refresh_tokens        | `refresh_tokens_user_id_idx`             | `user_id`                                            | B-tree | Revoke all user tokens |
 | refresh_tokens        | `refresh_tokens_expires_at_idx`          | `expires_at`                                         | B-tree | Cleanup job            |
 | revoked_access_tokens | `revoked_access_tokens_pkey`             | `jti`                                                | Unique | Per-request revocation check |
-| revoked_access_tokens | `revoked_access_tokens_expires_at_idx`   | `expires_at`                                         | B-tree | Purge on revoke        |
+| revoked_access_tokens | `revoked_access_tokens_expires_at_idx`   | `expires_at`                                         | B-tree | Scheduled token purge  |
 | revoked_access_tokens | `revoked_access_tokens_user_id_idx`      | `user_id`                                            | B-tree | FK cascade on user delete |
 | workspaces            | `workspaces_slug_unique_idx`             | `slug` WHERE `deleted_at IS NULL`                    | Unique | Slug uniqueness        |
 | workspaces            | `workspaces_owner_id_idx`                | `owner_id`                                           | B-tree | Owner lookup           |

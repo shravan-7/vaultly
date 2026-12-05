@@ -66,9 +66,10 @@ const (
 // Built once in TestMain; every test reads routes off app.server and rows off
 // app.db.
 type testApp struct {
-	server *httptest.Server
-	pool   *pgxpool.Pool
-	redis  *redis.Client // real Redis (testcontainers) behind the rate limiter
+	server   *httptest.Server
+	pool     *pgxpool.Pool
+	redis    *redis.Client // real Redis (testcontainers) behind the rate limiter
+	redisURL string        // the same Redis, for asynq clients/servers in job tests
 
 	// buildRouter assembles another router over the same stack with its own
 	// auth rate-limit scope and budget (for the rate-limit tests).
@@ -129,6 +130,7 @@ func TestMain(m *testing.M) {
 	rdb := redis.NewClient(redisOpts)
 
 	app = newTestApp(pool, rdb)
+	app.redisURL = redisURL
 	code := m.Run()
 
 	app.server.Close()

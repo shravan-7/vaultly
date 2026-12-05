@@ -47,10 +47,6 @@ func (s *accessTokenStore) RevokeAccessToken(ctx context.Context, jti, userID uu
 	})
 }
 
-func (s *accessTokenStore) PurgeExpired(ctx context.Context) error {
-	return s.queries(ctx).PurgeExpiredRevokedAccessTokens(ctx)
-}
-
 func (s *accessTokenStore) RevokeAllForUser(ctx context.Context, userID uuid.UUID, revokedAt time.Time) error {
 	return s.queries(ctx).SetUserAccessTokensRevokedAt(ctx, sqlc.SetUserAccessTokensRevokedAtParams{
 		RevokedAt: toPgTime(revokedAt),

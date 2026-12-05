@@ -41,21 +41,6 @@ func (s *AccessTokenStore) RevokeAccessToken(_ context.Context, jti, _ uuid.UUID
 	return nil
 }
 
-func (s *AccessTokenStore) PurgeExpired(_ context.Context) error {
-	if s.Err != nil {
-		return s.Err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	now := time.Now()
-	for jti, exp := range s.revoked {
-		if exp.Before(now) {
-			delete(s.revoked, jti)
-		}
-	}
-	return nil
-}
-
 func (s *AccessTokenStore) RevokeAllForUser(_ context.Context, userID uuid.UUID, revokedAt time.Time) error {
 	if s.Err != nil {
 		return s.Err

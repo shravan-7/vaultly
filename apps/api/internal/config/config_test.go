@@ -273,3 +273,27 @@ func TestLoad_LoginLockout(t *testing.T) {
 	_, err = Load()
 	assert.ErrorIs(t, err, errInvalidLoginLockout)
 }
+
+// The worker settings (ADR-029) default to ENV_VARS.md §3.10. A dropped
+// envDefault would zero the concurrency or a queue weight, and a zero-weight
+// queue's tasks are never processed.
+func TestLoad_WorkerDefaults(t *testing.T) {
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	for _, name := range []string{
+		"WORKER_CONCURRENCY", "WORKER_QUEUE_CRITICAL_PRIORITY", "WORKER_QUEUE_DEFAULT_PRIORITY",
+		"WORKER_QUEUE_LOW_PRIORITY", "WORKER_TASK_RETENTION_HOURS", "CRON_PURGE_SCHEDULE",
+	} {
+		t.Setenv(name, "")
+	}
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, 10, cfg.WorkerConcurrency)
+	assert.Equal(t, 5, cfg.WorkerQueueCriticalPriority)
+	assert.Equal(t, 1, cfg.WorkerQueueDefaultPriority)
+	assert.Equal(t, 1, cfg.WorkerQueueLowPriority)
+	assert.Equal(t, 24, cfg.WorkerTaskRetentionHours)
+	assert.Equal(t, "0 2 * * *", cfg.CronPurgeSchedule)
+}

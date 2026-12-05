@@ -219,7 +219,8 @@ authenticated request:
 
 - **Denylist:** `revoked_access_tokens` holds the `jti` of each individually
   revoked token until its `exp`. Logout revokes only its own token, so other
-  devices stay signed in. Expired rows are purged on each revoke.
+  devices stay signed in. Expired rows are removed by the worker's scheduled
+  token purge (ADR-029).
 - **Per-user cutoff:** `users.access_tokens_revoked_at` rejects every token with
   `iat <=` the cutoff. JWT `iat` is whole seconds, so a token issued in the same
   second as the cutoff is treated as revoked (fail closed). The cutoff only ever

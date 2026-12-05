@@ -35,21 +35,6 @@ func TestAccessTokenService_Revoke_DenylistsOnlyThatToken(t *testing.T) {
 	assert.False(t, revoked, "logout ends only its own session, not the user's other devices")
 }
 
-// Each revoke also purges denylist entries whose token has expired anyway, so
-// the table stays bounded without a background job.
-func TestAccessTokenService_Revoke_PurgesExpiredEntries(t *testing.T) {
-	ctx := context.Background()
-	store := mock.NewAccessTokenStore()
-	svc := service.NewAccessTokenService(store, zap.NewNop())
-	expired, live := uuid.New(), uuid.New()
-
-	require.NoError(t, store.RevokeAccessToken(ctx, expired, uuid.New(), time.Now().Add(-time.Minute)))
-	require.NoError(t, svc.Revoke(ctx, live, uuid.New(), time.Now().Add(15*time.Minute)))
-
-	assert.False(t, store.Denylisted(expired), "an entry past its token's exp is purged")
-	assert.True(t, store.Denylisted(live))
-}
-
 // The per-user cutoff compares against whole-second iat. A token issued in an
 // earlier second is revoked. A token issued in a later second (a fresh login
 // after the reset) is live. A token in the same second as the cutoff cannot be

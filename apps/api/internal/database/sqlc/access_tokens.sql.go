@@ -40,18 +40,6 @@ func (q *Queries) IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRev
 	return revoked, err
 }
 
-const purgeExpiredRevokedAccessTokens = `-- name: PurgeExpiredRevokedAccessTokens :exec
-DELETE FROM revoked_access_tokens
-WHERE expires_at < now()
-`
-
-// Drop denylist rows whose token has expired anyway (signature validation
-// rejects it on exp), keeping the table bounded to roughly one access-token TTL.
-func (q *Queries) PurgeExpiredRevokedAccessTokens(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, purgeExpiredRevokedAccessTokens)
-	return err
-}
-
 const revokeAccessToken = `-- name: RevokeAccessToken :exec
 INSERT INTO revoked_access_tokens (jti, user_id, expires_at)
 VALUES ($1, $2, $3)

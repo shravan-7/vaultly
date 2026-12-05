@@ -1,26 +1,39 @@
+// Command worker runs Vaultly's background jobs (ADR-003, ADR-029): an asynq
+// server that processes tasks from Redis queues, and a scheduler that enqueues
+// the periodic maintenance tasks. It shares internal/ with the API.
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/repository/postgres"
+	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
 func main() {
-	// Load configuration
+	os.Exit(run())
+}
+
+// run holds the program so deferred cleanup happens before main exits.
+func run() int {
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to load config: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
-	// Initialize the root *zap.Logger (no package global — the caller owns it).
 	// Named zapLog to mirror cmd/api (gocritic reads a `log` var's Fatal as
 	// stdlib log.Fatal).
 	zapLog, _, err := logger.Initialize(&logger.Config{
@@ -30,21 +43,85 @@ func main() {
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Failed to initialize logger: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 	defer logger.Sync(zapLog)
 
-	zapLog.Info("starting vaultly worker",
-		zap.String("env", cfg.AppEnv),
+	zapLog.Info("starting vaultly worker", zap.String("env", cfg.AppEnv))
+
+	db, err := database.NewPool(context.Background(), cfg.DatabaseURL, cfg.DatabaseMaxOpenConns,
+		cfg.DatabaseMaxIdleConns, time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute)
+	if err != nil {
+		zapLog.Error("failed to connect to database", zap.Error(err))
+		return 1
+	}
+	defer db.Close()
+
+	redisOpt, err := asynq.ParseRedisURI(cfg.RedisURL)
+	if err != nil {
+		zapLog.Error("invalid REDIS_URL", zap.Error(err))
+		return 1
+	}
+
+	cleanup := service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), zapLog)
+
+	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
+	if err = srv.Start(jobs.NewMux(cleanup)); err != nil {
+		zapLog.Error("failed to start task server", zap.Error(err))
+		return 1
+	}
+	defer srv.Shutdown()
+
+	scheduler, err := newScheduler(redisOpt, cfg, zapLog)
+	if err != nil {
+		zapLog.Error("failed to set up scheduler", zap.Error(err))
+		return 1
+	}
+	if err = scheduler.Start(); err != nil {
+		zapLog.Error("failed to start scheduler", zap.Error(err))
+		return 1
+	}
+	defer scheduler.Shutdown()
+
+	zapLog.Info("worker running",
+		zap.Int("concurrency", cfg.WorkerConcurrency),
+		zap.String("purge_schedule", cfg.CronPurgeSchedule),
 	)
 
-	// TODO: Setup asynq worker and cron scheduler
-	// This will be implemented in Milestone 8
-
-	// Wait for interrupt signal
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
 
 	zapLog.Info("worker shutting down...")
+	return 0
+}
+
+// serverConfig builds the asynq server config: concurrency and the weighted
+// queues (ENV_VARS.md §3.10). All three queues must be listed or their tasks
+// are never processed.
+func serverConfig(cfg *config.Config, log *zap.Logger) asynq.Config {
+	return asynq.Config{
+		Concurrency: cfg.WorkerConcurrency,
+		Queues: map[string]int{
+			jobs.QueueCritical: cfg.WorkerQueueCriticalPriority,
+			jobs.QueueDefault:  cfg.WorkerQueueDefaultPriority,
+			jobs.QueueLow:      cfg.WorkerQueueLowPriority,
+		},
+		Logger: log.Sugar(),
+	}
+}
+
+// newScheduler registers the periodic tasks. Schedules are cron expressions
+// in UTC. Completed tasks are kept for WORKER_TASK_RETENTION_HOURS so they
+// can be inspected.
+func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logger) (*asynq.Scheduler, error) {
+	scheduler := asynq.NewScheduler(redisOpt, &asynq.SchedulerOpts{
+		Location: time.UTC,
+		Logger:   log.Sugar(),
+	})
+	retention := asynq.Retention(time.Duration(cfg.WorkerTaskRetentionHours) * time.Hour)
+	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeExpiredTokensTask(), retention); err != nil {
+		return nil, fmt.Errorf("register token purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	return scheduler, nil
 }

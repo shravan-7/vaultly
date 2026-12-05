@@ -5,12 +5,6 @@ INSERT INTO revoked_access_tokens (jti, user_id, expires_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (jti) DO NOTHING;
 
--- name: PurgeExpiredRevokedAccessTokens :exec
--- Drop denylist rows whose token has expired anyway (signature validation
--- rejects it on exp), keeping the table bounded to roughly one access-token TTL.
-DELETE FROM revoked_access_tokens
-WHERE expires_at < now();
-
 -- name: SetUserAccessTokensRevokedAt :exec
 -- Revoke every access token issued to the user at or before the cutoff.
 -- GREATEST keeps the cutoff monotonic, so an out-of-order write can never

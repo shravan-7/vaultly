@@ -33,21 +33,11 @@ func NewAccessTokenService(store AccessTokenRevocationStore, log *zap.Logger) *A
 }
 
 // Revoke denylists one access token until its own expiry. After that the
-// signature check rejects it anyway, so the entry is purgeable. Revoking the
-// same token twice is a no-op.
-//
-// Each revoke also purges expired entries. That keeps the denylist bounded to
-// roughly one access-token TTL of logouts without a background job (the worker
-// is not wired yet). The purge is best-effort: a failure is logged and does not
-// undo or fail the revocation, which has already been committed.
+// signature check rejects it anyway, so the entry is purgeable; the worker's
+// scheduled token purge removes it (ADR-029). Revoking the same token twice is
+// a no-op.
 func (s *AccessTokenService) Revoke(ctx context.Context, jti, userID uuid.UUID, expiresAt time.Time) error {
-	if err := s.store.RevokeAccessToken(ctx, jti, userID, expiresAt); err != nil {
-		return err
-	}
-	if err := s.store.PurgeExpired(ctx); err != nil {
-		s.log.Warn("access-token denylist purge failed", zap.Error(err))
-	}
-	return nil
+	return s.store.RevokeAccessToken(ctx, jti, userID, expiresAt)
 }
 
 // RevokeAllForUser revokes every access token already issued to userID by
