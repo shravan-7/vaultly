@@ -245,14 +245,14 @@ Secret expiry functionality and tag-based filtering.
 - Environment badge: production/staging/development/other indicator
 
 **Acceptance Criteria:**
-- [ ] Secrets can have optional expiry date
-- [ ] Daily cron job transitions expired secrets to status='expired'
-- [ ] Expired secrets show banner on detail page
-- [ ] Secret list can be filtered by tags (multi-select)
-- [ ] Secret list can be filtered by environment_tag
-- [ ] Secret list can be filtered by status
-- [ ] Clicking a tag chip filters to show only secrets with that tag
-- [ ] Search works across label, description, tags
+- [x] Secrets can have optional expiry date
+- [x] Daily cron job transitions expired secrets to status='expired'
+- [x] Expired secrets show banner on detail page
+- [x] Secret list can be filtered by tags (multi-select)
+- [x] Secret list can be filtered by environment_tag
+- [x] Secret list can be filtered by status
+- [x] Clicking a tag chip filters to show only secrets with that tag
+- [x] Search works across label, description, tags
 
 **Technical Notes:** Cron job runs daily at 00:00 UTC. Expired secrets remain readable (just status change). Tags stored as TEXT[] with GIN index.
 

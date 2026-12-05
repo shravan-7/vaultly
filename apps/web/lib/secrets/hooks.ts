@@ -51,6 +51,7 @@ function useInvalidateSecrets() {
       // The vault (its secret count) and everything under it.
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "vaults") }),
       queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "tags") }),
     ]);
   };
 }
@@ -125,5 +126,16 @@ export function useLabelVersion(vaultId: string, id: string) {
     mutationFn: ({ versionId, label }: { versionId: string; label: string }) =>
       secretService.labelVersion(vaultId, id, versionId, label),
     onSuccess: invalidate,
+  });
+}
+
+/** The workspace's tags in use, for autocomplete. */
+export function useWorkspaceTags() {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "tags"),
+    queryFn: () => secretService.workspaceTags(),
+    enabled: !!current,
+    staleTime: 60_000,
   });
 }

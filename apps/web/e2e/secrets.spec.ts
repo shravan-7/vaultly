@@ -104,7 +104,7 @@ test("all five secret types: store, list without values, reveal", async ({ page,
   await page.getByRole("button", { name: "Filter by tag billing" }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Stripe key");
-  await page.getByRole("button", { name: "Remove tag filter billing" }).click();
+  await page.getByRole("button", { name: "Remove filter #billing" }).click();
   await expect(rows).toHaveCount(5);
   await page.getByLabel("Search secrets").fill("orders");
   await expect(rows).toHaveCount(1);

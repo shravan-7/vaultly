@@ -27,8 +27,11 @@ WHERE s.vault_id = @vault_id
   AND (sqlc.narg(type)::secret_type IS NULL OR s.type = sqlc.narg(type)::secret_type)
   AND (sqlc.narg(environment_tag)::environment_tag IS NULL
        OR s.environment_tag = sqlc.narg(environment_tag)::environment_tag)
+  -- The status filter uses the effective status: an active secret past its
+  -- expiry counts as expired even before the daily job flips it.
   AND ((sqlc.narg(status)::secret_status IS NULL AND s.status <> 'trashed')
-       OR s.status = sqlc.narg(status)::secret_status)
+       OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
+                THEN 'expired'::secret_status ELSE s.status END) = sqlc.narg(status)::secret_status)
   AND (cardinality(@tags::text[]) = 0 OR s.tags @> @tags::text[])
   AND (@search::text = ''
        OR s.label ILIKE '%' || @search::text || '%'
@@ -46,8 +49,11 @@ WHERE s.vault_id = @vault_id
   AND (sqlc.narg(type)::secret_type IS NULL OR s.type = sqlc.narg(type)::secret_type)
   AND (sqlc.narg(environment_tag)::environment_tag IS NULL
        OR s.environment_tag = sqlc.narg(environment_tag)::environment_tag)
+  -- The status filter uses the effective status: an active secret past its
+  -- expiry counts as expired even before the daily job flips it.
   AND ((sqlc.narg(status)::secret_status IS NULL AND s.status <> 'trashed')
-       OR s.status = sqlc.narg(status)::secret_status)
+       OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
+                THEN 'expired'::secret_status ELSE s.status END) = sqlc.narg(status)::secret_status)
   AND (cardinality(@tags::text[]) = 0 OR s.tags @> @tags::text[])
   AND (@search::text = ''
        OR s.label ILIKE '%' || @search::text || '%'
@@ -165,3 +171,26 @@ WHERE id = @id
   AND vault_id = @vault_id
   AND workspace_id = @workspace_id
   AND deleted_at IS NOT NULL;
+
+-- name: ExpireDueSecrets :execrows
+-- The daily expiry job (Slice 1.6): active secrets whose expiry has passed
+-- become 'expired'. updated_at is left alone: nobody edited them.
+UPDATE secrets
+SET status = 'expired'
+WHERE status = 'active'
+  AND expires_at IS NOT NULL
+  AND expires_at <= now();
+
+-- name: ListWorkspaceTags :many
+-- Every tag in use in a workspace (live vaults, untrashed secrets) with how
+-- many secrets carry it, most used first: the tag autocomplete.
+SELECT t.tag::text AS tag, count(*)::int AS secret_count
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id
+CROSS JOIN LATERAL unnest(s.tags) AS t(tag)
+WHERE s.workspace_id = @workspace_id
+  AND s.status <> 'trashed'
+  AND v.deleted_at IS NULL
+GROUP BY t.tag
+ORDER BY count(*) DESC, t.tag
+LIMIT 200;

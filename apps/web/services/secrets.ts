@@ -123,6 +123,13 @@ export const secretService = {
     return response.data.data as SecretVersion;
   },
 
+  /** Tags in use across the current workspace, most used first. */
+  async workspaceTags(): Promise<{ tag: string; secretCount: number }[]> {
+    const response =
+      await apiClient.get<ApiResponse<{ tag: string; secretCount: number }[]>>("/tags");
+    return response.data.data ?? [];
+  },
+
   async restore(vaultId: string, id: string): Promise<Secret> {
     const response = await apiClient.post<ApiResponse<Secret>>(`${base(vaultId)}/${id}/restore`);
     return response.data.data as Secret;

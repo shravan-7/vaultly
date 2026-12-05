@@ -130,6 +130,7 @@ type Config struct {
 	WorkerQueueLowPriority      int    `env:"WORKER_QUEUE_LOW_PRIORITY" envDefault:"1"`
 	WorkerTaskRetentionHours    int    `env:"WORKER_TASK_RETENTION_HOURS" envDefault:"24"`
 	CronPurgeSchedule           string `env:"CRON_PURGE_SCHEDULE" envDefault:"0 2 * * *"`
+	CronExpiryCheckSchedule     string `env:"CRON_EXPIRY_CHECK_SCHEDULE" envDefault:"0 0 * * *"`
 
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
 	// fixed (not tunable); only the cost parameters are exposed. They are

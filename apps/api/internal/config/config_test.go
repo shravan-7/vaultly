@@ -319,4 +319,5 @@ func TestLoad_WorkerDefaults(t *testing.T) {
 	assert.Equal(t, 1, cfg.WorkerQueueLowPriority)
 	assert.Equal(t, 24, cfg.WorkerTaskRetentionHours)
 	assert.Equal(t, "0 2 * * *", cfg.CronPurgeSchedule)
+	assert.Equal(t, "0 0 * * *", cfg.CronExpiryCheckSchedule)
 }

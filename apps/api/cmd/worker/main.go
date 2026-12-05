@@ -66,7 +66,8 @@ func run() int {
 	cleanup := service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), zapLog)
 
 	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
-	if err = srv.Start(jobs.NewMux(cleanup)); err != nil {
+	expiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(db), zapLog)
+	if err = srv.Start(jobs.NewMux(jobs.Handlers{Tokens: cleanup, Secrets: expiry})); err != nil {
 		zapLog.Error("failed to start task server", zap.Error(err))
 		return 1
 	}
@@ -86,6 +87,7 @@ func run() int {
 	zapLog.Info("worker running",
 		zap.Int("concurrency", cfg.WorkerConcurrency),
 		zap.String("purge_schedule", cfg.CronPurgeSchedule),
+		zap.String("expiry_schedule", cfg.CronExpiryCheckSchedule),
 	)
 
 	quit := make(chan os.Signal, 1)
@@ -122,6 +124,9 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	retention := asynq.Retention(time.Duration(cfg.WorkerTaskRetentionHours) * time.Hour)
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeExpiredTokensTask(), retention); err != nil {
 		return nil, fmt.Errorf("register token purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
+		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)
 	}
 	return scheduler, nil
 }

@@ -1053,6 +1053,40 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/tags:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Secrets]
+      operationId: listWorkspaceTags
+      summary: Tags in use in the workspace
+      description: Untrashed secrets in live vaults, most used first, at most 200 (tag autocomplete).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Tags with counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [tag, secretCount]
+                      properties:
+                        tag: { type: string }
+                        secretCount: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   parameters:
     WorkspaceID:
@@ -1337,7 +1371,10 @@ components:
         description: { type: string, maxLength: 1000 }
         tags: { type: array, items: { type: string }, maxItems: 20 }
         environmentTag: { $ref: "#/components/schemas/EnvironmentTag" }
-        status: { type: string, enum: [active, expired, trashed] }
+        status:
+          type: string
+          enum: [active, expired, trashed]
+          description: Effective status; `expired` as soon as expiresAt passes (ADR-034).
         expiresAt: { type: [string, "null"], format: date-time }
         currentVersionNumber: { type: integer, minimum: 1 }
         fields:

@@ -61,7 +61,7 @@ func toSecret(r *sqlc.GetSecretRow) service.Secret {
 		Description:    r.Description,
 		Tags:           tags,
 		EnvironmentTag: string(r.EnvironmentTag),
-		Status:         string(r.Status),
+		Status:         service.EffectiveStatus(string(r.Status), optTime(r.ExpiresAt), time.Now()),
 		ExpiresAt:      optTime(r.ExpiresAt),
 		CurrentVersion: int(r.CurrentVersionNumber.Int32),
 		CreatedBy:      uuid.UUID(r.CreatedBy.Bytes),
@@ -348,4 +348,29 @@ func (s *secretStore) SetVersionLabel(ctx context.Context, workspaceID, vaultID,
 		return service.ErrSecretVersionNotFound
 	}
 	return nil
+}
+
+func (s *secretStore) Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error) {
+	rows, err := s.queries(ctx).ListWorkspaceTags(ctx, toPgUUID(workspaceID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.TagCount, len(rows))
+	for i, r := range rows {
+		out[i] = service.TagCount{Tag: r.Tag, Count: int(r.SecretCount)}
+	}
+	return out, nil
+}
+
+type secretExpiryStore struct {
+	pool *database.Pool
+}
+
+// NewSecretExpiryStore returns the store behind the daily expiry job.
+func NewSecretExpiryStore(pool *database.Pool) service.SecretExpiryStore {
+	return &secretExpiryStore{pool: pool}
+}
+
+func (s *secretExpiryStore) ExpireDue(ctx context.Context) (int64, error) {
+	return sqlc.New(s.pool).ExpireDueSecrets(ctx)
 }

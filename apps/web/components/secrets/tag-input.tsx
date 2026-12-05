@@ -16,11 +16,14 @@ export function TagInput({
   value,
   onChange,
   disabled,
+  suggestions = [],
 }: {
   id: string;
   value: string[];
   onChange: (tags: string[]) => void;
   disabled?: boolean;
+  /** Existing tags to offer while typing (most used first). */
+  suggestions?: string[];
 }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +43,11 @@ export function TagInput({
     setDraft("");
     setError(null);
   };
+
+  const needle = draft.trim().toLowerCase();
+  const matches = needle
+    ? suggestions.filter((t) => t.includes(needle) && !value.includes(t)).slice(0, 6)
+    : [];
 
   return (
     <div>
@@ -86,6 +94,23 @@ export function TagInput({
           className="placeholder:text-env-cream-dim min-w-24 flex-1 bg-transparent py-0.5 focus:outline-none"
         />
       </div>
+      {matches.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Tag suggestions">
+          <span className="env-label text-[9.5px]">Existing</span>
+          {matches.map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              // Keep focus in the input so blur doesn't commit the draft first.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => commit(tag)}
+              className="env-num border-env-line text-env-cream-mid hover:border-env-cream-dim hover:text-env-cream rounded-sm border px-1.5 py-0.5 text-[11px] transition-colors"
+            >
+              {tag}
+            </button>
+          ))}
+        </div>
+      )}
       {error && (
         <p role="alert" className="env-num text-env-red-ink mt-1.5 text-[11.5px]">
           {error}

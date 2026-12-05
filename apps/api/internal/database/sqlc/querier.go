@@ -32,6 +32,9 @@ type Querier interface {
 	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
 	// soft-deleted workspace is gone for every caller.
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
+	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
+	// become 'expired'. updated_at is left alone: nobody edited them.
+	ExpireDueSecrets(ctx context.Context) (int64, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)
@@ -70,6 +73,9 @@ type Querier interface {
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta.
 	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
+	// Every tag in use in a workspace (live vaults, untrashed secrets) with how
+	// many secrets carry it, most used first: the tag autocomplete.
+	ListWorkspaceTags(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkspaceTagsRow, error)
 	ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]ListWorkspacesByOwnerRow, error)
 	// Locks a live (untrashed) secret's row for an edit. Concurrent edits
 	// serialize here, so version numbers never collide. Deliberately no join: a

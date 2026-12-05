@@ -911,7 +911,8 @@ that vault (else `404`). Implemented in Slice 1.4 (ADR-032).
 }
 ```
 
-`fields` is `null` in every response except a reveal.
+`fields` is `null` in every response except a reveal. `status` is the
+effective status: `expired` as soon as `expiresAt` passes (ADR-034).
 
 **Fields per type** (unknown fields are rejected; absent optional fields are
 stored as `""`; each value ≤ 64 KiB):
@@ -936,12 +937,29 @@ the future.
 
 **Query params:** `page`, `perPage` (max 100), `type`, `environmentTag` (or
 `environment_tag`), `status` (`active`/`expired`/`trashed`; default: all but
-trashed), `tags` (comma-separated or repeated; matches secrets carrying
+trashed; matched on the *effective* status, so an active secret past its
+`expiresAt` counts as `expired` before the daily job runs: ADR-034), `tags`
+(comma-separated or repeated; matches secrets carrying
 **all** of them), `search` (case-insensitive substring of label, description
 or any tag)
 
 Most recently updated first. **Response `200`:** `data` is an array of secret
 objects (`fields: null`), `meta` is `{ page, perPage, total }`.
+
+---
+
+### GET /tags
+
+**Role:** owner · requires `X-Workspace-ID`
+
+Tags in use across the workspace (untrashed secrets in live vaults), most
+used first, at most 200: the tag autocomplete.
+
+**Response `200`:**
+
+```json
+{ "data": [{ "tag": "billing", "secretCount": 4 }, { "tag": "prod", "secretCount": 2 }] }
+```
 
 ---
 

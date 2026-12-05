@@ -37,13 +37,40 @@ type TokenPurger interface {
 	PurgeExpiredTokens(ctx context.Context) error
 }
 
+// TypeExpireSecrets is the daily secret expiry check (Slice 1.6, ADR-034):
+// active secrets past their expiry become 'expired'.
+const TypeExpireSecrets = "maintenance:expire_secrets"
+
+// NewExpireSecretsTask builds the expiry check task.
+func NewExpireSecretsTask() *asynq.Task {
+	return asynq.NewTask(TypeExpireSecrets, nil, asynq.Queue(QueueDefault))
+}
+
+// SecretExpirer runs the expiry check. *service.SecretExpiryService
+// satisfies it.
+type SecretExpirer interface {
+	ExpireDueSecrets(ctx context.Context) error
+}
+
+// Handlers are the services the worker's tasks call.
+type Handlers struct {
+	Tokens  TokenPurger
+	Secrets SecretExpirer
+}
+
 // NewMux routes every task type to its handler.
-func NewMux(purger TokenPurger) *asynq.ServeMux {
+func NewMux(h Handlers) *asynq.ServeMux {
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(TypePurgeExpiredTokens, func(ctx context.Context, _ *asynq.Task) error {
-		if err := purger.PurgeExpiredTokens(ctx); err != nil {
+		if err := h.Tokens.PurgeExpiredTokens(ctx); err != nil {
 			// Returning the error lets asynq retry the task with backoff.
 			return fmt.Errorf("%s: %w", TypePurgeExpiredTokens, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypeExpireSecrets, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.Secrets.ExpireDueSecrets(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypeExpireSecrets, err)
 		}
 		return nil
 	})

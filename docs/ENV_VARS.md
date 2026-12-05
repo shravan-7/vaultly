@@ -228,7 +228,7 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 | `CRON_DIGEST_SCHEDULE`           | `string` | No       | `0 8 * * 1`   | Cron expression for the weekly team digest email (Monday 08:00 UTC by default).                            |
 | `CRON_USAGE_REFRESH_SCHEDULE`    | `string` | No       | `*/5 * * * *` | Cron expression for refreshing the `workspace_usage` materialized view (every 5 minutes).                  |
 
-> **Read today (ADR-029):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS` and `CRON_PURGE_SCHEDULE`. The other `CRON_*` schedules are read when their jobs exist.
+> **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE` and `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job). The other `CRON_*` schedules are read when their jobs exist.
 
 > **Queue names used in code:** `critical`, `default`, `low`. All three must exist in the asynq server config or tasks will not be processed.
 
