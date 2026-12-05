@@ -11,10 +11,17 @@ import (
 )
 
 type Querier interface {
+	// The filtered total when the requested page is past the end (the window
+	// count above has no row to ride on then).
+	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	// Vault queries (Slice 1.3). Every query is scoped by workspace_id
+	// (SECURITY.md §8, layer 1): a vault id from another workspace matches
+	// nothing.
+	CreateVault(ctx context.Context, arg CreateVaultParams) (Vault, error)
 	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
 	// soft-deleted workspace is gone for every caller.
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
@@ -30,15 +37,20 @@ type Querier interface {
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
+	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (Vault, error)
 	// Not owner-filtered on purpose: the service must tell "no such workspace"
 	// (404) from "someone else's" (403).
-	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error)
+	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error)
 	// The per-request check: a token is revoked if its jti is denylisted, or if it
 	// was issued at or before the user's cutoff. issued_at is the token's iat,
 	// which JWTs carry at second precision, so a token minted in the same second as
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
-	ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]Workspace, error)
+	// One page of live vaults, alphabetical, optionally filtered by a
+	// case-insensitive substring of the name or description. total_count is the
+	// whole filtered set's size, for pagination meta.
+	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
+	ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]ListWorkspacesByOwnerRow, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
 	// Used or not, a verification token past its expiry can't be redeemed.
@@ -67,8 +79,11 @@ type Querier interface {
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
+	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
+	// Partial update: a NULL argument keeps the current value.
+	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error)
 }
 

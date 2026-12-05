@@ -27,6 +27,10 @@ test("sign out everywhere ends the session on every device", async ({ browser, r
     await routeDataThroughRealAuth(page, traffic);
     await skewClientClockBehind(page);
     await signIn(page, email);
+    // Let the shell finish its first data load. Otherwise device A can sign
+    // out everywhere while device B's first requests are in flight, and B
+    // redirects itself to /signin in the middle of the reload below.
+    await expect(page.getByText("E2E Workspace").first()).toBeVisible();
   }
 
   // Device A: open the user menu and sign out everywhere.

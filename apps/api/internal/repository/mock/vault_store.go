@@ -1,0 +1,125 @@
+package mock
+
+import (
+	"context"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+// VaultStore is an in-memory service.VaultStore with the postgres store's
+// scoping and uniqueness rules: every lookup is by workspace, and names are
+// unique per workspace case-insensitively among live vaults.
+type VaultStore struct {
+	mu      sync.Mutex
+	rows    map[uuid.UUID]*service.Vault
+	deleted map[uuid.UUID]bool
+}
+
+// NewVaultStore returns an empty in-memory vault store.
+func NewVaultStore() *VaultStore {
+	return &VaultStore{rows: map[uuid.UUID]*service.Vault{}, deleted: map[uuid.UUID]bool{}}
+}
+
+func (s *VaultStore) live(workspaceID, id uuid.UUID) (*service.Vault, bool) {
+	v, ok := s.rows[id]
+	if !ok || s.deleted[id] || v.WorkspaceID != workspaceID {
+		return nil, false
+	}
+	return v, true
+}
+
+func (s *VaultStore) nameTaken(workspaceID, except uuid.UUID, name string) bool {
+	for id, v := range s.rows {
+		if id != except && !s.deleted[id] && v.WorkspaceID == workspaceID && strings.EqualFold(v.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *VaultStore) Create(_ context.Context, workspaceID, createdBy uuid.UUID, name, description, color string) (service.Vault, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.nameTaken(workspaceID, uuid.Nil, name) {
+		return service.Vault{}, service.ErrVaultNameTaken
+	}
+	now := time.Now()
+	v := &service.Vault{
+		ID: uuid.New(), WorkspaceID: workspaceID, Name: name, Description: description,
+		Color: color, CreatedBy: createdBy, CreatedAt: now, UpdatedAt: now,
+	}
+	s.rows[v.ID] = v
+	return *v, nil
+}
+
+func (s *VaultStore) List(_ context.Context, workspaceID uuid.UUID, search string, limit, offset int) (service.VaultPage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	needle := strings.ToLower(search)
+	var all []service.Vault
+	for id, v := range s.rows {
+		if s.deleted[id] || v.WorkspaceID != workspaceID {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(v.Name), needle) &&
+			!strings.Contains(strings.ToLower(v.Description), needle) {
+			continue
+		}
+		all = append(all, *v)
+	}
+	sort.Slice(all, func(i, j int) bool { return strings.ToLower(all[i].Name) < strings.ToLower(all[j].Name) })
+	page := service.VaultPage{Vaults: []service.Vault{}, Total: len(all)}
+	if offset < len(all) {
+		page.Vaults = all[offset:min(offset+limit, len(all))]
+	}
+	return page, nil
+}
+
+func (s *VaultStore) Get(_ context.Context, workspaceID, id uuid.UUID) (service.Vault, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.live(workspaceID, id)
+	if !ok {
+		return service.Vault{}, service.ErrVaultNotFound
+	}
+	return *v, nil
+}
+
+func (s *VaultStore) Update(_ context.Context, workspaceID, id uuid.UUID, patch service.VaultPatch) (service.Vault, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.live(workspaceID, id)
+	if !ok {
+		return service.Vault{}, service.ErrVaultNotFound
+	}
+	if patch.Name != nil {
+		if s.nameTaken(workspaceID, id, *patch.Name) {
+			return service.Vault{}, service.ErrVaultNameTaken
+		}
+		v.Name = *patch.Name
+	}
+	if patch.Description != nil {
+		v.Description = *patch.Description
+	}
+	if patch.Color != nil {
+		v.Color = *patch.Color
+	}
+	v.UpdatedAt = time.Now()
+	return *v, nil
+}
+
+func (s *VaultStore) SoftDelete(_ context.Context, workspaceID, id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.live(workspaceID, id); !ok {
+		return service.ErrVaultNotFound
+	}
+	s.deleted[id] = true
+	return nil
+}

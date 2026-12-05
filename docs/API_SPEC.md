@@ -746,13 +746,19 @@ Removes a member. Their refresh tokens are revoked. Active WS connection force-c
 
 ## 8. Vault Endpoints
 
-All vault endpoints require `Authorization` + `X-Workspace-ID`.
+All vault endpoints require `Authorization` + `X-Workspace-ID` (see
+"Workspace-scoped requests" in §6). A vault id outside the header's workspace
+is `404 not_found`, never `403` (ADR-031).
 
 ### GET /vaults
 
-**Role:** any member (returns only vaults the user has membership in)
+**Role:** owner (Milestone 1)
 
-**Query params:** `page`, `per_page`, `search`
+**Query params:** `page` (default 1), `perPage` (default 20, max 100;
+`per_page` also accepted), `search` (case-insensitive substring of name or
+description)
+
+Live vaults, alphabetical by name.
 
 **Response `200`:**
 
@@ -761,23 +767,27 @@ All vault endpoints require `Authorization` + `X-Workspace-ID`.
   "data": [
     {
       "id": "uuid",
+      "workspaceId": "uuid",
       "name": "Production",
       "description": "Production credentials",
       "color": "#ef4444",
       "secretCount": 12,
       "createdBy": "uuid",
-      "createdAt": "2026-05-16T10:00:00Z"
+      "createdAt": "2026-05-16T10:00:00Z",
+      "updatedAt": "2026-05-16T10:00:00Z"
     }
   ],
   "meta": { "page": 1, "perPage": 20, "total": 3 }
 }
 ```
 
+`meta` always carries all three fields, including `total: 0`.
+
 ---
 
 ### POST /vaults
 
-**Role:** admin, owner · **Plan guard:** vault count limit
+**Role:** owner
 
 **Request:**
 
@@ -789,23 +799,33 @@ All vault endpoints require `Authorization` + `X-Workspace-ID`.
 }
 ```
 
-**Response `201`:** Full vault object.
+- `name`: 1–64 characters on one line, trimmed; unique in the workspace
+  (case-insensitive).
+- `description` (optional): up to 500 characters.
+- `color` (optional): `#rrggbb`, stored lowercase; default `#6366f1`.
 
-**Errors:** `plan_limit_reached`, `conflict` (duplicate name in workspace)
+**Response `201`:** the vault object.
+
+**Errors:** `validation_error`, `conflict` (duplicate name in workspace)
 
 ---
 
 ### GET /vaults/:id
 
-**Role:** vault member
+**Role:** owner
 
-**Response `200`:** Full vault object with `member_count`, `secret_count`.
+**Response `200`:** the vault object.
+
+**Errors:** `not_found`
 
 ---
 
 ### PATCH /vaults/:id
 
-**Role:** admin, owner
+**Role:** owner
+
+Any subset of the fields; omitted fields are unchanged. An empty body is a
+`validation_error`.
 
 **Request:**
 
@@ -813,21 +833,26 @@ All vault endpoints require `Authorization` + `X-Workspace-ID`.
 { "name": "Production v2", "description": "...", "color": "#..." }
 ```
 
-**Response `200`:** Updated vault object.
+**Response `200`:** the updated vault object.
+
+**Errors:** `validation_error`, `conflict`, `not_found`
 
 ---
 
 ### DELETE /vaults/:id
 
-**Role:** admin, owner
+**Role:** owner
 
-Soft-deletes the vault and all secrets within it.
+Soft-deletes the vault; its secrets become unreachable with it, and its name is
+freed.
 
 **Response `200`:**
 
 ```json
 { "data": { "message": "Vault deleted." } }
 ```
+
+**Errors:** `not_found`
 
 ---
 

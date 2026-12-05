@@ -70,7 +70,8 @@ test("workspace lifecycle: create, switch, rename, delete", async ({ page, reque
   await name.fill("Acme Renamed");
   await page.getByRole("button", { name: "Save name" }).click();
   await expect(page.getByText("Workspace renamed")).toBeVisible();
-  await expect(page.getByText("acme-corp", { exact: true })).toBeVisible();
+  // Slugs are global, so a parallel run may have taken acme-corp first.
+  await expect(page.getByText(/^acme-corp(-[a-z0-9]{4})?$/)).toBeVisible();
 
   // Delete requires typing the name.
   await page.getByRole("button", { name: "Delete workspace" }).click();

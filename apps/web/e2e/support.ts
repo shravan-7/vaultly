@@ -26,6 +26,33 @@ export async function registerUser(request: APIRequestContext): Promise<string> 
 }
 
 /**
+ * Sign in through the API (not the browser) and return an access token, for
+ * seeding data. E2E tokens live ACCESS_TTL_SECONDS, so use it right away.
+ */
+export async function apiToken(request: APIRequestContext, email: string): Promise<string> {
+  const res = await request.post(`${API_BASE}/auth/login`, {
+    data: { email, password: PASSWORD },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  return ((await res.json()) as { data: { accessToken: string } }).data.accessToken;
+}
+
+/** Create a workspace through the API and return its id. */
+export async function seedWorkspace(
+  request: APIRequestContext,
+  email: string,
+  name: string,
+): Promise<string> {
+  const token = await apiToken(request, email);
+  const res = await request.post(`${API_BASE}/workspaces`, {
+    data: { name },
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return ((await res.json()) as { data: { id: string } }).data.id;
+}
+
+/**
  * Install Playwright's clock in the page, set CLIENT_CLOCK_BEHIND_MS behind
  * real time. Timers run normally; `page.clock.runFor` jumps them forward to
  * fire in-app intervals deterministically.

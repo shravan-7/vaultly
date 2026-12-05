@@ -125,13 +125,13 @@ Backend and frontend for vault CRUD within workspaces.
 - Workspace selector in navigation
 
 **Acceptance Criteria:**
-- [ ] User can create vaults within their workspace
-- [ ] Vaults are scoped to workspace (no cross-workspace leakage)
-- [ ] Vault list shows all vaults in current workspace with secret counts
-- [ ] Vault can be renamed and have description/color updated
-- [ ] Vault can be soft-deleted with confirmation
-- [ ] Non-owner accessing vault returns 403
-- [ ] Vault detail shows empty state for secrets
+- [x] User can create vaults within their workspace
+- [x] Vaults are scoped to workspace (no cross-workspace leakage)
+- [x] Vault list shows all vaults in current workspace with secret counts
+- [x] Vault can be renamed and have description/color updated
+- [x] Vault can be soft-deleted with confirmation
+- [x] Non-owner accessing vault returns 403
+- [x] Vault detail shows empty state for secrets
 
 **Technical Notes:** No `vault_memberships` table needed (deferred to Milestone 3). Workspace owner has access to all vaults.
 

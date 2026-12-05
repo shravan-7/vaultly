@@ -9,7 +9,7 @@
 
 interface PageHeaderProps {
   title: string;
-  description?: string;
+  description?: string | undefined;
   actions?: React.ReactNode;
 }
 

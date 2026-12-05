@@ -53,6 +53,25 @@ func toWorkspace(w *sqlc.Workspace) service.Workspace {
 	return ws
 }
 
+// workspaceRow is the shape shared by the count-carrying workspace queries
+// (GetWorkspaceByIDRow, ListWorkspacesByOwnerRow).
+type workspaceRow interface {
+	sqlc.GetWorkspaceByIDRow | sqlc.ListWorkspacesByOwnerRow
+}
+
+// toCountedWorkspace maps a workspace row that carries live contents counts.
+func toCountedWorkspace[R workspaceRow](r *R) service.Workspace {
+	// Both row types have identical fields, so either converts to the other.
+	row := sqlc.GetWorkspaceByIDRow(*r)
+	ws := toWorkspace(&sqlc.Workspace{
+		ID: row.ID, Name: row.Name, Slug: row.Slug, Type: row.Type, Plan: row.Plan,
+		OwnerID: row.OwnerID, LogoUrl: row.LogoUrl, CreatedAt: row.CreatedAt,
+		UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
+	})
+	ws.VaultCount = int(row.VaultCount)
+	return ws
+}
+
 // uniqueViolation reports the constraint a unique-violation error names, if
 // err is one.
 func uniqueViolation(err error) (string, bool) {
@@ -94,7 +113,7 @@ func (s *workspaceStore) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]
 	}
 	out := make([]service.Workspace, len(rows))
 	for i := range rows {
-		out[i] = toWorkspace(&rows[i])
+		out[i] = toCountedWorkspace(&rows[i])
 	}
 	return out, nil
 }
@@ -107,11 +126,11 @@ func (s *workspaceStore) GetByID(ctx context.Context, id uuid.UUID) (service.Wor
 		}
 		return service.Workspace{}, err
 	}
-	return toWorkspace(&w), nil
+	return toCountedWorkspace(&w), nil
 }
 
 func (s *workspaceStore) Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (service.Workspace, error) {
-	w, err := s.queries(ctx).RenameWorkspace(ctx, sqlc.RenameWorkspaceParams{
+	_, err := s.queries(ctx).RenameWorkspace(ctx, sqlc.RenameWorkspaceParams{
 		Name:    name,
 		ID:      toPgUUID(id),
 		OwnerID: toPgUUID(ownerID),
@@ -122,7 +141,8 @@ func (s *workspaceStore) Rename(ctx context.Context, id, ownerID uuid.UUID, name
 		}
 		return service.Workspace{}, workspaceConflict(err)
 	}
-	return toWorkspace(&w), nil
+	// Re-read so the response carries the live counts like every other read.
+	return s.GetByID(ctx, id)
 }
 
 func (s *workspaceStore) SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error {

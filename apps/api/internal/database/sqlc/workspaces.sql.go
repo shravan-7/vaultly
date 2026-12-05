@@ -45,17 +45,33 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 }
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
-SELECT id, name, slug, type, plan, owner_id, logo_url, created_at, updated_at, deleted_at
-FROM workspaces
-WHERE id = $1
-  AND deleted_at IS NULL
+SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
+       (SELECT count(*) FROM vaults v
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+FROM workspaces w
+WHERE w.id = $1
+  AND w.deleted_at IS NULL
 `
+
+type GetWorkspaceByIDRow struct {
+	ID         pgtype.UUID        `json:"id"`
+	Name       string             `json:"name"`
+	Slug       string             `json:"slug"`
+	Type       WorkspaceType      `json:"type"`
+	Plan       WorkspacePlan      `json:"plan"`
+	OwnerID    pgtype.UUID        `json:"owner_id"`
+	LogoUrl    pgtype.Text        `json:"logo_url"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
+	VaultCount int32              `json:"vault_count"`
+}
 
 // Not owner-filtered on purpose: the service must tell "no such workspace"
 // (404) from "someone else's" (403).
-func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error) {
+func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error) {
 	row := q.db.QueryRow(ctx, getWorkspaceByID, id)
-	var i Workspace
+	var i GetWorkspaceByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -67,27 +83,44 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.VaultCount,
 	)
 	return i, err
 }
 
 const listWorkspacesByOwner = `-- name: ListWorkspacesByOwner :many
-SELECT id, name, slug, type, plan, owner_id, logo_url, created_at, updated_at, deleted_at
-FROM workspaces
-WHERE owner_id = $1
-  AND deleted_at IS NULL
-ORDER BY created_at, id
+SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
+       (SELECT count(*) FROM vaults v
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+FROM workspaces w
+WHERE w.owner_id = $1
+  AND w.deleted_at IS NULL
+ORDER BY w.created_at, w.id
 `
 
-func (q *Queries) ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]Workspace, error) {
+type ListWorkspacesByOwnerRow struct {
+	ID         pgtype.UUID        `json:"id"`
+	Name       string             `json:"name"`
+	Slug       string             `json:"slug"`
+	Type       WorkspaceType      `json:"type"`
+	Plan       WorkspacePlan      `json:"plan"`
+	OwnerID    pgtype.UUID        `json:"owner_id"`
+	LogoUrl    pgtype.Text        `json:"logo_url"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
+	VaultCount int32              `json:"vault_count"`
+}
+
+func (q *Queries) ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]ListWorkspacesByOwnerRow, error) {
 	rows, err := q.db.Query(ctx, listWorkspacesByOwner, ownerID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Workspace{}
+	items := []ListWorkspacesByOwnerRow{}
 	for rows.Next() {
-		var i Workspace
+		var i ListWorkspacesByOwnerRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
@@ -99,6 +132,7 @@ func (q *Queries) ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.VaultCount,
 		); err != nil {
 			return nil, err
 		}
