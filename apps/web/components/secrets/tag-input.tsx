@@ -1,0 +1,96 @@
+"use client";
+
+import { useState } from "react";
+import { X } from "lucide-react";
+import { fieldStyles } from "@/components/app";
+import { SECRET_MAX_TAGS, TAG_PATTERN } from "@/types";
+
+/**
+ * TagInput - add tags with Enter or a comma, remove with × or Backspace
+ *
+ * Tags are normalized like the API does (trimmed, lowercased, unique) and
+ * checked against its pattern before they're added.
+ */
+export function TagInput({
+  id,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  value: string[];
+  onChange: (tags: string[]) => void;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const commit = (raw: string) => {
+    const tag = raw.trim().toLowerCase();
+    if (!tag) return;
+    if (!TAG_PATTERN.test(tag)) {
+      setError("Tags use up to 32 letters, digits, '.', '_' or '-'.");
+      return;
+    }
+    if (value.length >= SECRET_MAX_TAGS) {
+      setError(`At most ${SECRET_MAX_TAGS} tags.`);
+      return;
+    }
+    if (!value.includes(tag)) onChange([...value, tag]);
+    setDraft("");
+    setError(null);
+  };
+
+  return (
+    <div>
+      <div
+        className={`${fieldStyles} flex flex-wrap items-center gap-1.5 py-2`}
+        aria-invalid={error ? true : undefined}
+      >
+        {value.map((tag) => (
+          <span
+            key={tag}
+            className="env-num border-env-line text-env-cream-strong inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 text-[11.5px]"
+          >
+            {tag}
+            <button
+              type="button"
+              aria-label={`Remove tag ${tag}`}
+              disabled={disabled}
+              onClick={() => onChange(value.filter((t) => t !== tag))}
+              className="text-env-cream-dim hover:text-env-cream flex size-4 items-center justify-center"
+            >
+              <X size={11} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        <input
+          id={id}
+          value={draft}
+          disabled={disabled}
+          placeholder={value.length === 0 ? "billing, prod-eu…" : ""}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next.endsWith(",")) commit(next.slice(0, -1));
+            else setDraft(next);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit(draft);
+            } else if (event.key === "Backspace" && draft === "" && value.length > 0) {
+              onChange(value.slice(0, -1));
+            }
+          }}
+          onBlur={() => commit(draft)}
+          className="placeholder:text-env-cream-dim min-w-24 flex-1 bg-transparent py-0.5 focus:outline-none"
+        />
+      </div>
+      {error && (
+        <p role="alert" className="env-num text-env-red-ink mt-1.5 text-[11.5px]">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

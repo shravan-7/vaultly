@@ -30,6 +30,9 @@ var validate = func() *validator.Validate {
 	return v
 }()
 
+// maxJSONBodyBytes bounds request bodies read by bindJSON (1 MiB).
+const maxJSONBodyBytes = 1 << 20
+
 // bindJSON decodes the request body into dst, validates it, and on failure
 // writes a 400 with structured field-level details and returns false (the caller
 // then `return`s). On success it returns true. It is the net/http replacement
@@ -39,6 +42,9 @@ var validate = func() *validator.Validate {
 // failure yields one entry per field. Unexported because every caller lives in
 // the handler package.
 func bindJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	// Cap every JSON body: the largest legitimate one is a secret with a few
+	// 64 KiB fields. A bigger body fails to decode like any malformed one.
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
 		response.ValidationError(w, validationDetails(err))
 		return false

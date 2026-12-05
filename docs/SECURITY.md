@@ -74,7 +74,7 @@ This is implemented using Go's standard library (`crypto/aes` + `crypto/cipher`)
 ### 2.2 Master Key
 
 - 256-bit (32-byte) key, loaded from the `VAULT_MASTER_KEY` environment variable as a 64-character hex string.
-- The application calls `os.Exit(1)` on startup if the variable is absent, malformed, or not exactly 32 bytes after hex-decode.
+- The application calls `os.Exit(1)` on startup if the variable is absent, malformed, or not exactly 32 bytes after hex-decode (config validation; the error never echoes the value).
 - The master key is **never logged, never stored in the database, never transmitted over the network**.
 - In local development, generate with: `openssl rand -hex 32`
 - In production, load from AWS Secrets Manager or HashiCorp Vault via the container entrypoint — never in a flat `.env` file on a server.
@@ -87,11 +87,14 @@ nonce      = crypto/rand.Read(12 bytes)        // unique per encryption call
 key        = hex.Decode(VAULT_MASTER_KEY)      // 32 bytes
 block, _   = aes.NewCipher(key)
 gcm, _     = cipher.NewGCM(block)
-ciphertext = gcm.Seal(nil, nonce, plaintext, nil)
+aad        = "vaultly/secret/v1:" + secret_id   // binds the blob to its secret
+ciphertext = gcm.Seal(nil, nonce, plaintext, aad)
 stored     = base64.StdEncoding(nonce + ciphertext)
 ```
 
 The 12-byte nonce is prepended to the ciphertext before base64 encoding so both are stored together in a single `TEXT` column (`fields_enc`). GCM appends a 16-byte authentication tag to the ciphertext automatically.
+
+The associated data (`aad`) is the secret's id. It is not stored in the blob, but GCM authenticates it: a ciphertext copied into another secret's row fails to open there rather than revealing the wrong secret (ADR-032). Implementation: `internal/crypto.Cipher`.
 
 ### 2.4 Decryption Operation
 
@@ -102,12 +105,15 @@ ciphertext = raw[12:]
 key        = hex.Decode(VAULT_MASTER_KEY)
 block, _   = aes.NewCipher(key)
 gcm, _     = cipher.NewGCM(block)
-plaintext, err = gcm.Open(nil, nonce, ciphertext, nil)
-// if err != nil → tampered ciphertext or wrong key → return error, do not proceed
+aad        = "vaultly/secret/v1:" + secret_id
+plaintext, err = gcm.Open(nil, nonce, ciphertext, aad)
+// if err != nil → tampered ciphertext, wrong key, or a blob from another secret → return error, do not proceed
 fields     = JSON-deserialise(plaintext)
 ```
 
 If `gcm.Open` returns an error, the service layer returns a `500 Internal Server Error` and logs the failure with the `secret_id` (never the plaintext or key). This case should never occur in normal operation — it indicates either data corruption or a key mismatch.
+
+Decryption happens only for an explicit reveal (`GET …/secrets/:id?reveal=true`). That response carries `Cache-Control: no-store`; every other secret response has `"fields": null`. The web app keeps revealed values in component state only (never the query cache) and re-seals them after a minute.
 
 ### 2.5 What Is and Is Not Encrypted
 

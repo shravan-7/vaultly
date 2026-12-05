@@ -9,7 +9,9 @@ RETURNING *;
 -- name: ListWorkspacesByOwner :many
 SELECT w.*,
        (SELECT count(*) FROM vaults v
-        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
+       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
 FROM workspaces w
 WHERE w.owner_id = @owner_id
   AND w.deleted_at IS NULL
@@ -20,7 +22,9 @@ ORDER BY w.created_at, w.id;
 -- (404) from "someone else's" (403).
 SELECT w.*,
        (SELECT count(*) FROM vaults v
-        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
+       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
 FROM workspaces w
 WHERE w.id = @id
   AND w.deleted_at IS NULL;

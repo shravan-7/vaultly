@@ -3,35 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, KeyRound, Pencil, Trash2 } from "lucide-react";
-import {
-  ConfirmDialog,
-  EmptyState,
-  LoadError,
-  PageHeader,
-  buttonStyles,
-  toast,
-} from "@/components/app";
-import { WorkspaceGate } from "@/components/app/workspace-gate";
-import { getErrorCode } from "@/lib/api-errors";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { ConfirmDialog, PageHeader, buttonStyles, toast } from "@/components/app";
+import { SecretList } from "@/components/secrets/secret-list";
 import { formatDate } from "@/lib/format";
-import { useDeleteVault, useVault } from "@/lib/vaults/hooks";
+import { useDeleteVault } from "@/lib/vaults/hooks";
 import type { Vault } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
+import { VaultLoader } from "./vault-loader";
 import { VaultSwatch } from "./vault-swatch";
 
 /**
- * VaultDetail - one vault: its identity, its actions, and (from Slice 1.4)
- * its secrets.
+ * VaultDetail - one vault: its identity, its actions, and its secrets.
  */
-export function VaultDetail({
-  vaultId,
-  children,
-}: {
-  vaultId: string;
-  /** The vault's contents; defaults to the empty-secrets state. */
-  children?: (vault: Vault) => React.ReactNode;
-}) {
+export function VaultDetail({ vaultId }: { vaultId: string }) {
   return (
     <div className="mx-auto max-w-5xl">
       <Link
@@ -41,44 +26,16 @@ export function VaultDetail({
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
         Vaults
       </Link>
-      <WorkspaceGate>{() => <VaultBody vaultId={vaultId} contents={children} />}</WorkspaceGate>
+      <VaultLoader vaultId={vaultId}>{(vault) => <VaultBody vault={vault} />}</VaultLoader>
     </div>
   );
 }
 
-function VaultBody({
-  vaultId,
-  contents,
-}: {
-  vaultId: string;
-  contents?: ((vault: Vault) => React.ReactNode) | undefined;
-}) {
+function VaultBody({ vault }: { vault: Vault }) {
   const router = useRouter();
-  const { data: vault, isPending, isError, error, refetch } = useVault(vaultId);
   const remove = useDeleteVault();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  if (isPending) {
-    return <div className="bg-env-cream-faint h-28 animate-pulse rounded-sm" aria-busy="true" />;
-  }
-  if (isError) {
-    if (getErrorCode(error) === "not_found") {
-      return (
-        <EmptyState
-          icon={KeyRound}
-          title="Vault not found"
-          description="It may have been deleted, or it belongs to another workspace."
-          action={
-            <Link href="/vaults" className={`${buttonStyles.outline} env-no-theme`}>
-              Back to vaults
-            </Link>
-          }
-        />
-      );
-    }
-    return <LoadError what="this vault" onRetry={() => void refetch()} />;
-  }
 
   const onDelete = async () => {
     await remove.mutateAsync(vault.id);
@@ -121,15 +78,7 @@ function VaultBody({
       </dl>
 
       <div className="mt-8">
-        {contents ? (
-          contents(vault)
-        ) : (
-          <EmptyState
-            icon={KeyRound}
-            title="No secrets yet"
-            description="Secrets you store in this vault will be listed here, encrypted at rest."
-          />
-        )}
+        <SecretList vault={vault} />
       </div>
 
       <VaultFormDialog open={editing} onOpenChange={setEditing} vault={vault} />

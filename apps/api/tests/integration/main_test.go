@@ -39,6 +39,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -199,11 +200,25 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
 	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool))
+	vaultStore := postgres.NewVaultStore(dbPool)
+	// A fresh random master key per run: nothing committed, and ciphertext
+	// from one run can never open in another.
+	masterKey := make([]byte, crypto.KeySize)
+	if _, randErr := rand.Read(masterKey); randErr != nil {
+		log.Fatalf("integration harness: master key: %v", randErr)
+	}
+	secretCipher, err := crypto.NewCipher(masterKey)
+	if err != nil {
+		log.Fatalf("integration harness: cipher: %v", err)
+	}
 	handlers := router.Handlers{
 		Health:    healthHandler,
 		User:      userHandler,
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
-		Vault:     handler.NewVaultHandler(service.NewVaultService(postgres.NewVaultStore(dbPool))),
+		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore)),
+		Secret: handler.NewSecretHandler(
+			service.NewSecretService(postgres.NewSecretStore(dbPool), vaultStore, secretCipher, transactor), logger,
+		),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 
@@ -356,7 +371,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_, err := a.pool.Exec(ctx,
-			`TRUNCATE vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE`)
+			`TRUNCATE secret_versions, secrets, vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE`)
 		require.NoError(t, err)
 	})
 }

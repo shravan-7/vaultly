@@ -1,0 +1,297 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+type secretStore struct {
+	pool *database.Pool
+}
+
+// NewSecretStore returns a service.SecretStore backed by postgres/sqlc.
+func NewSecretStore(pool *database.Pool) service.SecretStore {
+	return &secretStore{pool: pool}
+}
+
+func (s *secretStore) queries(ctx context.Context) *sqlc.Queries {
+	if tx, ok := txFromContext(ctx); ok {
+		return sqlc.New(tx)
+	}
+	return sqlc.New(s.pool)
+}
+
+func optTime(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	v := t.Time
+	return &v
+}
+
+func toPgOptTime(t *time.Time) pgtype.Timestamptz {
+	if t == nil {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: *t, Valid: true}
+}
+
+// toSecret maps a secret row plus its current version number. GetSecretRow is
+// the canonical shape; the other row types convert to it.
+func toSecret(r *sqlc.GetSecretRow) service.Secret {
+	tags := r.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	return service.Secret{
+		ID:             uuid.UUID(r.ID.Bytes),
+		VaultID:        uuid.UUID(r.VaultID.Bytes),
+		WorkspaceID:    uuid.UUID(r.WorkspaceID.Bytes),
+		Type:           string(r.Type),
+		Label:          r.Label,
+		Description:    r.Description,
+		Tags:           tags,
+		EnvironmentTag: string(r.EnvironmentTag),
+		Status:         string(r.Status),
+		ExpiresAt:      optTime(r.ExpiresAt),
+		CurrentVersion: int(r.CurrentVersionNumber.Int32),
+		CreatedBy:      uuid.UUID(r.CreatedBy.Bytes),
+		CreatedAt:      r.CreatedAt.Time,
+		UpdatedAt:      r.UpdatedAt.Time,
+	}
+}
+
+func toSecretVersion(v *sqlc.SecretVersion) service.SecretVersion {
+	out := service.SecretVersion{
+		ID:        uuid.UUID(v.ID.Bytes),
+		SecretID:  uuid.UUID(v.SecretID.Bytes),
+		Number:    int(v.VersionNumber),
+		FieldsEnc: v.FieldsEnc,
+		CreatedBy: uuid.UUID(v.CreatedBy.Bytes),
+		CreatedAt: v.CreatedAt.Time,
+	}
+	if v.VersionLabel.Valid {
+		label := v.VersionLabel.String
+		out.Label = &label
+	}
+	return out
+}
+
+func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) (service.Secret, error) {
+	q := s.queries(ctx)
+	// The deferred FK lets the secret point at its first version before that
+	// row exists; both commit together (the caller runs this in a tx).
+	if _, err := q.CreateSecret(ctx, sqlc.CreateSecretParams{
+		ID:               toPgUUID(rec.ID),
+		VaultID:          toPgUUID(rec.VaultID),
+		WorkspaceID:      toPgUUID(rec.WorkspaceID),
+		Type:             sqlc.SecretType(rec.Type),
+		Label:            rec.Label,
+		Description:      rec.Description,
+		Tags:             rec.Tags,
+		EnvironmentTag:   sqlc.EnvironmentTag(rec.EnvironmentTag),
+		CurrentVersionID: toPgUUID(rec.VersionID),
+		ExpiresAt:        toPgOptTime(rec.ExpiresAt),
+		CreatedBy:        toPgUUID(rec.CreatedBy),
+	}); err != nil {
+		return service.Secret{}, err
+	}
+	if _, err := q.CreateSecretVersion(ctx, sqlc.CreateSecretVersionParams{
+		ID:            toPgUUID(rec.VersionID),
+		SecretID:      toPgUUID(rec.ID),
+		WorkspaceID:   toPgUUID(rec.WorkspaceID),
+		VersionNumber: 1,
+		FieldsEnc:     rec.FieldsEnc,
+		CreatedBy:     toPgUUID(rec.CreatedBy),
+	}); err != nil {
+		return service.Secret{}, err
+	}
+	return s.Get(ctx, rec.WorkspaceID, rec.VaultID, rec.ID)
+}
+
+func nullSecretType(v string) sqlc.NullSecretType {
+	return sqlc.NullSecretType{SecretType: sqlc.SecretType(v), Valid: v != ""}
+}
+
+func nullEnvironmentTag(v string) sqlc.NullEnvironmentTag {
+	return sqlc.NullEnvironmentTag{EnvironmentTag: sqlc.EnvironmentTag(v), Valid: v != ""}
+}
+
+func nullSecretStatus(v string) sqlc.NullSecretStatus {
+	return sqlc.NullSecretStatus{SecretStatus: sqlc.SecretStatus(v), Valid: v != ""}
+}
+
+func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *service.SecretFilter, limit, offset int) (service.SecretPage, error) {
+	q := s.queries(ctx)
+	// A non-nil empty array: NULL would make cardinality() NULL and match
+	// nothing.
+	tags := f.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	search := escapeLike(f.Search)
+	rows, err := q.ListSecrets(ctx, sqlc.ListSecretsParams{
+		VaultID:        toPgUUID(vaultID),
+		WorkspaceID:    toPgUUID(workspaceID),
+		Type:           nullSecretType(f.Type),
+		EnvironmentTag: nullEnvironmentTag(f.EnvironmentTag),
+		Status:         nullSecretStatus(f.Status),
+		Tags:           tags,
+		Search:         search,
+		PageLimit:      int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
+		PageOffset:     int32(offset), //nolint:gosec // page * perPage of clamped values
+	})
+	if err != nil {
+		return service.SecretPage{}, err
+	}
+	page := service.SecretPage{Secrets: make([]service.Secret, len(rows))}
+	for i := range rows {
+		r := &rows[i]
+		page.Secrets[i] = toSecret(&sqlc.GetSecretRow{
+			ID: r.ID, VaultID: r.VaultID, WorkspaceID: r.WorkspaceID, Type: r.Type, Label: r.Label,
+			Description: r.Description, Tags: r.Tags, EnvironmentTag: r.EnvironmentTag,
+			CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			DeletedAt: r.DeletedAt, CurrentVersionNumber: r.CurrentVersionNumber,
+		})
+		page.Total = int(r.TotalCount)
+	}
+	if len(rows) == 0 && offset > 0 {
+		total, err := q.CountSecrets(ctx, sqlc.CountSecretsParams{
+			VaultID:        toPgUUID(vaultID),
+			WorkspaceID:    toPgUUID(workspaceID),
+			Type:           nullSecretType(f.Type),
+			EnvironmentTag: nullEnvironmentTag(f.EnvironmentTag),
+			Status:         nullSecretStatus(f.Status),
+			Tags:           tags,
+			Search:         search,
+		})
+		if err != nil {
+			return service.SecretPage{}, err
+		}
+		page.Total = int(total)
+	}
+	return page, nil
+}
+
+func (s *secretStore) Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, error) {
+	r, err := s.queries(ctx).GetSecret(ctx, sqlc.GetSecretParams{
+		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.Secret{}, service.ErrSecretNotFound
+		}
+		return service.Secret{}, err
+	}
+	return toSecret(&r), nil
+}
+
+func (s *secretStore) CurrentVersion(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.SecretVersion, error) {
+	v, err := s.queries(ctx).GetCurrentSecretVersion(ctx, sqlc.GetCurrentSecretVersionParams{
+		SecretID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.SecretVersion{}, service.ErrSecretNotFound
+		}
+		return service.SecretVersion{}, err
+	}
+	return toSecretVersion(&v), nil
+}
+
+func (s *secretStore) LockForUpdate(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.LockedSecret, error) {
+	q := s.queries(ctx)
+	r, err := q.LockSecretForUpdate(ctx, sqlc.LockSecretForUpdateParams{
+		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.LockedSecret{}, service.ErrSecretNotFound
+		}
+		return service.LockedSecret{}, err
+	}
+	// A new statement, so it sees the version committed by whichever edit we
+	// waited for (READ COMMITTED takes a fresh snapshot per statement).
+	v, err := q.GetSecretVersionByID(ctx, sqlc.GetSecretVersionByIDParams{
+		ID: r.CurrentVersionID, WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		return service.LockedSecret{}, err
+	}
+	return service.LockedSecret{
+		Type:             string(r.Type),
+		CurrentVersion:   int(v.VersionNumber),
+		CurrentFieldsEnc: v.FieldsEnc,
+	}, nil
+}
+
+func (s *secretStore) AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID) (service.SecretVersion, error) {
+	v, err := s.queries(ctx).CreateSecretVersion(ctx, sqlc.CreateSecretVersionParams{
+		ID:            toPgUUID(versionID),
+		SecretID:      toPgUUID(secretID),
+		WorkspaceID:   toPgUUID(workspaceID),
+		VersionNumber: int32(number), //nolint:gosec // version counts stay far below 2^31
+		FieldsEnc:     fieldsEnc,
+		CreatedBy:     toPgUUID(createdBy),
+	})
+	if err != nil {
+		return service.SecretVersion{}, err
+	}
+	return toSecretVersion(&v), nil
+}
+
+func (s *secretStore) Update(ctx context.Context, workspaceID, vaultID, id uuid.UUID, u *service.SecretMetadataUpdate) error {
+	params := sqlc.UpdateSecretParams{
+		Label:        optText(u.Label),
+		Description:  optText(u.Description),
+		Tags:         u.Tags,
+		SetExpiresAt: u.SetExpiresAt,
+		ExpiresAt:    toPgOptTime(u.ExpiresAt),
+		ID:           toPgUUID(id),
+		VaultID:      toPgUUID(vaultID),
+		WorkspaceID:  toPgUUID(workspaceID),
+	}
+	if u.EnvironmentTag != nil {
+		params.EnvironmentTag = nullEnvironmentTag(*u.EnvironmentTag)
+	}
+	if u.CurrentVersionID != nil {
+		params.CurrentVersionID = toPgUUID(*u.CurrentVersionID)
+	}
+	return s.queries(ctx).UpdateSecret(ctx, params)
+}
+
+func (s *secretStore) Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error {
+	n, err := s.queries(ctx).TrashSecret(ctx, sqlc.TrashSecretParams{
+		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrSecretNotFound
+	}
+	return nil
+}
+
+func (s *secretStore) Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error {
+	n, err := s.queries(ctx).RestoreSecret(ctx, sqlc.RestoreSecretParams{
+		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrSecretNotFound
+	}
+	return nil
+}

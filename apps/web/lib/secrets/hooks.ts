@@ -1,0 +1,88 @@
+"use client";
+
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
+import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
+import {
+  secretService,
+  type SecretInput,
+  type SecretListParams,
+  type SecretPatch,
+} from "@/services/secrets";
+
+/**
+ * Secret data hooks. Metadata is cached under the workspace-scoped key;
+ * decrypted values never are (see useRevealSecret).
+ */
+
+export function useSecrets(vaultId: string, params: SecretListParams) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "vaults", "detail", vaultId, "secrets", params),
+    queryFn: () => secretService.list(vaultId, { ...params, perPage: 100 }),
+    enabled: !!current,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useSecret(vaultId: string, id: string) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "vaults", "detail", vaultId, "secret", id),
+    queryFn: () => secretService.get(vaultId, id),
+    enabled: !!current,
+    retry: false,
+  });
+}
+
+/**
+ * Decrypts on demand. A mutation, not a query: the values live only in the
+ * calling component's state and are gone when it unmounts or re-seals.
+ */
+export function useRevealSecret(vaultId: string, id: string) {
+  return useMutation({ mutationFn: () => secretService.reveal(vaultId, id) });
+}
+
+function useInvalidateSecrets() {
+  const queryClient = useQueryClient();
+  const { current } = useCurrentWorkspace();
+  return async () => {
+    await Promise.all([
+      // The vault (its secret count) and everything under it.
+      queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "vaults") }),
+      queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
+    ]);
+  };
+}
+
+export function useCreateSecret(vaultId: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: (input: SecretInput) => secretService.create(vaultId, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateSecret(vaultId: string, id: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: (patch: SecretPatch) => secretService.update(vaultId, id, patch),
+    onSuccess: invalidate,
+  });
+}
+
+export function useTrashSecret(vaultId: string, id: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: () => secretService.trash(vaultId, id),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRestoreSecret(vaultId: string, id: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: () => secretService.restore(vaultId, id),
+    onSuccess: invalidate,
+  });
+}

@@ -16,6 +16,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
@@ -82,6 +83,7 @@ func main() {
 		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog),
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:     handler.NewVaultHandler(svcs.vaults),
+		Secret:    handler.NewSecretHandler(svcs.secrets, zapLog),
 	}
 	mw := router.Middleware{
 		// The auth middleware checks every signature-valid token against the
@@ -236,6 +238,7 @@ type services struct {
 	sessions     *service.SessionRevoker
 	workspaces   *service.WorkspaceService
 	vaults       *service.VaultService
+	secrets      *service.SecretService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -257,13 +260,20 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, log)
+	vaultStore := postgres.NewVaultStore(db)
+	// The key was validated at config load (SECURITY.md §2.2).
+	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	if err != nil {
+		log.Fatal("failed to initialize secret encryption", zap.Error(err))
+	}
 	return services{
 		user:         userService,
 		refresh:      refreshService,
 		accessTokens: accessTokenService,
 		sessions:     sessionRevoker,
 		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db)),
-		vaults:       service.NewVaultService(postgres.NewVaultStore(db)),
+		vaults:       service.NewVaultService(vaultStore),
+		secrets:      service.NewSecretService(postgres.NewSecretStore(db), vaultStore, cipher, transactor),
 	}
 }
 

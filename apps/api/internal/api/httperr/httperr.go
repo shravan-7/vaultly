@@ -91,6 +91,23 @@ func fromVaultError(err error) *apperrors.AppError {
 	case errors.Is(err, service.ErrInvalidVaultColor):
 		return apperrors.ValidationError("Color must be a hex color like #6366f1.", "color")
 	default:
+		return fromSecretError(err)
+	}
+}
+
+// fromSecretError maps the secret errors (Slice 1.4). A decrypt failure is
+// a 500 with a generic message: the client learns nothing about why.
+func fromSecretError(err error) *apperrors.AppError {
+	var verr *service.SecretValidationError
+	switch {
+	case errors.Is(err, service.ErrSecretNotFound):
+		return apperrors.NotFound("Secret not found.")
+	case errors.As(err, &verr):
+		// "fields.password: is required" — the field leads, as in `details`.
+		return apperrors.ValidationError(verr.Error(), verr.Field)
+	case errors.Is(err, service.ErrSecretDecrypt):
+		return apperrors.Internal(err, "The secret could not be decrypted.")
+	default:
 		return nil
 	}
 }

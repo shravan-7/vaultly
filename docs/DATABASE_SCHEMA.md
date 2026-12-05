@@ -407,7 +407,7 @@ CREATE INDEX vault_memberships_expires_at_idx    ON vault_memberships (expires_a
 Stores secret metadata. Sensitive field values live in `secret_versions`, not here.
 
 ```sql
--- 000011_secrets.up.sql
+-- 000010_secrets.up.sql
 
 CREATE TABLE secrets (
     id                  UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -431,7 +431,12 @@ CREATE TABLE secrets (
     created_by          UUID            NOT NULL REFERENCES users (id),
     created_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
-    deleted_at          TIMESTAMPTZ                     -- soft delete (trashed)
+    deleted_at          TIMESTAMPTZ,                    -- set when trashed
+
+    CONSTRAINT secrets_label_length_chk CHECK (char_length(btrim(label)) BETWEEN 1 AND 128),
+    CONSTRAINT secrets_description_length_chk CHECK (char_length(description) <= 1000),
+    CONSTRAINT secrets_tags_count_chk CHECK (cardinality(tags) <= 20),
+    CONSTRAINT secrets_trash_consistent_chk CHECK ((status = 'trashed') = (deleted_at IS NOT NULL))
 );
 
 CREATE INDEX secrets_vault_id_idx       ON secrets (vault_id);
@@ -450,7 +455,7 @@ CREATE INDEX secrets_tags_idx           ON secrets USING GIN (tags);
 Immutable version history for each secret. Sensitive fields stored as a single AES-256-GCM encrypted blob.
 
 ```sql
--- 000012_secret_versions.up.sql
+-- 000011_secret_versions.up.sql
 
 CREATE TABLE secret_versions (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -458,7 +463,7 @@ CREATE TABLE secret_versions (
     secret_id       UUID        NOT NULL REFERENCES secrets (id) ON DELETE CASCADE,
     workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
 
-    version_number  INT         NOT NULL,               -- auto-incremented per secret
+    version_number  INT         NOT NULL CHECK (version_number >= 1),  -- auto-incremented per secret
     version_label   TEXT,                               -- optional human-readable tag (e.g. "pre-rotation")
 
     -- Encrypted payload: base64(nonce || ciphertext)
@@ -488,7 +493,7 @@ ALTER TABLE secrets
 
 **Encrypted payload format:**
 
-The `fields_enc` column stores `base64(12-byte-nonce || ciphertext)`. The plaintext being encrypted is a JSON object whose shape is determined by the secret's `type`:
+The `fields_enc` column stores `base64(12-byte-nonce || ciphertext || tag)`, sealed with the secret's id as GCM associated data (ADR-032). The plaintext being encrypted is a JSON object whose shape is determined by the secret's `type`:
 
 ```json
 // type = password

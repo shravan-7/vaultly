@@ -885,48 +885,71 @@ freed.
 
 ## 9. Secret Endpoints
 
-All secret endpoints require `Authorization` + `X-Workspace-ID`.
+All secret endpoints require `Authorization` + `X-Workspace-ID`. The vault
+must be live and in that workspace (else `404`), and the secret must be in
+that vault (else `404`). Implemented in Slice 1.4 (ADR-032).
 
-### GET /vaults/:vault_id/secrets
-
-**Role:** vault member
-
-**Query params:** `page`, `per_page`, `type`, `environment_tag`, `status` (active/expired/trashed), `tags`, `search`
-
-**Response `200`:**
+**Secret object:**
 
 ```json
 {
-  "data": [
-    {
-      "id": "uuid",
-      "vaultId": "uuid",
-      "type": "api_key",
-      "label": "Stripe Production",
-      "description": "Main Stripe API key",
-      "tags": ["billing", "production"],
-      "environmentTag": "production",
-      "status": "active",
-      "expiresAt": "2026-12-01T00:00:00Z",
-      "currentVersionNumber": 3,
-      "createdBy": "uuid",
-      "createdAt": "2026-05-16T10:00:00Z",
-      "updatedAt": "2026-05-16T10:00:00Z"
-    }
-  ],
-  "meta": { "page": 1, "perPage": 20, "total": 8 }
+  "id": "uuid",
+  "vaultId": "uuid",
+  "workspaceId": "uuid",
+  "type": "api_key",
+  "label": "Stripe Production",
+  "description": "Main Stripe API key",
+  "tags": ["billing", "production"],
+  "environmentTag": "production",
+  "status": "active",
+  "expiresAt": "2026-12-01T00:00:00Z",
+  "currentVersionNumber": 3,
+  "fields": null,
+  "createdBy": "uuid",
+  "createdAt": "2026-05-16T10:00:00Z",
+  "updatedAt": "2026-05-16T10:00:00Z"
 }
 ```
 
-**Note:** Secret value fields are **never returned in list responses** — only in the single-secret GET with explicit `reveal=true`.
+`fields` is `null` in every response except a reveal.
+
+**Fields per type** (unknown fields are rejected; absent optional fields are
+stored as `""`; each value ≤ 64 KiB):
+
+| Type            | Fields                                                                 | Required             |
+| --------------- | ---------------------------------------------------------------------- | -------------------- |
+| `password`      | `username`, `password`, `url`, `notes`                                 | `password`           |
+| `api_key`       | `service`, `key`, `environment`, `notes`                               | `key`                |
+| `env_file`      | `environment`, `content`                                               | `content`            |
+| `ssh_key`       | `privateKey`, `publicKey`, `passphrase`, `host`, `username`            | `privateKey`         |
+| `db_credential` | `host`, `port`, `database`, `username`, `password`, `sslMode`, `notes` | `host`, `password`   |
+
+**Metadata rules:** `label` 1–128 characters on one line; `description` ≤
+1000; `tags` ≤ 20, each lowercased, trimmed, deduplicated and matching
+`^[a-z0-9][a-z0-9._-]{0,31}$`; `environmentTag` one of `production`,
+`staging`, `development`, `other` (default `other`); `expiresAt` optional, in
+the future.
+
+### GET /vaults/:vault_id/secrets
+
+**Role:** owner (Milestone 1)
+
+**Query params:** `page`, `perPage` (max 100), `type`, `environmentTag` (or
+`environment_tag`), `status` (`active`/`expired`/`trashed`; default: all but
+trashed), `tags` (comma-separated or repeated; matches secrets carrying
+**all** of them), `search` (case-insensitive substring of label, description
+or any tag)
+
+Most recently updated first. **Response `200`:** `data` is an array of secret
+objects (`fields: null`), `meta` is `{ page, perPage, total }`.
 
 ---
 
 ### POST /vaults/:vault_id/secrets
 
-**Role:** member, admin, owner · **Plan guard:** secret count per vault
+**Role:** owner
 
-The request body shape varies by `type`. All value fields are encrypted server-side before storage.
+All value fields are encrypted server-side before storage.
 
 **Request (type = api_key):**
 
@@ -947,96 +970,47 @@ The request body shape varies by `type`. All value fields are encrypted server-s
 }
 ```
 
-**Request (type = db_credential):**
+**Response `201`:** the secret object, version 1, `fields: null`.
 
-```json
-{
-  "type": "db_credential",
-  "label": "Prod Postgres",
-  "tags": ["database"],
-  "environmentTag": "production",
-  "fields": {
-    "host": "db.example.com",
-    "port": "5432",
-    "database": "myapp",
-    "username": "app_user",
-    "password": "s3cr3t",
-    "sslMode": "require",
-    "notes": ""
-  }
-}
-```
-
-**Response `201`:** Secret metadata object (no value fields in response).
+**Errors:** `validation_error` (`field` names the offender, e.g.
+`fields.password`), `not_found` (vault)
 
 ---
 
 ### GET /vaults/:vault_id/secrets/:id
 
-**Role:** vault member
+**Role:** owner
 
-**Query params:** `reveal=true` (required to receive decrypted value fields)
+**Query params:** `reveal=true` to receive the decrypted `fields`.
 
-**Response `200` (reveal=false — default):**
+Without `reveal`, the secret object with `fields: null`. With `reveal=true`,
+the same object with `fields` filled in, sent with `Cache-Control: no-store`.
+Trashed secrets can be read (and revealed) so they can be inspected before
+restoring.
 
-```json
-{
-  "data": {
-    "id": "uuid",
-    "type": "api_key",
-    "label": "Stripe Production",
-    "description": "",
-    "tags": ["billing"],
-    "environmentTag": "production",
-    "status": "active",
-    "expiresAt": "2026-12-01T00:00:00Z",
-    "currentVersionNumber": 3,
-    "fields": null,
-    "createdAt": "...",
-    "updatedAt": "..."
-  }
-}
-```
+`reveal=true` will record a `secret.viewed` audit entry (Slice 1.7).
 
-**Response `200` (reveal=true):**
-
-```json
-{
-  "data": {
-    "id": "uuid",
-    "type": "api_key",
-    "label": "Stripe Production",
-    "fields": {
-      "service": "Stripe",
-      "key": "sk_live_...",
-      "environment": "production",
-      "notes": ""
-    },
-    ...
-  }
-}
-```
-
-`reveal=true` triggers a `secret.viewed` audit log entry.
-
-**Errors:** `vault_access_denied`, `not_found`, `secret_expired` (blocked if status = expired and user is viewer)
+**Errors:** `not_found`, `internal_error` (the stored value failed to decrypt)
 
 ---
 
 ### PATCH /vaults/:vault_id/secrets/:id
 
-**Role:** member (own secrets), admin, owner
+**Role:** owner
 
-Creates a new version automatically. Returns updated metadata (no value fields).
+Any subset of `label`, `description`, `tags`, `environmentTag`, `expiresAt`
+(`null` clears it) and `fields`. `fields` replaces the values: if they differ
+from the current version, a new version is created (the type can't change).
+Metadata-only edits don't create versions. An empty body is a
+`validation_error`.
 
 **Request:**
 
 ```json
 {
   "label": "Stripe Production v2",
-  "description": "Rotated key",
   "tags": ["billing", "rotated"],
-  "expiresAt": "2027-01-01T00:00:00Z",
+  "expiresAt": null,
   "fields": {
     "service": "Stripe",
     "key": "sk_live_newkey...",
@@ -1046,15 +1020,18 @@ Creates a new version automatically. Returns updated metadata (no value fields).
 }
 ```
 
-**Response `200`:** Updated secret metadata with new `current_version_number`.
+**Response `200`:** the updated secret object (`fields: null`), with the new
+`currentVersionNumber` if the values changed.
+
+**Errors:** `validation_error`, `not_found` (also for a trashed secret)
 
 ---
 
 ### DELETE /vaults/:vault_id/secrets/:id
 
-**Role:** member (own secrets), admin, owner
+**Role:** owner
 
-Soft-deletes (moves to trash).
+Moves the secret to the trash (`status: trashed`).
 
 **Response `200`:**
 
@@ -1066,15 +1043,14 @@ Soft-deletes (moves to trash).
 
 ### POST /vaults/:vault_id/secrets/:id/restore
 
-**Role:** admin, owner
+**Role:** owner
 
-Restores a trashed secret.
+Takes a trashed secret out of the trash: `active`, or `expired` if its
+`expiresAt` has passed.
 
-**Response `200`:**
+**Response `200`:** the restored secret object.
 
-```json
-{ "data": { "message": "Secret restored." } }
-```
+**Errors:** `not_found` (no such secret, or not in the trash)
 
 ---
 

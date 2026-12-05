@@ -1,0 +1,380 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Controller, useForm } from "react-hook-form";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import {
+  PageHeader,
+  buttonStyles,
+  fieldErrorStyles,
+  fieldStyles,
+  labelStyles,
+  toast,
+} from "@/components/app";
+import { getErrorMessage } from "@/lib/api-errors";
+import { useCreateSecret, useUpdateSecret } from "@/lib/secrets/hooks";
+import { SECRET_TYPES, secretTypeSpec, type SecretFieldSpec } from "@/lib/secrets/types";
+import {
+  ENVIRONMENT_TAGS,
+  SECRET_DESCRIPTION_MAX,
+  SECRET_LABEL_MAX,
+  type EnvironmentTag,
+  type Secret,
+  type SecretType,
+  type Vault,
+} from "@/types";
+import { TagInput } from "./tag-input";
+
+interface FormValues {
+  label: string;
+  description: string;
+  environmentTag: EnvironmentTag;
+  tags: string[];
+  fields: Record<string, string>;
+}
+
+/**
+ * SecretForm - create a secret (pick a type, then fill it) or edit one
+ *
+ * Editing starts from the revealed values; saving changed values creates a
+ * new version on the server, while metadata-only edits don't.
+ */
+export function SecretForm({
+  vault,
+  secret,
+}: {
+  vault: Vault;
+  /** The secret to edit, revealed (fields present). Absent = create. */
+  secret?: Secret;
+}) {
+  const [type, setType] = useState<SecretType | null>(secret?.type ?? null);
+  const backHref = secret ? `/vaults/${vault.id}/secrets/${secret.id}` : `/vaults/${vault.id}`;
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <Link
+        href={backHref}
+        className="env-no-theme text-env-cream-mid hover:text-env-cream mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
+      >
+        <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
+        {secret ? secret.label : vault.name}
+      </Link>
+      {type ? (
+        <SecretFields
+          vault={vault}
+          type={type}
+          secret={secret}
+          onChangeType={secret ? undefined : () => setType(null)}
+        />
+      ) : (
+        <TypePicker onPick={setType} vaultName={vault.name} />
+      )}
+    </div>
+  );
+}
+
+function TypePicker({
+  onPick,
+  vaultName,
+}: {
+  onPick: (type: SecretType) => void;
+  vaultName: string;
+}) {
+  return (
+    <>
+      <PageHeader
+        title="New secret"
+        description={`What are you storing in ${vaultName}? Each type has its own fields.`}
+      />
+      <div className="mt-8 grid gap-3 sm:grid-cols-2" role="list">
+        {SECRET_TYPES.map(({ type, label, description, icon: Icon }) => (
+          <button
+            key={type}
+            type="button"
+            role="listitem"
+            onClick={() => onPick(type)}
+            className="border-env-line hover:border-env-cream-dim hover:bg-env-cream-faint flex items-start gap-4 rounded-sm border p-4 text-left transition-colors"
+          >
+            <span
+              aria-hidden="true"
+              className="border-env-line text-env-cream-mid flex size-9 shrink-0 items-center justify-center rounded-sm border"
+            >
+              <Icon size={16} strokeWidth={1.75} />
+            </span>
+            <span>
+              <span className="text-env-cream block text-[14px] font-semibold">{label}</span>
+              <span className="text-env-cream-mid mt-1 block text-[13px] leading-relaxed">
+                {description}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function SecretFields({
+  vault,
+  type,
+  secret,
+  onChangeType,
+}: {
+  vault: Vault;
+  type: SecretType;
+  secret?: Secret | undefined;
+  onChangeType?: (() => void) | undefined;
+}) {
+  const router = useRouter();
+  const spec = secretTypeSpec(type);
+  const create = useCreateSecret(vault.id);
+  const update = useUpdateSecret(vault.id, secret?.id ?? "");
+  const pending = create.isPending || update.isPending;
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<FormValues>({
+    defaultValues: {
+      label: secret?.label ?? "",
+      description: secret?.description ?? "",
+      environmentTag: secret?.environmentTag ?? "other",
+      tags: secret?.tags ?? [],
+      fields: Object.fromEntries(spec.fields.map((f) => [f.name, secret?.fields?.[f.name] ?? ""])),
+    },
+  });
+
+  const onSubmit = async (values: FormValues) => {
+    setFormError(null);
+    const payload = {
+      label: values.label.trim(),
+      description: values.description.trim(),
+      environmentTag: values.environmentTag,
+      tags: values.tags,
+      fields: values.fields,
+    };
+    try {
+      if (secret) {
+        const saved = await update.mutateAsync(payload);
+        toast.success(
+          "Secret saved",
+          saved.currentVersionNumber > secret.currentVersionNumber
+            ? `New values saved as version ${saved.currentVersionNumber}.`
+            : undefined,
+        );
+        router.push(`/vaults/${vault.id}/secrets/${secret.id}`);
+      } else {
+        const created = await create.mutateAsync({ type, ...payload });
+        toast.success("Secret stored", `${created.label} is encrypted in ${vault.name}.`);
+        router.push(`/vaults/${vault.id}/secrets/${created.id}`);
+      }
+    } catch (err) {
+      setFormError(getErrorMessage(err));
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={secret ? `Edit ${secret.label}` : `New ${spec.label.toLowerCase()}`}
+        description={spec.description}
+        actions={
+          onChangeType && (
+            <button type="button" className={buttonStyles.ghost} onClick={onChangeType}>
+              Change type
+            </button>
+          )
+        }
+      />
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
+        <fieldset className="border-env-line space-y-5 rounded-sm border p-5">
+          <legend className="env-label px-1.5 text-[10px]">About</legend>
+          <div>
+            <label htmlFor="secret-label" className={labelStyles}>
+              Label
+            </label>
+            <input
+              id="secret-label"
+              autoComplete="off"
+              maxLength={SECRET_LABEL_MAX}
+              disabled={pending}
+              aria-invalid={errors.label ? true : undefined}
+              {...register("label", {
+                validate: (v) => v.trim() !== "" || "Label is required",
+              })}
+              className={`${fieldStyles} mt-2`}
+              placeholder={spec.example}
+            />
+            {errors.label && (
+              <p role="alert" className={fieldErrorStyles}>
+                {errors.label.message}
+              </p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="secret-description" className={labelStyles}>
+              Description <span className="tracking-normal normal-case">(optional)</span>
+            </label>
+            <textarea
+              id="secret-description"
+              rows={2}
+              maxLength={SECRET_DESCRIPTION_MAX}
+              disabled={pending}
+              {...register("description")}
+              className={`${fieldStyles} mt-2 resize-y`}
+            />
+          </div>
+          <div className="grid gap-5 sm:grid-cols-[200px_minmax(0,1fr)]">
+            <div>
+              <label htmlFor="secret-env" className={labelStyles}>
+                Environment
+              </label>
+              <select
+                id="secret-env"
+                disabled={pending}
+                {...register("environmentTag")}
+                className={`${fieldStyles} mt-2`}
+              >
+                {ENVIRONMENT_TAGS.map((e) => (
+                  <option key={e.value} value={e.value}>
+                    {e.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="secret-tags" className={labelStyles}>
+                Tags
+              </label>
+              <div className="mt-2">
+                <Controller
+                  control={control}
+                  name="tags"
+                  render={({ field }) => (
+                    <TagInput
+                      id="secret-tags"
+                      value={field.value}
+                      onChange={field.onChange}
+                      disabled={pending}
+                    />
+                  )}
+                />
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset className="border-env-line space-y-5 rounded-sm border p-5">
+          <legend className="env-label px-1.5 text-[10px]">Values · encrypted</legend>
+          {spec.fields.map((field) => (
+            <ValueField
+              key={field.name}
+              field={field}
+              disabled={pending}
+              error={errors.fields?.[field.name]?.message}
+              registration={register(`fields.${field.name}`, {
+                validate: (v) =>
+                  !field.required || (v ?? "").trim() !== "" || `${field.label} is required`,
+              })}
+            />
+          ))}
+          <p className="text-env-cream-dim text-[12.5px]">
+            Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
+            someone reveals them.
+          </p>
+        </fieldset>
+
+        {formError && (
+          <p role="alert" className="env-num text-env-red-ink text-[12.5px]">
+            {formError}
+          </p>
+        )}
+        <div className="flex justify-end gap-3">
+          <button
+            type="button"
+            className={buttonStyles.outline}
+            disabled={pending}
+            onClick={() => router.back()}
+          >
+            Cancel
+          </button>
+          <button type="submit" className={buttonStyles.primary} disabled={pending}>
+            {pending ? "Saving…" : secret ? "Save changes" : "Store secret"}
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+function ValueField({
+  field,
+  disabled,
+  error,
+  registration,
+}: {
+  field: SecretFieldSpec;
+  disabled: boolean;
+  error: string | undefined;
+  registration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
+}) {
+  const [shown, setShown] = useState(false);
+  const id = `field-${field.name}`;
+  const common = {
+    id,
+    disabled,
+    autoComplete: "off",
+    spellCheck: false,
+    placeholder: field.placeholder,
+    "aria-invalid": error ? true : undefined,
+    ...registration,
+  } as const;
+
+  return (
+    <div>
+      <label htmlFor={id} className={labelStyles}>
+        {field.label}
+        {!field.required && <span className="tracking-normal normal-case"> (optional)</span>}
+      </label>
+      {field.multiline ? (
+        <textarea
+          {...common}
+          rows={field.name === "content" || field.name === "privateKey" ? 8 : 3}
+          className={`${fieldStyles} mt-2 resize-y`}
+        />
+      ) : (
+        <div className="relative mt-2">
+          <input
+            {...common}
+            type={field.sensitive && !shown ? "password" : "text"}
+            className={`${fieldStyles} ${field.sensitive ? "pr-12" : ""}`}
+          />
+          {field.sensitive && (
+            <button
+              type="button"
+              onClick={() => setShown(!shown)}
+              aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
+              className="text-env-cream-dim hover:text-env-cream absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
+            >
+              {shown ? (
+                <EyeOff size={15} strokeWidth={1.75} />
+              ) : (
+                <Eye size={15} strokeWidth={1.75} />
+              )}
+            </button>
+          )}
+        </div>
+      )}
+      {error && (
+        <p role="alert" className={fieldErrorStyles}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

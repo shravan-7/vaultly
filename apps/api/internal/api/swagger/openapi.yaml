@@ -20,7 +20,7 @@ info:
     `vaultly_refresh` HttpOnly cookie and rotated on each refresh.
 
     This spec documents only the endpoints currently implemented. The broader
-    product design (secrets, share links, audit logs) lives in
+    product design (version history, share links, audit logs) lives in
     `docs/API_SPEC.md` and is added here as each feature ships.
 
     The Swagger UI is served at `/docs` in development and staging only — it is
@@ -47,6 +47,11 @@ tags:
       endpoints name their workspace in the `X-Workspace-ID` header.
   - name: Vaults
     description: Groups of secrets inside a workspace. Requires `X-Workspace-ID`.
+  - name: Secrets
+    description: |
+      Encrypted secrets inside a vault (AES-256-GCM, ADR-032). Values appear
+      only in `GET …/secrets/{sid}?reveal=true`; every other response has
+      `fields: null`.
 
 paths:
   /healthz:
@@ -742,6 +747,179 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/secrets:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Secrets]
+      operationId: listSecrets
+      summary: List a vault's secrets
+      description: Metadata only, most recently updated first. Trashed secrets are left out unless `status=trashed`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/SecretType" } }
+        - { name: environmentTag, in: query, schema: { $ref: "#/components/schemas/EnvironmentTag" } }
+        - { name: status, in: query, schema: { type: string, enum: [active, expired, trashed] } }
+        - { name: tags, in: query, description: Comma-separated; matches secrets carrying all of them., schema: { type: string } }
+        - { name: search, in: query, description: Case-insensitive substring of label, description or any tag., schema: { type: string } }
+      responses:
+        "200":
+          description: One page of secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Secret" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Secrets]
+      operationId: createSecret
+      summary: Store a secret
+      description: Encrypts the fields and stores them as version 1.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateSecretRequest" }
+      responses:
+        "201":
+          description: The stored secret (no values).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Secret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Secrets]
+      operationId: getSecret
+      summary: Get a secret, optionally revealing its values
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: reveal, in: query, description: "`true` decrypts and returns `fields` (sent with Cache-Control: no-store).", schema: { type: boolean } }
+      responses:
+        "200":
+          description: The secret; `fields` is set only with reveal=true.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Secret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Secrets]
+      operationId: updateSecret
+      summary: Edit a secret
+      description: Any subset of the fields. New `fields` that differ from the current values create a new version; metadata edits don't. `expiresAt` null clears it.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateSecretRequest" }
+      responses:
+        "200":
+          description: The updated secret (no values).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Secret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Secrets]
+      operationId: trashSecret
+      summary: Move a secret to the trash
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Moved to trash.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}/restore:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Secrets]
+      operationId: restoreSecret
+      summary: Restore a secret from the trash
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The restored secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Secret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   parameters:
     WorkspaceID:
@@ -1012,6 +1190,30 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    SecretType: { type: string, enum: [password, api_key, env_file, ssh_key, db_credential] }
+    EnvironmentTag: { type: string, enum: [production, staging, development, other] }
+    Secret:
+      type: object
+      required: [id, vaultId, workspaceId, type, label, description, tags, environmentTag, status, expiresAt, currentVersionNumber, fields, createdBy, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        workspaceId: { type: string, format: uuid }
+        type: { $ref: "#/components/schemas/SecretType" }
+        label: { type: string, maxLength: 128 }
+        description: { type: string, maxLength: 1000 }
+        tags: { type: array, items: { type: string }, maxItems: 20 }
+        environmentTag: { $ref: "#/components/schemas/EnvironmentTag" }
+        status: { type: string, enum: [active, expired, trashed] }
+        expiresAt: { type: [string, "null"], format: date-time }
+        currentVersionNumber: { type: integer, minimum: 1 }
+        fields:
+          type: [object, "null"]
+          additionalProperties: { type: string }
+          description: Decrypted values; only present with reveal=true.
+        createdBy: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     PageMeta:
       type: object
       required: [page, perPage, total]
@@ -1028,6 +1230,30 @@ components:
         name: { type: string, minLength: 1, maxLength: 64 }
         description: { type: string, maxLength: 500 }
         color: { type: string, pattern: "^#[0-9a-fA-F]{6}$", description: "Stored lowercase; default #6366f1." }
+    CreateSecretRequest:
+      type: object
+      required: [type, label, fields]
+      properties:
+        type: { $ref: "#/components/schemas/SecretType" }
+        label: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 1000 }
+        tags: { type: array, items: { type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,31}$" }, maxItems: 20 }
+        environmentTag: { $ref: "#/components/schemas/EnvironmentTag" }
+        expiresAt: { type: [string, "null"], format: date-time, description: Must be in the future. }
+        fields:
+          type: object
+          additionalProperties: { type: string, maxLength: 65536 }
+          description: Type-specific values (API_SPEC §9); unknown fields are rejected.
+    UpdateSecretRequest:
+      type: object
+      minProperties: 1
+      properties:
+        label: { type: string, minLength: 1, maxLength: 128 }
+        description: { type: string, maxLength: 1000 }
+        tags: { type: array, items: { type: string }, maxItems: 20 }
+        environmentTag: { $ref: "#/components/schemas/EnvironmentTag" }
+        expiresAt: { type: [string, "null"], format: date-time, description: null clears the expiry. }
+        fields: { type: object, additionalProperties: { type: string } }
     UpdateVaultRequest:
       type: object
       minProperties: 1

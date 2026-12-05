@@ -52,6 +52,22 @@ export async function seedWorkspace(
   return ((await res.json()) as { data: { id: string } }).data.id;
 }
 
+/** Create a vault in a workspace through the API and return its id. */
+export async function seedVault(
+  request: APIRequestContext,
+  email: string,
+  workspaceId: string,
+  name: string,
+): Promise<string> {
+  const token = await apiToken(request, email);
+  const res = await request.post(`${API_BASE}/vaults`, {
+    data: { name },
+    headers: { Authorization: `Bearer ${token}`, "X-Workspace-ID": workspaceId },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return ((await res.json()) as { data: { id: string } }).data.id;
+}
+
 /**
  * Install Playwright's clock in the page, set CLIENT_CLOCK_BEHIND_MS behind
  * real time. Timers run normally; `page.clock.runFor` jumps them forward to
@@ -68,6 +84,22 @@ export async function signIn(page: Page, email: string): Promise<void> {
   await page.locator("#password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.waitForURL("**/dashboard");
+}
+
+/**
+ * Sign in for a feature spec (anything that isn't testing token expiry).
+ *
+ * The E2E API issues 8-second access tokens, and the client refreshes
+ * proactively inside a 60-second skew window, so with a true clock it would
+ * refresh before nearly every request. A `page.goto` that lands mid-refresh
+ * aborts it after the server has rotated the cookie, and the next refresh
+ * presents the old one: reuse detection then signs the user out. Skewing the
+ * client clock (as the token-refresh specs do) leaves refreshing to the
+ * reactive 401 path, which is rare enough not to race the test's navigation.
+ */
+export async function signInForFeatureTest(page: Page, email: string): Promise<void> {
+  await skewClientClockBehind(page);
+  await signIn(page, email);
 }
 
 /** Wait (real time) until the server considers the current access token expired. */

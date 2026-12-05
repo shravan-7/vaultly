@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { registerUser, seedWorkspace, signIn } from "./support";
+import { registerUser, seedWorkspace, signInForFeatureTest } from "./support";
 
 /**
  * Slice 1.3 against the live API: vault CRUD inside the current workspace,
@@ -8,7 +8,7 @@ import { registerUser, seedWorkspace, signIn } from "./support";
 test("vault lifecycle inside a workspace", async ({ page, request }) => {
   const email = await registerUser(request);
   const acmeId = await seedWorkspace(request, email, "Acme");
-  await signIn(page, email);
+  await signInForFeatureTest(page, email);
 
   await page.goto("/vaults");
   await expect(page.getByRole("heading", { name: "No vaults yet" })).toBeVisible();

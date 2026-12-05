@@ -176,7 +176,7 @@ jobs:
           openssl genrsa -out "$RUNNER_TEMP/jwt.pem" 2048
           echo "JWT_PRIVATE_KEY=$(base64 -w 0 "$RUNNER_TEMP/jwt.pem")" >> "$GITHUB_ENV"
           echo "JWT_PUBLIC_KEY=$(openssl rsa -in "$RUNNER_TEMP/jwt.pem" -pubout | base64 -w 0)" >> "$GITHUB_ENV"
-          echo "VAULT_MASTER_KEY=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "VAULT_MASTER_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           rm "$RUNNER_TEMP/jwt.pem"
 
       - name: E2E tests

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { registerUser, signIn } from "./support";
+import { registerUser, signInForFeatureTest } from "./support";
 
 /**
  * Slice 1.2 against the live API: a new user creates workspaces, switches
@@ -27,7 +27,7 @@ const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText
 
 test("workspace lifecycle: create, switch, rename, delete", async ({ page, request }) => {
   const email = await registerUser(request);
-  await signIn(page, email);
+  await signInForFeatureTest(page, email);
 
   await page.goto("/workspaces");
   await expect(page.getByRole("heading", { name: "Create your first workspace" })).toBeVisible();

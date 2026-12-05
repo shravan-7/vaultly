@@ -437,6 +437,35 @@ type RevokedAccessToken struct {
 	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
 }
 
+type Secret struct {
+	ID               pgtype.UUID        `json:"id"`
+	VaultID          pgtype.UUID        `json:"vault_id"`
+	WorkspaceID      pgtype.UUID        `json:"workspace_id"`
+	Type             SecretType         `json:"type"`
+	Label            string             `json:"label"`
+	Description      string             `json:"description"`
+	Tags             []string           `json:"tags"`
+	EnvironmentTag   EnvironmentTag     `json:"environment_tag"`
+	CurrentVersionID pgtype.UUID        `json:"current_version_id"`
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	Status           SecretStatus       `json:"status"`
+	CreatedBy        pgtype.UUID        `json:"created_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type SecretVersion struct {
+	ID            pgtype.UUID        `json:"id"`
+	SecretID      pgtype.UUID        `json:"secret_id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	VersionNumber int32              `json:"version_number"`
+	VersionLabel  pgtype.Text        `json:"version_label"`
+	FieldsEnc     string             `json:"fields_enc"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
 type User struct {
 	ID                    pgtype.UUID        `json:"id"`
 	Email                 string             `json:"email"`

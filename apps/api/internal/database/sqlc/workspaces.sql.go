@@ -47,24 +47,27 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
 SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
        (SELECT count(*) FROM vaults v
-        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
+       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
 FROM workspaces w
 WHERE w.id = $1
   AND w.deleted_at IS NULL
 `
 
 type GetWorkspaceByIDRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	Name       string             `json:"name"`
-	Slug       string             `json:"slug"`
-	Type       WorkspaceType      `json:"type"`
-	Plan       WorkspacePlan      `json:"plan"`
-	OwnerID    pgtype.UUID        `json:"owner_id"`
-	LogoUrl    pgtype.Text        `json:"logo_url"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
-	VaultCount int32              `json:"vault_count"`
+	ID          pgtype.UUID        `json:"id"`
+	Name        string             `json:"name"`
+	Slug        string             `json:"slug"`
+	Type        WorkspaceType      `json:"type"`
+	Plan        WorkspacePlan      `json:"plan"`
+	OwnerID     pgtype.UUID        `json:"owner_id"`
+	LogoUrl     pgtype.Text        `json:"logo_url"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	VaultCount  int32              `json:"vault_count"`
+	SecretCount int32              `json:"secret_count"`
 }
 
 // Not owner-filtered on purpose: the service must tell "no such workspace"
@@ -84,6 +87,7 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWork
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.VaultCount,
+		&i.SecretCount,
 	)
 	return i, err
 }
@@ -91,7 +95,9 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWork
 const listWorkspacesByOwner = `-- name: ListWorkspacesByOwner :many
 SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
        (SELECT count(*) FROM vaults v
-        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count
+        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
+       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
 FROM workspaces w
 WHERE w.owner_id = $1
   AND w.deleted_at IS NULL
@@ -99,17 +105,18 @@ ORDER BY w.created_at, w.id
 `
 
 type ListWorkspacesByOwnerRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	Name       string             `json:"name"`
-	Slug       string             `json:"slug"`
-	Type       WorkspaceType      `json:"type"`
-	Plan       WorkspacePlan      `json:"plan"`
-	OwnerID    pgtype.UUID        `json:"owner_id"`
-	LogoUrl    pgtype.Text        `json:"logo_url"`
-	CreatedAt  pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt  pgtype.Timestamptz `json:"deleted_at"`
-	VaultCount int32              `json:"vault_count"`
+	ID          pgtype.UUID        `json:"id"`
+	Name        string             `json:"name"`
+	Slug        string             `json:"slug"`
+	Type        WorkspaceType      `json:"type"`
+	Plan        WorkspacePlan      `json:"plan"`
+	OwnerID     pgtype.UUID        `json:"owner_id"`
+	LogoUrl     pgtype.Text        `json:"logo_url"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	VaultCount  int32              `json:"vault_count"`
+	SecretCount int32              `json:"secret_count"`
 }
 
 func (q *Queries) ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]ListWorkspacesByOwnerRow, error) {
@@ -133,6 +140,7 @@ func (q *Queries) ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.VaultCount,
+			&i.SecretCount,
 		); err != nil {
 			return nil, err
 		}
