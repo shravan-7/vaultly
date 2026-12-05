@@ -5,7 +5,7 @@ import type { LoginRequest } from "@/types";
 import { apiClient } from "@/services/api-client";
 import { queryClient } from "@/lib/query-client";
 import { useWorkspaceStore } from "@/lib/workspace/store";
-import { loginRequest, logoutRequest } from "./service";
+import { loginRequest, logoutAllRequest, logoutRequest } from "./service";
 import { registerAuthInterceptors } from "./interceptors";
 import { authStore } from "./store";
 
@@ -29,12 +29,33 @@ export async function logout(): Promise<void> {
   } catch {
     // Network/server failure during logout must not strand the user in a half-cleared state.
   } finally {
-    authStore.getState().clearSession();
-    useWorkspaceStore.getState().clearWorkspace();
-    queryClient.clear();
-    if (typeof window !== "undefined") {
-      window.location.assign("/signin");
-    }
+    clearLocalSessionAndRedirect();
+  }
+}
+
+/**
+ * Sign out on every device: the API revokes every refresh token and cuts off
+ * every access token already issued, including this one (API ADR-025).
+ *
+ * Unlike {@link logout}, a server failure is not papered over. Nothing was
+ * revoked, so the other devices are still signed in; this one stays signed in
+ * too, and the error is rethrown for the caller to report.
+ */
+export async function logoutEverywhere(): Promise<void> {
+  await logoutAllRequest();
+  clearLocalSessionAndRedirect();
+}
+
+/**
+ * Reset everything this tab holds for the session (store, workspace choice,
+ * cached queries) and hard-navigate to signin so interceptors start clean.
+ */
+function clearLocalSessionAndRedirect(): void {
+  authStore.getState().clearSession();
+  useWorkspaceStore.getState().clearWorkspace();
+  queryClient.clear();
+  if (typeof window !== "undefined") {
+    window.location.assign("/signin");
   }
 }
 
@@ -42,7 +63,7 @@ export async function logout(): Promise<void> {
 export function useSession() {
   const user = authStore((state) => state.user);
   const isAuthenticated = authStore((state) => state.isAuthenticated);
-  return { user, isAuthenticated, login, logout };
+  return { user, isAuthenticated, login, logout, logoutEverywhere };
 }
 
 /**

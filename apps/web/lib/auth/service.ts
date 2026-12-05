@@ -18,6 +18,11 @@ export async function logoutRequest(): Promise<void> {
   await apiClient.post("/auth/logout");
 }
 
+/** End every session the user has, on every device (API ADR-025). */
+export async function logoutAllRequest(): Promise<void> {
+  await apiClient.post("/auth/logout-all");
+}
+
 /** Exchange the refresh cookie for a new access token; throws on failure. */
 export async function refreshRequest(): Promise<string> {
   const response = await apiClient.post<RefreshResponse>(REFRESH_PATH, {});

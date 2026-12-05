@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
-import { LogOut, Search } from "lucide-react";
+import { LogOut, MonitorSmartphone, Search } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { NAV_ENTRIES } from "./nav-entries";
+import { toast } from "./toast";
 
 /**
  * CommandPalette - ⌘K into the vault
@@ -82,7 +83,7 @@ interface CommandItem {
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
-  const { logout } = useSession();
+  const { logout, logoutEverywhere } = useSession();
 
   const items = useMemo<CommandItem[]>(
     () => [
@@ -100,8 +101,21 @@ export function CommandPalette() {
         icon: LogOut,
         run: () => void logout(),
       },
+      {
+        id: "sign-out-everywhere",
+        label: "Sign out everywhere",
+        group: "Actions",
+        icon: MonitorSmartphone,
+        run: () =>
+          void logoutEverywhere().catch(() =>
+            toast.error(
+              "Couldn't sign out everywhere",
+              "You're still signed in on your devices. Try again.",
+            ),
+          ),
+      },
     ],
-    [router, logout],
+    [router, logout, logoutEverywhere],
   );
 
   // ⌘K / Ctrl+K toggles from anywhere; triggers dispatch the open event.

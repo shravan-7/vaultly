@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsUpDown, LogOut, Settings } from "lucide-react";
+import { ChevronsUpDown, LogOut, MonitorSmartphone, Settings } from "lucide-react";
+import { toast } from "@/components/app/toast";
 import { useSession } from "@/lib/auth";
 
 /**
@@ -11,7 +12,8 @@ import { useSession } from "@/lib/auth";
  *
  * The initials seal (the system's one round object) next to who is signed
  * in; the menu carries the account shortcut and the way out. Signing out
- * is reversible, so it stays an ordinary item - never the red stamp.
+ * is reversible, so it stays an ordinary item - never the red stamp. That
+ * includes "Sign out everywhere": every device signs in again, nothing is lost.
  */
 
 function initialsFor(fullName: string, email: string) {
@@ -27,8 +29,8 @@ function initialsFor(fullName: string, email: string) {
 }
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
-  const { user, logout } = useSession();
-  const [signingOut, setSigningOut] = useState(false);
+  const { user, logout, logoutEverywhere } = useSession();
+  const [signingOut, setSigningOut] = useState<"here" | "everywhere" | null>(null);
 
   // Pre-hydration (persisted session not yet read): skeleton bars where
   // the name and address will land, so the block doesn't pop in.
@@ -53,8 +55,23 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
   const name = user.fullName || user.email;
 
   const handleSignOut = async () => {
-    setSigningOut(true);
+    setSigningOut("here");
     await logout();
+  };
+
+  // On failure nothing was revoked: the user stays signed in everywhere, so
+  // say so and let them retry instead of pretending.
+  const handleSignOutEverywhere = async () => {
+    setSigningOut("everywhere");
+    try {
+      await logoutEverywhere();
+    } catch {
+      setSigningOut(null);
+      toast.error(
+        "Couldn't sign out everywhere",
+        "You're still signed in on your devices. Try again.",
+      );
+    }
   };
 
   return (
@@ -113,7 +130,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
               </Menu.LinkItem>
               <Menu.Item
                 onClick={handleSignOut}
-                disabled={signingOut}
+                disabled={signingOut !== null}
                 className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
               >
                 <LogOut
@@ -122,7 +139,20 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                   aria-hidden="true"
                   className="text-env-cream-dim"
                 />
-                {signingOut ? "Signing out" : "Sign out"}
+                {signingOut === "here" ? "Signing out" : "Sign out"}
+              </Menu.Item>
+              <Menu.Item
+                onClick={handleSignOutEverywhere}
+                disabled={signingOut !== null}
+                className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none data-[disabled]:cursor-default data-[disabled]:opacity-60"
+              >
+                <MonitorSmartphone
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-env-cream-dim"
+                />
+                {signingOut === "everywhere" ? "Signing out everywhere" : "Sign out everywhere"}
               </Menu.Item>
             </Menu.Group>
           </Menu.Popup>
