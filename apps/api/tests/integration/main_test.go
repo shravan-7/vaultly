@@ -240,10 +240,11 @@ type response struct {
 	cookies    []*http.Cookie
 }
 
-// cookie returns the named Set-Cookie cookie, or nil if it was not set.
-func (r response) cookie(name string) *http.Cookie {
+// refreshCookie returns the vaultly_refresh Set-Cookie cookie, or nil if the
+// response did not set (or clear) it.
+func (r response) refreshCookie() *http.Cookie {
 	for _, c := range r.cookies {
-		if c.Name == name {
+		if c.Name == cookie.RefreshCookieName {
 			return c
 		}
 	}
@@ -384,7 +385,7 @@ func (a *testApp) login(t *testing.T, email, pw string) (accessToken, refreshTok
 	var out dto.LoginResponse
 	decodeData(t, res.body, &out)
 
-	if c := res.cookie(cookie.RefreshCookieName); c != nil {
+	if c := res.refreshCookie(); c != nil {
 		refreshToken = c.Value
 	}
 	require.NotEmpty(t, refreshToken, "login must set the vaultly_refresh cookie")
