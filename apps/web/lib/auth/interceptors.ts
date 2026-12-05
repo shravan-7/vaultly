@@ -70,6 +70,14 @@ async function onResponseError(error: AxiosError): Promise<unknown> {
     return Promise.reject(error);
   }
 
+  // The session already ended while this request was in flight (its proactive
+  // refresh failed, and onRequest let it proceed unauthenticated). Another
+  // refresh would present the same dead cookie and race the redirect to
+  // /signin, so just fail.
+  if (!authStore.getState().isAuthenticated) {
+    return Promise.reject(error);
+  }
+
   config[RETRIED] = true;
   try {
     const token = await refreshAccessToken();
