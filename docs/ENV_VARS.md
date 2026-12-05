@@ -236,8 +236,8 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 
 | Variable              | Type  | Required | Default | Description                                                                                                     |
 | --------------------- | ----- | -------- | ------- | --------------------------------------------------------------------------------------------------------------- |
-| `RATE_LIMIT_FREE_RPM` | `int` | No       | `60`    | Requests per minute allowed for free-plan users on authenticated endpoints.                                     |
-| `RATE_LIMIT_PRO_RPM`  | `int` | No       | `300`   | Requests per minute allowed for pro-plan users on authenticated endpoints.                                      |
+| `RATE_LIMIT_FREE_RPM` | `int` | No       | `60`    | Requests per minute allowed per user on authenticated endpoints for the free plan, counted in Redis (ADR-028). Every user is on the free plan until plans exist. Must be at least 1. |
+| `RATE_LIMIT_PRO_RPM`  | `int` | No       | `300`   | Requests per minute allowed for pro-plan users on authenticated endpoints. **Not read yet:** plans don't exist, so it lands with the workspace/plan slices (ADR-028). |
 | `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. Applied regardless of plan. |
 | `LOGIN_MAX_FAILED_ATTEMPTS` | `int` | No | `5` | Failed sign-ins for one email before it is locked (ADR-027). Counted in Redis, keyed by a hash of the normalized email; unknown emails lock the same way. Must be at least 1. |
 | `LOGIN_LOCKOUT_MINUTES` | `int` | No | `15` | How long a locked email stays locked, from its last failed attempt. A successful sign-in clears the count. Must be at least 1. |

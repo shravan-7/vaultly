@@ -295,6 +295,7 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
         "500":
           description: Nothing was revoked (one transaction); the session is still valid and the cookie is kept. Code `internal_error`.
           content:
@@ -454,6 +455,7 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
 components:
@@ -512,6 +514,15 @@ components:
                   message: Missing or invalid authorization header,
                 },
             }
+    UserRateLimited:
+      description: |
+        Too many authenticated requests from this user: a per-user budget at
+        the user's plan limit (RATE_LIMIT_FREE_RPM, default 60/min, for
+        everyone until plans exist; ADR-028). Code `rate_limit_exceeded`, with
+        X-RateLimit-* headers and Retry-After as for RateLimited.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     RateLimited:
       description: |
         Too many requests from this client IP to the auth endpoints, which

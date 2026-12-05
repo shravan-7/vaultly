@@ -72,7 +72,7 @@ type testApp struct {
 
 	// buildRouter assembles another router over the same stack with its own
 	// auth rate-limit scope and budget (for the rate-limit tests).
-	buildRouter func(scope string, authLimit int) http.Handler
+	buildRouter func(scope string, authLimit, userLimit int) http.Handler
 	db          *sqlc.Queries
 	logs        *observer.ObservedLogs
 	client      *http.Client // no cookie jar: refresh token is ferried explicitly
@@ -201,10 +201,14 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// Redis-backed auth rate limiter. Access logger is a nop so the observer
 	// holds only the user handler's reset/verify token lines. enableDocs=false
 	// keeps the surface minimal.
-	buildRouter := func(scope string, authLimit int) http.Handler {
-		authRateLimit := middleware.RateLimit(ratelimit.NewRedisStore(rdb), scope, authLimit, time.Minute, zap.NewNop())
+	buildRouter := func(scope string, authLimit, userLimit int) http.Handler {
+		store := ratelimit.NewRedisStore(rdb)
+		limits := router.RateLimits{
+			Auth: middleware.RateLimit(store, scope, authLimit, time.Minute, zap.NewNop()),
+			User: middleware.UserRateLimit(store, scope+"-user", ratelimit.FreePlanLimits{RPM: userLimit}, time.Minute, zap.NewNop()),
+		}
 		r, err := router.Setup(
-			healthHandler, userHandler, authMiddleware, authRateLimit, zap.NewNop(),
+			healthHandler, userHandler, authMiddleware, limits, zap.NewNop(),
 			config.DefaultTrustedProxies, []string{"https://example.com"}, false,
 		)
 		if err != nil {
@@ -217,7 +221,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		// The suite's server: every auth request still runs through the real
 		// limiter (and gets its headers), with a budget no test reaches.
 		// TestAuthRateLimit_* builds its own tight-limit server via buildRouter.
-		server:      httptest.NewServer(buildRouter("auth", 100_000)),
+		server:      httptest.NewServer(buildRouter("auth", 100_000, 100_000)),
 		buildRouter: buildRouter,
 		pool:        pool,
 		redis:       rdb,

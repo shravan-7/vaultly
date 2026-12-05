@@ -88,7 +88,7 @@ func main() {
 	// silent trust-everyone / trust-no-one fallback. See ADR-020. The final flag
 	// enables the /docs Swagger UI everywhere except production, where the
 	// endpoint surface should not be exposed.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, newAuthRateLimit(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, newRateLimits(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
@@ -154,14 +154,20 @@ func mustConnectRedis(cfg *config.Config, log *zap.Logger) *database.Redis {
 	return rdb
 }
 
-// newAuthRateLimit builds the limiter for the unauthenticated auth endpoints:
-// a per-client budget of RATE_LIMIT_AUTH_RPM per minute, counted in Redis so
-// every API instance enforces the same limit. While Redis is unreachable it
-// counts in process instead, so the limit degrades to per-instance rather than
+// newRateLimits builds the route-group limiters, counted in Redis so every API
+// instance enforces the same limits. While Redis is unreachable they count in
+// process instead, so the limits degrade to per-instance rather than
 // disappearing (ADR-026).
-func newAuthRateLimit(cfg *config.Config, rdb *database.Redis, log *zap.Logger) func(http.Handler) http.Handler {
+//   - Auth: per client IP, RATE_LIMIT_AUTH_RPM on the unauthenticated auth
+//     endpoints (ADR-026).
+//   - User: per authenticated user, at their plan's budget; everyone is on the
+//     free plan (RATE_LIMIT_FREE_RPM) until plans exist (ADR-028).
+func newRateLimits(cfg *config.Config, rdb *database.Redis, log *zap.Logger) router.RateLimits {
 	store := ratelimit.NewFallbackStore(ratelimit.NewRedisStore(rdb.Client), ratelimit.NewMemoryStore(), log)
-	return middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log)
+	return router.RateLimits{
+		Auth: middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log),
+		User: middleware.UserRateLimit(store, "user", ratelimit.FreePlanLimits{RPM: cfg.RateLimitFreeRPM}, time.Minute, log),
+	}
 }
 
 // closeRedis closes the Redis client at shutdown, logging (not failing on) an

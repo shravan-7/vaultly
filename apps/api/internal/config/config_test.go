@@ -26,6 +26,7 @@ func validConfig() *Config {
 		// Required allowlist (credentials CORS) — no default.
 		CORSAllowedOrigins:     []string{"http://localhost:3000"},
 		RateLimitAuthRPM:       10,
+		RateLimitFreeRPM:       60,
 		LoginMaxFailedAttempts: 5,
 		LoginLockoutMinutes:    15,
 		// OWASP Argon2id defaults — within the validated range.
@@ -174,7 +175,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"APP_ENV", "APP_PORT",
 		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_ACCESS_TOKEN_TTL_SECONDS", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
-		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM",
+		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_FREE_RPM",
 		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
 	} {
@@ -239,11 +240,18 @@ func TestLoad_RateLimitAuthRPM(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	t.Setenv("RATE_LIMIT_AUTH_RPM", "")
+	t.Setenv("RATE_LIMIT_FREE_RPM", "")
 	cfg, err := Load()
 	require.NoError(t, err)
 	assert.Equal(t, 10, cfg.RateLimitAuthRPM)
+	assert.Equal(t, 60, cfg.RateLimitFreeRPM, "PRD §17 free-plan default")
 
 	t.Setenv("RATE_LIMIT_AUTH_RPM", "0")
+	_, err = Load()
+	require.ErrorIs(t, err, errInvalidRateLimit)
+
+	t.Setenv("RATE_LIMIT_AUTH_RPM", "10")
+	t.Setenv("RATE_LIMIT_FREE_RPM", "0")
 	_, err = Load()
 	assert.ErrorIs(t, err, errInvalidRateLimit)
 }

@@ -20,7 +20,7 @@ import (
 // fresh scope so tests never share a budget.
 func rateLimitedServer(t *testing.T, limit int) *testApp {
 	t.Helper()
-	srv := httptest.NewServer(app.buildRouter("auth-it-"+uuid.NewString(), limit))
+	srv := httptest.NewServer(app.buildRouter("auth-it-"+uuid.NewString(), limit, 100_000))
 	t.Cleanup(srv.Close)
 	scoped := *app
 	scoped.server = srv

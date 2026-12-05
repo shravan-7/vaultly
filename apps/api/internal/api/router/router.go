@@ -16,6 +16,16 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
+// RateLimits holds the rate-limiting middleware for each route group.
+type RateLimits struct {
+	// Auth wraps the unauthenticated auth endpoints: a per-client-IP budget
+	// (middleware.RateLimit; ADR-026).
+	Auth func(http.Handler) http.Handler
+	// User wraps the authenticated endpoints: a per-user plan budget
+	// (middleware.UserRateLimit; ADR-028).
+	User func(http.Handler) http.Handler
+}
+
 // Setup configures all routes for the API server and returns the assembled
 // http.Handler (a chi.Router). trustedProxies is the list of IPs/CIDRs allowed
 // to set X-Forwarded-For (loopback-only by default); a bad entry fails fast
@@ -23,9 +33,9 @@ import (
 // corsAllowedOrigins is the allowlist the CORS middleware enforces (localhost
 // dev origins by default). accessLogger drives the per-request access log — in
 // dev it renders a compact positional line, in prod structured JSON; build it
-// with logger.NewAccessLogger. authRateLimit wraps the unauthenticated auth
-// endpoints (build it with middleware.RateLimit; ADR-026).
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, authRateLimit func(http.Handler) http.Handler, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
+// with logger.NewAccessLogger. limits holds the rate limiters for the route
+// groups (ADR-026, ADR-028).
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, limits RateLimits, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
@@ -77,7 +87,7 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 			// probing, and email bombing all go through these, so they share
 			// one per-client-IP budget (RATE_LIMIT_AUTH_RPM; ADR-026).
 			r.Group(func(r chi.Router) {
-				r.Use(authRateLimit)
+				r.Use(limits.Auth)
 				r.Post("/register", userHandler.Register)
 				r.Post("/login", userHandler.Login)
 
@@ -94,6 +104,9 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 		// Protected routes (auth required)
 		r.Group(func(r chi.Router) {
 			r.Use(authMiddleware.RequireAuth())
+			// Per-user plan budget (ADR-028). After RequireAuth, so it keys on
+			// the authenticated user, not the IP.
+			r.Use(limits.User)
 			r.Get("/users/me", userHandler.GetMe)
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
