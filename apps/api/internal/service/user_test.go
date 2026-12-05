@@ -213,9 +213,12 @@ func TestUserService_EmailVerification(t *testing.T) {
 		assert.True(t, verifyData.ExpiresAt.After(time.Now()))
 	})
 
-	t.Run("returns error for non-existent email", func(t *testing.T) {
-		_, err := svc.RequestEmailVerification(ctx, "nonexistent@example.com", 24*time.Hour)
-		assert.ErrorIs(t, err, service.ErrUserNotFound)
+	t.Run("returns no token and no error for non-existent email", func(t *testing.T) {
+		// Enumeration-safe (#44): an unknown email is indistinguishable from a
+		// known one at the service boundary, mirroring RequestPasswordReset.
+		verifyData, err := svc.RequestEmailVerification(ctx, "nonexistent@example.com", 24*time.Hour)
+		require.NoError(t, err)
+		assert.Nil(t, verifyData)
 	})
 
 	t.Run("successfully verifies email with valid token", func(t *testing.T) {

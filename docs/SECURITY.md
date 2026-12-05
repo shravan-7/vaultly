@@ -205,6 +205,34 @@ inside one database transaction. A crash or write failure anywhere in the cascad
 rolls back the whole change, so a changed password is never left with a
 still-valid reset token or lingering sessions (see ADR-019).
 
+### 3.6 Account Enumeration
+
+Unauthenticated endpoints that take an email address must not reveal whether an
+account exists for it.
+
+| Endpoint                                   | Unknown email                                              |
+| ------------------------------------------ | ---------------------------------------------------------- |
+| `POST /api/v1/auth/login`                  | `401 invalid_auth`, same response as a wrong password       |
+| `POST /api/v1/auth/password-reset/request` | `200`, same body as a known email; no token issued         |
+| `POST /api/v1/auth/email-verification/request` | `200`, same body as a known email; no token issued     |
+
+The service methods behind the two request endpoints return `(nil, nil)` for an
+unknown email rather than `ErrUserNotFound`, so the handler has no branch that
+could diverge. Email verification used to answer an unknown email with
+`404 "No account found with this email."`. That leak was closed in #44, trading
+the "no account" hint for consistency with password reset. Both behaviors are
+pinned by handler tests and by end-to-end integration tests
+(`tests/integration/security_test.go`) that assert byte-identical bodies.
+
+Registration (`POST /api/v1/auth/register`) still returns `409 conflict` for an
+existing email. That is inherent to self-service signup and should be mitigated
+by rate limiting, not by masking.
+
+**Known residual:** response *timing* still differs slightly. A known email
+inserts a token row, and an unknown email does not. Equalizing that (for
+example, by enqueueing the email asynchronously for both paths) belongs with the
+mailer work.
+
 ---
 
 ## 4. Two-Factor Authentication Flows

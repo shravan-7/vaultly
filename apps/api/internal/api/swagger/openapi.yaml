@@ -316,8 +316,9 @@ paths:
       summary: Request an email verification link
       description: |
         Generates a new email-verification token for the account matching the
-        email. Unlike password-reset, an unknown email returns **404** here, so
-        this endpoint is not enumeration-safe.
+        email. Enumeration-safe, like password-reset: the response is the same
+        `200` whether or not an account exists, so it cannot be used to
+        probe which emails are registered.
       security: []
       requestBody:
         required: true
@@ -338,7 +339,6 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
-        "404": { $ref: "#/components/responses/NotFound" }
 
   /api/v1/auth/verify-email:
     post:
@@ -444,16 +444,6 @@ components:
                   code: unauthorized,
                   message: Missing or invalid authorization header,
                 },
-            }
-    NotFound:
-      description: The requested resource does not exist. Code `not_found`.
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
-          example:
-            {
-              error:
-                { code: not_found, message: No account found with this email. },
             }
     Conflict:
       description: The request conflicts with existing state. Code `conflict`.

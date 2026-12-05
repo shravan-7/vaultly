@@ -97,3 +97,33 @@ func TestPasswordResetRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
 	assert.Empty(t, app.tokensSince(unknownBefore, "password reset token issued"),
 		"an unknown email must not issue a reset token (no enumeration oracle)")
 }
+
+// TestEmailVerificationRequest_UnknownEmail_IsEnumerationSafe is the email-
+// verification twin of the password-reset test above (#44). The endpoint used
+// to answer an unknown email with 404 "No account found with this email.",
+// an account-existence oracle for any unauthenticated caller. It must now
+// return the same 200 + body for known and unknown emails and issue a token
+// only for the known one.
+func TestEmailVerificationRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
+	app.resetTables(t)
+	known := uniqueEmail()
+	app.register(t, known)
+
+	knownBefore := app.logs.Len()
+	knownRes := app.do(t, http.MethodPost, "/api/v1/auth/email-verification/request",
+		map[string]string{"email": known})
+	require.Equalf(t, http.StatusOK, knownRes.statusCode, "known email: %s", knownRes.body)
+	require.NotEmpty(t, app.tokensSince(knownBefore, "email verification token issued"),
+		"a known email must issue a verification token")
+
+	unknownBefore := app.logs.Len()
+	unknownRes := app.do(t, http.MethodPost, "/api/v1/auth/email-verification/request",
+		map[string]string{"email": uniqueEmail()})
+	require.Equalf(t, http.StatusOK, unknownRes.statusCode, "unknown email: %s", unknownRes.body)
+
+	assert.JSONEq(t, string(knownRes.body), string(unknownRes.body),
+		"verification-request body must be identical for known vs unknown email")
+
+	assert.Empty(t, app.tokensSince(unknownBefore, "email verification token issued"),
+		"an unknown email must not issue a verification token (no enumeration oracle)")
+}

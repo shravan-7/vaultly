@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
@@ -364,29 +363,31 @@ func (h *UserHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 
 // RequestEmailVerification handles POST /api/v1/auth/email-verification/request
 // Generates a new email verification token for the user's email.
+// Enumeration-safe (#44), mirroring RequestPasswordReset: the response is
+// identical whether or not the email belongs to an account.
 func (h *UserHandler) RequestEmailVerification(w http.ResponseWriter, r *http.Request) {
 	var req dto.EmailVerificationRequest
 	if !bindJSON(w, r, &req) {
 		return
 	}
 
-	// Generate email verification token (24 hour TTL)
+	// Generate email verification token (24 hour TTL). The service returns
+	// (nil, nil) for an unknown email; only a genuine failure (e.g. the store is
+	// unreachable) is an error.
 	verifyToken, err := h.userService.RequestEmailVerification(r.Context(), req.Email, 24*time.Hour)
 	if err != nil {
-		// Variant: ErrUserNotFound gets a non-canonical message here, so bypass
-		// the resolver and build the carrier directly.
-		if errors.Is(err, service.ErrUserNotFound) {
-			response.Error(w, apperrors.NotFound("No account found with this email."))
-			return
-		}
 		response.Error(w, httperr.FromService(err, "Failed to generate verification token."))
 		return
 	}
 
-	// The verification token is delivered out-of-band (email) once the mailer is
-	// wired; it must never appear in the response body.
-	h.logIssuedTokenInDev("email verification token issued", verifyToken.Token, verifyToken.ExpiresAt)
+	if verifyToken != nil {
+		// The verification token is delivered out-of-band (email) once the mailer
+		// is wired; it must never appear in the response body.
+		h.logIssuedTokenInDev("email verification token issued", verifyToken.Token, verifyToken.ExpiresAt)
+	}
 
+	// Also the response for an unknown email, so it cannot be used to enumerate
+	// accounts.
 	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "If an account exists with this email, a verification link has been sent.",
 	})
