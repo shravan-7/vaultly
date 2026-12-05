@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/handler"
@@ -60,11 +61,18 @@ func newServiceStack(t *testing.T) (*service.UserService, *service.RefreshTokenS
 
 func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *service.UserService) {
 	t.Helper()
+	return newHandlerFor(t, tm, config.AppEnvDevelopment, zap.NewNop())
+}
+
+// newHandlerFor is newHandler with an explicit APP_ENV and logger, for tests
+// whose behavior depends on the environment (e.g. the dev-only token log).
+func newHandlerFor(t *testing.T, tm *tokenManagerStub, appEnv string, log *zap.Logger) (*handler.UserHandler, *service.UserService) {
+	t.Helper()
 	userSvc, refreshSvc := newServiceStack(t)
 	return handler.NewUserHandler(userSvc, refreshSvc, tm, &config.Config{
-		AppEnv:        "development",
+		AppEnv:        appEnv,
 		JWTRefreshTTL: 7 * 24 * time.Hour,
-	}, zap.NewNop()), userSvc
+	}, log), userSvc
 }
 
 func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {
@@ -192,4 +200,66 @@ func TestUserHandler_RequestEmailVerification_DoesNotLeakToken(t *testing.T) {
 	assert.Contains(t, body, "verification link has been sent")
 	assert.NotContains(t, body, "verifyToken", "response must not include the verification token")
 	assert.NotContains(t, body, "expiresAt", "response must not include the token expiry")
+}
+
+// The plaintext reset / verification token must only ever reach the log in
+// development (#23). The log level alone is not a sufficient gate: the API can
+// be flipped to debug at runtime via SIGHUP (cmd/api setupLogLevelToggle), and
+// an operator doing that in staging/production would otherwise ship every live
+// account-takeover token to the log aggregator. The observer here captures at
+// debug level — the worst case — so only the APP_ENV gate can keep the line out.
+func TestUserHandler_IssuedTokenLog_IsDevelopmentOnly(t *testing.T) {
+	endpoints := []struct {
+		name, path, message string
+		route               func(h *handler.UserHandler) http.HandlerFunc
+	}{
+		{
+			name: "password reset", path: "/password-reset/request", message: "password reset token issued",
+			route: func(h *handler.UserHandler) http.HandlerFunc { return h.RequestPasswordReset },
+		},
+		{
+			name: "email verification", path: "/email-verification/request", message: "email verification token issued",
+			route: func(h *handler.UserHandler) http.HandlerFunc { return h.RequestEmailVerification },
+		},
+	}
+	envs := []struct {
+		appEnv  string
+		wantLog bool
+	}{
+		{config.AppEnvDevelopment, true},
+		{config.AppEnvStaging, false},
+		{config.AppEnvProduction, false},
+	}
+
+	for _, ep := range endpoints {
+		for _, env := range envs {
+			t.Run(ep.name+"/"+env.appEnv, func(t *testing.T) {
+				core, logs := observer.New(zap.DebugLevel)
+				h, userSvc := newHandlerFor(t, &tokenManagerStub{}, env.appEnv, zap.New(core))
+
+				_, err := userSvc.RegisterUser(context.Background(), "log@example.com", "Password123!", "Log User")
+				require.NoError(t, err)
+
+				r := chi.NewRouter()
+				r.Post(ep.path, ep.route(h))
+				w := httptest.NewRecorder()
+				req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, ep.path,
+					strings.NewReader(`{"email":"log@example.com"}`))
+				req.Header.Set("Content-Type", "application/json")
+				r.ServeHTTP(w, req)
+				require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+				entries := logs.FilterMessage(ep.message).All()
+				if !env.wantLog {
+					assert.Empty(t, entries, "token must never be logged outside development")
+					for _, e := range logs.All() {
+						assert.NotContains(t, e.ContextMap(), "token", "no log line may carry a token outside development")
+					}
+					return
+				}
+				require.Len(t, entries, 1, "development keeps the debug token line for local testing")
+				assert.NotEmpty(t, entries[0].ContextMap()["token"])
+			})
+		}
+	}
 }
