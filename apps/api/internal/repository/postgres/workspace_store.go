@@ -69,6 +69,7 @@ func toCountedWorkspace[R workspaceRow](r *R) service.Workspace {
 		UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
 	})
 	ws.VaultCount = int(row.VaultCount)
+	ws.SecretCount = int(row.SecretCount)
 	return ws
 }
 

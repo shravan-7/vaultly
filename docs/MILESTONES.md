@@ -172,15 +172,15 @@ Core secret management with AES-256-GCM encryption. Support for all 5 secret typ
 - Tag input: add/remove tags
 
 **Acceptance Criteria:**
-- [ ] All 5 secret types work end-to-end
-- [ ] Secret values are AES-256-GCM encrypted at rest
-- [ ] Secret list shows metadata only (values not leaked)
-- [ ] Reveal button decrypts and shows sensitive fields
-- [ ] Creating/editing secrets creates new version
-- [ ] Tags can be added/removed
-- [ ] Environment tag (production/staging/development/other) can be set
-- [ ] Secret can be soft-deleted (moved to trash)
-- [ ] Non-owner accessing secret returns 403
+- [x] All 5 secret types work end-to-end
+- [x] Secret values are AES-256-GCM encrypted at rest
+- [x] Secret list shows metadata only (values not leaked)
+- [x] Reveal button decrypts and shows sensitive fields
+- [x] Creating/editing secrets creates new version
+- [x] Tags can be added/removed
+- [x] Environment tag (production/staging/development/other) can be set
+- [x] Secret can be soft-deleted (moved to trash)
+- [x] Non-owner accessing secret returns 403
 
 **Technical Notes:** fields_enc format: base64(12-byte-nonce || ciphertext). Decrypt only when reveal=true query param is passed.
 

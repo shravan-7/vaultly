@@ -11,12 +11,19 @@ import (
 )
 
 type Querier interface {
+	// ListSecrets' filtered total, for a page past the end.
+	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
 	// The filtered total when the requested page is past the end (the window
 	// count above has no row to ride on then).
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
+	// Secret queries (Slice 1.4). Every query is scoped by vault_id AND
+	// workspace_id (SECURITY.md §8, layer 1). fields_enc is selected only by the
+	// queries that need it; list and metadata reads never touch ciphertext.
+	CreateSecret(ctx context.Context, arg CreateSecretParams) (Secret, error)
+	CreateSecretVersion(ctx context.Context, arg CreateSecretVersionParams) (SecretVersion, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	// Vault queries (Slice 1.3). Every query is scoped by workspace_id
 	// (SECURITY.md §8, layer 1): a vault id from another workspace matches
@@ -25,6 +32,7 @@ type Querier interface {
 	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
 	// soft-deleted workspace is gone for every caller.
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
+	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)
 	// Returns the row for a hash REGARDLESS of revoked/expired state. The
@@ -35,9 +43,12 @@ type Querier interface {
 	// disables refresh-token reuse detection.
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	// Includes trashed secrets, so the trash can be viewed and restored.
+	GetSecret(ctx context.Context, arg GetSecretParams) (GetSecretRow, error)
+	GetSecretVersionByID(ctx context.Context, arg GetSecretVersionByIDParams) (SecretVersion, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
-	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (Vault, error)
+	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error)
 	// Not owner-filtered on purpose: the service must tell "no such workspace"
 	// (404) from "someone else's" (403).
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error)
@@ -46,11 +57,22 @@ type Querier interface {
 	// which JWTs carry at second precision, so a token minted in the same second as
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
+	// One page of a vault's secrets, most recently updated first. Without a
+	// status filter, trashed secrets are left out. tags matches secrets carrying
+	// every given tag; search is a case-insensitive substring of the label,
+	// description or any tag.
+	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta.
 	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
 	ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]ListWorkspacesByOwnerRow, error)
+	// Locks a live (untrashed) secret's row for an edit. Concurrent edits
+	// serialize here, so version numbers never collide. Deliberately no join: a
+	// transaction that waited on this lock re-checks only the locked row, and a
+	// joined version row would still be the pre-wait one, so the re-check would
+	// drop the secret. The current version is read by the next statement.
+	LockSecretForUpdate(ctx context.Context, arg LockSecretForUpdateParams) (LockSecretForUpdateRow, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
 	// Used or not, a verification token past its expiry can't be redeemed.
@@ -69,6 +91,8 @@ type Querier interface {
 	// scheduled purge replaces the old per-logout purge.
 	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
+	// Out of the trash: active, or expired if its date passed meanwhile.
+	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
 	// Denylist one access token by jti. Idempotent: revoking the same token twice
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
@@ -81,6 +105,10 @@ type Querier interface {
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
 	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
+	TrashSecret(ctx context.Context, arg TrashSecretParams) (int64, error)
+	// Partial update: a NULL argument keeps the current value. expires_at is
+	// replaced (possibly with NULL, clearing it) only when set_expires_at is true.
+	UpdateSecret(ctx context.Context, arg UpdateSecretParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 	// Partial update: a NULL argument keeps the current value.
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)

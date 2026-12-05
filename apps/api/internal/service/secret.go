@@ -1,0 +1,581 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+)
+
+// Secret errors.
+var (
+	// ErrSecretNotFound: no secret with this id in the vault (and workspace).
+	ErrSecretNotFound = errors.New("secret not found")
+	// ErrInvalidSecret wraps every SecretValidationError.
+	ErrInvalidSecret = errors.New("invalid secret")
+	// ErrSecretDecrypt: a stored value failed to decrypt (tampered, or the
+	// master key changed). Never expected in normal operation.
+	ErrSecretDecrypt = errors.New("secret could not be decrypted")
+)
+
+// SecretValidationError names the offending field. It matches
+// ErrInvalidSecret under errors.Is.
+type SecretValidationError struct {
+	Field   string
+	Message string
+}
+
+func (e *SecretValidationError) Error() string { return e.Field + ": " + e.Message }
+
+// Is reports ErrInvalidSecret, so callers can match the category.
+func (e *SecretValidationError) Is(target error) bool { return target == ErrInvalidSecret }
+
+func invalidSecret(field, format string, args ...any) error {
+	return &SecretValidationError{Field: field, Message: fmt.Sprintf(format, args...)}
+}
+
+// Secret types, environment tags and statuses (the database enums).
+const (
+	SecretTypePassword     = "password"
+	SecretTypeAPIKey       = "api_key"
+	SecretTypeEnvFile      = "env_file"
+	SecretTypeSSHKey       = "ssh_key"
+	SecretTypeDBCredential = "db_credential"
+
+	EnvProduction  = "production"
+	EnvStaging     = "staging"
+	EnvDevelopment = "development"
+	EnvOther       = "other"
+
+	SecretStatusActive  = "active"
+	SecretStatusExpired = "expired"
+	SecretStatusTrashed = "trashed"
+)
+
+// Secret metadata limits, mirrored by the table's CHECK constraints.
+const (
+	SecretLabelMaxLen       = 128
+	SecretDescriptionMaxLen = 1000
+	SecretMaxTags           = 20
+	// SecretFieldMaxBytes bounds one value field: room for a large .env file
+	// or a 16k-bit key, not for arbitrary blobs.
+	SecretFieldMaxBytes = 64 << 10
+)
+
+// secretSchema is the shape of one secret type's encrypted fields
+// (DATABASE_SCHEMA §4.10): every field it may carry, and those that must be
+// non-empty.
+type secretSchema struct {
+	fields   []string
+	required []string
+}
+
+// Field names shared by several secret types.
+const (
+	fieldUsername    = "username"
+	fieldPassword    = "password"
+	fieldNotes       = "notes"
+	fieldHost        = "host"
+	fieldEnvironment = "environment"
+)
+
+var secretSchemas = map[string]secretSchema{
+	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, "url", fieldNotes}, required: []string{fieldPassword}},
+	SecretTypeAPIKey:       {fields: []string{"service", "key", fieldEnvironment, fieldNotes}, required: []string{"key"}},
+	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, "content"}, required: []string{"content"}},
+	SecretTypeSSHKey:       {fields: []string{"privateKey", "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{"privateKey"}},
+	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}},
+}
+
+var environmentTags = []string{EnvProduction, EnvStaging, EnvDevelopment, EnvOther}
+
+// Secret is a secret's metadata. Its values are never part of it: they are
+// decrypted on explicit reveal only (SecretService.Reveal).
+type Secret struct {
+	ID             uuid.UUID
+	VaultID        uuid.UUID
+	WorkspaceID    uuid.UUID
+	Type           string
+	Label          string
+	Description    string
+	Tags           []string
+	EnvironmentTag string
+	Status         string
+	ExpiresAt      *time.Time
+	CurrentVersion int
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+// SecretFields are a secret's decrypted values, keyed by field name.
+type SecretFields map[string]string
+
+// SecretVersion is one immutable version row. FieldsEnc is the sealed blob.
+type SecretVersion struct {
+	ID        uuid.UUID
+	SecretID  uuid.UUID
+	Number    int
+	Label     *string
+	FieldsEnc string
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+}
+
+// SecretFilter narrows a vault's secret listing. Empty fields don't filter;
+// an empty Status means "not trashed".
+type SecretFilter struct {
+	Type           string
+	EnvironmentTag string
+	Status         string
+	Tags           []string
+	Search         string
+}
+
+// SecretPage is one page of a listing plus the filtered total.
+type SecretPage struct {
+	Secrets []Secret
+	Total   int
+}
+
+// NewSecretRecord is everything the store writes when a secret is created:
+// the secret row and its first version, with ids chosen by the service so the
+// ciphertext can be bound to the secret id before the insert.
+type NewSecretRecord struct {
+	ID             uuid.UUID
+	VaultID        uuid.UUID
+	WorkspaceID    uuid.UUID
+	Type           string
+	Label          string
+	Description    string
+	Tags           []string
+	EnvironmentTag string
+	ExpiresAt      *time.Time
+	CreatedBy      uuid.UUID
+	VersionID      uuid.UUID
+	FieldsEnc      string
+}
+
+// LockedSecret is a live secret's row locked for an edit, with its current
+// version.
+type LockedSecret struct {
+	Type             string
+	CurrentVersion   int
+	CurrentFieldsEnc string
+}
+
+// SecretMetadataUpdate is a partial metadata update; nil fields are unchanged.
+// SetExpiresAt replaces expires_at with ExpiresAt (nil clears it).
+type SecretMetadataUpdate struct {
+	Label            *string
+	Description      *string
+	Tags             []string // nil = unchanged
+	EnvironmentTag   *string
+	CurrentVersionID *uuid.UUID
+	SetExpiresAt     bool
+	ExpiresAt        *time.Time
+}
+
+// SecretStore is the persistence port for secrets and their versions. Every
+// method is scoped by workspace and vault.
+type SecretStore interface {
+	// Create writes the secret and its first version together.
+	Create(ctx context.Context, rec *NewSecretRecord) (Secret, error)
+	List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *SecretFilter, limit, offset int) (SecretPage, error)
+	// Get returns a secret (trashed included), or ErrSecretNotFound.
+	Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, error)
+	// CurrentVersion returns the secret's current version, or ErrSecretNotFound.
+	CurrentVersion(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (SecretVersion, error)
+	// LockForUpdate locks a live secret for the rest of the transaction, or
+	// ErrSecretNotFound (also when trashed).
+	LockForUpdate(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (LockedSecret, error)
+	// AddVersion appends a version.
+	AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID) (SecretVersion, error)
+	// Update applies a metadata update to a live secret, or ErrSecretNotFound.
+	Update(ctx context.Context, workspaceID, vaultID, id uuid.UUID, u *SecretMetadataUpdate) error
+	// Trash moves a live secret to the trash, or ErrSecretNotFound.
+	Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
+	// Restore takes a trashed secret out of the trash, or ErrSecretNotFound.
+	Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
+}
+
+// SecretCipher seals and opens secret values. *crypto.Cipher satisfies it.
+type SecretCipher interface {
+	Seal(plaintext, associatedData []byte) (string, error)
+	Open(encoded string, associatedData []byte) ([]byte, error)
+}
+
+// VaultLookup confirms a vault is live in a workspace. VaultStore satisfies it.
+type VaultLookup interface {
+	Get(ctx context.Context, workspaceID, id uuid.UUID) (Vault, error)
+}
+
+// SecretService owns secrets: validation, encryption on save, decryption on
+// explicit reveal, and version creation (ADR-032).
+type SecretService struct {
+	store  SecretStore
+	vaults VaultLookup
+	cipher SecretCipher
+	tx     Transactor
+	now    func() time.Time
+}
+
+// NewSecretService returns a SecretService.
+func NewSecretService(store SecretStore, vaults VaultLookup, cipher SecretCipher, tx Transactor) *SecretService {
+	return &SecretService{store: store, vaults: vaults, cipher: cipher, tx: tx, now: time.Now}
+}
+
+// SecretInput is a new secret.
+type SecretInput struct {
+	Type           string
+	Label          string
+	Description    string
+	Tags           []string
+	EnvironmentTag string
+	ExpiresAt      *time.Time
+	Fields         SecretFields
+}
+
+// SecretUpdate is a partial edit. Nil fields are unchanged; SetExpiresAt
+// with a nil ExpiresAt clears the expiry. Fields, when given, replace the
+// values and create a new version if they differ from the current one.
+type SecretUpdate struct {
+	Label          *string
+	Description    *string
+	Tags           []string
+	TagsSet        bool
+	EnvironmentTag *string
+	SetExpiresAt   bool
+	ExpiresAt      *time.Time
+	Fields         SecretFields
+}
+
+// secretAAD binds a ciphertext to its secret: GCM rejects it anywhere else.
+func secretAAD(secretID uuid.UUID) []byte {
+	return []byte("vaultly/secret/v1:" + secretID.String())
+}
+
+// Create validates, encrypts and stores a new secret as version 1.
+func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *SecretInput) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+		return Secret{}, err
+	}
+	schema, ok := secretSchemas[in.Type]
+	if !ok {
+		return Secret{}, invalidSecret("type", "must be one of: password, api_key, env_file, ssh_key, db_credential")
+	}
+	label, err := normalizeSecretLabel(in.Label)
+	if err != nil {
+		return Secret{}, err
+	}
+	description, err := normalizeSecretDescription(in.Description)
+	if err != nil {
+		return Secret{}, err
+	}
+	tags, err := NormalizeTags(in.Tags)
+	if err != nil {
+		return Secret{}, err
+	}
+	env := in.EnvironmentTag
+	if env == "" {
+		env = EnvOther
+	}
+	if !slices.Contains(environmentTags, env) {
+		return Secret{}, invalidSecret("environmentTag", "must be one of: production, staging, development, other")
+	}
+	if expiryErr := s.checkExpiry(in.ExpiresAt); expiryErr != nil {
+		return Secret{}, expiryErr
+	}
+	fields, err := normalizeFields(schema, in.Fields)
+	if err != nil {
+		return Secret{}, err
+	}
+
+	rec := &NewSecretRecord{
+		ID: uuid.New(), VaultID: vaultID, WorkspaceID: workspaceID, Type: in.Type,
+		Label: label, Description: description, Tags: tags, EnvironmentTag: env,
+		ExpiresAt: in.ExpiresAt, CreatedBy: userID, VersionID: uuid.New(),
+	}
+	if rec.FieldsEnc, err = s.seal(rec.ID, fields); err != nil {
+		return Secret{}, err
+	}
+	var created Secret
+	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var createErr error
+		created, createErr = s.store.Create(ctx, rec)
+		return createErr
+	})
+	return created, err
+}
+
+// List returns one page of a vault's secrets: metadata only.
+func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID, filter *SecretFilter, limit, offset int) (SecretPage, error) {
+	f := *filter
+	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+		return SecretPage{}, err
+	}
+	if f.Type != "" {
+		if _, ok := secretSchemas[f.Type]; !ok {
+			return SecretPage{}, invalidSecret("type", "unknown secret type")
+		}
+	}
+	if f.EnvironmentTag != "" && !slices.Contains(environmentTags, f.EnvironmentTag) {
+		return SecretPage{}, invalidSecret("environmentTag", "unknown environment tag")
+	}
+	if f.Status != "" && !slices.Contains([]string{SecretStatusActive, SecretStatusExpired, SecretStatusTrashed}, f.Status) {
+		return SecretPage{}, invalidSecret("status", "must be one of: active, expired, trashed")
+	}
+	tags, err := NormalizeTags(f.Tags)
+	if err != nil {
+		return SecretPage{}, err
+	}
+	f.Tags = tags
+	f.Search = strings.TrimSpace(f.Search)
+	return s.store.List(ctx, workspaceID, vaultID, &f, limit, offset)
+}
+
+// Get returns a secret's metadata.
+func (s *SecretService) Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+		return Secret{}, err
+	}
+	return s.store.Get(ctx, workspaceID, vaultID, id)
+}
+
+// Reveal returns a secret's metadata and its decrypted current values. This
+// is the only path that decrypts (SECURITY.md §2.4).
+func (s *SecretService) Reveal(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, SecretFields, error) {
+	secret, err := s.Get(ctx, workspaceID, vaultID, id)
+	if err != nil {
+		return Secret{}, nil, err
+	}
+	version, err := s.store.CurrentVersion(ctx, workspaceID, vaultID, id)
+	if err != nil {
+		return Secret{}, nil, err
+	}
+	fields, err := s.open(id, version.FieldsEnc)
+	if err != nil {
+		return Secret{}, nil, err
+	}
+	return secret, fields, nil
+}
+
+// Update edits metadata and, when Fields are given and differ from the
+// current values, appends a new version. The secret row is locked for the
+// whole edit, so concurrent edits get consecutive version numbers.
+func (s *SecretService) Update(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID, in *SecretUpdate) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+		return Secret{}, err
+	}
+	u, err := s.metadataUpdate(in)
+	if err != nil {
+		return Secret{}, err
+	}
+	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		locked, lockErr := s.store.LockForUpdate(ctx, workspaceID, vaultID, id)
+		if lockErr != nil {
+			return lockErr
+		}
+		if in.Fields != nil {
+			versionID, versionErr := s.versionIfChanged(ctx, workspaceID, id, userID, &locked, in.Fields)
+			if versionErr != nil {
+				return versionErr
+			}
+			u.CurrentVersionID = versionID
+		}
+		return s.store.Update(ctx, workspaceID, vaultID, id, u)
+	})
+	if err != nil {
+		return Secret{}, err
+	}
+	return s.store.Get(ctx, workspaceID, vaultID, id)
+}
+
+// versionIfChanged appends a version when fields differ from the locked
+// secret's current values, returning its id (nil when unchanged).
+func (s *SecretService) versionIfChanged(ctx context.Context, workspaceID, id, userID uuid.UUID, locked *LockedSecret, fields SecretFields) (*uuid.UUID, error) {
+	next, err := normalizeFields(secretSchemas[locked.Type], fields)
+	if err != nil {
+		return nil, err
+	}
+	current, err := s.open(id, locked.CurrentFieldsEnc)
+	if err != nil {
+		return nil, err
+	}
+	if maps.Equal(current, next) {
+		return nil, nil //nolint:nilnil // "no new version" is not an error
+	}
+	enc, err := s.seal(id, next)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.store.AddVersion(ctx, workspaceID, id, uuid.New(), locked.CurrentVersion+1, enc, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &v.ID, nil
+}
+
+// Trash soft-deletes a secret.
+func (s *SecretService) Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error {
+	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+		return err
+	}
+	return s.store.Trash(ctx, workspaceID, vaultID, id)
+}
+
+// Restore takes a secret out of the trash.
+func (s *SecretService) Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+		return Secret{}, err
+	}
+	if err := s.store.Restore(ctx, workspaceID, vaultID, id); err != nil {
+		return Secret{}, err
+	}
+	return s.store.Get(ctx, workspaceID, vaultID, id)
+}
+
+func (s *SecretService) metadataUpdate(in *SecretUpdate) (*SecretMetadataUpdate, error) {
+	u := &SecretMetadataUpdate{SetExpiresAt: in.SetExpiresAt, ExpiresAt: in.ExpiresAt}
+	if in.Label != nil {
+		label, err := normalizeSecretLabel(*in.Label)
+		if err != nil {
+			return nil, err
+		}
+		u.Label = &label
+	}
+	if in.Description != nil {
+		description, err := normalizeSecretDescription(*in.Description)
+		if err != nil {
+			return nil, err
+		}
+		u.Description = &description
+	}
+	if in.TagsSet {
+		tags, err := NormalizeTags(in.Tags)
+		if err != nil {
+			return nil, err
+		}
+		u.Tags = tags
+	}
+	if in.EnvironmentTag != nil {
+		if !slices.Contains(environmentTags, *in.EnvironmentTag) {
+			return nil, invalidSecret("environmentTag", "must be one of: production, staging, development, other")
+		}
+		u.EnvironmentTag = in.EnvironmentTag
+	}
+	if in.SetExpiresAt {
+		if err := s.checkExpiry(in.ExpiresAt); err != nil {
+			return nil, err
+		}
+	}
+	return u, nil
+}
+
+func (s *SecretService) checkExpiry(at *time.Time) error {
+	if at != nil && !at.After(s.now()) {
+		return invalidSecret("expiresAt", "must be in the future")
+	}
+	return nil
+}
+
+func (s *SecretService) seal(secretID uuid.UUID, fields SecretFields) (string, error) {
+	plaintext, err := json.Marshal(fields)
+	if err != nil {
+		return "", fmt.Errorf("encode secret fields: %w", err)
+	}
+	enc, err := s.cipher.Seal(plaintext, secretAAD(secretID))
+	if err != nil {
+		return "", fmt.Errorf("encrypt secret: %w", err)
+	}
+	return enc, nil
+}
+
+func (s *SecretService) open(secretID uuid.UUID, enc string) (SecretFields, error) {
+	plaintext, err := s.cipher.Open(enc, secretAAD(secretID))
+	if err != nil {
+		return nil, fmt.Errorf("%w: secret %s", ErrSecretDecrypt, secretID)
+	}
+	var fields SecretFields
+	if err := json.Unmarshal(plaintext, &fields); err != nil {
+		return nil, fmt.Errorf("%w: secret %s: malformed payload", ErrSecretDecrypt, secretID)
+	}
+	return fields, nil
+}
+
+// normalizeFields checks values against the type's schema and returns the
+// full field set (absent optional fields as ""), so every version of a type
+// has the same shape.
+func normalizeFields(schema secretSchema, in SecretFields) (SecretFields, error) {
+	if in == nil {
+		return nil, invalidSecret("fields", "are required")
+	}
+	for name := range in {
+		if !slices.Contains(schema.fields, name) {
+			return nil, invalidSecret("fields."+name, "is not a field of this secret type")
+		}
+	}
+	out := make(SecretFields, len(schema.fields))
+	for _, name := range schema.fields {
+		v := in[name]
+		if len(v) > SecretFieldMaxBytes {
+			return nil, invalidSecret("fields."+name, "must be at most %d bytes", SecretFieldMaxBytes)
+		}
+		if !utf8.ValidString(v) {
+			return nil, invalidSecret("fields."+name, "must be valid UTF-8")
+		}
+		out[name] = v
+	}
+	for _, name := range schema.required {
+		if strings.TrimSpace(out[name]) == "" {
+			return nil, invalidSecret("fields."+name, "is required")
+		}
+	}
+	return out, nil
+}
+
+func normalizeSecretLabel(label string) (string, error) {
+	label = strings.TrimSpace(label)
+	if label == "" || utf8.RuneCountInString(label) > SecretLabelMaxLen || hasControl(label) {
+		return "", invalidSecret("label", "must be 1 to %d characters on one line", SecretLabelMaxLen)
+	}
+	return label, nil
+}
+
+func normalizeSecretDescription(description string) (string, error) {
+	description = strings.TrimSpace(description)
+	if utf8.RuneCountInString(description) > SecretDescriptionMaxLen {
+		return "", invalidSecret("description", "must be at most %d characters", SecretDescriptionMaxLen)
+	}
+	return description, nil
+}
+
+var tagPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,31}$`)
+
+// NormalizeTags trims and lowercases tags, drops duplicates (keeping first
+// occurrence order) and checks each against the tag pattern: a letter or
+// digit, then up to 31 of letters, digits, '.', '_' and '-'.
+func NormalizeTags(tags []string) ([]string, error) {
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		t = strings.ToLower(strings.TrimSpace(t))
+		if !tagPattern.MatchString(t) {
+			return nil, invalidSecret("tags", "%q is not a valid tag: use up to 32 letters, digits, '.', '_' or '-'", t)
+		}
+		if !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	if len(out) > SecretMaxTags {
+		return nil, invalidSecret("tags", "at most %d tags", SecretMaxTags)
+	}
+	return out, nil
+}

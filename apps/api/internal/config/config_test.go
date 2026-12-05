@@ -21,7 +21,7 @@ func validConfig() *Config {
 		RedisURL:       "redis://x",
 		JWTPrivateKey:  "x",
 		JWTPublicKey:   "x",
-		VaultMasterKey: "x",
+		VaultMasterKey: testVaultKey,
 		AppEnv:         testEnv,
 		// Required allowlist (credentials CORS) — no default.
 		CORSAllowedOrigins:     []string{"http://localhost:3000"},
@@ -87,8 +87,31 @@ func baseEnv() map[string]string {
 		"REDIS_URL":        "redis://x",
 		"JWT_PRIVATE_KEY":  "x",
 		"JWT_PUBLIC_KEY":   "x",
-		"VAULT_MASTER_KEY": "x",
+		"VAULT_MASTER_KEY": testVaultKey,
 	}
+}
+
+// testVaultKey is a well-formed (and obviously fake) 64-hex master key.
+const testVaultKey = "abababababababababababababababababababababababababababababababab"
+
+func TestValidate_VaultMasterKeyFormat(t *testing.T) {
+	for _, bad := range []string{
+		"x",
+		"ababababababababababababababababababababababababababababababab",   // 31 bytes
+		"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", // not hex
+		"q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=",                     // base64, 32 bytes
+	} {
+		cfg := validConfig()
+		cfg.VaultMasterKey = bad
+		err := validate(cfg)
+		require.ErrorIs(t, err, errInvalidVaultMasterKey)
+		if len(bad) > 8 {
+			assert.NotContains(t, err.Error(), bad, "the key must never appear in the error")
+		}
+	}
+	cfg := validConfig()
+	cfg.VaultMasterKey = ""
+	require.ErrorIs(t, validate(cfg), errMissingVaultMasterKey)
 }
 
 // TestLoad_PopulatesArgon2ParamsFromEnv confirms the env library deserialises

@@ -9,6 +9,8 @@ import (
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
+
+	"github.com/shravan-7/vaultly/internal/crypto"
 )
 
 // Sentinel errors for required/validated config. Load wraps them as
@@ -20,6 +22,7 @@ var (
 	errMissingJWTPrivateKey   = errors.New("JWT_PRIVATE_KEY is required")
 	errMissingJWTPublicKey    = errors.New("JWT_PUBLIC_KEY is required")
 	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY is required")
+	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
 	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM and RATE_LIMIT_FREE_RPM must be at least 1")
@@ -239,6 +242,11 @@ func validate(cfg *Config) error {
 	}
 	if cfg.VaultMasterKey == "" {
 		return errMissingVaultMasterKey
+	}
+	// SECURITY.md §2.2: a malformed key is a startup error, never a fallback.
+	// The error names the expected format and never echoes the value.
+	if _, err := crypto.ParseKey(cfg.VaultMasterKey); err != nil {
+		return errInvalidVaultMasterKey
 	}
 	if len(cfg.CORSAllowedOrigins) == 0 {
 		return errMissingCORSOrigins

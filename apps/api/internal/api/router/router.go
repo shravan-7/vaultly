@@ -32,6 +32,7 @@ type Handlers struct {
 	User      *handler.UserHandler
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
+	Secret    *handler.SecretHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -144,13 +145,7 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 			// (SECURITY.md §8, layer 2).
 			r.Group(func(r chi.Router) {
 				r.Use(mw.Workspace)
-				r.Route("/vaults", func(r chi.Router) {
-					r.Get("/", h.Vault.List)
-					r.Post("/", h.Vault.Create)
-					r.Get("/{id}", h.Vault.Get)
-					r.Patch("/{id}", h.Vault.Update)
-					r.Delete("/{id}", h.Vault.Delete)
-				})
+				mountWorkspaceScoped(r, h)
 			})
 		})
 
@@ -161,6 +156,28 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 	})
 
 	return r, nil
+}
+
+// mountWorkspaceScoped mounts the routes that act inside the verified
+// workspace: vaults, and the secrets inside them (values only on
+// ?reveal=true).
+func mountWorkspaceScoped(r chi.Router, h Handlers) {
+	r.Route("/vaults", func(r chi.Router) {
+		r.Get("/", h.Vault.List)
+		r.Post("/", h.Vault.Create)
+		r.Get("/{id}", h.Vault.Get)
+		r.Patch("/{id}", h.Vault.Update)
+		r.Delete("/{id}", h.Vault.Delete)
+
+		r.Route("/{id}/secrets", func(r chi.Router) {
+			r.Get("/", h.Secret.List)
+			r.Post("/", h.Secret.Create)
+			r.Get("/{sid}", h.Secret.Get)
+			r.Patch("/{sid}", h.Secret.Update)
+			r.Delete("/{sid}", h.Secret.Delete)
+			r.Post("/{sid}/restore", h.Secret.Restore)
+		})
+	})
 }
 
 // accessLog returns net/http middleware that logs each request via zap at info

@@ -13,3 +13,4 @@ export * from "./api/auth";
 export * from "./entities/user";
 export * from "./entities/workspace";
 export * from "./entities/vault";
+export * from "./entities/secret";

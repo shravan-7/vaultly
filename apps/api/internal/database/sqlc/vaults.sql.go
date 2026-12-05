@@ -77,11 +77,13 @@ func (q *Queries) CreateVault(ctx context.Context, arg CreateVaultParams) (Vault
 }
 
 const getVaultByID = `-- name: GetVaultByID :one
-SELECT id, workspace_id, name, description, color, created_by, created_at, updated_at, deleted_at
-FROM vaults
-WHERE id = $1
-  AND workspace_id = $2
-  AND deleted_at IS NULL
+SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at,
+       (SELECT count(*) FROM secrets s
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count
+FROM vaults v
+WHERE v.id = $1
+  AND v.workspace_id = $2
+  AND v.deleted_at IS NULL
 `
 
 type GetVaultByIDParams struct {
@@ -89,9 +91,22 @@ type GetVaultByIDParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 }
 
-func (q *Queries) GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (Vault, error) {
+type GetVaultByIDRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Color       string             `json:"color"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	SecretCount int32              `json:"secret_count"`
+}
+
+func (q *Queries) GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error) {
 	row := q.db.QueryRow(ctx, getVaultByID, arg.ID, arg.WorkspaceID)
-	var i Vault
+	var i GetVaultByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.WorkspaceID,
@@ -102,12 +117,16 @@ func (q *Queries) GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (Vau
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.SecretCount,
 	)
 	return i, err
 }
 
 const listVaultsByWorkspace = `-- name: ListVaultsByWorkspace :many
-SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at, count(*) OVER () AS total_count
+SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at,
+       (SELECT count(*) FROM secrets s
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       count(*) OVER () AS total_count
 FROM vaults v
 WHERE v.workspace_id = $1
   AND v.deleted_at IS NULL
@@ -135,6 +154,7 @@ type ListVaultsByWorkspaceRow struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	SecretCount int32              `json:"secret_count"`
 	TotalCount  int64              `json:"total_count"`
 }
 
@@ -165,6 +185,7 @@ func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWor
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.SecretCount,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err

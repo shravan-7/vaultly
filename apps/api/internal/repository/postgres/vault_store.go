@@ -90,6 +90,7 @@ func (s *vaultStore) List(ctx context.Context, workspaceID uuid.UUID, search str
 			ID: r.ID, WorkspaceID: r.WorkspaceID, Name: r.Name, Description: r.Description,
 			Color: r.Color, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})
+		page.Vaults[i].SecretCount = int(r.SecretCount)
 		page.Total = int(r.TotalCount)
 	}
 	if len(rows) == 0 && offset > 0 {
@@ -113,7 +114,12 @@ func (s *vaultStore) Get(ctx context.Context, workspaceID, id uuid.UUID) (servic
 		}
 		return service.Vault{}, err
 	}
-	return toVault(&v), nil
+	vault := toVault(&sqlc.Vault{
+		ID: v.ID, WorkspaceID: v.WorkspaceID, Name: v.Name, Description: v.Description,
+		Color: v.Color, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+	})
+	vault.SecretCount = int(v.SecretCount)
+	return vault, nil
 }
 
 func optText(s *string) pgtype.Text {
@@ -124,7 +130,7 @@ func optText(s *string) pgtype.Text {
 }
 
 func (s *vaultStore) Update(ctx context.Context, workspaceID, id uuid.UUID, patch service.VaultPatch) (service.Vault, error) {
-	v, err := s.queries(ctx).UpdateVault(ctx, sqlc.UpdateVaultParams{
+	_, err := s.queries(ctx).UpdateVault(ctx, sqlc.UpdateVaultParams{
 		Name:        optText(patch.Name),
 		Description: optText(patch.Description),
 		Color:       optText(patch.Color),
@@ -137,7 +143,8 @@ func (s *vaultStore) Update(ctx context.Context, workspaceID, id uuid.UUID, patc
 		}
 		return service.Vault{}, vaultConflict(err)
 	}
-	return toVault(&v), nil
+	// Re-read so the response carries the live secret count.
+	return s.Get(ctx, workspaceID, id)
 }
 
 func (s *vaultStore) SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) error {

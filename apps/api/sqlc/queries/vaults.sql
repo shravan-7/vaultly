@@ -11,7 +11,10 @@ RETURNING *;
 -- One page of live vaults, alphabetical, optionally filtered by a
 -- case-insensitive substring of the name or description. total_count is the
 -- whole filtered set's size, for pagination meta.
-SELECT v.*, count(*) OVER () AS total_count
+SELECT v.*,
+       (SELECT count(*) FROM secrets s
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       count(*) OVER () AS total_count
 FROM vaults v
 WHERE v.workspace_id = @workspace_id
   AND v.deleted_at IS NULL
@@ -33,11 +36,13 @@ WHERE v.workspace_id = @workspace_id
        OR v.description ILIKE '%' || @search::text || '%');
 
 -- name: GetVaultByID :one
-SELECT *
-FROM vaults
-WHERE id = @id
-  AND workspace_id = @workspace_id
-  AND deleted_at IS NULL;
+SELECT v.*,
+       (SELECT count(*) FROM secrets s
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count
+FROM vaults v
+WHERE v.id = @id
+  AND v.workspace_id = @workspace_id
+  AND v.deleted_at IS NULL;
 
 -- name: UpdateVault :one
 -- Partial update: a NULL argument keeps the current value.

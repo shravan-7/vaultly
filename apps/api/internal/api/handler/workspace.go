@@ -66,7 +66,7 @@ func currentUser(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 
 // pathUUID parses a UUID path parameter, writing a 404 when it isn't one: a
 // malformed id names no resource.
-func pathUUID(w http.ResponseWriter, r *http.Request, name, what string) (uuid.UUID, bool) { //nolint:unparam // secret routes (Slice 1.4) pass "sid"
+func pathUUID(w http.ResponseWriter, r *http.Request, name, what string) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, name))
 	if err != nil {
 		response.Error(w, apperrors.NotFound(what+" not found."))
