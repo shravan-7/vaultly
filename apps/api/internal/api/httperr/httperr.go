@@ -109,6 +109,8 @@ func fromSecretError(err error) *apperrors.AppError {
 		return apperrors.NotFound("Version not found.")
 	case errors.Is(err, service.ErrVersionAlreadyCurrent):
 		return apperrors.Conflict("That version is already the current one.")
+	case errors.Is(err, service.ErrInvalidAuditCursor):
+		return apperrors.ValidationError("The cursor is invalid; start again from the first page.", "cursor")
 	case errors.Is(err, service.ErrSecretDecrypt):
 		return apperrors.Internal(err, "The secret could not be decrypted.")
 	default:

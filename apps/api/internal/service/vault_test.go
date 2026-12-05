@@ -17,7 +17,7 @@ func strPtr(s string) *string { return &s }
 
 func TestVaultCreate_NormalizesAndDefaults(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewVaultService(mock.NewVaultStore())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "  Production ", Description: " creds  "})
@@ -35,7 +35,7 @@ func TestVaultCreate_NormalizesAndDefaults(t *testing.T) {
 
 func TestVaultCreate_Validation(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewVaultService(mock.NewVaultStore())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 
 	for _, bad := range []string{"", "  ", strings.Repeat("v", 65), "two\nlines"} {
@@ -53,7 +53,7 @@ func TestVaultCreate_Validation(t *testing.T) {
 // Names are unique within a workspace, never across workspaces.
 func TestVaultNames_UniquePerWorkspace(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewVaultService(mock.NewVaultStore())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	wsA, wsB, user := uuid.New(), uuid.New(), uuid.New()
 
 	_, err := svc.Create(ctx, wsA, user, service.VaultInput{Name: "Production"})
@@ -68,16 +68,16 @@ func TestVaultNames_UniquePerWorkspace(t *testing.T) {
 // found" there, never "forbidden", so ids don't leak across tenants.
 func TestVault_NoCrossWorkspaceAccess(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewVaultService(mock.NewVaultStore())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	wsA, wsB, user := uuid.New(), uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, wsA, user, service.VaultInput{Name: "Production"})
 	require.NoError(t, err)
 
 	_, err = svc.Get(ctx, wsB, v.ID)
 	require.ErrorIs(t, err, service.ErrVaultNotFound)
-	_, err = svc.Update(ctx, wsB, v.ID, service.VaultPatch{Name: strPtr("Mine")})
+	_, err = svc.Update(ctx, wsB, v.ID, uuid.New(), service.VaultPatch{Name: strPtr("Mine")})
 	require.ErrorIs(t, err, service.ErrVaultNotFound)
-	require.ErrorIs(t, svc.Delete(ctx, wsB, v.ID), service.ErrVaultNotFound)
+	require.ErrorIs(t, svc.Delete(ctx, wsB, v.ID, uuid.New()), service.ErrVaultNotFound)
 	page, err := svc.List(ctx, wsB, "", 20, 0)
 	require.NoError(t, err)
 	assert.Empty(t, page.Vaults)
@@ -89,33 +89,33 @@ func TestVault_NoCrossWorkspaceAccess(t *testing.T) {
 
 func TestVaultUpdate_Partial(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewVaultService(mock.NewVaultStore())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "Production", Description: "prod", Color: "#ef4444"})
 	require.NoError(t, err)
 	_, err = svc.Create(ctx, ws, user, service.VaultInput{Name: "Staging"})
 	require.NoError(t, err)
 
-	got, err := svc.Update(ctx, ws, v.ID, service.VaultPatch{Description: strPtr("all prod creds")})
+	got, err := svc.Update(ctx, ws, v.ID, uuid.New(), service.VaultPatch{Description: strPtr("all prod creds")})
 	require.NoError(t, err)
 	assert.Equal(t, "Production", got.Name, "unset fields are kept")
 	assert.Equal(t, "#ef4444", got.Color)
 	assert.Equal(t, "all prod creds", got.Description)
 
-	got, err = svc.Update(ctx, ws, v.ID, service.VaultPatch{Name: strPtr(" Prod "), Color: strPtr("#22C55E")})
+	got, err = svc.Update(ctx, ws, v.ID, uuid.New(), service.VaultPatch{Name: strPtr(" Prod "), Color: strPtr("#22C55E")})
 	require.NoError(t, err)
 	assert.Equal(t, "Prod", got.Name)
 	assert.Equal(t, "#22c55e", got.Color)
 
-	_, err = svc.Update(ctx, ws, v.ID, service.VaultPatch{Name: strPtr("staging")})
+	_, err = svc.Update(ctx, ws, v.ID, uuid.New(), service.VaultPatch{Name: strPtr("staging")})
 	require.ErrorIs(t, err, service.ErrVaultNameTaken)
-	_, err = svc.Update(ctx, ws, v.ID, service.VaultPatch{Color: strPtr("blue")})
+	_, err = svc.Update(ctx, ws, v.ID, uuid.New(), service.VaultPatch{Color: strPtr("blue")})
 	require.ErrorIs(t, err, service.ErrInvalidVaultColor)
 }
 
 func TestVaultList_SearchAndPaging(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewVaultService(mock.NewVaultStore())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 	for _, name := range []string{"Charlie", "alpha", "Bravo"} {
 		_, err := svc.Create(ctx, ws, user, service.VaultInput{Name: name, Description: "team " + strings.ToLower(name)})
@@ -140,15 +140,15 @@ func TestVaultList_SearchAndPaging(t *testing.T) {
 
 func TestVaultDelete(t *testing.T) {
 	ctx := context.Background()
-	svc := service.NewVaultService(mock.NewVaultStore())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "Production"})
 	require.NoError(t, err)
 
-	require.NoError(t, svc.Delete(ctx, ws, v.ID))
+	require.NoError(t, svc.Delete(ctx, ws, v.ID, uuid.New()))
 	_, err = svc.Get(ctx, ws, v.ID)
 	require.ErrorIs(t, err, service.ErrVaultNotFound)
-	require.ErrorIs(t, svc.Delete(ctx, ws, v.ID), service.ErrVaultNotFound, "deleting twice is not found")
+	require.ErrorIs(t, svc.Delete(ctx, ws, v.ID, uuid.New()), service.ErrVaultNotFound, "deleting twice is not found")
 
 	_, err = svc.Create(ctx, ws, user, service.VaultInput{Name: "Production"})
 	require.NoError(t, err, "deleting frees the name")

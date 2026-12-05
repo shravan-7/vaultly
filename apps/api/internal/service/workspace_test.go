@@ -14,7 +14,7 @@ import (
 )
 
 func newWorkspaceService(suffixes ...string) *service.WorkspaceService {
-	svc := service.NewWorkspaceService(mock.NewWorkspaceStore())
+	svc := service.NewWorkspaceService(mock.NewWorkspaceStore(), mock.NewAuditStore(), mock.NewTransactor())
 	if len(suffixes) > 0 {
 		i := 0
 		service.SetSlugSuffixForTest(svc, func() string {

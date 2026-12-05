@@ -282,13 +282,13 @@ Append-only audit logging for all operations.
 - Action badges: color-coded by action type
 
 **Acceptance Criteria:**
-- [ ] All secret operations emit audit log entries
-- [ ] Vault operations emit audit log entries
-- [ ] Share link operations emit audit log entries
-- [ ] Audit log viewer shows all events with pagination
-- [ ] Filters work: by actor, action, resource type, date range
-- [ ] Audit logs are append-only (no update/delete)
-- [ ] Cursor pagination handles large datasets efficiently
+- [x] All secret operations emit audit log entries
+- [x] Vault operations emit audit log entries
+- [x] Share link operations emit audit log entries
+- [x] Audit log viewer shows all events with pagination
+- [x] Filters work: by actor, action, resource type, date range
+- [x] Audit logs are append-only (no update/delete)
+- [x] Cursor pagination handles large datasets efficiently
 
 **Technical Notes:** No retroactive logging (operations before this slice won't be logged). System-generated events have actor_id=NULL.
 

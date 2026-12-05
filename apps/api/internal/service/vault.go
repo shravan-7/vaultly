@@ -84,11 +84,21 @@ type VaultStore interface {
 // never from user input.
 type VaultService struct {
 	store VaultStore
+	audit AuditRecorder
+	tx    Transactor
 }
 
-// NewVaultService returns a VaultService over store.
-func NewVaultService(store VaultStore) *VaultService {
-	return &VaultService{store: store}
+// NewVaultService returns a VaultService over store. Every change is recorded
+// in the audit log in the same transaction (ADR-035).
+func NewVaultService(store VaultStore, audit AuditRecorder, tx Transactor) *VaultService {
+	return &VaultService{store: store, audit: audit, tx: tx}
+}
+
+func (s *VaultService) record(ctx context.Context, v *Vault, userID uuid.UUID, action string, meta map[string]any) error {
+	return s.audit.Record(ctx, &AuditEvent{
+		WorkspaceID: v.WorkspaceID, ActorID: actor(userID), Action: action,
+		ResourceType: ResourceVault, ResourceID: actor(v.ID), ResourceLabel: v.Name, Metadata: meta,
+	})
 }
 
 // VaultInput is a new vault's fields. An empty Color gets the default.
@@ -114,7 +124,15 @@ func (s *VaultService) Create(ctx context.Context, workspaceID, userID uuid.UUID
 			return Vault{}, err
 		}
 	}
-	return s.store.Create(ctx, workspaceID, userID, name, description, color)
+	var v Vault
+	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var createErr error
+		if v, createErr = s.store.Create(ctx, workspaceID, userID, name, description, color); createErr != nil {
+			return createErr
+		}
+		return s.record(ctx, &v, userID, AuditVaultCreated, map[string]any{"color": v.Color})
+	})
+	return v, err
 }
 
 // List returns one page of the workspace's vaults.
@@ -128,7 +146,7 @@ func (s *VaultService) Get(ctx context.Context, workspaceID, id uuid.UUID) (Vaul
 }
 
 // Update renames a vault or changes its description or color.
-func (s *VaultService) Update(ctx context.Context, workspaceID, id uuid.UUID, patch VaultPatch) (Vault, error) {
+func (s *VaultService) Update(ctx context.Context, workspaceID, id, userID uuid.UUID, patch VaultPatch) (Vault, error) {
 	if patch.Name != nil {
 		name, err := normalizeVaultName(*patch.Name)
 		if err != nil {
@@ -150,12 +168,50 @@ func (s *VaultService) Update(ctx context.Context, workspaceID, id uuid.UUID, pa
 		}
 		patch.Color = &color
 	}
-	return s.store.Update(ctx, workspaceID, id, patch)
+	var v Vault
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		before, err := s.store.Get(ctx, workspaceID, id)
+		if err != nil {
+			return err
+		}
+		if v, err = s.store.Update(ctx, workspaceID, id, patch); err != nil {
+			return err
+		}
+		return s.record(ctx, &v, userID, AuditVaultUpdated, vaultChanges(&before, &v))
+	})
+	return v, err
+}
+
+// vaultChanges describes an update for the audit record.
+func vaultChanges(before, after *Vault) map[string]any {
+	changed := []string{}
+	meta := map[string]any{}
+	if before.Name != after.Name {
+		changed = append(changed, "name")
+		meta["from"] = before.Name
+	}
+	if before.Description != after.Description {
+		changed = append(changed, "description")
+	}
+	if before.Color != after.Color {
+		changed = append(changed, "color")
+	}
+	meta["changed"] = changed
+	return meta
 }
 
 // Delete soft-deletes a vault. Its secrets become unreachable with it.
-func (s *VaultService) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {
-	return s.store.SoftDelete(ctx, workspaceID, id)
+func (s *VaultService) Delete(ctx context.Context, workspaceID, id, userID uuid.UUID) error {
+	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		v, err := s.store.Get(ctx, workspaceID, id)
+		if err != nil {
+			return err
+		}
+		if err := s.store.SoftDelete(ctx, workspaceID, id); err != nil {
+			return err
+		}
+		return s.record(ctx, &v, userID, AuditVaultDeleted, map[string]any{"secretCount": v.SecretCount})
+	})
 }
 
 func normalizeVaultName(name string) (string, error) {

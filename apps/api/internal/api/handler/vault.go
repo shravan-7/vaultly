@@ -20,8 +20,8 @@ type VaultService interface {
 	Create(ctx context.Context, workspaceID, userID uuid.UUID, in service.VaultInput) (service.Vault, error)
 	List(ctx context.Context, workspaceID uuid.UUID, search string, limit, offset int) (service.VaultPage, error)
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (service.Vault, error)
-	Update(ctx context.Context, workspaceID, id uuid.UUID, patch service.VaultPatch) (service.Vault, error)
-	Delete(ctx context.Context, workspaceID, id uuid.UUID) error
+	Update(ctx context.Context, workspaceID, id, userID uuid.UUID, patch service.VaultPatch) (service.Vault, error)
+	Delete(ctx context.Context, workspaceID, id, userID uuid.UUID) error
 }
 
 // VaultHandler serves /vaults (Slice 1.3). Every route sits behind
@@ -131,6 +131,10 @@ func (h *VaultHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
 	var req dto.UpdateVaultRequest
 	if !bindJSON(w, r, &req) {
 		return
@@ -139,7 +143,7 @@ func (h *VaultHandler) Update(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperrors.ValidationError("Provide at least one of name, description, color.", ""))
 		return
 	}
-	v, err := h.vaults.Update(r.Context(), scope.ID, id, service.VaultPatch{
+	v, err := h.vaults.Update(r.Context(), scope.ID, id, userID, service.VaultPatch{
 		Name: req.Name, Description: req.Description, Color: req.Color,
 	})
 	if err != nil {
@@ -159,7 +163,11 @@ func (h *VaultHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.vaults.Delete(r.Context(), scope.ID, id); err != nil {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	if err := h.vaults.Delete(r.Context(), scope.ID, id, userID); err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to delete vault."))
 		return
 	}

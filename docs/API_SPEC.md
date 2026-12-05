@@ -1422,22 +1422,35 @@ Verifies the link password. On success, stores an unlock session in Redis (5-min
 
 ## 13. Audit Log Endpoints
 
+Implemented in Slice 1.7 (ADR-035). The log is append-only: there is no
+endpoint (and no query) that changes or removes an entry.
+
+**Recorded actions:** `secret.created`, `secret.updated`, `secret.viewed`,
+`secret.deleted`, `secret.restored`, `secret.version_viewed`,
+`secret.version_restored`, `secret.version_labeled`, `vault.created`,
+`vault.updated`, `vault.deleted`, `workspace.created`, `workspace.renamed`,
+`workspace.deleted` (share-link actions join in Slice 1.8). Metadata never
+holds secret values.
+
 ### GET /audit-logs
 
 **Auth required:** Yes · **Header:** `X-Workspace-ID`
-**Role:** admin, owner see full log. Members see only events where `actor_id = self`.
+**Role:** owner (Milestone 1). Members will see only their own events once
+memberships exist.
 
 **Query params:**
 | Param | Type | Description |
 |---|---|---|
-| `cursor` | string | Opaque cursor for pagination |
+| `cursor` | string | Opaque cursor from the previous page's `meta.nextCursor` |
 | `limit` | int | Results per page (max 100, default 50) |
 | `actor_id` | UUID | Filter by actor |
 | `resource_id` | UUID | Filter by resource |
-| `resource_type` | string | Filter by resource type (secret, vault, member) |
-| `action` | string | Filter by event action (e.g. `secret.viewed`) |
-| `from` | ISO 8601 | Start of date range |
-| `to` | ISO 8601 | End of date range |
+| `resource_type` | string | `secret`, `vault`, `workspace` |
+| `action` | string | e.g. `secret.viewed` |
+| `from` | ISO 8601 | Start of the range (inclusive) |
+| `to` | ISO 8601 | End of the range (exclusive) |
+
+Newest first; keyset pagination on `(createdAt, id)`.
 
 **Response `200`:**
 
@@ -1453,47 +1466,44 @@ Verifies the link password. On success, stores an unlock session in Redis (5-min
       "resourceId": "uuid",
       "resourceLabel": "Stripe Production",
       "ipAddress": "203.0.113.1",
-      "metadata": {},
-      "createdAt": "2026-05-16T10:00:00Z"
+      "userAgent": "Mozilla/5.0 …",
+      "metadata": { "version": 3, "vaultId": "uuid" },
+      "createdAt": "2026-05-16T10:00:00.123456Z"
     }
   ],
   "meta": {
-    "nextCursor": "base64cursor",
+    "nextCursor": "base64urlcursor",
     "hasMore": true,
     "limit": 50
   }
 }
 ```
 
+**Errors:** `validation_error` (malformed cursor, id or timestamp)
+
 ---
 
-### POST /audit-logs/export
+### GET /audit-logs/actors
 
-**Auth required:** Yes · **Role:** admin, owner
+Everyone who appears in the workspace's log (for the actor filter).
 
-Triggers a background job to export the filtered audit log as a CSV file. The file is uploaded to S3 and a presigned download link is emailed to the requesting admin.
+**Response `200`:** `{ "data": [{ "id": "uuid", "email": "jane@example.com" }] }`
 
-**Request:**
+---
 
-```json
-{
-  "from": "2026-01-01T00:00:00Z",
-  "to": "2026-05-16T23:59:59Z",
-  "action": null,
-  "resourceType": null
-}
-```
+### GET /audit-logs/export
 
-**Response `202`:**
+**Auth required:** Yes · **Header:** `X-Workspace-ID`
 
-```json
-{
-  "data": {
-    "jobId": "uuid",
-    "message": "Export queued. You will receive an email with the download link."
-  }
-}
-```
+The filtered log (same filter params as `GET /audit-logs`) as a CSV download,
+newest first, up to 10,000 rows. Columns: `time, actor, action,
+resource_type, resource_id, resource, ip_address, user_agent, metadata`.
+Cells starting with `= + - @` are prefixed with `'` (formula-injection
+guard).
+
+> The originally planned `POST /audit-logs/export` (background job → S3 →
+> emailed link) is deferred until S3 and email delivery exist (Milestone 6);
+> see ADR-035.
 
 ---
 

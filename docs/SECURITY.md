@@ -485,7 +485,8 @@ Service methods receive the `workspace_id` from context and pass it to every rep
 
 ### Audit Log Integrity
 
-- The `audit_logs` table has no `UPDATE` or `DELETE` grants in the application's database role — enforced at the PostgreSQL permission level.
+- The `audit_logs` table refuses `UPDATE`, `DELETE` and `TRUNCATE` through triggers, for every role including the table owner (ADR-035). The only exceptions are the FK's own `actor_id → NULL` when a user is deleted, and a deliberate `SET LOCAL vaultly.audit_purge = 'on'` door for retention jobs. In production the application should also connect as a non-superuser role with only `INSERT, SELECT` on `audit_logs` (a superuser can disable triggers).
+- Every change is recorded in the same transaction as the change, and every reveal records `secret.viewed` before any value is returned: if recording fails, so does the operation.
 - The Go repository layer only exposes an `Insert` method for audit logs — no update or delete methods exist.
 - System-generated events (e.g. cron-triggered TTL revocations) set `actor_id = NULL` and `actor_email = "system"` so they are distinguishable from user actions.
 

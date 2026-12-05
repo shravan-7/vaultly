@@ -13,7 +13,7 @@ import (
 )
 
 // threeVersions creates a password secret with values v1, v2, v3.
-func threeVersions(t *testing.T, f secretFixture) service.Secret {
+func threeVersions(t *testing.T, f *secretFixture) service.Secret {
 	t.Helper()
 	ctx := context.Background()
 	sec := f.create(t, &service.SecretInput{Type: "password", Label: "Rotating", Fields: service.SecretFields{"password": "v1"}})
@@ -27,7 +27,7 @@ func threeVersions(t *testing.T, f secretFixture) service.Secret {
 func TestVersions_ListNewestFirstWithCurrentMarked(t *testing.T) {
 	ctx := context.Background()
 	f := newSecretFixture(t)
-	sec := threeVersions(t, f)
+	sec := threeVersions(t, &f)
 
 	versions, err := f.svc.ListVersions(ctx, f.ws, f.vault, sec.ID)
 	require.NoError(t, err)
@@ -44,21 +44,21 @@ func TestVersions_ListNewestFirstWithCurrentMarked(t *testing.T) {
 func TestVersions_ViewOldVersion(t *testing.T) {
 	ctx := context.Background()
 	f := newSecretFixture(t)
-	sec := threeVersions(t, f)
+	sec := threeVersions(t, &f)
 	versions, err := f.svc.ListVersions(ctx, f.ws, f.vault, sec.ID)
 	require.NoError(t, err)
 	first := versions[2]
 
-	view, fields, err := f.svc.GetVersion(ctx, f.ws, f.vault, sec.ID, first.ID, false)
+	view, fields, err := f.svc.GetVersion(ctx, f.ws, f.vault, sec.ID, first.ID, f.user, false)
 	require.NoError(t, err)
 	assert.Nil(t, fields, "no values without reveal")
 	assert.Equal(t, 1, view.Number)
 
-	_, fields, err = f.svc.GetVersion(ctx, f.ws, f.vault, sec.ID, first.ID, true)
+	_, fields, err = f.svc.GetVersion(ctx, f.ws, f.vault, sec.ID, first.ID, f.user, true)
 	require.NoError(t, err)
 	assert.Equal(t, "v1", fields["password"])
 
-	_, current, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID)
+	_, current, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
 	require.NoError(t, err)
 	assert.Equal(t, "v3", current["password"], "viewing an old version doesn't change the secret")
 }
@@ -67,7 +67,7 @@ func TestVersions_ViewOldVersion(t *testing.T) {
 func TestVersions_RestoreIsCopyOnWrite(t *testing.T) {
 	ctx := context.Background()
 	f := newSecretFixture(t)
-	sec := threeVersions(t, f)
+	sec := threeVersions(t, &f)
 	versions, err := f.svc.ListVersions(ctx, f.ws, f.vault, sec.ID)
 	require.NoError(t, err)
 	before := f.store.Versions(sec.ID)
@@ -76,7 +76,7 @@ func TestVersions_RestoreIsCopyOnWrite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 4, got.CurrentVersion)
 
-	_, current, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID)
+	_, current, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
 	require.NoError(t, err)
 	assert.Equal(t, "v1", current["password"])
 
@@ -90,7 +90,7 @@ func TestVersions_RestoreIsCopyOnWrite(t *testing.T) {
 	_, err = f.svc.RestoreVersion(ctx, f.ws, f.vault, sec.ID, after[3].ID, f.user)
 	require.ErrorIs(t, err, service.ErrVersionAlreadyCurrent)
 
-	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, sec.ID))
+	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, sec.ID, f.user))
 	_, err = f.svc.RestoreVersion(ctx, f.ws, f.vault, sec.ID, versions[1].ID, f.user)
 	require.ErrorIs(t, err, service.ErrSecretNotFound, "no restores in the trash")
 }
@@ -98,22 +98,22 @@ func TestVersions_RestoreIsCopyOnWrite(t *testing.T) {
 func TestVersions_Labels(t *testing.T) {
 	ctx := context.Background()
 	f := newSecretFixture(t)
-	sec := threeVersions(t, f)
+	sec := threeVersions(t, &f)
 	versions, err := f.svc.ListVersions(ctx, f.ws, f.vault, sec.ID)
 	require.NoError(t, err)
 
-	v, err := f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, versions[1].ID, "  pre-rotation ")
+	v, err := f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, versions[1].ID, f.user, "  pre-rotation ")
 	require.NoError(t, err)
 	require.NotNil(t, v.Label)
 	assert.Equal(t, "pre-rotation", *v.Label)
 
-	v, err = f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, versions[1].ID, "")
+	v, err = f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, versions[1].ID, f.user, "")
 	require.NoError(t, err)
 	assert.Nil(t, v.Label, "a blank label clears it")
 
-	_, err = f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, versions[1].ID, strings.Repeat("x", 65))
+	_, err = f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, versions[1].ID, f.user, strings.Repeat("x", 65))
 	require.ErrorIs(t, err, service.ErrInvalidSecret)
-	_, err = f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, uuid.New(), "x")
+	_, err = f.svc.SetVersionLabel(ctx, f.ws, f.vault, sec.ID, uuid.New(), f.user, "x")
 	require.ErrorIs(t, err, service.ErrSecretVersionNotFound)
 }
 
@@ -121,12 +121,12 @@ func TestVersions_Labels(t *testing.T) {
 func TestVersions_Scoped(t *testing.T) {
 	ctx := context.Background()
 	f := newSecretFixture(t)
-	a := threeVersions(t, f)
+	a := threeVersions(t, &f)
 	b := f.create(t, passwordSecret("Other"))
 	aVersions, err := f.svc.ListVersions(ctx, f.ws, f.vault, a.ID)
 	require.NoError(t, err)
 
-	_, _, err = f.svc.GetVersion(ctx, f.ws, f.vault, b.ID, aVersions[0].ID, true)
+	_, _, err = f.svc.GetVersion(ctx, f.ws, f.vault, b.ID, aVersions[0].ID, f.user, true)
 	require.ErrorIs(t, err, service.ErrSecretVersionNotFound)
 	_, err = f.svc.RestoreVersion(ctx, f.ws, f.vault, b.ID, aVersions[2].ID, f.user)
 	require.ErrorIs(t, err, service.ErrSecretVersionNotFound)

@@ -60,7 +60,7 @@ func TestSecretExpiry(t *testing.T) {
 	assert.Equal(t, service.SecretStatusActive, f.store.StoredStatus(keep.ID))
 	require.NoError(t, expiry.ExpireDueSecrets(ctx), "idempotent")
 
-	_, fields, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID)
+	_, fields, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
 	require.NoError(t, err)
 	assert.NotEmpty(t, fields["password"], "expired secrets stay readable")
 

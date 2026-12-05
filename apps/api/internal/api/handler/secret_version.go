@@ -15,9 +15,9 @@ import (
 // (Slice 1.5). *service.SecretService satisfies it.
 type SecretVersionService interface {
 	ListVersions(ctx context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]service.SecretVersionView, error)
-	GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, reveal bool) (service.SecretVersionView, service.SecretFields, error)
+	GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID, reveal bool) (service.SecretVersionView, service.SecretFields, error)
 	RestoreVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID) (service.Secret, error)
-	SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label string) (service.SecretVersionView, error)
+	SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID, label string) (service.SecretVersionView, error)
 }
 
 // SecretVersionHandler serves /vaults/{id}/secrets/{sid}/versions.
@@ -80,8 +80,12 @@ func (h *SecretVersionHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
 	reveal := r.URL.Query().Get("reveal") == "true"
-	v, fields, err := h.versions.GetVersion(r.Context(), ws, vault, secret, version, reveal)
+	v, fields, err := h.versions.GetVersion(r.Context(), ws, vault, secret, version, userID, reveal)
 	if err != nil {
 		h.errs.fail(w, err, "Failed to load version.", secret)
 		return
@@ -121,11 +125,15 @@ func (h *SecretVersionHandler) SetLabel(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
 	var req dto.SetVersionLabelRequest
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	v, err := h.versions.SetVersionLabel(r.Context(), ws, vault, secret, version, req.VersionLabel)
+	v, err := h.versions.SetVersionLabel(r.Context(), ws, vault, secret, version, userID, req.VersionLabel)
 	if err != nil {
 		h.errs.fail(w, err, "Failed to label version.", secret)
 		return

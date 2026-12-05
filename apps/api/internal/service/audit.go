@@ -1,0 +1,226 @@
+package service
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Audit actions (Slice 1.7, ADR-035). Share-link actions join in Slice 1.8.
+const (
+	AuditWorkspaceCreated = "workspace.created"
+	AuditWorkspaceRenamed = "workspace.renamed"
+	AuditWorkspaceDeleted = "workspace.deleted"
+
+	AuditVaultCreated = "vault.created"
+	AuditVaultUpdated = "vault.updated"
+	AuditVaultDeleted = "vault.deleted"
+
+	AuditSecretCreated         = "secret.created"
+	AuditSecretUpdated         = "secret.updated"
+	AuditSecretViewed          = "secret.viewed"
+	AuditSecretDeleted         = "secret.deleted"
+	AuditSecretRestored        = "secret.restored"
+	AuditSecretVersionViewed   = "secret.version_viewed"
+	AuditSecretVersionRestored = "secret.version_restored"
+	AuditSecretVersionLabeled  = "secret.version_labeled"
+)
+
+// Audit resource types.
+const (
+	ResourceWorkspace = "workspace"
+	ResourceVault     = "vault"
+	ResourceSecret    = "secret"
+)
+
+// AuditActions lists every action, for the viewer's filter.
+var AuditActions = []string{
+	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored,
+	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
+	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted,
+	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,
+}
+
+// ErrInvalidAuditCursor: the pagination cursor isn't one this API issued.
+var ErrInvalidAuditCursor = errors.New("invalid audit log cursor")
+
+// AuditEvent is one thing that happened, as a service records it. The actor's
+// email, the client IP and the user agent are filled in by the recorder.
+type AuditEvent struct {
+	WorkspaceID   uuid.UUID
+	ActorID       *uuid.UUID // nil for system events
+	Action        string
+	ResourceType  string
+	ResourceID    *uuid.UUID
+	ResourceLabel string
+	Metadata      map[string]any
+}
+
+// AuditRecorder appends events. Implementations must enlist in the caller's
+// transaction (RunInTx) so a change and its record commit together.
+type AuditRecorder interface {
+	Record(ctx context.Context, e *AuditEvent) error
+}
+
+// AuditEntry is a stored event as the viewer reads it.
+type AuditEntry struct {
+	ID            uuid.UUID
+	WorkspaceID   uuid.UUID
+	ActorID       *uuid.UUID
+	ActorEmail    string
+	Action        string
+	ResourceType  string
+	ResourceID    *uuid.UUID
+	ResourceLabel string
+	IPAddress     string
+	UserAgent     string
+	Metadata      []byte // JSON object
+	CreatedAt     time.Time
+}
+
+// AuditFilter narrows a listing; zero values don't filter. To is exclusive.
+type AuditFilter struct {
+	ActorID      *uuid.UUID
+	ResourceID   *uuid.UUID
+	ResourceType string
+	Action       string
+	From         *time.Time
+	To           *time.Time
+}
+
+// AuditCursor is the position after the last row of a page.
+type AuditCursor struct {
+	CreatedAt time.Time
+	ID        uuid.UUID
+}
+
+// AuditActor is someone who appears in a workspace's log.
+type AuditActor struct {
+	ID    uuid.UUID
+	Email string
+}
+
+// AuditStore persists and reads events. There is no update or delete.
+type AuditStore interface {
+	AuditRecorder
+	List(ctx context.Context, workspaceID uuid.UUID, f *AuditFilter, after *AuditCursor, limit int) ([]AuditEntry, error)
+	Actors(ctx context.Context, workspaceID uuid.UUID) ([]AuditActor, error)
+}
+
+// AuditPage is one page of the log.
+type AuditPage struct {
+	Entries    []AuditEntry
+	NextCursor string
+	HasMore    bool
+}
+
+// Audit page sizes.
+const (
+	AuditDefaultLimit = 50
+	AuditMaxLimit     = 100
+)
+
+// AuditService reads the log (recording goes through each service's
+// AuditRecorder).
+type AuditService struct {
+	store AuditStore
+}
+
+// NewAuditService returns an AuditService.
+func NewAuditService(store AuditStore) *AuditService {
+	return &AuditService{store: store}
+}
+
+// List returns one page, newest first, after the given cursor ("" = first).
+func (s *AuditService) List(ctx context.Context, workspaceID uuid.UUID, f *AuditFilter, cursor string, limit int) (AuditPage, error) {
+	if limit <= 0 {
+		limit = AuditDefaultLimit
+	}
+	limit = min(limit, AuditMaxLimit)
+	var after *AuditCursor
+	if cursor != "" {
+		c, err := DecodeAuditCursor(cursor)
+		if err != nil {
+			return AuditPage{}, err
+		}
+		after = &c
+	}
+	// One extra row tells whether there is another page.
+	rows, err := s.store.List(ctx, workspaceID, f, after, limit+1)
+	if err != nil {
+		return AuditPage{}, err
+	}
+	page := AuditPage{Entries: rows}
+	if len(rows) > limit {
+		page.Entries, page.HasMore = rows[:limit], true
+		last := page.Entries[limit-1]
+		page.NextCursor = EncodeAuditCursor(AuditCursor{CreatedAt: last.CreatedAt, ID: last.ID})
+	}
+	return page, nil
+}
+
+// Actors lists who appears in the workspace's log.
+func (s *AuditService) Actors(ctx context.Context, workspaceID uuid.UUID) ([]AuditActor, error) {
+	return s.store.Actors(ctx, workspaceID)
+}
+
+// EncodeAuditCursor renders an opaque cursor: base64url of the row's
+// timestamp (nanoseconds) and id.
+func EncodeAuditCursor(c AuditCursor) string {
+	raw := c.CreatedAt.UTC().Format(time.RFC3339Nano) + "|" + c.ID.String()
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+// DecodeAuditCursor reverses EncodeAuditCursor.
+func DecodeAuditCursor(s string) (AuditCursor, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return AuditCursor{}, ErrInvalidAuditCursor
+	}
+	ts, id, ok := strings.Cut(string(raw), "|")
+	if !ok {
+		return AuditCursor{}, ErrInvalidAuditCursor
+	}
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	if err != nil {
+		return AuditCursor{}, ErrInvalidAuditCursor
+	}
+	u, err := uuid.Parse(id)
+	if err != nil {
+		return AuditCursor{}, ErrInvalidAuditCursor
+	}
+	return AuditCursor{CreatedAt: t, ID: u}, nil
+}
+
+// RequestInfo is where a request came from, for the audit record.
+type RequestInfo struct {
+	IP        string
+	UserAgent string
+}
+
+type requestInfoKey struct{}
+
+// WithRequestInfo returns ctx carrying the request's origin. The HTTP layer
+// sets it once per request; recorders read it.
+func WithRequestInfo(ctx context.Context, info RequestInfo) context.Context {
+	return context.WithValue(ctx, requestInfoKey{}, info)
+}
+
+// RequestInfoFrom returns the request's origin, or zero values outside a
+// request (system events).
+func RequestInfoFrom(ctx context.Context) RequestInfo {
+	if info, ok := ctx.Value(requestInfoKey{}).(RequestInfo); ok {
+		return info
+	}
+	return RequestInfo{}
+}
+
+// metaVersion is the metadata key for a version number.
+const metaVersion = "version"
+
+// actor returns a pointer to a copy of id, for AuditEvent.ActorID.
+func actor(id uuid.UUID) *uuid.UUID { return &id }
