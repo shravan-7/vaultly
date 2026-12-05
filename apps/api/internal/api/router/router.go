@@ -33,6 +33,7 @@ type Handlers struct {
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
 	Secret    *handler.SecretHandler
+	Version   *handler.SecretVersionHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -176,6 +177,12 @@ func mountWorkspaceScoped(r chi.Router, h Handlers) {
 			r.Patch("/{sid}", h.Secret.Update)
 			r.Delete("/{sid}", h.Secret.Delete)
 			r.Post("/{sid}/restore", h.Secret.Restore)
+
+			// Version history (Slice 1.5): copy-on-restore, labels.
+			r.Get("/{sid}/versions", h.Version.List)
+			r.Get("/{sid}/versions/{vid}", h.Version.Get)
+			r.Post("/{sid}/versions/{vid}/restore", h.Version.Restore)
+			r.Patch("/{sid}/versions/{vid}/label", h.Version.SetLabel)
 		})
 	})
 }

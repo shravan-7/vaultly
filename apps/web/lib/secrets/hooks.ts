@@ -86,3 +86,44 @@ export function useRestoreSecret(vaultId: string, id: string) {
     onSuccess: invalidate,
   });
 }
+
+export function useSecretVersions(vaultId: string, id: string) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(
+      current?.id,
+      "vaults",
+      "detail",
+      vaultId,
+      "secret",
+      id,
+      "versions",
+    ),
+    queryFn: () => secretService.versions(vaultId, id),
+    enabled: !!current,
+  });
+}
+
+/** Decrypts one old version; like useRevealSecret, never cached. */
+export function useRevealVersion(vaultId: string, id: string) {
+  return useMutation({
+    mutationFn: (versionId: string) => secretService.revealVersion(vaultId, id, versionId),
+  });
+}
+
+export function useRestoreVersion(vaultId: string, id: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: (versionId: string) => secretService.restoreVersion(vaultId, id, versionId),
+    onSuccess: invalidate,
+  });
+}
+
+export function useLabelVersion(vaultId: string, id: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: ({ versionId, label }: { versionId: string; label: string }) =>
+      secretService.labelVersion(vaultId, id, versionId, label),
+    onSuccess: invalidate,
+  });
+}

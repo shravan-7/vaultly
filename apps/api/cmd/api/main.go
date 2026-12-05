@@ -78,12 +78,14 @@ func main() {
 
 	// Setup handlers. The health handler takes the DB pool and Redis so /readyz
 	// can ping both; /healthz stays dependency-free.
+	secretHandler := handler.NewSecretHandler(svcs.secrets, zapLog)
 	handlers := router.Handlers{
 		Health:    handler.NewHealthHandler(db, rdb),
 		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog),
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:     handler.NewVaultHandler(svcs.vaults),
-		Secret:    handler.NewSecretHandler(svcs.secrets, zapLog),
+		Secret:    secretHandler,
+		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
 	}
 	mw := router.Middleware{
 		// The auth middleware checks every signature-valid token against the

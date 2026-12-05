@@ -36,3 +36,18 @@ export const SECRET_LABEL_MAX = 128;
 export const SECRET_DESCRIPTION_MAX = 1000;
 export const SECRET_MAX_TAGS = 20;
 export const TAG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,31}$/;
+
+/** One version in a secret's history. `fields` only when revealed. */
+export interface SecretVersion {
+  id: string;
+  secretId: string;
+  versionNumber: number;
+  versionLabel: string | null;
+  isCurrent: boolean;
+  fields: Record<string, string> | null;
+  createdBy: string;
+  createdByEmail: string;
+  createdAt: string;
+}
+
+export const VERSION_LABEL_MAX = 64;

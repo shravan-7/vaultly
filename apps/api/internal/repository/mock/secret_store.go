@@ -232,3 +232,46 @@ func (s *SecretStore) Restore(_ context.Context, workspaceID, vaultID, id uuid.U
 	sec.UpdatedAt = time.Now()
 	return nil
 }
+
+func (s *SecretStore) ListVersions(_ context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]service.SecretVersion, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.find(workspaceID, vaultID, secretID); !ok {
+		return nil, service.ErrSecretNotFound
+	}
+	out := slices.Clone(s.versions[secretID])
+	slices.Reverse(out)
+	for i := range out {
+		out[i].FieldsEnc = ""
+	}
+	return out, nil
+}
+
+func (s *SecretStore) GetVersion(_ context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID) (service.SecretVersion, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.find(workspaceID, vaultID, secretID); !ok {
+		return service.SecretVersion{}, service.ErrSecretVersionNotFound
+	}
+	for i := range s.versions[secretID] {
+		if s.versions[secretID][i].ID == versionID {
+			return s.versions[secretID][i], nil
+		}
+	}
+	return service.SecretVersion{}, service.ErrSecretVersionNotFound
+}
+
+func (s *SecretStore) SetVersionLabel(_ context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label *string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.find(workspaceID, vaultID, secretID); !ok {
+		return service.ErrSecretVersionNotFound
+	}
+	for i := range s.versions[secretID] {
+		if s.versions[secretID][i].ID == versionID {
+			s.versions[secretID][i].Label = label
+			return nil
+		}
+	}
+	return service.ErrSecretVersionNotFound
+}

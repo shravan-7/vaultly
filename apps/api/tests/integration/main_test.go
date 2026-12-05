@@ -211,14 +211,15 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	if err != nil {
 		log.Fatalf("integration harness: cipher: %v", err)
 	}
+	secretSvc := service.NewSecretService(postgres.NewSecretStore(dbPool), vaultStore, secretCipher, transactor)
+	secretHandler := handler.NewSecretHandler(secretSvc, logger)
 	handlers := router.Handlers{
 		Health:    healthHandler,
 		User:      userHandler,
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
 		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore)),
-		Secret: handler.NewSecretHandler(
-			service.NewSecretService(postgres.NewSecretStore(dbPool), vaultStore, secretCipher, transactor), logger,
-		),
+		Secret:    secretHandler,
+		Version:   handler.NewSecretVersionHandler(secretSvc, secretHandler),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 

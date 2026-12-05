@@ -1091,52 +1091,54 @@ Creates a cross-org share link for the secret's current version.
 
 ## 10. Secret Version Endpoints
 
-### GET /vaults/:vault_id/secrets/:id/versions
+Workspace-scoped like §9; a version is only reachable through its own secret
+(else `404`). Implemented in Slice 1.5 (ADR-033).
 
-**Role:** vault member
-
-**Response `200`:**
+**Version object:**
 
 ```json
 {
-  "data": [
-    {
-      "id": "uuid",
-      "versionNumber": 3,
-      "versionLabel": "post-rotation",
-      "createdBy": "uuid",
-      "createdAt": "2026-05-16T10:00:00Z",
-      "isCurrent": true
-    },
-    {
-      "id": "uuid",
-      "versionNumber": 2,
-      "versionLabel": "pre-rotation",
-      "createdBy": "uuid",
-      "createdAt": "2026-04-01T00:00:00Z",
-      "isCurrent": false
-    }
-  ]
+  "id": "uuid",
+  "secretId": "uuid",
+  "versionNumber": 3,
+  "versionLabel": "post-rotation",
+  "isCurrent": true,
+  "fields": null,
+  "createdBy": "uuid",
+  "createdByEmail": "owner@example.com",
+  "createdAt": "2026-05-16T10:00:00Z"
 }
 ```
+
+### GET /vaults/:vault_id/secrets/:id/versions
+
+**Role:** owner (Milestone 1)
+
+The full history, newest first, `fields: null`.
+
+**Response `200`:** `{ "data": [ <version>, ... ] }`
 
 ---
 
 ### GET /vaults/:vault_id/secrets/:id/versions/:version_id
 
-**Role:** vault member
+**Role:** owner
 
-**Query params:** `reveal=true`
+**Query params:** `reveal=true` to decrypt that version's `fields` (sent with
+`Cache-Control: no-store`). Viewing never changes the secret.
 
-**Response `200`:** Same shape as single secret GET. Triggers `secret.version_restored` audit event if `reveal=true`.
+**Response `200`:** the version object.
+
+**Errors:** `not_found`
 
 ---
 
 ### POST /vaults/:vault_id/secrets/:id/versions/:version_id/restore
 
-**Role:** member, admin, owner
+**Role:** owner
 
-Creates a new version as a copy of the specified version (copy-on-restore — history never mutated).
+Appends a new version with the specified version's values and makes it
+current (copy-on-restore: history is never rewritten).
 
 **Response `201`:**
 
@@ -1144,18 +1146,23 @@ Creates a new version as a copy of the specified version (copy-on-restore — hi
 {
   "data": {
     "message": "Version restored as new current version.",
-    "newVersionNumber": 4
+    "newVersionNumber": 4,
+    "secret": { "...": "secret object (fields: null)" }
   }
 }
 ```
+
+**Errors:** `conflict` (already the current version), `not_found` (also for a
+trashed secret)
 
 ---
 
 ### PATCH /vaults/:vault_id/secrets/:id/versions/:version_id/label
 
-**Role:** member (own), admin, owner
+**Role:** owner
 
-Updates the human-readable label of a version.
+Sets the version's label (trimmed, ≤ 64 characters); an empty string clears
+it. The label is a version's only mutable attribute.
 
 **Request:**
 
@@ -1163,11 +1170,7 @@ Updates the human-readable label of a version.
 { "versionLabel": "pre-incident-2026-05" }
 ```
 
-**Response `200`:**
-
-```json
-{ "data": { "versionId": "uuid", "versionLabel": "pre-incident-2026-05" } }
-```
+**Response `200`:** the updated version object.
 
 ---
 
