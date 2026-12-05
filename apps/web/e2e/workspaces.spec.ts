@@ -1,0 +1,86 @@
+import { expect, test, type Page } from "@playwright/test";
+import { registerUser, signIn } from "./support";
+
+/**
+ * Slice 1.2 against the live API: a new user creates workspaces, switches
+ * between them, renames one, and deletes one behind a typed confirmation.
+ * Workspace-scoped requests carry the current workspace in X-Workspace-ID.
+ */
+
+async function createWorkspace(page: Page, name: string): Promise<void> {
+  await page.getByRole("button", { name: "New workspace" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New workspace" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("button", { name: "Create workspace" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** The explicitly chosen workspace, as persisted by lib/workspace/store.ts. */
+async function chosenWorkspaceId(page: Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const raw = window.localStorage.getItem("vaultly-workspace");
+    return raw ? (JSON.parse(raw) as { state: { workspaceId: string } }).state.workspaceId : null;
+  });
+}
+
+const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText: name });
+
+test("workspace lifecycle: create, switch, rename, delete", async ({ page, request }) => {
+  const email = await registerUser(request);
+  await signIn(page, email);
+
+  await page.goto("/workspaces");
+  await expect(page.getByRole("heading", { name: "Create your first workspace" })).toBeVisible();
+
+  // Create two; each new one becomes current.
+  await createWorkspace(page, "Acme Corp");
+  await expect(row(page, "Acme Corp")).toContainText("acme-corp");
+  await expect(row(page, "Acme Corp")).toContainText("current");
+  await createWorkspace(page, "Globex");
+  await expect(row(page, "Globex")).toContainText("current");
+  await expect(row(page, "Acme Corp")).not.toContainText("current");
+
+  // Counts are listed (nothing inside yet).
+  await expect(row(page, "Acme Corp").getByRole("cell").nth(1)).toHaveText("0");
+  await expect(row(page, "Acme Corp").getByRole("cell").nth(2)).toHaveText("0");
+
+  // Duplicate names are refused for the same owner.
+  await page.getByRole("button", { name: "New workspace" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New workspace" });
+  await dialog.getByLabel("Name").fill("acme corp");
+  await dialog.getByRole("button", { name: "Create workspace" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "You already have a workspace with this name.",
+  );
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  // Switching makes Acme current, and workspace-scoped requests follow it.
+  await page.getByRole("button", { name: "Switch to Acme Corp" }).click();
+  await expect(row(page, "Acme Corp")).toContainText("current");
+  const acmeId = await chosenWorkspaceId(page);
+  expect(acmeId).toMatch(/^[0-9a-f-]{36}$/);
+  const scoped = page.waitForRequest((req) => req.url().includes("/api/v1/access-requests"));
+  await page.goto("/dashboard");
+  expect((await scoped).headers()["x-workspace-id"]).toBe(acmeId);
+
+  // Rename in settings; the address stays.
+  await page.goto("/settings/workspace");
+  const name = page.getByLabel("Name");
+  await expect(name).toHaveValue("Acme Corp");
+  await name.fill("Acme Renamed");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Workspace renamed")).toBeVisible();
+  await expect(page.getByText("acme-corp", { exact: true })).toBeVisible();
+
+  // Delete requires typing the name.
+  await page.getByRole("button", { name: "Delete workspace" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Acme Renamed?" });
+  const confirmButton = confirm.getByRole("button", { name: "Delete workspace" });
+  await expect(confirmButton).toBeDisabled();
+  await confirm.getByRole("textbox").fill("Acme Renamed");
+  await confirmButton.click();
+
+  await page.waitForURL("**/workspaces");
+  await expect(row(page, "Acme Renamed")).toHaveCount(0);
+  await expect(row(page, "Globex")).toContainText("current");
+});

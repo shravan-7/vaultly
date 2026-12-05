@@ -48,6 +48,31 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 	case errors.Is(err, service.ErrInvalidEmailVerificationToken):
 		return apperrors.InvalidAuth("Invalid or expired verification token.")
 	default:
+		if appErr := fromWorkspaceError(err); appErr != nil {
+			return appErr
+		}
 		return apperrors.Internal(err, internalMsg)
+	}
+}
+
+// fromWorkspaceError maps the tenancy errors (Slice 1.2). A workspace that
+// exists but isn't the caller's is 403, per the slice's acceptance criteria;
+// one that doesn't exist (or was deleted) is 404.
+func fromWorkspaceError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrWorkspaceNotFound):
+		return apperrors.NotFound("Workspace not found.")
+	case errors.Is(err, service.ErrWorkspaceForbidden):
+		return apperrors.Forbidden("You don't have access to this workspace.")
+	case errors.Is(err, service.ErrWorkspaceSlugTaken):
+		return apperrors.Conflict("That workspace address is already taken.").WithField("slug")
+	case errors.Is(err, service.ErrWorkspaceNameTaken):
+		return apperrors.Conflict("You already have a workspace with this name.").WithField("name")
+	case errors.Is(err, service.ErrInvalidWorkspaceName):
+		return apperrors.ValidationError("Name must be 1 to 64 characters, with no control characters.", "name")
+	case errors.Is(err, service.ErrInvalidWorkspaceSlug):
+		return apperrors.ValidationError("Address must be 2 to 48 lowercase letters, digits, and single hyphens.", "slug")
+	default:
+		return nil
 	}
 }

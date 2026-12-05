@@ -87,14 +87,14 @@ Backend and frontend for workspace CRUD. Users can create multiple workspaces.
 - Empty state: "Create your first workspace" when none exist
 
 **Acceptance Criteria:**
-- [ ] User can create multiple workspaces
-- [ ] Each workspace has a unique name and URL-safe slug
-- [ ] Only workspace owner can access/manage their workspaces
-- [ ] Workspace list shows all workspaces with counts (vaults: 0, secrets: 0)
-- [ ] Workspace can be renamed
-- [ ] Workspace can be soft-deleted with confirmation dialog
-- [ ] X-Workspace-ID header is sent with all workspace-scoped requests
-- [ ] Non-owner accessing workspace returns 403
+- [x] User can create multiple workspaces
+- [x] Each workspace has a unique name and URL-safe slug
+- [x] Only workspace owner can access/manage their workspaces
+- [x] Workspace list shows all workspaces with counts (vaults: 0, secrets: 0)
+- [x] Workspace can be renamed
+- [x] Workspace can be soft-deleted with confirmation dialog
+- [x] X-Workspace-ID header is sent with all workspace-scoped requests
+- [x] Non-owner accessing workspace returns 403
 
 **Technical Notes:** No `workspace_memberships` table needed yet (deferred to Milestone 2). No plan enforcement needed (deferred to Milestone 6).
 

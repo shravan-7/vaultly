@@ -454,3 +454,16 @@ type User struct {
 	DeletedAt             pgtype.Timestamptz `json:"deleted_at"`
 	AccessTokensRevokedAt pgtype.Timestamptz `json:"access_tokens_revoked_at"`
 }
+
+type Workspace struct {
+	ID        pgtype.UUID        `json:"id"`
+	Name      string             `json:"name"`
+	Slug      string             `json:"slug"`
+	Type      WorkspaceType      `json:"type"`
+	Plan      WorkspacePlan      `json:"plan"`
+	OwnerID   pgtype.UUID        `json:"owner_id"`
+	LogoUrl   pgtype.Text        `json:"logo_url"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+}

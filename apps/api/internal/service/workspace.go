@@ -1,0 +1,238 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+)
+
+// Workspace errors. Stores return ErrWorkspaceNotFound and the two *Taken
+// conflicts; the service adds the authorization and validation outcomes.
+var (
+	// ErrWorkspaceNotFound: no live workspace has this id.
+	ErrWorkspaceNotFound = errors.New("workspace not found")
+	// ErrWorkspaceForbidden: the workspace exists but the caller doesn't own
+	// it (Milestone 1 has no memberships; the owner is the only principal).
+	ErrWorkspaceForbidden = errors.New("workspace access forbidden")
+	// ErrWorkspaceSlugTaken: another live workspace already uses the slug.
+	ErrWorkspaceSlugTaken = errors.New("workspace slug already taken")
+	// ErrWorkspaceNameTaken: the caller already has a live workspace with
+	// this name (case-insensitive).
+	ErrWorkspaceNameTaken = errors.New("workspace name already taken")
+	// ErrInvalidWorkspaceName: blank, too long, or contains control characters.
+	ErrInvalidWorkspaceName = errors.New("invalid workspace name")
+	// ErrInvalidWorkspaceSlug: not lowercase letters, digits and single
+	// hyphens, or outside the length bounds.
+	ErrInvalidWorkspaceSlug = errors.New("invalid workspace slug")
+)
+
+// Workspace limits, mirrored by the table's CHECK constraints.
+const (
+	WorkspaceNameMaxLen = 64
+	WorkspaceSlugMinLen = 2
+	WorkspaceSlugMaxLen = 48
+)
+
+// RoleOwner is the caller's role in a workspace they own. Milestone 1 has only
+// owners; Milestone 2's memberships add the other workspace_role values.
+const RoleOwner = "owner"
+
+// Workspace is the domain view of a workspace row plus its live contents
+// counts.
+type Workspace struct {
+	ID          uuid.UUID
+	Name        string
+	Slug        string
+	Type        string
+	Plan        string
+	OwnerID     uuid.UUID
+	LogoURL     *string
+	VaultCount  int
+	SecretCount int
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// WorkspaceStore is the persistence port for workspaces. Rename and SoftDelete
+// are owner-scoped in SQL as well as in the service, so a bug above the store
+// can't touch someone else's workspace.
+type WorkspaceStore interface {
+	// Create inserts a workspace; ErrWorkspaceSlugTaken / ErrWorkspaceNameTaken
+	// on a unique conflict.
+	Create(ctx context.Context, ownerID uuid.UUID, name, slug string) (Workspace, error)
+	// ListByOwner returns the owner's live workspaces, oldest first.
+	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]Workspace, error)
+	// GetByID returns a live workspace regardless of owner, or ErrWorkspaceNotFound.
+	GetByID(ctx context.Context, id uuid.UUID) (Workspace, error)
+	// Rename sets the name of a live workspace the owner owns, or
+	// ErrWorkspaceNotFound; ErrWorkspaceNameTaken on conflict.
+	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
+	// SoftDelete marks a live owned workspace deleted, or ErrWorkspaceNotFound.
+	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error
+}
+
+// WorkspaceService owns workspace CRUD and the ownership check every
+// workspace-scoped request goes through (ADR-030).
+type WorkspaceService struct {
+	store WorkspaceStore
+	// randomSuffix generates the disambiguating slug suffix; replaceable in
+	// tests so collisions are deterministic.
+	randomSuffix func() string
+}
+
+// NewWorkspaceService returns a WorkspaceService over store.
+func NewWorkspaceService(store WorkspaceStore) *WorkspaceService {
+	return &WorkspaceService{store: store, randomSuffix: randomSlugSuffix}
+}
+
+// slugAttempts bounds how many suffixed slugs Create tries after the plain
+// slugified name is taken. Each suffix has 36^4 ≈ 1.7M values, so exhausting
+// this means something is wrong, not unlucky.
+const slugAttempts = 5
+
+// Create makes a workspace owned by ownerID. With an explicit slug, a conflict
+// is the caller's to resolve (ErrWorkspaceSlugTaken). Without one, the slug is
+// derived from the name, and a taken slug gets a short random suffix instead
+// of failing: users pick names, not addresses.
+func (s *WorkspaceService) Create(ctx context.Context, ownerID uuid.UUID, name, slug string) (Workspace, error) {
+	name, err := normalizeWorkspaceName(name)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if slug != "" {
+		if !validSlug(slug) {
+			return Workspace{}, ErrInvalidWorkspaceSlug
+		}
+		return s.store.Create(ctx, ownerID, name, slug)
+	}
+
+	base := Slugify(name)
+	candidate := base
+	for range slugAttempts {
+		ws, err := s.store.Create(ctx, ownerID, name, candidate)
+		if !errors.Is(err, ErrWorkspaceSlugTaken) {
+			return ws, err
+		}
+		candidate = withSuffix(base, s.randomSuffix())
+	}
+	return Workspace{}, fmt.Errorf("generate a free slug for %q: %w", base, ErrWorkspaceSlugTaken)
+}
+
+// List returns the caller's workspaces.
+func (s *WorkspaceService) List(ctx context.Context, userID uuid.UUID) ([]Workspace, error) {
+	return s.store.ListByOwner(ctx, userID)
+}
+
+// Authorize returns the workspace if userID may act in it, ErrWorkspaceNotFound
+// if it doesn't exist (or is deleted), and ErrWorkspaceForbidden if it belongs
+// to someone else. It is the single ownership check: both the /workspaces/{id}
+// routes and the X-Workspace-ID middleware go through it.
+func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
+	ws, err := s.store.GetByID(ctx, workspaceID)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if ws.OwnerID != userID {
+		return Workspace{}, ErrWorkspaceForbidden
+	}
+	return ws, nil
+}
+
+// Rename changes the workspace's display name. The slug is an address and
+// stays put.
+func (s *WorkspaceService) Rename(ctx context.Context, userID, workspaceID uuid.UUID, name string) (Workspace, error) {
+	name, err := normalizeWorkspaceName(name)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if _, err := s.Authorize(ctx, userID, workspaceID); err != nil {
+		return Workspace{}, err
+	}
+	return s.store.Rename(ctx, workspaceID, userID, name)
+}
+
+// Delete soft-deletes the workspace. Everything inside it becomes unreachable
+// at once, because every workspace-scoped request is authorized against a
+// live workspace first.
+func (s *WorkspaceService) Delete(ctx context.Context, userID, workspaceID uuid.UUID) error {
+	if _, err := s.Authorize(ctx, userID, workspaceID); err != nil {
+		return err
+	}
+	return s.store.SoftDelete(ctx, workspaceID, userID)
+}
+
+// normalizeWorkspaceName trims surrounding whitespace and enforces the length
+// and character rules.
+func normalizeWorkspaceName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > WorkspaceNameMaxLen {
+		return "", ErrInvalidWorkspaceName
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) {
+			return "", ErrInvalidWorkspaceName
+		}
+	}
+	return name, nil
+}
+
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+func validSlug(slug string) bool {
+	return len(slug) >= WorkspaceSlugMinLen && len(slug) <= WorkspaceSlugMaxLen && slugPattern.MatchString(slug)
+}
+
+// slugBaseMaxLen leaves room for a "-xxxx" suffix inside WorkspaceSlugMaxLen.
+const slugBaseMaxLen = WorkspaceSlugMaxLen - 5
+
+// Slugify turns a display name into a URL-safe slug: ASCII letters and digits
+// lowercased, every other run of characters collapsed to one hyphen, trimmed
+// to fit. A name with too little ASCII to make a slug ("日本", "!!") becomes
+// "workspace"; the suffix logic keeps those unique.
+func Slugify(name string) string {
+	var b strings.Builder
+	pendingHyphen := false
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			if pendingHyphen && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			pendingHyphen = false
+			b.WriteRune(r)
+			continue
+		}
+		pendingHyphen = true
+	}
+	slug := b.String()
+	if len(slug) > slugBaseMaxLen {
+		slug = strings.TrimRight(slug[:slugBaseMaxLen], "-")
+	}
+	if len(slug) < WorkspaceSlugMinLen {
+		return "workspace"
+	}
+	return slug
+}
+
+func withSuffix(base, suffix string) string {
+	return base + "-" + suffix
+}
+
+const slugAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// randomSlugSuffix returns 4 random base-36 characters.
+func randomSlugSuffix() string {
+	b := make([]byte, 4)
+	_, _ = rand.Read(b) // crypto/rand.Read never returns an error (Go 1.24+)
+	for i := range b {
+		b[i] = slugAlphabet[int(b[i])%len(slugAlphabet)]
+	}
+	return string(b)
+}

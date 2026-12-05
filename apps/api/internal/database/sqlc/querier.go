@@ -15,6 +15,9 @@ type Querier interface {
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
+	// soft-deleted workspace is gone for every caller.
+	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)
 	// Returns the row for a hash REGARDLESS of revoked/expired state. The
@@ -27,11 +30,15 @@ type Querier interface {
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
+	// Not owner-filtered on purpose: the service must tell "no such workspace"
+	// (404) from "someone else's" (403).
+	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error)
 	// The per-request check: a token is revoked if its jti is denylisted, or if it
 	// was issued at or before the user's cutoff. issued_at is the token's iat,
 	// which JWTs carry at second precision, so a token minted in the same second as
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
+	ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]Workspace, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
 	// Used or not, a verification token past its expiry can't be redeemed.
@@ -49,6 +56,7 @@ type Querier interface {
 	// Denylist rows whose access token has expired anyway (ADR-024). The worker's
 	// scheduled purge replaces the old per-logout purge.
 	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
+	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
 	// Denylist one access token by jti. Idempotent: revoking the same token twice
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
@@ -59,6 +67,7 @@ type Querier interface {
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
+	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error)
 }

@@ -96,24 +96,31 @@ const WORKSPACE = {
   id: "00000000-0000-4000-8000-0000000000e2",
   name: "E2E Workspace",
   slug: "e2e",
-  type: "personal",
+  type: "org",
   plan: "free",
   role: "owner",
+  ownerId: "00000000-0000-4000-8000-0000000000e3",
   logoUrl: null,
+  vaultCount: 0,
+  secretCount: 0,
   createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
 };
 
 /**
- * The app shell's data queries (GET /workspaces, GET /access-requests) target
- * endpoints the API has not implemented yet (Slices 2 and 7), so on their own
- * they 404 and can never exercise auth. This shim forwards each one, with the
- * browser's real Authorization header, to the real protected GET /users/me.
+ * The app shell's background data queries are GET /workspaces and
+ * GET /access-requests. Access requests don't exist in the API until
+ * Milestone 3, so on its own that call 404s and never exercises auth.
+ * /workspaces is real since Slice 1.2, but these scenarios pin its payload
+ * (one known workspace) so the shell renders the same way every run. The
+ * shim forwards both, with the browser's real Authorization header, to the
+ * real protected GET /users/me.
  *
  * The **real API makes the auth decision** (valid, expired, or revoked token).
  * A 401 is passed back to the app untouched; only a 200 has its body swapped
  * for the payload shape the shell expects. /auth/refresh and the refresh cookie
- * are never intercepted, so rotation is fully real. Remove this shim once
- * /workspaces and /access-requests exist.
+ * are never intercepted, so rotation is fully real. Drop access-requests from
+ * the shim once that endpoint exists.
  */
 export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic): Promise<void> {
   await page.route(/\/api\/v1\/(workspaces|access-requests)(\?.*)?$/, async (route) => {

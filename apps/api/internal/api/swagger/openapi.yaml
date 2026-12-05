@@ -20,8 +20,8 @@ info:
     `vaultly_refresh` HttpOnly cookie and rotated on each refresh.
 
     This spec documents only the endpoints currently implemented. The broader
-    product design (workspaces, vaults, secrets, share links, audit logs) lives
-    in `docs/API_SPEC.md` and is added here as each feature ships.
+    product design (vaults, secrets, share links, audit logs) lives in
+    `docs/API_SPEC.md` and is added here as each feature ships.
 
     The Swagger UI is served at `/docs` in development and staging only — it is
     disabled when `APP_ENV=production`.
@@ -40,6 +40,11 @@ tags:
     description: Registration, authentication, token refresh, and account recovery flows.
   - name: Users
     description: The authenticated user's own profile.
+  - name: Workspaces
+    description: |
+      The tenancy boundary for vaults and secrets. In Milestone 1 the owner is
+      the only principal: every other user gets 403. Workspace-scoped
+      endpoints name their workspace in the `X-Workspace-ID` header.
 
 paths:
   /healthz:
@@ -458,6 +463,142 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/workspaces:
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaces
+      summary: List your workspaces
+      description: Every live workspace the caller owns, oldest first, with live vault and secret counts.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The caller's workspaces.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Workspace" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Workspaces]
+      operationId: createWorkspace
+      summary: Create a workspace
+      description: |
+        Creates a workspace owned by the caller (`type: org`, `plan: free`).
+        Without a `slug` one is derived from the name, with a short random
+        suffix if that address is taken. An explicit `slug` that is taken is a
+        409.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateWorkspaceRequest" }
+      responses:
+        "201":
+          description: The created workspace.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Workspace" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/workspaces/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Workspaces]
+      operationId: getWorkspace
+      summary: Get a workspace
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The workspace.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Workspace" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Workspaces]
+      operationId: renameWorkspace
+      summary: Rename a workspace
+      description: Changes the display name. The slug never changes.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateWorkspaceRequest" }
+      responses:
+        "200":
+          description: The renamed workspace.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Workspace" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Workspaces]
+      operationId: deleteWorkspace
+      summary: Delete a workspace
+      description: |
+        Soft-deletes the workspace. Everything in it becomes unreachable at
+        once: every workspace-scoped request is authorized against a live
+        workspace. Its name and slug become free again.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -558,6 +699,27 @@ components:
                   message: Failed to verify access token.,
                 },
             }
+    Forbidden:
+      description: |
+        Authenticated, but the resource belongs to a workspace the caller
+        doesn't own. Code `forbidden`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            {
+              error:
+                {
+                  code: forbidden,
+                  message: "You don't have access to this workspace.",
+                },
+            }
+    NotFound:
+      description: The resource doesn't exist or was deleted. Code `not_found`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example: { error: { code: not_found, message: Workspace not found. } }
     Conflict:
       description: The request conflicts with existing state. Code `conflict`.
       content:
@@ -648,7 +810,50 @@ components:
         message: { type: string }
         user: { $ref: "#/components/schemas/UserResponse" }
 
+    Workspace:
+      type: object
+      required: [id, name, slug, type, plan, role, ownerId, logoUrl, vaultCount, secretCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 64 }
+        slug:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          description: URL-safe, globally unique among live workspaces; never changes.
+        type: { type: string, enum: [personal, org] }
+        plan: { type: string, enum: [free, pro] }
+        role:
+          type: string
+          enum: [owner, admin, member, viewer]
+          description: The caller's role; always `owner` in Milestone 1.
+        ownerId: { type: string, format: uuid }
+        logoUrl: { type: [string, "null"] }
+        vaultCount: { type: integer, description: Live vaults in the workspace. }
+        secretCount: { type: integer, description: Live secrets in the workspace. }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
     # --- request bodies ---
+    CreateWorkspaceRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Unique per owner (case-insensitive). Surrounding whitespace is trimmed.
+        slug:
+          type: string
+          minLength: 2
+          maxLength: 48
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          description: Optional; derived from the name when omitted.
+    UpdateWorkspaceRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
     RegisterRequest:
       type: object
       required: [email, password, fullName]
