@@ -52,21 +52,8 @@ func TestTokenPurgeJob_DeletesExpiredTokensOnly(t *testing.T) {
 	insert("revoked_access_tokens", `INSERT INTO revoked_access_tokens (jti, user_id, expires_at) VALUES ($1,$2,$3)`,
 		func(id uuid.UUID, exp time.Time) []any { return []any{id, userID, exp} })
 
-	// The worker's real handlers on a real asynq server.
-	redisOpt, err := asynq.ParseRedisURI(app.redisURL)
-	require.NoError(t, err)
-	cleanup := service.NewTokenCleanupService(postgres.NewTokenCleanupStore(&database.Pool{Pool: app.pool}), zap.NewNop())
-	srv := asynq.NewServer(redisOpt, asynq.Config{
-		Concurrency: 1,
-		Queues:      map[string]int{jobs.QueueLow: 1},
-		Logger:      zap.NewNop().Sugar(),
-	})
-	require.NoError(t, srv.Start(jobs.NewMux(cleanup)))
-	t.Cleanup(srv.Shutdown)
-
-	client := asynq.NewClient(redisOpt)
-	t.Cleanup(func() { _ = client.Close() })
-	_, err = client.EnqueueContext(ctx, jobs.NewPurgeExpiredTokensTask())
+	client := startWorker(t)
+	_, err := client.EnqueueContext(ctx, jobs.NewPurgeExpiredTokensTask())
 	require.NoError(t, err)
 
 	idCol := map[string]string{"revoked_access_tokens": "jti"}
@@ -93,4 +80,27 @@ func TestTokenPurgeJob_DeletesExpiredTokensOnly(t *testing.T) {
 	for table, ids := range seeded {
 		require.Equalf(t, 1, count(table, ids[false]), "%s: a live row must survive the purge", table)
 	}
+}
+
+// startWorker runs the worker's real task handlers on a real asynq server
+// over the suite's Redis and Postgres, and returns a client to enqueue with.
+func startWorker(t *testing.T) *asynq.Client {
+	t.Helper()
+	redisOpt, err := asynq.ParseRedisURI(app.redisURL)
+	require.NoError(t, err)
+	pool := &database.Pool{Pool: app.pool}
+	srv := asynq.NewServer(redisOpt, asynq.Config{
+		Concurrency: 1,
+		Queues:      map[string]int{jobs.QueueCritical: 1, jobs.QueueDefault: 1, jobs.QueueLow: 1},
+		Logger:      zap.NewNop().Sugar(),
+	})
+	require.NoError(t, srv.Start(jobs.NewMux(jobs.Handlers{
+		Tokens:  service.NewTokenCleanupService(postgres.NewTokenCleanupStore(pool), zap.NewNop()),
+		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(pool), zap.NewNop()),
+	})))
+	t.Cleanup(srv.Shutdown)
+
+	client := asynq.NewClient(redisOpt)
+	t.Cleanup(func() { _ = client.Close() })
+	return client
 }

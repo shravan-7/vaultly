@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import {
   PageHeader,
@@ -14,7 +14,8 @@ import {
   toast,
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
-import { useCreateSecret, useUpdateSecret } from "@/lib/secrets/hooks";
+import { endOfLocalDay, toDateInput, todayDateInput } from "@/lib/format";
+import { useCreateSecret, useUpdateSecret, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec, type SecretFieldSpec } from "@/lib/secrets/types";
 import {
   ENVIRONMENT_TAGS,
@@ -32,6 +33,8 @@ interface FormValues {
   description: string;
   environmentTag: EnvironmentTag;
   tags: string[];
+  /** yyyy-mm-dd, or "" for no expiry. */
+  expiresOn: string;
   fields: Record<string, string>;
 }
 
@@ -138,6 +141,7 @@ function SecretFields({
     register,
     control,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: {
@@ -145,18 +149,28 @@ function SecretFields({
       description: secret?.description ?? "",
       environmentTag: secret?.environmentTag ?? "other",
       tags: secret?.tags ?? [],
+      expiresOn: toDateInput(secret?.expiresAt),
       fields: Object.fromEntries(spec.fields.map((f) => [f.name, secret?.fields?.[f.name] ?? ""])),
     },
   });
 
+  const expiresOn = useWatch({ control, name: "expiresOn" });
+  const { data: workspaceTags } = useWorkspaceTags();
+  const tagSuggestions = (workspaceTags ?? []).map((t) => t.tag);
+
   const onSubmit = async (values: FormValues) => {
     setFormError(null);
+    const expiresAt = values.expiresOn ? endOfLocalDay(values.expiresOn) : null;
+    const expiryChanged = values.expiresOn !== toDateInput(secret?.expiresAt);
     const payload = {
       label: values.label.trim(),
       description: values.description.trim(),
       environmentTag: values.environmentTag,
       tags: values.tags,
       fields: values.fields,
+      // Only send the expiry when it changed, so an unchanged past date on
+      // an expired secret doesn't fail the "must be in the future" check.
+      ...(expiryChanged ? { expiresAt } : {}),
     };
     try {
       if (secret) {
@@ -261,11 +275,53 @@ function SecretFields({
                       value={field.value}
                       onChange={field.onChange}
                       disabled={pending}
+                      suggestions={tagSuggestions}
                     />
                   )}
                 />
               </div>
             </div>
+          </div>
+          <div>
+            <label htmlFor="secret-expiry" className={labelStyles}>
+              Expires <span className="tracking-normal normal-case">(optional)</span>
+            </label>
+            <div className="mt-2 flex items-center gap-2">
+              <input
+                id="secret-expiry"
+                type="date"
+                min={todayDateInput()}
+                disabled={pending}
+                {...register("expiresOn", {
+                  validate: (v) =>
+                    !v ||
+                    v === toDateInput(secret?.expiresAt) ||
+                    v >= todayDateInput() ||
+                    "Pick today or a later date",
+                })}
+                aria-invalid={errors.expiresOn ? true : undefined}
+                className={`${fieldStyles} w-auto [color-scheme:dark]`}
+              />
+              {expiresOn && (
+                <button
+                  type="button"
+                  className={buttonStyles.ghost}
+                  onClick={() => setValue("expiresOn", "", { shouldDirty: true })}
+                  disabled={pending}
+                >
+                  No expiry
+                </button>
+              )}
+            </div>
+            {errors.expiresOn ? (
+              <p role="alert" className={fieldErrorStyles}>
+                {errors.expiresOn.message}
+              </p>
+            ) : (
+              <p className="text-env-cream-dim mt-1.5 text-[12px]">
+                At the end of that day it&apos;s marked expired. It stays readable.
+              </p>
+            )}
           </div>
         </fieldset>
 

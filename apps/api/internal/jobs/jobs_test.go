@@ -21,23 +21,43 @@ func (p *purgerStub) PurgeExpiredTokens(context.Context) error {
 	return p.err
 }
 
+type expirerStub struct {
+	calls int
+	err   error
+}
+
+func (e *expirerStub) ExpireDueSecrets(context.Context) error {
+	e.calls++
+	return e.err
+}
+
 func TestPurgeTask_HasPurgeType(t *testing.T) {
 	task := jobs.NewPurgeExpiredTokensTask()
 	assert.Equal(t, jobs.TypePurgeExpiredTokens, task.Type())
+	assert.Equal(t, jobs.TypeExpireSecrets, jobs.NewExpireSecretsTask().Type())
 }
 
-func TestMux_RoutesPurgeTaskToPurger(t *testing.T) {
-	purger := &purgerStub{}
-	mux := jobs.NewMux(purger)
+func TestMux_RoutesEachTaskToItsHandler(t *testing.T) {
+	purger, expirer := &purgerStub{}, &expirerStub{}
+	mux := jobs.NewMux(jobs.Handlers{Tokens: purger, Secrets: expirer})
 
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask()))
 	assert.Equal(t, 1, purger.calls)
+	assert.Equal(t, 0, expirer.calls)
+
+	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewExpireSecretsTask()))
+	assert.Equal(t, 1, expirer.calls)
+	assert.Equal(t, 1, purger.calls)
 }
 
-// A failed purge returns an error so asynq retries it with backoff.
-func TestMux_PurgeFailureIsReturnedForRetry(t *testing.T) {
-	purger := &purgerStub{err: errors.New("db down")}
-	err := jobs.NewMux(purger).ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask())
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "db down")
+// A failed task returns an error so asynq retries it with backoff.
+func TestMux_FailuresAreReturnedForRetry(t *testing.T) {
+	mux := jobs.NewMux(jobs.Handlers{
+		Tokens:  &purgerStub{err: errors.New("db down")},
+		Secrets: &expirerStub{err: errors.New("db gone")},
+	})
+	err := mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask())
+	require.ErrorContains(t, err, "db down")
+	err = mux.ProcessTask(context.Background(), jobs.NewExpireSecretsTask())
+	require.ErrorContains(t, err, "db gone")
 }

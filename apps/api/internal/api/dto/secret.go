@@ -105,3 +105,9 @@ type RestoreVersionResponse struct {
 	NewVersionNumber int            `json:"newVersionNumber"`
 	Secret           SecretResponse `json:"secret"`
 }
+
+// TagResponse is a tag in use and how many secrets carry it.
+type TagResponse struct {
+	Tag         string `json:"tag"`
+	SecretCount int    `json:"secretCount"`
+}

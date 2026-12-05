@@ -19,8 +19,11 @@ WHERE s.vault_id = $1
   AND ($3::secret_type IS NULL OR s.type = $3::secret_type)
   AND ($4::environment_tag IS NULL
        OR s.environment_tag = $4::environment_tag)
+  -- The status filter uses the effective status: an active secret past its
+  -- expiry counts as expired even before the daily job flips it.
   AND (($5::secret_status IS NULL AND s.status <> 'trashed')
-       OR s.status = $5::secret_status)
+       OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
+                THEN 'expired'::secret_status ELSE s.status END) = $5::secret_status)
   AND (cardinality($6::text[]) = 0 OR s.tags @> $6::text[])
   AND ($7::text = ''
        OR s.label ILIKE '%' || $7::text || '%'
@@ -151,6 +154,24 @@ func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersi
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const expireDueSecrets = `-- name: ExpireDueSecrets :execrows
+UPDATE secrets
+SET status = 'expired'
+WHERE status = 'active'
+  AND expires_at IS NOT NULL
+  AND expires_at <= now()
+`
+
+// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
+// become 'expired'. updated_at is left alone: nobody edited them.
+func (q *Queries) ExpireDueSecrets(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, expireDueSecrets)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getCurrentSecretVersion = `-- name: GetCurrentSecretVersion :one
@@ -390,8 +411,11 @@ WHERE s.vault_id = $1
   AND ($3::secret_type IS NULL OR s.type = $3::secret_type)
   AND ($4::environment_tag IS NULL
        OR s.environment_tag = $4::environment_tag)
+  -- The status filter uses the effective status: an active secret past its
+  -- expiry counts as expired even before the daily job flips it.
   AND (($5::secret_status IS NULL AND s.status <> 'trashed')
-       OR s.status = $5::secret_status)
+       OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
+                THEN 'expired'::secret_status ELSE s.status END) = $5::secret_status)
   AND (cardinality($6::text[]) = 0 OR s.tags @> $6::text[])
   AND ($7::text = ''
        OR s.label ILIKE '%' || $7::text || '%'
@@ -475,6 +499,46 @@ func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]Lis
 			&i.CurrentVersionNumber,
 			&i.TotalCount,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkspaceTags = `-- name: ListWorkspaceTags :many
+SELECT t.tag::text AS tag, count(*)::int AS secret_count
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id
+CROSS JOIN LATERAL unnest(s.tags) AS t(tag)
+WHERE s.workspace_id = $1
+  AND s.status <> 'trashed'
+  AND v.deleted_at IS NULL
+GROUP BY t.tag
+ORDER BY count(*) DESC, t.tag
+LIMIT 200
+`
+
+type ListWorkspaceTagsRow struct {
+	Tag         string `json:"tag"`
+	SecretCount int32  `json:"secret_count"`
+}
+
+// Every tag in use in a workspace (live vaults, untrashed secrets) with how
+// many secrets carry it, most used first: the tag autocomplete.
+func (q *Queries) ListWorkspaceTags(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkspaceTagsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceTags, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkspaceTagsRow{}
+	for rows.Next() {
+		var i ListWorkspaceTagsRow
+		if err := rows.Scan(&i.Tag, &i.SecretCount); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

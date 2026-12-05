@@ -71,6 +71,7 @@ func (s *SecretStore) snapshot(sec *service.Secret) service.Secret {
 	out := *sec
 	out.Tags = slices.Clone(sec.Tags)
 	out.CurrentVersion = s.currentVersion(sec.ID).Number
+	out.Status = service.EffectiveStatus(sec.Status, sec.ExpiresAt, time.Now())
 	return out
 }
 
@@ -98,7 +99,7 @@ func (s *SecretStore) matches(sec *service.Secret, f *service.SecretFilter) bool
 	case f.Type != "" && sec.Type != f.Type,
 		f.EnvironmentTag != "" && sec.EnvironmentTag != f.EnvironmentTag,
 		f.Status == "" && sec.Status == service.SecretStatusTrashed,
-		f.Status != "" && sec.Status != f.Status:
+		f.Status != "" && service.EffectiveStatus(sec.Status, sec.ExpiresAt, time.Now()) != f.Status:
 		return false
 	}
 	for _, t := range f.Tags {
@@ -274,4 +275,58 @@ func (s *SecretStore) SetVersionLabel(_ context.Context, workspaceID, vaultID, s
 		}
 	}
 	return service.ErrSecretVersionNotFound
+}
+
+func (s *SecretStore) Tags(_ context.Context, workspaceID uuid.UUID) ([]service.TagCount, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	counts := map[string]int{}
+	for _, sec := range s.secrets {
+		if sec.WorkspaceID != workspaceID || sec.Status == service.SecretStatusTrashed {
+			continue
+		}
+		for _, t := range sec.Tags {
+			counts[t]++
+		}
+	}
+	out := make([]service.TagCount, 0, len(counts))
+	for t, n := range counts {
+		out = append(out, service.TagCount{Tag: t, Count: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		return out[i].Tag < out[j].Tag
+	})
+	return out, nil
+}
+
+// ExpireDue implements service.SecretExpiryStore over the same rows.
+func (s *SecretStore) ExpireDue(_ context.Context) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int64
+	now := time.Now()
+	for _, sec := range s.secrets {
+		if sec.Status == service.SecretStatusActive && sec.ExpiresAt != nil && !sec.ExpiresAt.After(now) {
+			sec.Status = service.SecretStatusExpired
+			n++
+		}
+	}
+	return n, nil
+}
+
+// SetExpiresAt backdates a secret's expiry (tests simulate time passing).
+func (s *SecretStore) SetExpiresAt(id uuid.UUID, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.secrets[id].ExpiresAt = &at
+}
+
+// StoredStatus is the persisted status, before the effective-status overlay.
+func (s *SecretStore) StoredStatus(id uuid.UUID) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.secrets[id].Status
 }

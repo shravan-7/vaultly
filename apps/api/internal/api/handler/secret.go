@@ -26,6 +26,7 @@ type SecretService interface {
 	Update(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID, in *service.SecretUpdate) (service.Secret, error)
 	Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
 	Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, error)
+	Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error)
 }
 
 // SecretHandler serves /vaults/{id}/secrets (Slice 1.4), behind
@@ -244,4 +245,22 @@ func (h *SecretHandler) Restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
+}
+
+// Tags handles GET /tags: the workspace's tags in use, for autocomplete.
+func (h *SecretHandler) Tags(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	tags, err := h.secrets.Tags(r.Context(), scope.ID)
+	if err != nil {
+		h.fail(w, err, "Failed to list tags.", uuid.Nil)
+		return
+	}
+	out := make([]dto.TagResponse, len(tags))
+	for i, t := range tags {
+		out[i] = dto.TagResponse{Tag: t.Tag, SecretCount: t.Count}
+	}
+	response.Success(w, http.StatusOK, out)
 }

@@ -217,6 +217,15 @@ type SecretStore interface {
 	// SetVersionLabel sets (or, with nil, clears) a version's label, or
 	// ErrSecretVersionNotFound.
 	SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label *string) error
+	// Tags returns the workspace's tags in use (untrashed secrets in live
+	// vaults), most used first.
+	Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagCount, error)
+}
+
+// TagCount is a tag and how many secrets carry it.
+type TagCount struct {
+	Tag   string
+	Count int
 }
 
 // SecretCipher seals and opens secret values. *crypto.Cipher satisfies it.
@@ -590,4 +599,9 @@ func NormalizeTags(tags []string) ([]string, error) {
 		return nil, invalidSecret("tags", "at most %d tags", SecretMaxTags)
 	}
 	return out, nil
+}
+
+// Tags lists the workspace's tags for autocomplete.
+func (s *SecretService) Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagCount, error) {
+	return s.store.Tags(ctx, workspaceID)
 }

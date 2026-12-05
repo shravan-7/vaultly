@@ -15,7 +15,7 @@ import {
 } from "@/components/app";
 import { VaultLoader } from "@/components/vaults/vault-loader";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { useRestoreSecret, useRevealSecret, useSecret, useTrashSecret } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import type { Secret, Vault } from "@/types";
@@ -173,6 +173,16 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
         }
       />
 
+      {secret.status === "expired" && secret.expiresAt && (
+        <p
+          role="status"
+          className="border-env-cream-dim text-env-cream-strong mt-6 rounded-sm border border-dashed px-4 py-3 text-[13.5px]"
+        >
+          This secret expired on {formatDate(secret.expiresAt)}. It&apos;s still readable; rotate it
+          and set a new date to make it active again.
+        </p>
+      )}
+
       {trashed && (
         <p
           role="status"
@@ -198,6 +208,12 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
           <dt>version</dt>
           <dd className="text-env-cream-strong tabular-nums">{secret.currentVersionNumber}</dd>
         </div>
+        {secret.expiresAt && (
+          <div className="flex gap-1.5">
+            <dt>{secret.status === "expired" ? "expired" : "expires"}</dt>
+            <dd className="text-env-cream-strong">{formatDate(secret.expiresAt)}</dd>
+          </div>
+        )}
         <div className="flex gap-1.5">
           <dt>updated</dt>
           <dd className="text-env-cream-strong">{formatDateTime(secret.updatedAt)}</dd>

@@ -4,24 +4,38 @@ import { useDeferredValue, useState } from "react";
 import Link from "next/link";
 import { KeyRound, Plus, Search, X } from "lucide-react";
 import { EmptyState, LoadError, buttonStyles, fieldStyles } from "@/components/app";
-import { formatDate } from "@/lib/format";
+import { formatDate, relativeDays } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useSecrets } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
-import { ENVIRONMENT_TAGS, type EnvironmentTag, type SecretType, type Vault } from "@/types";
+import {
+  ENVIRONMENT_TAGS,
+  type EnvironmentTag,
+  type SecretStatus,
+  type SecretType,
+  type Vault,
+} from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 
 /**
  * SecretList - a vault's secrets, metadata only
  *
- * Search plus type, environment and tag filters. Values never appear here;
+ * Search plus type, environment, status and tag filters, with every active
+ * filter shown as a removable chip. Values never appear here;
  * each row opens the secret, where they can be revealed.
  */
+const STATUS_LABEL: Record<SecretStatus, string> = {
+  active: "Active",
+  expired: "Expired",
+  trashed: "Trash",
+};
+
 export function SecretList({ vault }: { vault: Vault }) {
   const [search, setSearch] = useState("");
   const [type, setType] = useState<SecretType | "">("");
   const [env, setEnv] = useState<EnvironmentTag | "">("");
   const [tags, setTags] = useState<string[]>([]);
+  const [status, setStatus] = useState<SecretStatus | "">("");
   const deferredSearch = useDeferredValue(search.trim());
 
   const { data, isPending, isError, refetch } = useSecrets(vault.id, {
@@ -29,9 +43,11 @@ export function SecretList({ vault }: { vault: Vault }) {
     type: type || undefined,
     environmentTag: env || undefined,
     tags,
+    status: status || undefined,
   });
   const secrets = data?.secrets ?? [];
-  const filtered = deferredSearch !== "" || type !== "" || env !== "" || tags.length > 0;
+  const filtered =
+    deferredSearch !== "" || type !== "" || env !== "" || tags.length > 0 || status !== "";
   const newHref = `/vaults/${vault.id}/secrets/new`;
 
   const clearFilters = () => {
@@ -39,7 +55,31 @@ export function SecretList({ vault }: { vault: Vault }) {
     setType("");
     setEnv("");
     setTags([]);
+    setStatus("");
   };
+
+  // Every active filter as a removable chip (the "active filters" bar).
+  const activeFilters: { key: string; label: string; clear: () => void }[] = [
+    ...(deferredSearch
+      ? [{ key: "search", label: `“${deferredSearch}”`, clear: () => setSearch("") }]
+      : []),
+    ...(type ? [{ key: "type", label: secretTypeSpec(type).label, clear: () => setType("") }] : []),
+    ...(env
+      ? [
+          {
+            key: "env",
+            label: ENVIRONMENT_TAGS.find((e) => e.value === env)?.label ?? env,
+            clear: () => setEnv(""),
+          },
+        ]
+      : []),
+    ...(status ? [{ key: "status", label: STATUS_LABEL[status], clear: () => setStatus("") }] : []),
+    ...tags.map((tag) => ({
+      key: `tag:${tag}`,
+      label: `#${tag}`,
+      clear: () => setTags(tags.filter((t) => t !== tag)),
+    })),
+  ];
 
   if (!isPending && !isError && secrets.length === 0 && !filtered) {
     return (
@@ -102,27 +142,45 @@ export function SecretList({ vault }: { vault: Vault }) {
             </option>
           ))}
         </select>
+        <select
+          aria-label="Filter by status"
+          value={status}
+          onChange={(event) => setStatus(event.target.value as SecretStatus | "")}
+          className={cn(fieldStyles, "w-auto sm:w-40")}
+        >
+          <option value="">Not trashed</option>
+          <option value="active">Active</option>
+          <option value="expired">Expired</option>
+          <option value="trashed">Trash</option>
+        </select>
         <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
           <Plus size={15} strokeWidth={2} aria-hidden="true" />
           New secret
         </Link>
       </div>
 
-      {tags.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Active tag filters">
-          <span className="env-label text-[10px]">Tags</span>
-          {tags.map((tag) => (
+      {activeFilters.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+          <span className="env-label text-[10px]">Filters</span>
+          {activeFilters.map((f) => (
             <button
-              key={tag}
+              key={f.key}
               type="button"
-              onClick={() => setTags(tags.filter((t) => t !== tag))}
+              onClick={f.clear}
               className="env-num border-env-cream-dim text-env-cream inline-flex h-6 items-center gap-1 rounded-sm border px-2 text-[11.5px]"
-              aria-label={`Remove tag filter ${tag}`}
+              aria-label={`Remove filter ${f.label}`}
             >
-              {tag}
+              {f.label}
               <X size={11} strokeWidth={2} aria-hidden="true" />
             </button>
           ))}
+          <button
+            type="button"
+            className={`${buttonStyles.ghost} h-6 px-2 text-[12px]`}
+            onClick={clearFilters}
+          >
+            Clear all
+          </button>
         </div>
       )}
 
@@ -176,6 +234,14 @@ export function SecretList({ vault }: { vault: Vault }) {
                     </div>
                   </div>
                   <span className="env-num text-env-cream-dim hidden shrink-0 text-right text-[12px] sm:block">
+                    {secret.expiresAt && secret.status !== "trashed" && (
+                      <span
+                        className={`block ${secret.status === "expired" ? "text-env-cream-strong" : ""}`}
+                      >
+                        {secret.status === "expired" ? "expired" : "expires"}{" "}
+                        {relativeDays(secret.expiresAt)}
+                      </span>
+                    )}
                     v{secret.currentVersionNumber} · {formatDate(secret.updatedAt)}
                   </span>
                 </div>

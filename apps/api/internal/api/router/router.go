@@ -163,6 +163,9 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 // workspace: vaults, and the secrets inside them (values only on
 // ?reveal=true).
 func mountWorkspaceScoped(r chi.Router, h Handlers) {
+	// Tags in use across the workspace, for autocomplete (Slice 1.6).
+	r.Get("/tags", h.Secret.Tags)
+
 	r.Route("/vaults", func(r chi.Router) {
 		r.Get("/", h.Vault.List)
 		r.Post("/", h.Vault.Create)
