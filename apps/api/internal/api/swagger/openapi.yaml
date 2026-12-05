@@ -224,13 +224,14 @@ paths:
       summary: Log out
       description: |
         Validates the bearer access token, revokes the associated refresh token
-        (if any), and clears the refresh cookie. Reuse of a revoked refresh
-        token is detected and rejected on the next refresh.
+        (if any), revokes the presented access token by its `jti` so it stops
+        working immediately (ADR-024), and clears the refresh cookie. Other
+        sessions of the same user are unaffected. Idempotent.
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Logged out; the refresh cookie is cleared. A failed revoke is tolerated (the token may already be expired/revoked) and the access token expires naturally.
+          description: Logged out; the access token is revoked and the refresh cookie is cleared. A failed refresh-token revoke is tolerated (it may already be expired/revoked).
           content:
             application/json:
               schema:
@@ -241,6 +242,7 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "401": { $ref: "#/components/responses/InvalidAuth" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
   /api/v1/auth/password-reset/request:
     post:
@@ -391,6 +393,7 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
 
 components:
   securitySchemes:
@@ -433,7 +436,10 @@ components:
                 { code: invalid_auth, message: Invalid email or password. },
             }
     Unauthorized:
-      description: Missing or malformed bearer token. Code `unauthorized`.
+      description: |
+        Missing, malformed, expired, or revoked bearer token. Code
+        `unauthorized`. A token is revoked by logout (its `jti`) or by a
+        password change (every token issued before it); see ADR-024.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -443,6 +449,19 @@ components:
                 {
                   code: unauthorized,
                   message: Missing or invalid authorization header,
+                },
+            }
+    InternalError:
+      description: Unexpected server-side failure. Code `internal_error`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            {
+              error:
+                {
+                  code: internal_error,
+                  message: Failed to verify access token.,
                 },
             }
     Conflict:

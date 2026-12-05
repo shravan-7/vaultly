@@ -27,11 +27,26 @@ type Querier interface {
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
+	// The per-request check: a token is revoked if its jti is denylisted, or if it
+	// was issued at or before the user's cutoff. issued_at is the token's iat,
+	// which JWTs carry at second precision, so a token minted in the same second as
+	// the cutoff is treated as revoked (fail closed). See ADR-024.
+	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
+	// Drop denylist rows whose token has expired anyway (signature validation
+	// rejects it on exp), keeping the table bounded to roughly one access-token TTL.
+	PurgeExpiredRevokedAccessTokens(ctx context.Context) error
+	// Denylist one access token by jti. Idempotent: revoking the same token twice
+	// (e.g. a repeated logout) is a no-op.
+	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
 	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	// Revoke every access token issued to the user at or before the cutoff.
+	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
+	// re-validate tokens an earlier revocation killed.
+	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error)
 }

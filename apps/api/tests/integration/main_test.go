@@ -160,11 +160,12 @@ func newTestApp(pool *pgxpool.Pool) *testApp {
 	})
 	core, logs := observer.New(zap.DebugLevel)
 	logger := zap.New(core)
-	userSvc := service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, transactor, logger)
+	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
+	userSvc := service.NewUserService(userStore, singleUseStore, refreshSvc, accessSvc, hasher, transactor, logger)
 
 	healthHandler := handler.NewHealthHandler(dbPool)
-	userHandler := handler.NewUserHandler(userSvc, refreshSvc, jwtManager, cfg, logger)
-	authMiddleware := middleware.NewAuthMiddleware(jwtManager)
+	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, jwtManager, cfg, logger)
+	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
 
 	// Access logger is a nop so the observer holds only the user handler's
 	// reset/verify token lines. enableDocs=false keeps the surface minimal.
@@ -297,7 +298,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_, err := a.pool.Exec(ctx,
-			`TRUNCATE users, refresh_tokens, password_resets, email_verification_tokens RESTART IDENTITY CASCADE`)
+			`TRUNCATE users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE`)
 		require.NoError(t, err)
 	})
 }

@@ -27,8 +27,51 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 	refreshStore := mock.NewRefreshTokenStore()
 	tx := mock.NewTransactor()
 	refreshSvc := service.NewRefreshTokenService(refreshStore, tx)
+	accessSvc := service.NewAccessTokenService(mock.NewAccessTokenStore(), zap.NewNop())
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx, zap.NewNop()), refreshSvc
+	return service.NewUserService(userStore, singleUseStore, refreshSvc, accessSvc, hasher, tx, zap.NewNop()), refreshSvc
+}
+
+// newUserServiceWithAccess is newUserService that also returns the access-token
+// service, for tests asserting the reset cascade revokes access tokens.
+func newUserServiceWithAccess(t *testing.T) (*service.UserService, *service.AccessTokenService) {
+	t.Helper()
+	tx := mock.NewTransactor()
+	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
+	accessSvc := service.NewAccessTokenService(mock.NewAccessTokenStore(), zap.NewNop())
+	hasher := password.NewHasher(password.DefaultParams())
+	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, accessSvc, hasher, tx, zap.NewNop()), accessSvc
+}
+
+// A password change revokes every access token already issued (#45): a
+// token minted before the reset must be reported revoked even though its jti
+// was never denylisted.
+func TestUserService_ResetPassword_RevokesOutstandingAccessTokens(t *testing.T) {
+	svc, accessSvc := newUserServiceWithAccess(t)
+	ctx := context.Background()
+
+	user, err := svc.RegisterUser(ctx, "access-reset@example.com", "OldPassword123!", "Access Reset")
+	require.NoError(t, err)
+
+	// An access token issued a few seconds before the reset (iat is whole seconds).
+	issuedBefore := time.Now().Add(-5 * time.Second).Truncate(time.Second)
+	jti := uuid.New()
+	revoked, err := accessSvc.IsRevoked(ctx, jti, user.ID, issuedBefore)
+	require.NoError(t, err)
+	require.False(t, revoked, "precondition: token is live before the reset")
+
+	resetData, err := svc.CreatePasswordResetToken(ctx, user.ID, time.Hour)
+	require.NoError(t, err)
+	require.NoError(t, svc.ResetPassword(ctx, resetData.Token, "NewPassword456!"))
+
+	revoked, err = accessSvc.IsRevoked(ctx, jti, user.ID, issuedBefore)
+	require.NoError(t, err)
+	assert.True(t, revoked, "a pre-reset access token must be revoked by the password change")
+
+	// Another user's tokens are untouched.
+	revoked, err = accessSvc.IsRevoked(ctx, uuid.New(), uuid.New(), issuedBefore)
+	require.NoError(t, err)
+	assert.False(t, revoked)
 }
 
 func TestUserService_RegisterUser(t *testing.T) {
@@ -179,7 +222,8 @@ func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
 	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), tx)
 	svc := service.NewUserService(
 		mock.NewUserStore(), mock.NewSingleUseTokenStore(),
-		refreshSvc, password.NewHasher(password.DefaultParams()), tx, zap.NewNop(),
+		refreshSvc, service.NewAccessTokenService(mock.NewAccessTokenStore(), zap.NewNop()),
+		password.NewHasher(password.DefaultParams()), tx, zap.NewNop(),
 	)
 
 	user, err := svc.RegisterUser(ctx, "tx-reset@example.com", "OldPassword123!", "Tx Reset")

@@ -183,7 +183,8 @@ func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
 	hasher := password.NewHasher(password.Params{
 		Memory: 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32,
 	})
-	svc := service.NewUserService(userStore, singleUseStore, refreshSvc, hasher, tx, zap.NewNop())
+	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(testPool), zap.NewNop())
+	svc := service.NewUserService(userStore, singleUseStore, refreshSvc, accessSvc, hasher, tx, zap.NewNop())
 
 	ctx := context.Background()
 	q := sqlc.New(testPool)
@@ -205,7 +206,7 @@ func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
 	_, err = singleUseStore.Create(ctx, service.KindPasswordReset, userID, tok.Hash, tok.ExpiresAt)
 	require.NoError(t, err)
 
-	// The fourth cascade write (revoke all refresh tokens) fails → RunInTx rolls
+	// The fifth (last) cascade write (revoke all refresh tokens) fails → RunInTx rolls
 	// the whole thing back.
 	err = svc.ResetPassword(ctx, tok.Plain, "NewPassword123!")
 	require.ErrorContains(t, err, "simulated session-revocation failure")
@@ -219,5 +220,11 @@ func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
 	// 2. The reset-token invalidation rolled back: the token is still active and
 	// redeemable (used_at stayed NULL).
 	_, err = singleUseStore.GetActiveByHash(ctx, service.KindPasswordReset, tok.Hash)
-	assert.NoError(t, err, "reset token must remain active when the cascade rolls back")
+	require.NoError(t, err, "reset token must remain active when the cascade rolls back")
+
+	// 3. The access-token cutoff (ADR-024) rolled back: it ran before the
+	// failing refresh revoke, so a committed cutoff here would mean it escaped
+	// the transaction and revoked access tokens for a password that never changed.
+	assert.False(t, after.AccessTokensRevokedAt.Valid,
+		"access-token cutoff must roll back with the rest of the cascade")
 }

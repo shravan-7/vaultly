@@ -430,19 +430,27 @@ type RefreshToken struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type RevokedAccessToken struct {
+	Jti       pgtype.UUID        `json:"jti"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
+}
+
 type User struct {
-	ID                  pgtype.UUID        `json:"id"`
-	Email               string             `json:"email"`
-	PasswordHash        pgtype.Text        `json:"password_hash"`
-	FullName            string             `json:"full_name"`
-	AvatarUrl           pgtype.Text        `json:"avatar_url"`
-	EmailVerifiedAt     pgtype.Timestamptz `json:"email_verified_at"`
-	TotpSecretEnc       pgtype.Text        `json:"totp_secret_enc"`
-	TotpEnabled         bool               `json:"totp_enabled"`
-	EmailOtpEnabled     bool               `json:"email_otp_enabled"`
-	EmailOtpAttempts    int32              `json:"email_otp_attempts"`
-	EmailOtpLockedUntil pgtype.Timestamptz `json:"email_otp_locked_until"`
-	CreatedAt           pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt           pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt           pgtype.Timestamptz `json:"deleted_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	Email                 string             `json:"email"`
+	PasswordHash          pgtype.Text        `json:"password_hash"`
+	FullName              string             `json:"full_name"`
+	AvatarUrl             pgtype.Text        `json:"avatar_url"`
+	EmailVerifiedAt       pgtype.Timestamptz `json:"email_verified_at"`
+	TotpSecretEnc         pgtype.Text        `json:"totp_secret_enc"`
+	TotpEnabled           bool               `json:"totp_enabled"`
+	EmailOtpEnabled       bool               `json:"email_otp_enabled"`
+	EmailOtpAttempts      int32              `json:"email_otp_attempts"`
+	EmailOtpLockedUntil   pgtype.Timestamptz `json:"email_otp_locked_until"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt             pgtype.Timestamptz `json:"deleted_at"`
+	AccessTokensRevokedAt pgtype.Timestamptz `json:"access_tokens_revoked_at"`
 }

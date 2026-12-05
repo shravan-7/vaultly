@@ -86,6 +86,27 @@ type RefreshTokenStore interface {
 	RevokeAllUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
 }
 
+// AccessTokenRevocationStore is the persistence port for access-token
+// revocation (ADR-024). It speaks only in jti / user id / instants; the JWT
+// itself never crosses this seam. Policy (when to revoke, how to treat a
+// same-second iat) lives in AccessTokenService.
+type AccessTokenRevocationStore interface {
+	// RevokeAccessToken denylists one access token by jti until expiresAt (the
+	// token's own exp). Idempotent.
+	RevokeAccessToken(ctx context.Context, jti, userID uuid.UUID, expiresAt time.Time) error
+
+	// PurgeExpired drops denylist entries whose token has expired anyway.
+	PurgeExpired(ctx context.Context) error
+
+	// RevokeAllForUser sets the user's cutoff: every access token issued at or
+	// before revokedAt is rejected. The cutoff never moves backwards.
+	RevokeAllForUser(ctx context.Context, userID uuid.UUID, revokedAt time.Time) error
+
+	// IsRevoked reports whether the token (jti, issued to userID at issuedAt) is
+	// denylisted or issued at or before the user's cutoff.
+	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error)
+}
+
 // SingleUseKind identifies a single-use opaque-token flow. Password-reset and
 // email-verification share one store because their rows are structurally
 // identical (single-use, UsedAt, same create/get/mark-used lifecycle);

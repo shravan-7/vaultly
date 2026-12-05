@@ -92,6 +92,38 @@ func TestManager_RoundTrip(t *testing.T) {
 	assert.Equal(t, rti, *claims.RefreshTokenID)
 }
 
+// Every access token carries a unique UUID jti so it can be revoked
+// individually (ADR-024, #45). Two tokens for the same user and session must
+// still have distinct jtis, or revoking one (logout) would revoke both.
+func TestManager_GenerateAccessToken_SetsUniqueJTI(t *testing.T) {
+	m := newManager(t, mustGenerateKey(t), "vaultly")
+	userID := uuid.New()
+
+	first, err := m.GenerateAccessToken(userID, nil)
+	require.NoError(t, err)
+	second, err := m.GenerateAccessToken(userID, nil)
+	require.NoError(t, err)
+
+	c1, err := m.ValidateToken(first)
+	require.NoError(t, err)
+	c2, err := m.ValidateToken(second)
+	require.NoError(t, err)
+
+	jti1, err := c1.TokenID()
+	require.NoError(t, err, "jti must be a UUID")
+	jti2, err := c2.TokenID()
+	require.NoError(t, err)
+	assert.NotEqual(t, jti1, jti2, "each access token needs its own jti")
+	require.NotNil(t, c1.IssuedAt, "iat is required for the per-user revocation cutoff")
+}
+
+// A token without a jti cannot be revoked individually, so TokenID reports an
+// error the middleware turns into a 401 (ADR-024).
+func TestClaims_TokenID_MissingJTI(t *testing.T) {
+	_, err := vaultjwt.NewClaims(uuid.New(), nil).TokenID()
+	assert.Error(t, err)
+}
+
 func TestManager_ValidateToken_RejectsMalformed(t *testing.T) {
 	m := newManager(t, mustGenerateKey(t), "vaultly")
 	_, err := m.ValidateToken("not-a-real-token")

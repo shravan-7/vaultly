@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	gojwt "github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -52,11 +54,13 @@ func (s *tokenManagerStub) ValidateToken(string) (*jwt.Claims, error) {
 // (handler.UserService / RefreshService); the real *service.UserService /
 // *RefreshTokenService satisfy them structurally, so the real service logic
 // runs and only the JWT seam is stubbed.
-func newServiceStack(t *testing.T) (*service.UserService, *service.RefreshTokenService) {
+func newServiceStack(t *testing.T, accessStore *mock.AccessTokenStore) (*service.UserService, *service.RefreshTokenService, *service.AccessTokenService) {
 	t.Helper()
 	refreshSvc := service.NewRefreshTokenService(mock.NewRefreshTokenStore(), mock.NewTransactor())
+	accessSvc := service.NewAccessTokenService(accessStore, zap.NewNop())
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, hasher, mock.NewTransactor(), zap.NewNop()), refreshSvc
+	userSvc := service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), refreshSvc, accessSvc, hasher, mock.NewTransactor(), zap.NewNop())
+	return userSvc, refreshSvc, accessSvc
 }
 
 func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *service.UserService) {
@@ -68,11 +72,75 @@ func newHandler(t *testing.T, tm *tokenManagerStub) (*handler.UserHandler, *serv
 // whose behavior depends on the environment (e.g. the dev-only token log).
 func newHandlerFor(t *testing.T, tm *tokenManagerStub, appEnv string, log *zap.Logger) (*handler.UserHandler, *service.UserService) {
 	t.Helper()
-	userSvc, refreshSvc := newServiceStack(t)
-	return handler.NewUserHandler(userSvc, refreshSvc, tm, &config.Config{
+	return buildHandler(t, tm, appEnv, log, mock.NewAccessTokenStore())
+}
+
+// buildHandler wires a handler over real services and the given in-memory
+// access-token store, so Logout tests can inspect the denylist.
+func buildHandler(t *testing.T, tm *tokenManagerStub, appEnv string, log *zap.Logger, accessStore *mock.AccessTokenStore) (*handler.UserHandler, *service.UserService) {
+	t.Helper()
+	userSvc, refreshSvc, accessSvc := newServiceStack(t, accessStore)
+	return handler.NewUserHandler(userSvc, refreshSvc, accessSvc, tm, &config.Config{
 		AppEnv:        appEnv,
 		JWTRefreshTTL: 7 * 24 * time.Hour,
 	}, log), userSvc
+}
+
+// liveAccessClaims returns claims shaped like a real access token: identity,
+// session id, jti, iat, and exp. Logout needs the jti and exp to revoke it.
+func liveAccessClaims(userID, jti uuid.UUID) *jwt.Claims {
+	rti := uuid.New()
+	c := jwt.NewClaims(userID, &rti)
+	c.ID = jti.String()
+	c.IssuedAt = gojwt.NewNumericDate(time.Now())
+	c.ExpiresAt = gojwt.NewNumericDate(time.Now().Add(15 * time.Minute))
+	return c
+}
+
+// postLogout runs POST /logout with a bearer token through h.
+func postLogout(h *handler.UserHandler) *httptest.ResponseRecorder {
+	r := chi.NewRouter()
+	r.Post("/logout", h.Logout)
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/logout", nil)
+	req.Header.Set("Authorization", "Bearer some-token")
+	r.ServeHTTP(w, req)
+	return w
+}
+
+// Logout revokes the presented access token by jti, so it stops working now
+// rather than at its exp (#45).
+func TestUserHandler_Logout_RevokesAccessToken(t *testing.T) {
+	jti := uuid.New()
+	store := mock.NewAccessTokenStore()
+	h, _ := buildHandler(t, &tokenManagerStub{claims: liveAccessClaims(uuid.New(), jti)},
+		config.AppEnvDevelopment, zap.NewNop(), store)
+
+	w := postLogout(h)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.True(t, store.Denylisted(jti), "logout must denylist the access token's jti")
+}
+
+// If the access token cannot be revoked, Logout must not claim success: the
+// token would still be live. The refresh cookie is still cleared so the
+// browser drops the session.
+func TestUserHandler_Logout_RevokeFailure_Returns500AndClearsCookie(t *testing.T) {
+	store := mock.NewAccessTokenStore()
+	store.Err = errors.New("store down")
+	h, _ := buildHandler(t, &tokenManagerStub{claims: liveAccessClaims(uuid.New(), uuid.New())},
+		config.AppEnvDevelopment, zap.NewNop(), store)
+
+	w := postLogout(h)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	var cleared bool
+	for _, c := range w.Result().Cookies() {
+		if c.Name == cookie.RefreshCookieName && c.MaxAge == -1 {
+			cleared = true
+		}
+	}
+	assert.True(t, cleared, "refresh cookie should be cleared even when the access revoke fails")
 }
 
 func TestUserHandler_Login_IssuesTokenViaSeam(t *testing.T) {
