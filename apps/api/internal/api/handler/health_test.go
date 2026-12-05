@@ -52,3 +52,12 @@ func TestHealthHandler_GetReady_UnavailableWhenPingFails(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
 	assert.Contains(t, w.Body.String(), `"error"`)
 }
+
+// Readiness needs every backing store: Postgres up but Redis down is still 503.
+func TestHealthHandler_GetReady_UnavailableWhenAnyDependencyFails(t *testing.T) {
+	h := handler.NewHealthHandler(&pingerStub{}, &pingerStub{err: errors.New("redis down")})
+
+	w := httptest.NewRecorder()
+	h.GetReady(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/readyz", nil))
+	assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+}

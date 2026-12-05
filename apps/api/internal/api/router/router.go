@@ -23,8 +23,9 @@ import (
 // corsAllowedOrigins is the allowlist the CORS middleware enforces (localhost
 // dev origins by default). accessLogger drives the per-request access log — in
 // dev it renders a compact positional line, in prod structured JSON; build it
-// with logger.NewAccessLogger.
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
+// with logger.NewAccessLogger. authRateLimit wraps the unauthenticated auth
+// endpoints (build it with middleware.RateLimit; ADR-026).
+func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, authRateLimit func(http.Handler) http.Handler, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
@@ -66,18 +67,28 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth routes (no auth required for login/register/refresh)
 		r.Route("/auth", func(r chi.Router) {
-			r.Post("/register", userHandler.Register)
-			r.Post("/login", userHandler.Login)
+			// Session maintenance: not rate limited. Each needs a 256-bit
+			// refresh token or a valid access token, so there is nothing to
+			// guess, and the web client refreshes on every page load.
 			r.Post("/refresh", userHandler.Refresh)
 			r.Post("/logout", userHandler.Logout)
 
-			// Password reset routes (no auth required)
-			r.Post("/password-reset/request", userHandler.RequestPasswordReset)
-			r.Post("/password-reset/confirm", userHandler.ResetPassword)
+			// Unauthenticated entry points: credential guessing, account
+			// probing, and email bombing all go through these, so they share
+			// one per-client-IP budget (RATE_LIMIT_AUTH_RPM; ADR-026).
+			r.Group(func(r chi.Router) {
+				r.Use(authRateLimit)
+				r.Post("/register", userHandler.Register)
+				r.Post("/login", userHandler.Login)
 
-			// Email verification routes (no auth required)
-			r.Post("/email-verification/request", userHandler.RequestEmailVerification)
-			r.Post("/verify-email", userHandler.VerifyEmail)
+				// Password reset routes (no auth required)
+				r.Post("/password-reset/request", userHandler.RequestPasswordReset)
+				r.Post("/password-reset/confirm", userHandler.ResetPassword)
+
+				// Email verification routes (no auth required)
+				r.Post("/email-verification/request", userHandler.RequestEmailVerification)
+				r.Post("/verify-email", userHandler.VerifyEmail)
+			})
 		})
 
 		// Protected routes (auth required)

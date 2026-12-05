@@ -25,6 +25,7 @@ func validConfig() *Config {
 		AppEnv:         testEnv,
 		// Required allowlist (credentials CORS) — no default.
 		CORSAllowedOrigins: []string{"http://localhost:3000"},
+		RateLimitAuthRPM:   10,
 		// OWASP Argon2id defaults — within the validated range.
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,
@@ -171,7 +172,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"APP_ENV", "APP_PORT",
 		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_ACCESS_TOKEN_TTL_SECONDS", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
-		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE",
+		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
 	} {
 		t.Setenv(name, "")
@@ -225,4 +226,21 @@ func TestLoad_AccessTokenTTLSecondsOverride_RejectedOutsideDevelopment(t *testin
 			assert.ErrorIs(t, err, errAccessTTLSecondsNotDev)
 		})
 	}
+}
+
+// RATE_LIMIT_AUTH_RPM drives the per-IP auth-endpoint limit (ADR-026). It
+// defaults to the PRD's 10/min, and a value below 1 is a startup error rather
+// than a silently disabled limit.
+func TestLoad_RateLimitAuthRPM(t *testing.T) {
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	t.Setenv("RATE_LIMIT_AUTH_RPM", "")
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, 10, cfg.RateLimitAuthRPM)
+
+	t.Setenv("RATE_LIMIT_AUTH_RPM", "0")
+	_, err = Load()
+	assert.ErrorIs(t, err, errInvalidRateLimit)
 }
