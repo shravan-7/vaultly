@@ -15,14 +15,15 @@ import (
 // "config validation failed: <sentinel>", so the user-facing message is
 // preserved while callers can still match on the underlying error via errors.Is.
 var (
-	errMissingDatabaseURL    = errors.New("DATABASE_URL is required")
-	errMissingRedisURL       = errors.New("REDIS_URL is required")
-	errMissingJWTPrivateKey  = errors.New("JWT_PRIVATE_KEY is required")
-	errMissingJWTPublicKey   = errors.New("JWT_PUBLIC_KEY is required")
-	errMissingVaultMasterKey = errors.New("VAULT_MASTER_KEY is required")
-	errMissingCORSOrigins    = errors.New("APP_CORS_ORIGINS is required")
-	errInvalidAppEnv         = errors.New("APP_ENV must be one of: development, staging, production")
-	errInvalidArgon2Params   = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
+	errMissingDatabaseURL     = errors.New("DATABASE_URL is required")
+	errMissingRedisURL        = errors.New("REDIS_URL is required")
+	errMissingJWTPrivateKey   = errors.New("JWT_PRIVATE_KEY is required")
+	errMissingJWTPublicKey    = errors.New("JWT_PUBLIC_KEY is required")
+	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY is required")
+	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
+	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
+	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
+	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
 
 // Canonical APP_ENV values. Defined here in the config layer rather than reused
@@ -87,6 +88,11 @@ type Config struct {
 	JWTPrivateKey            string `env:"JWT_PRIVATE_KEY"`
 	JWTPublicKey             string `env:"JWT_PUBLIC_KEY"`
 	JWTAccessTokenTTLMinutes int    `env:"JWT_ACCESS_TOKEN_TTL_MINUTES" envDefault:"15"`
+	// JWTAccessTokenTTLSeconds, when > 0, overrides the minutes TTL. It exists
+	// only so the E2E suite can drive real access-token expiry in seconds
+	// (#56). It is rejected outside development, so production lifetimes can
+	// never be shortened (or silently ignored) by a stray env var.
+	JWTAccessTokenTTLSeconds int    `env:"JWT_ACCESS_TOKEN_TTL_SECONDS"`
 	JWTRefreshTokenTTLDays   int    `env:"JWT_REFRESH_TOKEN_TTL_DAYS" envDefault:"7"`
 	JWTIssuer                string `env:"JWT_ISSUER" envDefault:"vaultly"`
 	JWTAccessTTL             time.Duration
@@ -139,8 +145,12 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 
-	// Convert duration fields
+	// Convert duration fields. The seconds override (development only, enforced
+	// in validate) takes precedence over the minutes TTL.
 	cfg.JWTAccessTTL = time.Duration(cfg.JWTAccessTokenTTLMinutes) * time.Minute
+	if cfg.JWTAccessTokenTTLSeconds > 0 {
+		cfg.JWTAccessTTL = time.Duration(cfg.JWTAccessTokenTTLSeconds) * time.Second
+	}
 	cfg.JWTRefreshTTL = time.Duration(cfg.JWTRefreshTokenTTLDays) * 24 * time.Hour
 
 	return &cfg, nil
@@ -210,6 +220,9 @@ func validate(cfg *Config) error {
 	// Validate format
 	if _, ok := validAppEnvs[cfg.AppEnv]; !ok {
 		return errInvalidAppEnv
+	}
+	if cfg.JWTAccessTokenTTLSeconds != 0 && cfg.AppEnv != AppEnvDevelopment {
+		return errAccessTTLSecondsNotDev
 	}
 
 	// Argon2id password-hash parameters — bounded so a misconfigured env fails

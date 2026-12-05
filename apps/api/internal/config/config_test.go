@@ -169,7 +169,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 	}
 	for _, name := range []string{
 		"APP_ENV", "APP_PORT",
-		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
+		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_ACCESS_TOKEN_TTL_SECONDS", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
 		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
@@ -193,4 +193,36 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 	assert.Equal(t, uint32(19456), cfg.Argon2MemoryKiB)
 	assert.Equal(t, uint32(2), cfg.Argon2Iterations)
 	assert.Equal(t, uint8(1), cfg.Argon2Parallelism)
+}
+
+// JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (#56): it lets the
+// E2E suite drive real access-token expiry in seconds instead of waiting out
+// the minutes-granularity production TTL.
+func TestLoad_AccessTokenTTLSecondsOverride(t *testing.T) {
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	t.Setenv("APP_ENV", AppEnvDevelopment)
+	t.Setenv("JWT_ACCESS_TOKEN_TTL_SECONDS", "8")
+
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, 8*time.Second, cfg.JWTAccessTTL, "the seconds override wins over the minutes default")
+}
+
+// Outside development the override is a startup error rather than silently
+// shortening (or ignoring) production token lifetimes.
+func TestLoad_AccessTokenTTLSecondsOverride_RejectedOutsideDevelopment(t *testing.T) {
+	for _, env := range []string{AppEnvStaging, AppEnvProduction} {
+		t.Run(env, func(t *testing.T) {
+			for k, v := range baseEnv() {
+				t.Setenv(k, v)
+			}
+			t.Setenv("APP_ENV", env)
+			t.Setenv("JWT_ACCESS_TOKEN_TTL_SECONDS", "8")
+
+			_, err := Load()
+			assert.ErrorIs(t, err, errAccessTTLSecondsNotDev)
+		})
+	}
 }

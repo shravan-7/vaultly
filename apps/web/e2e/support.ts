@@ -1,0 +1,142 @@
+import { randomUUID } from "node:crypto";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { ACCESS_TTL_SECONDS, API_BASE } from "./env";
+
+export const PASSWORD = "E2ePassword123!";
+
+/**
+ * How far the browser's clock is pinned behind the server's. The client
+ * refreshes *proactively* whenever its own clock says the token is inside the
+ * 60s skew window (lib/auth/refresh.ts). So the *reactive* path
+ * (401 → refresh → retry) only runs when the server rejects a token the client
+ * still believes is fresh. In production that is client clock skew, which is
+ * modelled here. Five minutes keeps every token outside the skew window from
+ * the client's point of view for the length of a test.
+ */
+export const CLIENT_CLOCK_BEHIND_MS = 5 * 60_000;
+
+/** Register a fresh user through the real API and return its email. */
+export async function registerUser(request: APIRequestContext): Promise<string> {
+  const email = `e2e-${randomUUID().slice(0, 12)}@example.com`;
+  const res = await request.post(`${API_BASE}/auth/register`, {
+    data: { email, password: PASSWORD, fullName: "E2E User" },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  return email;
+}
+
+/**
+ * Install Playwright's clock in the page, set CLIENT_CLOCK_BEHIND_MS behind
+ * real time. Timers run normally; `page.clock.runFor` jumps them forward to
+ * fire in-app intervals deterministically.
+ */
+export async function skewClientClockBehind(page: Page): Promise<void> {
+  await page.clock.install({ time: Date.now() - CLIENT_CLOCK_BEHIND_MS });
+}
+
+/** Sign in through the real /signin form and land on /dashboard. */
+export async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto("/signin");
+  await page.locator("#email").fill(email);
+  await page.locator("#password").fill(PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.waitForURL("**/dashboard");
+}
+
+/** Wait (real time) until the server considers the current access token expired. */
+export async function waitForServerSideExpiry(page: Page): Promise<void> {
+  await page.waitForTimeout(ACCESS_TTL_SECONDS * 1000 + 1500);
+}
+
+type DataEndpoint = "workspaces" | "access-requests";
+
+interface DataCall {
+  endpoint: DataEndpoint;
+  status: number;
+  authorization: string | null;
+}
+
+/**
+ * Records the auth-relevant traffic of one page: every POST /auth/refresh
+ * status, and every data call routed by routeDataThroughRealAuth. `mark()` and
+ * `since()` scope assertions to one phase of a test.
+ */
+export class AuthTraffic {
+  readonly refreshes: number[] = [];
+  readonly data: DataCall[] = [];
+
+  constructor(page: Page) {
+    page.on("response", (res) => {
+      const req = res.request();
+      if (req.method() === "POST" && new URL(res.url()).pathname.endsWith("/auth/refresh")) {
+        this.refreshes.push(res.status());
+      }
+    });
+  }
+
+  mark(): { refreshes: number; data: number } {
+    return { refreshes: this.refreshes.length, data: this.data.length };
+  }
+
+  since(mark: { refreshes: number; data: number }) {
+    return {
+      refreshes: this.refreshes.slice(mark.refreshes),
+      data: this.data.slice(mark.data),
+    };
+  }
+
+  statuses(endpoint: DataEndpoint, mark = { refreshes: 0, data: 0 }): number[] {
+    return this.since(mark)
+      .data.filter((call) => call.endpoint === endpoint)
+      .map((call) => call.status);
+  }
+}
+
+const WORKSPACE = {
+  id: "00000000-0000-4000-8000-0000000000e2",
+  name: "E2E Workspace",
+  slug: "e2e",
+  type: "personal",
+  plan: "free",
+  role: "owner",
+  logoUrl: null,
+  createdAt: "2026-01-01T00:00:00Z",
+};
+
+/**
+ * The app shell's data queries (GET /workspaces, GET /access-requests) target
+ * endpoints the API has not implemented yet (Slices 2 and 7), so on their own
+ * they 404 and can never exercise auth. This shim forwards each one, with the
+ * browser's real Authorization header, to the real protected GET /users/me.
+ *
+ * The **real API makes the auth decision** (valid, expired, or revoked token).
+ * A 401 is passed back to the app untouched; only a 200 has its body swapped
+ * for the payload shape the shell expects. /auth/refresh and the refresh cookie
+ * are never intercepted, so rotation is fully real. Remove this shim once
+ * /workspaces and /access-requests exist.
+ */
+export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic): Promise<void> {
+  await page.route(/\/api\/v1\/(workspaces|access-requests)(\?.*)?$/, async (route) => {
+    const request = route.request();
+    const endpoint: DataEndpoint = new URL(request.url()).pathname.endsWith("/workspaces")
+      ? "workspaces"
+      : "access-requests";
+
+    const real = await route.fetch({ url: `${API_BASE}/users/me` });
+    traffic.data.push({
+      endpoint,
+      status: real.status(),
+      authorization: request.headers()["authorization"] ?? null,
+    });
+
+    if (real.status() !== 200) {
+      await route.fulfill({ response: real });
+      return;
+    }
+    const json =
+      endpoint === "workspaces"
+        ? { data: [WORKSPACE], meta: null, error: null }
+        : { data: [], meta: { page: 1, perPage: 1, total: 0 }, error: null };
+    await route.fulfill({ response: real, json });
+  });
+}
