@@ -22,6 +22,7 @@ var (
 	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY is required")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
+	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 )
@@ -83,6 +84,11 @@ type Config struct {
 	RedisURL        string `env:"REDIS_URL"`
 	RedisMaxRetries int    `env:"REDIS_MAX_RETRIES" envDefault:"3"`
 	RedisPoolSize   int    `env:"REDIS_POOL_SIZE" envDefault:"10"`
+
+	// RateLimitAuthRPM is the per-client-IP request budget per minute across
+	// the unauthenticated auth endpoints (login, register, password reset,
+	// email verification). Counted in Redis (ADR-026, PRD §17).
+	RateLimitAuthRPM int `env:"RATE_LIMIT_AUTH_RPM" envDefault:"10"`
 
 	// JWT
 	JWTPrivateKey            string `env:"JWT_PRIVATE_KEY"`
@@ -223,6 +229,9 @@ func validate(cfg *Config) error {
 	}
 	if cfg.JWTAccessTokenTTLSeconds != 0 && cfg.AppEnv != AppEnvDevelopment {
 		return errAccessTTLSecondsNotDev
+	}
+	if cfg.RateLimitAuthRPM < 1 {
+		return errInvalidRateLimit
 	}
 
 	// Argon2id password-hash parameters — bounded so a misconfigured env fails

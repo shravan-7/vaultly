@@ -16,8 +16,10 @@ import {
  *
  * - API (:18080): `cmd/e2edb` recreates a throwaway `<db>_e2e` database on the
  *   developer's Postgres (DATABASE_URL from apps/api/.env or the environment)
- *   and applies the embedded migrations. `cmd/api` then serves it with a short,
- *   development-only access-token TTL so real expiry happens in seconds.
+ *   and applies the embedded migrations, and `cmd/e2edb -redis` flushes and
+ *   hands over Redis DB 15, so E2E rate-limit counters never touch the dev
+ *   API's. `cmd/api` then serves it with a short, development-only
+ *   access-token TTL so real expiry happens in seconds.
  * - Web (:13000): a production build (`next build && next start`) into
  *   `.next-e2e`, pointed at the E2E API.
  *
@@ -43,7 +45,9 @@ export default defineConfig({
   webServer: [
     {
       command:
-        'cd ../api && DATABASE_URL="$(go run ./cmd/e2edb)" && export DATABASE_URL && exec go run ./cmd/api',
+        "cd ../api && go build -o ./bin/e2edb ./cmd/e2edb" +
+        ' && DATABASE_URL="$(./bin/e2edb)" && REDIS_URL="$(./bin/e2edb -redis)"' +
+        " && export DATABASE_URL REDIS_URL && exec go run ./cmd/api",
       url: `${API_ORIGIN}/readyz`,
       reuseExistingServer: false,
       timeout: 180_000,
@@ -54,6 +58,10 @@ export default defineConfig({
         APP_PORT: String(API_PORT),
         APP_CORS_ORIGINS: WEB_ORIGIN,
         JWT_ACCESS_TOKEN_TTL_SECONDS: String(ACCESS_TTL_SECONDS),
+        // Every E2E request comes from 127.0.0.1, so the real 10/min auth
+        // limit would throttle repeated local runs. The limiter still runs
+        // against the real Redis, just with a budget the suite can't exhaust.
+        RATE_LIMIT_AUTH_RPM: "1000",
       },
     },
     {

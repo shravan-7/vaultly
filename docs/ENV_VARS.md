@@ -108,7 +108,7 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 
 | Variable            | Type     | Required | Default | Description                                                                                                                                                          |
 | ------------------- | -------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REDIS_URL`         | `string` | Yes      | —       | Redis connection URL. Example: `redis://localhost:6379/0`. Used by asynq (job queue), ulule/limiter (rate limiting), and the WebSocket hub's future pub/sub adapter. |
+| `REDIS_URL`         | `string` | Yes      | —       | Redis connection URL. Example: `redis://localhost:6379/0`. The API connects and pings it at startup and `/readyz` checks it. Today it backs the auth-endpoint rate limiter (ADR-026); the asynq job queue and the WebSocket hub's pub/sub adapter will use it later. DB 15 is reserved for the E2E suite. |
 | `REDIS_MAX_RETRIES` | `int`    | No       | `3`     | Maximum number of retries on a failed Redis command before returning an error.                                                                                       |
 | `REDIS_POOL_SIZE`   | `int`    | No       | `10`    | Size of the Redis connection pool.                                                                                                                                   |
 
@@ -238,7 +238,7 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 | --------------------- | ----- | -------- | ------- | --------------------------------------------------------------------------------------------------------------- |
 | `RATE_LIMIT_FREE_RPM` | `int` | No       | `60`    | Requests per minute allowed for free-plan users on authenticated endpoints.                                     |
 | `RATE_LIMIT_PRO_RPM`  | `int` | No       | `300`   | Requests per minute allowed for pro-plan users on authenticated endpoints.                                      |
-| `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per IP on auth endpoints (login, register, magic-link). Applied regardless of plan. |
+| `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. Applied regardless of plan. |
 | `RATE_LIMIT_WS_FREE`  | `int` | No       | `3`     | Maximum concurrent WebSocket connections per free-plan user.                                                    |
 | `RATE_LIMIT_WS_PRO`   | `int` | No       | `10`    | Maximum concurrent WebSocket connections per pro-plan user.                                                     |
 

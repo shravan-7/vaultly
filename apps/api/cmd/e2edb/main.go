@@ -9,30 +9,46 @@
 //
 //	DATABASE_URL="$(go run ./cmd/e2edb)" go run ./cmd/api
 //
+// With -redis it does the same for Redis: it takes REDIS_URL, switches to
+// logical database 15 (reserved for E2E), flushes it, and prints that URL.
+// That gives the E2E API its own rate-limit counters instead of spending the
+// developer's dev-API budget on the same 127.0.0.1:
+//
+//	REDIS_URL="$(go run ./cmd/e2edb -redis)"
+//
 // Not used in production. It refuses to run unless the target name ends in
-// "_e2e", so it can never drop a real database.
+// "_e2e", so it can never drop a real database, and it only ever flushes
+// Redis DB 15.
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"net/url"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/joho/godotenv"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/shravan-7/vaultly/migrations"
 )
 
-const e2eSuffix = "_e2e"
+const (
+	e2eSuffix = "_e2e"
+	// e2eRedisDB is the logical Redis database reserved for the E2E stack.
+	e2eRedisDB = 15
+)
 
 var (
 	errNoDatabaseURL = errors.New("DATABASE_URL is not set (env or .env)")
+	errNoRedisURL    = errors.New("REDIS_URL is not set (env or .env)")
 	errNotE2EName    = errors.New("refusing to recreate a database whose name does not end in " + e2eSuffix)
 )
 
@@ -45,6 +61,13 @@ func realMain() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
+	redisMode := flag.Bool("redis", false, "prepare and print the E2E Redis URL instead of the database URL")
+	flag.Parse()
+
+	run := runPostgres
+	if *redisMode {
+		run = runRedis
+	}
 	e2eURL, err := run(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "e2edb: %v\n", err)
@@ -62,10 +85,49 @@ func closeConn(ctx context.Context, conn *pgx.Conn) {
 	}
 }
 
-func run(ctx context.Context) (string, error) {
-	// Like config.Load: a missing .env is fine, the environment may carry it.
+// loadEnv reads .env like config.Load does: a missing file is fine, since the
+// environment may carry the values.
+func loadEnv() error {
 	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("load .env: %w", err)
+		return fmt.Errorf("load .env: %w", err)
+	}
+	return nil
+}
+
+// runRedis points REDIS_URL at logical DB 15, flushes it, and returns the URL.
+func runRedis(ctx context.Context) (string, error) {
+	if err := loadEnv(); err != nil {
+		return "", err
+	}
+	base := os.Getenv("REDIS_URL")
+	if base == "" {
+		return "", errNoRedisURL
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", fmt.Errorf("parse REDIS_URL: %w", err)
+	}
+	u.Path = "/" + strconv.Itoa(e2eRedisDB)
+
+	opts, err := redis.ParseURL(u.String())
+	if err != nil {
+		return "", fmt.Errorf("parse e2e redis url: %w", err)
+	}
+	client := redis.NewClient(opts)
+	defer func() {
+		if err := client.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "e2edb: close redis: %v\n", err)
+		}
+	}()
+	if err := client.FlushDB(ctx).Err(); err != nil {
+		return "", fmt.Errorf("flush e2e redis db %d: %w", e2eRedisDB, err)
+	}
+	return u.String(), nil
+}
+
+func runPostgres(ctx context.Context) (string, error) {
+	if err := loadEnv(); err != nil {
+		return "", err
 	}
 	base := os.Getenv("DATABASE_URL")
 	if base == "" {

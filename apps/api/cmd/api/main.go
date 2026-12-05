@@ -19,6 +19,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
+	"github.com/shravan-7/vaultly/internal/ratelimit"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/logger"
@@ -53,20 +54,12 @@ func main() {
 		zap.Int("port", cfg.AppPort),
 	)
 
-	// Create database connection pool
-	db, err := database.NewPool(
-		context.Background(),
-		cfg.DatabaseURL,
-		cfg.DatabaseMaxOpenConns,
-		cfg.DatabaseMaxIdleConns,
-		time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute,
-	)
-	if err != nil {
-		zapLog.Fatal("failed to connect to database", zap.Error(err))
-	}
+	// Postgres is the system of record; Redis backs the shared rate-limit
+	// counters (ADR-026). Both must be reachable at startup.
+	db := mustConnectDatabase(cfg, zapLog)
 	defer db.Close()
-
-	zapLog.Info("database connection established")
+	rdb := mustConnectRedis(cfg, zapLog)
+	defer closeRedis(rdb, zapLog)
 
 	// Wire up dependencies: Database → Stores → Services → Handler. The narrow
 	// stores, the refresh and access-token services, and the transactional user
@@ -82,9 +75,9 @@ func main() {
 		zapLog.Fatal("failed to initialize JWT manager", zap.Error(err))
 	}
 
-	// Setup handlers. The health handler takes the DB pool so /readyz can ping
-	// it; /healthz stays dependency-free.
-	healthHandler := handler.NewHealthHandler(db)
+	// Setup handlers. The health handler takes the DB pool and Redis so /readyz
+	// can ping both; /healthz stays dependency-free.
+	healthHandler := handler.NewHealthHandler(db, rdb)
 	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog)
 	// The middleware checks every signature-valid token against the revocation
 	// store, so logout and password change take effect immediately (ADR-024).
@@ -95,7 +88,7 @@ func main() {
 	// silent trust-everyone / trust-no-one fallback. See ADR-020. The final flag
 	// enables the /docs Swagger UI everywhere except production, where the
 	// endpoint surface should not be exposed.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
+	r, err := router.Setup(healthHandler, userHandler, authMiddleware, newAuthRateLimit(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
@@ -131,6 +124,52 @@ func main() {
 	}
 
 	zapLog.Info("server exited")
+}
+
+// mustConnectDatabase opens the Postgres pool (pinged on creation) or exits.
+func mustConnectDatabase(cfg *config.Config, log *zap.Logger) *database.Pool {
+	db, err := database.NewPool(
+		context.Background(),
+		cfg.DatabaseURL,
+		cfg.DatabaseMaxOpenConns,
+		cfg.DatabaseMaxIdleConns,
+		time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute,
+	)
+	if err != nil {
+		log.Fatal("failed to connect to database", zap.Error(err))
+	}
+	log.Info("database connection established")
+	return db
+}
+
+// mustConnectRedis connects to REDIS_URL or exits. Like the database, Redis
+// must be reachable at startup: a bad URL or password fails here, not on the
+// first rate-limited request.
+func mustConnectRedis(cfg *config.Config, log *zap.Logger) *database.Redis {
+	rdb, err := database.NewRedis(context.Background(), cfg.RedisURL, cfg.RedisMaxRetries, cfg.RedisPoolSize)
+	if err != nil {
+		log.Fatal("failed to connect to redis", zap.Error(err))
+	}
+	log.Info("redis connection established")
+	return rdb
+}
+
+// newAuthRateLimit builds the limiter for the unauthenticated auth endpoints:
+// a per-client budget of RATE_LIMIT_AUTH_RPM per minute, counted in Redis so
+// every API instance enforces the same limit. While Redis is unreachable it
+// counts in process instead, so the limit degrades to per-instance rather than
+// disappearing (ADR-026).
+func newAuthRateLimit(cfg *config.Config, rdb *database.Redis, log *zap.Logger) func(http.Handler) http.Handler {
+	store := ratelimit.NewFallbackStore(ratelimit.NewRedisStore(rdb.Client), ratelimit.NewMemoryStore(), log)
+	return middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log)
+}
+
+// closeRedis closes the Redis client at shutdown, logging (not failing on) an
+// error.
+func closeRedis(rdb *database.Redis, log *zap.Logger) {
+	if err := rdb.Close(); err != nil {
+		log.Warn("failed to close redis", zap.Error(err))
+	}
 }
 
 // newLoggers builds the root app logger and the dedicated HTTP access logger

@@ -28,6 +28,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -43,6 +44,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
+	"github.com/shravan-7/vaultly/internal/ratelimit"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/testutil"
@@ -64,9 +66,14 @@ const (
 type testApp struct {
 	server *httptest.Server
 	pool   *pgxpool.Pool
-	db     *sqlc.Queries
-	logs   *observer.ObservedLogs
-	client *http.Client // no cookie jar: refresh token is ferried explicitly
+	redis  *redis.Client // real Redis (testcontainers) behind the rate limiter
+
+	// buildRouter assembles another router over the same stack with its own
+	// auth rate-limit scope and budget (for the rate-limit tests).
+	buildRouter func(scope string, authLimit int) http.Handler
+	db          *sqlc.Queries
+	logs        *observer.ObservedLogs
+	client      *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -99,17 +106,34 @@ func TestMain(m *testing.M) {
 		_ = container.Terminate(ctx)
 		os.Exit(0)
 	}
-	if err := testutil.ApplyMigrations(ctx, pool); err != nil {
+	if err = testutil.ApplyMigrations(ctx, pool); err != nil {
 		log.Printf("integration tests skipped: apply migrations: %v", err)
 		pool.Close()
 		_ = container.Terminate(ctx)
 		os.Exit(0)
 	}
 
-	app = newTestApp(pool)
+	redisContainer, redisURL, err := testutil.StartRedis(ctx)
+	if err != nil {
+		log.Printf("integration tests skipped: start redis: %v", err)
+		pool.Close()
+		_ = container.Terminate(ctx)
+		os.Exit(0)
+	}
+	redisOpts, err := redis.ParseURL(redisURL)
+	if err != nil {
+		log.Fatalf("integration harness: parse redis url: %v", err)
+	}
+	rdb := redis.NewClient(redisOpts)
+
+	app = newTestApp(pool, rdb)
 	code := m.Run()
 
 	app.server.Close()
+	_ = rdb.Close()
+	if err := redisContainer.Terminate(ctx); err != nil {
+		log.Printf("terminate redis container: %v", err)
+	}
 	pool.Close()
 	if err := container.Terminate(ctx); err != nil {
 		log.Printf("terminate postgres container: %v", err)
@@ -123,7 +147,7 @@ func TestMain(m *testing.M) {
 // refresh cookie is non-Secure and would ride a cookie jar — though tests ferry
 // the refresh token explicitly. The user handler's logger is an observer so the
 // debug-emitted reset/verify plaintext tokens are recoverable in tests.
-func newTestApp(pool *pgxpool.Pool) *testApp {
+func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	dbPool := &database.Pool{Pool: pool}
 
 	privB64, pubB64, err := generateJWTKeys()
@@ -164,28 +188,39 @@ func newTestApp(pool *pgxpool.Pool) *testApp {
 	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions)
 	userSvc := service.NewUserService(userStore, singleUseStore, sessions, hasher, transactor, logger)
 
-	healthHandler := handler.NewHealthHandler(dbPool)
+	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
 
-	// Access logger is a nop so the observer holds only the user handler's
-	// reset/verify token lines. enableDocs=false keeps the surface minimal.
-	r, err := router.Setup(
-		healthHandler, userHandler, authMiddleware, zap.NewNop(),
-		config.DefaultTrustedProxies, []string{"https://example.com"}, false,
-	)
-	if err != nil {
-		log.Fatalf("integration harness: router setup: %v", err)
+	// buildRouter assembles the real router over this stack with a real
+	// Redis-backed auth rate limiter. Access logger is a nop so the observer
+	// holds only the user handler's reset/verify token lines. enableDocs=false
+	// keeps the surface minimal.
+	buildRouter := func(scope string, authLimit int) http.Handler {
+		authRateLimit := middleware.RateLimit(ratelimit.NewRedisStore(rdb), scope, authLimit, time.Minute, zap.NewNop())
+		r, err := router.Setup(
+			healthHandler, userHandler, authMiddleware, authRateLimit, zap.NewNop(),
+			config.DefaultTrustedProxies, []string{"https://example.com"}, false,
+		)
+		if err != nil {
+			log.Fatalf("integration harness: router setup: %v", err)
+		}
+		return r
 	}
 
 	return &testApp{
-		server:  httptest.NewServer(r),
-		pool:    pool,
-		db:      sqlc.New(dbPool),
-		logs:    logs,
-		client:  &http.Client{Timeout: 30 * time.Second},
-		jwtPriv: privB64,
-		jwtPub:  pubB64,
+		// The suite's server: every auth request still runs through the real
+		// limiter (and gets its headers), with a budget no test reaches.
+		// TestAuthRateLimit_* builds its own tight-limit server via buildRouter.
+		server:      httptest.NewServer(buildRouter("auth", 100_000)),
+		buildRouter: buildRouter,
+		pool:        pool,
+		redis:       rdb,
+		db:          sqlc.New(dbPool),
+		logs:        logs,
+		client:      &http.Client{Timeout: 30 * time.Second},
+		jwtPriv:     privB64,
+		jwtPub:      pubB64,
 	}
 }
 
@@ -239,6 +274,7 @@ type response struct {
 	statusCode int
 	body       []byte
 	cookies    []*http.Cookie
+	header     http.Header
 }
 
 // refreshCookie returns the vaultly_refresh Set-Cookie cookie, or nil if the
@@ -283,6 +319,7 @@ func (a *testApp) do(t *testing.T, method, path string, body any, opts ...reques
 		statusCode: resp.StatusCode,
 		body:       data,
 		cookies:    resp.Cookies(),
+		header:     resp.Header,
 	}
 }
 

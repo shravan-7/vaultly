@@ -47,6 +47,26 @@ func StartPostgres(ctx context.Context) (testcontainers.Container, string, error
 	return container, connStr, nil
 }
 
+// StartRedis brings up a redis:7.4-alpine container (the docker-compose
+// version) and returns it with a redis:// URL. The caller owns Terminate.
+func StartRedis(ctx context.Context) (testcontainers.Container, string, error) {
+	container, err := testcontainers.Run(ctx, "redis:7.4-alpine",
+		testcontainers.WithExposedPorts("6379/tcp"),
+		testcontainers.WithWaitStrategy(
+			wait.ForLog("Ready to accept connections").WithStartupTimeout(60*time.Second),
+		),
+	)
+	if err != nil {
+		return nil, "", fmt.Errorf("start redis container: %w", err)
+	}
+	endpoint, err := container.PortEndpoint(ctx, "6379/tcp", "redis")
+	if err != nil {
+		_ = container.Terminate(ctx) //nolint:errcheck // best-effort cleanup of a half-started container
+		return nil, "", fmt.Errorf("redis endpoint: %w", err)
+	}
+	return container, endpoint, nil
+}
+
 // ApplyMigrations runs every embedded up-migration against pool in filename
 // order, using the simple-query protocol so multi-statement DDL applies
 // verbatim with no migration library.

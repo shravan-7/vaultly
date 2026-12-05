@@ -144,6 +144,7 @@ paths:
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/login:
     post:
@@ -182,6 +183,7 @@ paths:
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/InvalidAuth" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/refresh:
     post:
@@ -306,6 +308,7 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/password-reset/confirm:
     post:
@@ -341,6 +344,7 @@ paths:
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/InvalidAuth" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/email-verification/request:
     post:
@@ -372,6 +376,7 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/verify-email:
     post:
@@ -402,6 +407,7 @@ paths:
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/InvalidAuth" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/users/me:
     get:
@@ -480,6 +486,28 @@ components:
                 {
                   code: unauthorized,
                   message: Missing or invalid authorization header,
+                },
+            }
+    RateLimited:
+      description: |
+        Too many requests from this client IP to the auth endpoints, which
+        share one budget (RATE_LIMIT_AUTH_RPM, default 10/min; ADR-026). Code
+        `rate_limit_exceeded`. Every response from these endpoints carries
+        X-RateLimit-Limit / -Remaining / -Reset (unix seconds); a 429 adds
+        Retry-After (seconds).
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Seconds until the current window resets.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          example:
+            {
+              error:
+                {
+                  code: rate_limit_exceeded,
+                  message: Too many requests. Please try again later.,
                 },
             }
     InternalError:

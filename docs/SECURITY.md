@@ -251,13 +251,44 @@ pinned by handler tests and by end-to-end integration tests
 (`tests/integration/security_test.go`) that assert byte-identical bodies.
 
 Registration (`POST /api/v1/auth/register`) still returns `409 conflict` for an
-existing email. That is inherent to self-service signup and should be mitigated
-by rate limiting, not by masking.
+existing email. That is inherent to self-service signup, so it is mitigated by
+rate limiting rather than masking (§3.7).
 
 **Known residual:** response *timing* still differs slightly. A known email
 inserts a token row, and an unknown email does not. Equalizing that (for
 example, by enqueueing the email asynchronously for both paths) belongs with the
 mailer work.
+
+### 3.7 Rate Limiting (auth endpoints)
+
+The unauthenticated auth endpoints share one budget per client IP:
+`RATE_LIMIT_AUTH_RPM` requests per minute (default 10, PRD §17). They are
+register, login, password-reset request and confirm, email-verification
+request, and verify-email. A shared budget means an attacker can't spread
+guesses across endpoints. Counters live in Redis, so every API instance
+enforces the same limit (ADR-026).
+
+- **Over budget:** `429 rate_limit_exceeded` with `Retry-After`; the handler
+  never runs. Every response carries `X-RateLimit-Limit`, `-Remaining`, and
+  `-Reset`.
+- **Client IP:** resolved by the RealIP middleware, so `X-Forwarded-For` counts
+  only from `TRUSTED_PROXIES` (ADR-020). A client can't reset its budget by
+  forging the header. IPv4 is keyed per address; **IPv6 is keyed by /64**,
+  because one client typically controls a whole /64 and could otherwise rotate
+  through its addresses.
+- **Not limited:** `/auth/refresh` and `/auth/logout`. They need a 256-bit
+  refresh token or a valid access token, so there is nothing to guess, and the
+  web client refreshes on every page load.
+- **Redis outage:** each instance falls back to an in-process counter, so the
+  limit becomes per instance instead of disappearing, and sign-in keeps
+  working. Every fallback request logs a warning, and `/readyz` reports Redis,
+  so the outage is visible. Only if the fallback also fails is a request
+  allowed unchecked.
+- **Not yet built:** a per-account limit (failed logins per email), which
+  would stop distributed guessing against one account from many IPs. It
+  belongs with the brute-force lockouts in the threat model.
+- **Not yet built:** the PRD's per-user limits for authenticated endpoints
+  (60/300 per minute by plan) need the workspace/plan slices.
 
 ---
 

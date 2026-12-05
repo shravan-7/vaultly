@@ -18,16 +18,17 @@ type Pinger interface {
 
 // HealthHandler serves the process liveness and readiness probes. Liveness
 // (/healthz) is a cheap "the process is up" check with no dependencies, so an
-// orchestrator restarts only a dead process; readiness (/readyz) pings the
-// datastore via Pinger so traffic is withheld from a pod that is up but cannot
-// yet serve. Both go through the standard response envelope.
+// orchestrator restarts only a dead process; readiness (/readyz) pings every
+// backing store (Postgres and Redis) so traffic is withheld from a pod that is
+// up but cannot yet serve. Both go through the standard response envelope.
 type HealthHandler struct {
-	pinger Pinger
+	pingers []Pinger
 }
 
-// NewHealthHandler creates a HealthHandler that uses pinger for readiness.
-func NewHealthHandler(pinger Pinger) *HealthHandler {
-	return &HealthHandler{pinger: pinger}
+// NewHealthHandler creates a HealthHandler whose readiness requires every
+// pinger to succeed.
+func NewHealthHandler(pingers ...Pinger) *HealthHandler {
+	return &HealthHandler{pingers: pingers}
 }
 
 // GetHealth handles GET /healthz — a dependency-free liveness probe. It returns
@@ -40,13 +41,16 @@ func (h *HealthHandler) GetHealth(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// GetReady handles GET /readyz — a readiness probe that pings the datastore. A
-// reachable store yields 200; an unreachable one yields 503 so a load balancer
-// stops routing before clients see failures.
+// GetReady handles GET /readyz — a readiness probe that pings every backing
+// store. All reachable yields 200; any unreachable yields 503 so a load
+// balancer stops routing before clients see failures. Which store failed is
+// not disclosed on this unauthenticated endpoint.
 func (h *HealthHandler) GetReady(w http.ResponseWriter, r *http.Request) {
-	if err := h.pinger.Ping(r.Context()); err != nil {
-		response.Error(w, apperrors.New(apperrors.ErrInternal, "datastore unreachable", http.StatusServiceUnavailable))
-		return
+	for _, p := range h.pingers {
+		if err := p.Ping(r.Context()); err != nil {
+			response.Error(w, apperrors.New(apperrors.ErrInternal, "datastore unreachable", http.StatusServiceUnavailable))
+			return
+		}
 	}
 	response.Success(w, http.StatusOK, map[string]any{"status": "ready"})
 }

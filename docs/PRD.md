@@ -164,7 +164,7 @@ This keeps the codebase unified (shared service, repository, and crypto layers) 
 | Config                      | `caarlos0/env/v11`                      |
 | Env loading                 | `joho/godotenv`                         |
 | Validation                  | `go-playground/validator/v10`           |
-| Rate limiting               | `ulule/limiter/v3` (Redis store)        |
+| Rate limiting               | Redis fixed-window counter (ADR-026)    |
 | UUID                        | `google/uuid`                           |
 | Encryption                  | `crypto/aes` + `crypto/cipher` (stdlib) |
 | Testing assertions          | `stretchr/testify`                      |
@@ -681,7 +681,7 @@ Frontend reads `plan_limit_reached` code and surfaces an upgrade prompt modal.
 
 ## 17. Rate Limiting
 
-**Package:** `ulule/limiter/v3` with Redis store
+**Implementation:** Redis fixed-window counter on go-redis (ADR-026; replaces the originally planned `ulule/limiter/v3`, which is unmaintained and pulls in gin)
 **Scope:** Per `user_id` for authenticated endpoints; per IP for auth endpoints.
 
 | Endpoint Group                               | Free              | Pro               |
