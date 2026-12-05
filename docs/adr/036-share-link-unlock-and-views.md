@@ -1,0 +1,80 @@
+# ADR 036 — Share links: bound unlocks, atomic views, snapshot versions
+
+**Status:** Accepted
+**Date:** 2026-12-05
+**Context:** API Service / Web
+
+## Context
+
+ADR-006 settled that share links need no account and may carry a password.
+SECURITY.md §5 and API_SPEC §12 sketched the rest: a 32-byte token stored as
+SHA-256, a bcrypt password, and an unlock session in Redis
+(`share_unlock:{token_hash}`, 5 minutes). Building it surfaced gaps in that
+sketch.
+
+## Decision
+
+1. **Unlocks are bound to the unlocker, not just the link.** Keying the
+   grant by the link alone would let *anyone* holding the URL reveal for five
+   minutes after *someone else* typed the password, which defeats the second
+   factor. Instead, `POST /share/{token}/unlock` returns a random unlock
+   token (shown once). The grant is stored as
+   `share_unlock:{link_hash}:{unlock_token_hash}` (5-minute TTL), and a
+   reveal must send it as `X-Share-Unlock`.
+
+2. **Wrong passwords are throttled per link and logged.** Ten wrong
+   passwords lock a link's unlock for 15 minutes, even against the right
+   password. This uses the same atomic Redis counter as the account lockout
+   (ADR-027). Each failure records `share_link.unlock_failed`. The public
+   endpoints also sit under the per-IP auth budget (ADR-026).
+
+3. **A view is spent atomically.** One conditional `UPDATE … SET
+   view_count = view_count + 1 WHERE <usable> RETURNING` both checks and
+   spends. Concurrent recipients can't exceed `max_views`: of 12 parallel
+   reveals against a 3-view link, exactly 3 succeed. Spending the view,
+   decrypting and recording `share_link.viewed` happen in one transaction, so
+   no view is lost without values, and no values leave without the record.
+
+4. **Looking is free; opening is explicit.** `GET /share/{token}` (label,
+   type, expiry, views left, password needed) never spends a view or
+   decrypts. The public page reveals only when the recipient clicks "Open
+   the secret", so chat-app link previews and crawlers can't burn a
+   single-use link.
+
+5. **Links are snapshots, and die with their secret.** A link pins the
+   version that was current when it was made; later edits don't change what
+   it shows. A link stops working (410 `share_link_expired`) if it is
+   revoked, expires, or its secret is trashed or its vault or workspace
+   deleted. Expired secrets can't be shared (422 `secret_expired`).
+
+6. **The URL is shown once.** Only the token's hash is stored, so the API
+   returns the token (and the web path `/share/<token>`) at creation only.
+   Listings can't reproduce it. The web app builds the full URL from its own
+   origin, so the API needs no web-URL setting.
+
+7. **No leaks through the browser.** Public responses are
+   `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. The page is
+   `noindex` with `referrer: no-referrer`. Recipient requests use plain
+   `fetch` without credentials, never the app's auth client.
+
+8. **Policy values.** TTL is `1h`, `24h` or `7d`. Max views is 1–1000 or
+   unlimited. Link passwords are 8–72 bytes (bcrypt's limit), hashed at cost
+   12 (SECURITY.md §6). Recipients are logged as `share link recipient`, with
+   their IP and user agent.
+
+## Consequences
+
+- A recipient who loses the unlock token just unlocks again (within the
+  throttle).
+- Expired and revoked links aren't purged yet; the soft-delete purge
+  (ADR-029) can take them later.
+
+## References
+
+- ADR-006, ADR-026, ADR-027, ADR-032, ADR-035; SECURITY.md §5;
+  API_SPEC.md §9, §12; DATABASE_SCHEMA §4.12
+- Code: `internal/service/share.go`, `internal/shareunlock/`,
+  `internal/repository/postgres/share_store.go`, `sqlc/queries/share_links.sql`,
+  `internal/api/handler/share.go`, `migrations/000013_share_links.*`
+- Web: `components/shares/`, `app/share/[token]/page.tsx`,
+  `app/(app)/share-links/page.tsx`

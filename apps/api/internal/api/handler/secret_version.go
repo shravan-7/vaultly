@@ -84,7 +84,7 @@ func (h *SecretVersionHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	reveal := r.URL.Query().Get("reveal") == "true"
+	reveal := wantsReveal(r)
 	v, fields, err := h.versions.GetVersion(r.Context(), ws, vault, secret, version, userID, reveal)
 	if err != nil {
 		h.errs.fail(w, err, "Failed to load version.", secret)

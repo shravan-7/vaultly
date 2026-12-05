@@ -938,7 +938,7 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 
 | Milestone | Goal | Duration | Status |
 |-----------|------|----------|--------|
-| **M1** | MVP: Personal Password Manager | 4 weeks | 🔄 In Progress |
+| **M1** | MVP: Personal Password Manager | 4 weeks | ✅ Complete |
 | **M2** | Team Collaboration | 3 weeks | 📋 Planned |
 | **M3** | Access Control & Governance | 3 weeks | 📋 Planned |
 | **M4** | Security Hardening | 2 weeks | 📋 Planned |

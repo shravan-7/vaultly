@@ -39,6 +39,15 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "secret.version_labeled",
     ],
   },
+  {
+    group: "Share links",
+    actions: [
+      "share_link.created",
+      "share_link.viewed",
+      "share_link.revoked",
+      "share_link.unlock_failed",
+    ],
+  },
   { group: "Vaults", actions: ["vault.created", "vault.updated", "vault.deleted"] },
   {
     group: "Workspace",
@@ -46,4 +55,4 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
   },
 ];
 
-export const AUDIT_RESOURCE_TYPES = ["secret", "vault", "workspace"] as const;
+export const AUDIT_RESOURCE_TYPES = ["secret", "share_link", "vault", "workspace"] as const;

@@ -321,16 +321,16 @@ Cross-org secret sharing via secure, time-limited links.
 - Revoke confirmation
 
 **Acceptance Criteria:**
-- [ ] User can generate share link for any secret
-- [ ] Share link has configurable TTL (1h, 24h, 7d)
-- [ ] Share link can have optional password protection
-- [ ] Share link can have optional max view limit
-- [ ] Public share view works without Vaultly account
-- [ ] Password-protected links require unlock before viewing
-- [ ] Expired links show "expired" message
-- [ ] View limits are enforced
-- [ ] Share links can be revoked
-- [ ] Share link views are logged
+- [x] User can generate share link for any secret
+- [x] Share link has configurable TTL (1h, 24h, 7d)
+- [x] Share link can have optional password protection
+- [x] Share link can have optional max view limit
+- [x] Public share view works without Vaultly account
+- [x] Password-protected links require unlock before viewing
+- [x] Expired links show "expired" message
+- [x] View limits are enforced
+- [x] Share links can be revoked
+- [x] Share link views are logged
 
 **Technical Notes:** token_hash uses SHA-256 (fast lookup). password_hash uses bcrypt. Unlock session in Redis with 5min TTL. Links tied to specific secret_version (snapshot).
 

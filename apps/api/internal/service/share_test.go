@@ -1,0 +1,193 @@
+package service_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/repository/mock"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+type shareFixture struct {
+	secretFixture
+	shares *service.ShareService
+	links  *mock.ShareLinkStore
+	secret service.Secret
+}
+
+func newShareFixture(t *testing.T) *shareFixture {
+	t.Helper()
+	f := newSecretFixture(t)
+	links := mock.NewShareLinkStore(f.store)
+	sf := &shareFixture{secretFixture: f, links: links}
+	sf.shares = service.NewShareService(&service.ShareDeps{
+		Links: links, Secrets: f.store, Vaults: f.vaults, Cipher: f.cipher,
+		Unlocks: mock.NewShareUnlockStore(), Throttle: mock.NewLoginThrottle(), Audit: f.audit,
+		Tx: mock.NewTransactor(), BcryptCost: 4,
+	})
+	sf.secret = f.create(t, &service.SecretInput{
+		Type: "api_key", Label: "Stripe", Fields: service.SecretFields{"key": "sk_shared_v1"},
+	})
+	return sf
+}
+
+func (f *shareFixture) share(t *testing.T, in service.ShareInput) service.CreatedShareLink {
+	t.Helper()
+	created, err := f.shares.Create(context.Background(), f.ws, f.vault, f.secret.ID, f.user, in)
+	require.NoError(t, err)
+	return created
+}
+
+func intPtr(n int) *int { return &n }
+
+func TestShare_CreateValidation(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	for name, in := range map[string]service.ShareInput{
+		"bad ttl":        {TTL: "2d"},
+		"zero views":     {TTL: "1h", MaxViews: intPtr(0)},
+		"too many views": {TTL: "1h", MaxViews: intPtr(1001)},
+		"short password": {TTL: "1h", Password: "short"},
+		"long password":  {TTL: "1h", Password: strings.Repeat("p", 73)},
+	} {
+		_, err := f.shares.Create(ctx, f.ws, f.vault, f.secret.ID, f.user, in)
+		require.ErrorIsf(t, err, service.ErrInvalidSecret, name)
+	}
+
+	created := f.share(t, service.ShareInput{TTL: "24h", MaxViews: intPtr(2)})
+	assert.Len(t, created.Token, 64, "32 random bytes, hex")
+	assert.WithinDuration(t, time.Now().Add(24*time.Hour), created.Link.ExpiresAt, time.Minute)
+	assert.Equal(t, 1, created.Link.VersionNumber)
+	assert.False(t, created.Link.PasswordProtected())
+
+	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, f.secret.ID, f.user))
+	_, err := f.shares.Create(ctx, f.ws, f.vault, f.secret.ID, f.user, service.ShareInput{TTL: "1h"})
+	require.ErrorIs(t, err, service.ErrSecretNotFound, "trashed secrets can't be shared")
+}
+
+func TestShare_ExpiredSecretCantBeShared(t *testing.T) {
+	f := newShareFixture(t)
+	f.store.SetExpiresAt(f.secret.ID, time.Now().Add(-time.Minute))
+	_, err := f.shares.Create(context.Background(), f.ws, f.vault, f.secret.ID, f.user, service.ShareInput{TTL: "1h"})
+	require.ErrorIs(t, err, service.ErrSecretExpired)
+}
+
+// Inspect spends nothing; each reveal spends one view; the limit holds; the
+// link shows the version it was made from, not later edits.
+func TestShare_ViewsAndSnapshot(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h", MaxViews: intPtr(2)})
+	_, err := f.svc.Update(ctx, f.ws, f.vault, f.secret.ID, f.user, &service.SecretUpdate{Fields: service.SecretFields{"key": "sk_v2"}})
+	require.NoError(t, err)
+
+	for range 3 {
+		link, inspectErr := f.shares.Inspect(ctx, created.Token)
+		require.NoError(t, inspectErr)
+		assert.Equal(t, 0, link.ViewCount, "inspecting never spends a view")
+		assert.Equal(t, "Stripe", link.SecretLabel)
+	}
+
+	for i := 1; i <= 2; i++ {
+		link, fields, revealErr := f.shares.Reveal(ctx, created.Token, "")
+		require.NoError(t, revealErr)
+		assert.Equal(t, i, link.ViewCount)
+		assert.Equal(t, "sk_shared_v1", fields["key"], "the link is a snapshot of v1")
+	}
+	_, _, err = f.shares.Reveal(ctx, created.Token, "")
+	require.ErrorIs(t, err, service.ErrShareLinkExhausted)
+	_, err = f.shares.Inspect(ctx, created.Token)
+	require.ErrorIs(t, err, service.ErrShareLinkExhausted)
+}
+
+func TestShare_PasswordUnlock(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	require.True(t, created.Link.PasswordProtected())
+
+	_, _, err := f.shares.Reveal(ctx, created.Token, "")
+	require.ErrorIs(t, err, service.ErrShareLinkNeedsUnlock)
+
+	_, err = f.shares.Unlock(ctx, created.Token, "wrong password")
+	require.ErrorIs(t, err, service.ErrShareLinkWrongPassword)
+	assert.Contains(t, f.audit.Actions(), service.AuditShareLinkUnlockFailed)
+
+	unlock, err := f.shares.Unlock(ctx, created.Token, "correct horse")
+	require.NoError(t, err)
+	_, _, err = f.shares.Reveal(ctx, created.Token, strings.Repeat("ab", 32))
+	require.ErrorIs(t, err, service.ErrShareLinkNeedsUnlock, "someone else's unlock token doesn't work")
+	_, fields, err := f.shares.Reveal(ctx, created.Token, unlock)
+	require.NoError(t, err)
+	assert.Equal(t, "sk_shared_v1", fields["key"])
+
+	open := f.share(t, service.ShareInput{TTL: "1h"})
+	_, err = f.shares.Unlock(ctx, open.Token, "anything")
+	require.ErrorIs(t, err, service.ErrShareLinkNotProtected)
+}
+
+// Too many wrong passwords lock the link, even against the right one.
+func TestShare_UnlockIsThrottled(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	for range 10 {
+		_, err := f.shares.Unlock(ctx, created.Token, "guess guess")
+		require.ErrorIs(t, err, service.ErrShareLinkWrongPassword)
+	}
+	_, err := f.shares.Unlock(ctx, created.Token, "correct horse")
+	require.ErrorIs(t, err, service.ErrShareLinkLocked)
+}
+
+func TestShare_ExpiryRevocationAndGoneSecret(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+
+	expired := f.share(t, service.ShareInput{TTL: "1h"})
+	f.links.Expire(expired.Link.ID)
+	_, _, err := f.shares.Reveal(ctx, expired.Token, "")
+	require.ErrorIs(t, err, service.ErrShareLinkExpired)
+
+	revoked := f.share(t, service.ShareInput{TTL: "1h"})
+	require.NoError(t, f.shares.Revoke(ctx, f.ws, revoked.Link.ID, f.user))
+	_, err = f.shares.Inspect(ctx, revoked.Token)
+	require.ErrorIs(t, err, service.ErrShareLinkExpired)
+	require.ErrorIs(t, f.shares.Revoke(ctx, f.ws, revoked.Link.ID, f.user), service.ErrShareLinkNotFound)
+	require.ErrorIs(t, f.shares.Revoke(ctx, uuid.New(), revoked.Link.ID, f.user), service.ErrShareLinkNotFound,
+		"another workspace can't revoke it")
+
+	live := f.share(t, service.ShareInput{TTL: "1h"})
+	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, f.secret.ID, f.user))
+	_, err = f.shares.Inspect(ctx, live.Token)
+	require.ErrorIs(t, err, service.ErrShareLinkExpired, "trashing the secret ends its links")
+
+	for _, bad := range []string{"", "nope", strings.Repeat("zz", 32), strings.Repeat("ab", 32)} {
+		_, err = f.shares.Inspect(ctx, bad)
+		require.ErrorIsf(t, err, service.ErrShareLinkNotFound, "token %q", bad)
+	}
+}
+
+func TestShare_Audit(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h"})
+	_, _, err := f.shares.Reveal(ctx, created.Token, "")
+	require.NoError(t, err)
+	require.NoError(t, f.shares.Revoke(ctx, f.ws, created.Link.ID, f.user))
+
+	entries := f.audit.Entries()
+	tail := entries[len(entries)-3:]
+	assert.Equal(t, []string{service.AuditShareLinkCreated, service.AuditShareLinkViewed, service.AuditShareLinkRevoked},
+		[]string{tail[0].Action, tail[1].Action, tail[2].Action})
+	viewed := tail[1]
+	assert.Nil(t, viewed.ActorID, "the recipient has no account")
+	assert.Equal(t, "share link recipient", viewed.ActorEmail)
+	assert.Equal(t, "Stripe", viewed.ResourceLabel)
+	assert.NotContains(t, string(viewed.Metadata), "sk_shared")
+}

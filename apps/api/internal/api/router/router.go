@@ -35,6 +35,7 @@ type Handlers struct {
 	Secret    *handler.SecretHandler
 	Version   *handler.SecretVersionHandler
 	Audit     *handler.AuditHandler
+	Share     *handler.ShareHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -123,6 +124,15 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 			})
 		})
 
+		// Public share links (Slice 1.8, ADR-006): no account. Under the
+		// per-IP budget, like the other unauthenticated endpoints; unlock
+		// attempts are also throttled per link.
+		r.Group(func(r chi.Router) {
+			r.Use(limits.Auth)
+			r.Get("/share/{token}", h.Share.Get)
+			r.Post("/share/{token}/unlock", h.Share.Unlock)
+		})
+
 		// Protected routes (auth required)
 		r.Group(func(r chi.Router) {
 			r.Use(mw.Auth.RequireAuth())
@@ -174,6 +184,10 @@ func mountWorkspaceScoped(r chi.Router, h Handlers) {
 	r.Get("/audit-logs/actors", h.Audit.Actors)
 	r.Get("/audit-logs/export", h.Audit.Export)
 
+	// Share link management (Slice 1.8).
+	r.Get("/share-links", h.Share.List)
+	r.Delete("/share-links/{id}", h.Share.Revoke)
+
 	r.Route("/vaults", func(r chi.Router) {
 		r.Get("/", h.Vault.List)
 		r.Post("/", h.Vault.Create)
@@ -188,6 +202,7 @@ func mountWorkspaceScoped(r chi.Router, h Handlers) {
 			r.Patch("/{sid}", h.Secret.Update)
 			r.Delete("/{sid}", h.Secret.Delete)
 			r.Post("/{sid}/restore", h.Secret.Restore)
+			r.Post("/{sid}/share", h.Share.Create)
 
 			// Version history (Slice 1.5): copy-on-restore, labels.
 			r.Get("/{sid}/versions", h.Version.List)

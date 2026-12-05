@@ -381,7 +381,7 @@ enforces the same limit (ADR-026).
 token      = hex(crypto/rand.Read(32 bytes))   // 64-char hex string
 token_hash = sha256(token)                      // stored in DB — SHA-256, not bcrypt
                                                 // (tokens are long random strings, not passwords)
-share_url  = APP_BASE_URL + "/share/" + token
+share_url  = <web origin> + "/share/" + token   // token returned once, at creation
 ```
 
 SHA-256 is used (rather than bcrypt) for share link tokens because:
@@ -398,7 +398,9 @@ A share link access attempt must pass **all** of the following checks before the
 2. **Not revoked:** `revoked_at IS NULL`.
 3. **Not expired:** `expires_at > now()`.
 4. **View limit not exceeded:** `max_views IS NULL OR view_count < max_views`.
-5. **Password check (if set):** if `password_hash IS NOT NULL`, the caller must have submitted the correct password via `/unlock` in the same request session. A short-lived Redis key (5 min TTL) records a successful unlock — the secret view endpoint checks for this key.
+5. **Password check (if set):** if `password_hash IS NOT NULL`, the caller must present the unlock token that `/unlock` returned to *them*. The Redis grant is keyed by the link *and* the unlock token's hash (`share_unlock:{link_hash}:{unlock_hash}`, 5 min TTL), so one recipient's unlock never opens the link for anyone else holding the URL (ADR-036).
+
+Checks 2–4 and the view itself happen in one atomic `UPDATE … RETURNING`, so concurrent recipients can never exceed `max_views`. Spending the view, decrypting and writing the audit record share one transaction. Reading the link's metadata (`GET /share/:token` without `reveal`) never spends a view, and the web page only reveals on an explicit click, so link previews can't burn single-use links. Public responses are `no-store` and `no-referrer`; the page is `noindex`.
 
 All checks happen in the service layer before any decryption is attempted.
 
@@ -406,18 +408,19 @@ All checks happen in the service layer before any decryption is attempted.
 
 - The link creator optionally sets a password when generating the share link.
 - The password is **never stored plaintext** — bcrypt hash (cost 12) stored in `share_links.password_hash`.
-- The unlock endpoint (`POST /api/v1/share/:token/unlock`) accepts the password, compares with bcrypt, and if correct, stores a Redis key `share_unlock:{token_hash}` with a 5-minute TTL.
-- The view endpoint checks for this Redis key before decrypting.
+- The unlock endpoint (`POST /api/v1/share/:token/unlock`) accepts the password, compares with bcrypt, and if correct returns a random unlock token and stores `share_unlock:{token_hash}:{unlock_token_hash}` with a 5-minute TTL.
+- The view endpoint requires that unlock token (`X-Share-Unlock`) before decrypting.
+- Ten wrong passwords lock a link's unlock for 15 minutes (per-link Redis counter, as for account lockout); each failure is audited as `share_link.unlock_failed`.
 - The plaintext password is never logged.
 
 ### 5.4 Audit Trail
 
 Every access to a share link is recorded in `audit_logs` with:
 
-- `action = "secret.share_link_viewed"`
+- `action = "share_link.viewed"`, `actor_email = "share link recipient"` (no account)
 - `ip_address` and `user_agent` of the recipient (not authenticated — captured from the HTTP request)
 - `resource_id = share_link.id`
-- `metadata = { "view_count": N, "password_protected": true/false }`
+- `metadata = { "viewCount": N, "maxViews": M, "passwordProtected": true/false, "version": V, "secretId": …, "vaultId": … }`
 
 ---
 

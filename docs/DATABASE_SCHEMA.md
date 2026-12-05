@@ -562,7 +562,7 @@ CREATE INDEX access_requests_grant_expires_idx  ON access_requests (grant_expire
 Signed, time-limited links for cross-org secret sharing. No Vaultly account required to view.
 
 ```sql
--- 000014_share_links.up.sql
+-- 000013_share_links.up.sql
 
 CREATE TABLE share_links (
     id                  UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -580,11 +580,14 @@ CREATE TABLE share_links (
     expires_at          TIMESTAMPTZ NOT NULL,
     revoked_at          TIMESTAMPTZ,                    -- NULL = still active
     created_by          UUID        NOT NULL REFERENCES users (id),
-    created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+    CONSTRAINT share_links_max_views_chk CHECK (max_views IS NULL OR max_views BETWEEN 1 AND 1000),
+    CONSTRAINT share_links_view_count_chk CHECK (view_count >= 0 AND (max_views IS NULL OR view_count <= max_views))
 );
 
 CREATE UNIQUE INDEX share_links_token_hash_idx      ON share_links (token_hash);
-CREATE INDEX share_links_workspace_id_idx           ON share_links (workspace_id);
+CREATE INDEX share_links_workspace_id_idx           ON share_links (workspace_id, created_at DESC);
 CREATE INDEX share_links_secret_id_idx              ON share_links (secret_id);
 CREATE INDEX share_links_expires_at_idx             ON share_links (expires_at)
     WHERE revoked_at IS NULL;
@@ -592,7 +595,7 @@ CREATE INDEX share_links_expires_at_idx             ON share_links (expires_at)
 
 **Access logic (service layer):**
 A share link is valid when: `revoked_at IS NULL AND expires_at > now() AND (max_views IS NULL OR view_count < max_views)`.
-If a password is set (`password_hash IS NOT NULL`), the caller must first submit the password via the `/unlock` endpoint before the decrypted value is returned.
+A view is spent atomically (`UPDATE … SET view_count = view_count + 1 WHERE <valid> RETURNING`). If a password is set (`password_hash IS NOT NULL`), the caller must first unlock via `/unlock` and present the returned unlock token (ADR-036). A link also stops working when its secret is trashed or its vault/workspace deleted.
 
 ---
 

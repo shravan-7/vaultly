@@ -11,6 +11,10 @@ import (
 )
 
 type Querier interface {
+	// Atomically spends one view of a usable link and returns the new count.
+	// No row means the link isn't usable (revoked, expired or exhausted), so
+	// concurrent viewers can never exceed max_views.
+	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (int32, error)
 	// ListSecrets' filtered total, for a page past the end.
 	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
 	// The filtered total when the requested page is past the end (the window
@@ -24,6 +28,8 @@ type Querier interface {
 	// queries that need it; list and metadata reads never touch ciphertext.
 	CreateSecret(ctx context.Context, arg CreateSecretParams) (Secret, error)
 	CreateSecretVersion(ctx context.Context, arg CreateSecretVersionParams) (SecretVersion, error)
+	// Share link queries (Slice 1.8).
+	CreateShareLink(ctx context.Context, arg CreateShareLinkParams) (ShareLink, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	// Vault queries (Slice 1.3). Every query is scoped by workspace_id
 	// (SECURITY.md §8, layer 1): a vault id from another workspace matches
@@ -50,6 +56,10 @@ type Querier interface {
 	GetSecret(ctx context.Context, arg GetSecretParams) (GetSecretRow, error)
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
 	GetSecretVersionByID(ctx context.Context, arg GetSecretVersionByIDParams) (SecretVersion, error)
+	GetShareLink(ctx context.Context, arg GetShareLinkParams) (GetShareLinkRow, error)
+	// Public lookup. Also reports whether the shared secret is still reachable:
+	// a trashed secret, deleted vault or deleted workspace ends its links.
+	GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (GetShareLinkByTokenHashRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error)
@@ -58,8 +68,9 @@ type Querier interface {
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error)
 	// Audit log queries (Slice 1.7). Insert and read only: there is no update or
 	// delete query, and the table's triggers refuse them anyway (ADR-035).
-	// actor_email is snapshotted from users at insert time ("system" when there
-	// is no actor), so the record survives a later rename or deletion.
+	// actor_email is snapshotted from users at insert time, so the record
+	// survives a later rename or deletion. With no actor it is actor_label
+	// (e.g. "share link recipient"), or "system".
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	// The per-request check: a token is revoked if its jti is denylisted, or if it
 	// was issued at or before the user's cutoff. issued_at is the token's iat,
@@ -79,6 +90,9 @@ type Querier interface {
 	// every given tag; search is a case-insensitive substring of the label,
 	// description or any tag.
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
+	// A workspace's links, newest first, optionally for one secret. With
+	// active_only, only links that can still be viewed.
+	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta.
@@ -119,6 +133,7 @@ type Querier interface {
 	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	RevokeShareLink(ctx context.Context, arg RevokeShareLinkParams) (int64, error)
 	// The label is a version's only mutable attribute; its values never change.
 	SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error)
 	// Revoke every access token issued to the user at or before the cutoff.

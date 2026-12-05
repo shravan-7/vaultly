@@ -1,0 +1,121 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { LockKeyhole } from "lucide-react";
+import { ConfirmDialog, LoadError, buttonStyles, toast } from "@/components/app";
+import { formatDateTime, relativeDays } from "@/lib/format";
+import { useRevokeShareLink, useShareLinks } from "@/lib/shares/hooks";
+import type { ShareLink, ShareState } from "@/types";
+
+const STATE_STYLE: Record<ShareState, string> = {
+  active: "border-env-indigo-line text-env-indigo-bright",
+  expired: "border-env-line text-env-cream-dim",
+  exhausted: "border-env-line text-env-cream-dim",
+  revoked: "border-env-red text-env-red-ink",
+};
+
+/**
+ * ShareLinkList - links and their use: views spent, expiry, password, and
+ * revoke. Scoped to one secret, or (showSecret) the whole workspace.
+ */
+export function ShareLinkList({
+  secretId,
+  status = "active",
+  showSecret = false,
+  emptyText,
+}: {
+  secretId?: string;
+  status?: "active" | "all";
+  showSecret?: boolean;
+  emptyText: string;
+}) {
+  const { data, isPending, isError, refetch } = useShareLinks({
+    ...(secretId ? { secretId } : {}),
+    status,
+  });
+  const revoke = useRevokeShareLink();
+  const [revoking, setRevoking] = useState<ShareLink | null>(null);
+  const links = data?.links ?? [];
+
+  if (isPending) {
+    return (
+      <div className="border-env-line h-20 animate-pulse rounded-sm border" aria-busy="true" />
+    );
+  }
+  if (isError) return <LoadError what="share links" onRetry={() => void refetch()} />;
+  if (links.length === 0) {
+    return (
+      <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-5 text-[13.5px]">
+        {emptyText}
+      </p>
+    );
+  }
+
+  return (
+    <>
+      <ul
+        className="border-env-line divide-env-line-soft divide-y rounded-sm border"
+        aria-label="Share links"
+      >
+        {links.map((l) => (
+          <li key={l.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
+            <span
+              className={`env-num inline-flex h-6 items-center rounded-sm border px-1.5 text-[11px] tracking-[0.1em] uppercase ${STATE_STYLE[l.state]}`}
+            >
+              {l.state}
+            </span>
+            <div className="min-w-0 flex-1">
+              {showSecret && (
+                <Link
+                  href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
+                  className="text-env-cream block truncate text-[14px] font-medium"
+                >
+                  {l.secretLabel}
+                </Link>
+              )}
+              <p className="env-num text-env-cream-mid text-[12px]">
+                v{l.versionNumber} · {l.viewCount}
+                {l.maxViews !== null ? `/${l.maxViews}` : ""} views ·{" "}
+                {l.state === "active"
+                  ? `expires ${relativeDays(l.expiresAt)}`
+                  : formatDateTime(l.expiresAt)}
+                {l.passwordProtected && (
+                  <span className="ml-2 inline-flex items-center gap-1">
+                    <LockKeyhole size={11} strokeWidth={1.75} aria-hidden="true" />
+                    password
+                  </span>
+                )}
+              </p>
+              <p className="env-num text-env-cream-dim text-[11px]">
+                created {formatDateTime(l.createdAt)}
+              </p>
+            </div>
+            {l.state === "active" && (
+              <button
+                type="button"
+                className={buttonStyles.ghost}
+                onClick={() => setRevoking(l)}
+                aria-label={`Revoke link created ${formatDateTime(l.createdAt)}`}
+              >
+                Revoke
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={!!revoking}
+        onOpenChange={(open) => !open && setRevoking(null)}
+        title="Revoke this link?"
+        description="It stops working immediately for anyone who has it. This can't be undone."
+        confirmLabel="Revoke link"
+        onConfirm={async () => {
+          if (!revoking) return;
+          await revoke.mutateAsync(revoking.id);
+          toast.success("Link revoked");
+        }}
+      />
+    </>
+  );
+}

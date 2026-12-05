@@ -68,6 +68,7 @@ func (s *auditStore) Record(ctx context.Context, e *service.AuditEvent) error {
 	return s.queries(ctx).InsertAuditLog(ctx, sqlc.InsertAuditLogParams{
 		WorkspaceID:   toPgUUID(e.WorkspaceID),
 		ActorID:       optUUID(e.ActorID),
+		ActorLabel:    optNonEmpty(e.ActorLabel),
 		Action:        e.Action,
 		ResourceType:  e.ResourceType,
 		ResourceID:    optUUID(e.ResourceID),

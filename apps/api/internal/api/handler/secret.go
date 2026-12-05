@@ -169,7 +169,7 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if r.URL.Query().Get("reveal") == "true" {
+	if wantsReveal(r) {
 		userID, ok := currentUser(w, r)
 		if !ok {
 			return
@@ -275,4 +275,9 @@ func (h *SecretHandler) Tags(w http.ResponseWriter, r *http.Request) {
 		out[i] = dto.TagResponse{Tag: t.Tag, SecretCount: t.Count}
 	}
 	response.Success(w, http.StatusOK, out)
+}
+
+// wantsReveal reports ?reveal=true: the only way values leave the server.
+func wantsReveal(r *http.Request) bool {
+	return r.URL.Query().Get("reveal") == "true"
 }

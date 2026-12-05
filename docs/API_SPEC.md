@@ -1074,9 +1074,11 @@ Takes a trashed secret out of the trash: `active`, or `expired` if its
 
 ### POST /vaults/:vault_id/secrets/:id/share
 
-**Role:** admin, owner
+**Role:** owner
 
-Creates a cross-org share link for the secret's current version.
+Creates a share link for the secret's **current version** (a snapshot: later
+edits don't change what the link shows). Trashed secrets are `not_found`;
+expired ones `422 secret_expired`.
 
 **Request:**
 
@@ -1088,7 +1090,8 @@ Creates a cross-org share link for the secret's current version.
 }
 ```
 
-`ttl` options: `"1h"`, `"24h"`, `"7d"`
+`ttl`: `"1h"`, `"24h"`, `"7d"`. `maxViews`: 1–1000, omitted = unlimited.
+`password`: 8–72 bytes, omitted = none.
 
 **Response `201`:**
 
@@ -1096,14 +1099,26 @@ Creates a cross-org share link for the secret's current version.
 {
   "data": {
     "id": "uuid",
-    "url": "http://localhost:3000/share/<token>",
-    "expiresAt": "2026-05-17T10:00:00Z",
-    "maxViews": 1,
+    "secretId": "uuid",
+    "vaultId": "uuid",
+    "secretLabel": "Stripe Production",
+    "versionNumber": 3,
     "passwordProtected": true,
-    "createdAt": "2026-05-16T10:00:00Z"
+    "maxViews": 1,
+    "viewCount": 0,
+    "state": "active",
+    "expiresAt": "2026-05-17T10:00:00Z",
+    "revokedAt": null,
+    "createdBy": "uuid",
+    "createdAt": "2026-05-16T10:00:00Z",
+    "token": "<64 hex characters>",
+    "path": "/share/<token>"
   }
 }
 ```
+
+The token is returned **only here**: the API stores its SHA-256 hash, so it
+can't be shown again. The web app builds the URL as its origin + `path`.
 
 ---
 
@@ -1326,42 +1341,27 @@ Revokes an active (approved) grant — sets `vault_memberships.revoked_at`.
 
 ## 12. Share Link Endpoints
 
+Implemented in Slice 1.8 (ADR-006, ADR-036). A link's `state` is `active`,
+`expired` (past its expiry, or its secret/vault/workspace is gone),
+`exhausted` (no views left) or `revoked`.
+
 ### GET /share-links
 
-**Auth required:** Yes · **Role:** admin, owner · **Header:** `X-Workspace-ID`
+**Auth required:** Yes · **Role:** owner · **Header:** `X-Workspace-ID`
 
-Lists all active share links in the workspace.
+**Query params:** `secretId` (one secret's links), `status` (`active` —
+default — or `all`), `page`, `perPage`
 
-**Query params:** `page`, `per_page`
-
-**Response `200`:**
-
-```json
-{
-  "data": [
-    {
-      "id": "uuid",
-      "secretId": "uuid",
-      "secretLabel": "Stripe Production",
-      "url": "http://localhost:3000/share/<token>",
-      "passwordProtected": true,
-      "maxViews": 1,
-      "viewCount": 0,
-      "expiresAt": "2026-05-17T10:00:00Z",
-      "createdBy": "uuid",
-      "createdAt": "2026-05-16T10:00:00Z"
-    }
-  ]
-}
-```
+Newest first. Items are the share link object from §9 without `token`/`path`
+(the URL can't be reproduced).
 
 ---
 
 ### DELETE /share-links/:id
 
-**Auth required:** Yes · **Role:** admin, owner
+**Auth required:** Yes · **Role:** owner · **Header:** `X-Workspace-ID`
 
-Revokes the share link immediately.
+Revokes the link immediately; recorded as `share_link.revoked`.
 
 **Response `200`:**
 
@@ -1369,40 +1369,51 @@ Revokes the share link immediately.
 { "data": { "message": "Share link revoked." } }
 ```
 
+**Errors:** `not_found` (no such link in this workspace, or already revoked)
+
 ---
 
 ### GET /share/:token
 
-**Auth required:** No (public endpoint)
+**Auth required:** No (public). Responses are `Cache-Control: no-store`,
+`Referrer-Policy: no-referrer`. Under the per-IP auth rate limit.
 
-Returns share link metadata. Does NOT return the decrypted secret value — use the `/unlock` endpoint first if password-protected, then call this with `reveal=true`.
-
-**Response `200` (no password, reveal=false):**
+Without `reveal`: metadata only. **Never spends a view or decrypts.**
 
 ```json
 {
   "data": {
-    "id": "uuid",
     "secretType": "api_key",
     "secretLabel": "Stripe Production",
     "passwordProtected": false,
     "expiresAt": "2026-05-17T10:00:00Z",
+    "viewsRemaining": 1,
     "fields": null
   }
 }
 ```
 
-**Query params:** `reveal=true` — returns decrypted `fields` if link is valid and not password-protected (or already unlocked).
+`viewsRemaining` is `null` for unlimited links.
 
-**Errors:** `share_link_expired`, `share_link_exhausted`, `not_found`
+With `reveal=true`: spends one view (atomically; concurrent recipients can't
+exceed `maxViews`) and returns the snapshot version's `fields`. A
+password-protected link also needs the header `X-Share-Unlock: <unlockToken>`
+from `/unlock`. Recorded as `share_link.viewed` (actor "share link
+recipient", with IP and user agent).
+
+**Errors:** `not_found`, `410 share_link_expired` (expired, revoked, or the
+secret is gone), `410 share_link_exhausted`, `401 invalid_auth` (protected
+link without a valid unlock token)
 
 ---
 
 ### POST /share/:token/unlock
 
-**Auth required:** No (public endpoint)
+**Auth required:** No (public)
 
-Verifies the link password. On success, stores an unlock session in Redis (5-minute TTL). Subsequent `GET /share/:token?reveal=true` will return decrypted fields within that window.
+Checks the link password. On success returns an unlock token, valid for 5
+minutes, bound to whoever unlocked: the link alone isn't enough to reveal
+(ADR-036).
 
 **Request:**
 
@@ -1413,10 +1424,13 @@ Verifies the link password. On success, stores an unlock session in Redis (5-min
 **Response `200`:**
 
 ```json
-{ "data": { "message": "Unlocked. You may now reveal the secret." } }
+{ "data": { "unlockToken": "<64 hex characters>", "expiresInSeconds": 300 } }
 ```
 
-**Errors:** `invalid_credentials` (wrong password), `share_link_expired`, `account_locked` (too many attempts)
+**Errors:** `401 invalid_auth` (wrong password; recorded as
+`share_link.unlock_failed`), `401 account_locked` (10 wrong passwords lock the
+link's unlock for 15 minutes), `validation_error` (link has no password),
+`share_link_expired`, `share_link_exhausted`
 
 ---
 
@@ -1429,8 +1443,9 @@ endpoint (and no query) that changes or removes an entry.
 `secret.deleted`, `secret.restored`, `secret.version_viewed`,
 `secret.version_restored`, `secret.version_labeled`, `vault.created`,
 `vault.updated`, `vault.deleted`, `workspace.created`, `workspace.renamed`,
-`workspace.deleted` (share-link actions join in Slice 1.8). Metadata never
-holds secret values.
+`workspace.deleted`, `share_link.created`, `share_link.viewed`,
+`share_link.revoked`, `share_link.unlock_failed`. Metadata never holds secret
+values.
 
 ### GET /audit-logs
 

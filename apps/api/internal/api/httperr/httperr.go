@@ -114,6 +114,31 @@ func fromSecretError(err error) *apperrors.AppError {
 	case errors.Is(err, service.ErrSecretDecrypt):
 		return apperrors.Internal(err, "The secret could not be decrypted.")
 	default:
+		return fromShareError(err)
+	}
+}
+
+// fromShareError maps the share link errors (Slice 1.8). Revoked and expired
+// look the same to a recipient (410 share_link_expired).
+func fromShareError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrShareLinkNotFound):
+		return apperrors.NotFound("This share link doesn't exist.")
+	case errors.Is(err, service.ErrShareLinkExpired):
+		return apperrors.New(apperrors.ErrShareLinkExpired, "This share link has expired or been revoked.", http.StatusGone)
+	case errors.Is(err, service.ErrShareLinkExhausted):
+		return apperrors.New(apperrors.ErrShareLinkExhausted, "This share link has no views left.", http.StatusGone)
+	case errors.Is(err, service.ErrShareLinkWrongPassword):
+		return apperrors.InvalidAuth("Wrong password.")
+	case errors.Is(err, service.ErrShareLinkNeedsUnlock):
+		return apperrors.InvalidAuth("Enter the link's password first.")
+	case errors.Is(err, service.ErrShareLinkLocked):
+		return apperrors.New(apperrors.ErrAccountLocked, "Too many wrong passwords. Try again later.", http.StatusUnauthorized)
+	case errors.Is(err, service.ErrShareLinkNotProtected):
+		return apperrors.ValidationError("This link has no password.", "password")
+	case errors.Is(err, service.ErrSecretExpired):
+		return apperrors.New(apperrors.ErrSecretExpired, "This secret has expired; give it a new expiry date before sharing it.", http.StatusUnprocessableEntity)
+	default:
 		return nil
 	}
 }

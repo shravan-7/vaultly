@@ -54,7 +54,7 @@ func (s *AuditStore) Record(ctx context.Context, e *service.AuditEvent) error {
 	}
 	info := service.RequestInfoFrom(ctx)
 	s.entries = append(s.entries, service.AuditEntry{
-		ID: uuid.New(), WorkspaceID: e.WorkspaceID, ActorID: e.ActorID, Action: e.Action,
+		ID: uuid.New(), WorkspaceID: e.WorkspaceID, ActorID: e.ActorID, ActorEmail: e.ActorLabel, Action: e.Action,
 		ResourceType: e.ResourceType, ResourceID: e.ResourceID, ResourceLabel: e.ResourceLabel,
 		IPAddress: info.IP, UserAgent: info.UserAgent, Metadata: meta,
 		CreatedAt: time.Now().Add(time.Duration(len(s.entries)) * time.Microsecond),

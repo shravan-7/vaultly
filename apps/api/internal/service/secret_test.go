@@ -20,6 +20,8 @@ type secretFixture struct {
 	svc     *service.SecretService
 	store   *mock.SecretStore
 	audit   *mock.AuditStore
+	vaults  *mock.VaultStore
+	cipher  *crypto.Cipher
 	ws      uuid.UUID
 	vault   uuid.UUID
 	user    uuid.UUID
@@ -41,6 +43,8 @@ func newSecretFixture(t *testing.T) secretFixture {
 	f := secretFixture{
 		svc:     service.NewSecretService(store, vaults, cipher, mock.NewTransactor(), audit),
 		audit:   audit,
+		vaults:  vaults,
+		cipher:  cipher,
 		store:   store,
 		ws:      uuid.New(),
 		user:    uuid.New(),
