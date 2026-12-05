@@ -1,0 +1,169 @@
+package handler
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/api/httperr"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
+	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/pkg/apperrors"
+	"github.com/shravan-7/vaultly/pkg/response"
+)
+
+// WorkspaceService is the consumer-owned port for the workspace handler
+// (ADR-014). *service.WorkspaceService satisfies it.
+type WorkspaceService interface {
+	Create(ctx context.Context, ownerID uuid.UUID, name, slug string) (service.Workspace, error)
+	List(ctx context.Context, userID uuid.UUID) ([]service.Workspace, error)
+	Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error)
+	Rename(ctx context.Context, userID, workspaceID uuid.UUID, name string) (service.Workspace, error)
+	Delete(ctx context.Context, userID, workspaceID uuid.UUID) error
+}
+
+// WorkspaceHandler serves /workspaces (Slice 1.2). These routes take the
+// workspace from the path, not X-Workspace-ID: they manage workspaces rather
+// than act inside one.
+type WorkspaceHandler struct {
+	workspaces WorkspaceService
+}
+
+// NewWorkspaceHandler returns a WorkspaceHandler.
+func NewWorkspaceHandler(workspaces WorkspaceService) *WorkspaceHandler {
+	return &WorkspaceHandler{workspaces: workspaces}
+}
+
+func toWorkspaceResponse(ws *service.Workspace) dto.WorkspaceResponse {
+	return dto.WorkspaceResponse{
+		ID:          ws.ID.String(),
+		Name:        ws.Name,
+		Slug:        ws.Slug,
+		Type:        ws.Type,
+		Plan:        ws.Plan,
+		Role:        service.RoleOwner,
+		OwnerID:     ws.OwnerID.String(),
+		LogoURL:     ws.LogoURL,
+		VaultCount:  ws.VaultCount,
+		SecretCount: ws.SecretCount,
+		CreatedAt:   formatTime(ws.CreatedAt),
+		UpdatedAt:   formatTime(ws.UpdatedAt),
+	}
+}
+
+// currentUser reads the authenticated user, writing a 401 when absent.
+func currentUser(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	userID, err := middleware.UserIDFromContext(r.Context())
+	if err != nil {
+		response.Error(w, apperrors.Unauthorized("Authentication required"))
+		return uuid.Nil, false
+	}
+	return userID, true
+}
+
+// pathUUID parses a UUID path parameter, writing a 404 when it isn't one: a
+// malformed id names no resource.
+func pathUUID(w http.ResponseWriter, r *http.Request, name, what string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(chi.URLParam(r, name))
+	if err != nil {
+		response.Error(w, apperrors.NotFound(what+" not found."))
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+// List handles GET /workspaces: every workspace the caller owns.
+func (h *WorkspaceHandler) List(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	list, err := h.workspaces.List(r.Context(), userID)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to list workspaces."))
+		return
+	}
+	out := make([]dto.WorkspaceResponse, len(list))
+	for i := range list {
+		out[i] = toWorkspaceResponse(&list[i])
+	}
+	response.Success(w, http.StatusOK, out)
+}
+
+// Create handles POST /workspaces.
+func (h *WorkspaceHandler) Create(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	var req dto.CreateWorkspaceRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	ws, err := h.workspaces.Create(r.Context(), userID, req.Name, req.Slug)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to create workspace."))
+		return
+	}
+	response.Success(w, http.StatusCreated, toWorkspaceResponse(&ws))
+}
+
+// Get handles GET /workspaces/{id}.
+func (h *WorkspaceHandler) Get(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Workspace")
+	if !ok {
+		return
+	}
+	ws, err := h.workspaces.Authorize(r.Context(), userID, id)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to load workspace."))
+		return
+	}
+	response.Success(w, http.StatusOK, toWorkspaceResponse(&ws))
+}
+
+// Update handles PATCH /workspaces/{id}: rename.
+func (h *WorkspaceHandler) Update(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Workspace")
+	if !ok {
+		return
+	}
+	var req dto.UpdateWorkspaceRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	ws, err := h.workspaces.Rename(r.Context(), userID, id, req.Name)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to update workspace."))
+		return
+	}
+	response.Success(w, http.StatusOK, toWorkspaceResponse(&ws))
+}
+
+// Delete handles DELETE /workspaces/{id}: soft delete.
+func (h *WorkspaceHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Workspace")
+	if !ok {
+		return
+	}
+	if err := h.workspaces.Delete(r.Context(), userID, id); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to delete workspace."))
+		return
+	}
+	response.Success(w, http.StatusOK, map[string]string{messageKey: "Workspace deleted."})
+}

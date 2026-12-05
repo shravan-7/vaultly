@@ -509,7 +509,9 @@ All workspace endpoints require `Authorization` header. Workspace-scoped endpoin
 
 ### GET /workspaces
 
-Returns all workspaces the authenticated user is a member of.
+Returns the workspaces the authenticated user owns, oldest first. (Milestone 1
+is owner-only: `role` is always `owner`. Memberships arrive in Milestone 2;
+ADR-030.)
 
 **Auth required:** Yes
 
@@ -524,19 +526,25 @@ Returns all workspaces the authenticated user is a member of.
       "slug": "acme-corp",
       "type": "org",
       "plan": "free",
-      "role": "admin",
+      "role": "owner",
+      "ownerId": "uuid",
       "logoUrl": null,
-      "createdAt": "2026-05-16T10:00:00Z"
+      "vaultCount": 2,
+      "secretCount": 14,
+      "createdAt": "2026-05-16T10:00:00Z",
+      "updatedAt": "2026-05-16T10:00:00Z"
     }
   ]
 }
 ```
 
+`vaultCount` and `secretCount` count live (non-deleted) vaults and secrets.
+
 ---
 
 ### POST /workspaces
 
-Creates a new organisation workspace.
+Creates a workspace owned by the caller (`type: org`, `plan: free`).
 
 **Auth required:** Yes
 
@@ -549,73 +557,54 @@ Creates a new organisation workspace.
 }
 ```
 
-**Response `201`:**
+- `name`: 1–64 characters after trimming; unique per owner (case-insensitive).
+- `slug` (optional): 2–48 characters, lowercase letters and digits in
+  hyphen-separated runs, globally unique. When omitted it is derived from the
+  name, with a 4-character random suffix if that address is taken.
 
-```json
-{
-  "data": {
-    "id": "uuid",
-    "name": "Acme Corp",
-    "slug": "acme-corp",
-    "type": "org",
-    "plan": "free",
-    "createdAt": "2026-05-16T10:00:00Z"
-  }
-}
-```
+**Response `201`:** the workspace object (as in the list).
 
-**Errors:** `validation_error`, `conflict` (slug taken)
+**Errors:** `validation_error`, `conflict` (name already used by this owner,
+or explicit slug taken; `field` says which)
 
 ---
 
 ### GET /workspaces/:id
 
-**Auth required:** Yes · **Role:** any member
+**Auth required:** Yes · **Role:** owner
 
-**Response `200`:**
+**Response `200`:** the workspace object.
 
-```json
-{
-  "data": {
-    "id": "uuid",
-    "name": "Acme Corp",
-    "slug": "acme-corp",
-    "type": "org",
-    "plan": "free",
-    "ownerId": "uuid",
-    "logoUrl": null,
-    "memberCount": 4,
-    "vaultCount": 2,
-    "createdAt": "2026-05-16T10:00:00Z",
-    "updatedAt": "2026-05-16T10:00:00Z"
-  }
-}
-```
+**Errors:** `forbidden` (someone else's workspace), `not_found` (no such
+workspace, or deleted)
 
 ---
 
 ### PATCH /workspaces/:id
 
-**Auth required:** Yes · **Role:** owner, admin
+**Auth required:** Yes · **Role:** owner
+
+Renames the workspace. The slug never changes.
 
 **Request:**
 
 ```json
-{
-  "name": "Acme Corp Renamed",
-  "logoUrl": "https://..."
-}
+{ "name": "Acme Corp Renamed" }
 ```
 
-**Response `200`:** Updated workspace object.
+**Response `200`:** the updated workspace object.
+
+**Errors:** `validation_error`, `conflict`, `forbidden`, `not_found`
 
 ---
 
 ### DELETE /workspaces/:id
 
-**Auth required:** Yes · **Role:** owner only
+**Auth required:** Yes · **Role:** owner
 
-Soft-deletes the workspace. All members lose access. All vaults and secrets are soft-deleted.
+Soft-deletes the workspace. Its vaults and secrets become unreachable at once
+(every workspace-scoped request is authorized against a live workspace), and
+its name and slug are freed.
 
 **Request:** _(empty)_
 
@@ -625,7 +614,20 @@ Soft-deletes the workspace. All members lose access. All vaults and secrets are 
 { "data": { "message": "Workspace deleted." } }
 ```
 
-**Errors:** `forbidden` (not owner)
+**Errors:** `forbidden` (not owner), `not_found`
+
+---
+
+### Workspace-scoped requests
+
+Endpoints that act inside a workspace (vaults, secrets, share links, audit
+logs) require `X-Workspace-ID`:
+
+| Condition                         | Response                |
+| --------------------------------- | ----------------------- |
+| Header missing or not a UUID      | `400 bad_request`       |
+| No such workspace, or deleted     | `404 not_found`         |
+| Workspace owned by someone else   | `403 forbidden`         |
 
 ---
 

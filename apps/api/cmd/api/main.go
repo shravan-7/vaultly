@@ -77,18 +77,22 @@ func main() {
 
 	// Setup handlers. The health handler takes the DB pool and Redis so /readyz
 	// can ping both; /healthz stays dependency-free.
-	healthHandler := handler.NewHealthHandler(db, rdb)
-	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog)
-	// The middleware checks every signature-valid token against the revocation
-	// store, so logout and password change take effect immediately (ADR-024).
-	authMiddleware := middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens)
+	handlers := router.Handlers{
+		Health:    handler.NewHealthHandler(db, rdb),
+		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, zapLog),
+		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
+	}
+	// The auth middleware checks every signature-valid token against the
+	// revocation store, so logout and password change take effect immediately
+	// (ADR-024).
+	mw := router.Middleware{Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens)}
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
 	// silent trust-everyone / trust-no-one fallback. See ADR-020. The final flag
 	// enables the /docs Swagger UI everywhere except production, where the
 	// endpoint surface should not be exposed.
-	r, err := router.Setup(healthHandler, userHandler, authMiddleware, newRateLimits(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
+	r, err := router.Setup(handlers, mw, newRateLimits(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
@@ -225,6 +229,7 @@ type services struct {
 	refresh      *service.RefreshTokenService
 	accessTokens *service.AccessTokenService
 	sessions     *service.SessionRevoker
+	workspaces   *service.WorkspaceService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -246,7 +251,13 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, log)
-	return services{user: userService, refresh: refreshService, accessTokens: accessTokenService, sessions: sessionRevoker}
+	return services{
+		user:         userService,
+		refresh:      refreshService,
+		accessTokens: accessTokenService,
+		sessions:     sessionRevoker,
+		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db)),
+	}
 }
 
 // newJWTManager builds the JWT manager from config, handing it only the fields

@@ -1,0 +1,33 @@
+package dto
+
+// CreateWorkspaceRequest is the POST /workspaces body. Slug is optional: when
+// omitted the server derives one from the name. Bounds here are the wire
+// guard; the service enforces the trimmed-name and slug-format rules.
+type CreateWorkspaceRequest struct {
+	Name string `json:"name" validate:"required,max=64"`
+	Slug string `json:"slug" validate:"omitempty,min=2,max=48"`
+}
+
+// UpdateWorkspaceRequest is the PATCH /workspaces/{id} body. Only the name is
+// editable in Milestone 1; the slug is an address and never changes.
+type UpdateWorkspaceRequest struct {
+	Name string `json:"name" validate:"required,max=64"`
+}
+
+// WorkspaceResponse is a workspace as the caller sees it. Role is the caller's
+// role there ("owner" in Milestone 1). The counts are live (non-deleted)
+// vaults and secrets.
+type WorkspaceResponse struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Slug        string  `json:"slug"`
+	Type        string  `json:"type"`
+	Plan        string  `json:"plan"`
+	Role        string  `json:"role"`
+	OwnerID     string  `json:"ownerId"`
+	LogoURL     *string `json:"logoUrl"`
+	VaultCount  int     `json:"vaultCount"`
+	SecretCount int     `json:"secretCount"`
+	CreatedAt   string  `json:"createdAt"`
+	UpdatedAt   string  `json:"updatedAt"`
+}

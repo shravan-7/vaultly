@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
+import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { accessRequestService } from "@/services/access-requests";
 
 /**
@@ -13,9 +14,11 @@ import { accessRequestService } from "@/services/access-requests";
  */
 export function usePendingRequestsCount(enabled: boolean) {
   const { isAuthenticated } = useSession();
+  const { current } = useCurrentWorkspace();
 
   const { data } = useQuery({
-    queryKey: ["access-requests", "pending"],
+    // Keyed by workspace so switching refetches the right queue.
+    queryKey: workspaceScopedKey(current?.id, "access-requests", "pending"),
     queryFn: () => accessRequestService.list({ status: "pending", perPage: 1 }),
     enabled: enabled && isAuthenticated,
     refetchInterval: 60_000,

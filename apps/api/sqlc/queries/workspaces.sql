@@ -1,0 +1,39 @@
+-- Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
+-- soft-deleted workspace is gone for every caller.
+
+-- name: CreateWorkspace :one
+INSERT INTO workspaces (name, slug, owner_id, type, plan)
+VALUES (@name, @slug, @owner_id, 'org', 'free')
+RETURNING *;
+
+-- name: ListWorkspacesByOwner :many
+SELECT *
+FROM workspaces
+WHERE owner_id = @owner_id
+  AND deleted_at IS NULL
+ORDER BY created_at, id;
+
+-- name: GetWorkspaceByID :one
+-- Not owner-filtered on purpose: the service must tell "no such workspace"
+-- (404) from "someone else's" (403).
+SELECT *
+FROM workspaces
+WHERE id = @id
+  AND deleted_at IS NULL;
+
+-- name: RenameWorkspace :one
+UPDATE workspaces
+SET name = @name,
+    updated_at = now()
+WHERE id = @id
+  AND owner_id = @owner_id
+  AND deleted_at IS NULL
+RETURNING *;
+
+-- name: SoftDeleteWorkspace :execrows
+UPDATE workspaces
+SET deleted_at = now(),
+    updated_at = now()
+WHERE id = @id
+  AND owner_id = @owner_id
+  AND deleted_at IS NULL;

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
-import { LogOut, MonitorSmartphone, Search } from "lucide-react";
+import { Building2, LogOut, MonitorSmartphone, Plus, Search } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { NAV_ENTRIES } from "./nav-entries";
 import { toast } from "./toast";
@@ -94,6 +94,20 @@ export function CommandPalette() {
         icon,
         run: () => router.push(href),
       })),
+      {
+        id: "/workspaces",
+        label: "Workspaces",
+        group: "Go to",
+        icon: Building2,
+        run: () => router.push("/workspaces"),
+      },
+      {
+        id: "new-workspace",
+        label: "New workspace",
+        group: "Actions",
+        icon: Plus,
+        run: () => router.push("/workspaces?new=1"),
+      },
       {
         id: "sign-out",
         label: "Sign out",

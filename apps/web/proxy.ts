@@ -5,7 +5,14 @@ import { REFRESH_COOKIE } from "@/lib/auth/constants";
 const authPaths = ["/signin", "/signup"];
 
 // Protected routes that require authentication
-const protectedRoutes = ["/dashboard", "/vaults", "/audit-log", "/access-requests", "/settings"];
+const protectedRoutes = [
+  "/dashboard",
+  "/workspaces",
+  "/vaults",
+  "/audit-log",
+  "/access-requests",
+  "/settings",
+];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

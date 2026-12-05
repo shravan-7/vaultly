@@ -26,6 +26,19 @@ type RateLimits struct {
 	User func(http.Handler) http.Handler
 }
 
+// Handlers bundles the HTTP handlers the router mounts.
+type Handlers struct {
+	Health    *handler.HealthHandler
+	User      *handler.UserHandler
+	Workspace *handler.WorkspaceHandler
+}
+
+// Middleware bundles the request-scoped middleware the router mounts.
+type Middleware struct {
+	// Auth validates the bearer token (RequireAuth).
+	Auth *middleware.AuthMiddleware
+}
+
 // Setup configures all routes for the API server and returns the assembled
 // http.Handler (a chi.Router). trustedProxies is the list of IPs/CIDRs allowed
 // to set X-Forwarded-For (loopback-only by default); a bad entry fails fast
@@ -35,7 +48,7 @@ type RateLimits struct {
 // dev it renders a compact positional line, in prod structured JSON; build it
 // with logger.NewAccessLogger. limits holds the rate limiters for the route
 // groups (ADR-026, ADR-028).
-func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandler, authMiddleware *middleware.AuthMiddleware, limits RateLimits, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
+func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
@@ -59,8 +72,8 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 
 	// Health endpoints (no auth required): /healthz is a dependency-free liveness
 	// probe; /readyz pings the datastore and withholds traffic when it is down.
-	r.Get("/healthz", healthHandler.GetHealth)
-	r.Get("/readyz", healthHandler.GetReady)
+	r.Get("/healthz", h.Health.GetHealth)
+	r.Get("/readyz", h.Health.GetReady)
 
 	// API docs (dev + staging only). Disabled in production via enableDocs
 	// (= !cfg.IsProduction() at the call site) so the endpoint surface is not
@@ -80,37 +93,47 @@ func Setup(healthHandler *handler.HealthHandler, userHandler *handler.UserHandle
 			// Session maintenance: not rate limited. Each needs a 256-bit
 			// refresh token or a valid access token, so there is nothing to
 			// guess, and the web client refreshes on every page load.
-			r.Post("/refresh", userHandler.Refresh)
-			r.Post("/logout", userHandler.Logout)
+			r.Post("/refresh", h.User.Refresh)
+			r.Post("/logout", h.User.Logout)
 
 			// Unauthenticated entry points: credential guessing, account
 			// probing, and email bombing all go through these, so they share
 			// one per-client-IP budget (RATE_LIMIT_AUTH_RPM; ADR-026).
 			r.Group(func(r chi.Router) {
 				r.Use(limits.Auth)
-				r.Post("/register", userHandler.Register)
-				r.Post("/login", userHandler.Login)
+				r.Post("/register", h.User.Register)
+				r.Post("/login", h.User.Login)
 
 				// Password reset routes (no auth required)
-				r.Post("/password-reset/request", userHandler.RequestPasswordReset)
-				r.Post("/password-reset/confirm", userHandler.ResetPassword)
+				r.Post("/password-reset/request", h.User.RequestPasswordReset)
+				r.Post("/password-reset/confirm", h.User.ResetPassword)
 
 				// Email verification routes (no auth required)
-				r.Post("/email-verification/request", userHandler.RequestEmailVerification)
-				r.Post("/verify-email", userHandler.VerifyEmail)
+				r.Post("/email-verification/request", h.User.RequestEmailVerification)
+				r.Post("/verify-email", h.User.VerifyEmail)
 			})
 		})
 
 		// Protected routes (auth required)
 		r.Group(func(r chi.Router) {
-			r.Use(authMiddleware.RequireAuth())
+			r.Use(mw.Auth.RequireAuth())
 			// Per-user plan budget (ADR-028). After RequireAuth, so it keys on
 			// the authenticated user, not the IP.
 			r.Use(limits.User)
-			r.Get("/users/me", userHandler.GetMe)
+			r.Get("/users/me", h.User.GetMe)
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
-			r.Post("/auth/logout-all", userHandler.LogoutAll)
+			r.Post("/auth/logout-all", h.User.LogoutAll)
+
+			// Workspace management (Slice 1.2). The workspace comes from the
+			// path: these routes manage workspaces rather than act in one.
+			r.Route("/workspaces", func(r chi.Router) {
+				r.Get("/", h.Workspace.List)
+				r.Post("/", h.Workspace.Create)
+				r.Get("/{id}", h.Workspace.Get)
+				r.Patch("/{id}", h.Workspace.Update)
+				r.Delete("/{id}", h.Workspace.Delete)
+			})
 		})
 
 		// Ping endpoint for testing

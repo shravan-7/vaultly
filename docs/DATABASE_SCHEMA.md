@@ -234,28 +234,38 @@ ALTER TABLE users
 
 ### 4.4 workspaces
 
-Represents both personal workspaces and organisation workspaces.
+Represents both personal workspaces and organisation workspaces. In Milestone 1
+every workspace is `type='org'`, `plan='free'`, and the owner is its only
+principal (ADR-030).
 
 ```sql
--- 000006_workspaces.up.sql
+-- 000008_workspaces.up.sql
 
 CREATE TABLE workspaces (
-    id          UUID                PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    name        TEXT                NOT NULL,
-    slug        TEXT                NOT NULL,           -- URL-safe identifier, e.g. "acme-corp"
-    type        workspace_type      NOT NULL,
-    plan        workspace_plan      NOT NULL DEFAULT 'free',
-    owner_id    UUID                NOT NULL REFERENCES users (id),
+    name        TEXT            NOT NULL,
+    slug        TEXT            NOT NULL,           -- URL-safe identifier, e.g. "acme-corp"
+    type        workspace_type  NOT NULL DEFAULT 'org',
+    plan        workspace_plan  NOT NULL DEFAULT 'free',
+    owner_id    UUID            NOT NULL REFERENCES users (id),
     logo_url    TEXT,
 
-    created_at  TIMESTAMPTZ         NOT NULL DEFAULT now(),
-    updated_at  TIMESTAMPTZ         NOT NULL DEFAULT now(),
-    deleted_at  TIMESTAMPTZ
+    created_at  TIMESTAMPTZ     NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ     NOT NULL DEFAULT now(),
+    deleted_at  TIMESTAMPTZ,
+
+    CONSTRAINT workspaces_name_length_chk CHECK (char_length(btrim(name)) BETWEEN 1 AND 64),
+    CONSTRAINT workspaces_slug_format_chk CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) BETWEEN 2 AND 48)
 );
 
+-- Slugs are global addresses; names are unique per owner, case-insensitively.
 CREATE UNIQUE INDEX workspaces_slug_unique_idx
     ON workspaces (slug)
+    WHERE deleted_at IS NULL;
+
+CREATE UNIQUE INDEX workspaces_owner_name_unique_idx
+    ON workspaces (owner_id, lower(name))
     WHERE deleted_at IS NULL;
 
 CREATE INDEX workspaces_owner_id_idx  ON workspaces (owner_id);
