@@ -284,9 +284,23 @@ enforces the same limit (ADR-026).
   working. Every fallback request logs a warning, and `/readyz` reports Redis,
   so the outage is visible. Only if the fallback also fails is a request
   allowed unchecked.
-- **Not yet built:** a per-account limit (failed logins per email), which
-  would stop distributed guessing against one account from many IPs. It
-  belongs with the brute-force lockouts in the threat model.
+- **Per-account lockout (ADR-027):** after `LOGIN_MAX_FAILED_ATTEMPTS`
+  (default 5) failed sign-ins for one email, that email is locked for
+  `LOGIN_LOCKOUT_MINUTES` (default 15) from the last failure, with
+  `401 account_locked`. This stops distributed guessing against one account
+  from many IPs, which the per-IP limit can't.
+  - Each attempt **reserves its slot atomically** (a Redis Lua script) before
+    the password is checked. Parallel guesses can't race past the limit, and
+    attempts while locked reveal nothing and don't extend the lock.
+  - Unknown emails are counted and locked identically, so it isn't an
+    enumeration oracle.
+  - The counter key is a SHA-256 of the normalized email, so case or
+    whitespace can't reset it and no email is stored in Redis.
+  - A successful sign-in clears it. If Redis is down the check fails open; the
+    per-IP limit, with its in-process fallback, still applies.
+  - **Accepted tradeoff:** anyone can lock a victim out for 15 minutes by
+    failing on purpose. Password reset still works during a lock, and the
+    lock always expires on its own.
 - **Not yet built:** the PRD's per-user limits for authenticated endpoints
   (60/300 per minute by plan) need the workspace/plan slices.
 

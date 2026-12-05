@@ -11,6 +11,7 @@ package httperr
 
 import (
 	"errors"
+	"net/http"
 
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
@@ -32,6 +33,10 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 		return apperrors.Conflict("A user with this email already exists.")
 	case errors.Is(err, service.ErrUserNotFound):
 		return apperrors.NotFound("User not found")
+	case errors.Is(err, service.ErrAccountLocked):
+		// API_SPEC: 401 account_locked (ADR-027). The message points at the
+		// way out that still works while locked: a password reset.
+		return apperrors.New(apperrors.ErrAccountLocked, "Too many failed sign-in attempts. Try again later, or reset your password.", http.StatusUnauthorized)
 	case errors.Is(err, service.ErrInvalidCredentials):
 		return apperrors.InvalidAuth("Invalid email or password.")
 	case errors.Is(err, service.ErrInvalidRefreshToken):

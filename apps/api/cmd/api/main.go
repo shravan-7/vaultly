@@ -66,7 +66,7 @@ func main() {
 	// service are assembled in newServices; a single Transactor serves every
 	// multi-write operation — refresh-token rotation and the password-reset
 	// cascade (ADR-019).
-	svcs := newServices(db, cfg, zapLog)
+	svcs := newServices(db, rdb, cfg, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
@@ -227,7 +227,7 @@ type services struct {
 // (ADR-017), the transactional password-reset cascade (ADR-019), and ending
 // all of a user's sessions (ADR-025), which joins the reset transaction when
 // called from it.
-func newServices(db *database.Pool, cfg *config.Config, log *zap.Logger) services {
+func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log *zap.Logger) services {
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
@@ -237,7 +237,9 @@ func newServices(db *database.Pool, cfg *config.Config, log *zap.Logger) service
 	accessTokenService := service.NewAccessTokenService(accessTokenStore, log)
 	sessionRevoker := service.NewSessionRevoker(refreshTokenStore, accessTokenService, transactor)
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker)
-	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, newPasswordHasher(cfg), transactor, log)
+	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
+		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
+	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, log)
 	return services{user: userService, refresh: refreshService, accessTokens: accessTokenService, sessions: sessionRevoker}
 }
 

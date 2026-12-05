@@ -27,7 +27,7 @@ func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenSe
 	tx := mock.NewTransactor()
 	st := newSessionStack(mock.NewRefreshTokenStore(), tx)
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(userStore, singleUseStore, st.sessions, hasher, tx, zap.NewNop()), st.refresh
+	return service.NewUserService(userStore, singleUseStore, st.sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, tx, zap.NewNop()), st.refresh
 }
 
 // newUserServiceWithAccess is newUserService that also returns the access-token
@@ -37,7 +37,7 @@ func newUserServiceWithAccess(t *testing.T) (*service.UserService, *service.Acce
 	tx := mock.NewTransactor()
 	st := newSessionStack(mock.NewRefreshTokenStore(), tx)
 	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), st.sessions, hasher, tx, zap.NewNop()), st.access
+	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), st.sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, tx, zap.NewNop()), st.access
 }
 
 // A password change revokes every access token already issued (#45): a
@@ -219,6 +219,7 @@ func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
 	svc := service.NewUserService(
 		mock.NewUserStore(), mock.NewSingleUseTokenStore(),
 		newSessionStack(mock.NewRefreshTokenStore(), tx).sessions,
+		service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()),
 		password.NewHasher(password.DefaultParams()), tx, zap.NewNop(),
 	)
 
