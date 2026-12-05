@@ -202,6 +202,37 @@ func TestUserHandler_RequestEmailVerification_DoesNotLeakToken(t *testing.T) {
 	assert.NotContains(t, body, "expiresAt", "response must not include the token expiry")
 }
 
+// RequestEmailVerification must not reveal whether an email belongs to an
+// account (#44): known and unknown addresses get a byte-identical response
+// (status + body), as RequestPasswordReset does. The endpoint used to answer an
+// unknown email with 404 "No account found with this email.", which let any
+// unauthenticated caller enumerate accounts.
+func TestUserHandler_RequestEmailVerification_IsEnumerationSafe(t *testing.T) {
+	h, userSvc := newHandler(t, &tokenManagerStub{})
+
+	_, err := userSvc.RegisterUser(context.Background(), "known@example.com", "Password123!", "Known User")
+	require.NoError(t, err)
+
+	r := chi.NewRouter()
+	r.Post("/email-verification/request", h.RequestEmailVerification)
+
+	send := func(email string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/email-verification/request",
+			strings.NewReader(`{"email":"`+email+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		return w
+	}
+
+	known := send("known@example.com")
+	unknown := send("no-such-user@example.com")
+
+	require.Equal(t, http.StatusOK, known.Code, known.Body.String())
+	assert.Equal(t, known.Code, unknown.Code, "status must not reveal whether the account exists")
+	assert.Equal(t, known.Body.String(), unknown.Body.String(), "body must not reveal whether the account exists")
+}
+
 // The plaintext reset / verification token must only ever reach the log in
 // development (#23). The log level alone is not a sufficient gate: the API can
 // be flipped to debug at runtime via SIGHUP (cmd/api setupLogLevelToggle), and

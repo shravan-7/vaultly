@@ -13,6 +13,16 @@
 > pairings are all unchanged. `httperr` itself was already gin-free and is
 > untouched.
 
+> **Revision (2026-12-05) — message variant removed (#44).** Decision 3 cites
+> `ErrUserNotFound` in `RequestEmailVerification` as the one message variant
+> and calls it "a deliberate enumeration-protection phrasing". The opposite was
+> true: the 404 "No account found with this email." *was* the enumeration leak.
+> `RequestEmailVerification` is now enumeration-safe like password reset. The
+> service returns `(nil, nil)` for an unknown email, and the handler sends the
+> same 200 either way. The variant branch is gone, so every handler error now
+> goes through `FromService` or an infrastructure constructor. See
+> SECURITY.md §3.6.
+
 ## Context
 
 `pkg/apperrors` defined a rich error type — `AppError{Code, Message, HTTPStatus, Err, Field}` plus 12 constructors (`Conflict`, `NotFound`, `Unauthorized`, `Internal`, …) — but it had **zero call sites**. The seam was dead. Meanwhile handlers hand-mapped every service error to an HTTP response at 30+ sites:

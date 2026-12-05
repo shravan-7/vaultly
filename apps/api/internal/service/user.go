@@ -223,12 +223,15 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 }
 
 // RequestEmailVerification generates a new email verification token for a user.
-// Returns an error if the user is not found, but still succeeds if email is already verified.
+// Like RequestPasswordReset it is enumeration-safe (#44): an unknown email
+// returns (nil, nil), not ErrUserNotFound, so callers cannot distinguish it from
+// a known one. It still succeeds if the email is already verified.
 func (s *UserService) RequestEmailVerification(ctx context.Context, email string, ttl time.Duration) (*EmailVerificationTokenData, error) {
 	user, err := s.users.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, ErrUserNotFound) {
-			return nil, ErrUserNotFound
+			// Don't reveal if email exists - return success with no token.
+			return nil, nil
 		}
 		return nil, err
 	}
