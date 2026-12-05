@@ -123,6 +123,7 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 | `JWT_PRIVATE_KEY`              | `string` | Yes      | —         | PEM-encoded RSA private key (2048-bit minimum, **enforced at startup**), base64-encoded for safe env var storage. Used to sign access tokens. Generate with: `openssl genrsa 2048 \| base64 -w 0`. |
 | `JWT_PUBLIC_KEY`               | `string` | Yes      | —         | PEM-encoded RSA public key, base64-encoded. Derived from the private key. Used to verify access tokens. Generate with: `openssl rsa -pubout \| base64 -w 0`.              |
 | `JWT_ACCESS_TOKEN_TTL_MINUTES` | `int`    | No       | `15`      | Access token expiry in minutes. Do not increase beyond 60 without understanding the security tradeoff.                                                                    |
+| `JWT_ACCESS_TOKEN_TTL_SECONDS` | `int`    | No       | —         | **Development only.** When set, overrides `JWT_ACCESS_TOKEN_TTL_MINUTES` with a lifetime in seconds, so the web E2E suite can drive real access-token expiry quickly (#56). Rejected at startup unless `APP_ENV=development`. |
 | `JWT_REFRESH_TOKEN_TTL_DAYS`   | `int`    | No       | `7`       | Refresh token expiry in days. Refresh tokens are rotated on every use.                                                                                                    |
 | `JWT_ISSUER`                   | `string` | No       | `vaultly` | The `iss` claim value in issued JWTs.                                                                                                                                     |
 
@@ -338,6 +339,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `JWT_PRIVATE_KEY`                    | api         | ✅       |
 | `JWT_PUBLIC_KEY`                     | api, worker | ✅       |
 | `JWT_ACCESS_TOKEN_TTL_MINUTES`       | api         | ❌       |
+| `JWT_ACCESS_TOKEN_TTL_SECONDS`       | api (dev)   | ❌       |
 | `JWT_REFRESH_TOKEN_TTL_DAYS`         | api         | ❌       |
 | `JWT_ISSUER`                         | api         | ❌       |
 | `VAULT_MASTER_KEY`                   | api, worker | ✅       |

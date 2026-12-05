@@ -127,3 +127,33 @@ func TestEmailVerificationRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
 	assert.Empty(t, app.tokensSince(unknownBefore, "email verification token issued"),
 		"an unknown email must not issue a verification token (no enumeration oracle)")
 }
+
+// A rejected refresh must clear the refresh cookie. The cookie is dead (unknown,
+// expired, or reused), and leaving it in the browser strands the user: the web
+// edge proxy treats "refresh cookie present" as "signed in" and bounces /signin
+// back to /dashboard, so the client's terminal logout lands on a signed-out
+// shell instead of the sign-in page. Found by the #56 E2E replay scenario.
+func TestRefresh_Rejected_ClearsRefreshCookie(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+	_, original := app.login(t, email, testPassword)
+
+	// Rotate once so the original is a revoked, replayable token.
+	res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
+	require.Equalf(t, http.StatusOK, res.statusCode, "rotate: %s", res.body)
+
+	cases := map[string]string{
+		"replayed (reuse detected)": original,
+		"unknown token":             "not-a-real-refresh-token",
+	}
+	for name, token := range cases {
+		t.Run(name, func(t *testing.T) {
+			res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(token))
+			require.Equalf(t, http.StatusUnauthorized, res.statusCode, "refresh: %s", res.body)
+			c := res.refreshCookie()
+			require.NotNil(t, c, "a rejected refresh must send a Set-Cookie for the refresh cookie")
+			assert.Negative(t, c.MaxAge, "the refresh cookie must be cleared")
+		})
+	}
+}

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -203,6 +204,15 @@ func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		r.Header.Get("User-Agent"),
 	)
 	if err != nil {
+		// A rejected token (unknown, expired, or reused) is dead, so clear the
+		// cookie. Left in place, it strands the user: the web edge proxy treats
+		// "refresh cookie present" as "signed in" and bounces /signin back to
+		// /dashboard, so the client's terminal logout never reaches the sign-in
+		// page (#56). An infrastructure error leaves the cookie alone; the token
+		// may still be valid.
+		if errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused) {
+			h.refreshCookie.Clear(w)
+		}
 		response.Error(w, httperr.FromService(err, "Failed to refresh token."))
 		return
 	}

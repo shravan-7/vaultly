@@ -10,7 +10,7 @@
 .PHONY: dev-infra dev dev-api dev-web \
         prod-up prod-down prod-logs \
         migrate-up migrate-down migrate-create sqlc \
-        test test-unit test-integration \
+        test test-unit test-integration test-e2e \
         lint lint-api lint-web type-check fmt format-web \
         build-api build-worker build-web build \
         clean ci-api ci-web ci help
@@ -72,6 +72,9 @@ test-unit: ## Run API unit tests
 
 test-integration: ## Run API integration tests (requires Docker)
 	make -C apps/api test-integration
+
+test-e2e: ## Run web E2E specs against a live API (requires Postgres: make dev-infra)
+	cd apps/web && npm run test:e2e
 
 # -----------------------------------------------------------------------------
 # Linting / formatting

@@ -63,6 +63,7 @@ make sqlc
 make test           # All tests
 make test-unit      # Unit tests only
 make test-integration  # Integration tests (requires Docker)
+make test-e2e       # Web E2E against a live API (requires `make dev-infra`)
 ```
 
 4. **Run linter**
@@ -189,6 +190,10 @@ git push origin feature/your-feature-name
 
 - Unit tests for utilities and hooks
 - Component tests for interactive elements
+- E2E specs (`apps/web/e2e/`, Playwright) for flows that need the real API,
+  such as session recovery. `make test-e2e` boots its own API (:18080) on a
+  throwaway `<db>_e2e` database and a production web build (:13000), so your
+  dev servers on :8080/:3000 keep running. First run: `npx playwright install chromium`.
 - Manual testing for UI flows
 
 ---

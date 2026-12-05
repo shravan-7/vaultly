@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
 )
 
@@ -175,7 +174,7 @@ func TestRefresh_RotatesTokenAndRevokesOld(t *testing.T) {
 	assert.NotEqual(t, accessBefore, out.AccessToken, "access token must change on refresh")
 
 	var rotated string
-	if c := res.cookie(cookie.RefreshCookieName); c != nil {
+	if c := res.refreshCookie(); c != nil {
 		rotated = c.Value
 	}
 	require.NotEmpty(t, rotated, "refresh must rotate the refresh cookie")
@@ -200,7 +199,7 @@ func TestLogout_RevokesRefreshAndClearsCookie(t *testing.T) {
 	require.Equalf(t, http.StatusOK, res.statusCode, "logout: %s", res.body)
 
 	cleared := false
-	if c := res.cookie(cookie.RefreshCookieName); c != nil && c.MaxAge < 0 {
+	if c := res.refreshCookie(); c != nil && c.MaxAge < 0 {
 		cleared = true
 	}
 	assert.True(t, cleared, "logout must clear the refresh cookie")
