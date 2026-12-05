@@ -105,6 +105,10 @@ func fromSecretError(err error) *apperrors.AppError {
 	case errors.As(err, &verr):
 		// "fields.password: is required" — the field leads, as in `details`.
 		return apperrors.ValidationError(verr.Error(), verr.Field)
+	case errors.Is(err, service.ErrSecretVersionNotFound):
+		return apperrors.NotFound("Version not found.")
+	case errors.Is(err, service.ErrVersionAlreadyCurrent):
+		return apperrors.Conflict("That version is already the current one.")
 	case errors.Is(err, service.ErrSecretDecrypt):
 		return apperrors.Internal(err, "The secret could not be decrypted.")
 	default:

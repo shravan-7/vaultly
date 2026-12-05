@@ -3,17 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  ArrowLeft,
-  Check,
-  Copy,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Pencil,
-  RotateCcw,
-  Trash2,
-} from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -30,6 +20,8 @@ import { useRestoreSecret, useRevealSecret, useSecret, useTrashSecret } from "@/
 import { secretTypeSpec } from "@/lib/secrets/types";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
+import { OpenedSheet } from "./opened-sheet";
+import { VersionHistory } from "./version-history";
 
 /** Revealed values re-seal on their own after this long. */
 const RESEAL_AFTER_MS = 60_000;
@@ -243,21 +235,7 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
         </div>
 
         {values ? (
-          <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
-            <dl className="border-env-cream-line divide-env-cream-line divide-y rounded-sm border">
-              {spec.fields.map((field) => (
-                <OpenedValue
-                  key={field.name}
-                  label={field.label}
-                  value={values[field.name] ?? ""}
-                  multiline={!!field.multiline}
-                />
-              ))}
-            </dl>
-            <p className="env-num text-env-ink-mid px-3 pt-2 pb-1 text-[11px]">
-              opened · re-seals in a minute
-            </p>
-          </div>
+          <OpenedSheet spec={spec} values={values} note="opened · re-seals in a minute" />
         ) : (
           <dl className="env-hatch border-env-line divide-env-line-soft divide-y rounded-sm border">
             {spec.fields.map((field) => (
@@ -278,6 +256,8 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
         )}
       </section>
 
+      <VersionHistory vault={vault} secret={secret} />
+
       <ConfirmDialog
         open={confirmTrash}
         onOpenChange={setConfirmTrash}
@@ -287,48 +267,5 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
         onConfirm={onTrash}
       />
     </>
-  );
-}
-
-function OpenedValue({
-  label,
-  value,
-  multiline,
-}: {
-  label: string;
-  value: string;
-  multiline: boolean;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("Couldn't copy", "Your browser blocked clipboard access.");
-    }
-  };
-
-  return (
-    <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-      <dt className="env-label text-[10px] sm:pt-1">{label}</dt>
-      <dd
-        className={`env-num text-env-ink min-w-0 text-[13px] break-all ${multiline ? "whitespace-pre-wrap" : ""}`}
-      >
-        {value === "" ? <span className="text-env-ink-dim">—</span> : value}
-      </dd>
-      {value !== "" && (
-        <button
-          type="button"
-          onClick={() => void copy()}
-          aria-label={`Copy ${label}`}
-          className="text-env-ink-mid hover:text-env-ink hover:bg-env-cream-2 -my-1 flex size-8 items-center justify-center justify-self-start rounded-sm transition-colors"
-        >
-          {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-        </button>
-      )}
-    </div>
   );
 }

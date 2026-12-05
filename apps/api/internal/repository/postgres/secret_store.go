@@ -295,3 +295,57 @@ func (s *secretStore) Restore(ctx context.Context, workspaceID, vaultID, id uuid
 	}
 	return nil
 }
+
+func (s *secretStore) ListVersions(ctx context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]service.SecretVersion, error) {
+	rows, err := s.queries(ctx).ListSecretVersions(ctx, sqlc.ListSecretVersionsParams{
+		SecretID: toPgUUID(secretID), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.SecretVersion, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = toSecretVersion(&sqlc.SecretVersion{
+			ID: r.ID, SecretID: r.SecretID, VersionNumber: r.VersionNumber, VersionLabel: r.VersionLabel,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		})
+		out[i].CreatedByEmail = r.CreatedByEmail
+	}
+	return out, nil
+}
+
+func (s *secretStore) GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID) (service.SecretVersion, error) {
+	r, err := s.queries(ctx).GetSecretVersion(ctx, sqlc.GetSecretVersionParams{
+		ID: toPgUUID(versionID), SecretID: toPgUUID(secretID), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.SecretVersion{}, service.ErrSecretVersionNotFound
+		}
+		return service.SecretVersion{}, err
+	}
+	v := toSecretVersion(&sqlc.SecretVersion{
+		ID: r.ID, SecretID: r.SecretID, WorkspaceID: r.WorkspaceID, VersionNumber: r.VersionNumber,
+		VersionLabel: r.VersionLabel, FieldsEnc: r.FieldsEnc, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+	})
+	v.CreatedByEmail = r.CreatedByEmail
+	return v, nil
+}
+
+func (s *secretStore) SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label *string) error {
+	n, err := s.queries(ctx).SetSecretVersionLabel(ctx, sqlc.SetSecretVersionLabelParams{
+		VersionLabel: optText(label),
+		ID:           toPgUUID(versionID),
+		SecretID:     toPgUUID(secretID),
+		VaultID:      toPgUUID(vaultID),
+		WorkspaceID:  toPgUUID(workspaceID),
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrSecretVersionNotFound
+	}
+	return nil
+}

@@ -119,15 +119,18 @@ type Secret struct {
 // SecretFields are a secret's decrypted values, keyed by field name.
 type SecretFields map[string]string
 
-// SecretVersion is one immutable version row. FieldsEnc is the sealed blob.
+// SecretVersion is one version row. Its values never change; only its label
+// does. FieldsEnc is the sealed blob (empty in history listings, which never
+// read ciphertext). CreatedByEmail is filled by history reads.
 type SecretVersion struct {
-	ID        uuid.UUID
-	SecretID  uuid.UUID
-	Number    int
-	Label     *string
-	FieldsEnc string
-	CreatedBy uuid.UUID
-	CreatedAt time.Time
+	ID             uuid.UUID
+	SecretID       uuid.UUID
+	Number         int
+	Label          *string
+	FieldsEnc      string
+	CreatedBy      uuid.UUID
+	CreatedByEmail string
+	CreatedAt      time.Time
 }
 
 // SecretFilter narrows a vault's secret listing. Empty fields don't filter;
@@ -205,6 +208,15 @@ type SecretStore interface {
 	Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
 	// Restore takes a trashed secret out of the trash, or ErrSecretNotFound.
 	Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
+	// ListVersions returns a secret's versions newest first, without
+	// ciphertext.
+	ListVersions(ctx context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]SecretVersion, error)
+	// GetVersion returns one version with its ciphertext, or
+	// ErrSecretVersionNotFound.
+	GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID) (SecretVersion, error)
+	// SetVersionLabel sets (or, with nil, clears) a version's label, or
+	// ErrSecretVersionNotFound.
+	SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label *string) error
 }
 
 // SecretCipher seals and opens secret values. *crypto.Cipher satisfies it.

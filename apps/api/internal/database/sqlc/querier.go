@@ -45,6 +45,7 @@ type Querier interface {
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	// Includes trashed secrets, so the trash can be viewed and restored.
 	GetSecret(ctx context.Context, arg GetSecretParams) (GetSecretRow, error)
+	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
 	GetSecretVersionByID(ctx context.Context, arg GetSecretVersionByIDParams) (SecretVersion, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
@@ -57,6 +58,9 @@ type Querier interface {
 	// which JWTs carry at second precision, so a token minted in the same second as
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
+	// A secret's history, newest first, with each creator's email. Scoped
+	// through the secret, so a version is only reachable via its own vault.
+	ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error)
 	// One page of a vault's secrets, most recently updated first. Without a
 	// status filter, trashed secrets are left out. tags matches secrets carrying
 	// every given tag; search is a case-insensitive substring of the label,
@@ -99,6 +103,8 @@ type Querier interface {
 	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	// The label is a version's only mutable attribute; its values never change.
+	SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error)
 	// Revoke every access token issued to the user at or before the cutoff.
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.

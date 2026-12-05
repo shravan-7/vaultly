@@ -78,3 +78,30 @@ type SecretResponse struct {
 	CreatedAt            string            `json:"createdAt"`
 	UpdatedAt            string            `json:"updatedAt"`
 }
+
+// SecretVersionResponse is one version in a secret's history. Fields is null
+// unless the request asked to reveal that version.
+type SecretVersionResponse struct {
+	ID             string            `json:"id"`
+	SecretID       string            `json:"secretId"`
+	VersionNumber  int               `json:"versionNumber"`
+	VersionLabel   *string           `json:"versionLabel"`
+	IsCurrent      bool              `json:"isCurrent"`
+	Fields         map[string]string `json:"fields"`
+	CreatedBy      string            `json:"createdBy"`
+	CreatedByEmail string            `json:"createdByEmail"`
+	CreatedAt      string            `json:"createdAt"`
+}
+
+// SetVersionLabelRequest is the PATCH …/versions/{vid}/label body; an empty
+// label clears it.
+type SetVersionLabelRequest struct {
+	VersionLabel string `json:"versionLabel" validate:"max=64"`
+}
+
+// RestoreVersionResponse reports the new current version a restore created.
+type RestoreVersionResponse struct {
+	Message          string         `json:"message"`
+	NewVersionNumber int            `json:"newVersionNumber"`
+	Secret           SecretResponse `json:"secret"`
+}

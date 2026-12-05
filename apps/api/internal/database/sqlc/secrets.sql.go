@@ -243,6 +243,58 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 	return i, err
 }
 
+const getSecretVersion = `-- name: GetSecretVersion :one
+SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, COALESCE(u.email, '')::text AS created_by_email
+FROM secret_versions v
+JOIN secrets s ON s.id = v.secret_id
+LEFT JOIN users u ON u.id = v.created_by
+WHERE v.id = $1
+  AND v.secret_id = $2
+  AND s.vault_id = $3
+  AND s.workspace_id = $4
+`
+
+type GetSecretVersionParams struct {
+	ID          pgtype.UUID `json:"id"`
+	SecretID    pgtype.UUID `json:"secret_id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type GetSecretVersionRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	SecretID       pgtype.UUID        `json:"secret_id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	VersionNumber  int32              `json:"version_number"`
+	VersionLabel   pgtype.Text        `json:"version_label"`
+	FieldsEnc      string             `json:"fields_enc"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	CreatedByEmail string             `json:"created_by_email"`
+}
+
+func (q *Queries) GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error) {
+	row := q.db.QueryRow(ctx, getSecretVersion,
+		arg.ID,
+		arg.SecretID,
+		arg.VaultID,
+		arg.WorkspaceID,
+	)
+	var i GetSecretVersionRow
+	err := row.Scan(
+		&i.ID,
+		&i.SecretID,
+		&i.WorkspaceID,
+		&i.VersionNumber,
+		&i.VersionLabel,
+		&i.FieldsEnc,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.CreatedByEmail,
+	)
+	return i, err
+}
+
 const getSecretVersionByID = `-- name: GetSecretVersionByID :one
 SELECT id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at
 FROM secret_versions
@@ -269,6 +321,64 @@ func (q *Queries) GetSecretVersionByID(ctx context.Context, arg GetSecretVersion
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listSecretVersions = `-- name: ListSecretVersions :many
+SELECT v.id, v.secret_id, v.version_number, v.version_label, v.created_by, v.created_at,
+       COALESCE(u.email, '')::text AS created_by_email
+FROM secret_versions v
+JOIN secrets s ON s.id = v.secret_id
+LEFT JOIN users u ON u.id = v.created_by
+WHERE v.secret_id = $1
+  AND s.vault_id = $2
+  AND s.workspace_id = $3
+ORDER BY v.version_number DESC
+`
+
+type ListSecretVersionsParams struct {
+	SecretID    pgtype.UUID `json:"secret_id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type ListSecretVersionsRow struct {
+	ID             pgtype.UUID        `json:"id"`
+	SecretID       pgtype.UUID        `json:"secret_id"`
+	VersionNumber  int32              `json:"version_number"`
+	VersionLabel   pgtype.Text        `json:"version_label"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	CreatedByEmail string             `json:"created_by_email"`
+}
+
+// A secret's history, newest first, with each creator's email. Scoped
+// through the secret, so a version is only reachable via its own vault.
+func (q *Queries) ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listSecretVersions, arg.SecretID, arg.VaultID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSecretVersionsRow{}
+	for rows.Next() {
+		var i ListSecretVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SecretID,
+			&i.VersionNumber,
+			&i.VersionLabel,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.CreatedByEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listSecrets = `-- name: ListSecrets :many
@@ -430,6 +540,40 @@ type RestoreSecretParams struct {
 // Out of the trash: active, or expired if its date passed meanwhile.
 func (q *Queries) RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error) {
 	result, err := q.db.Exec(ctx, restoreSecret, arg.ID, arg.VaultID, arg.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setSecretVersionLabel = `-- name: SetSecretVersionLabel :execrows
+UPDATE secret_versions v
+SET version_label = $1
+FROM secrets s
+WHERE v.id = $2
+  AND v.secret_id = $3
+  AND s.id = v.secret_id
+  AND s.vault_id = $4
+  AND s.workspace_id = $5
+`
+
+type SetSecretVersionLabelParams struct {
+	VersionLabel pgtype.Text `json:"version_label"`
+	ID           pgtype.UUID `json:"id"`
+	SecretID     pgtype.UUID `json:"secret_id"`
+	VaultID      pgtype.UUID `json:"vault_id"`
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+}
+
+// The label is a version's only mutable attribute; its values never change.
+func (q *Queries) SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSecretVersionLabel,
+		arg.VersionLabel,
+		arg.ID,
+		arg.SecretID,
+		arg.VaultID,
+		arg.WorkspaceID,
+	)
 	if err != nil {
 		return 0, err
 	}

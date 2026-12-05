@@ -91,6 +91,40 @@ FROM secret_versions
 WHERE id = @id
   AND workspace_id = @workspace_id;
 
+-- name: ListSecretVersions :many
+-- A secret's history, newest first, with each creator's email. Scoped
+-- through the secret, so a version is only reachable via its own vault.
+SELECT v.id, v.secret_id, v.version_number, v.version_label, v.created_by, v.created_at,
+       COALESCE(u.email, '')::text AS created_by_email
+FROM secret_versions v
+JOIN secrets s ON s.id = v.secret_id
+LEFT JOIN users u ON u.id = v.created_by
+WHERE v.secret_id = @secret_id
+  AND s.vault_id = @vault_id
+  AND s.workspace_id = @workspace_id
+ORDER BY v.version_number DESC;
+
+-- name: GetSecretVersion :one
+SELECT v.*, COALESCE(u.email, '')::text AS created_by_email
+FROM secret_versions v
+JOIN secrets s ON s.id = v.secret_id
+LEFT JOIN users u ON u.id = v.created_by
+WHERE v.id = @id
+  AND v.secret_id = @secret_id
+  AND s.vault_id = @vault_id
+  AND s.workspace_id = @workspace_id;
+
+-- name: SetSecretVersionLabel :execrows
+-- The label is a version's only mutable attribute; its values never change.
+UPDATE secret_versions v
+SET version_label = sqlc.narg(version_label)
+FROM secrets s
+WHERE v.id = @id
+  AND v.secret_id = @secret_id
+  AND s.id = v.secret_id
+  AND s.vault_id = @vault_id
+  AND s.workspace_id = @workspace_id;
+
 -- name: UpdateSecret :exec
 -- Partial update: a NULL argument keeps the current value. expires_at is
 -- replaced (possibly with NULL, clearing it) only when set_expires_at is true.

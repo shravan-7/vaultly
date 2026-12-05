@@ -20,7 +20,7 @@ info:
     `vaultly_refresh` HttpOnly cookie and rotated on each refresh.
 
     This spec documents only the endpoints currently implemented. The broader
-    product design (version history, share links, audit logs) lives in
+    product design (share links, audit logs) lives in
     `docs/API_SPEC.md` and is added here as each feature ships.
 
     The Swagger UI is served at `/docs` in development and staging only — it is
@@ -920,6 +920,139 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/secrets/{sid}/versions:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Secrets]
+      operationId: listSecretVersions
+      summary: A secret's version history
+      description: Newest first, no values.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The history.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/SecretVersion" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}/versions/{vid}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+      - { name: vid, in: path, required: true, description: Version id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Secrets]
+      operationId: getSecretVersion
+      summary: Get one version, optionally revealing its values
+      description: Read-only; never changes the secret. reveal=true responses are Cache-Control no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: reveal, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: The version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/SecretVersion" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}/versions/{vid}/restore:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+      - { name: vid, in: path, required: true, description: Version id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Secrets]
+      operationId: restoreSecretVersion
+      summary: Restore a version (copy-on-restore)
+      description: Appends the version's values as a new current version; history is never rewritten.
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: The new current version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: 
+                    type: object
+                    required: [message, newVersionNumber, secret]
+                    properties:
+                      message: { type: string }
+                      newVersionNumber: { type: integer }
+                      secret: { $ref: "#/components/schemas/Secret" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}/versions/{vid}/label:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+      - { name: vid, in: path, required: true, description: Version id., schema: { type: string, format: uuid } }
+    patch:
+      tags: [Secrets]
+      operationId: labelSecretVersion
+      summary: Set or clear a version's label
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versionLabel]
+              properties:
+                versionLabel: { type: string, maxLength: 64, description: Empty clears the label. }
+      responses:
+        "200":
+          description: The labeled version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/SecretVersion" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   parameters:
     WorkspaceID:
@@ -1214,6 +1347,19 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    SecretVersion:
+      type: object
+      required: [id, secretId, versionNumber, versionLabel, isCurrent, fields, createdBy, createdByEmail, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        secretId: { type: string, format: uuid }
+        versionNumber: { type: integer, minimum: 1 }
+        versionLabel: { type: [string, "null"], maxLength: 64 }
+        isCurrent: { type: boolean }
+        fields: { type: [object, "null"], additionalProperties: { type: string } }
+        createdBy: { type: string, format: uuid }
+        createdByEmail: { type: string }
+        createdAt: { type: string, format: date-time }
     PageMeta:
       type: object
       required: [page, perPage, total]

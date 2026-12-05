@@ -5,6 +5,7 @@ import type {
   PageMeta,
   Secret,
   SecretStatus,
+  SecretVersion,
   SecretType,
 } from "@/types";
 
@@ -80,6 +81,46 @@ export const secretService = {
 
   async trash(vaultId: string, id: string): Promise<void> {
     await apiClient.delete(`${base(vaultId)}/${id}`);
+  },
+
+  async versions(vaultId: string, id: string): Promise<SecretVersion[]> {
+    const response = await apiClient.get<ApiResponse<SecretVersion[]>>(
+      `${base(vaultId)}/${id}/versions`,
+    );
+    return response.data.data ?? [];
+  },
+
+  /** Decrypts one version (no-store). */
+  async revealVersion(vaultId: string, id: string, versionId: string): Promise<SecretVersion> {
+    const response = await apiClient.get<ApiResponse<SecretVersion>>(
+      `${base(vaultId)}/${id}/versions/${versionId}`,
+      { params: { reveal: true } },
+    );
+    return response.data.data as SecretVersion;
+  },
+
+  async restoreVersion(
+    vaultId: string,
+    id: string,
+    versionId: string,
+  ): Promise<{ newVersionNumber: number }> {
+    const response = await apiClient.post<ApiResponse<{ newVersionNumber: number }>>(
+      `${base(vaultId)}/${id}/versions/${versionId}/restore`,
+    );
+    return response.data.data as { newVersionNumber: number };
+  },
+
+  async labelVersion(
+    vaultId: string,
+    id: string,
+    versionId: string,
+    versionLabel: string,
+  ): Promise<SecretVersion> {
+    const response = await apiClient.patch<ApiResponse<SecretVersion>>(
+      `${base(vaultId)}/${id}/versions/${versionId}/label`,
+      { versionLabel },
+    );
+    return response.data.data as SecretVersion;
   },
 
   async restore(vaultId: string, id: string): Promise<Secret> {

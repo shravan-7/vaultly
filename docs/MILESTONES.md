@@ -209,13 +209,13 @@ Version history viewer and restore functionality.
 - Current version indicator
 
 **Acceptance Criteria:**
-- [ ] User can view full version history for a secret
-- [ ] Each version shows: number, label, date, creator
-- [ ] Old versions can be viewed (decrypted) without restoring
-- [ ] Restore button creates new version as copy of selected version
-- [ ] Version numbers auto-increment
-- [ ] Version labels can be edited
-- [ ] Current version is clearly indicated
+- [x] User can view full version history for a secret
+- [x] Each version shows: number, label, date, creator
+- [x] Old versions can be viewed (decrypted) without restoring
+- [x] Restore button creates new version as copy of selected version
+- [x] Version numbers auto-increment
+- [x] Version labels can be edited
+- [x] Current version is clearly indicated
 
 **Technical Notes:** Restore is copy-on-write: never mutates history. Version label is optional.
 
