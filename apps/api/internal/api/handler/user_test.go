@@ -60,7 +60,7 @@ func newServiceStack(t *testing.T, accessStore *mock.AccessTokenStore) (*service
 	refreshStore := mock.NewRefreshTokenStore()
 	accessSvc := service.NewAccessTokenService(accessStore, zap.NewNop())
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, mock.NewTransactor())
-	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor(), sessions)
+	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor(), sessions, nil)
 	hasher := password.NewHasher(password.DefaultParams())
 	userSvc := service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, mock.NewTransactor(), zap.NewNop())
 	return userSvc, refreshSvc, accessSvc, sessions

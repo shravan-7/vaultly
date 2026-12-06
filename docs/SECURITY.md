@@ -204,7 +204,7 @@ The same AES-256-GCM function is reused:
 | User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
 | User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction |
 | Admin removes member          | All sessions ended; active WS connection force-closed _(flow not built yet; must call `SessionRevoker`)_ |
-| Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh from another tab, refused with `409 refresh_superseded` without ending anything (ADR-037) |
+| Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh (another tab, or a response the browser never got). It gets the same successor back (kept in Redis, sealed under a key derived from the old token), or `409 refresh_superseded` if that's gone, without ending anything (ADR-037) |
 | 2FA disabled                  | All sessions ended; re-login required _(flow not built yet; must call `SessionRevoker`)_ |
 
 **"All sessions ended"** always means `SessionRevoker.RevokeAllForUser`
