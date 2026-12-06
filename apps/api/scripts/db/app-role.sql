@@ -33,14 +33,32 @@ END $$;
 
 GRANT USAGE ON SCHEMA public TO vaultly_app;
 
--- Ordinary data: read and write rows, never change the schema.
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO vaultly_app;
+-- Ordinary data: read, insert and update rows, never change the schema.
+-- The app deletes nothing it owns a record of: workspaces, vaults, secrets
+-- and share links are soft-deleted or revoked, and versions and the audit
+-- log are immutable (ADR-035, ADR-039). So DELETE is granted only where the
+-- worker purges expired tokens. A new table that needs it must grant it
+-- here explicitly.
+GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO vaultly_app;
+REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM vaultly_app;
+GRANT DELETE ON refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens TO vaultly_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaultly_app;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO vaultly_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE DELETE ON TABLES FROM vaultly_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO vaultly_app;
 
 -- The audit log is append-only for the app: read and insert only.
 REVOKE UPDATE, DELETE, TRUNCATE ON audit_logs FROM vaultly_app;
+
+-- No objects of its own: a role that can create temp tables can put
+-- triggers on them, and run statements from inside a trigger. Revoked from
+-- PUBLIC, which grants both by default.
+DO $$
+BEGIN
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+    EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM vaultly_app', current_database());
+END $$;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 -- Migration bookkeeping belongs to the owner.
 DO $$

@@ -55,6 +55,8 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 	require.NoError(t, asApp(`INSERT INTO audit_logs (workspace_id, actor_email, action, resource_type)
 		VALUES ($1, 'system', 'vault.updated', 'vault')`, e.ws))
 	require.NoError(t, asApp(`SELECT count(*) FROM audit_logs`))
+	require.NoError(t, asApp(`DELETE FROM revoked_access_tokens WHERE expires_at < now() - interval '1 day'`),
+		"the worker's token purge still works")
 
 	var before int
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE workspace_id = $1`, e.ws).Scan(&before))
@@ -70,6 +72,13 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 		"purge door":       `SET LOCAL vaultly.audit_purge = 'on'; DELETE FROM audit_logs`,
 		"schema change":    `ALTER TABLE secrets ADD COLUMN sneaky TEXT`,
 		"migration table":  `DELETE FROM schema_migrations`,
+		// Nothing the app keeps a record of can be hard-deleted (ADR-039).
+		"delete version":   `DELETE FROM secret_versions`,
+		"delete secret":    `DELETE FROM secrets`,
+		"delete workspace": `DELETE FROM workspaces`,
+		// No temp tables, so no self-made triggers to fake a cascade.
+		"temp table":   `CREATE TEMP TABLE sneaky (id int)`,
+		"own function": `CREATE FUNCTION sneaky() RETURNS int LANGUAGE sql AS 'SELECT 1'`,
 		// The FK cascade runs as the table owner; the door must still stay
 		// shut because the session is the app's.
 		"purge via workspace cascade": `SET LOCAL vaultly.audit_purge = 'on'; DELETE FROM workspaces WHERE id = '` + e.ws + `'`,
