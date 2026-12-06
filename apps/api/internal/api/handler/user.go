@@ -218,7 +218,9 @@ func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		// "refresh cookie present" as "signed in" and bounces /signin back to
 		// /dashboard, so the client's terminal logout never reaches the sign-in
 		// page (#56). An infrastructure error leaves the cookie alone; the token
-		// may still be valid.
+		// may still be valid. So does a superseded token (ADR-037): the request
+		// that won the race may already have set the new cookie, and clearing
+		// here would delete it.
 		if errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused) {
 			h.refreshCookie.Clear(w)
 		}

@@ -298,7 +298,11 @@ call, and clears this browser's refresh cookie. All devices must sign in again.
 
 New refresh token set as `HttpOnly` cookie. Old refresh token immediately revoked.
 
-**Errors:** `unauthorized` (missing/invalid/expired/revoked refresh token)
+**Errors:** `invalid_auth` (missing/invalid/expired/revoked refresh token; a
+replayed token also ends every session), `409 refresh_superseded` (the token
+was rotated by another request less than 10 seconds ago, e.g. a second tab:
+retry, the browser has or will have the new cookie; nothing was revoked and
+the cookie is left alone, ADR-037)
 
 ---
 

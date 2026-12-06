@@ -149,9 +149,16 @@ test.describe("access-token expiry recovery against the live API", () => {
     await context.addCookies([original]);
     await page.reload();
 
-    // The API rejects the reused token. The client clears the session and lands
-    // on /signin.
-    await expect.poll(() => traffic.refreshes).toEqual([200, 401]);
+    // Right after the rotation the API can't tell a replay from a second tab
+    // that lost a refresh race, so it answers 409 refresh_superseded and the
+    // client retries. Once the 10-second grace window passes, the reuse is
+    // treated as theft: 401. The client clears the session and lands on
+    // /signin.
+    await expect
+      .poll(() => traffic.refreshes.at(-1), { timeout: 25_000, intervals: [500] })
+      .toBe(401);
+    expect(traffic.refreshes[0]).toBe(200);
+    expect(traffic.refreshes.slice(1, -1).every((status) => status === 409)).toBe(true);
     await expect(page).toHaveURL(/\/signin$/);
     expect((await persistedSession(page))?.isAuthenticated).toBeFalsy();
     // The API cleared the dead cookie. If it stayed, the edge proxy would

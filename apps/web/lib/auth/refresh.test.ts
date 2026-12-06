@@ -83,3 +83,41 @@ describe("refresh single-flight", () => {
     expect(mockRefreshRequest).not.toHaveBeenCalled();
   });
 });
+
+describe("refresh when another tab won the race", () => {
+  const superseded = { response: { status: 409, data: { error: { code: "refresh_superseded" } } } };
+
+  beforeEach(() => {
+    __resetRefreshInflight();
+    authStore.getState().clearSession();
+    mockRefreshRequest.mockReset();
+    vi.useFakeTimers();
+  });
+
+  it("retries a superseded refresh until the new cookie works", async () => {
+    mockRefreshRequest.mockRejectedValueOnce(superseded).mockResolvedValueOnce("token-after-retry");
+    const pending = refreshAccessToken();
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(pending).resolves.toBe("token-after-retry");
+    expect(mockRefreshRequest).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("gives up after the grace window, so a stale cookie still ends the session", async () => {
+    mockRefreshRequest.mockRejectedValue(superseded);
+    const pending = refreshAccessToken();
+    const settled = expect(pending).rejects.toBe(superseded);
+    await vi.advanceTimersByTimeAsync(13_000);
+    await settled;
+    expect(mockRefreshRequest).toHaveBeenCalledTimes(13);
+    vi.useRealTimers();
+  });
+
+  it("doesn't retry other failures", async () => {
+    const unauthorized = { response: { status: 401, data: { error: { code: "invalid_auth" } } } };
+    mockRefreshRequest.mockRejectedValue(unauthorized);
+    await expect(refreshAccessToken()).rejects.toBe(unauthorized);
+    expect(mockRefreshRequest).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});

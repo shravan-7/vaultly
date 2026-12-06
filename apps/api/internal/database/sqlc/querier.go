@@ -135,9 +135,16 @@ type Querier interface {
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
 	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
+	// Ends every session: live tokens are revoked, and recently rotated ones lose
+	// their reuse grace (rotated_at cleared), so after sign-out-everywhere, a
+	// password reset or a theft response, no old token is treated as a
+	// concurrent refresh.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	RevokeShareLink(ctx context.Context, arg RevokeShareLinkParams) (int64, error)
+	// Revokes a token because it was just rotated. rotated_at opens the short
+	// reuse grace window for concurrent refreshes (ADR-037).
+	RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	// The label is a version's only mutable attribute; its values never change.
 	SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error)
 	// Revoke every access token issued to the user at or before the cutoff.

@@ -20,7 +20,18 @@ var (
 	// (potential theft). Per SECURITY.md, this also triggers mass-revocation of
 	// all the user's refresh tokens.
 	ErrRefreshTokenReused = errors.New("refresh token was revoked - possible theft")
+
+	// ErrRefreshTokenSuperseded is returned when a token revoked less than
+	// RefreshReuseGrace ago is presented again. That is what two browser tabs
+	// refreshing with the same cookie at once look like, so it isn't treated
+	// as theft: nothing is revoked, nothing is issued, and the client retries
+	// with the cookie the winning request set (ADR-037).
+	ErrRefreshTokenSuperseded = errors.New("refresh token was just rotated")
 )
+
+// RefreshReuseGrace is how long after a refresh token is revoked a reuse
+// counts as a concurrent refresh rather than theft (ADR-037).
+const RefreshReuseGrace = 10 * time.Second
 
 // RefreshTokenData contains the data needed to return a refresh token.
 type RefreshTokenData struct {
@@ -45,13 +56,14 @@ type RefreshTokenService struct {
 	store    RefreshTokenStore
 	tx       Transactor
 	sessions SessionEnder
+	now      func() time.Time
 }
 
 // NewRefreshTokenService creates a RefreshTokenService over the given store,
 // running multi-write operations (rotation) through tx so they are atomic.
 // sessions ends all of a user's sessions when replay is detected (ADR-025).
 func NewRefreshTokenService(store RefreshTokenStore, tx Transactor, sessions SessionEnder) *RefreshTokenService {
-	return &RefreshTokenService{store: store, tx: tx, sessions: sessions}
+	return &RefreshTokenService{store: store, tx: tx, sessions: sessions, now: time.Now}
 }
 
 // Issue generates and stores a new refresh token for a user.
@@ -83,6 +95,10 @@ func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl t
 // implementing token rotation with replay detection (SECURITY.md):
 //   - a malformed (non-hex) token is treated as invalid, not a server error;
 //   - an unknown token is invalid;
+//   - a token rotated out less than RefreshReuseGrace ago is a concurrent
+//     refresh (another tab won the race) → ErrRefreshTokenSuperseded, nothing
+//     changes. Tokens revoked any other way (sign-out, sign-out-everywhere,
+//     password reset, theft response) get no grace;
 //   - an already-revoked token signals theft → every session the user has is
 //     ended (refresh tokens + issued access tokens) and ErrRefreshTokenReused
 //     is returned;
@@ -111,13 +127,19 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	// only the refresh tokens would leave a stolen access token live for up to
 	// its TTL (ADR-025).
 	if stored.RevokedAt != nil {
+		// Within the grace window it's a concurrent refresh, not a replay.
+		// Refusing without issuing keeps a thief who replays inside the
+		// window empty-handed; the legitimate tab already has the new cookie.
+		if stored.RotatedAt != nil && s.now().Sub(*stored.RotatedAt) < RefreshReuseGrace {
+			return uuid.Nil, nil, ErrRefreshTokenSuperseded
+		}
 		if revokeErr := s.sessions.RevokeAllForUser(ctx, userID); revokeErr != nil {
 			return uuid.Nil, nil, fmt.Errorf("%w: failed to revoke all tokens: %w", ErrRefreshTokenReused, revokeErr)
 		}
 		return uuid.Nil, nil, ErrRefreshTokenReused
 	}
 
-	if stored.ExpiresAt.Before(time.Now()) {
+	if stored.ExpiresAt.Before(s.now()) {
 		return uuid.Nil, nil, ErrInvalidRefreshToken
 	}
 
@@ -130,7 +152,7 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	// own transaction.
 	var newToken *RefreshTokenData
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		if _, revokeErr := s.store.RevokeRefreshToken(ctx, stored.ID); revokeErr != nil {
+		if _, revokeErr := s.store.RotateOutRefreshToken(ctx, stored.ID); revokeErr != nil {
 			return revokeErr
 		}
 		issued, issueErr := s.Issue(ctx, userID, ttl, ipAddress, userAgent)

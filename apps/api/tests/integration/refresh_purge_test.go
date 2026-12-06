@@ -41,6 +41,7 @@ func TestTokenPurge_KeepsReuseDetectionWhileSessionsAreLive(t *testing.T) {
 
 	// Time passes: T1 expires, and the scheduled purge runs.
 	app.expireRefreshToken(t, stolen)
+	app.pastReuseGrace(t, stolen)
 	runTokenPurge(t)
 
 	// The real user presents T1: reuse is still detected...

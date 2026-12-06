@@ -15,6 +15,17 @@ export const REFRESH_COOKIE = "vaultly_refresh";
  */
 export const REFRESH_SKEW_SECONDS = 60;
 
+/**
+ * When another tab rotates the shared refresh cookie a moment before this one
+ * refreshes, the API answers 409 `refresh_superseded` (API ADR-037). By then
+ * the browser has, or is about to have, the new cookie, so the refresh is
+ * retried after a short wait. The retries outlast the API's 10-second grace
+ * window: a cookie that is genuinely stale then gets a definitive 401.
+ */
+export const REFRESH_SUPERSEDED_CODE = "refresh_superseded";
+export const REFRESH_SUPERSEDED_RETRY_MS = 1000;
+export const REFRESH_SUPERSEDED_MAX_RETRIES = 12;
+
 /** API path that exchanges a refresh cookie for a new access token. */
 export const REFRESH_PATH = "/auth/refresh";
 

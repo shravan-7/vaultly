@@ -183,6 +183,7 @@ CREATE TABLE refresh_tokens (
     token_hash  TEXT        NOT NULL,                   -- bcrypt hash of the opaque token
     expires_at  TIMESTAMPTZ NOT NULL,
     revoked_at  TIMESTAMPTZ,                            -- NULL = still valid
+    rotated_at  TIMESTAMPTZ,                            -- set when revoked by rotation (000015, ADR-037)
     ip_address  INET,
     user_agent  TEXT,
 
@@ -197,7 +198,7 @@ CREATE INDEX refresh_tokens_expires_at_idx        ON refresh_tokens (expires_at)
 **Notes:**
 
 - A background job (or on-demand cleanup) should purge rows where `expires_at < now()` and `revoked_at IS NOT NULL` to keep this table lean.
-- On refresh: look up by `token_hash`, verify `revoked_at IS NULL AND expires_at > now()`, then immediately set `revoked_at = now()` and insert a new row.
+- On refresh: look up by `token_hash`, verify `revoked_at IS NULL AND expires_at > now()`, then immediately set `revoked_at = rotated_at = now()` and insert a new row. A token with `rotated_at` under 10 seconds old is a concurrent refresh, not a replay (ADR-037); mass revocation clears `rotated_at`.
 
 ---
 

@@ -51,6 +51,7 @@ func toStoredRefreshToken(t *sqlc.RefreshToken) service.StoredRefreshToken {
 		UserID:    uuid.UUID(t.UserID.Bytes),
 		ExpiresAt: t.ExpiresAt.Time,
 		RevokedAt: revokedAt,
+		RotatedAt: optTime(t.RotatedAt),
 	}
 }
 
@@ -83,6 +84,17 @@ func (s *refreshTokenStore) GetRefreshTokenByHash(ctx context.Context, tokenHash
 
 func (s *refreshTokenStore) RevokeRefreshToken(ctx context.Context, id uuid.UUID) (service.StoredRefreshToken, error) {
 	t, err := s.queries(ctx).RevokeRefreshToken(ctx, toPgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.StoredRefreshToken{}, service.ErrUserNotFound
+		}
+		return service.StoredRefreshToken{}, err
+	}
+	return toStoredRefreshToken(&t), nil
+}
+
+func (s *refreshTokenStore) RotateOutRefreshToken(ctx context.Context, id uuid.UUID) (service.StoredRefreshToken, error) {
+	t, err := s.queries(ctx).RotateOutRefreshToken(ctx, toPgUUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return service.StoredRefreshToken{}, service.ErrUserNotFound

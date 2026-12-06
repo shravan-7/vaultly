@@ -492,6 +492,18 @@ func (a *testApp) refreshRow(t *testing.T, plainRefreshToken string) sqlc.Refres
 	return row
 }
 
+// pastReuseGrace backdates a rotated token's rotation beyond the reuse grace
+// window (ADR-037), so presenting it again is a replay rather than a
+// concurrent refresh, without the test sleeping.
+func (a *testApp) pastReuseGrace(t *testing.T, plainRefreshToken string) {
+	t.Helper()
+	hash, err := opaquetoken.Hash(plainRefreshToken)
+	require.NoError(t, err)
+	_, err = a.pool.Exec(t.Context(),
+		`UPDATE refresh_tokens SET rotated_at = rotated_at - interval '1 minute' WHERE token_hash = $1`, hash)
+	require.NoError(t, err)
+}
+
 // expiredAccessToken mints a JWT signed with the same keypair the server
 // validates with (and the same issuer), but already past its exp — so the auth
 // middleware rejects it on the exp claim without the test waiting out the TTL.

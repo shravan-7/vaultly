@@ -86,9 +86,28 @@ func (s *RefreshTokenStore) RevokeAllUserRefreshTokens(_ context.Context, userID
 
 	now := time.Now()
 	for _, token := range s.byHash {
-		if token.UserID == userID {
+		if token.UserID != userID {
+			continue
+		}
+		if token.RevokedAt == nil {
 			token.RevokedAt = &now
 		}
+		token.RotatedAt = nil
 	}
 	return nil
+}
+
+func (s *RefreshTokenStore) RotateOutRefreshToken(ctx context.Context, id uuid.UUID) (service.StoredRefreshToken, error) {
+	if _, err := s.RevokeRefreshToken(ctx, id); err != nil {
+		return service.StoredRefreshToken{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, token := range s.byHash {
+		if token.ID == id {
+			token.RotatedAt = token.RevokedAt
+			return *token, nil
+		}
+	}
+	return service.StoredRefreshToken{}, service.ErrUserNotFound
 }
