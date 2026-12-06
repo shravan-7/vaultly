@@ -60,7 +60,7 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 		"schema change":    `ALTER TABLE secrets ADD COLUMN sneaky TEXT`,
 		"migration table":  `DELETE FROM schema_migrations`,
 	} {
-		assert.Errorf(t, asApp(t, sql), "%s must be refused for vaultly_app", name)
+		require.Errorf(t, asApp(t, sql), "%s must be refused for vaultly_app", name)
 	}
 
 	var n int
