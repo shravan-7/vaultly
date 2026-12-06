@@ -77,7 +77,8 @@ func pathUUID(w http.ResponseWriter, r *http.Request, name, what string) (uuid.U
 	return id, true
 }
 
-// List handles GET /workspaces: every workspace the caller owns.
+// List handles GET /workspaces: every workspace the caller is a live member
+// of, with their role there (ADR-041).
 func (h *WorkspaceHandler) List(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUser(w, r)
 	if !ok {

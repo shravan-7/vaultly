@@ -70,6 +70,13 @@ their role.
 - Members and viewers see every vault in the workspace. Per-vault grants are
   Milestone 3.
 - Personal workspaces stay deferred (ADR-030).
+- Memberships keep their workspace, user and inviter references without
+  `ON DELETE` actions, and the guard won't null `invited_by`. So
+  hard-deleting a user who was ever a member or inviter, or a workspace, is
+  refused, even by the table owner. That is deliberate: workspaces are
+  soft-deleted, and the app holds no DELETE on these tables. Account
+  deletion, when it's built, must anonymize the user row instead of
+  deleting it.
 
 ## References
 

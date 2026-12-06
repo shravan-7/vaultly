@@ -1,6 +1,7 @@
 package pagination_test
 
 import (
+	"math"
 	"net/url"
 	"testing"
 
@@ -22,6 +23,9 @@ func TestFromQuery(t *testing.T) {
 		{"page=-4&perPage=-1", 1, 20},
 		{"page=x&perPage=y", 1, 20},
 		{"perPage=1000", 1, 100},
+		// An enormous page is clamped so the offset can't wrap the int32 the
+		// queries take (it used to, and Postgres answered 500).
+		{"page=214748365&perPage=100", pagination.MaxPage, 100},
 	}
 	for _, tc := range cases {
 		q, err := url.ParseQuery(tc.query)
@@ -31,4 +35,6 @@ func TestFromQuery(t *testing.T) {
 		assert.Equalf(t, tc.perPage, p.PerPage, "perPage for %q", tc.query)
 	}
 	assert.Equal(t, 20, pagination.Params{Page: 3, PerPage: 10}.Offset())
+	maxOffset := pagination.Params{Page: pagination.MaxPage, PerPage: pagination.MaxPerPage}.Offset()
+	assert.Less(t, maxOffset, math.MaxInt32, "the largest offset fits an int32")
 }

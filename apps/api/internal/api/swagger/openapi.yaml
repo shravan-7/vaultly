@@ -324,11 +324,13 @@ paths:
       operationId: requestPasswordReset
       summary: Request a password reset
       description: |
-        Initiates the password-reset flow. For security, the response is
-        **identical whether or not the email matches an account** — a missing
-        account does not produce an error, so this endpoint cannot be used to
-        enumerate addresses. A genuine failure (e.g. datastore unreachable)
-        surfaces as 500.
+        Emails a link to `APP_WEB_URL/reset-password#token=…` (valid 1 hour)
+        if the email matches an account; a new link retires older ones. The
+        response is **identical whether or not the email matches an account**,
+        and whether or not an email was sent (at most one per account per
+        minute), so this endpoint cannot be used to enumerate addresses. Only
+        a failed account lookup (datastore unreachable) surfaces as 500
+        (ADR-040).
       security: []
       requestBody:
         required: true
@@ -357,9 +359,11 @@ paths:
       operationId: resetPassword
       summary: Reset password with a token
       description: |
-        Validates the reset token and sets a new password. Also revokes all of
-        the user's refresh tokens, ending existing sessions. A malformed,
-        expired, or already-used token is uniformly a 401.
+        Validates the reset token and sets a new password. Also ends every
+        session (refresh and access tokens). A malformed, expired, used or
+        replaced token is uniformly a 401, including when two requests race
+        with one token (only one wins). Afterwards the owner is emailed a
+        "your password was changed" notice that carries no token.
       security: []
       requestBody:
         required: true
@@ -393,10 +397,12 @@ paths:
       operationId: requestEmailVerification
       summary: Request an email verification link
       description: |
-        Generates a new email-verification token for the account matching the
-        email. Enumeration-safe, like password-reset: the response is the same
-        `200` whether or not an account exists, so it cannot be used to
-        probe which emails are registered.
+        Emails a verification link (`APP_WEB_URL/verify-email#token=…`, valid
+        24 hours) if the email belongs to an unverified account; registration
+        sends one automatically. Enumeration-safe, like password-reset: the
+        response is the same `200` whether or not an account exists, so it
+        cannot be used to probe which emails are registered. At most one
+        email per account per minute (ADR-040).
       security: []
       requestBody:
         required: true
@@ -450,6 +456,44 @@ paths:
         "401": { $ref: "#/components/responses/InvalidAuth" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/auth/email-verification/resend:
+    post:
+      tags: [Auth]
+      operationId: resendEmailVerification
+      summary: Resend my verification email
+      description: |
+        Emails the signed-in user a fresh verification link (Slice 2.1).
+        Unlike the public request it says what happened: 409 if the email is
+        already verified, 429 with Retry-After within a minute of the last
+        verification email (registration's counts).
+      security:
+        - bearerAuth: []
+      responses:
+        "202":
+          description: A verification email was queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+                  meta: { type: [object, "null"] }
+                  error: { type: [object, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429":
+          description: |
+            A verification email went out less than a minute ago. Code
+            `rate_limit_exceeded`; Retry-After gives the seconds left.
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/users/me:
     get:
       tags: [Users]
@@ -479,7 +523,7 @@ paths:
       tags: [Workspaces]
       operationId: listWorkspaces
       summary: List your workspaces
-      description: Every live workspace the caller owns, oldest first, with live vault and secret counts.
+      description: Every live workspace the caller is a live member of, oldest first, with their role and live vault and secret counts (ADR-041).
       security:
         - bearerAuth: []
       responses:
@@ -604,6 +648,46 @@ paths:
                 required: [data]
                 properties:
                   data: { $ref: "#/components/schemas/MessageOK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/workspaces/{id}/members:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaceMembers
+      summary: List a workspace's members
+      description: |
+        The workspace's live members, the owner first, then in the order they
+        joined (Slice 2.3, ADR-041). Open to any member; the workspace comes
+        from the path, not X-Workspace-ID.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: role, in: query, schema: { type: string, enum: [owner, admin, member, viewer] }, description: Only members with this role. }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: One page of members.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Member" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1379,7 +1463,7 @@ components:
     Page:
       name: page
       in: query
-      schema: { type: integer, minimum: 1, default: 1 }
+      schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 }
     PerPage:
       name: perPage
       in: query
@@ -1624,13 +1708,24 @@ components:
         role:
           type: string
           enum: [owner, admin, member, viewer]
-          description: The caller's role; always `owner` in Milestone 1.
+          description: The caller's role in this workspace, from their membership (ADR-041).
         ownerId: { type: string, format: uuid }
         logoUrl: { type: [string, "null"] }
         vaultCount: { type: integer, description: Live vaults in the workspace. }
         secretCount: { type: integer, description: Live secrets in the workspace. }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+
+    Member:
+      type: object
+      required: [userId, email, fullName, avatarUrl, role, joinedAt]
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        avatarUrl: { type: [string, "null"] }
+        role: { type: string, enum: [owner, admin, member, viewer] }
+        joinedAt: { type: string, format: date-time }
 
     Vault:
       type: object

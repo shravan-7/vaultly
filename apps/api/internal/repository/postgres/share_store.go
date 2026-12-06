@@ -122,7 +122,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID uuid.UUID, secretID *
 		SecretID:    optUUID(secretID),
 		ActiveOnly:  activeOnly,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
-		PageOffset:  int32(offset), //nolint:gosec // page * perPage of clamped values
+		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
 	if err != nil {
 		return service.ShareLinkPage{}, err
