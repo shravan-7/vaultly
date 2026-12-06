@@ -43,6 +43,15 @@ export function useCurrentWorkspace() {
 export const workspaceScopedKey = (workspaceId: string | null | undefined, ...parts: unknown[]) =>
   ["ws", workspaceId ?? "none", ...parts] as const;
 
+/** The workspace's live members, owner first (Slice 2.3). */
+export function useMembers(workspaceId: string | null | undefined) {
+  return useQuery({
+    queryKey: workspaceScopedKey(workspaceId, "members"),
+    queryFn: () => workspaceService.members(workspaceId as string),
+    enabled: !!workspaceId,
+  });
+}
+
 export function useCreateWorkspace() {
   const queryClient = useQueryClient();
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);

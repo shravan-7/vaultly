@@ -19,12 +19,13 @@ import (
 
 type authorizerStub struct {
 	err           error
+	role          service.WorkspaceRole
 	gotUser, gotW uuid.UUID
 }
 
 func (a *authorizerStub) Authorize(_ context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error) {
 	a.gotUser, a.gotW = userID, workspaceID
-	return service.Workspace{ID: workspaceID, OwnerID: userID}, a.err
+	return service.Workspace{ID: workspaceID, Role: a.role}, a.err
 }
 
 func serveWorkspace(t *testing.T, authz middleware.WorkspaceAuthorizer, header string, withUser bool) (*httptest.ResponseRecorder, *middleware.WorkspaceScope) {
@@ -60,15 +61,16 @@ func errorCode(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return env.Error.Code
 }
 
+// The scope carries the caller's role from their membership (ADR-041).
 func TestRequireWorkspace_InjectsVerifiedScope(t *testing.T) {
-	authz := &authorizerStub{}
+	authz := &authorizerStub{role: service.RoleViewer}
 	id := uuid.New()
 	rec, scope := serveWorkspace(t, authz, id.String(), true)
 
 	require.Equal(t, http.StatusNoContent, rec.Code)
 	require.NotNil(t, scope)
 	assert.Equal(t, id, scope.ID)
-	assert.Equal(t, service.RoleOwner, scope.Role)
+	assert.Equal(t, service.RoleViewer, scope.Role)
 	assert.Equal(t, id, authz.gotW, "the header's workspace is the one authorized")
 }
 

@@ -539,3 +539,13 @@ type Workspace struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
 }
+
+type WorkspaceMembership struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Role        WorkspaceRole      `json:"role"`
+	InvitedBy   pgtype.UUID        `json:"invited_by"`
+	JoinedAt    pgtype.Timestamptz `json:"joined_at"`
+	RemovedAt   pgtype.Timestamptz `json:"removed_at"`
+}

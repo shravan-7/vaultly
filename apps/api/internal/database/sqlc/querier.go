@@ -11,6 +11,9 @@ import (
 )
 
 type Querier interface {
+	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
+	// removed_at IS NULL; rows are never deleted.
+	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
 	// Atomically spends one view of a usable link and returns the new count.
 	// No row means the link isn't usable (revoked, expired or exhausted, or its
 	// secret stopped being servable since the lookup), so concurrent viewers can
@@ -22,6 +25,7 @@ type Querier interface {
 	// The filtered total when the requested page is past the end (the window
 	// count above has no row to ride on then).
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
+	CountWorkspaceMembers(ctx context.Context, arg CountWorkspaceMembersParams) (int32, error)
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
@@ -46,6 +50,7 @@ type Querier interface {
 	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
+	GetLiveWorkspaceMembership(ctx context.Context, arg GetLiveWorkspaceMembershipParams) (WorkspaceMembership, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)
 	// Returns the row for a hash REGARDLESS of revoked/expired state. The
 	// active-vs-revoked-vs-expired judgement is policy that belongs to
@@ -67,8 +72,8 @@ type Querier interface {
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error)
-	// Not owner-filtered on purpose: the service must tell "no such workspace"
-	// (404) from "someone else's" (403).
+	// Not membership-filtered on purpose: the service must tell "no such
+	// workspace" (404) from "not yours" (403).
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error)
 	// Audit log queries (Slice 1.7). Insert and read only: there is no update or
 	// delete query, and the table's triggers refuse them anyway (ADR-035).
@@ -101,10 +106,14 @@ type Querier interface {
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta.
 	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
+	// The owner first, then by when they joined.
+	ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMembersParams) ([]ListWorkspaceMembersRow, error)
 	// Every tag in use in a workspace (live vaults, untrashed secrets) with how
 	// many secrets carry it, most used first: the tag autocomplete.
 	ListWorkspaceTags(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkspaceTagsRow, error)
-	ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]ListWorkspacesByOwnerRow, error)
+	// Every live workspace the user is a live member of, with their role there
+	// (ADR-041).
+	ListWorkspacesForMember(ctx context.Context, userID pgtype.UUID) ([]ListWorkspacesForMemberRow, error)
 	// Locks a live (untrashed) secret's row for an edit. Concurrent edits
 	// serialize here, so version numbers never collide. Deliberately no join: a
 	// transaction that waited on this lock re-checks only the locked row, and a

@@ -1,5 +1,5 @@
 import { apiClient } from "./api-client";
-import type { ApiResponse, Workspace } from "@/types";
+import type { ApiResponse, Member, PageMeta, Workspace } from "@/types";
 
 export interface CreateWorkspaceInput {
   name: string;
@@ -13,7 +13,7 @@ export interface CreateWorkspaceInput {
  * endpoints elsewhere is attached by the workspace interceptor.
  */
 export const workspaceService = {
-  /** All workspaces the authenticated user owns. */
+  /** Every workspace the signed-in user is a member of, with their role. */
   async list(): Promise<ApiResponse<Workspace[]>> {
     const response = await apiClient.get<ApiResponse<Workspace[]>>("/workspaces");
     return response.data;
@@ -36,5 +36,14 @@ export const workspaceService = {
 
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/workspaces/${id}`);
+  },
+
+  /** A page of the workspace's live members, owner first. */
+  async members(id: string, perPage = 100): Promise<{ members: Member[]; meta: PageMeta }> {
+    const response = await apiClient.get<ApiResponse<Member[]> & { meta: PageMeta }>(
+      `/workspaces/${id}/members`,
+      { params: { perPage } },
+    );
+    return { members: response.data.data ?? [], meta: response.data.meta };
   },
 };

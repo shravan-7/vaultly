@@ -78,6 +78,8 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 		"delete version":   `DELETE FROM secret_versions`,
 		"delete secret":    `DELETE FROM secrets`,
 		"delete workspace": `DELETE FROM workspaces`,
+		// Memberships are removed by setting removed_at, never deleted (ADR-041).
+		"delete membership": `DELETE FROM workspace_memberships`,
 		// No temp tables, so no self-made triggers to fake a cascade.
 		"temp table":   `CREATE TEMP TABLE sneaky (id int)`,
 		"own function": `CREATE FUNCTION sneaky() RETURNS int LANGUAGE sql AS 'SELECT 1'`,

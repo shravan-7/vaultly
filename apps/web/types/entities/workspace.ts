@@ -1,9 +1,12 @@
 import { z } from "zod";
 
+/** A role in one workspace, most powerful first (API ADR-041). */
+export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
+
 /**
  * Workspace entity - the tenancy boundary for vaults, secrets, and members.
- * `role` is the caller's role within that workspace (always "owner" until
- * memberships land in Milestone 2). The counts are live vaults and secrets.
+ * `role` is the caller's role within that workspace, from their membership.
+ * The counts are live vaults and secrets.
  */
 export interface Workspace {
   id: string;
@@ -11,7 +14,7 @@ export interface Workspace {
   slug: string;
   type: "personal" | "org";
   plan: "free" | "pro";
-  role: "owner" | "admin" | "member" | "viewer";
+  role: WorkspaceRole;
   ownerId: string;
   logoUrl: string | null;
   vaultCount: number;
@@ -38,3 +41,13 @@ export const workspaceSchema = z.object({
 
 /** Workspace name rules, mirrored from the API (1–64 chars, trimmed). */
 export const WORKSPACE_NAME_MAX = 64;
+
+/** A live member of a workspace (GET /workspaces/:id/members). */
+export interface Member {
+  userId: string;
+  email: string;
+  fullName: string;
+  avatarUrl: string | null;
+  role: WorkspaceRole;
+  joinedAt: string;
+}

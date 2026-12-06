@@ -156,6 +156,8 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 				r.Get("/{id}", h.Workspace.Get)
 				r.Patch("/{id}", h.Workspace.Update)
 				r.Delete("/{id}", h.Workspace.Delete)
+				// Any member sees who else is in the workspace (Slice 2.3).
+				r.Get("/{id}/members", h.Workspace.Members)
 			})
 
 			// Workspace-scoped routes: X-Workspace-ID is verified once here,

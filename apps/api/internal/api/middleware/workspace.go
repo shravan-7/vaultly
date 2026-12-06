@@ -19,18 +19,19 @@ import (
 // this is Go's canonical form).
 const HeaderWorkspaceID = "X-Workspace-Id"
 
-// WorkspaceAuthorizer resolves whether a user may act in a workspace:
-// ErrWorkspaceNotFound if it doesn't exist, ErrWorkspaceForbidden if it isn't
-// theirs. *service.WorkspaceService satisfies it.
+// WorkspaceAuthorizer resolves whether a user may act in a workspace and
+// with which role: ErrWorkspaceNotFound if it doesn't exist,
+// ErrWorkspaceForbidden if they aren't a member. *service.WorkspaceService
+// satisfies it.
 type WorkspaceAuthorizer interface {
 	Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error)
 }
 
 // WorkspaceScope is the verified workspace a request acts in, and the caller's
-// role there.
+// role there (from their membership, ADR-041).
 type WorkspaceScope struct {
 	ID   uuid.UUID
-	Role string
+	Role service.WorkspaceRole
 }
 
 type workspaceScopeKey struct{}
@@ -53,14 +54,14 @@ func WorkspaceScopeFromContext(ctx context.Context) (WorkspaceScope, error) {
 }
 
 // RequireWorkspace is tenant-isolation layer 2 (SECURITY.md §8): it reads
-// X-Workspace-ID, verifies the authenticated user may act in that workspace,
-// and puts the verified scope on the context. Handlers and services take the
+// X-Workspace-ID, verifies the authenticated user is a live member of that
+// workspace, and puts the verified scope (with their role) on the context. Handlers and services take the
 // workspace id only from there, never from a request body. Mount it after
 // RequireAuth.
 //
 //   - missing or malformed header → 400 bad_request
 //   - no such (or deleted) workspace → 404 not_found
-//   - someone else's workspace → 403 forbidden
+//   - a workspace they aren't a member of → 403 forbidden
 func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +81,8 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 				return
 			}
 
-			if _, err = authz.Authorize(r.Context(), userID, workspaceID); err != nil {
+			ws, err := authz.Authorize(r.Context(), userID, workspaceID)
+			if err != nil {
 				appErr := httperr.FromService(err, "Failed to verify workspace access.")
 				if appErr.HTTPStatus >= http.StatusInternalServerError {
 					log.Error("authorize workspace", zap.Error(err), zap.String("workspace_id", workspaceID.String()))
@@ -89,7 +91,7 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 				return
 			}
 
-			ctx := WithWorkspaceScope(r.Context(), WorkspaceScope{ID: workspaceID, Role: service.RoleOwner})
+			ctx := WithWorkspaceScope(r.Context(), WorkspaceScope{ID: workspaceID, Role: ws.Role})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

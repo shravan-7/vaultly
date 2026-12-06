@@ -80,9 +80,9 @@ func fromAccountEmailError(err error) *apperrors.AppError {
 	}
 }
 
-// fromWorkspaceError maps the tenancy errors (Slice 1.2). A workspace that
-// exists but isn't the caller's is 403, per the slice's acceptance criteria;
-// one that doesn't exist (or was deleted) is 404.
+// fromWorkspaceError maps the tenancy errors (Slice 1.2, 2.3). A workspace
+// that exists but the caller isn't a member of (or whose role can't do the
+// action) is 403; one that doesn't exist (or was deleted) is 404.
 func fromWorkspaceError(err error) *apperrors.AppError {
 	switch {
 	case errors.Is(err, service.ErrWorkspaceNotFound):
@@ -97,6 +97,8 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 		return apperrors.ValidationError(
 			fmt.Sprintf("Name must be 1 to %d characters, with no control characters.", service.WorkspaceNameMaxLen), "name",
 		)
+	case errors.Is(err, service.ErrInvalidWorkspaceRole):
+		return apperrors.ValidationError("Role must be one of: owner, admin, member, viewer.", "role")
 	case errors.Is(err, service.ErrInvalidWorkspaceSlug):
 		return apperrors.ValidationError(fmt.Sprintf("Address must be %d to %d lowercase letters, digits, and single hyphens.",
 			service.WorkspaceSlugMinLen, service.WorkspaceSlugMaxLen), "slug")

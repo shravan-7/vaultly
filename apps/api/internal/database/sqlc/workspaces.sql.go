@@ -70,8 +70,8 @@ type GetWorkspaceByIDRow struct {
 	SecretCount int32              `json:"secret_count"`
 }
 
-// Not owner-filtered on purpose: the service must tell "no such workspace"
-// (404) from "someone else's" (403).
+// Not membership-filtered on purpose: the service must tell "no such
+// workspace" (404) from "not yours" (403).
 func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error) {
 	row := q.db.QueryRow(ctx, getWorkspaceByID, id)
 	var i GetWorkspaceByIDRow
@@ -92,19 +92,23 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWork
 	return i, err
 }
 
-const listWorkspacesByOwner = `-- name: ListWorkspacesByOwner :many
+const listWorkspacesForMember = `-- name: ListWorkspacesForMember :many
 SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
+       m.role AS member_role,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
        (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
         WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
 FROM workspaces w
-WHERE w.owner_id = $1
-  AND w.deleted_at IS NULL
+JOIN workspace_memberships m
+  ON m.workspace_id = w.id
+ AND m.user_id = $1
+ AND m.removed_at IS NULL
+WHERE w.deleted_at IS NULL
 ORDER BY w.created_at, w.id
 `
 
-type ListWorkspacesByOwnerRow struct {
+type ListWorkspacesForMemberRow struct {
 	ID          pgtype.UUID        `json:"id"`
 	Name        string             `json:"name"`
 	Slug        string             `json:"slug"`
@@ -115,19 +119,22 @@ type ListWorkspacesByOwnerRow struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	MemberRole  WorkspaceRole      `json:"member_role"`
 	VaultCount  int32              `json:"vault_count"`
 	SecretCount int32              `json:"secret_count"`
 }
 
-func (q *Queries) ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID) ([]ListWorkspacesByOwnerRow, error) {
-	rows, err := q.db.Query(ctx, listWorkspacesByOwner, ownerID)
+// Every live workspace the user is a live member of, with their role there
+// (ADR-041).
+func (q *Queries) ListWorkspacesForMember(ctx context.Context, userID pgtype.UUID) ([]ListWorkspacesForMemberRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspacesForMember, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListWorkspacesByOwnerRow{}
+	items := []ListWorkspacesForMemberRow{}
 	for rows.Next() {
-		var i ListWorkspacesByOwnerRow
+		var i ListWorkspacesForMemberRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
@@ -139,6 +146,7 @@ func (q *Queries) ListWorkspacesByOwner(ctx context.Context, ownerID pgtype.UUID
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.MemberRole,
 			&i.VaultCount,
 			&i.SecretCount,
 		); err != nil {

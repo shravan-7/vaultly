@@ -6,20 +6,26 @@ INSERT INTO workspaces (name, slug, owner_id, type, plan)
 VALUES (@name, @slug, @owner_id, 'org', 'free')
 RETURNING *;
 
--- name: ListWorkspacesByOwner :many
+-- name: ListWorkspacesForMember :many
+-- Every live workspace the user is a live member of, with their role there
+-- (ADR-041).
 SELECT w.*,
+       m.role AS member_role,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
        (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
         WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
 FROM workspaces w
-WHERE w.owner_id = @owner_id
-  AND w.deleted_at IS NULL
+JOIN workspace_memberships m
+  ON m.workspace_id = w.id
+ AND m.user_id = @user_id
+ AND m.removed_at IS NULL
+WHERE w.deleted_at IS NULL
 ORDER BY w.created_at, w.id;
 
 -- name: GetWorkspaceByID :one
--- Not owner-filtered on purpose: the service must tell "no such workspace"
--- (404) from "someone else's" (403).
+-- Not membership-filtered on purpose: the service must tell "no such
+-- workspace" (404) from "not yours" (403).
 SELECT w.*,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,

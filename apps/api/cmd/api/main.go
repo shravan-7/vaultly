@@ -307,7 +307,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		refresh:      refreshService,
 		accessTokens: accessTokenService,
 		sessions:     sessionRevoker,
-		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db), auditStore, transactor),
+		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db), postgres.NewMembershipStore(db), auditStore, transactor),
 		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
 		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
 		audit:        service.NewAuditService(auditStore),

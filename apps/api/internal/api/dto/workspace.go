@@ -15,7 +15,7 @@ type UpdateWorkspaceRequest struct {
 }
 
 // WorkspaceResponse is a workspace as the caller sees it. Role is the caller's
-// role there ("owner" in Milestone 1). The counts are live (non-deleted)
+// role there, from their membership (ADR-041). The counts are live (non-deleted)
 // vaults and secrets.
 type WorkspaceResponse struct {
 	ID          string  `json:"id"`
@@ -30,4 +30,15 @@ type WorkspaceResponse struct {
 	SecretCount int     `json:"secretCount"`
 	CreatedAt   string  `json:"createdAt"`
 	UpdatedAt   string  `json:"updatedAt"`
+}
+
+// MemberResponse is one live member of a workspace (GET
+// /workspaces/{id}/members).
+type MemberResponse struct {
+	UserID    string  `json:"userId"`
+	Email     string  `json:"email"`
+	FullName  string  `json:"fullName"`
+	AvatarURL *string `json:"avatarUrl"`
+	Role      string  `json:"role"`
+	JoinedAt  string  `json:"joinedAt"`
 }
