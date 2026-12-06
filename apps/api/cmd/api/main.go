@@ -69,6 +69,7 @@ func main() {
 	// multi-write operation — refresh-token rotation and the password-reset
 	// cascade (ADR-019).
 	svcs := newServices(db, rdb, cfg, zapLog)
+	warnLegacySealedSecrets(db, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
@@ -329,4 +330,20 @@ func newPasswordHasher(cfg *config.Config) *password.Hasher {
 		SaltLength:  defaults.SaltLength,
 		KeyLength:   defaults.KeyLength,
 	})
+}
+
+// warnLegacySealedSecrets reports secret versions still sealed with the
+// secret-only binding (ADR-038). They still open, but until
+// `make reseal-secrets` rewrites them, one can be swapped for another version
+// of the same secret by someone with database write access.
+func warnLegacySealedSecrets(db *database.Pool, log *zap.Logger) {
+	n, err := postgres.NewSecretResealStore(db).CountLegacySealedVersions(context.Background())
+	if err != nil {
+		log.Warn("could not count legacy-sealed secret versions", zap.Error(err))
+		return
+	}
+	if n > 0 {
+		log.Warn("secret versions use the legacy encryption binding; run `make reseal-secrets`",
+			zap.Int64("legacy_versions", n))
+	}
 }

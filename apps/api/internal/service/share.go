@@ -411,7 +411,7 @@ func (s *ShareService) Reveal(ctx context.Context, token, unlockToken string) (S
 			return versionErr
 		}
 		var openErr error
-		if fields, openErr = openSecretFields(s.cipher, link.SecretID, version.FieldsEnc); openErr != nil {
+		if fields, openErr = openSecretFields(s.cipher, link.SecretID, version.ID, version.FieldsEnc); openErr != nil {
 			return openErr
 		}
 		return s.record(ctx, &link, nil, shareRecipient, AuditShareLinkViewed, map[string]any{

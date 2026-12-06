@@ -24,8 +24,9 @@ values reach the browser.
    blob copied into another secret's row (by anyone with database write
    access) fails to decrypt instead of revealing the wrong secret. The service
    picks the secret id before the insert so the first version can be bound to
-   it. Versions of one secret share the binding, so copying a version's blob
-   forward (Slice 1.5's restore) stays valid.
+   it. *Amended by ADR-038:* blobs are now bound to their version too
+   (`vaultly/secret/v2:<secret id>:<version id>`, stored with a `v2:`
+   prefix), so a blob can't move between versions of one secret either.
 
 3. **`VAULT_MASTER_KEY` must be 64 hex characters (32 bytes),** checked at
    config load; anything else stops startup, and the error never echoes the

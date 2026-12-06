@@ -62,7 +62,7 @@ func (s *SecretService) GetVersion(ctx context.Context, workspaceID, vaultID, se
 	if !reveal {
 		return view, nil, nil
 	}
-	fields, err := s.open(secretID, v.FieldsEnc)
+	fields, err := s.open(secretID, v.ID, v.FieldsEnc)
 	if err != nil {
 		return SecretVersionView{}, nil, err
 	}
@@ -74,8 +74,8 @@ func (s *SecretService) GetVersion(ctx context.Context, workspaceID, vaultID, se
 
 // RestoreVersion makes an old version's values current again by appending
 // them as a new version: copy-on-restore, so history is never rewritten. The
-// values are re-sealed with a fresh nonce rather than copied byte for byte,
-// so no two versions share a ciphertext. It runs under the same row lock as
+// values are re-sealed for the new version (fresh nonce, the new version's
+// id in the associated data) rather than copied byte for byte. It runs under the same row lock as
 // edits, so restores and edits get consecutive numbers.
 func (s *SecretService) RestoreVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID) (Secret, error) {
 	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
@@ -93,15 +93,16 @@ func (s *SecretService) RestoreVersion(ctx context.Context, workspaceID, vaultID
 		if source.Number == locked.CurrentVersion {
 			return ErrVersionAlreadyCurrent
 		}
-		fields, err := s.open(secretID, source.FieldsEnc)
+		fields, err := s.open(secretID, source.ID, source.FieldsEnc)
 		if err != nil {
 			return err
 		}
-		enc, err := s.seal(secretID, fields)
+		newVersionID := uuid.New()
+		enc, err := s.seal(secretID, newVersionID, fields)
 		if err != nil {
 			return err
 		}
-		created, err := s.store.AddVersion(ctx, workspaceID, secretID, uuid.New(), locked.CurrentVersion+1, enc, userID)
+		created, err := s.store.AddVersion(ctx, workspaceID, secretID, newVersionID, locked.CurrentVersion+1, enc, userID)
 		if err != nil {
 			return err
 		}
