@@ -100,6 +100,12 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 | `DATABASE_MAX_IDLE_CONNS`            | `int`    | No       | `5`     | Maximum number of idle connections kept in the pool.                                                                                                      |
 | `DATABASE_CONN_MAX_LIFETIME_MINUTES` | `int`    | No       | `30`    | Maximum lifetime of a connection before it is recycled.                                                                                                   |
 
+> **Production:** use two roles. Run migrations with the table owner's DSN.
+> The API and worker must use the least-privilege `vaultly_app` role created
+> by `apps/api/scripts/db/app-role.sql`, which doesn't own the tables, so the
+> audit log stays append-only even if the app is compromised (SECURITY.md §9).
+> In development, one DSN for everything is fine.
+
 > **Note:** `DATABASE_URL` is the only required database variable. The pool tuning variables should be left at defaults until profiling shows a bottleneck.
 
 ---

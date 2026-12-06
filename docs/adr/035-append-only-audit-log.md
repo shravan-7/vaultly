@@ -26,8 +26,11 @@ without its record.
      readable. The same update issued directly is refused.
    - A deliberate door: `SET LOCAL vaultly.audit_purge = 'on'` inside a
      transaction allows `DELETE` and `TRUNCATE`, for a future retention job
-     and test resets, but only for a role with the table owner's
-     privileges. Nothing in the app sets it.
+     and test resets, but only when both the current role and the login
+     role (`session_user`) have the table owner's privileges (migration
+     000016). The login check matters: a FK cascade, such as deleting a
+     workspace, runs as the owner, so a `current_user` check alone would let
+     the app role purge history through it. Nothing in the app sets the flag.
 
    **What this does and doesn't stop.** It stops application bugs and any
    role that isn't the table's owner, even one granted `UPDATE`/`DELETE`.
@@ -35,7 +38,8 @@ without its record.
    triggers. So the guarantee against a compromised app depends on the app
    not connecting as the owner. Production must run migrations as the owner
    role and connect the API and worker as a separate non-superuser role with
-   only `INSERT, SELECT` on `audit_logs` (SECURITY.md §9). In development the
+   only `INSERT, SELECT` on `audit_logs` (SECURITY.md §9). The role setup
+   is `apps/api/scripts/db/app-role.sql`. In development the
    app connects as the owner, so there the trigger is a guard against
    mistakes, not against an attacker.
 

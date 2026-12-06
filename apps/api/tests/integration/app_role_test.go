@@ -1,0 +1,83 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// The production role script (scripts/db/app-role.sql) gives the app what it
+// needs and nothing that could rewrite history. Logged in as vaultly_app (a
+// real login, so session_user is the app role as it is in production), the
+// audit log takes inserts but no update, delete or truncate, its triggers
+// can't be disabled, and the purge flag opens nothing, not even through a
+// workspace delete's FK cascade.
+func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t) // some audit rows to aim at
+	ctx := t.Context()
+
+	script, err := os.ReadFile("../../scripts/db/app-role.sql")
+	require.NoError(t, err)
+	for range 2 { // idempotent
+		_, err = app.pool.Exec(ctx, string(script))
+		require.NoError(t, err)
+	}
+	_, err = app.pool.Exec(ctx, `ALTER ROLE vaultly_app PASSWORD 'integration-test-only'`)
+	require.NoError(t, err)
+
+	cfg := app.pool.Config().ConnConfig.Copy()
+	cfg.User, cfg.Password = "vaultly_app", "integration-test-only"
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(context.Background()) })
+
+	var sessionUser string
+	require.NoError(t, conn.QueryRow(ctx, `SELECT session_user`).Scan(&sessionUser))
+	require.Equal(t, "vaultly_app", sessionUser)
+
+	asApp := func(sql string, args ...any) error {
+		return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, sql, args...)
+			return err
+		})
+	}
+
+	// The everyday work is allowed.
+	require.NoError(t, asApp(`SELECT count(*) FROM secrets`))
+	require.NoError(t, asApp(`UPDATE vaults SET description = description WHERE workspace_id = $1`, e.ws))
+	require.NoError(t, asApp(`INSERT INTO audit_logs (workspace_id, actor_email, action, resource_type)
+		VALUES ($1, 'system', 'vault.updated', 'vault')`, e.ws))
+	require.NoError(t, asApp(`SELECT count(*) FROM audit_logs`))
+
+	var before int
+	require.NoError(t, app.pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE workspace_id = $1`, e.ws).Scan(&before))
+	require.Positive(t, before)
+
+	// History can't be rewritten.
+	for name, sql := range map[string]string{
+		"update":           `UPDATE audit_logs SET action = 'tampered'`,
+		"delete":           `DELETE FROM audit_logs`,
+		"truncate":         `TRUNCATE audit_logs`,
+		"disable triggers": `ALTER TABLE audit_logs DISABLE TRIGGER ALL`,
+		"drop trigger":     `DROP TRIGGER audit_logs_no_update_delete ON audit_logs`,
+		"purge door":       `SET LOCAL vaultly.audit_purge = 'on'; DELETE FROM audit_logs`,
+		"schema change":    `ALTER TABLE secrets ADD COLUMN sneaky TEXT`,
+		"migration table":  `DELETE FROM schema_migrations`,
+		// The FK cascade runs as the table owner; the door must still stay
+		// shut because the session is the app's.
+		"purge via workspace cascade": `SET LOCAL vaultly.audit_purge = 'on'; DELETE FROM workspaces WHERE id = '` + e.ws + `'`,
+	} {
+		require.Errorf(t, asApp(sql), "%s must be refused for vaultly_app", name)
+	}
+
+	var after int
+	require.NoError(t, app.pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE workspace_id = $1`, e.ws).Scan(&after))
+	assert.Equal(t, before, after, "the history is intact")
+}
