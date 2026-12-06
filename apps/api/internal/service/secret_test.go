@@ -56,6 +56,11 @@ func newSecretFixture(t *testing.T) secretFixture {
 	return f
 }
 
+// ref locates one of the fixture's secrets.
+func (f *secretFixture) ref(id uuid.UUID) service.SecretRef {
+	return service.SecretRef{WorkspaceID: f.ws, VaultID: f.vault, SecretID: id}
+}
+
 func (f *secretFixture) create(t *testing.T, in *service.SecretInput) service.Secret {
 	t.Helper()
 	sec, err := f.svc.Create(t.Context(), f.ws, f.vault, f.user, in)
@@ -97,7 +102,7 @@ func TestSecret_AllTypesRoundTrip(t *testing.T) {
 				assert.NotContains(t, stored[0].FieldsEnc, v, "no plaintext at rest")
 			}
 
-			got, revealed, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
+			got, revealed, err := f.svc.Reveal(ctx, f.ref(sec.ID), f.user)
 			require.NoError(t, err)
 			assert.Equal(t, sec.ID, got.ID)
 			for k, v := range fields {
@@ -170,30 +175,30 @@ func TestSecret_UpdateVersioning(t *testing.T) {
 	sec := f.create(t, passwordSecret("Admin login"))
 
 	label := "Admin login (rotated)"
-	got, err := f.svc.Update(ctx, f.ws, f.vault, sec.ID, f.user, &service.SecretUpdate{Label: &label, TagsSet: true, Tags: []string{"Ops"}})
+	got, err := f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{Label: &label, TagsSet: true, Tags: []string{"Ops"}})
 	require.NoError(t, err)
 	assert.Equal(t, 1, got.CurrentVersion, "metadata edits don't version")
 	assert.Equal(t, label, got.Label)
 	assert.Equal(t, []string{"ops"}, got.Tags)
 
 	same := service.SecretFields{"username": "admin", "password": "s3cr3t-value"}
-	got, err = f.svc.Update(ctx, f.ws, f.vault, sec.ID, f.user, &service.SecretUpdate{Fields: same})
+	got, err = f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{Fields: same})
 	require.NoError(t, err)
 	assert.Equal(t, 1, got.CurrentVersion, "unchanged values don't version")
 
 	next := service.SecretFields{"username": "admin", "password": "n3w-value"}
-	got, err = f.svc.Update(ctx, f.ws, f.vault, sec.ID, f.user, &service.SecretUpdate{Fields: next})
+	got, err = f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{Fields: next})
 	require.NoError(t, err)
 	assert.Equal(t, 2, got.CurrentVersion)
 	versions := f.store.Versions(sec.ID)
 	require.Len(t, versions, 2, "history is kept")
 	assert.Equal(t, []int{1, 2}, []int{versions[0].Number, versions[1].Number})
 
-	_, revealed, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
+	_, revealed, err := f.svc.Reveal(ctx, f.ref(sec.ID), f.user)
 	require.NoError(t, err)
 	assert.Equal(t, "n3w-value", revealed["password"])
 
-	_, err = f.svc.Update(ctx, f.ws, f.vault, sec.ID, f.user, &service.SecretUpdate{Fields: service.SecretFields{"key": "x"}})
+	_, err = f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{Fields: service.SecretFields{"key": "x"}})
 	require.ErrorIs(t, err, service.ErrInvalidSecret, "fields must match the secret's (immutable) type")
 }
 
@@ -207,12 +212,12 @@ func TestSecret_Expiry(t *testing.T) {
 	require.NotNil(t, sec.ExpiresAt)
 	assert.True(t, future.Equal(*sec.ExpiresAt))
 
-	got, err := f.svc.Update(ctx, f.ws, f.vault, sec.ID, f.user, &service.SecretUpdate{SetExpiresAt: true})
+	got, err := f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{SetExpiresAt: true})
 	require.NoError(t, err)
 	assert.Nil(t, got.ExpiresAt, "an explicit null clears the expiry")
 
 	past := time.Now().Add(-time.Hour)
-	_, err = f.svc.Update(ctx, f.ws, f.vault, sec.ID, f.user, &service.SecretUpdate{SetExpiresAt: true, ExpiresAt: &past})
+	_, err = f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{SetExpiresAt: true, ExpiresAt: &past})
 	require.ErrorIs(t, err, service.ErrInvalidSecret)
 }
 
@@ -225,11 +230,11 @@ func TestSecret_CiphertextIsBoundToItsSecret(t *testing.T) {
 	b := f.create(t, passwordSecret("B"))
 
 	f.store.SetFieldsEnc(b.ID, 1, f.store.Versions(a.ID)[0].FieldsEnc)
-	_, _, err := f.svc.Reveal(ctx, f.ws, f.vault, b.ID, f.user)
+	_, _, err := f.svc.Reveal(ctx, f.ref(b.ID), f.user)
 	require.ErrorIs(t, err, service.ErrSecretDecrypt)
 
 	f.store.SetFieldsEnc(a.ID, 1, "dGFtcGVyZWQ=")
-	_, _, err = f.svc.Reveal(ctx, f.ws, f.vault, a.ID, f.user)
+	_, _, err = f.svc.Reveal(ctx, f.ref(a.ID), f.user)
 	require.ErrorIs(t, err, service.ErrSecretDecrypt)
 }
 
@@ -240,16 +245,16 @@ func TestSecret_ScopedToVaultAndWorkspace(t *testing.T) {
 	other, err := f.vaultSv.Create(ctx, f.ws, f.user, service.VaultInput{Name: "Staging"})
 	require.NoError(t, err)
 
-	_, err = f.svc.Get(ctx, f.ws, other.ID, sec.ID)
+	_, err = f.svc.Get(ctx, service.SecretRef{WorkspaceID: f.ws, VaultID: other.ID, SecretID: sec.ID})
 	require.ErrorIs(t, err, service.ErrSecretNotFound, "a secret is only reachable through its own vault")
-	_, _, err = f.svc.Reveal(ctx, f.ws, other.ID, sec.ID, f.user)
+	_, _, err = f.svc.Reveal(ctx, service.SecretRef{WorkspaceID: f.ws, VaultID: other.ID, SecretID: sec.ID}, f.user)
 	require.ErrorIs(t, err, service.ErrSecretNotFound)
 
-	_, err = f.svc.Get(ctx, uuid.New(), f.vault, sec.ID)
+	_, err = f.svc.Get(ctx, service.SecretRef{WorkspaceID: uuid.New(), VaultID: f.vault, SecretID: sec.ID})
 	require.ErrorIs(t, err, service.ErrVaultNotFound, "another workspace can't reach the vault")
 
 	require.NoError(t, f.vaultSv.Delete(ctx, f.ws, f.vault, f.user))
-	_, _, err = f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
+	_, _, err = f.svc.Reveal(ctx, f.ref(sec.ID), f.user)
 	require.ErrorIs(t, err, service.ErrVaultNotFound, "a deleted vault takes its secrets with it")
 }
 
@@ -259,8 +264,8 @@ func TestSecret_TrashAndRestore(t *testing.T) {
 	keep := f.create(t, passwordSecret("Keep"))
 	trash := f.create(t, passwordSecret("Trash me"))
 
-	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, trash.ID, f.user))
-	require.ErrorIs(t, f.svc.Trash(ctx, f.ws, f.vault, trash.ID, f.user), service.ErrSecretNotFound)
+	require.NoError(t, f.svc.Trash(ctx, f.ref(trash.ID), f.user))
+	require.ErrorIs(t, f.svc.Trash(ctx, f.ref(trash.ID), f.user), service.ErrSecretNotFound)
 
 	page, err := f.svc.List(ctx, f.ws, f.vault, &service.SecretFilter{}, 20, 0)
 	require.NoError(t, err)
@@ -273,10 +278,10 @@ func TestSecret_TrashAndRestore(t *testing.T) {
 	assert.Equal(t, trash.ID, page.Secrets[0].ID)
 
 	label := "edit"
-	_, err = f.svc.Update(ctx, f.ws, f.vault, trash.ID, f.user, &service.SecretUpdate{Label: &label})
+	_, err = f.svc.Update(ctx, f.ref(trash.ID), f.user, &service.SecretUpdate{Label: &label})
 	require.ErrorIs(t, err, service.ErrSecretNotFound, "trashed secrets can't be edited")
 
-	restored, err := f.svc.Restore(ctx, f.ws, f.vault, trash.ID, f.user)
+	restored, err := f.svc.Restore(ctx, f.ref(trash.ID), f.user)
 	require.NoError(t, err)
 	assert.Equal(t, service.SecretStatusActive, restored.Status)
 }

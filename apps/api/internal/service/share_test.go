@@ -40,7 +40,7 @@ func newShareFixture(t *testing.T) *shareFixture {
 
 func (f *shareFixture) share(t *testing.T, in service.ShareInput) service.CreatedShareLink {
 	t.Helper()
-	created, err := f.shares.Create(context.Background(), f.ws, f.vault, f.secret.ID, f.user, in)
+	created, err := f.shares.Create(context.Background(), f.ref(f.secret.ID), f.user, in)
 	require.NoError(t, err)
 	return created
 }
@@ -57,7 +57,7 @@ func TestShare_CreateValidation(t *testing.T) {
 		"short password": {TTL: "1h", Password: "short"},
 		"long password":  {TTL: "1h", Password: strings.Repeat("p", 73)},
 	} {
-		_, err := f.shares.Create(ctx, f.ws, f.vault, f.secret.ID, f.user, in)
+		_, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, in)
 		require.ErrorIsf(t, err, service.ErrInvalidSecret, name)
 	}
 
@@ -67,15 +67,15 @@ func TestShare_CreateValidation(t *testing.T) {
 	assert.Equal(t, 1, created.Link.VersionNumber)
 	assert.False(t, created.Link.PasswordProtected())
 
-	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, f.secret.ID, f.user))
-	_, err := f.shares.Create(ctx, f.ws, f.vault, f.secret.ID, f.user, service.ShareInput{TTL: "1h"})
+	require.NoError(t, f.svc.Trash(ctx, f.ref(f.secret.ID), f.user))
+	_, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, service.ShareInput{TTL: "1h"})
 	require.ErrorIs(t, err, service.ErrSecretNotFound, "trashed secrets can't be shared")
 }
 
 func TestShare_ExpiredSecretCantBeShared(t *testing.T) {
 	f := newShareFixture(t)
 	f.store.SetExpiresAt(f.secret.ID, time.Now().Add(-time.Minute))
-	_, err := f.shares.Create(context.Background(), f.ws, f.vault, f.secret.ID, f.user, service.ShareInput{TTL: "1h"})
+	_, err := f.shares.Create(context.Background(), f.ref(f.secret.ID), f.user, service.ShareInput{TTL: "1h"})
 	require.ErrorIs(t, err, service.ErrSecretExpired)
 }
 
@@ -85,7 +85,7 @@ func TestShare_ViewsAndSnapshot(t *testing.T) {
 	ctx := context.Background()
 	f := newShareFixture(t)
 	created := f.share(t, service.ShareInput{TTL: "1h", MaxViews: intPtr(2)})
-	_, err := f.svc.Update(ctx, f.ws, f.vault, f.secret.ID, f.user, &service.SecretUpdate{Fields: service.SecretFields{"key": "sk_v2"}})
+	_, err := f.svc.Update(ctx, f.ref(f.secret.ID), f.user, &service.SecretUpdate{Fields: service.SecretFields{"key": "sk_v2"}})
 	require.NoError(t, err)
 
 	for range 3 {
@@ -166,10 +166,10 @@ func TestShare_ExpiryRevocationAndGoneSecret(t *testing.T) {
 		"another workspace can't revoke it")
 
 	live := f.share(t, service.ShareInput{TTL: "1h"})
-	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, f.secret.ID, f.user))
+	require.NoError(t, f.svc.Trash(ctx, f.ref(f.secret.ID), f.user))
 	_, err = f.shares.Inspect(ctx, live.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired, "trashing the secret ends its links")
-	_, err = f.svc.Restore(ctx, f.ws, f.vault, f.secret.ID, f.user)
+	_, err = f.svc.Restore(ctx, f.ref(f.secret.ID), f.user)
 	require.NoError(t, err)
 	_, err = f.shares.Inspect(ctx, live.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired, "restoring the secret doesn't revive its links")

@@ -227,11 +227,11 @@ type CreatedShareLink struct {
 
 // Create shares a secret's current version (a snapshot: later edits don't
 // change what the link shows).
-func (s *ShareService) Create(ctx context.Context, workspaceID, vaultID, secretID, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
+	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return CreatedShareLink{}, err
 	}
-	secret, err := s.secrets.Get(ctx, workspaceID, vaultID, secretID)
+	secret, err := s.secrets.Get(ctx, ref)
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
@@ -245,7 +245,7 @@ func (s *ShareService) Create(ctx context.Context, workspaceID, vaultID, secretI
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
-	version, err := s.secrets.CurrentVersion(ctx, workspaceID, vaultID, secretID)
+	version, err := s.secrets.CurrentVersion(ctx, ref)
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
@@ -258,14 +258,14 @@ func (s *ShareService) Create(ctx context.Context, workspaceID, vaultID, secretI
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		var createErr error
 		link, createErr = s.links.Create(ctx, &NewShareLinkRecord{
-			WorkspaceID: workspaceID, SecretID: secretID, SecretVersionID: version.ID,
+			WorkspaceID: ref.WorkspaceID, SecretID: ref.SecretID, SecretVersionID: version.ID,
 			TokenHash: token.Hash, PasswordHash: passwordHash, MaxViews: in.MaxViews,
 			ExpiresAt: token.ExpiresAt, CreatedBy: userID,
 		})
 		if createErr != nil {
 			return createErr
 		}
-		link.SecretLabel, link.VaultID, link.VersionNumber = secret.Label, vaultID, version.Number
+		link.SecretLabel, link.VaultID, link.VersionNumber = secret.Label, ref.VaultID, version.Number
 		return s.record(ctx, &link, actor(userID), "", AuditShareLinkCreated, map[string]any{
 			"ttl": in.TTL, "maxViews": in.MaxViews, "passwordProtected": passwordHash != "",
 			metaVersion: version.Number, "expiresAt": link.ExpiresAt.UTC().Format(time.RFC3339),
@@ -425,7 +425,7 @@ func (s *ShareService) Reveal(ctx context.Context, token, unlockToken string) (S
 			return consumeErr
 		}
 		link.ViewCount = count
-		version, versionErr := s.secrets.GetVersion(ctx, link.WorkspaceID, link.VaultID, link.SecretID, link.SecretVersionID)
+		version, versionErr := s.secrets.GetVersion(ctx, link.SecretRef(), link.SecretVersionID)
 		if versionErr != nil {
 			return versionErr
 		}
@@ -532,4 +532,9 @@ func (s *ShareService) countUnlockAttempt(ctx context.Context, linkID uuid.UUID)
 		}
 	}
 	return visitorKey, attempt, nil
+}
+
+// SecretRef locates the secret the link shares.
+func (l *ShareLink) SecretRef() SecretRef {
+	return SecretRef{WorkspaceID: l.WorkspaceID, VaultID: l.VaultID, SecretID: l.SecretID}
 }

@@ -20,7 +20,7 @@ const HeaderShareUnlock = "X-Share-Unlock"
 
 // ShareService is the consumer-owned port for share links (Slice 1.8).
 type ShareService interface {
-	Create(ctx context.Context, workspaceID, vaultID, secretID, userID uuid.UUID, in service.ShareInput) (service.CreatedShareLink, error)
+	Create(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in service.ShareInput) (service.CreatedShareLink, error)
 	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error)
 	Revoke(ctx context.Context, workspaceID, id, userID uuid.UUID) error
 	Inspect(ctx context.Context, token string) (service.ShareLink, error)
@@ -68,7 +68,7 @@ func toShareLinkResponse(l *service.ShareLink) dto.ShareLinkResponse {
 
 // Create handles POST /vaults/{id}/secrets/{sid}/share.
 func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
-	ws, vault, secret, ok := secretTarget(w, r, true)
+	ref, ok := secretTarget(w, r, true)
 	if !ok {
 		return
 	}
@@ -80,7 +80,7 @@ func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	created, err := h.shares.Create(r.Context(), ws, vault, secret, userID, service.ShareInput{
+	created, err := h.shares.Create(r.Context(), ref, userID, service.ShareInput{
 		TTL: req.TTL, MaxViews: req.MaxViews, Password: req.Password,
 	})
 	if err != nil {

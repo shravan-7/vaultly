@@ -34,6 +34,8 @@ The API service (`apps/api/`) is a Go 1.23+ backend that provides a REST API and
 - Secret status: `active`, `expired`, `trashed`
 - Environment tags: `production`, `staging`, `development`, `other`
 
+**SecretRef** — Where a secret lives: `{WorkspaceID, VaultID, SecretID}`. Every secret operation is scoped by all three (tenant isolation), so service, store and handler methods take one `SecretRef` rather than three loose ids. The acting user stays a separate argument.
+
 **Secret Version** — Immutable snapshot of secret field values. Encrypted as a single JSON blob using AES-256-GCM.
 
 ### Access Control
