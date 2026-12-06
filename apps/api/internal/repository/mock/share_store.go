@@ -22,8 +22,27 @@ type ShareLinkStore struct {
 }
 
 // NewShareLinkStore returns an empty store over secrets.
+// Trashing a secret in secrets revokes its links here, as in postgres.
 func NewShareLinkStore(secrets *SecretStore) *ShareLinkStore {
-	return &ShareLinkStore{links: map[uuid.UUID]*service.ShareLink{}, byHash: map[string]uuid.UUID{}, secrets: secrets}
+	s := &ShareLinkStore{links: map[uuid.UUID]*service.ShareLink{}, byHash: map[string]uuid.UUID{}, secrets: secrets}
+	secrets.mu.Lock()
+	secrets.onTrash = s.revokeForSecret
+	secrets.mu.Unlock()
+	return s
+}
+
+func (s *ShareLinkStore) revokeForSecret(secretID uuid.UUID) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	now := time.Now()
+	for _, l := range s.links {
+		if l.SecretID == secretID && l.RevokedAt == nil {
+			l.RevokedAt = &now
+			n++
+		}
+	}
+	return n
 }
 
 // Expire backdates a link's expiry (tests simulate time passing).
@@ -39,7 +58,8 @@ func (s *ShareLinkStore) enrich(l *service.ShareLink) service.ShareLink {
 	defer s.secrets.mu.Unlock()
 	if sec, ok := s.secrets.secrets[l.SecretID]; ok {
 		out.SecretLabel, out.SecretType, out.VaultID = sec.Label, sec.Type, sec.VaultID
-		out.SecretLive = sec.Status != service.SecretStatusTrashed
+		status := service.EffectiveStatus(sec.Status, sec.ExpiresAt, time.Now())
+		out.SecretLive = status != service.SecretStatusTrashed && status != service.SecretStatusExpired
 	}
 	for i := range s.secrets.versions[l.SecretID] {
 		if s.secrets.versions[l.SecretID][i].ID == l.SecretVersionID {
@@ -77,7 +97,7 @@ func (s *ShareLinkStore) ConsumeView(_ context.Context, id uuid.UUID) (int, erro
 	defer s.mu.Unlock()
 	l := s.links[id]
 	if l == nil || l.RevokedAt != nil || !l.ExpiresAt.After(time.Now()) ||
-		(l.MaxViews != nil && l.ViewCount >= *l.MaxViews) {
+		(l.MaxViews != nil && l.ViewCount >= *l.MaxViews) || !s.enrich(l).SecretLive {
 		return 0, service.ErrShareLinkUnusable
 	}
 	l.ViewCount++
@@ -90,7 +110,8 @@ func (s *ShareLinkStore) List(_ context.Context, workspaceID uuid.UUID, secretID
 	var all []service.ShareLink
 	for _, l := range s.links {
 		e := s.enrich(l)
-		if e.WorkspaceID != workspaceID || (secretID != nil && e.SecretID != *secretID) || !e.SecretLive {
+		trashed := s.secrets.isTrashed(e.SecretID)
+		if e.WorkspaceID != workspaceID || (secretID != nil && e.SecretID != *secretID) || trashed {
 			continue
 		}
 		if activeOnly && e.State(time.Now()) != service.ShareStateActive {

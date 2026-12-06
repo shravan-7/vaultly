@@ -43,7 +43,7 @@ var AuditActions = []string{
 	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,
-	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlockFailed,
+	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,
 }
 
 // ErrInvalidAuditCursor: the pagination cursor isn't one this API issued.

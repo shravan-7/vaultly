@@ -152,13 +152,27 @@ WHERE id = @id
   AND workspace_id = @workspace_id
   AND deleted_at IS NULL;
 
--- name: TrashSecret :execrows
-UPDATE secrets
-SET status = 'trashed', deleted_at = now(), updated_at = now()
-WHERE id = @id
-  AND vault_id = @vault_id
-  AND workspace_id = @workspace_id
-  AND deleted_at IS NULL;
+-- name: TrashSecret :one
+-- Into the trash. Its share links are revoked in the same statement, so they
+-- stay dead if the secret is restored (ADR-036). trashed is 0 when there was
+-- no such untrashed secret.
+WITH trashed AS (
+    UPDATE secrets AS sec
+    SET status = 'trashed', deleted_at = now(), updated_at = now()
+    WHERE sec.id = @id
+      AND sec.vault_id = @vault_id
+      AND sec.workspace_id = @workspace_id
+      AND sec.deleted_at IS NULL
+    RETURNING sec.id AS secret_id
+), revoked AS (
+    UPDATE share_links AS l
+    SET revoked_at = now()
+    WHERE l.secret_id IN (SELECT t.secret_id FROM trashed AS t)
+      AND l.revoked_at IS NULL
+    RETURNING l.id
+)
+SELECT (SELECT count(*) FROM trashed)::bigint AS trashed,
+       (SELECT count(*) FROM revoked)::bigint AS revoked_links;
 
 -- name: RestoreSecret :execrows
 -- Out of the trash: active, or expired if its date passed meanwhile.

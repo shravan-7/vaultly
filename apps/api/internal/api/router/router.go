@@ -3,6 +3,7 @@ package router
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -228,7 +229,7 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 			next.ServeHTTP(ww, r)
 			log.Info("http request",
 				zap.String(logger.AccessFieldMethod, r.Method),
-				zap.String(logger.AccessFieldPath, r.URL.Path),
+				zap.String(logger.AccessFieldPath, loggedPath(r.URL.Path)),
 				zap.Int(logger.AccessFieldStatus, ww.Status()),
 				zap.Int(logger.AccessFieldBytes, ww.BytesWritten()),
 				zap.Duration(logger.AccessFieldDuration, time.Since(start)),
@@ -238,3 +239,19 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 		})
 	}
 }
+
+// loggedPath is the request path as written to the access log. A share link's
+// token is a bearer credential (only its hash is stored, ADR-036), so the
+// segment after "/share/" is redacted: anyone reading logs could otherwise
+// redeem the link.
+func loggedPath(path string) string {
+	segments := strings.Split(path, "/")
+	for i := 0; i < len(segments)-1; i++ {
+		if segments[i] == "share" && segments[i+1] != "" {
+			segments[i+1] = redactedSegment
+		}
+	}
+	return strings.Join(segments, "/")
+}
+
+const redactedSegment = "[redacted]"

@@ -45,6 +45,7 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "share_link.created",
       "share_link.viewed",
       "share_link.revoked",
+      "share_link.unlocked",
       "share_link.unlock_failed",
     ],
   },

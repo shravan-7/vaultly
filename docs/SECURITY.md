@@ -410,8 +410,8 @@ All checks happen in the service layer before any decryption is attempted.
 - The password is **never stored plaintext** — bcrypt hash (cost 12) stored in `share_links.password_hash`.
 - The unlock endpoint (`POST /api/v1/share/:token/unlock`) accepts the password, compares with bcrypt, and if correct returns a random unlock token and stores `share_unlock:{token_hash}:{unlock_token_hash}` with a 5-minute TTL.
 - The view endpoint requires that unlock token (`X-Share-Unlock`) before decrypting.
-- Ten wrong passwords lock a link's unlock for 15 minutes (per-link Redis counter, as for account lockout); each failure is audited as `share_link.unlock_failed`.
-- The plaintext password is never logged.
+- Ten wrong passwords lock a link's unlock for 15 minutes (per-link Redis counter, as for account lockout); each failure is audited as `share_link.unlock_failed`, each success as `share_link.unlocked`.
+- The plaintext password is never logged, and neither is the share token: the API access log redacts the path segment after `/share/`.
 
 ### 5.4 Audit Trail
 

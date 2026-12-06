@@ -8,10 +8,12 @@ VALUES (@workspace_id, @secret_id, @secret_version_id, @token_hash, sqlc.narg(pa
 RETURNING *;
 
 -- name: GetShareLinkByTokenHash :one
--- Public lookup. Also reports whether the shared secret is still reachable:
--- a trashed secret, deleted vault or deleted workspace ends its links.
+-- Public lookup. Also reports whether the shared secret can still be served:
+-- a trashed or expired secret, deleted vault or deleted workspace ends its
+-- links (an expired secret can't be shared either, ADR-036).
 SELECT l.*, s.type AS secret_type, s.label AS secret_label, s.vault_id,
-       (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL)::bool AS secret_live
+       (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
+        AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now()))::bool AS secret_live
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
@@ -20,15 +22,23 @@ WHERE l.token_hash = @token_hash;
 
 -- name: ConsumeShareLinkView :one
 -- Atomically spends one view of a usable link and returns the new count.
--- No row means the link isn't usable (revoked, expired or exhausted), so
--- concurrent viewers can never exceed max_views.
-UPDATE share_links
-SET view_count = view_count + 1
-WHERE id = @id
-  AND revoked_at IS NULL
-  AND expires_at > now()
-  AND (max_views IS NULL OR view_count < max_views)
-RETURNING view_count;
+-- No row means the link isn't usable (revoked, expired or exhausted, or its
+-- secret stopped being servable since the lookup), so concurrent viewers can
+-- never exceed max_views. Trashing a secret revokes its links in one
+-- statement, which this row lock serialises against.
+UPDATE share_links AS l
+SET view_count = l.view_count + 1
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id
+JOIN workspaces w ON w.id = s.workspace_id
+WHERE l.id = @id
+  AND s.id = l.secret_id
+  AND l.revoked_at IS NULL
+  AND l.expires_at > now()
+  AND (l.max_views IS NULL OR l.view_count < l.max_views)
+  AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
+  AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+RETURNING l.view_count;
 
 -- name: ListShareLinks :many
 -- A workspace's links, newest first, optionally for one secret. With
@@ -37,6 +47,7 @@ SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.vi
        l.expires_at, l.revoked_at, l.created_by, l.created_at,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
+       (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now()))::bool AS secret_live,
        count(*) OVER () AS total_count
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
@@ -48,7 +59,8 @@ WHERE l.workspace_id = @workspace_id
   AND (sqlc.narg(secret_id)::uuid IS NULL OR l.secret_id = sqlc.narg(secret_id)::uuid)
   AND (NOT @active_only::bool
        OR (l.revoked_at IS NULL AND l.expires_at > now()
-           AND (l.max_views IS NULL OR l.view_count < l.max_views)))
+           AND (l.max_views IS NULL OR l.view_count < l.max_views)
+           AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())))
 ORDER BY l.created_at DESC, l.id
 LIMIT @page_limit OFFSET @page_offset;
 

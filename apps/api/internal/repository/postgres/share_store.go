@@ -136,7 +136,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID uuid.UUID, secretID *
 			VaultID: uuid.UUID(r.VaultID.Bytes), SecretLabel: r.SecretLabel, VersionNumber: int(r.VersionNumber),
 			MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
 			RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
-			SecretLive: true, HasPassword: r.PasswordProtected,
+			SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
 		}
 		page.Total = int(r.TotalCount)
 	}
