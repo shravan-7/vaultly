@@ -36,6 +36,8 @@ export function describeEntry(e: AuditEntry): string {
         ? `moved to trash · ${revoked} share link${revoked === 1 ? "" : "s"} revoked`
         : "";
     }
+    case "secret.expired":
+      return "expiry date passed";
     case "secret.restored":
       return `out of the trash (${str("status") ?? "active"})`;
     case "vault.updated": {

@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Audit actions (Slice 1.7, ADR-035). Share-link actions join in Slice 1.8.
+// Audit actions (Slice 1.7, ADR-035). Share-link actions are in share.go.
 const (
 	AuditWorkspaceCreated = "workspace.created"
 	AuditWorkspaceRenamed = "workspace.renamed"
@@ -25,6 +25,7 @@ const (
 	AuditSecretViewed          = "secret.viewed"
 	AuditSecretDeleted         = "secret.deleted"
 	AuditSecretRestored        = "secret.restored"
+	AuditSecretExpired         = "secret.expired" // system: the daily expiry job
 	AuditSecretVersionViewed   = "secret.version_viewed"
 	AuditSecretVersionRestored = "secret.version_restored"
 	AuditSecretVersionLabeled  = "secret.version_labeled"
@@ -39,7 +40,7 @@ const (
 
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
-	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored,
+	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired,
 	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,

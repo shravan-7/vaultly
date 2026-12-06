@@ -371,6 +371,22 @@ func NewSecretExpiryStore(pool *database.Pool) service.SecretExpiryStore {
 	return &secretExpiryStore{pool: pool}
 }
 
-func (s *secretExpiryStore) ExpireDue(ctx context.Context) (int64, error) {
-	return sqlc.New(s.pool).ExpireDueSecrets(ctx)
+func (s *secretExpiryStore) ExpireDue(ctx context.Context) ([]service.ExpiredSecret, error) {
+	q := sqlc.New(s.pool)
+	if tx, ok := txFromContext(ctx); ok {
+		q = sqlc.New(tx)
+	}
+	rows, err := q.ExpireDueSecrets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.ExpiredSecret, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = service.ExpiredSecret{
+			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), VaultID: uuid.UUID(r.VaultID.Bytes),
+			Label: r.Label, ExpiresAt: r.ExpiresAt.Time,
+		}
+	}
+	return out, nil
 }

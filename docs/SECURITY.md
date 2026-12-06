@@ -488,10 +488,10 @@ Service methods receive the `workspace_id` from context and pass it to every rep
 
 ### Audit Log Integrity
 
-- The `audit_logs` table refuses `UPDATE`, `DELETE` and `TRUNCATE` through triggers, for every role including the table owner (ADR-035). The only exceptions are the FK's own `actor_id → NULL` when a user is deleted, and a deliberate `SET LOCAL vaultly.audit_purge = 'on'` door for retention jobs. In production the application should also connect as a non-superuser role with only `INSERT, SELECT` on `audit_logs` (a superuser can disable triggers).
+- The `audit_logs` table refuses `UPDATE`, `DELETE` and `TRUNCATE` through triggers, whatever privileges a role holds (ADR-035). The only exceptions are the users FK's own `actor_id → NULL` when a user is deleted (allowed only as that referential action), and a deliberate `SET LOCAL vaultly.audit_purge = 'on'` door for retention jobs that opens only for the table owner. The owner and superusers can disable triggers, so **in production the API and worker must connect as a separate non-superuser role that does not own the tables**, with only `INSERT, SELECT` on `audit_logs`; migrations run as the owner.
 - Every change is recorded in the same transaction as the change, and every reveal records `secret.viewed` before any value is returned: if recording fails, so does the operation.
 - The Go repository layer only exposes an `Insert` method for audit logs — no update or delete methods exist.
-- System-generated events (e.g. cron-triggered TTL revocations) set `actor_id = NULL` and `actor_email = "system"` so they are distinguishable from user actions.
+- System-generated events set `actor_id = NULL` and `actor_email = "system"` so they are distinguishable from user actions. Today that is `secret.expired`, recorded by the daily expiry job in the same transaction as the status change.
 
 ### Sensitive Data in Logs
 

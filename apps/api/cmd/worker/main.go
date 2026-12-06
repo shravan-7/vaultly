@@ -66,7 +66,8 @@ func run() int {
 	cleanup := service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), zapLog)
 
 	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
-	expiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(db), zapLog)
+	expiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(db), postgres.NewTransactor(db),
+		postgres.NewAuditStore(db), zapLog)
 	if err = srv.Start(jobs.NewMux(jobs.Handlers{Tokens: cleanup, Secrets: expiry})); err != nil {
 		zapLog.Error("failed to start task server", zap.Error(err))
 		return 1

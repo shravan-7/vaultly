@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
@@ -54,11 +55,17 @@ func TestSecretExpiry(t *testing.T) {
 	require.Len(t, page.Secrets, 1)
 	assert.Equal(t, sec.ID, page.Secrets[0].ID)
 
-	expiry := service.NewSecretExpiryService(f.store, zap.NewNop())
+	expiry := service.NewSecretExpiryService(f.store, mock.NewTransactor(), f.audit, zap.NewNop())
 	require.NoError(t, expiry.ExpireDueSecrets(ctx))
 	assert.Equal(t, service.SecretStatusExpired, f.store.StoredStatus(sec.ID))
 	assert.Equal(t, service.SecretStatusActive, f.store.StoredStatus(keep.ID))
+	entries := f.audit.Entries()
+	last := entries[len(entries)-1]
+	assert.Equal(t, service.AuditSecretExpired, last.Action, "the job records a system event")
+	assert.Nil(t, last.ActorID)
+	assert.Equal(t, sec.ID, *last.ResourceID)
 	require.NoError(t, expiry.ExpireDueSecrets(ctx), "idempotent")
+	assert.Len(t, f.audit.Entries(), len(entries), "nothing new to record")
 
 	_, fields, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
 	require.NoError(t, err)

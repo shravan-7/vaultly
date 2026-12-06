@@ -34,6 +34,7 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "secret.viewed",
       "secret.deleted",
       "secret.restored",
+      "secret.expired",
       "secret.version_viewed",
       "secret.version_restored",
       "secret.version_labeled",

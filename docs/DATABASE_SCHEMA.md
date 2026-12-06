@@ -642,9 +642,10 @@ CREATE INDEX audit_logs_resource_idx
 CREATE INDEX audit_logs_action_idx
     ON audit_logs (workspace_id, action);
 
--- Append-only for every role (ADR-035): a row trigger refuses UPDATE (except
--- the FK's actor_id → NULL) and DELETE, a statement trigger refuses TRUNCATE,
--- unless the transaction set vaultly.audit_purge = 'on'.
+-- Append-only (ADR-035): a row trigger refuses UPDATE (except the users FK's
+-- own ON DELETE SET NULL of actor_id) and DELETE, a statement trigger refuses
+-- TRUNCATE, unless the transaction set vaultly.audit_purge = 'on' and the
+-- role has the table owner's privileges (migration 000014).
 CREATE TRIGGER audit_logs_no_update_delete
     BEFORE UPDATE OR DELETE ON audit_logs
     FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only();

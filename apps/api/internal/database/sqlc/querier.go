@@ -41,8 +41,9 @@ type Querier interface {
 	// soft-deleted workspace is gone for every caller.
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
 	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
-	// become 'expired'. updated_at is left alone: nobody edited them.
-	ExpireDueSecrets(ctx context.Context) (int64, error)
+	// become 'expired'. updated_at is left alone: nobody edited them. Returns
+	// them so the job can record a system event for each (ADR-035).
+	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)

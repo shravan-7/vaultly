@@ -156,22 +156,50 @@ func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersi
 	return i, err
 }
 
-const expireDueSecrets = `-- name: ExpireDueSecrets :execrows
+const expireDueSecrets = `-- name: ExpireDueSecrets :many
 UPDATE secrets
 SET status = 'expired'
 WHERE status = 'active'
   AND expires_at IS NOT NULL
   AND expires_at <= now()
+RETURNING id, workspace_id, vault_id, label, expires_at
 `
 
+type ExpireDueSecretsRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	VaultID     pgtype.UUID        `json:"vault_id"`
+	Label       string             `json:"label"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+}
+
 // The daily expiry job (Slice 1.6): active secrets whose expiry has passed
-// become 'expired'. updated_at is left alone: nobody edited them.
-func (q *Queries) ExpireDueSecrets(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, expireDueSecrets)
+// become 'expired'. updated_at is left alone: nobody edited them. Returns
+// them so the job can record a system event for each (ADR-035).
+func (q *Queries) ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error) {
+	rows, err := q.db.Query(ctx, expireDueSecrets)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []ExpireDueSecretsRow{}
+	for rows.Next() {
+		var i ExpireDueSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.VaultID,
+			&i.Label,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getCurrentSecretVersion = `-- name: GetCurrentSecretVersion :one

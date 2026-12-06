@@ -186,14 +186,16 @@ WHERE id = @id
   AND workspace_id = @workspace_id
   AND deleted_at IS NOT NULL;
 
--- name: ExpireDueSecrets :execrows
+-- name: ExpireDueSecrets :many
 -- The daily expiry job (Slice 1.6): active secrets whose expiry has passed
--- become 'expired'. updated_at is left alone: nobody edited them.
+-- become 'expired'. updated_at is left alone: nobody edited them. Returns
+-- them so the job can record a system event for each (ADR-035).
 UPDATE secrets
 SET status = 'expired'
 WHERE status = 'active'
   AND expires_at IS NOT NULL
-  AND expires_at <= now();
+  AND expires_at <= now()
+RETURNING id, workspace_id, vault_id, label, expires_at;
 
 -- name: ListWorkspaceTags :many
 -- Every tag in use in a workspace (live vaults, untrashed secrets) with how
