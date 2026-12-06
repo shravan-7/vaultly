@@ -68,6 +68,19 @@ func TestExpiry_EffectiveStatusAndDailyJob(t *testing.T) {
 	assert.Equal(t, "active", storedStatus(t, later.ID))
 	assert.Equal(t, "active", storedStatus(t, never.ID))
 
+	// ...and records it as a system event, in the same transaction.
+	var (
+		actorID    *string
+		actorEmail string
+		label      string
+	)
+	require.NoError(t, app.pool.QueryRow(t.Context(),
+		`SELECT actor_id::text, actor_email, resource_label FROM audit_logs WHERE action = 'secret.expired' AND resource_id = $1`,
+		due.ID).Scan(&actorID, &actorEmail, &label))
+	assert.Nil(t, actorID)
+	assert.Equal(t, "system", actorEmail)
+	assert.Equal(t, "Due", label)
+
 	// Expired secrets remain readable.
 	revealed, _ := e.reveal(t, due.ID)
 	assert.Equal(t, "k-due", revealed.Fields["key"])

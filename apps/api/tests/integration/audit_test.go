@@ -158,21 +158,59 @@ func TestAudit_AppendOnlyIsEnforcedByTheDatabase(t *testing.T) {
 	require.ErrorContains(t, err, "append-only")
 	assert.Len(t, e.auditLog(t, "").Data, 2, "nothing was changed")
 
-	// The one update the trigger lets through is exactly what the FK's
-	// ON DELETE SET NULL does when a user is hard-deleted: actor_id → NULL,
-	// nothing else. (Users can't actually be hard-deleted here because
-	// workspaces reference them, so run that update directly.)
+	// The one update the trigger lets through is the users FK's own
+	// ON DELETE SET NULL: actor_id → NULL, nothing else, and only as that
+	// referential action. The same update issued directly is refused.
 	var userID string
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT actor_id FROM audit_logs LIMIT 1`).Scan(&userID))
-	_, err = app.pool.Exec(ctx, `UPDATE audit_logs SET actor_id = NULL, actor_email = 'x' WHERE actor_id = $1`, userID)
-	require.ErrorContains(t, err, "append-only", "nulling the actor while changing anything else is refused")
 	_, err = app.pool.Exec(ctx, `UPDATE audit_logs SET actor_id = NULL WHERE actor_id = $1`, userID)
-	require.NoError(t, err, "the FK's ON DELETE SET NULL shape is allowed")
-	var email string
+	require.ErrorContains(t, err, "append-only", "a direct update of the FK's shape is still refused")
+
+	// A user with no workspace of their own (so they can be hard-deleted)
+	// who appears as an actor in this workspace's log.
+	var leaverID string
+	require.NoError(t, app.pool.QueryRow(ctx, `INSERT INTO users (email) VALUES ('leaver@example.com') RETURNING id`).Scan(&leaverID))
+	_, err = app.pool.Exec(ctx, `INSERT INTO audit_logs (workspace_id, actor_id, actor_email, action, resource_type)
+		VALUES ($1, $2, 'leaver@example.com', 'vault.created', 'vault')`, e.ws, leaverID)
+	require.NoError(t, err)
+	_, err = app.pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, leaverID)
+	require.NoError(t, err, "deleting a user isn't blocked by their history")
 	var actorNull bool
-	require.NoError(t, app.pool.QueryRow(ctx, `SELECT actor_email, actor_id IS NULL FROM audit_logs LIMIT 1`).Scan(&email, &actorNull))
-	assert.True(t, actorNull)
-	assert.Contains(t, email, "@", "the email snapshot survives")
+	require.NoError(t, app.pool.QueryRow(ctx,
+		`SELECT actor_id IS NULL FROM audit_logs WHERE actor_email = 'leaver@example.com'`).Scan(&actorNull))
+	assert.True(t, actorNull, "the FK nulled the actor; the email snapshot survives")
+}
+
+// The purge door opens only for the table's owner: another role that holds
+// DELETE can't purge history by setting the flag.
+func TestAudit_PurgeDoorIsOwnerOnly(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	ctx := t.Context()
+	before := len(e.auditLog(t, "").Data)
+	require.Positive(t, before)
+
+	conn, err := app.pool.Acquire(ctx)
+	require.NoError(t, err)
+	defer conn.Release()
+	_, err = conn.Exec(ctx, `DO $$ BEGIN
+		IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'audit_door_test') THEN
+			CREATE ROLE audit_door_test NOLOGIN;
+		END IF; END $$`)
+	require.NoError(t, err)
+	_, err = conn.Exec(ctx, `GRANT SELECT, DELETE ON audit_logs TO audit_door_test`)
+	require.NoError(t, err)
+
+	tx, err := conn.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `SET LOCAL ROLE audit_door_test`)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `SET LOCAL vaultly.audit_purge = 'on'`)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `DELETE FROM audit_logs`)
+	require.ErrorContains(t, err, "append-only", "the flag alone doesn't open the door")
+	require.NoError(t, tx.Rollback(ctx))
+	assert.Len(t, e.auditLog(t, "").Data, before, "nothing was removed")
 }
 
 func TestAudit_ExportCSV(t *testing.T) {

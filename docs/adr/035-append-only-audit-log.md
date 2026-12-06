@@ -15,20 +15,29 @@ without its record.
 
 ## Decision
 
-1. **The database enforces append-only, for every role.** A row trigger
-   refuses `UPDATE` and `DELETE`, and a statement trigger refuses
-   `TRUNCATE`. `REVOKE` alone can't do this: the app role owns the table.
-   Two narrow exceptions:
-   - The FK's own `ON DELETE SET NULL` (only `actor_id` → NULL, every other
-     column unchanged), so deleting a user can't be blocked by their history.
-     The `actor_email` snapshot keeps the record readable.
+1. **The database enforces append-only.** A row trigger refuses `UPDATE`
+   and `DELETE`, and a statement trigger refuses `TRUNCATE`, whatever
+   privileges the role holds. Two narrow exceptions (tightened in migration
+   000014 after the post-merge review):
+   - The users FK's own `ON DELETE SET NULL`: only `actor_id` → NULL, every
+     other column unchanged, and only as that referential action (it runs as
+     a nested trigger, `pg_trigger_depth() > 1`). Deleting a user can't be
+     blocked by their history; the `actor_email` snapshot keeps the record
+     readable. The same update issued directly is refused.
    - A deliberate door: `SET LOCAL vaultly.audit_purge = 'on'` inside a
      transaction allows `DELETE` and `TRUNCATE`, for a future retention job
-     and test resets. Nothing in the app sets it.
+     and test resets, but only for a role with the table owner's
+     privileges. Nothing in the app sets it.
 
-   A superuser can still disable triggers. Production should connect as a
-   non-superuser role with `INSERT, SELECT` on `audit_logs`, as
-   SECURITY.md §9 already says.
+   **What this does and doesn't stop.** It stops application bugs and any
+   role that isn't the table's owner, even one granted `UPDATE`/`DELETE`.
+   It can't stop the owner or a superuser: they can disable or drop the
+   triggers. So the guarantee against a compromised app depends on the app
+   not connecting as the owner. Production must run migrations as the owner
+   role and connect the API and worker as a separate non-superuser role with
+   only `INSERT, SELECT` on `audit_logs` (SECURITY.md §9). In development the
+   app connects as the owner, so there the trigger is a guard against
+   mistakes, not against an attacker.
 
 2. **A change and its record commit together.** Services record inside the
    same `RunInTx` as the change (the audit store is tx-aware), so a failed
@@ -44,6 +53,9 @@ without its record.
    - `secret.created`, `.updated` (which metadata changed; whether values
      changed, and the version), `.viewed`, `.deleted`, `.restored`,
      `.version_viewed`, `.version_restored`, `.version_labeled`.
+   - `secret.expired`: a system event (no actor, shown as `system`) the
+     daily expiry job records for each secret it expires, in the same
+     transaction as the status change.
    - `vault.created`, `.updated`, `.deleted`.
    - `workspace.created`, `.renamed`, `.deleted`.
    - Each entry carries: actor id, an email snapshot taken at insert, the
@@ -86,7 +98,7 @@ without its record.
 
 - MILESTONES.md Slice 1.7; SECURITY.md §9; API_SPEC.md §13;
   DATABASE_SCHEMA §4.13
-- Code: `migrations/000012_audit_logs.*`, `internal/service/audit.go`,
+- Code: `migrations/000012_audit_logs.*`, `migrations/000014_audit_guard_tighten.*`, `internal/service/audit.go`,
   `internal/repository/postgres/audit_store.go`,
   `internal/api/handler/audit.go`, `internal/api/middleware/requestinfo.go`
 - Web: `components/audit/`, `lib/audit/`, `services/audit.ts`

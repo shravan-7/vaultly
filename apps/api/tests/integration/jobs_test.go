@@ -95,8 +95,9 @@ func startWorker(t *testing.T) *asynq.Client {
 		Logger:      zap.NewNop().Sugar(),
 	})
 	require.NoError(t, srv.Start(jobs.NewMux(jobs.Handlers{
-		Tokens:  service.NewTokenCleanupService(postgres.NewTokenCleanupStore(pool), zap.NewNop()),
-		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(pool), zap.NewNop()),
+		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(pool), zap.NewNop()),
+		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(pool), postgres.NewTransactor(pool),
+			postgres.NewAuditStore(pool), zap.NewNop()),
 	})))
 	t.Cleanup(srv.Shutdown)
 
