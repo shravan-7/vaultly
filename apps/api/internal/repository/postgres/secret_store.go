@@ -230,6 +230,7 @@ func (s *secretStore) LockForUpdate(ctx context.Context, workspaceID, vaultID, i
 	}
 	return service.LockedSecret{
 		Type:             string(r.Type),
+		CurrentVersionID: uuid.UUID(v.ID.Bytes),
 		CurrentVersion:   int(v.VersionNumber),
 		CurrentFieldsEnc: v.FieldsEnc,
 	}, nil
@@ -389,4 +390,39 @@ func (s *secretExpiryStore) ExpireDue(ctx context.Context) ([]service.ExpiredSec
 		}
 	}
 	return out, nil
+}
+
+type secretResealStore struct {
+	pool *database.Pool
+}
+
+// NewSecretResealStore returns the store behind `make reseal-secrets`
+// (ADR-038).
+func NewSecretResealStore(pool *database.Pool) service.SecretResealStore {
+	return &secretResealStore{pool: pool}
+}
+
+func (s *secretResealStore) ListLegacySealedVersions(ctx context.Context, limit int) ([]service.LegacySealedVersion, error) {
+	rows, err := sqlc.New(s.pool).ListLegacySealedVersions(ctx, int32(limit)) //nolint:gosec // a small constant batch size
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.LegacySealedVersion, len(rows))
+	for i := range rows {
+		out[i] = service.LegacySealedVersion{
+			ID: uuid.UUID(rows[i].ID.Bytes), SecretID: uuid.UUID(rows[i].SecretID.Bytes), FieldsEnc: rows[i].FieldsEnc,
+		}
+	}
+	return out, nil
+}
+
+func (s *secretResealStore) CountLegacySealedVersions(ctx context.Context) (int64, error) {
+	return sqlc.New(s.pool).CountLegacySealedVersions(ctx)
+}
+
+func (s *secretResealStore) ReplaceVersionCiphertext(ctx context.Context, id uuid.UUID, oldEnc, newEnc string) (bool, error) {
+	n, err := sqlc.New(s.pool).ReplaceSecretVersionCiphertext(ctx, sqlc.ReplaceSecretVersionCiphertextParams{
+		ID: toPgUUID(id), OldEnc: oldEnc, NewEnc: newEnc,
+	})
+	return n == 1, err
 }

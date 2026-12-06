@@ -17,6 +17,7 @@ type Querier interface {
 	// never exceed max_views. Trashing a secret revokes its links in one
 	// statement, which this row lock serialises against.
 	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (int32, error)
+	CountLegacySealedVersions(ctx context.Context) (int64, error)
 	// ListSecrets' filtered total, for a page past the end.
 	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
 	// The filtered total when the requested page is past the end (the window
@@ -86,6 +87,9 @@ type Querier interface {
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	// Versions still sealed with the secret-only binding (no "v2:" prefix,
+	// ADR-038), a batch at a time, for the reseal command.
+	ListLegacySealedVersions(ctx context.Context, pageLimit int32) ([]ListLegacySealedVersionsRow, error)
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
 	ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error)
@@ -129,6 +133,10 @@ type Querier interface {
 	// scheduled purge replaces the old per-logout purge.
 	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
+	// Re-seals one version in place. Conditional on the old blob, so concurrent
+	// or repeated runs never overwrite each other. The values don't change; only
+	// the binding does.
+	ReplaceSecretVersionCiphertext(ctx context.Context, arg ReplaceSecretVersionCiphertextParams) (int64, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
 	// Denylist one access token by jti. Idempotent: revoking the same token twice

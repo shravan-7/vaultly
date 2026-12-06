@@ -84,6 +84,10 @@ type testApp struct {
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
 	// access tokens) so token expiry is exercisable without waiting out a TTL.
 	jwtPriv, jwtPub string
+
+	// cipher is the master-key cipher the stack seals secrets with, for tests
+	// that craft or inspect ciphertext directly.
+	cipher *crypto.Cipher
 }
 
 // app holds the stack built in TestMain. It is nil if setup was skipped
@@ -268,6 +272,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		client:      &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:     privB64,
 		jwtPub:      pubB64,
+		cipher:      secretCipher,
 	}
 }
 

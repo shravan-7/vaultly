@@ -87,27 +87,27 @@ nonce      = crypto/rand.Read(12 bytes)        // unique per encryption call
 key        = hex.Decode(VAULT_MASTER_KEY)      // 32 bytes
 block, _   = aes.NewCipher(key)
 gcm, _     = cipher.NewGCM(block)
-aad        = "vaultly/secret/v1:" + secret_id   // binds the blob to its secret
+aad        = "vaultly/secret/v2:" + secret_id + ":" + version_id   // binds the blob to its version
 ciphertext = gcm.Seal(nil, nonce, plaintext, aad)
-stored     = base64.StdEncoding(nonce + ciphertext)
+stored     = "v2:" + base64.StdEncoding(nonce + ciphertext)
 ```
 
 The 12-byte nonce is prepended to the ciphertext before base64 encoding so both are stored together in a single `TEXT` column (`fields_enc`). GCM appends a 16-byte authentication tag to the ciphertext automatically.
 
-The associated data (`aad`) is the secret's id. It is not stored in the blob, but GCM authenticates it: a ciphertext copied into another secret's row fails to open there rather than revealing the wrong secret (ADR-032). Implementation: `internal/crypto.Cipher`.
+The associated data (`aad`) is the secret's id and the version's id. It is not stored in the blob, but GCM authenticates it: a ciphertext copied into another secret's row, or into another version of the same secret, fails to open there rather than revealing the wrong values (ADR-032, ADR-038). Blobs without the `v2:` prefix predate ADR-038 and are bound to the secret only (`vaultly/secret/v1:<secret_id>`); they open only while `ALLOW_LEGACY_SECRET_BINDING=true` (otherwise they fail closed), and `make reseal-secrets` rewrites them. Implementation: `internal/crypto.Cipher`, `internal/service/secret.go`.
 
 ### 2.4 Decryption Operation
 
 ```
-raw        = base64.Decode(fields_enc)
+raw        = base64.Decode(strip "v2:" from fields_enc)
 nonce      = raw[0:12]
 ciphertext = raw[12:]
 key        = hex.Decode(VAULT_MASTER_KEY)
 block, _   = aes.NewCipher(key)
 gcm, _     = cipher.NewGCM(block)
-aad        = "vaultly/secret/v1:" + secret_id
+aad        = "vaultly/secret/v2:" + secret_id + ":" + version_id   // legacy (no prefix): "vaultly/secret/v1:" + secret_id
 plaintext, err = gcm.Open(nil, nonce, ciphertext, aad)
-// if err != nil → tampered ciphertext, wrong key, or a blob from another secret → return error, do not proceed
+// if err != nil → tampered ciphertext, wrong key, or a blob from another secret or version → return error, do not proceed
 fields     = JSON-deserialise(plaintext)
 ```
 

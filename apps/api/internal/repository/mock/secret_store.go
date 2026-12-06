@@ -170,7 +170,7 @@ func (s *SecretStore) LockForUpdate(_ context.Context, workspaceID, vaultID, id 
 		return service.LockedSecret{}, service.ErrSecretNotFound
 	}
 	v := s.currentVersion(id)
-	return service.LockedSecret{Type: sec.Type, CurrentVersion: v.Number, CurrentFieldsEnc: v.FieldsEnc}, nil
+	return service.LockedSecret{Type: sec.Type, CurrentVersionID: v.ID, CurrentVersion: v.Number, CurrentFieldsEnc: v.FieldsEnc}, nil
 }
 
 func (s *SecretStore) AddVersion(_ context.Context, _, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID) (service.SecretVersion, error) {

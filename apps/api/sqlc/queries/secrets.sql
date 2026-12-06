@@ -210,3 +210,24 @@ WHERE s.workspace_id = @workspace_id
 GROUP BY t.tag
 ORDER BY count(*) DESC, t.tag
 LIMIT 200;
+
+-- name: ListLegacySealedVersions :many
+-- Versions still sealed with the secret-only binding (no "v2:" prefix,
+-- ADR-038), a batch at a time, for the reseal command.
+SELECT id, secret_id, fields_enc
+FROM secret_versions
+WHERE fields_enc NOT LIKE 'v2:%'
+ORDER BY id
+LIMIT @page_limit;
+
+-- name: CountLegacySealedVersions :one
+SELECT count(*) FROM secret_versions WHERE fields_enc NOT LIKE 'v2:%';
+
+-- name: ReplaceSecretVersionCiphertext :execrows
+-- Re-seals one version in place. Conditional on the old blob, so concurrent
+-- or repeated runs never overwrite each other. The values don't change; only
+-- the binding does.
+UPDATE secret_versions
+SET fields_enc = @new_enc
+WHERE id = @id
+  AND fields_enc = @old_enc;

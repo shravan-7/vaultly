@@ -145,6 +145,7 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 
 | Variable           | Type     | Required | Default | Description                                                                                                                                                                                                                                                                          |
 | ------------------ | -------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ALLOW_LEGACY_SECRET_BINDING` | `bool` | No | `false` | Lets secret versions sealed before ADR-038 (bound to the secret only, no `v2:` prefix) open. Off, they fail closed. Set `true` only for the window between deploying ADR-038 and running `make reseal-secrets`, then remove it. |
 | `VAULT_MASTER_KEY` | `string` | Yes      | —       | 32-byte (256-bit) AES master key, hex-encoded (64 hex characters). The application exits on startup if this variable is absent or malformed. Used for AES-256-GCM encryption of all secret values. **Never commit this value. Never log it.** Generate with: `openssl rand -hex 32`. |
 
 > **Critical:** This is the most sensitive variable in the entire system. Losing it means losing access to all encrypted secrets. Rotating it requires a re-encryption migration (out of scope for v1 — documented in `SECURITY.md`). Store it in a secrets manager (e.g. AWS Secrets Manager, HashiCorp Vault) in any non-local environment.
@@ -347,6 +348,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `JWT_REFRESH_TOKEN_TTL_DAYS`         | api         | ❌       |
 | `JWT_ISSUER`                         | api         | ❌       |
 | `VAULT_MASTER_KEY`                   | api, worker | ✅       |
+| `ALLOW_LEGACY_SECRET_BINDING`        | api         | ❌       |
 | `ARGON2_MEMORY_KIB`                  | api         | ❌       |
 | `ARGON2_ITERATIONS`                  | api         | ❌       |
 | `ARGON2_PARALLELISM`                 | api         | ❌       |

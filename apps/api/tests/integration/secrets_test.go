@@ -101,10 +101,13 @@ func TestSecrets_AllTypesEncryptedAndRevealed(t *testing.T) {
 		assert.Equal(t, []string{"ops", typ}, s.Tags, "tags are lowercased and deduplicated")
 		ids[typ] = s.ID
 
-		// At rest: one base64(nonce || ciphertext || tag) blob, no plaintext.
+		// At rest: one "v2:" + base64(nonce || ciphertext || tag) blob, no
+		// plaintext.
 		blobs := e.fieldsEnc(t, s.ID)
 		require.Len(t, blobs, 1)
-		raw, err := base64.StdEncoding.DecodeString(blobs[0])
+		body, versionBound := strings.CutPrefix(blobs[0], "v2:")
+		require.True(t, versionBound, "new blobs are bound to their version (ADR-038)")
+		raw, err := base64.StdEncoding.DecodeString(body)
 		require.NoError(t, err)
 		assert.Greater(t, len(raw), 12+16)
 		for _, v := range fields {

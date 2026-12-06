@@ -160,16 +160,17 @@ type ShareUnlockStore interface {
 
 // ShareService creates and serves share links (ADR-006, ADR-036).
 type ShareService struct {
-	links      ShareLinkStore
-	secrets    SecretStore
-	vaults     VaultLookup
-	cipher     SecretCipher
-	unlocks    ShareUnlockStore
-	throttle   LoginThrottle
-	audit      AuditRecorder
-	tx         Transactor
-	bcryptCost int
-	now        func() time.Time
+	links        ShareLinkStore
+	secrets      SecretStore
+	vaults       VaultLookup
+	cipher       SecretCipher
+	unlocks      ShareUnlockStore
+	throttle     LoginThrottle
+	audit        AuditRecorder
+	tx           Transactor
+	bcryptCost   int
+	now          func() time.Time
+	acceptLegacy bool // ADR-038; see SecretService.AcceptLegacyBinding
 }
 
 // ShareDeps are ShareService's collaborators.
@@ -184,6 +185,8 @@ type ShareDeps struct {
 	Tx       Transactor
 	// BcryptCost for link passwords; 0 means 12 (SECURITY.md §6).
 	BcryptCost int
+	// AcceptLegacyBinding: see SecretService.AcceptLegacyBinding.
+	AcceptLegacyBinding bool
 }
 
 // NewShareService returns a ShareService.
@@ -195,6 +198,7 @@ func NewShareService(d *ShareDeps) *ShareService {
 	return &ShareService{
 		links: d.Links, secrets: d.Secrets, vaults: d.Vaults, cipher: d.Cipher, unlocks: d.Unlocks,
 		throttle: d.Throttle, audit: d.Audit, tx: d.Tx, bcryptCost: cost, now: time.Now,
+		acceptLegacy: d.AcceptLegacyBinding,
 	}
 }
 
@@ -411,7 +415,7 @@ func (s *ShareService) Reveal(ctx context.Context, token, unlockToken string) (S
 			return versionErr
 		}
 		var openErr error
-		if fields, openErr = openSecretFields(s.cipher, link.SecretID, version.FieldsEnc); openErr != nil {
+		if fields, openErr = openSecretFields(s.cipher, link.SecretID, version.ID, version.FieldsEnc, s.acceptLegacy); openErr != nil {
 			return openErr
 		}
 		return s.record(ctx, &link, nil, shareRecipient, AuditShareLinkViewed, map[string]any{
