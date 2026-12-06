@@ -5,8 +5,10 @@
 -- every role that doesn't own the tables (the app connects as vaultly_app).
 
 -- 1. Versions are immutable. Only version_label may change (it's a
---    user-editable name). Deleting is allowed only as a cascade from the
---    secret (FK action, a nested trigger), never directly.
+--    user-editable name). A version is deleted only once its secret is
+--    gone (the FK cascade): checked against the secret row itself, not the
+--    trigger depth, which a role can raise with triggers on its own temp
+--    tables.
 CREATE FUNCTION secret_versions_immutable() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -21,8 +23,8 @@ BEGIN
         RAISE EXCEPTION 'secret_versions are immutable: only version_label can change'
             USING ERRCODE = 'insufficient_privilege';
     END IF;
-    IF pg_trigger_depth() > 1 THEN
-        RETURN OLD; -- cascading from the secret's (or workspace's) deletion
+    IF NOT EXISTS (SELECT 1 FROM secrets WHERE id = OLD.secret_id) THEN
+        RETURN OLD; -- the secret is gone: cascading from its deletion
     END IF;
     RAISE EXCEPTION 'secret_versions are immutable: a version is deleted only with its secret'
         USING ERRCODE = 'insufficient_privilege';

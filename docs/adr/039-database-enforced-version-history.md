@@ -27,9 +27,17 @@ production the app connects as `vaultly_app`, which is neither
 
 1. **Versions are immutable.** A row trigger on `secret_versions` refuses
    any `UPDATE` that changes anything but `version_label`, the one
-   user-editable name. It refuses `DELETE` unless the delete is a cascade
-   from the secret (a referential action, so `pg_trigger_depth() > 1`).
-   The app has no `TRUNCATE` privilege.
+   user-editable name. It refuses `DELETE` unless the version's secret is
+   already gone (the FK cascade). That is checked against the secret row,
+   not the trigger depth, which a role could raise with triggers on its own
+   temp tables (caught by the automated security review).
+
+3. **The app role can't delete what it keeps a record of.**
+   `scripts/db/app-role.sql` grants `vaultly_app` `DELETE` only on the
+   four token tables the worker purges. Workspaces, vaults, secrets and
+   share links are soft-deleted or revoked; versions and the audit log are
+   immutable. So a secret can't be deleted and rebuilt from an old backup's
+   rows. The role also gets no temp tables and no `CREATE` on the schema.
 
 2. **The current version is the newest.** A deferred constraint trigger, on
    `secrets` (insert, or a change to `current_version_id`) and on
