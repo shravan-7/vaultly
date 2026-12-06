@@ -53,16 +53,8 @@ func toWorkspace(w *sqlc.Workspace) service.Workspace {
 	return ws
 }
 
-// workspaceRow is the shape shared by the count-carrying workspace queries
-// (GetWorkspaceByIDRow, ListWorkspacesByOwnerRow).
-type workspaceRow interface {
-	sqlc.GetWorkspaceByIDRow | sqlc.ListWorkspacesByOwnerRow
-}
-
 // toCountedWorkspace maps a workspace row that carries live contents counts.
-func toCountedWorkspace[R workspaceRow](r *R) service.Workspace {
-	// Both row types have identical fields, so either converts to the other.
-	row := sqlc.GetWorkspaceByIDRow(*r)
+func toCountedWorkspace(row *sqlc.GetWorkspaceByIDRow) service.Workspace {
 	ws := toWorkspace(&sqlc.Workspace{
 		ID: row.ID, Name: row.Name, Slug: row.Slug, Type: row.Type, Plan: row.Plan,
 		OwnerID: row.OwnerID, LogoUrl: row.LogoUrl, CreatedAt: row.CreatedAt,
@@ -107,14 +99,20 @@ func (s *workspaceStore) Create(ctx context.Context, ownerID uuid.UUID, name, sl
 	return toWorkspace(&w), nil
 }
 
-func (s *workspaceStore) ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]service.Workspace, error) {
-	rows, err := s.queries(ctx).ListWorkspacesByOwner(ctx, toPgUUID(ownerID))
+func (s *workspaceStore) ListForMember(ctx context.Context, userID uuid.UUID) ([]service.Workspace, error) {
+	rows, err := s.queries(ctx).ListWorkspacesForMember(ctx, toPgUUID(userID))
 	if err != nil {
 		return nil, err
 	}
 	out := make([]service.Workspace, len(rows))
 	for i := range rows {
-		out[i] = toCountedWorkspace(&rows[i])
+		r := &rows[i]
+		out[i] = toCountedWorkspace(&sqlc.GetWorkspaceByIDRow{
+			ID: r.ID, Name: r.Name, Slug: r.Slug, Type: r.Type, Plan: r.Plan, OwnerID: r.OwnerID,
+			LogoUrl: r.LogoUrl, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
+			VaultCount: r.VaultCount, SecretCount: r.SecretCount,
+		})
+		out[i].Role = service.WorkspaceRole(r.MemberRole)
 	}
 	return out, nil
 }

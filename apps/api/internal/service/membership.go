@@ -1,0 +1,76 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// WorkspaceRole is someone's role in one workspace (the workspace_role
+// enum). Roles live on memberships, never on the user (PRD §6, ADR-041).
+type WorkspaceRole string
+
+// Workspace roles, most powerful first.
+const (
+	RoleOwner  WorkspaceRole = "owner"
+	RoleAdmin  WorkspaceRole = "admin"
+	RoleMember WorkspaceRole = "member"
+	RoleViewer WorkspaceRole = "viewer"
+)
+
+// WorkspaceRoles lists every role, most powerful first.
+var WorkspaceRoles = []WorkspaceRole{RoleOwner, RoleAdmin, RoleMember, RoleViewer}
+
+// Valid reports whether r is a known role.
+func (r WorkspaceRole) Valid() bool { return slices.Contains(WorkspaceRoles, r) }
+
+var (
+	// ErrMembershipNotFound: the user has no live membership in the
+	// workspace. Stores return it; the service turns it into
+	// ErrWorkspaceForbidden.
+	ErrMembershipNotFound = errors.New("membership not found")
+	// ErrInvalidWorkspaceRole: not one of WorkspaceRoles.
+	ErrInvalidWorkspaceRole = errors.New("invalid workspace role")
+)
+
+// Membership is one person's live place in a workspace.
+type Membership struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	Role        WorkspaceRole
+	InvitedBy   *uuid.UUID // nil for the workspace's creator
+	JoinedAt    time.Time
+}
+
+// Member is a membership as the members list shows it.
+type Member struct {
+	UserID    uuid.UUID
+	Email     string
+	FullName  string
+	AvatarURL *string
+	Role      WorkspaceRole
+	JoinedAt  time.Time
+}
+
+// MemberPage is one page of a workspace's live members and their total.
+type MemberPage struct {
+	Members []Member
+	Total   int
+}
+
+// MembershipStore is the persistence port for workspace memberships. The
+// database keeps one live membership per person per workspace and exactly
+// one live owner, the user workspaces.owner_id names (migration 000018).
+type MembershipStore interface {
+	// Add creates a live membership.
+	Add(ctx context.Context, workspaceID, userID uuid.UUID, role WorkspaceRole, invitedBy *uuid.UUID) (Membership, error)
+	// GetLive returns the user's live membership, or ErrMembershipNotFound.
+	GetLive(ctx context.Context, workspaceID, userID uuid.UUID) (Membership, error)
+	// ListMembers pages through the live members, owner first then by join
+	// date; role, when set, filters to that role.
+	ListMembers(ctx context.Context, workspaceID uuid.UUID, role WorkspaceRole, limit, offset int) (MemberPage, error)
+}

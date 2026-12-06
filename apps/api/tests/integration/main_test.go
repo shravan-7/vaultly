@@ -215,7 +215,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
 	auditStore := postgres.NewAuditStore(dbPool)
-	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), auditStore, transactor)
+	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), postgres.NewMembershipStore(dbPool), auditStore, transactor)
 	vaultStore := postgres.NewVaultStore(dbPool)
 	// A fresh random master key per run: nothing committed, and ciphertext
 	// from one run can never open in another.
@@ -403,7 +403,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		// deliberate door, vaultly.audit_purge, set for this transaction only.
 		_, err := a.pool.Exec(ctx, `BEGIN;
 SET LOCAL vaultly.audit_purge = 'on';
-TRUNCATE audit_logs, share_links, secret_versions, secrets, vaults, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
+TRUNCATE audit_logs, share_links, secret_versions, secrets, vaults, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
 COMMIT;`)
 		require.NoError(t, err)
 	})

@@ -277,30 +277,42 @@ CREATE INDEX workspaces_deleted_at_idx ON workspaces (deleted_at);
 
 ### 4.5 workspace_memberships
 
-Maps users to workspaces with a role. One row per user per workspace.
+Maps users to workspaces with a role (Slice 2.3, ADR-041). One live row per
+user per workspace; leaving or removal sets `removed_at`, and rows are never
+deleted. Every workspace's owner (`workspaces.owner_id`) holds its one live
+`owner` membership, enforced by the database.
 
 ```sql
--- 000007_workspace_memberships.up.sql
+-- 000018_workspace_memberships.up.sql
 
 CREATE TABLE workspace_memberships (
-    id              UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  UUID            NOT NULL REFERENCES workspaces (id),
+    user_id       UUID            NOT NULL REFERENCES users (id),
+    role          workspace_role  NOT NULL,
+    invited_by    UUID            REFERENCES users (id),   -- NULL for the creating owner
+    joined_at     TIMESTAMPTZ     NOT NULL DEFAULT now(),
+    removed_at    TIMESTAMPTZ,                             -- NULL = live member
 
-    workspace_id    UUID            NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
-    user_id         UUID            NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    role            workspace_role  NOT NULL,
-    invited_by      UUID            REFERENCES users (id),     -- NULL for the owner at org creation
-
-    joined_at       TIMESTAMPTZ     NOT NULL DEFAULT now(),
-    removed_at      TIMESTAMPTZ                                -- NULL = active member
+    CONSTRAINT workspace_memberships_removed_after_joined_chk
+        CHECK (removed_at IS NULL OR removed_at >= joined_at)
 );
 
-CREATE UNIQUE INDEX workspace_memberships_unique_idx
-    ON workspace_memberships (workspace_id, user_id)
-    WHERE removed_at IS NULL;
-
-CREATE INDEX workspace_memberships_workspace_id_idx ON workspace_memberships (workspace_id);
-CREATE INDEX workspace_memberships_user_id_idx      ON workspace_memberships (user_id);
+CREATE UNIQUE INDEX workspace_memberships_live_idx
+    ON workspace_memberships (workspace_id, user_id) WHERE removed_at IS NULL;
+CREATE UNIQUE INDEX workspace_memberships_one_owner_idx
+    ON workspace_memberships (workspace_id) WHERE role = 'owner' AND removed_at IS NULL;
+CREATE INDEX workspace_memberships_user_idx
+    ON workspace_memberships (user_id) WHERE removed_at IS NULL;
 ```
+
+Triggers:
+
+- `workspace_memberships_guard` (BEFORE UPDATE): only `role` and
+  `removed_at` change, and a removed membership is final.
+- `workspaces_owner_is_member` / `workspace_memberships_owner_is_member`
+  (deferred constraint triggers): at commit, the user `workspaces.owner_id`
+  names holds the workspace's live `owner` membership.
 
 ---
 

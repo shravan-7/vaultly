@@ -1,23 +1,13 @@
 import type { Metadata } from "next";
-import { PageStub } from "@/components/app";
+import { MembersView } from "@/components/workspaces/members-view";
 
 /**
- * Members Settings
- *
- * TODO: Implement with:
- * - Member list
- * - Invite
- * - Role change
- * - Remove member
+ * Members Settings - the current workspace's members and their roles
+ * (Slice 2.3). Inviting, role changes and removal arrive with Slices 2.5
+ * and 2.6.
  */
 export const metadata: Metadata = { title: "Members" };
 
 export default function MembersSettingsPage() {
-  return (
-    <PageStub
-      title="Members"
-      description="Who belongs to this workspace, and what each of them can do inside it."
-      planned={["Member list", "Invites", "Role change", "Remove member"]}
-    />
-  );
+  return <MembersView />;
 }

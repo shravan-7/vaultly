@@ -78,7 +78,7 @@ func (s *vaultStore) List(ctx context.Context, workspaceID uuid.UUID, search str
 		WorkspaceID: toPgUUID(workspaceID),
 		Search:      search,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
-		PageOffset:  int32(offset), //nolint:gosec // page * perPage of clamped values
+		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
 	if err != nil {
 		return service.VaultPage{}, err

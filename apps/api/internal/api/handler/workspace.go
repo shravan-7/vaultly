@@ -12,6 +12,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
+	"github.com/shravan-7/vaultly/pkg/pagination"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -23,6 +24,7 @@ type WorkspaceService interface {
 	Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error)
 	Rename(ctx context.Context, userID, workspaceID uuid.UUID, name string) (service.Workspace, error)
 	Delete(ctx context.Context, userID, workspaceID uuid.UUID) error
+	ListMembers(ctx context.Context, userID, workspaceID uuid.UUID, role service.WorkspaceRole, limit, offset int) (service.MemberPage, error)
 }
 
 // WorkspaceHandler serves /workspaces (Slice 1.2). These routes take the
@@ -44,7 +46,7 @@ func toWorkspaceResponse(ws *service.Workspace) dto.WorkspaceResponse {
 		Slug:        ws.Slug,
 		Type:        ws.Type,
 		Plan:        ws.Plan,
-		Role:        service.RoleOwner,
+		Role:        string(ws.Role),
 		OwnerID:     ws.OwnerID.String(),
 		LogoURL:     ws.LogoURL,
 		VaultCount:  ws.VaultCount,
@@ -75,7 +77,8 @@ func pathUUID(w http.ResponseWriter, r *http.Request, name, what string) (uuid.U
 	return id, true
 }
 
-// List handles GET /workspaces: every workspace the caller owns.
+// List handles GET /workspaces: every workspace the caller is a live member
+// of, with their role there (ADR-041).
 func (h *WorkspaceHandler) List(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUser(w, r)
 	if !ok {
@@ -166,4 +169,37 @@ func (h *WorkspaceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, map[string]string{messageKey: "Workspace deleted."})
+}
+
+// Members handles GET /workspaces/{id}/members?page=&perPage=&role=: the
+// workspace's live members, for any member of it (Slice 2.3).
+func (h *WorkspaceHandler) Members(w http.ResponseWriter, r *http.Request) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Workspace")
+	if !ok {
+		return
+	}
+	p := pagination.FromQuery(r.URL.Query())
+	role := service.WorkspaceRole(r.URL.Query().Get("role"))
+	page, err := h.workspaces.ListMembers(r.Context(), userID, id, role, p.PerPage, p.Offset())
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to list members."))
+		return
+	}
+	out := make([]dto.MemberResponse, len(page.Members))
+	for i := range page.Members {
+		m := &page.Members[i]
+		out[i] = dto.MemberResponse{
+			UserID:    m.UserID.String(),
+			Email:     m.Email,
+			FullName:  m.FullName,
+			AvatarURL: m.AvatarURL,
+			Role:      string(m.Role),
+			JoinedAt:  formatTime(m.JoinedAt),
+		}
+	}
+	response.SuccessWithMeta(w, http.StatusOK, out, pagination.NewMeta(p, page.Total))
 }

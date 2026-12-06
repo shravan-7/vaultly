@@ -97,7 +97,7 @@ func TestAudit_VaultAndWorkspaceEvents(t *testing.T) {
 	tx := mock.NewTransactor()
 	owner := uuid.New()
 
-	workspaces := service.NewWorkspaceService(mock.NewWorkspaceStore(), audit, tx)
+	workspaces, _ := newWorkspaceServiceWith(audit, tx)
 	ws, err := workspaces.Create(ctx, owner, "Acme", "")
 	require.NoError(t, err)
 	_, err = workspaces.Rename(ctx, owner, ws.ID, "Acme 2")

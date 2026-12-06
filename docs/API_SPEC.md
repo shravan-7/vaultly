@@ -607,9 +607,9 @@ All workspace endpoints require `Authorization` header. Workspace-scoped endpoin
 
 ### GET /workspaces
 
-Returns the workspaces the authenticated user owns, oldest first. (Milestone 1
-is owner-only: `role` is always `owner`. Memberships arrive in Milestone 2;
-ADR-030.)
+Returns every live workspace the authenticated user is a live member of,
+oldest first. `role` is the caller's role in each, from their membership
+(ADR-041).
 
 **Auth required:** Yes
 
@@ -669,7 +669,7 @@ or explicit slug taken; `field` says which)
 
 ### GET /workspaces/:id
 
-**Auth required:** Yes · **Role:** owner
+**Auth required:** Yes · **Role:** any member (`role` in the response is yours)
 
 **Response `200`:** the workspace object.
 
@@ -733,9 +733,14 @@ logs) require `X-Workspace-ID`:
 
 ### GET /workspaces/:id/members
 
-**Auth required:** Yes · **Role:** any member · **Header:** `X-Workspace-ID`
+**Auth required:** Yes · **Role:** any member (the workspace comes from the
+path; no `X-Workspace-ID`)
 
-**Query params:** `page`, `per_page`, `role` (filter)
+Live members only, the owner first, then in the order they joined (Slice 2.3,
+ADR-041).
+
+**Query params:** `page`, `perPage`, `role` (filter: `owner`, `admin`,
+`member` or `viewer`)
 
 **Response `200`:**
 
@@ -754,6 +759,9 @@ logs) require `X-Workspace-ID`:
   "meta": { "page": 1, "perPage": 20, "total": 4 }
 }
 ```
+
+**Errors:** `forbidden` (`403`: not a member), `not_found` (`404`: no such
+workspace), `validation_error` (`400`: unknown `role`)
 
 ---
 

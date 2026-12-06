@@ -8,10 +8,14 @@ import (
 	"strconv"
 )
 
-// Defaults and bounds for offset pagination.
+// Defaults and bounds for offset pagination. MaxPage keeps the row offset
+// ((page-1) * perPage) far inside the int32 the database queries take: an
+// unbounded page wrapped the offset negative, and Postgres refused it with a
+// 500. A page that far out is empty anyway.
 const (
 	DefaultPerPage = 20
 	MaxPerPage     = 100
+	MaxPage        = 1_000_000
 )
 
 // Params is a validated page request. Page is 1-based.
@@ -30,8 +34,11 @@ func (p Params) Offset() int {
 // clamped, so a list request never fails on its paging parameters.
 func FromQuery(q url.Values) Params {
 	page := atoiOr(q.Get("page"), 1)
-	if page < 1 {
+	switch {
+	case page < 1:
 		page = 1
+	case page > MaxPage:
+		page = MaxPage
 	}
 	raw := q.Get("perPage")
 	if raw == "" {

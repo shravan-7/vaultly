@@ -17,8 +17,8 @@ import (
 var (
 	// ErrWorkspaceNotFound: no live workspace has this id.
 	ErrWorkspaceNotFound = errors.New("workspace not found")
-	// ErrWorkspaceForbidden: the workspace exists but the caller doesn't own
-	// it (Milestone 1 has no memberships; the owner is the only principal).
+	// ErrWorkspaceForbidden: the workspace exists but the caller isn't a live
+	// member, or their role doesn't allow the action (ADR-041).
 	ErrWorkspaceForbidden = errors.New("workspace access forbidden")
 	// ErrWorkspaceSlugTaken: another live workspace already uses the slug.
 	ErrWorkspaceSlugTaken = errors.New("workspace slug already taken")
@@ -39,12 +39,8 @@ const (
 	WorkspaceSlugMaxLen = 48
 )
 
-// RoleOwner is the caller's role in a workspace they own. Milestone 1 has only
-// owners; Milestone 2's memberships add the other workspace_role values.
-const RoleOwner = "owner"
-
 // Workspace is the domain view of a workspace row plus its live contents
-// counts.
+// counts and, from List and Authorize, the caller's role there.
 type Workspace struct {
 	ID          uuid.UUID
 	Name        string
@@ -52,6 +48,7 @@ type Workspace struct {
 	Type        string
 	Plan        string
 	OwnerID     uuid.UUID
+	Role        WorkspaceRole // the caller's; empty from store reads that have no caller
 	LogoURL     *string
 	VaultCount  int
 	SecretCount int
@@ -61,14 +58,16 @@ type Workspace struct {
 
 // WorkspaceStore is the persistence port for workspaces. Rename and SoftDelete
 // are owner-scoped in SQL as well as in the service, so a bug above the store
-// can't touch someone else's workspace.
+// can't touch a workspace the caller doesn't own.
 type WorkspaceStore interface {
 	// Create inserts a workspace; ErrWorkspaceSlugTaken / ErrWorkspaceNameTaken
 	// on a unique conflict.
 	Create(ctx context.Context, ownerID uuid.UUID, name, slug string) (Workspace, error)
-	// ListByOwner returns the owner's live workspaces, oldest first.
-	ListByOwner(ctx context.Context, ownerID uuid.UUID) ([]Workspace, error)
-	// GetByID returns a live workspace regardless of owner, or ErrWorkspaceNotFound.
+	// ListForMember returns the live workspaces the user is a live member
+	// of, oldest first, each with the user's Role.
+	ListForMember(ctx context.Context, userID uuid.UUID) ([]Workspace, error)
+	// GetByID returns a live workspace regardless of membership, or
+	// ErrWorkspaceNotFound.
 	GetByID(ctx context.Context, id uuid.UUID) (Workspace, error)
 	// Rename sets the name of a live workspace the owner owns, or
 	// ErrWorkspaceNotFound; ErrWorkspaceNameTaken on conflict.
@@ -77,24 +76,26 @@ type WorkspaceStore interface {
 	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error
 }
 
-// WorkspaceService owns workspace CRUD and the ownership check every
-// workspace-scoped request goes through (ADR-030).
+// WorkspaceService owns workspace CRUD and the membership check every
+// workspace-scoped request goes through (ADR-030, ADR-041).
 type WorkspaceService struct {
-	store WorkspaceStore
-	audit AuditRecorder
-	tx    Transactor
+	store   WorkspaceStore
+	members MembershipStore
+	audit   AuditRecorder
+	tx      Transactor
 	// randomSuffix generates the disambiguating slug suffix; replaceable in
 	// tests so collisions are deterministic.
 	randomSuffix func() string
 }
 
-// NewWorkspaceService returns a WorkspaceService over store.
-func NewWorkspaceService(store WorkspaceStore, audit AuditRecorder, tx Transactor) *WorkspaceService {
-	return &WorkspaceService{store: store, audit: audit, tx: tx, randomSuffix: randomSlugSuffix}
+// NewWorkspaceService returns a WorkspaceService over the workspace and
+// membership stores.
+func NewWorkspaceService(store WorkspaceStore, members MembershipStore, audit AuditRecorder, tx Transactor) *WorkspaceService {
+	return &WorkspaceService{store: store, members: members, audit: audit, tx: tx, randomSuffix: randomSlugSuffix}
 }
 
-// create inserts the workspace and its workspace.created record in one
-// transaction. Each slug attempt gets its own transaction: a unique violation
+// create inserts the workspace, its creator's owner membership and its
+// workspace.created record in one transaction. Each slug attempt gets its own transaction: a unique violation
 // aborts the transaction it happens in.
 func (s *WorkspaceService) create(ctx context.Context, ownerID uuid.UUID, name, slug string) (Workspace, error) {
 	var ws Workspace
@@ -103,6 +104,10 @@ func (s *WorkspaceService) create(ctx context.Context, ownerID uuid.UUID, name, 
 		if ws, err = s.store.Create(ctx, ownerID, name, slug); err != nil {
 			return err
 		}
+		if _, err = s.members.Add(ctx, ws.ID, ownerID, RoleOwner, nil); err != nil {
+			return err
+		}
+		ws.Role = RoleOwner
 		return s.audit.Record(ctx, &AuditEvent{
 			WorkspaceID: ws.ID, ActorID: actor(ownerID), Action: AuditWorkspaceCreated,
 			ResourceType: ResourceWorkspace, ResourceID: actor(ws.ID), ResourceLabel: ws.Name,
@@ -147,22 +152,53 @@ func (s *WorkspaceService) Create(ctx context.Context, ownerID uuid.UUID, name, 
 
 // List returns the caller's workspaces.
 func (s *WorkspaceService) List(ctx context.Context, userID uuid.UUID) ([]Workspace, error) {
-	return s.store.ListByOwner(ctx, userID)
+	return s.store.ListForMember(ctx, userID)
 }
 
-// Authorize returns the workspace if userID may act in it, ErrWorkspaceNotFound
-// if it doesn't exist (or is deleted), and ErrWorkspaceForbidden if it belongs
-// to someone else. It is the single ownership check: both the /workspaces/{id}
-// routes and the X-Workspace-ID middleware go through it.
+// Authorize returns the workspace, with the caller's Role, if userID is a
+// live member; ErrWorkspaceNotFound if it doesn't exist (or is deleted), and
+// ErrWorkspaceForbidden if they aren't a member. It is the single membership
+// check: both the /workspaces/{id} routes and the X-Workspace-ID middleware
+// go through it (ADR-041).
 func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
 	ws, err := s.store.GetByID(ctx, workspaceID)
 	if err != nil {
 		return Workspace{}, err
 	}
-	if ws.OwnerID != userID {
+	m, err := s.members.GetLive(ctx, workspaceID, userID)
+	if errors.Is(err, ErrMembershipNotFound) {
+		return Workspace{}, ErrWorkspaceForbidden
+	}
+	if err != nil {
+		return Workspace{}, err
+	}
+	ws.Role = m.Role
+	return ws, nil
+}
+
+// authorizeOwner is Authorize for the owner-only actions: renaming and
+// deleting the workspace.
+func (s *WorkspaceService) authorizeOwner(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
+	ws, err := s.Authorize(ctx, userID, workspaceID)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if ws.Role != RoleOwner {
 		return Workspace{}, ErrWorkspaceForbidden
 	}
 	return ws, nil
+}
+
+// ListMembers pages through the workspace's live members for any member of
+// it. role, when set, filters to that role.
+func (s *WorkspaceService) ListMembers(ctx context.Context, userID, workspaceID uuid.UUID, role WorkspaceRole, limit, offset int) (MemberPage, error) {
+	if role != "" && !role.Valid() {
+		return MemberPage{}, ErrInvalidWorkspaceRole
+	}
+	if _, err := s.Authorize(ctx, userID, workspaceID); err != nil {
+		return MemberPage{}, err
+	}
+	return s.members.ListMembers(ctx, workspaceID, role, limit, offset)
 }
 
 // Rename changes the workspace's display name. The slug is an address and
@@ -172,7 +208,7 @@ func (s *WorkspaceService) Rename(ctx context.Context, userID, workspaceID uuid.
 	if err != nil {
 		return Workspace{}, err
 	}
-	before, err := s.Authorize(ctx, userID, workspaceID)
+	before, err := s.authorizeOwner(ctx, userID, workspaceID)
 	if err != nil {
 		return Workspace{}, err
 	}
@@ -188,6 +224,7 @@ func (s *WorkspaceService) Rename(ctx context.Context, userID, workspaceID uuid.
 			Metadata: map[string]any{"from": before.Name, "to": ws.Name},
 		})
 	})
+	ws.Role = before.Role
 	return ws, err
 }
 
@@ -195,7 +232,7 @@ func (s *WorkspaceService) Rename(ctx context.Context, userID, workspaceID uuid.
 // at once, because every workspace-scoped request is authorized against a
 // live workspace first.
 func (s *WorkspaceService) Delete(ctx context.Context, userID, workspaceID uuid.UUID) error {
-	ws, err := s.Authorize(ctx, userID, workspaceID)
+	ws, err := s.authorizeOwner(ctx, userID, workspaceID)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 # ADR 030 — Owner-only workspaces and the X-Workspace-ID check
 
-**Status:** Accepted
+**Status:** Accepted; §1–2 superseded by ADR-041 (workspace memberships)
 **Date:** 2026-12-05
 **Context:** API Service / Web
 

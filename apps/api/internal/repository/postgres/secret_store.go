@@ -148,7 +148,7 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 		Tags:           tags,
 		Search:         search,
 		PageLimit:      int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
-		PageOffset:     int32(offset), //nolint:gosec // page * perPage of clamped values
+		PageOffset:     int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
 	if err != nil {
 		return service.SecretPage{}, err
