@@ -1,0 +1,59 @@
+# ADR 039: The database enforces version history
+
+**Status:** Accepted
+**Date:** 2026-12-06
+**Context:** API Service
+
+## Context
+
+ADR-038 binds each sealed blob to its version, so a blob can't be moved to
+another version. Two rollbacks remained open to anyone with database write
+access, because each blob involved is a genuine one in its right place:
+
+- pointing `secrets.current_version_id` back at an older version;
+- renumbering versions so an old one looks newest.
+
+Nothing in the app needs to do either. A version's values never change after
+it is written, and restoring an old version appends a copy (ADR-033), so the
+current version is always the newest. The guard can therefore be absolute,
+like the audit log's (ADR-035).
+
+## Decision
+
+Migration 000017 adds two database invariants. They hold for every role
+except the tables' owner and superusers, who can disable triggers. In
+production the app connects as `vaultly_app`, which is neither
+(`scripts/db/app-role.sql`).
+
+1. **Versions are immutable.** A row trigger on `secret_versions` refuses
+   any `UPDATE` that changes anything but `version_label`, the one
+   user-editable name. It refuses `DELETE` unless the delete is a cascade
+   from the secret (a referential action, so `pg_trigger_depth() > 1`).
+   The app has no `TRUNCATE` privilege.
+
+2. **The current version is the newest.** A deferred constraint trigger, on
+   `secrets` (insert, or a change to `current_version_id`) and on
+   `secret_versions` (insert), checks at commit that the secret's
+   `current_version_id` is its highest-numbered version.
+   - Deferring the check lets a secret and its first version, or a new
+     version and the pointer to it, be written in either order within one
+     transaction.
+
+## Consequences
+
+- A rollback or rewrite fails, by raising an exception, instead of silently
+  serving old values. The app's own flows (create, edit, restore, label,
+  trash, cascades) are unaffected.
+- A future feature that really needs to rewrite versions (for example
+  version retention, which deletes old versions on the free plan) must be
+  designed against these triggers. It should run as the owner, the way
+  migrations do, or delete through the secret's cascade.
+- Tests that model an attacker past the database's guard disable the
+  immutability trigger inside one transaction (`bypassVersionImmutability`).
+
+## References
+
+- ADR-033 (copy-on-restore), ADR-035 (the same pattern for the audit log),
+  ADR-038 (version-bound encryption); SECURITY.md §2.3; DATABASE_SCHEMA §4.10
+- Code: `migrations/000017_secret_version_integrity.*`
+- Tests: `tests/integration/version_integrity_test.go`, `sealing_test.go`
