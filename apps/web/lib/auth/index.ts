@@ -6,4 +6,4 @@
  * Everything else — the store, token decode, the refresh strategy,
  * single-flight, and the interceptors — is an internal detail.
  */
-export { SessionProvider, useSession } from "./session";
+export { SessionProvider, forgetLocalSession, useSession } from "./session";

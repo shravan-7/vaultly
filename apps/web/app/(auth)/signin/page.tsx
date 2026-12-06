@@ -10,6 +10,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { Logo } from "@/components/logo";
+import { useLocationValue } from "@/lib/use-location";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Email is required").email("Invalid email address"),
@@ -24,6 +25,10 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Arriving from a password reset (Slice 2.2): every session was signed out.
+  const justReset = useLocationValue(
+    (location) => new URLSearchParams(location.search).get("reset") === "1",
+  );
 
   const {
     register,
@@ -89,6 +94,12 @@ export default function LoginPage() {
             </p>
           </div>
 
+          {justReset && !error && (
+            <p role="status" className="env-num text-env-ink mb-6 text-[12px] leading-relaxed">
+              Password changed, and every device was signed out. Sign in with your new password.
+            </p>
+          )}
+
           {/* Correction ink — a retryable error is a correction, not a
               record; red print on cream, never the irreversible stamp */}
           {error && (
@@ -130,6 +141,12 @@ export default function LoginPage() {
                     Password
                   </span>
                 </label>
+                <Link
+                  href="/forgot-password"
+                  className="env-num decoration-env-indigo-wash text-env-indigo hover:text-env-ink text-[11.5px] underline underline-offset-[4px] transition-colors"
+                >
+                  Forgot password?
+                </Link>
               </div>
               <div className="relative mt-2">
                 <input

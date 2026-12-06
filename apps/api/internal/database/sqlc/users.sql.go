@@ -296,6 +296,8 @@ const markEmailVerificationTokenUsed = `-- name: MarkEmailVerificationTokenUsed 
 UPDATE email_verification_tokens
 SET used_at = now()
 WHERE id = $1
+  AND used_at IS NULL
+  AND expires_at > now()
 RETURNING id, user_id, token_hash, expires_at, used_at, created_at
 `
 
@@ -317,9 +319,13 @@ const markPasswordResetTokenUsed = `-- name: MarkPasswordResetTokenUsed :one
 UPDATE password_resets
 SET used_at = now()
 WHERE id = $1
+  AND used_at IS NULL
+  AND expires_at > now()
 RETURNING id, user_id, token_hash, expires_at, used_at, created_at
 `
 
+// Conditional, so two requests racing with one token can't both spend it:
+// the loser matches no row (single-use under concurrency).
 func (q *Queries) MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error) {
 	row := q.db.QueryRow(ctx, markPasswordResetTokenUsed, id)
 	var i PasswordReset

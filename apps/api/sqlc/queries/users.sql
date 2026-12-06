@@ -82,9 +82,13 @@ WHERE token_hash = $1
 LIMIT 1;
 
 -- name: MarkPasswordResetTokenUsed :one
+-- Conditional, so two requests racing with one token can't both spend it:
+-- the loser matches no row (single-use under concurrency).
 UPDATE password_resets
 SET used_at = now()
 WHERE id = $1
+  AND used_at IS NULL
+  AND expires_at > now()
 RETURNING *;
 
 -- name: RevokeAllUserPasswordResetTokens :exec
@@ -116,6 +120,8 @@ LIMIT 1;
 UPDATE email_verification_tokens
 SET used_at = now()
 WHERE id = $1
+  AND used_at IS NULL
+  AND expires_at > now()
 RETURNING *;
 
 -- name: VerifyUserEmail :one

@@ -37,13 +37,15 @@ type Enqueuer interface {
 }
 
 // accountEmails maps each account email to its template and the web page
-// its link opens.
+// its link opens. Notices (no token) link to a page that acts on nothing by
+// itself.
 var accountEmails = map[service.AccountEmailKind]struct {
 	template Template
 	path     string
 }{
-	service.AccountEmailVerify:        {TemplateVerifyEmail, "/verify-email"},
-	service.AccountEmailPasswordReset: {TemplatePasswordReset, "/reset-password"},
+	service.AccountEmailVerify:          {TemplateVerifyEmail, "/verify-email"},
+	service.AccountEmailPasswordReset:   {TemplatePasswordReset, "/reset-password"},
+	service.AccountEmailPasswordChanged: {TemplatePasswordChanged, "/forgot-password"},
 }
 
 // Outbox is the API side of email: it satisfies service.AccountMailer by
@@ -69,15 +71,12 @@ func (o *Outbox) SendAccountEmail(ctx context.Context, e *service.AccountEmail) 
 	if !ok {
 		return fmt.Errorf("outbox: %w: %q", errUnknownAccountEmail, e.Kind)
 	}
-	link := o.webURL + spec.path + "#token=" + url.QueryEscape(e.Token)
-	return o.enqueue(ctx, &envelope{
-		Template: spec.template,
-		To:       e.To,
-		Data: Data{
-			Link:      link,
-			ExpiresIn: humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute)),
-		},
-	})
+	data := Data{Link: o.webURL + spec.path}
+	if e.Token != "" {
+		data.Link += "#token=" + url.QueryEscape(e.Token)
+		data.ExpiresIn = humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute))
+	}
+	return o.enqueue(ctx, &envelope{Template: spec.template, To: e.To, Data: data})
 }
 
 func (o *Outbox) enqueue(ctx context.Context, env *envelope) error {

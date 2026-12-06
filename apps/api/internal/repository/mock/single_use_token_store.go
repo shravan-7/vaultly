@@ -75,7 +75,8 @@ func (s *SingleUseTokenStore) MarkUsed(_ context.Context, kind service.SingleUse
 	defer s.mu.Unlock()
 
 	for _, tok := range s.byHash {
-		if tok.kind == kind && tok.ID == id {
+		// Like the postgres query: only a still-unused token is spent.
+		if tok.kind == kind && tok.ID == id && !tok.used {
 			tok.used = true
 			return nil
 		}

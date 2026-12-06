@@ -15,15 +15,17 @@ type Template string
 
 // Templates.
 const (
-	TemplateVerifyEmail   Template = "verify_email"
-	TemplatePasswordReset Template = "password_reset"
+	TemplateVerifyEmail     Template = "verify_email"
+	TemplatePasswordReset   Template = "password_reset"
+	TemplatePasswordChanged Template = "password_changed"
 )
 
 // subjects holds each template's subject line. A template without one is
 // unknown.
 var subjects = map[Template]string{
-	TemplateVerifyEmail:   "Verify your email for Vaultly",
-	TemplatePasswordReset: "Reset your Vaultly password",
+	TemplateVerifyEmail:     "Verify your email for Vaultly",
+	TemplatePasswordReset:   "Reset your Vaultly password",
+	TemplatePasswordChanged: "Your Vaultly password was changed",
 }
 
 //go:embed templates/*.tmpl
@@ -46,7 +48,7 @@ var (
 // (see service.AccountEmail).
 type Data struct {
 	Link      string // the one action the email offers
-	ExpiresIn string // human lifetime of the link, e.g. "24 hours"
+	ExpiresIn string // human lifetime of the link, e.g. "24 hours"; empty for notices
 }
 
 // Render renders template t for `to`.

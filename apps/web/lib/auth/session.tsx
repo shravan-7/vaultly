@@ -47,13 +47,22 @@ export async function logoutEverywhere(): Promise<void> {
 }
 
 /**
- * Reset everything this tab holds for the session (store, workspace choice,
- * cached queries) and hard-navigate to signin so interceptors start clean.
+ * Forget the session in this tab (store, workspace choice, cached queries)
+ * without calling the API. For when the server has already ended it, as a
+ * password reset does (every session is revoked).
  */
-function clearLocalSessionAndRedirect(): void {
+export function forgetLocalSession(): void {
   authStore.getState().clearSession();
   useWorkspaceStore.getState().clearWorkspace();
   queryClient.clear();
+}
+
+/**
+ * Reset everything this tab holds for the session and hard-navigate to
+ * signin so interceptors start clean.
+ */
+function clearLocalSessionAndRedirect(): void {
+  forgetLocalSession();
   if (typeof window !== "undefined") {
     window.location.assign("/signin");
   }

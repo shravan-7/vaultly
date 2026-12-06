@@ -8,13 +8,12 @@ import { z } from "zod";
 import { Check, X, Eye, EyeOff } from "lucide-react";
 import { authService } from "@/services/auth";
 import { getErrorMessage } from "@/lib/api-errors";
+import {
+  MIN_PASSWORD_LENGTH,
+  getPasswordStrength,
+  newPasswordSchema,
+} from "@/lib/auth/password-policy";
 import { Logo } from "@/components/logo";
-
-// Password length bounds, kept in lockstep with the API's DTO policy
-// (dto.RegisterRequest: min=12, max=128). Centralized so the validator and the
-// strength meter can't drift from the enforced rule — or each other.
-const MIN_PASSWORD_LENGTH = 12;
-const MAX_PASSWORD_LENGTH = 128;
 
 const registerSchema = z
   .object({
@@ -23,11 +22,7 @@ const registerSchema = z
       .min(1, "Full name is required")
       .min(2, "Full name must be at least 2 characters"),
     email: z.string().min(1, "Email is required").email("Invalid email address"),
-    password: z
-      .string()
-      .min(1, "Password is required")
-      .min(MIN_PASSWORD_LENGTH, `Password must be at least ${MIN_PASSWORD_LENGTH} characters`)
-      .max(MAX_PASSWORD_LENGTH, `Password must be at most ${MAX_PASSWORD_LENGTH} characters`),
+    password: newPasswordSchema,
     confirmPassword: z.string().min(1, "Please confirm your password"),
     termsAgreed: z.boolean(),
   })
@@ -95,23 +90,6 @@ export default function SignupPage() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  // Password strength indicator
-  const getPasswordStrength = (pwd: string) => {
-    if (!pwd) return null;
-    const hasLength = pwd.length >= MIN_PASSWORD_LENGTH;
-    const hasLower = /[a-z]/.test(pwd);
-    const hasUpper = /[A-Z]/.test(pwd);
-    const hasNumber = /[0-9]/.test(pwd);
-    const hasSpecial = /[^a-zA-Z0-9]/.test(pwd);
-
-    const strength = [hasLength, hasLower, hasUpper, hasNumber, hasSpecial].filter(Boolean).length;
-
-    if (strength <= 2) return { label: "weak", met: 1 };
-    if (strength <= 3) return { label: "fair", met: 2 };
-    if (strength <= 4) return { label: "good", met: 3 };
-    return { label: "strong", met: 4 };
   };
 
   const passwordStrength = getPasswordStrength(password);

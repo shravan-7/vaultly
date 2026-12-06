@@ -27,14 +27,16 @@ const (
 // its template and link.
 type AccountEmailKind string
 
-// Account email kinds.
+// Account email kinds. The first two carry a single-use token (Send); the
+// notice carries none (Notify).
 const (
-	AccountEmailVerify        AccountEmailKind = "verify_email"
-	AccountEmailPasswordReset AccountEmailKind = "password_reset"
+	AccountEmailVerify          AccountEmailKind = "verify_email"
+	AccountEmailPasswordReset   AccountEmailKind = "password_reset"
+	AccountEmailPasswordChanged AccountEmailKind = "password_changed"
 )
 
-// AccountEmail is one account email to deliver: who gets it and the
-// single-use token its link carries. It deliberately has no display name:
+// AccountEmail is one account email to deliver: who gets it and, for the
+// kinds that have one, the single-use token its link carries. It deliberately has no display name:
 // whoever registers chooses the name, and the address isn't proven theirs
 // until it's verified, so a name in the email would let anyone put their
 // words in a genuine Vaultly email to someone else's inbox.
@@ -154,6 +156,16 @@ func (a *AccountEmails) issueAndQueue(ctx context.Context, kind AccountEmailKind
 		Token:     token.Plain,
 		ExpiresAt: token.ExpiresAt,
 	})
+}
+
+// Notify queues a notice: an email that carries no token and acts on
+// nothing, such as "your password was changed". It isn't paced; the actions
+// that trigger notices are already gated (a reset needs a valid token).
+func (a *AccountEmails) Notify(ctx context.Context, kind AccountEmailKind, user *User) error {
+	if _, carriesToken := tokenKinds[kind]; carriesToken {
+		return fmt.Errorf("%w: %q carries a token; use Send", errUnknownAccountEmail, kind)
+	}
+	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: kind, To: user.Email})
 }
 
 // cooldownKey is per account and kind; it holds no email address.

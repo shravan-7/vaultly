@@ -371,6 +371,55 @@ counting the one sent at registration)
 
 ---
 
+### POST /auth/password-reset/request
+
+**Auth required:** No · **Rate limit:** auth budget (per IP)
+
+Emails a link to `APP_WEB_URL/reset-password#token=<token>` (valid 1 hour)
+if the address has an account. A new link retires the account's older ones
+(ADR-040).
+
+**Request:** `{ "email": "user@example.com" }`
+
+**Response `200`:** the same body for every address:
+
+```json
+{ "data": { "message": "If an account exists with this email, a password reset link has been sent." } }
+```
+
+At most one reset email per account per minute; requests inside that window
+are answered the same way and send nothing.
+
+---
+
+### POST /auth/password-reset/confirm
+
+**Auth required:** No · **Rate limit:** auth budget (per IP)
+
+Sets a new password with an emailed token (single-use). In one transaction
+it revokes the account's other reset tokens and signs out every session
+(ADR-019, ADR-025). Afterwards the owner is emailed a "your password was
+changed" notice, which carries no token.
+
+**Request:**
+
+```json
+{ "token": "<token-from-email-link>", "password": "NewPassword123!" }
+```
+
+`password`: 12–128 characters.
+
+**Response `200`:**
+
+```json
+{ "data": { "message": "Password reset successfully. Please login with your new password." } }
+```
+
+**Errors:** `invalid_auth` (`401`: invalid, expired, used or replaced
+token), `validation_error` (`400`: password out of bounds)
+
+---
+
 ### POST /auth/magic-link
 
 **Auth required:** No

@@ -120,6 +120,19 @@ func TestDispatcher_FailureClasses(t *testing.T) {
 	assert.NotErrorIs(t, err, asynq.SkipRetry, "a transient failure is retried")
 }
 
+// A notice links to a page that acts on nothing, with no token and no expiry.
+func TestOutbox_PasswordChangedNotice(t *testing.T) {
+	q := &queueStub{}
+	cipher := testCipher(t)
+	require.NoError(t, NewOutbox(q, cipher, "https://app.vaultly.test").SendAccountEmail(context.Background(),
+		&service.AccountEmail{Kind: service.AccountEmailPasswordChanged, To: "ada@example.com"}))
+	env, err := openEnvelope(cipher, q.tasks[0].Payload())
+	require.NoError(t, err)
+	assert.Equal(t, TemplatePasswordChanged, env.Template)
+	assert.Equal(t, "https://app.vaultly.test/forgot-password", env.Data.Link)
+	assert.Empty(t, env.Data.ExpiresIn)
+}
+
 func TestOutbox_UnknownKind(t *testing.T) {
 	err := NewOutbox(&queueStub{}, testCipher(t), "https://x.test").SendAccountEmail(context.Background(),
 		&service.AccountEmail{Kind: "nope"})

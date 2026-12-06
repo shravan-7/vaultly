@@ -215,6 +215,27 @@ func TestUserService_PasswordReset(t *testing.T) {
 		assert.NoError(t, err)
 	})
 
+	t.Run("a successful reset tells the owner, without a token", func(t *testing.T) {
+		token := box.resetToken(ctx, t, svc, user.Email)
+		require.NoError(t, svc.ResetPassword(ctx, token, "NoticePassword123!"))
+		notice, ok := box.mailer.Last(service.AccountEmailPasswordChanged, user.Email)
+		require.True(t, ok, "the password-changed notice must be sent")
+		assert.Empty(t, notice.Token)
+	})
+
+	t.Run("a reset still succeeds when the notice can't be queued", func(t *testing.T) {
+		token := box.resetToken(ctx, t, svc, user.Email)
+		box.mailer.Err = errors.New("redis down")
+		defer func() { box.mailer.Err = nil }()
+		require.NoError(t, svc.ResetPassword(ctx, token, "NoticePassword456!"))
+	})
+
+	t.Run("a failed reset sends no notice", func(t *testing.T) {
+		before := len(box.mailer.Sent())
+		require.Error(t, svc.ResetPassword(ctx, "not-a-token", "NoticePassword789!"))
+		assert.Len(t, box.mailer.Sent(), before)
+	})
+
 	t.Run("rejects password reset with invalid token", func(t *testing.T) {
 		err := svc.ResetPassword(ctx, "invalidhash123", "NewPassword456!")
 		assert.ErrorIs(t, err, service.ErrInvalidPasswordResetToken)
