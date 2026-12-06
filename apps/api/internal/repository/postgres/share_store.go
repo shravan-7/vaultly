@@ -93,7 +93,7 @@ func (s *shareStore) GetByTokenHash(ctx context.Context, tokenHash string) (serv
 		TokenHash: r.TokenHash, PasswordHash: r.PasswordHash, MaxViews: r.MaxViews, ViewCount: r.ViewCount,
 		ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
 	})
-	link.SecretType = string(r.SecretType)
+	link.SecretType = service.SecretType(r.SecretType)
 	link.SecretLabel = r.SecretLabel
 	link.VaultID = uuid.UUID(r.VaultID.Bytes)
 	link.SecretLive = r.SecretLive

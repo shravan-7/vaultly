@@ -30,9 +30,10 @@ The API service (`apps/api/`) is a Go 1.23+ backend that provides a REST API and
 
 **Secret** — Metadata + version history. Sensitive field values are stored encrypted in `secret_versions`.
 
-- Five secret types: `password`, `api_key`, `env_file`, `ssh_key`, `db_credential`
-- Secret status: `active`, `expired`, `trashed`
-- Environment tags: `production`, `staging`, `development`, `other`
+- Five secret types (`SecretType`): `password`, `api_key`, `env_file`, `ssh_key`, `db_credential`
+- Secret status (`SecretStatus`): `active`, `expired`, `trashed`
+- Environment tags (`EnvironmentTag`): `production`, `staging`, `development`, `other`
+- Each is a named string type in `internal/service/secret_kinds.go`, with the full list and a `Valid()` check, so the sets are validated in one place and can't be mixed up. Strings are converted at the HTTP and database boundaries only. Share link states are `ShareState`.
 
 **SecretRef** — Where a secret lives: `{WorkspaceID, VaultID, SecretID}`. Every secret operation is scoped by all three (tenant isolation), so service, store and handler methods take one `SecretRef` rather than three loose ids. The acting user stays a separate argument.
 

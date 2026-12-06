@@ -351,7 +351,7 @@ func (s *SecretStore) SetExpiresAt(id uuid.UUID, at time.Time) {
 }
 
 // StoredStatus is the persisted status, before the effective-status overlay.
-func (s *SecretStore) StoredStatus(id uuid.UUID) string {
+func (s *SecretStore) StoredStatus(id uuid.UUID) service.SecretStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.secrets[id].Status

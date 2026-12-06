@@ -84,7 +84,7 @@ type ShareLink struct {
 	// where it's needed (the public lookup), never in listings.
 	HasPassword   bool
 	SecretLabel   string
-	SecretType    string
+	SecretType    SecretType
 	VersionNumber int
 	PasswordHash  string
 	MaxViews      *int
@@ -98,16 +98,20 @@ type ShareLink struct {
 	SecretLive bool
 }
 
+// ShareState is a link's state at a moment: whether it still opens, and if
+// not, why.
+type ShareState string
+
 // Share link states.
 const (
-	ShareStateActive    = "active"
-	ShareStateExpired   = "expired"
-	ShareStateExhausted = "exhausted"
-	ShareStateRevoked   = "revoked"
+	ShareStateActive    ShareState = "active"
+	ShareStateExpired   ShareState = "expired"
+	ShareStateExhausted ShareState = "exhausted"
+	ShareStateRevoked   ShareState = "revoked"
 )
 
 // State is the link's state at now.
-func (l *ShareLink) State(now time.Time) string {
+func (l *ShareLink) State(now time.Time) ShareState {
 	switch {
 	case l.RevokedAt != nil:
 		return ShareStateRevoked
@@ -240,6 +244,8 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 		return CreatedShareLink{}, ErrSecretNotFound
 	case SecretStatusExpired:
 		return CreatedShareLink{}, ErrSecretExpired
+	case SecretStatusActive:
+		// shareable
 	}
 	ttl, passwordHash, err := s.prepareShare(in)
 	if err != nil {
@@ -322,7 +328,7 @@ func (s *ShareService) lookup(ctx context.Context, token string) (ShareLink, str
 	return link, hash, stateErr(link.State(s.now()))
 }
 
-func stateErr(state string) error {
+func stateErr(state ShareState) error {
 	switch state {
 	case ShareStateRevoked, ShareStateExpired:
 		return ErrShareLinkExpired

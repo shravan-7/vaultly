@@ -273,7 +273,7 @@ func TestShare_InspectHidesProtectedSecretsIdentity(t *testing.T) {
 	got, err = f.shares.Inspect(ctx, open.Token)
 	require.NoError(t, err)
 	assert.Equal(t, "Stripe", got.SecretLabel)
-	assert.Equal(t, "api_key", got.SecretType)
+	assert.Equal(t, service.SecretTypeAPIKey, got.SecretType)
 }
 
 // Rotating through one IPv6 /64 doesn't reset a visitor's count.

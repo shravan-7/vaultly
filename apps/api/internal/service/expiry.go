@@ -11,7 +11,7 @@ import (
 // EffectiveStatus is a secret's status as of now: an active secret whose
 // expiry has passed reads as expired, even before the daily job persists it
 // (ADR-034). Trashed and already-expired secrets are unchanged.
-func EffectiveStatus(status string, expiresAt *time.Time, now time.Time) string {
+func EffectiveStatus(status SecretStatus, expiresAt *time.Time, now time.Time) SecretStatus {
 	if status == SecretStatusActive && expiresAt != nil && !expiresAt.After(now) {
 		return SecretStatusExpired
 	}

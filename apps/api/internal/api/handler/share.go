@@ -54,7 +54,7 @@ func toShareLinkResponse(l *service.ShareLink) dto.ShareLinkResponse {
 		PasswordProtected: l.PasswordProtected(),
 		MaxViews:          l.MaxViews,
 		ViewCount:         l.ViewCount,
-		State:             l.State(time.Now()),
+		State:             string(l.State(time.Now())),
 		ExpiresAt:         formatTime(l.ExpiresAt),
 		CreatedBy:         l.CreatedBy.String(),
 		CreatedAt:         formatTime(l.CreatedAt),
@@ -160,7 +160,8 @@ func toPublicShare(l *service.ShareLink, fields service.SecretFields) dto.Public
 		Fields:            fields,
 	}
 	if l.SecretType != "" {
-		out.SecretType, out.SecretLabel = &l.SecretType, &l.SecretLabel
+		secretType := string(l.SecretType)
+		out.SecretType, out.SecretLabel = &secretType, &l.SecretLabel
 	}
 	if l.MaxViews != nil {
 		left := max(*l.MaxViews-l.ViewCount, 0)

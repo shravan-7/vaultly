@@ -44,24 +44,6 @@ func invalidField(field, format string, args ...any) error {
 	return &SecretValidationError{Field: field, Message: fmt.Sprintf(format, args...)}
 }
 
-// Secret types, environment tags and statuses (the database enums).
-const (
-	SecretTypePassword     = "password"
-	SecretTypeAPIKey       = "api_key"
-	SecretTypeEnvFile      = "env_file"
-	SecretTypeSSHKey       = "ssh_key"
-	SecretTypeDBCredential = "db_credential"
-
-	EnvProduction  = "production"
-	EnvStaging     = "staging"
-	EnvDevelopment = "development"
-	EnvOther       = "other"
-
-	SecretStatusActive  = "active"
-	SecretStatusExpired = "expired"
-	SecretStatusTrashed = "trashed"
-)
-
 // Secret metadata limits, mirrored by the table's CHECK constraints.
 const (
 	SecretLabelMaxLen       = 128
@@ -89,7 +71,7 @@ const (
 	fieldEnvironment = "environment"
 )
 
-var secretSchemas = map[string]secretSchema{
+var secretSchemas = map[SecretType]secretSchema{
 	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, "url", fieldNotes}, required: []string{fieldPassword}},
 	SecretTypeAPIKey:       {fields: []string{"service", "key", fieldEnvironment, fieldNotes}, required: []string{"key"}},
 	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, "content"}, required: []string{"content"}},
@@ -97,20 +79,18 @@ var secretSchemas = map[string]secretSchema{
 	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}},
 }
 
-var environmentTags = []string{EnvProduction, EnvStaging, EnvDevelopment, EnvOther}
-
 // Secret is a secret's metadata. Its values are never part of it: they are
 // decrypted on explicit reveal only (SecretService.Reveal).
 type Secret struct {
 	ID             uuid.UUID
 	VaultID        uuid.UUID
 	WorkspaceID    uuid.UUID
-	Type           string
+	Type           SecretType
 	Label          string
 	Description    string
 	Tags           []string
-	EnvironmentTag string
-	Status         string
+	EnvironmentTag EnvironmentTag
+	Status         SecretStatus
 	ExpiresAt      *time.Time
 	CurrentVersion int
 	CreatedBy      uuid.UUID
@@ -138,9 +118,9 @@ type SecretVersion struct {
 // SecretFilter narrows a vault's secret listing. Empty fields don't filter;
 // an empty Status means "not trashed".
 type SecretFilter struct {
-	Type           string
-	EnvironmentTag string
-	Status         string
+	Type           SecretType
+	EnvironmentTag EnvironmentTag
+	Status         SecretStatus
 	Tags           []string
 	Search         string
 }
@@ -158,11 +138,11 @@ type NewSecretRecord struct {
 	ID             uuid.UUID
 	VaultID        uuid.UUID
 	WorkspaceID    uuid.UUID
-	Type           string
+	Type           SecretType
 	Label          string
 	Description    string
 	Tags           []string
-	EnvironmentTag string
+	EnvironmentTag EnvironmentTag
 	ExpiresAt      *time.Time
 	CreatedBy      uuid.UUID
 	VersionID      uuid.UUID
@@ -172,7 +152,7 @@ type NewSecretRecord struct {
 // LockedSecret is a live secret's row locked for an edit, with its current
 // version.
 type LockedSecret struct {
-	Type             string
+	Type             SecretType
 	CurrentVersionID uuid.UUID
 	CurrentVersion   int
 	CurrentFieldsEnc string
@@ -184,7 +164,7 @@ type SecretMetadataUpdate struct {
 	Label            *string
 	Description      *string
 	Tags             []string // nil = unchanged
-	EnvironmentTag   *string
+	EnvironmentTag   *EnvironmentTag
 	CurrentVersionID *uuid.UUID
 	SetExpiresAt     bool
 	ExpiresAt        *time.Time
@@ -294,11 +274,11 @@ func (s *SecretService) record(ctx context.Context, sec *Secret, userID uuid.UUI
 
 // SecretInput is a new secret.
 type SecretInput struct {
-	Type           string
+	Type           SecretType
 	Label          string
 	Description    string
 	Tags           []string
-	EnvironmentTag string
+	EnvironmentTag EnvironmentTag
 	ExpiresAt      *time.Time
 	Fields         SecretFields
 }
@@ -311,7 +291,7 @@ type SecretUpdate struct {
 	Description    *string
 	Tags           []string
 	TagsSet        bool
-	EnvironmentTag *string
+	EnvironmentTag *EnvironmentTag
 	SetExpiresAt   bool
 	ExpiresAt      *time.Time
 	Fields         SecretFields
@@ -340,7 +320,7 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 	}
 	schema, ok := secretSchemas[in.Type]
 	if !ok {
-		return Secret{}, invalidField("type", "must be one of: password, api_key, env_file, ssh_key, db_credential")
+		return Secret{}, invalidField("type", "must be one of: %s", oneOf(SecretTypes))
 	}
 	label, err := normalizeSecretLabel(in.Label)
 	if err != nil {
@@ -396,16 +376,14 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
 		return SecretPage{}, err
 	}
-	if f.Type != "" {
-		if _, ok := secretSchemas[f.Type]; !ok {
-			return SecretPage{}, invalidField("type", "unknown secret type")
-		}
+	if f.Type != "" && !f.Type.Valid() {
+		return SecretPage{}, invalidField("type", "unknown secret type")
 	}
-	if f.EnvironmentTag != "" && !slices.Contains(environmentTags, f.EnvironmentTag) {
+	if f.EnvironmentTag != "" && !f.EnvironmentTag.Valid() {
 		return SecretPage{}, invalidField("environmentTag", "unknown environment tag")
 	}
-	if f.Status != "" && !slices.Contains([]string{SecretStatusActive, SecretStatusExpired, SecretStatusTrashed}, f.Status) {
-		return SecretPage{}, invalidField("status", "must be one of: active, expired, trashed")
+	if f.Status != "" && !f.Status.Valid() {
+		return SecretPage{}, invalidField("status", "must be one of: %s", oneOf(SecretStatuses))
 	}
 	tags, err := NormalizeTags(f.Tags)
 	if err != nil {
@@ -748,9 +726,9 @@ func (s *SecretService) Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagC
 	return s.store.Tags(ctx, workspaceID)
 }
 
-func checkEnvironmentTag(tag string) error {
-	if !slices.Contains(environmentTags, tag) {
-		return invalidField("environmentTag", "must be one of: %s", strings.Join(environmentTags, ", "))
+func checkEnvironmentTag(tag EnvironmentTag) error {
+	if !tag.Valid() {
+		return invalidField("environmentTag", "must be one of: %s", oneOf(EnvironmentTags))
 	}
 	return nil
 }
