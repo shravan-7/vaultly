@@ -25,12 +25,16 @@ sketch.
 2. **Wrong passwords are throttled per visitor, with a per-link cap, and
    logged.** *Revised:* at first, ten wrong passwords locked the link for
    everyone, so anyone holding the URL could lock the real recipient out.
-   - Ten wrong passwords now lock out only the visitor making them: the
-     link plus client IP (the trusted RealIP), for 15 minutes, even against
-     the right password.
-   - A per-link cap of 100 wrong passwords in 15 minutes still bounds a
-     guess spread across many addresses. Past that, the link is locked for
-     everyone, as a last resort.
+   - Ten wrong passwords now lock out only the visitor making them, for 15
+     minutes, even against the right password. A visitor is the link plus
+     the client address (the trusted RealIP). An IPv6 address counts by its
+     /64, the block one subscriber typically controls, so rotating through
+     it resets nothing.
+   - Per-link caps still bound a guess spread across many addresses: 30
+     wrong passwords in 15 minutes, and 100 in a day. That is at most ~700
+     guesses over a 7-day link. Past a cap, the link is locked for everyone,
+     as a last resort.
+   - A locked-out visitor's attempts don't count toward the link's caps.
    - A correct password resets that visitor's count only.
    - Both use the same atomic Redis counter as the account lockout
      (ADR-027).

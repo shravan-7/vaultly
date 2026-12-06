@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -51,13 +52,16 @@ const (
 	SharePasswordMinLen = 8
 	SharePasswordMaxLen = 72 // bcrypt's input limit
 	ShareUnlockTTL      = 5 * time.Minute
-	// Wrong passwords are counted per visitor (link + client IP), so one
-	// visitor guessing can't lock the real recipient out, and per link, a
-	// much higher cap that bounds a guess spread across many addresses
+	// Wrong passwords are counted per visitor (link + client address, IPv6
+	// grouped by /64), so one visitor guessing can't lock the real recipient
+	// out. Per-link caps (15 minutes and a day) bound a guess spread across
+	// many addresses: a 7-day link allows at most ~700 guesses in all
 	// (ADR-036 §2, revised).
 	shareUnlockMaxAttempts     = 10
-	shareUnlockLinkMaxAttempts = 100
+	shareUnlockLinkMaxAttempts = 30
+	shareUnlockLinkDailyMax    = 100
 	shareUnlockLockout         = 15 * time.Minute
+	shareUnlockLinkDailyWindow = 24 * time.Hour
 	shareDefaultBcryptCost     = 12
 	shareUnlockThrottlePrefix  = "share:"
 )
@@ -470,18 +474,35 @@ func (s *ShareService) Revoke(ctx context.Context, workspaceID, id, userID uuid.
 	})
 }
 
-// visitorAddress is the client IP the HTTP layer resolved (the trusted
-// RealIP), the identity a visitor's unlock attempts are counted under.
+// visitorAddress is who a visitor's unlock attempts are counted under: the
+// client IP the HTTP layer resolved (the trusted RealIP). An IPv6 address is
+// reduced to its /64, the block one subscriber typically controls, so
+// rotating through it doesn't reset the count.
 func visitorAddress(ctx context.Context) string {
-	if ip := RequestInfoFrom(ctx).IP; ip != "" {
-		return ip
+	raw := RequestInfoFrom(ctx).IP
+	addr, err := netip.ParseAddr(raw)
+	switch {
+	case err != nil:
+		if raw == "" {
+			return "unknown"
+		}
+		return raw
+	case addr.Is4() || addr.Is4In6():
+		return addr.Unmap().String()
+	default:
+		prefix, prefixErr := addr.Prefix(64)
+		if prefixErr != nil {
+			return addr.String()
+		}
+		return prefix.String()
 	}
-	return "unknown"
 }
 
 // countUnlockAttempt counts one unlock attempt against the visitor (link +
-// client IP) and, at a higher cap, the link. It returns the visitor's key
-// and attempt number, or ErrShareLinkLocked past either limit.
+// client address) and, at higher caps, the link over 15 minutes and over a
+// day. It returns the visitor's key and attempt number, or
+// ErrShareLinkLocked past any limit. A visitor already locked out adds
+// nothing to the link's counts.
 func (s *ShareService) countUnlockAttempt(ctx context.Context, linkID uuid.UUID) (visitorKey string, attempt int64, err error) {
 	linkKey := shareUnlockThrottlePrefix + linkID.String()
 	visitorKey = linkKey + ":ip:" + visitorAddress(ctx)
@@ -492,12 +513,23 @@ func (s *ShareService) countUnlockAttempt(ctx context.Context, linkID uuid.UUID)
 	if attempt > shareUnlockMaxAttempts {
 		return "", 0, ErrShareLinkLocked
 	}
-	total, err := s.throttle.Attempt(ctx, linkKey, shareUnlockLinkMaxAttempts, shareUnlockLockout)
-	if err != nil {
-		return "", 0, err
+	limits := []struct {
+		key    string
+		max    int64
+		window time.Duration
+	}{
+		{linkKey, shareUnlockLinkMaxAttempts, shareUnlockLockout},
+		{linkKey + ":day", shareUnlockLinkDailyMax, shareUnlockLinkDailyWindow},
 	}
-	if total > shareUnlockLinkMaxAttempts {
-		return "", 0, ErrShareLinkLocked
+	for i := range limits {
+		limit := &limits[i]
+		total, err := s.throttle.Attempt(ctx, limit.key, limit.max, limit.window)
+		if err != nil {
+			return "", 0, err
+		}
+		if total > limit.max {
+			return "", 0, ErrShareLinkLocked
+		}
 	}
 	return visitorKey, attempt, nil
 }

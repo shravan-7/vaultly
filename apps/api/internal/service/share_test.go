@@ -241,7 +241,7 @@ func TestShare_UnlockLockoutIsPerVisitor(t *testing.T) {
 func TestShare_UnlockHasALinkWideCap(t *testing.T) {
 	f := newShareFixture(t)
 	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
-	for i := range 100 {
+	for i := range 30 {
 		ctx := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: fmt.Sprintf("10.0.%d.%d", i/250, i%250)})
 		_, err := f.shares.Unlock(ctx, created.Token, "guess guess")
 		require.ErrorIs(t, err, service.ErrShareLinkWrongPassword)
@@ -274,4 +274,22 @@ func TestShare_InspectHidesProtectedSecretsIdentity(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Stripe", got.SecretLabel)
 	assert.Equal(t, "api_key", got.SecretType)
+}
+
+// Rotating through one IPv6 /64 doesn't reset a visitor's count.
+func TestShare_UnlockGroupsIPv6ByPrefix(t *testing.T) {
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	for i := range 10 {
+		ctx := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: fmt.Sprintf("2001:db8:1:2::%x", i+1)})
+		_, err := f.shares.Unlock(ctx, created.Token, "guess guess")
+		require.ErrorIs(t, err, service.ErrShareLinkWrongPassword)
+	}
+	same64 := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: "2001:db8:1:2:ffff::1"})
+	_, err := f.shares.Unlock(same64, created.Token, "correct horse")
+	require.ErrorIs(t, err, service.ErrShareLinkLocked, "the same /64 is the same visitor")
+
+	other64 := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: "2001:db8:1:3::1"})
+	_, err = f.shares.Unlock(other64, created.Token, "correct horse")
+	require.NoError(t, err)
 }
