@@ -1,7 +1,7 @@
 # Vaultly — Development Milestones
 
 **Version:** 2.0
-**Last Updated:** 2026-05-25
+**Last Updated:** 2026-12-06
 **Total Timeline:** ~20 weeks
 
 ---
@@ -19,6 +19,8 @@
 ---
 
 ## Milestone 1: MVP — Personal Password Manager
+
+**Status:** Complete. All eight slices shipped (issues #7–#14); GitHub milestone closed 2026-12-06.
 
 **Goal:** User can sign up, create workspaces, organize credentials into vaults, and store/retrieve secrets.
 
@@ -344,201 +346,153 @@ Cross-org secret sharing via secure, time-limited links.
 
 **Prerequisites:** Milestone 1 complete
 
-### Slice 2.1: Email Verification Integration
+Each slice is a vertical cut (migration → service → API → web → tests) tracked as a GitHub issue under the "M2: Team Collaboration" milestone. The issue holds the full backend and frontend breakdown; the acceptance criteria are repeated here.
 
-**Type:** AFK
-**Blocked by:** Milestone 1
+**Order:** 2.1 and 2.3 can start in parallel. 2.2 follows 2.1, and 2.4 follows 2.3. 2.5 needs both 2.1 and 2.4, then 2.6 and 2.7 follow in sequence. Permissions (2.4) land before anyone can join a workspace (2.5), so no role ever has more access than the matrix allows.
 
-Integrate existing email verification backend and require it for team features.
+**Changes from the original plan:**
+- The worker already exists from Milestone 1, so "Minimal Worker Service" is folded into 2.1.
+- Password reset by email (2.2) fills a Milestone 1 gap: the reset API had no way to deliver its link.
+- The backend-only memberships slice, the UI-only management slice and the cross-cutting RBAC slice are re-cut into vertical slices.
 
-**Backend (Go):**
-- Verify endpoint: POST /auth/verify-email (already exists)
-- Service check: require email_verified_at before allowing invite acceptance
-- Resend verification endpoint
-- Unit tests
+### Slice 2.1: Email Delivery & Verification
 
-**Frontend (Next.js):**
-- "Verify your email" prompt when accessing team features
-- Resend verification button
-- Email verified badge in settings
-- Block team features until verified
+**Type:** AFK · **Blocked by:** None · **Issue:** [#87](https://github.com/shravan-7/vaultly/issues/87)
+
+The email pipeline: an `email:send` worker task, a Resend adapter and an SMTP adapter for local Mailpit, and templates. It's proven end to end with email verification: registration sends the email, `/verify-email` verifies it, and a banner and Settings → Profile offer resend.
 
 **Acceptance Criteria:**
-- [ ] User must verify email before accepting workspace invite
-- [ ] Unverified users see prompt when trying to access team features
-- [ ] Resend verification email works
-- [ ] Email verified status shown in settings
-
-**Technical Notes:** Email verification backend already exists (migration 000006). Just need UI integration and enforcement.
+- [ ] Registering sends a verification email; locally it appears in Mailpit
+- [ ] The emailed link verifies the account (`emailVerified: true`)
+- [ ] Expired, used or malformed tokens show an invalid state with Resend
+- [ ] Resend works from the banner and from Profile, with a 60s cooldown (429)
+- [ ] The public request endpoint stays enumeration-safe
+- [ ] Email jobs retry and log type, task ID and outcome, never tokens or links
+- [ ] No token appears in API or worker logs in any environment
+- [ ] Resend adapter unit tests, template golden tests, and an integration test of register → verify
+- [ ] E2E test of sign-up → Mailpit → verify
 
 ---
 
-### Slice 2.2: Minimal Worker Service
+### Slice 2.2: Password Reset by Email
 
-**Type:** AFK
-**Blocked by:** None
+**Type:** AFK · **Blocked by:** 2.1 · **Issue:** [#89](https://github.com/shravan-7/vaultly/issues/89)
 
-Background job processing for email dispatch.
-
-**Backend (Go):**
-- asynq setup with Redis
-- Email templates (invite, verification, etc.)
-- Resend integration
-- cmd/worker/main.go entrypoint
-- docker-compose wiring for worker container
-
-**Email Templates:**
-- Invite email
-- Email verification
-- (Future: expiry warnings, weekly digest)
+Wire the existing reset API to email, add `/forgot-password` and `/reset-password`, and send a "password changed" notice.
 
 **Acceptance Criteria:**
-- [ ] Worker service runs as separate container
-- [ ] Jobs enqueued via Redis
-- [ ] Email templates render correctly
-- [ ] Resend API integration works
-- [ ] Worker logs job execution
-
-**Technical Notes:** Worker shares internal/ code with API. Minimal set of email jobs for now.
+- [ ] Requesting a reset sends an email (Mailpit locally)
+- [ ] The confirmation is the same whether or not the email has an account
+- [ ] The link sets a new password; the old one stops working
+- [ ] Existing sessions are signed out after the reset
+- [ ] Used, expired or malformed tokens show the invalid state
+- [ ] A "password changed" notice is emailed after every reset
+- [ ] E2E test of request → Mailpit → reset → sign in
 
 ---
 
-### Slice 2.3: Workspace Memberships Backend
+### Slice 2.3: Workspace Memberships
 
-**Type:** AFK
-**Blocked by:** Slice 2.1, Slice 2.2
+**Type:** AFK · **Blocked by:** None · **Issue:** [#88](https://github.com/shravan-7/vaultly/issues/88)
 
-Add workspace membership and role tracking.
-
-**Backend (Go):**
-- Migration: `workspace_memberships` table (id, workspace_id, user_id, role, invited_by, joined_at, removed_at)
-- sqlc queries: AddMember, ListMembers, GetMembership, UpdateRole, RemoveMember
-- Workspace service: add membership methods
-- HTTP handlers: GET /workspaces/:id/members, POST /workspaces/:id/members, PATCH /workspaces/:id/members/:uid/role, DELETE /workspaces/:id/members/:uid
-- Unit tests
+A `workspace_memberships` table with the owner as its first row (backfilled). Access is decided by membership instead of `owner_id` (supersedes ADR-030 §1–2), and Settings → Members shows a read-only member list.
 
 **Acceptance Criteria:**
-- [ ] Workspace can have multiple members
-- [ ] Each member has a role (owner, admin, member, viewer)
-- [ ] Members can be listed
-- [ ] Member roles can be changed
-- [ ] Members can be removed (sets removed_at)
-
-**Technical Notes:** Only workspace owner exists initially. Invites (Slice 2.4) add more members.
+- [ ] Every existing workspace has exactly one owner membership after the migration; the down migration restores the old state
+- [ ] Creating a workspace adds its owner membership atomically
+- [ ] Workspace access is decided by membership; non-members and removed members get 403
+- [ ] `GET /workspaces` returns only the caller's live memberships, with their real role
+- [ ] `GET /workspaces/:id/members` works for any member and returns 403 to non-members
+- [ ] The database refuses two live owners or a mismatched `owner_id`
+- [ ] All M1 tests pass unchanged
+- [ ] The Members page shows the member list
 
 ---
 
-### Slice 2.4: Member Invitations
+### Slice 2.4: Role-Based Permissions
 
-**Type:** AFK
-**Blocked by:** Slice 2.3
+**Type:** AFK · **Blocked by:** 2.3 · **Issue:** [#90](https://github.com/shravan-7/vaultly/issues/90)
 
-Invite flow for adding new members to workspace.
+One permission matrix, enforced in the service layer and mirrored in the web app:
 
-**Backend (Go):**
-- Migration: `workspace_invites` table (id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, created_at)
-- sqlc queries: CreateInvite, ListInvites, GetInviteByToken, AcceptInvite, DeleteInvite
-- Invite service: generate token, enqueue email job, validate on accept
-- HTTP handlers: POST /workspaces/:id/invites, GET /workspaces/:id/invites, POST /workspaces/:id/invites/accept
-- Email job: enqueue invite email to worker
-- Unit tests
-
-**Frontend (Next.js):**
-- Invite form: email input, role selector, invite button
-- Invite list: pending invites, resend, cancel
-- Accept invite page: /invite/[token] route
-- "Invite accepted" success state
+| Action | Owner | Admin | Member | Viewer |
+|---|:-:|:-:|:-:|:-:|
+| See workspace, vaults, secret metadata, tags, version list | ✓ | ✓ | ✓ | ✓ |
+| Reveal secret values | ✓ | ✓ | ✓ | ✗ |
+| Create and edit secrets, restore or label versions | ✓ | ✓ | ✓ | ✗ |
+| Trash and restore secrets | ✓ | ✓ | ✗ | ✗ |
+| Create, rename and delete vaults | ✓ | ✓ | ✗ | ✗ |
+| Create share links | ✓ | ✓ | ✓ | ✗ |
+| List and revoke share links | all | all | own | ✗ |
+| View and export the audit log | ✓ | ✓ | ✗ | ✗ |
+| Rename or delete workspace | ✓ | ✗ | ✗ | ✗ |
 
 **Acceptance Criteria:**
-- [ ] Admin can generate invite link for email
-- [ ] Invite email is sent to recipient
-- [ ] Invite link expires in 48 hours
-- [ ] Only invited email can accept invite
-- [ ] Accepting invite creates workspace_membership row
-- [ ] Invite is marked as accepted (single-use)
-- [ ] Invites can be cancelled before acceptance
-
-**Technical Notes:** Invite token: 32 random bytes, bcrypt hashed. Email must be verified to accept invite.
+- [ ] Every matrix row is enforced by the API, with a table-driven integration test per role
+- [ ] A viewer gets 403 on reveal and no `secret.viewed` row is written
+- [ ] A member gets 403 on trash, vault management and the audit log
+- [ ] A member sees and revokes only their own share links
+- [ ] An admin can do everything except rename or delete the workspace
+- [ ] Owner behaviour is unchanged
+- [ ] The web app hides actions the role can't take; viewers see no reveal or copy control
+- [ ] The web permission table is tested against the API matrix
 
 ---
 
-### Slice 2.5: Member Management UI
+### Slice 2.5: Member Invitations
 
-**Type:** AFK
-**Blocked by:** Slice 2.3, Slice 2.4
+**Type:** AFK · **Blocked by:** 2.1, 2.4 · **Issue:** [#91](https://github.com/shravan-7/vaultly/issues/91)
 
-Frontend for managing workspace members.
-
-**Frontend (Next.js):**
-- Members page: list all members with roles
-- Invite form: email, role selector
-- Pending invites section: show outstanding invites
-- Role changer: select role, save button
-- Remove member: confirmation dialog
-- Member joined date display
+Owners and admins invite by email with a role. The invitee signs in with that address, verifies it and accepts at `/invite/[token]`. Pending invites can be resent and cancelled. Tokens are SHA-256 hashed (ADR-011) and travel only in request bodies.
 
 **Acceptance Criteria:**
-- [ ] All workspace members shown with roles
-- [ ] Owner and Admin can invite new members
-- [ ] Owner can change any member's role
-- [ ] Admin can change Member/Viewer roles (not Owner)
-- [ ] Owner can remove any member
-- [ ] Members can be removed with confirmation
+- [ ] An owner or admin can invite an email with a role, and the email is sent
+- [ ] Admins can't invite as admin; nobody invites as owner
+- [ ] Unverified users can't send or accept invites
+- [ ] Only the invited email can accept
+- [ ] Accepting creates exactly one membership and marks the invite accepted (single-use)
+- [ ] Invites expire after 48 hours; cancelled and resent-over links stop working
+- [ ] Pending invites can be listed, resent and cancelled
+- [ ] `member.invited`, `member.invite_cancelled` and `member.joined` are audited
+- [ ] The invite token never appears in API paths or logs
+- [ ] E2E test of invite → Mailpit → sign up → verify → accept as viewer
 
 ---
 
-### Slice 2.6: Role-Based Access Control
+### Slice 2.6: Member Management
 
-**Type:** AFK
-**Blocked by:** Slice 2.3
+**Type:** AFK · **Blocked by:** 2.5 · **Issue:** [#92](https://github.com/shravan-7/vaultly/issues/92)
 
-Enforce roles at service layer.
-
-**Backend (Go):**
-- Workspace middleware: inject role from workspace_memberships
-- RequireRole() service guard: check role before action
-- Role permissions matrix:
-  - Owner: full control, transfer ownership
-  - Admin: manage members, create/delete vaults and secrets
-  - Member: create/view secrets in vaults
-  - Viewer: read-only access
-- Update all handlers to use RequireRole()
-- Unit tests
+Change roles, remove members and leave a workspace. Removal or leaving revokes that person's share links. Access ends on the next request.
 
 **Acceptance Criteria:**
-- [ ] Workspace middleware injects role into context
-- [ ] RequireRole() returns 403 for insufficient role
-- [ ] Role permissions matrix enforced
-- [ ] Owner cannot be removed (must transfer ownership first)
-- [ ] Only Owner can transfer ownership
+- [ ] The owner changes any non-owner's role; an admin changes only members and viewers
+- [ ] Nobody changes their own role or sets `owner` here
+- [ ] The owner removes anyone but themselves; an admin removes only members and viewers; the UI asks for confirmation
+- [ ] A removed member gets 403 on their next request and the web app moves them out cleanly
+- [ ] A removed or departing member's share links are revoked, with the reason audited
+- [ ] Non-owners can leave; the owner can't
+- [ ] `member.role_changed`, `member.removed` and `member.left` are audited
+- [ ] A removed user can be re-invited
+- [ ] E2E test: demoting to viewer removes the reveal control
 
 ---
 
-### Slice 2.7: Workspace Transfer
+### Slice 2.7: Ownership Transfer
 
-**Type:** AFK
-**Blocked by:** Slice 2.6
+**Type:** AFK · **Blocked by:** 2.6 · **Issue:** [#93](https://github.com/shravan-7/vaultly/issues/93)
 
-Transfer workspace ownership to another member.
-
-**Backend (Go):**
-- sqlc query: TransferWorkspaceOwnership
-- HTTP handler: POST /workspaces/:id/transfer
-- Service logic: validate new owner is admin, update owner_id, demote old owner to admin
-- Unit tests
-
-**Frontend (Next.js):**
-- Transfer ownership button (Owner only)
-- Member selector: show admins only
-- Confirmation dialog: "Transfer ownership to {name}?"
-- Success state with role change notification
+The owner transfers the workspace to an admin, re-entering their password and typing the workspace name. The old owner becomes an admin, in one transaction.
 
 **Acceptance Criteria:**
-- [ ] Owner can initiate transfer to admin
-- [ ] Transfer requires explicit confirmation
-- [ ] Old owner becomes admin
-- [ ] New owner becomes owner
-- [ ] Transfer is logged in audit trail
+- [ ] Only the owner can transfer, and only to a current admin
+- [ ] Explicit confirmation in the UI and the owner's password in the API; a wrong password is refused and counted
+- [ ] Afterwards the old owner is an admin and the new owner is the owner (memberships and `owner_id`)
+- [ ] The database refuses two owners or a mismatched `owner_id`, even under concurrency
+- [ ] A name clash for the new owner returns 409 with a clear message
+- [ ] `workspace.ownership_transferred` is audited
+- [ ] The former owner can then leave
+- [ ] An E2E test covers the full transfer
 
 ---
 
