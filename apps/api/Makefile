@@ -11,7 +11,7 @@
         migrate-up migrate-down migrate-create \
         sqlc \
         test test-unit test-integration \
-        lint fmt reseal-secrets \
+        lint fmt \
         build-api build-worker \
         ci clean help
 
@@ -94,9 +94,6 @@ build-api: ## Build the API server binary to bin/api
 
 build-worker: ## Build the worker binary to bin/worker
 	go build -o bin/worker cmd/worker/main.go
-
-reseal-secrets: ## Re-seal legacy secret versions with the version-bound binding (ADR-038); idempotent
-	go run cmd/reseal/main.go
 
 # -----------------------------------------------------------------------------
 # CI gate (local mirror)

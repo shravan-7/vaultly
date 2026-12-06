@@ -121,10 +121,6 @@ type Config struct {
 
 	// Encryption
 	VaultMasterKey string `env:"VAULT_MASTER_KEY"`
-	// AllowLegacySecretBinding lets secret blobs sealed before ADR-038 open.
-	// Only for the window between deploying and running `make
-	// reseal-secrets`; off, such blobs fail closed.
-	AllowLegacySecretBinding bool `env:"ALLOW_LEGACY_SECRET_BINDING" envDefault:"false"`
 
 	// Worker (asynq; ENV_VARS.md §3.10, ADR-029). Queue weights are relative:
 	// critical tasks are picked 5x as often as default or low ones by default.

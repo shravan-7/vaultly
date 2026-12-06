@@ -5,16 +5,10 @@ package integration
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
-
-	"github.com/shravan-7/vaultly/internal/database"
-	"github.com/shravan-7/vaultly/internal/repository/postgres"
-	"github.com/shravan-7/vaultly/internal/service"
 )
 
 // versionIDs returns a secret's version ids, oldest first.
@@ -54,48 +48,23 @@ func TestSealing_BlobsDontMoveBetweenVersions(t *testing.T) {
 	assert.NotContains(t, string(res.body), "sk_old")
 }
 
-// Blobs sealed before ADR-038 (bound to the secret only) fail closed unless
-// ALLOW_LEGACY_SECRET_BINDING is set (the suite's API runs with it off), and
-// the reseal moves them to the version binding without changing the values.
-func TestSealing_LegacyBlobsOpenAndReseal(t *testing.T) {
+// A blob in the old secret-only binding (no "v2:" prefix), say pasted in
+// from an old backup, is refused rather than opened (ADR-038).
+func TestSealing_OldFormatBlobsAreRefused(t *testing.T) {
 	app.resetTables(t)
 	e := newSecretEnv(t)
-	s := e.create(t, map[string]any{"type": "password", "label": "Legacy", "fields": map[string]string{"password": "legacy-pw"}})
+	s := e.create(t, map[string]any{"type": "password", "label": "Old", "fields": map[string]string{"password": "old-pw"}})
 	ids := versionIDs(t, s.ID)
 	require.Len(t, ids, 1)
 
-	// Rewrite the version as the old code sealed it.
-	plaintext, err := json.Marshal(map[string]string{"password": "legacy-pw"})
+	plaintext, err := json.Marshal(map[string]string{"password": "old-pw"})
 	require.NoError(t, err)
-	legacy, err := app.cipher.Seal(plaintext, []byte("vaultly/secret/v1:"+s.ID))
+	old, err := app.cipher.Seal(plaintext, []byte("vaultly/secret/v1:"+s.ID))
 	require.NoError(t, err)
-	_, err = app.pool.Exec(t.Context(), `UPDATE secret_versions SET fields_enc = $1 WHERE id = $2`, legacy, ids[0])
+	_, err = app.pool.Exec(t.Context(), `UPDATE secret_versions SET fields_enc = $1 WHERE id = $2`, old, ids[0])
 	require.NoError(t, err)
 
 	res := e.do(t, http.MethodGet, "/"+s.ID+"?reveal=true", nil)
-	assert.Equal(t, http.StatusInternalServerError, res.statusCode,
-		"a legacy blob doesn't open unless legacy binding is allowed")
-	assert.NotContains(t, string(res.body), "legacy-pw")
-
-	reseal := service.NewSecretResealService(
-		postgres.NewSecretResealStore(&database.Pool{Pool: app.pool}), app.cipher, zap.NewNop(),
-	)
-	left, err := reseal.CountLegacy(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, int64(1), left)
-
-	n, err := reseal.ResealLegacy(t.Context())
-	require.NoError(t, err)
-	assert.Equal(t, 1, n)
-	assert.True(t, strings.HasPrefix(e.fieldsEnc(t, s.ID)[0], "v2:"))
-	left, err = reseal.CountLegacy(t.Context())
-	require.NoError(t, err)
-	assert.Zero(t, left)
-
-	revealed, _ := e.reveal(t, s.ID)
-	assert.Equal(t, "legacy-pw", revealed.Fields["password"], "the reseal kept the values, and they open")
-
-	n, err = reseal.ResealLegacy(t.Context())
-	require.NoError(t, err)
-	assert.Zero(t, n, "idempotent")
+	assert.Equal(t, http.StatusInternalServerError, res.statusCode)
+	assert.NotContains(t, string(res.body), "old-pw")
 }
