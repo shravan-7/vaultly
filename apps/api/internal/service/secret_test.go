@@ -80,7 +80,7 @@ func passwordSecret(label string) *service.SecretInput {
 func TestSecret_AllTypesRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	f := newSecretFixture(t)
-	cases := map[string]service.SecretFields{
+	cases := map[service.SecretType]service.SecretFields{
 		service.SecretTypePassword:     {"username": "admin", "password": "pw-123", "url": "https://x.test"},
 		service.SecretTypeAPIKey:       {"service": "Stripe", "key": "sk_live_abc"},
 		service.SecretTypeEnvFile:      {"environment": "staging", "content": "A=1\nB=2\n"},
@@ -88,8 +88,8 @@ func TestSecret_AllTypesRoundTrip(t *testing.T) {
 		service.SecretTypeDBCredential: {"host": "db.test", "port": "5432", "username": "app", "password": "dbpw"},
 	}
 	for typ, fields := range cases {
-		t.Run(typ, func(t *testing.T) {
-			sec, err := f.svc.Create(ctx, f.ws, f.vault, f.user, &service.SecretInput{Type: typ, Label: typ + " secret", Fields: fields})
+		t.Run(string(typ), func(t *testing.T) {
+			sec, err := f.svc.Create(ctx, f.ws, f.vault, f.user, &service.SecretInput{Type: typ, Label: string(typ) + " secret", Fields: fields})
 			require.NoError(t, err)
 			assert.Equal(t, typ, sec.Type)
 			assert.Equal(t, 1, sec.CurrentVersion)

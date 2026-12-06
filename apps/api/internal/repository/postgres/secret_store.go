@@ -56,12 +56,12 @@ func toSecret(r *sqlc.GetSecretRow) service.Secret {
 		ID:             uuid.UUID(r.ID.Bytes),
 		VaultID:        uuid.UUID(r.VaultID.Bytes),
 		WorkspaceID:    uuid.UUID(r.WorkspaceID.Bytes),
-		Type:           string(r.Type),
+		Type:           service.SecretType(r.Type),
 		Label:          r.Label,
 		Description:    r.Description,
 		Tags:           tags,
-		EnvironmentTag: string(r.EnvironmentTag),
-		Status:         service.EffectiveStatus(string(r.Status), optTime(r.ExpiresAt), time.Now()),
+		EnvironmentTag: service.EnvironmentTag(r.EnvironmentTag),
+		Status:         service.EffectiveStatus(service.SecretStatus(r.Status), optTime(r.ExpiresAt), time.Now()),
 		ExpiresAt:      optTime(r.ExpiresAt),
 		CurrentVersion: int(r.CurrentVersionNumber.Int32),
 		CreatedBy:      uuid.UUID(r.CreatedBy.Bytes),
@@ -118,15 +118,15 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 	return s.Get(ctx, service.SecretRef{WorkspaceID: rec.WorkspaceID, VaultID: rec.VaultID, SecretID: rec.ID})
 }
 
-func nullSecretType(v string) sqlc.NullSecretType {
+func nullSecretType(v service.SecretType) sqlc.NullSecretType {
 	return sqlc.NullSecretType{SecretType: sqlc.SecretType(v), Valid: v != ""}
 }
 
-func nullEnvironmentTag(v string) sqlc.NullEnvironmentTag {
+func nullEnvironmentTag(v service.EnvironmentTag) sqlc.NullEnvironmentTag {
 	return sqlc.NullEnvironmentTag{EnvironmentTag: sqlc.EnvironmentTag(v), Valid: v != ""}
 }
 
-func nullSecretStatus(v string) sqlc.NullSecretStatus {
+func nullSecretStatus(v service.SecretStatus) sqlc.NullSecretStatus {
 	return sqlc.NullSecretStatus{SecretStatus: sqlc.SecretStatus(v), Valid: v != ""}
 }
 
@@ -232,7 +232,7 @@ func (s *secretStore) LockForUpdate(ctx context.Context, ref service.SecretRef) 
 		return service.LockedSecret{}, err
 	}
 	return service.LockedSecret{
-		Type:             string(r.Type),
+		Type:             service.SecretType(r.Type),
 		CurrentVersionID: uuid.UUID(v.ID.Bytes),
 		CurrentVersion:   int(v.VersionNumber),
 		CurrentFieldsEnc: v.FieldsEnc,

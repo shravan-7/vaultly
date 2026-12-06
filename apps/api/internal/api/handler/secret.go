@@ -45,12 +45,12 @@ func toSecretResponse(s *service.Secret, fields service.SecretFields) dto.Secret
 		ID:                   s.ID.String(),
 		VaultID:              s.VaultID.String(),
 		WorkspaceID:          s.WorkspaceID.String(),
-		Type:                 s.Type,
+		Type:                 string(s.Type),
 		Label:                s.Label,
 		Description:          s.Description,
 		Tags:                 s.Tags,
-		EnvironmentTag:       s.EnvironmentTag,
-		Status:               s.Status,
+		EnvironmentTag:       string(s.EnvironmentTag),
+		Status:               string(s.Status),
 		CurrentVersionNumber: s.CurrentVersion,
 		Fields:               fields,
 		CreatedBy:            s.CreatedBy.String(),
@@ -104,9 +104,9 @@ func listFilter(q url.Values) service.SecretFilter {
 		}
 	}
 	return service.SecretFilter{
-		Type:           q.Get("type"),
-		EnvironmentTag: env,
-		Status:         q.Get("status"),
+		Type:           service.SecretType(q.Get("type")),
+		EnvironmentTag: service.EnvironmentTag(env),
+		Status:         service.SecretStatus(q.Get("status")),
 		Tags:           tags,
 		Search:         q.Get("search"),
 	}
@@ -147,8 +147,8 @@ func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sec, err := h.secrets.Create(r.Context(), ref.WorkspaceID, ref.VaultID, userID, &service.SecretInput{
-		Type: req.Type, Label: req.Label, Description: req.Description, Tags: req.Tags,
-		EnvironmentTag: req.EnvironmentTag, ExpiresAt: req.ExpiresAt, Fields: req.Fields,
+		Type: service.SecretType(req.Type), Label: req.Label, Description: req.Description, Tags: req.Tags,
+		EnvironmentTag: service.EnvironmentTag(req.EnvironmentTag), ExpiresAt: req.ExpiresAt, Fields: req.Fields,
 	})
 	if err != nil {
 		h.fail(w, err, "Failed to create secret.", uuid.Nil)
@@ -205,7 +205,7 @@ func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := &service.SecretUpdate{
-		Label: req.Label, Description: req.Description, EnvironmentTag: req.EnvironmentTag,
+		Label: req.Label, Description: req.Description, EnvironmentTag: (*service.EnvironmentTag)(req.EnvironmentTag),
 		SetExpiresAt: req.ExpiresAt.Set, ExpiresAt: req.ExpiresAt.Value, Fields: req.Fields,
 	}
 	if req.Tags != nil {

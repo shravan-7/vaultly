@@ -17,9 +17,9 @@ func TestEffectiveStatus(t *testing.T) {
 	now := time.Now()
 	past, future := now.Add(-time.Second), now.Add(time.Hour)
 	cases := []struct {
-		status string
+		status service.SecretStatus
 		at     *time.Time
-		want   string
+		want   service.SecretStatus
 	}{
 		{"active", nil, "active"},
 		{"active", &future, "active"},
