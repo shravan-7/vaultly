@@ -53,17 +53,20 @@ type RefreshTokenData struct {
 // narrow RefreshTokenStore port now returns the raw row, and the policy about
 // what is active/revoked/expired lives here, in one tested place.
 type RefreshTokenService struct {
-	store    RefreshTokenStore
-	tx       Transactor
-	sessions SessionEnder
-	now      func() time.Time
+	store      RefreshTokenStore
+	tx         Transactor
+	sessions   SessionEnder
+	successors RefreshSuccessorStore // optional; nil disables re-issue
+	now        func() time.Time
 }
 
 // NewRefreshTokenService creates a RefreshTokenService over the given store,
 // running multi-write operations (rotation) through tx so they are atomic.
 // sessions ends all of a user's sessions when replay is detected (ADR-025).
-func NewRefreshTokenService(store RefreshTokenStore, tx Transactor, sessions SessionEnder) *RefreshTokenService {
-	return &RefreshTokenService{store: store, tx: tx, sessions: sessions, now: time.Now}
+// successors (optional) lets a reuse inside the grace window get the same
+// successor back (ADR-037 §5).
+func NewRefreshTokenService(store RefreshTokenStore, tx Transactor, sessions SessionEnder, successors RefreshSuccessorStore) *RefreshTokenService {
+	return &RefreshTokenService{store: store, tx: tx, sessions: sessions, successors: successors, now: time.Now}
 }
 
 // Issue generates and stores a new refresh token for a user.
@@ -127,16 +130,7 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	// only the refresh tokens would leave a stolen access token live for up to
 	// its TTL (ADR-025).
 	if stored.RevokedAt != nil {
-		// Within the grace window it's a concurrent refresh, not a replay.
-		// Refusing without issuing keeps a thief who replays inside the
-		// window empty-handed; the legitimate tab already has the new cookie.
-		if stored.RotatedAt != nil && s.now().Sub(*stored.RotatedAt) < RefreshReuseGrace {
-			return uuid.Nil, nil, ErrRefreshTokenSuperseded
-		}
-		if revokeErr := s.sessions.RevokeAllForUser(ctx, userID); revokeErr != nil {
-			return uuid.Nil, nil, fmt.Errorf("%w: failed to revoke all tokens: %w", ErrRefreshTokenReused, revokeErr)
-		}
-		return uuid.Nil, nil, ErrRefreshTokenReused
+		return s.reused(ctx, &stored, plainToken, tokenHash)
 	}
 
 	if stored.ExpiresAt.Before(s.now()) {
@@ -165,7 +159,68 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
+	s.rememberSuccessor(ctx, plainToken, tokenHash, newToken)
 	return userID, newToken, nil
+}
+
+// reused handles a revoked token presented again. Within the grace window
+// after its rotation it's a concurrent refresh, not a replay: the same
+// successor is handed back when it was kept and is still live (an aborted
+// response, or a second tab), otherwise the client is asked to retry, and
+// nothing is revoked. Outside the window it signals theft, and every session
+// the user has ends.
+func (s *RefreshTokenService) reused(ctx context.Context, stored *StoredRefreshToken, plainToken, tokenHash string) (uuid.UUID, *RefreshTokenData, error) {
+	if stored.RotatedAt != nil && s.now().Sub(*stored.RotatedAt) < RefreshReuseGrace {
+		if next := s.reissue(ctx, plainToken, tokenHash); next != nil {
+			return stored.UserID, next, nil
+		}
+		return uuid.Nil, nil, ErrRefreshTokenSuperseded
+	}
+	if revokeErr := s.sessions.RevokeAllForUser(ctx, stored.UserID); revokeErr != nil {
+		return uuid.Nil, nil, fmt.Errorf("%w: failed to revoke all tokens: %w", ErrRefreshTokenReused, revokeErr)
+	}
+	return uuid.Nil, nil, ErrRefreshTokenReused
+}
+
+// rememberSuccessor keeps the new token, sealed under the old one, for the
+// grace window. Best effort: without it, a reuse in the window gets
+// ErrRefreshTokenSuperseded and the client retries.
+func (s *RefreshTokenService) rememberSuccessor(ctx context.Context, oldPlain, oldHash string, next *RefreshTokenData) {
+	if s.successors == nil {
+		return
+	}
+	sealed, err := sealSuccessor(oldPlain, oldHash, next)
+	if err != nil {
+		return
+	}
+	_ = s.successors.Put(ctx, oldHash, sealed, RefreshReuseGrace) //nolint:errcheck // best effort: without it the client retries (409)
+}
+
+// reissue returns the old token's successor if it was kept and is still
+// live (not signed out, rotated or expired since), else nil. It is handed
+// back once: the entry is taken, so a second reuse in the window gets the
+// retry (409), and a thief who isn't first gets nothing usable.
+func (s *RefreshTokenService) reissue(ctx context.Context, oldPlain, oldHash string) *RefreshTokenData {
+	if s.successors == nil {
+		return nil
+	}
+	sealed, err := s.successors.Take(ctx, oldHash)
+	if err != nil || sealed == "" {
+		return nil
+	}
+	next, err := openSuccessor(oldPlain, oldHash, sealed)
+	if err != nil {
+		return nil
+	}
+	nextHash, err := opaquetoken.Hash(next.Token)
+	if err != nil {
+		return nil
+	}
+	current, err := s.store.GetRefreshTokenByHash(ctx, nextHash)
+	if err != nil || current.RevokedAt != nil || !current.ExpiresAt.After(s.now()) {
+		return nil
+	}
+	return next
 }
 
 // Revoke revokes a specific refresh token by ID.

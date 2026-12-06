@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 )
 
 // TestRefresh_Replay_TriggersMassRevocation is the SECURITY.md reuse invariant
@@ -176,14 +178,29 @@ func TestRefresh_ConcurrentRefreshIsNotTheft(t *testing.T) {
 	require.Equalf(t, http.StatusOK, res.statusCode, "winner: %s", res.body)
 	winner := res.refreshCookie().Value
 
+	// The second tab (or a browser that never got the first response) gets
+	// the very same successor back, cookie and all (ADR-037 §5).
 	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
-	require.Equalf(t, http.StatusConflict, res.statusCode, "loser: %s", res.body)
-	requireErrorCode(t, res.body, "refresh_superseded")
-	assert.Nil(t, res.refreshCookie(), "the loser must not touch the cookie the winner set")
+	require.Equalf(t, http.StatusOK, res.statusCode, "second: %s", res.body)
+	require.NotNil(t, res.refreshCookie())
+	assert.Equal(t, winner, res.refreshCookie().Value, "the same successor, not a new one")
 	assert.False(t, app.refreshRow(t, otherDevice).RevokedAt.Valid, "no session was ended")
 
+	// The successor is handed back once. A third request with the old
+	// token (or a lost Redis entry) gets the retry instead: 409, and the
+	// cookie left alone so the first response's cookie survives.
+	oldHash, err := opaquetoken.Hash(original)
+	require.NoError(t, err)
+	exists, err := app.redis.Exists(t.Context(), "refresh_successor:"+oldHash).Result()
+	require.NoError(t, err)
+	assert.Zero(t, exists, "taken on first use")
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
+	require.Equalf(t, http.StatusConflict, res.statusCode, "%s", res.body)
+	requireErrorCode(t, res.body, "refresh_superseded")
+	assert.Nil(t, res.refreshCookie())
+
 	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(winner))
-	require.Equalf(t, http.StatusOK, res.statusCode, "the loser's retry with the winner's cookie works: %s", res.body)
+	require.Equalf(t, http.StatusOK, res.statusCode, "the retry with the successor works: %s", res.body)
 
 	// After the window the same token is a replay: every session ends.
 	app.pastReuseGrace(t, original)

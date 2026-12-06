@@ -21,6 +21,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/ratelimit"
+	"github.com/shravan-7/vaultly/internal/refreshsuccessor"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
@@ -267,7 +268,7 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 
 	accessTokenService := service.NewAccessTokenService(accessTokenStore, log)
 	sessionRevoker := service.NewSessionRevoker(refreshTokenStore, accessTokenService, transactor)
-	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker)
+	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker, refreshsuccessor.NewRedisStore(rdb.Client))
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, log)

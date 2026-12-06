@@ -45,22 +45,44 @@ on every device. Nothing was stolen; the user just had two tabs open.
      browser never received) keeps getting 409 until the window closes. It
      then gets the definitive 401, and the user lands on the sign-in page.
 
+5. **Within the window, the same successor is handed back** (*revised
+   2026-12-06*). §1 at first refused without issuing, which left one case
+   unsolved. When navigation aborts a refresh after the server rotated, the
+   browser never receives the new cookie, so retries can't help, and the
+   session ended after the window.
+   - Now each rotation keeps its successor in Redis for the window
+     (`refresh_successor:{old hash}`), sealed with AES-GCM under a key
+     derived from the old token itself. Redis alone can't be mined for live
+     tokens; only someone presenting the old token can open its entry.
+   - A reuse within the window gets that same successor back, with the
+     cookie set again, as long as it is still live (not signed out, rotated
+     or expired since). It is handed back **once**: the entry is taken
+     atomically (`GETDEL`). A second reuse in the window gets the retry,
+     and after the window, the theft response.
+   - If it isn't, or the entry is gone (Redis lost it), the answer is the
+     §1 retry, `409 refresh_superseded`, and the client's §4 retry loop.
+   - This is the "reuse interval" that Auth0 and Okta use.
+
 ## Consequences
 
-- **Cost:** suppose an attacker who stole a token rotates it first, and the
-  legitimate user then refreshes within 10 seconds. The user's request gets
-  409, not a theft response. Reuse detection fires on their next attempt
-  after the window instead, and their client keeps retrying until then. So
-  detection is delayed by at most 10 seconds, not lost.
-- A replayed cookie now takes up to ~10 seconds to reach the sign-in page,
-  instead of failing at once. That is rare and only affects the stale tab.
-- A response the browser aborted, such as navigation mid-refresh, still
-  ends the session after the window. The grace helps only when the new
-  cookie actually reached the browser.
+- **Cost:** a thief who replays a stolen token within 10 seconds of the
+  legitimate rotation, and before anyone else reuses it, gets the same
+  successor as the user, a working session. Only the first reuse can win
+  that; any later one gets the retry and then, outside the window, the
+  theft response. Detection isn't lost, only delayed: both now hold the
+  same token, and whichever rotates it first makes the other's next use a
+  reuse, which ends every session once outside the window. Stealing a token and
+  replaying it within seconds of the user's own refresh is a narrow window
+  for an attacker; a lost response on every navigation-mid-refresh was a
+  common failure.
+- A replayed cookie outside the window still fails at once, as theft.
+- Aborted refresh responses no longer end the session, as long as the
+  browser retries within the window, which the client's next request does.
 
 ## References
 
 - ADR-025 (ending sessions), SECURITY.md §3.5, API_SPEC.md `POST /auth/refresh`
-- Code: `internal/service/refresh_token.go`, `sqlc/queries/users.sql`,
+- Code: `internal/service/refresh_token.go`, `internal/service/refresh_successor.go`,
+  `internal/refreshsuccessor/` (Redis), `sqlc/queries/users.sql`,
   `migrations/000015_refresh_rotated_at.*`, `internal/api/handler/user.go`
 - Web: `lib/auth/refresh.ts`, `lib/auth/constants.ts`

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/service"
 )
@@ -218,4 +219,52 @@ func TestRefreshTokenService_ReuseGrace(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrRefreshTokenReused, "after the window, reuse is theft")
 	_, _, err = svc.Rotate(ctx, next.Token, time.Hour, "127.0.0.1", "TestAgent")
 	require.ErrorIs(t, err, service.ErrRefreshTokenReused, "and it ends every session")
+}
+
+// With a successor store, a reuse inside the grace window gets the very
+// token the rotation issued: an aborted response or a second tab ends up
+// with a working cookie instead of being asked to retry (ADR-037 §5). What's
+// kept can only be opened with the old token.
+func TestRefreshTokenService_ReuseGraceReissuesTheSuccessor(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	store := mock.NewRefreshTokenStore()
+	sessions := newSessionStack(store, mock.NewTransactor()).sessions
+	successors := mock.NewRefreshSuccessorStore()
+	svc := service.NewRefreshTokenService(store, mock.NewTransactor(), sessions, successors)
+	now := time.Now()
+	service.SetRefreshClockForTest(svc, func() time.Time { return now })
+
+	old, err := svc.Issue(ctx, userID, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+	_, first, err := svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+
+	oldHash, err := opaquetoken.Hash(old.Token)
+	require.NoError(t, err)
+	assert.NotContains(t, successors.Sealed(oldHash), first.Token, "kept sealed, never in the clear")
+
+	gotUser, again, err := svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err, "inside the window the successor is handed back")
+	assert.Equal(t, userID, gotUser)
+	assert.Equal(t, first.Token, again.Token)
+	assert.Equal(t, first.ID, again.ID)
+
+	// Handed back once only: a second reuse in the window gets the retry.
+	_, _, err = svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrRefreshTokenSuperseded)
+
+	// A successor signed out since isn't handed back either.
+	other, err := svc.Issue(ctx, userID, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+	_, otherNext, err := svc.Rotate(ctx, other.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+	require.NoError(t, svc.Revoke(ctx, otherNext.ID))
+	_, _, err = svc.Rotate(ctx, other.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrRefreshTokenSuperseded)
+
+	// After the window, reuse is theft as always.
+	now = now.Add(service.RefreshReuseGrace + time.Second)
+	_, _, err = svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrRefreshTokenReused)
 }

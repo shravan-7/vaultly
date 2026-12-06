@@ -46,6 +46,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/ratelimit"
+	"github.com/shravan-7/vaultly/internal/refreshsuccessor"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
@@ -195,7 +196,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	logger := zap.New(core)
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor)
-	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions)
+	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions, refreshsuccessor.NewRedisStore(rdb))
 	// The real Redis-backed failed-login guard (ADR-027). Tests use unique
 	// emails, so their counters never collide.
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb), testLoginMaxAttempts, 15*time.Minute, logger)

@@ -25,7 +25,7 @@ type sessionStack struct {
 func newSessionStack(store *mock.RefreshTokenStore, tx service.Transactor) sessionStack {
 	access := service.NewAccessTokenService(mock.NewAccessTokenStore(), zap.NewNop())
 	sessions := service.NewSessionRevoker(store, access, tx)
-	refresh := service.NewRefreshTokenService(store, tx, sessions)
+	refresh := service.NewRefreshTokenService(store, tx, sessions, nil)
 	// Replays in these tests happen right after rotation; run the refresh
 	// clock past the reuse grace window so they count as replays. The grace
 	// window itself is tested with a real clock (TestRefreshTokenService_ReuseGrace).
