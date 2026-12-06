@@ -141,8 +141,9 @@ func (s *UserService) GetUserByID(ctx context.Context, userID uuid.UUID) (User, 
 // RequestPasswordReset emails a password-reset link to the account with
 // this email, if there is one. It returns nil whether or not the account
 // exists, and whether or not the email was sent (cooldown, queue failure), so
-// neither the response nor its timing class tells a caller anything about
-// the address. Only a failed account lookup is an error (ADR-040).
+// the response says nothing about the address. Only a failed account lookup
+// is an error (ADR-040). Latency still differs slightly (a known account
+// writes a token and queues an email): the residual in SECURITY.md §3.6.
 func (s *UserService) RequestPasswordReset(ctx context.Context, email string) error {
 	return s.emailIfAccount(ctx, email, AccountEmailPasswordReset, func(User) bool { return true })
 }
@@ -196,8 +197,14 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 		}
 		updated = u
 
-		// 2. Mark the consumed reset token used so it cannot be replayed.
+		// 2. Mark the consumed reset token used so it cannot be replayed. The
+		// lookup above ran outside this transaction, so a concurrent request
+		// with the same token may have spent it since: then nothing matches,
+		// and the whole reset rolls back as an invalid token.
 		if err := s.tokens.MarkUsed(ctx, KindPasswordReset, storedToken.ID); err != nil {
+			if errors.Is(err, ErrUserNotFound) {
+				return ErrInvalidPasswordResetToken
+			}
 			return err
 		}
 

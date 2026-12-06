@@ -3,7 +3,12 @@
 package integration
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -55,6 +60,64 @@ func TestPasswordReset_FullFlow(t *testing.T) {
 		"password": newPassword,
 	})
 	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "reset token must be single-use: %s", res.body)
+}
+
+// One reset token spends once even when requests race with it (a double
+// submit, or a replay of a captured link): exactly one confirm wins, the
+// rest are 401, and the owner gets exactly one notice.
+func TestPasswordReset_TokenIsSingleUseUnderConcurrency(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+	resetToken := app.requestResetToken(t, email)
+	since := app.mailCount()
+
+	const racers = 8
+	statuses := make(chan int, racers)
+	var wg sync.WaitGroup
+	for i := range racers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			statuses <- rawConfirmStatus(t.Context(), resetToken, fmt.Sprintf("RacePassword%02d!", i))
+		}()
+	}
+	wg.Wait()
+	close(statuses)
+
+	counts := map[int]int{}
+	for s := range statuses {
+		counts[s]++
+	}
+	assert.Equal(t, map[int]int{http.StatusOK: 1, http.StatusUnauthorized: racers - 1}, counts)
+	notices := 0
+	for _, e := range app.mail.Sent()[since:] {
+		if e.Kind == service.AccountEmailPasswordChanged {
+			notices++
+		}
+	}
+	assert.Equal(t, 1, notices, "one reset, one notice")
+}
+
+// rawConfirmStatus posts a reset confirm and returns its status, or -1 if
+// the request itself failed. No assertions, so goroutines may call it.
+func rawConfirmStatus(ctx context.Context, token, password string) int {
+	body, err := json.Marshal(map[string]string{"token": token, "password": password})
+	if err != nil {
+		return -1
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		app.server.URL+"/api/v1/auth/password-reset/confirm", bytes.NewReader(body))
+	if err != nil {
+		return -1
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := app.client.Do(req)
+	if err != nil {
+		return -1
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode
 }
 
 // TestEmailVerification_FullFlow drives the email-verification round-trip:
