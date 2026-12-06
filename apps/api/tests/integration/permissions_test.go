@@ -176,6 +176,28 @@ func contains(list []string, s string) bool {
 	return false
 }
 
+// Renaming and deleting the workspace belong to the owner alone
+// (manage_workspace): admins, members and viewers get 403. These routes take
+// the workspace from the path.
+func TestPermissions_WorkspaceRenameAndDeleteAreOwnerOnly(t *testing.T) {
+	e := newPermEnv(t)
+	wsPath := "/api/v1/workspaces/" + e.ws
+	for _, role := range []string{"admin", "member", "viewer"} {
+		p := e.people[role]
+		res := app.do(t, http.MethodPatch, wsPath, map[string]string{"name": "By " + role}, withBearer(p.token))
+		assert.Equalf(t, http.StatusForbidden, res.statusCode, "%s may not rename: %s", role, res.body)
+		requireErrorCode(t, res.body, "forbidden")
+		res = app.do(t, http.MethodDelete, wsPath, nil, withBearer(p.token))
+		assert.Equalf(t, http.StatusForbidden, res.statusCode, "%s may not delete: %s", role, res.body)
+		requireErrorCode(t, res.body, "forbidden")
+	}
+	owner := e.people["owner"]
+	res := app.do(t, http.MethodPatch, wsPath, map[string]string{"name": "Acme Corp"}, withBearer(owner.token))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	res = app.do(t, http.MethodDelete, wsPath, nil, withBearer(owner.token))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+}
+
 // A refused reveal decrypts nothing and records nothing: no secret.viewed
 // row for the viewer.
 func TestPermissions_RefusedRevealLeavesNoTrace(t *testing.T) {
@@ -218,7 +240,7 @@ func TestPermissions_MembersOwnTheirShareLinks(t *testing.T) {
 	assert.ElementsMatch(t, []string{ownersLink, membersLink}, listed("admin"))
 
 	res := e.as(t, "member", http.MethodDelete, "/share-links/"+ownersLink, nil)
-	assert.Equal(t, http.StatusForbidden, res.statusCode, "a member can't revoke someone else's link")
+	assert.Equal(t, http.StatusNotFound, res.statusCode, "someone else's link is not a member's to see or revoke")
 	res = e.as(t, "member", http.MethodDelete, "/share-links/"+membersLink, nil)
 	assert.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 	res = e.as(t, "admin", http.MethodDelete, "/share-links/"+ownersLink, nil)

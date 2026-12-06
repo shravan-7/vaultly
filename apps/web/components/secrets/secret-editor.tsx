@@ -2,14 +2,21 @@
 
 import { useEffect } from "react";
 import { LoadError } from "@/components/app";
+import { RequirePermission } from "@/components/app/require-permission";
 import { VaultLoader } from "@/components/vaults/vault-loader";
 import { useRevealSecret } from "@/lib/secrets/hooks";
 import type { Vault } from "@/types";
 import { SecretForm } from "./secret-form";
 
-/** New-secret page body. */
+const EDITORS = "members, admins and the owner";
+
+/** New-secret page body, for roles that may create secrets (ADR-042). */
 export function NewSecret({ vaultId }: { vaultId: string }) {
-  return <VaultLoader vaultId={vaultId}>{(vault) => <SecretForm vault={vault} />}</VaultLoader>;
+  return (
+    <RequirePermission permission="edit_secrets" what="Creating secrets" who={EDITORS}>
+      <VaultLoader vaultId={vaultId}>{(vault) => <SecretForm vault={vault} />}</VaultLoader>
+    </RequirePermission>
+  );
 }
 
 /**
@@ -18,9 +25,11 @@ export function NewSecret({ vaultId }: { vaultId: string }) {
  */
 export function EditSecret({ vaultId, secretId }: { vaultId: string; secretId: string }) {
   return (
-    <VaultLoader vaultId={vaultId}>
-      {(vault) => <EditLoaded vault={vault} secretId={secretId} />}
-    </VaultLoader>
+    <RequirePermission permission="edit_secrets" what="Editing secrets" who={EDITORS}>
+      <VaultLoader vaultId={vaultId}>
+        {(vault) => <EditLoaded vault={vault} secretId={secretId} />}
+      </VaultLoader>
+    </RequirePermission>
   );
 }
 

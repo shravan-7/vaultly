@@ -30,7 +30,7 @@ type SecretVersionView struct {
 // ListVersions returns a secret's full history, newest first. Trashed
 // secrets keep theirs readable.
 func (s *SecretService) ListVersions(ctx context.Context, ref SecretRef) ([]SecretVersionView, error) {
-	if _, err := requirePermission(ctx, PermView); err != nil {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermView); err != nil {
 		return nil, err
 	}
 	secret, err := s.Get(ctx, ref)
@@ -58,7 +58,7 @@ func (s *SecretService) GetVersion(ctx context.Context, ref SecretRef, versionID
 	if reveal {
 		perm = PermRevealSecrets
 	}
-	if _, err := requirePermission(ctx, perm); err != nil {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, perm); err != nil {
 		return SecretVersionView{}, nil, err
 	}
 	secret, err := s.Get(ctx, ref)
@@ -90,7 +90,7 @@ func (s *SecretService) GetVersion(ctx context.Context, ref SecretRef, versionID
 // id in the associated data) rather than copied byte for byte. It runs under the same row lock as
 // edits, so restores and edits get consecutive numbers.
 func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID) (Secret, error) {
-	if _, err := requirePermission(ctx, PermEditSecrets); err != nil {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermEditSecrets); err != nil {
 		return Secret{}, err
 	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
@@ -141,7 +141,7 @@ func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versi
 // SetVersionLabel names a version (e.g. "pre-rotation"); a blank label clears
 // it. Labels are the one thing about a version that can change.
 func (s *SecretService) SetVersionLabel(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID, label string) (SecretVersionView, error) {
-	if _, err := requirePermission(ctx, PermEditSecrets); err != nil {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermEditSecrets); err != nil {
 		return SecretVersionView{}, err
 	}
 	secret, err := s.Get(ctx, ref)

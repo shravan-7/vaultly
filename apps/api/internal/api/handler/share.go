@@ -22,7 +22,7 @@ const HeaderShareUnlock = "X-Share-Unlock"
 type ShareService interface {
 	Create(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in service.ShareInput) (service.CreatedShareLink, error)
 	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error)
-	Revoke(ctx context.Context, workspaceID, id, userID uuid.UUID) error
+	Revoke(ctx context.Context, workspaceID, id uuid.UUID) error
 	Inspect(ctx context.Context, token string) (service.ShareLink, error)
 	Unlock(ctx context.Context, token, password string) (string, error)
 	Reveal(ctx context.Context, token, unlockToken string) (service.ShareLink, service.SecretFields, error)
@@ -131,15 +131,11 @@ func (h *ShareHandler) Revoke(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	userID, ok := currentUser(w, r)
-	if !ok {
-		return
-	}
 	id, ok := pathUUID(w, r, "id", "Share link")
 	if !ok {
 		return
 	}
-	if err := h.shares.Revoke(r.Context(), scope.ID, id, userID); err != nil {
+	if err := h.shares.Revoke(r.Context(), scope.ID, id); err != nil {
 		h.fail(w, err, "Failed to revoke share link.")
 		return
 	}

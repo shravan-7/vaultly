@@ -91,12 +91,22 @@ func ActorFrom(ctx context.Context) (Actor, bool) {
 	return a, ok
 }
 
-// requirePermission is the guard every workspace-scoped service method calls first.
-// It fails closed: no actor on the context (a route without the workspace
-// middleware, a background job) is refused like a missing permission.
-func requirePermission(ctx context.Context, p Permission) (Actor, error) {
+// requirePermission is the guard every workspace-scoped service method calls
+// first, with the workspace it is about to act in. It fails closed:
+//   - no actor on the context (a route without the workspace middleware, a
+//     background job) is refused like a missing permission;
+//   - an actor verified for another workspace is refused, so a role in one
+//     workspace can never authorize an action in another.
+//
+// The workspace middleware always binds the actor to its workspace. Only
+// tests construct unbound actors (WorkspaceID zero), which skip that one
+// comparison; production code must never do so.
+func requirePermission(ctx context.Context, workspaceID uuid.UUID, p Permission) (Actor, error) {
 	a, ok := ActorFrom(ctx)
 	if !ok || !a.Role.Can(p) {
+		return Actor{}, ErrForbidden
+	}
+	if a.WorkspaceID != uuid.Nil && a.WorkspaceID != workspaceID {
 		return Actor{}, ErrForbidden
 	}
 	return a, nil

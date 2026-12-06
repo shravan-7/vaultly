@@ -1465,7 +1465,7 @@ Newest first. Items are the share link object from §9 without `token`/`path`
 
 ### DELETE /share-links/:id
 
-**Auth required:** Yes · **Role:** owner, admin (any link); member (only their own, else 403); ADR-042 · **Header:** `X-Workspace-ID`
+**Auth required:** Yes · **Role:** owner, admin (any link); member (only their own; anyone else's is 404); ADR-042 · **Header:** `X-Workspace-ID`
 
 Revokes the link immediately; recorded as `share_link.revoked`.
 

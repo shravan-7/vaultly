@@ -110,7 +110,7 @@ type VaultInput struct {
 
 // Create adds a vault to the workspace.
 func (s *VaultService) Create(ctx context.Context, workspaceID, userID uuid.UUID, in VaultInput) (Vault, error) {
-	if _, err := requirePermission(ctx, PermManageVaults); err != nil {
+	if _, err := requirePermission(ctx, workspaceID, PermManageVaults); err != nil {
 		return Vault{}, err
 	}
 	name, err := normalizeVaultName(in.Name)
@@ -140,7 +140,7 @@ func (s *VaultService) Create(ctx context.Context, workspaceID, userID uuid.UUID
 
 // List returns one page of the workspace's vaults.
 func (s *VaultService) List(ctx context.Context, workspaceID uuid.UUID, search string, limit, offset int) (VaultPage, error) {
-	if _, err := requirePermission(ctx, PermView); err != nil {
+	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
 		return VaultPage{}, err
 	}
 	return s.store.List(ctx, workspaceID, strings.TrimSpace(search), limit, offset)
@@ -148,7 +148,7 @@ func (s *VaultService) List(ctx context.Context, workspaceID uuid.UUID, search s
 
 // Get returns one vault in the workspace.
 func (s *VaultService) Get(ctx context.Context, workspaceID, id uuid.UUID) (Vault, error) {
-	if _, err := requirePermission(ctx, PermView); err != nil {
+	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
 		return Vault{}, err
 	}
 	return s.store.Get(ctx, workspaceID, id)
@@ -156,7 +156,7 @@ func (s *VaultService) Get(ctx context.Context, workspaceID, id uuid.UUID) (Vaul
 
 // Update renames a vault or changes its description or color.
 func (s *VaultService) Update(ctx context.Context, workspaceID, id, userID uuid.UUID, patch VaultPatch) (Vault, error) {
-	if _, err := requirePermission(ctx, PermManageVaults); err != nil {
+	if _, err := requirePermission(ctx, workspaceID, PermManageVaults); err != nil {
 		return Vault{}, err
 	}
 	if patch.Name != nil {
@@ -214,7 +214,7 @@ func vaultChanges(before, after *Vault) map[string]any {
 
 // Delete soft-deletes a vault. Its secrets become unreachable with it.
 func (s *VaultService) Delete(ctx context.Context, workspaceID, id, userID uuid.UUID) error {
-	if _, err := requirePermission(ctx, PermManageVaults); err != nil {
+	if _, err := requirePermission(ctx, workspaceID, PermManageVaults); err != nil {
 		return err
 	}
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {

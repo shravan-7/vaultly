@@ -42,10 +42,16 @@ workspace (invitations, Slice 2.5), each role must already be limited.
    `forbidden`, "You don't have permission to do that."). Signatures don't
    change, and handlers never look at roles.
 
-3. **It fails closed.** A context without an actor is refused like a
-   missing permission, whether it comes from a route that skipped the
-   middleware or from a job that called a request-path method. The worker's
-   jobs use their own services and stores, so they aren't affected.
+3. **It fails closed.**
+   - A context without an actor is refused like a missing permission,
+     whether it comes from a route that skipped the middleware or from a job
+     that called a request-path method. The worker's jobs use their own
+     services and stores, so they aren't affected.
+   - The guard takes the workspace it's about to act in, and refuses an
+     actor verified for another one. A role in one workspace never authorizes
+     an action in another.
+   - Only tests build unbound actors (no workspace), which skip that one
+     comparison.
 
 4. **Refused means untouched.** The guard runs before any read of values,
    any write or any audit record. A viewer's refused reveal decrypts nothing
@@ -54,8 +60,9 @@ workspace (invitations, Slice 2.5), each role must already be limited.
 5. **Share links are owned.**
    - A member's list is filtered to the links they created
      (`created_by`, in SQL).
-   - Revoking someone else's link is 403 unless the role has
-     `manage_share_links`.
+   - Revoking someone else's link answers 404, as if it didn't exist,
+     unless the role has `manage_share_links`. A 403 would confirm another
+     member's link id.
 
 6. **Workspace routes.** `/workspaces/{id}` routes take the workspace from
    the path, not the middleware. Rename and delete check
@@ -63,8 +70,9 @@ workspace (invitations, Slice 2.5), each role must already be limited.
 
 7. **The web app mirrors the matrix** (`lib/workspace/permissions.ts`,
    `can` and `useCan`). It uses the mirror only to hide what a role can't
-   do, including navigation entries, and shows a "not available to your role"
-   state for typed URLs. The API stays the authority. The Go test writes the
+   do, including navigation entries. For typed URLs it shows a "not available to
+   your role" state (`RequirePermission`, `NoPermission`), and the page body,
+   with whatever it would fetch, never mounts. The API stays the authority. The Go test writes the
    matrix to `internal/service/testdata/permissions.json`, and a web test
    compares the TypeScript table to it, so the two can't drift.
 

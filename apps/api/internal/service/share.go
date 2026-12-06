@@ -230,7 +230,7 @@ type CreatedShareLink struct {
 // Create shares a secret's current version (a snapshot: later edits don't
 // change what the link shows).
 func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
-	if _, err := requirePermission(ctx, PermShareSecrets); err != nil {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermShareSecrets); err != nil {
 		return CreatedShareLink{}, err
 	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
@@ -466,7 +466,7 @@ func (s *ShareService) checkUnlock(ctx context.Context, linkHash, unlockToken st
 // and the owner see everyone's; a member sees only the links they created
 // (ADR-042).
 func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error) {
-	a, err := requirePermission(ctx, PermShareSecrets)
+	a, err := requirePermission(ctx, workspaceID, PermShareSecrets)
 	if err != nil {
 		return ShareLinkPage{}, err
 	}
@@ -478,9 +478,10 @@ func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID
 }
 
 // Revoke ends a link immediately. A member may revoke only links they
-// created; someone else's is refused (ADR-042).
-func (s *ShareService) Revoke(ctx context.Context, workspaceID, id, userID uuid.UUID) error {
-	a, err := requirePermission(ctx, PermShareSecrets)
+// created; someone else's answers as not found (ADR-042). Who revokes is the
+// actor on the context.
+func (s *ShareService) Revoke(ctx context.Context, workspaceID, id uuid.UUID) error {
+	a, err := requirePermission(ctx, workspaceID, PermShareSecrets)
 	if err != nil {
 		return err
 	}
@@ -490,12 +491,14 @@ func (s *ShareService) Revoke(ctx context.Context, workspaceID, id, userID uuid.
 			return err
 		}
 		if link.CreatedBy != a.UserID && !a.Role.Can(PermManageShareLinks) {
-			return ErrForbidden
+			// As if it didn't exist: a member's view of links is their own,
+			// and a 403 would confirm another member's link id.
+			return ErrShareLinkNotFound
 		}
 		if err := s.links.Revoke(ctx, workspaceID, id); err != nil {
 			return err
 		}
-		return s.record(ctx, &link, actor(userID), "", AuditShareLinkRevoked, map[string]any{"viewCount": link.ViewCount})
+		return s.record(ctx, &link, actor(a.UserID), "", AuditShareLinkRevoked, map[string]any{"viewCount": link.ViewCount})
 	})
 }
 

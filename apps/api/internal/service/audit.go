@@ -142,7 +142,7 @@ func NewAuditService(store AuditStore) *AuditService {
 
 // List returns one page, newest first, after the given cursor ("" = first).
 func (s *AuditService) List(ctx context.Context, workspaceID uuid.UUID, f *AuditFilter, cursor string, limit int) (AuditPage, error) {
-	if _, err := requirePermission(ctx, PermViewAudit); err != nil {
+	if _, err := requirePermission(ctx, workspaceID, PermViewAudit); err != nil {
 		return AuditPage{}, err
 	}
 	if limit <= 0 {
@@ -173,7 +173,7 @@ func (s *AuditService) List(ctx context.Context, workspaceID uuid.UUID, f *Audit
 
 // Actors lists who appears in the workspace's log.
 func (s *AuditService) Actors(ctx context.Context, workspaceID uuid.UUID) ([]AuditActor, error) {
-	if _, err := requirePermission(ctx, PermViewAudit); err != nil {
+	if _, err := requirePermission(ctx, workspaceID, PermViewAudit); err != nil {
 		return nil, err
 	}
 	return s.store.Actors(ctx, workspaceID)

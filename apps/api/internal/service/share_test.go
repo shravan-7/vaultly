@@ -158,11 +158,11 @@ func TestShare_ExpiryRevocationAndGoneSecret(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
 
 	revoked := f.share(t, service.ShareInput{TTL: "1h"})
-	require.NoError(t, f.shares.Revoke(ctx, f.ws, revoked.Link.ID, f.user))
+	require.NoError(t, f.shares.Revoke(ctx, f.ws, revoked.Link.ID))
 	_, err = f.shares.Inspect(ctx, revoked.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
-	require.ErrorIs(t, f.shares.Revoke(ctx, f.ws, revoked.Link.ID, f.user), service.ErrShareLinkNotFound)
-	require.ErrorIs(t, f.shares.Revoke(ctx, uuid.New(), revoked.Link.ID, f.user), service.ErrShareLinkNotFound,
+	require.ErrorIs(t, f.shares.Revoke(ctx, f.ws, revoked.Link.ID), service.ErrShareLinkNotFound)
+	require.ErrorIs(t, f.shares.Revoke(ctx, uuid.New(), revoked.Link.ID), service.ErrShareLinkNotFound,
 		"another workspace can't revoke it")
 
 	live := f.share(t, service.ShareInput{TTL: "1h"})
@@ -205,7 +205,7 @@ func TestShare_Audit(t *testing.T) {
 	created := f.share(t, service.ShareInput{TTL: "1h"})
 	_, _, err := f.shares.Reveal(ctx, created.Token, "")
 	require.NoError(t, err)
-	require.NoError(t, f.shares.Revoke(ctx, f.ws, created.Link.ID, f.user))
+	require.NoError(t, f.shares.Revoke(ctx, f.ws, created.Link.ID))
 
 	entries := f.audit.Entries()
 	tail := entries[len(entries)-3:]

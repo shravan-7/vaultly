@@ -88,6 +88,19 @@ func TestPermissions_FailClosedWithoutActor(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrForbidden)
 }
 
+// An actor verified for one workspace authorizes nothing in another, even
+// with the right role.
+func TestPermissions_ActorIsBoundToItsWorkspace(t *testing.T) {
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	home, elsewhere := uuid.New(), uuid.New()
+	ctx := service.WithActor(context.Background(), service.Actor{UserID: uuid.New(), WorkspaceID: home, Role: service.RoleOwner})
+
+	_, err := svc.List(ctx, home, "", 20, 0)
+	require.NoError(t, err)
+	_, err = svc.List(ctx, elsewhere, "", 20, 0)
+	require.ErrorIs(t, err, service.ErrForbidden)
+}
+
 // Each role against the secret and vault actions, through the real
 // services: allowed calls work, refused ones are ErrForbidden and leave no
 // audit record (ADR-042).
