@@ -115,7 +115,7 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 	}); err != nil {
 		return service.Secret{}, err
 	}
-	return s.Get(ctx, rec.WorkspaceID, rec.VaultID, rec.ID)
+	return s.Get(ctx, service.SecretRef{WorkspaceID: rec.WorkspaceID, VaultID: rec.VaultID, SecretID: rec.ID})
 }
 
 func nullSecretType(v string) sqlc.NullSecretType {
@@ -183,7 +183,8 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 	return page, nil
 }
 
-func (s *secretStore) Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, error) {
+func (s *secretStore) Get(ctx context.Context, ref service.SecretRef) (service.Secret, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	r, err := s.queries(ctx).GetSecret(ctx, sqlc.GetSecretParams{
 		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
 	})
@@ -196,7 +197,8 @@ func (s *secretStore) Get(ctx context.Context, workspaceID, vaultID, id uuid.UUI
 	return toSecret(&r), nil
 }
 
-func (s *secretStore) CurrentVersion(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.SecretVersion, error) {
+func (s *secretStore) CurrentVersion(ctx context.Context, ref service.SecretRef) (service.SecretVersion, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	v, err := s.queries(ctx).GetCurrentSecretVersion(ctx, sqlc.GetCurrentSecretVersionParams{
 		SecretID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
 	})
@@ -209,7 +211,8 @@ func (s *secretStore) CurrentVersion(ctx context.Context, workspaceID, vaultID, 
 	return toSecretVersion(&v), nil
 }
 
-func (s *secretStore) LockForUpdate(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.LockedSecret, error) {
+func (s *secretStore) LockForUpdate(ctx context.Context, ref service.SecretRef) (service.LockedSecret, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	q := s.queries(ctx)
 	r, err := q.LockSecretForUpdate(ctx, sqlc.LockSecretForUpdateParams{
 		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
@@ -251,7 +254,8 @@ func (s *secretStore) AddVersion(ctx context.Context, workspaceID, secretID, ver
 	return toSecretVersion(&v), nil
 }
 
-func (s *secretStore) Update(ctx context.Context, workspaceID, vaultID, id uuid.UUID, u *service.SecretMetadataUpdate) error {
+func (s *secretStore) Update(ctx context.Context, ref service.SecretRef, u *service.SecretMetadataUpdate) error {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	params := sqlc.UpdateSecretParams{
 		Label:        optText(u.Label),
 		Description:  optText(u.Description),
@@ -271,7 +275,8 @@ func (s *secretStore) Update(ctx context.Context, workspaceID, vaultID, id uuid.
 	return s.queries(ctx).UpdateSecret(ctx, params)
 }
 
-func (s *secretStore) Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (int, error) {
+func (s *secretStore) Trash(ctx context.Context, ref service.SecretRef) (int, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	row, err := s.queries(ctx).TrashSecret(ctx, sqlc.TrashSecretParams{
 		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
 	})
@@ -284,7 +289,8 @@ func (s *secretStore) Trash(ctx context.Context, workspaceID, vaultID, id uuid.U
 	return int(row.RevokedLinks), nil
 }
 
-func (s *secretStore) Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error {
+func (s *secretStore) Restore(ctx context.Context, ref service.SecretRef) error {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	n, err := s.queries(ctx).RestoreSecret(ctx, sqlc.RestoreSecretParams{
 		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
 	})
@@ -297,7 +303,8 @@ func (s *secretStore) Restore(ctx context.Context, workspaceID, vaultID, id uuid
 	return nil
 }
 
-func (s *secretStore) ListVersions(ctx context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]service.SecretVersion, error) {
+func (s *secretStore) ListVersions(ctx context.Context, ref service.SecretRef) ([]service.SecretVersion, error) {
+	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	rows, err := s.queries(ctx).ListSecretVersions(ctx, sqlc.ListSecretVersionsParams{
 		SecretID: toPgUUID(secretID), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
 	})
@@ -316,7 +323,8 @@ func (s *secretStore) ListVersions(ctx context.Context, workspaceID, vaultID, se
 	return out, nil
 }
 
-func (s *secretStore) GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID) (service.SecretVersion, error) {
+func (s *secretStore) GetVersion(ctx context.Context, ref service.SecretRef, versionID uuid.UUID) (service.SecretVersion, error) {
+	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	r, err := s.queries(ctx).GetSecretVersion(ctx, sqlc.GetSecretVersionParams{
 		ID: toPgUUID(versionID), SecretID: toPgUUID(secretID), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
 	})
@@ -334,7 +342,8 @@ func (s *secretStore) GetVersion(ctx context.Context, workspaceID, vaultID, secr
 	return v, nil
 }
 
-func (s *secretStore) SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label *string) error {
+func (s *secretStore) SetVersionLabel(ctx context.Context, ref service.SecretRef, versionID uuid.UUID, label *string) error {
+	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	n, err := s.queries(ctx).SetSecretVersionLabel(ctx, sqlc.SetSecretVersionLabelParams{
 		VersionLabel: optText(label),
 		ID:           toPgUUID(versionID),

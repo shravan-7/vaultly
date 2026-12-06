@@ -190,6 +190,15 @@ type SecretMetadataUpdate struct {
 	ExpiresAt        *time.Time
 }
 
+// SecretRef locates a secret: its workspace, its vault and its own id.
+// Every secret operation is scoped by all three (tenant isolation, ADR-031),
+// so they travel together.
+type SecretRef struct {
+	WorkspaceID uuid.UUID
+	VaultID     uuid.UUID
+	SecretID    uuid.UUID
+}
+
 // SecretStore is the persistence port for secrets and their versions. Every
 // method is scoped by workspace and vault.
 type SecretStore interface {
@@ -197,31 +206,30 @@ type SecretStore interface {
 	Create(ctx context.Context, rec *NewSecretRecord) (Secret, error)
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *SecretFilter, limit, offset int) (SecretPage, error)
 	// Get returns a secret (trashed included), or ErrSecretNotFound.
-	Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, error)
+	Get(ctx context.Context, ref SecretRef) (Secret, error)
 	// CurrentVersion returns the secret's current version, or ErrSecretNotFound.
-	CurrentVersion(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (SecretVersion, error)
+	CurrentVersion(ctx context.Context, ref SecretRef) (SecretVersion, error)
 	// LockForUpdate locks a live secret for the rest of the transaction, or
 	// ErrSecretNotFound (also when trashed).
-	LockForUpdate(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (LockedSecret, error)
+	LockForUpdate(ctx context.Context, ref SecretRef) (LockedSecret, error)
 	// AddVersion appends a version.
 	AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID) (SecretVersion, error)
 	// Update applies a metadata update to a live secret, or ErrSecretNotFound.
-	Update(ctx context.Context, workspaceID, vaultID, id uuid.UUID, u *SecretMetadataUpdate) error
-	// Trash moves a live secret to the trash, or ErrSecretNotFound.
-	// Trash moves a secret to the trash and revokes its share links,
-	// returning how many it revoked.
-	Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (int, error)
+	Update(ctx context.Context, ref SecretRef, u *SecretMetadataUpdate) error
+	// Trash moves a live secret to the trash and revokes its share links,
+	// returning how many it revoked, or ErrSecretNotFound.
+	Trash(ctx context.Context, ref SecretRef) (int, error)
 	// Restore takes a trashed secret out of the trash, or ErrSecretNotFound.
-	Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
+	Restore(ctx context.Context, ref SecretRef) error
 	// ListVersions returns a secret's versions newest first, without
 	// ciphertext.
-	ListVersions(ctx context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]SecretVersion, error)
+	ListVersions(ctx context.Context, ref SecretRef) ([]SecretVersion, error)
 	// GetVersion returns one version with its ciphertext, or
 	// ErrSecretVersionNotFound.
-	GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID) (SecretVersion, error)
+	GetVersion(ctx context.Context, ref SecretRef, versionID uuid.UUID) (SecretVersion, error)
 	// SetVersionLabel sets (or, with nil, clears) a version's label, or
 	// ErrSecretVersionNotFound.
-	SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label *string) error
+	SetVersionLabel(ctx context.Context, ref SecretRef, versionID uuid.UUID, label *string) error
 	// Tags returns the workspace's tags in use (untrashed secrets in live
 	// vaults), most used first.
 	Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagCount, error)
@@ -409,25 +417,25 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 }
 
 // Get returns a secret's metadata.
-func (s *SecretService) Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (Secret, error) {
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+func (s *SecretService) Get(ctx context.Context, ref SecretRef) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
-	return s.store.Get(ctx, workspaceID, vaultID, id)
+	return s.store.Get(ctx, ref)
 }
 
 // Reveal returns a secret's metadata and its decrypted current values. This
 // is the only path that decrypts (SECURITY.md §2.4).
-func (s *SecretService) Reveal(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (Secret, SecretFields, error) {
-	secret, err := s.Get(ctx, workspaceID, vaultID, id)
+func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, SecretFields, error) {
+	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return Secret{}, nil, err
 	}
-	version, err := s.store.CurrentVersion(ctx, workspaceID, vaultID, id)
+	version, err := s.store.CurrentVersion(ctx, ref)
 	if err != nil {
 		return Secret{}, nil, err
 	}
-	fields, err := s.open(id, version.ID, version.FieldsEnc)
+	fields, err := s.open(ref.SecretID, version.ID, version.FieldsEnc)
 	if err != nil {
 		return Secret{}, nil, err
 	}
@@ -440,8 +448,8 @@ func (s *SecretService) Reveal(ctx context.Context, workspaceID, vaultID, id, us
 // Update edits metadata and, when Fields are given and differ from the
 // current values, appends a new version. The secret row is locked for the
 // whole edit, so concurrent edits get consecutive version numbers.
-func (s *SecretService) Update(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID, in *SecretUpdate) (Secret, error) {
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.UUID, in *SecretUpdate) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
 	u, err := s.metadataUpdate(in)
@@ -449,25 +457,25 @@ func (s *SecretService) Update(ctx context.Context, workspaceID, vaultID, id, us
 		return Secret{}, err
 	}
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		locked, lockErr := s.store.LockForUpdate(ctx, workspaceID, vaultID, id)
+		locked, lockErr := s.store.LockForUpdate(ctx, ref)
 		if lockErr != nil {
 			return lockErr
 		}
-		before, getErr := s.store.Get(ctx, workspaceID, vaultID, id)
+		before, getErr := s.store.Get(ctx, ref)
 		if getErr != nil {
 			return getErr
 		}
 		if in.Fields != nil {
-			versionID, versionErr := s.versionIfChanged(ctx, workspaceID, id, userID, &locked, in.Fields)
+			versionID, versionErr := s.versionIfChanged(ctx, ref, userID, &locked, in.Fields)
 			if versionErr != nil {
 				return versionErr
 			}
 			u.CurrentVersionID = versionID
 		}
-		if updErr := s.store.Update(ctx, workspaceID, vaultID, id, u); updErr != nil {
+		if updErr := s.store.Update(ctx, ref, u); updErr != nil {
 			return updErr
 		}
-		after, getErr := s.store.Get(ctx, workspaceID, vaultID, id)
+		after, getErr := s.store.Get(ctx, ref)
 		if getErr != nil {
 			return getErr
 		}
@@ -476,17 +484,17 @@ func (s *SecretService) Update(ctx context.Context, workspaceID, vaultID, id, us
 	if err != nil {
 		return Secret{}, err
 	}
-	return s.store.Get(ctx, workspaceID, vaultID, id)
+	return s.store.Get(ctx, ref)
 }
 
 // versionIfChanged appends a version when fields differ from the locked
 // secret's current values, returning its id (nil when unchanged).
-func (s *SecretService) versionIfChanged(ctx context.Context, workspaceID, id, userID uuid.UUID, locked *LockedSecret, fields SecretFields) (*uuid.UUID, error) {
+func (s *SecretService) versionIfChanged(ctx context.Context, ref SecretRef, userID uuid.UUID, locked *LockedSecret, fields SecretFields) (*uuid.UUID, error) {
 	next, err := normalizeFields(secretSchemas[locked.Type], fields)
 	if err != nil {
 		return nil, err
 	}
-	current, err := s.open(id, locked.CurrentVersionID, locked.CurrentFieldsEnc)
+	current, err := s.open(ref.SecretID, locked.CurrentVersionID, locked.CurrentFieldsEnc)
 	if err != nil {
 		return nil, err
 	}
@@ -494,11 +502,11 @@ func (s *SecretService) versionIfChanged(ctx context.Context, workspaceID, id, u
 		return nil, nil //nolint:nilnil // "no new version" is not an error
 	}
 	versionID := uuid.New()
-	enc, err := s.seal(id, versionID, next)
+	enc, err := s.seal(ref.SecretID, versionID, next)
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.store.AddVersion(ctx, workspaceID, id, versionID, locked.CurrentVersion+1, enc, userID)
+	v, err := s.store.AddVersion(ctx, ref.WorkspaceID, ref.SecretID, versionID, locked.CurrentVersion+1, enc, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -535,16 +543,16 @@ func secretChanges(before, after *Secret) map[string]any {
 
 // Trash soft-deletes a secret and revokes its share links: restoring it
 // later doesn't bring them back (ADR-036).
-func (s *SecretService) Trash(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) error {
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UUID) error {
+	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return err
 	}
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		sec, err := s.store.Get(ctx, workspaceID, vaultID, id)
+		sec, err := s.store.Get(ctx, ref)
 		if err != nil {
 			return err
 		}
-		revoked, err := s.store.Trash(ctx, workspaceID, vaultID, id)
+		revoked, err := s.store.Trash(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -557,17 +565,17 @@ func (s *SecretService) Trash(ctx context.Context, workspaceID, vaultID, id, use
 }
 
 // Restore takes a secret out of the trash.
-func (s *SecretService) Restore(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (Secret, error) {
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+func (s *SecretService) Restore(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
 	var sec Secret
 	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.store.Restore(ctx, workspaceID, vaultID, id); err != nil {
+		if err := s.store.Restore(ctx, ref); err != nil {
 			return err
 		}
 		var err error
-		if sec, err = s.store.Get(ctx, workspaceID, vaultID, id); err != nil {
+		if sec, err = s.store.Get(ctx, ref); err != nil {
 			return err
 		}
 		return s.record(ctx, &sec, userID, AuditSecretRestored, map[string]any{"status": sec.Status})

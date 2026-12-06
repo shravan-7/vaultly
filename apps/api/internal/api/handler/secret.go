@@ -20,11 +20,11 @@ import (
 type SecretService interface {
 	Create(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *service.SecretInput) (service.Secret, error)
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *service.SecretFilter, limit, offset int) (service.SecretPage, error)
-	Get(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, error)
-	Reveal(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (service.Secret, service.SecretFields, error)
-	Update(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID, in *service.SecretUpdate) (service.Secret, error)
-	Trash(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) error
-	Restore(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) (service.Secret, error)
+	Get(ctx context.Context, ref service.SecretRef) (service.Secret, error)
+	Reveal(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, service.SecretFields, error)
+	Update(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in *service.SecretUpdate) (service.Secret, error)
+	Trash(ctx context.Context, ref service.SecretRef, userID uuid.UUID) error
+	Restore(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, error)
 	Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error)
 }
 
@@ -64,23 +64,23 @@ func toSecretResponse(s *service.Secret, fields service.SecretFields) dto.Secret
 	return out
 }
 
-// secretTarget resolves the verified workspace and the vault (and, with sid,
-// the secret) from the path. It writes the error response itself.
-func secretTarget(w http.ResponseWriter, r *http.Request, withSecret bool) (ws, vault, secret uuid.UUID, ok bool) {
+// secretTarget resolves the verified workspace and the vault from the path
+// and, with withSecret, the secret ({sid}). Without it, ref.SecretID is nil.
+func secretTarget(w http.ResponseWriter, r *http.Request, withSecret bool) (service.SecretRef, bool) {
 	scope, ok := workspaceScope(w, r)
 	if !ok {
-		return uuid.Nil, uuid.Nil, uuid.Nil, false
+		return service.SecretRef{}, false
 	}
-	vault, ok = pathUUID(w, r, "id", "Vault")
-	if !ok {
-		return uuid.Nil, uuid.Nil, uuid.Nil, false
+	ref := service.SecretRef{WorkspaceID: scope.ID}
+	if ref.VaultID, ok = pathUUID(w, r, "id", "Vault"); !ok {
+		return service.SecretRef{}, false
 	}
 	if withSecret {
-		if secret, ok = pathUUID(w, r, "sid", "Secret"); !ok {
-			return uuid.Nil, uuid.Nil, uuid.Nil, false
+		if ref.SecretID, ok = pathUUID(w, r, "sid", "Secret"); !ok {
+			return service.SecretRef{}, false
 		}
 	}
-	return scope.ID, vault, secret, true
+	return ref, true
 }
 
 func (h *SecretHandler) fail(w http.ResponseWriter, err error, msg string, secretID uuid.UUID) {
@@ -114,13 +114,13 @@ func listFilter(q url.Values) service.SecretFilter {
 
 // List handles GET /vaults/{id}/secrets: metadata only, never values.
 func (h *SecretHandler) List(w http.ResponseWriter, r *http.Request) {
-	ws, vault, _, ok := secretTarget(w, r, false)
+	ref, ok := secretTarget(w, r, false)
 	if !ok {
 		return
 	}
 	p := pagination.FromQuery(r.URL.Query())
 	filter := listFilter(r.URL.Query())
-	page, err := h.secrets.List(r.Context(), ws, vault, &filter, p.PerPage, p.Offset())
+	page, err := h.secrets.List(r.Context(), ref.WorkspaceID, ref.VaultID, &filter, p.PerPage, p.Offset())
 	if err != nil {
 		h.fail(w, err, "Failed to list secrets.", uuid.Nil)
 		return
@@ -134,7 +134,7 @@ func (h *SecretHandler) List(w http.ResponseWriter, r *http.Request) {
 
 // Create handles POST /vaults/{id}/secrets. The response is metadata only.
 func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
-	ws, vault, _, ok := secretTarget(w, r, false)
+	ref, ok := secretTarget(w, r, false)
 	if !ok {
 		return
 	}
@@ -146,7 +146,7 @@ func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	sec, err := h.secrets.Create(r.Context(), ws, vault, userID, &service.SecretInput{
+	sec, err := h.secrets.Create(r.Context(), ref.WorkspaceID, ref.VaultID, userID, &service.SecretInput{
 		Type: req.Type, Label: req.Label, Description: req.Description, Tags: req.Tags,
 		EnvironmentTag: req.EnvironmentTag, ExpiresAt: req.ExpiresAt, Fields: req.Fields,
 	})
@@ -160,7 +160,7 @@ func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
 // Get handles GET /vaults/{id}/secrets/{sid}[?reveal=true]. Only reveal=true
 // decrypts; that response must never be cached.
 func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
-	ws, vault, id, ok := secretTarget(w, r, true)
+	ref, ok := secretTarget(w, r, true)
 	if !ok {
 		return
 	}
@@ -169,18 +169,18 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		sec, fields, err := h.secrets.Reveal(r.Context(), ws, vault, id, userID)
+		sec, fields, err := h.secrets.Reveal(r.Context(), ref, userID)
 		if err != nil {
-			h.fail(w, err, "Failed to reveal secret.", id)
+			h.fail(w, err, "Failed to reveal secret.", ref.SecretID)
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		response.Success(w, http.StatusOK, toSecretResponse(&sec, fields))
 		return
 	}
-	sec, err := h.secrets.Get(r.Context(), ws, vault, id)
+	sec, err := h.secrets.Get(r.Context(), ref)
 	if err != nil {
-		h.fail(w, err, "Failed to load secret.", id)
+		h.fail(w, err, "Failed to load secret.", ref.SecretID)
 		return
 	}
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
@@ -188,7 +188,7 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 // Update handles PATCH /vaults/{id}/secrets/{sid}.
 func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
-	ws, vault, id, ok := secretTarget(w, r, true)
+	ref, ok := secretTarget(w, r, true)
 	if !ok {
 		return
 	}
@@ -211,9 +211,9 @@ func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if req.Tags != nil {
 		in.TagsSet, in.Tags = true, *req.Tags
 	}
-	sec, err := h.secrets.Update(r.Context(), ws, vault, id, userID, in)
+	sec, err := h.secrets.Update(r.Context(), ref, userID, in)
 	if err != nil {
-		h.fail(w, err, "Failed to update secret.", id)
+		h.fail(w, err, "Failed to update secret.", ref.SecretID)
 		return
 	}
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
@@ -221,7 +221,7 @@ func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 // Delete handles DELETE /vaults/{id}/secrets/{sid}: move to trash.
 func (h *SecretHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	ws, vault, id, ok := secretTarget(w, r, true)
+	ref, ok := secretTarget(w, r, true)
 	if !ok {
 		return
 	}
@@ -229,8 +229,8 @@ func (h *SecretHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.secrets.Trash(r.Context(), ws, vault, id, userID); err != nil {
-		h.fail(w, err, "Failed to delete secret.", id)
+	if err := h.secrets.Trash(r.Context(), ref, userID); err != nil {
+		h.fail(w, err, "Failed to delete secret.", ref.SecretID)
 		return
 	}
 	response.Success(w, http.StatusOK, map[string]string{messageKey: "Secret moved to trash."})
@@ -238,7 +238,7 @@ func (h *SecretHandler) Delete(w http.ResponseWriter, r *http.Request) {
 
 // Restore handles POST /vaults/{id}/secrets/{sid}/restore: out of the trash.
 func (h *SecretHandler) Restore(w http.ResponseWriter, r *http.Request) {
-	ws, vault, id, ok := secretTarget(w, r, true)
+	ref, ok := secretTarget(w, r, true)
 	if !ok {
 		return
 	}
@@ -246,9 +246,9 @@ func (h *SecretHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sec, err := h.secrets.Restore(r.Context(), ws, vault, id, userID)
+	sec, err := h.secrets.Restore(r.Context(), ref, userID)
 	if err != nil {
-		h.fail(w, err, "Failed to restore secret.", id)
+		h.fail(w, err, "Failed to restore secret.", ref.SecretID)
 		return
 	}
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))

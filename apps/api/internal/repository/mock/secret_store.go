@@ -143,7 +143,8 @@ func (s *SecretStore) List(_ context.Context, workspaceID, vaultID uuid.UUID, f 
 	return page, nil
 }
 
-func (s *SecretStore) Get(_ context.Context, workspaceID, vaultID, id uuid.UUID) (service.Secret, error) {
+func (s *SecretStore) Get(_ context.Context, ref service.SecretRef) (service.Secret, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sec, ok := s.find(workspaceID, vaultID, id)
@@ -153,7 +154,8 @@ func (s *SecretStore) Get(_ context.Context, workspaceID, vaultID, id uuid.UUID)
 	return s.snapshot(sec), nil
 }
 
-func (s *SecretStore) CurrentVersion(_ context.Context, workspaceID, vaultID, id uuid.UUID) (service.SecretVersion, error) {
+func (s *SecretStore) CurrentVersion(_ context.Context, ref service.SecretRef) (service.SecretVersion, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.find(workspaceID, vaultID, id); !ok {
@@ -162,7 +164,8 @@ func (s *SecretStore) CurrentVersion(_ context.Context, workspaceID, vaultID, id
 	return s.currentVersion(id), nil
 }
 
-func (s *SecretStore) LockForUpdate(_ context.Context, workspaceID, vaultID, id uuid.UUID) (service.LockedSecret, error) {
+func (s *SecretStore) LockForUpdate(_ context.Context, ref service.SecretRef) (service.LockedSecret, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sec, ok := s.find(workspaceID, vaultID, id)
@@ -184,7 +187,8 @@ func (s *SecretStore) AddVersion(_ context.Context, _, secretID, versionID uuid.
 	return v, nil
 }
 
-func (s *SecretStore) Update(_ context.Context, workspaceID, vaultID, id uuid.UUID, u *service.SecretMetadataUpdate) error {
+func (s *SecretStore) Update(_ context.Context, ref service.SecretRef, u *service.SecretMetadataUpdate) error {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sec, ok := s.find(workspaceID, vaultID, id)
@@ -216,7 +220,8 @@ func (s *SecretStore) Update(_ context.Context, workspaceID, vaultID, id uuid.UU
 	return nil
 }
 
-func (s *SecretStore) Trash(_ context.Context, workspaceID, vaultID, id uuid.UUID) (int, error) {
+func (s *SecretStore) Trash(_ context.Context, ref service.SecretRef) (int, error) {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	sec, ok := s.find(workspaceID, vaultID, id)
 	if !ok || sec.Status == service.SecretStatusTrashed {
@@ -234,7 +239,8 @@ func (s *SecretStore) Trash(_ context.Context, workspaceID, vaultID, id uuid.UUI
 	return onTrash(id), nil
 }
 
-func (s *SecretStore) Restore(_ context.Context, workspaceID, vaultID, id uuid.UUID) error {
+func (s *SecretStore) Restore(_ context.Context, ref service.SecretRef) error {
+	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sec, ok := s.find(workspaceID, vaultID, id)
@@ -249,7 +255,8 @@ func (s *SecretStore) Restore(_ context.Context, workspaceID, vaultID, id uuid.U
 	return nil
 }
 
-func (s *SecretStore) ListVersions(_ context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]service.SecretVersion, error) {
+func (s *SecretStore) ListVersions(_ context.Context, ref service.SecretRef) ([]service.SecretVersion, error) {
+	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.find(workspaceID, vaultID, secretID); !ok {
@@ -263,7 +270,8 @@ func (s *SecretStore) ListVersions(_ context.Context, workspaceID, vaultID, secr
 	return out, nil
 }
 
-func (s *SecretStore) GetVersion(_ context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID) (service.SecretVersion, error) {
+func (s *SecretStore) GetVersion(_ context.Context, ref service.SecretRef, versionID uuid.UUID) (service.SecretVersion, error) {
+	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.find(workspaceID, vaultID, secretID); !ok {
@@ -277,7 +285,8 @@ func (s *SecretStore) GetVersion(_ context.Context, workspaceID, vaultID, secret
 	return service.SecretVersion{}, service.ErrSecretVersionNotFound
 }
 
-func (s *SecretStore) SetVersionLabel(_ context.Context, workspaceID, vaultID, secretID, versionID uuid.UUID, label *string) error {
+func (s *SecretStore) SetVersionLabel(_ context.Context, ref service.SecretRef, versionID uuid.UUID, label *string) error {
+	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.find(workspaceID, vaultID, secretID); !ok {

@@ -45,7 +45,7 @@ func TestSecretExpiry(t *testing.T) {
 	keep := f.create(t, passwordSecret("Keep"))
 
 	f.store.SetExpiresAt(sec.ID, time.Now().Add(-time.Minute))
-	got, err := f.svc.Get(ctx, f.ws, f.vault, sec.ID)
+	got, err := f.svc.Get(ctx, f.ref(sec.ID))
 	require.NoError(t, err)
 	assert.Equal(t, service.SecretStatusExpired, got.Status)
 	assert.Equal(t, service.SecretStatusActive, f.store.StoredStatus(sec.ID))
@@ -67,12 +67,12 @@ func TestSecretExpiry(t *testing.T) {
 	require.NoError(t, expiry.ExpireDueSecrets(ctx), "idempotent")
 	assert.Len(t, f.audit.Entries(), len(entries), "nothing new to record")
 
-	_, fields, err := f.svc.Reveal(ctx, f.ws, f.vault, sec.ID, f.user)
+	_, fields, err := f.svc.Reveal(ctx, f.ref(sec.ID), f.user)
 	require.NoError(t, err)
 	assert.NotEmpty(t, fields["password"], "expired secrets stay readable")
 
 	later := time.Now().Add(24 * time.Hour)
-	got, err = f.svc.Update(ctx, f.ws, f.vault, sec.ID, f.user, &service.SecretUpdate{SetExpiresAt: true, ExpiresAt: &later})
+	got, err = f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{SetExpiresAt: true, ExpiresAt: &later})
 	require.NoError(t, err)
 	assert.Equal(t, service.SecretStatusActive, got.Status, "a new date re-opens it")
 }

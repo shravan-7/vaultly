@@ -14,10 +14,10 @@ import (
 // SecretVersionService is the consumer-owned port for version history
 // (Slice 1.5). *service.SecretService satisfies it.
 type SecretVersionService interface {
-	ListVersions(ctx context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]service.SecretVersionView, error)
-	GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID, reveal bool) (service.SecretVersionView, service.SecretFields, error)
-	RestoreVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID) (service.Secret, error)
-	SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID, label string) (service.SecretVersionView, error)
+	ListVersions(ctx context.Context, ref service.SecretRef) ([]service.SecretVersionView, error)
+	GetVersion(ctx context.Context, ref service.SecretRef, versionID, userID uuid.UUID, reveal bool) (service.SecretVersionView, service.SecretFields, error)
+	RestoreVersion(ctx context.Context, ref service.SecretRef, versionID, userID uuid.UUID) (service.Secret, error)
+	SetVersionLabel(ctx context.Context, ref service.SecretRef, versionID, userID uuid.UUID, label string) (service.SecretVersionView, error)
 }
 
 // SecretVersionHandler serves /vaults/{id}/secrets/{sid}/versions.
@@ -46,24 +46,23 @@ func toVersionResponse(v *service.SecretVersionView, fields service.SecretFields
 	}
 }
 
-func versionTarget(w http.ResponseWriter, r *http.Request) (ws, vault, secret, version uuid.UUID, ok bool) {
-	ws, vault, secret, ok = secretTarget(w, r, true)
-	if !ok {
-		return uuid.Nil, uuid.Nil, uuid.Nil, uuid.Nil, false
+func versionTarget(w http.ResponseWriter, r *http.Request) (ref service.SecretRef, version uuid.UUID, ok bool) {
+	if ref, ok = secretTarget(w, r, true); !ok {
+		return service.SecretRef{}, uuid.Nil, false
 	}
 	version, ok = pathUUID(w, r, "vid", "Version")
-	return ws, vault, secret, version, ok
+	return ref, version, ok
 }
 
 // List handles GET …/versions: the history, newest first, no values.
 func (h *SecretVersionHandler) List(w http.ResponseWriter, r *http.Request) {
-	ws, vault, secret, ok := secretTarget(w, r, true)
+	ref, ok := secretTarget(w, r, true)
 	if !ok {
 		return
 	}
-	versions, err := h.versions.ListVersions(r.Context(), ws, vault, secret)
+	versions, err := h.versions.ListVersions(r.Context(), ref)
 	if err != nil {
-		h.errs.fail(w, err, "Failed to list versions.", secret)
+		h.errs.fail(w, err, "Failed to list versions.", ref.SecretID)
 		return
 	}
 	out := make([]dto.SecretVersionResponse, len(versions))
@@ -76,7 +75,7 @@ func (h *SecretVersionHandler) List(w http.ResponseWriter, r *http.Request) {
 // Get handles GET …/versions/{vid}[?reveal=true]: view an old version's
 // values without restoring it.
 func (h *SecretVersionHandler) Get(w http.ResponseWriter, r *http.Request) {
-	ws, vault, secret, version, ok := versionTarget(w, r)
+	ref, version, ok := versionTarget(w, r)
 	if !ok {
 		return
 	}
@@ -85,9 +84,9 @@ func (h *SecretVersionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reveal := wantsReveal(r)
-	v, fields, err := h.versions.GetVersion(r.Context(), ws, vault, secret, version, userID, reveal)
+	v, fields, err := h.versions.GetVersion(r.Context(), ref, version, userID, reveal)
 	if err != nil {
-		h.errs.fail(w, err, "Failed to load version.", secret)
+		h.errs.fail(w, err, "Failed to load version.", ref.SecretID)
 		return
 	}
 	if reveal {
@@ -99,7 +98,7 @@ func (h *SecretVersionHandler) Get(w http.ResponseWriter, r *http.Request) {
 // Restore handles POST …/versions/{vid}/restore: the old values become a new
 // current version (copy-on-restore).
 func (h *SecretVersionHandler) Restore(w http.ResponseWriter, r *http.Request) {
-	ws, vault, secret, version, ok := versionTarget(w, r)
+	ref, version, ok := versionTarget(w, r)
 	if !ok {
 		return
 	}
@@ -107,9 +106,9 @@ func (h *SecretVersionHandler) Restore(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	sec, err := h.versions.RestoreVersion(r.Context(), ws, vault, secret, version, userID)
+	sec, err := h.versions.RestoreVersion(r.Context(), ref, version, userID)
 	if err != nil {
-		h.errs.fail(w, err, "Failed to restore version.", secret)
+		h.errs.fail(w, err, "Failed to restore version.", ref.SecretID)
 		return
 	}
 	response.Success(w, http.StatusCreated, dto.RestoreVersionResponse{
@@ -121,7 +120,7 @@ func (h *SecretVersionHandler) Restore(w http.ResponseWriter, r *http.Request) {
 
 // SetLabel handles PATCH …/versions/{vid}/label.
 func (h *SecretVersionHandler) SetLabel(w http.ResponseWriter, r *http.Request) {
-	ws, vault, secret, version, ok := versionTarget(w, r)
+	ref, version, ok := versionTarget(w, r)
 	if !ok {
 		return
 	}
@@ -133,9 +132,9 @@ func (h *SecretVersionHandler) SetLabel(w http.ResponseWriter, r *http.Request) 
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	v, err := h.versions.SetVersionLabel(r.Context(), ws, vault, secret, version, userID, req.VersionLabel)
+	v, err := h.versions.SetVersionLabel(r.Context(), ref, version, userID, req.VersionLabel)
 	if err != nil {
-		h.errs.fail(w, err, "Failed to label version.", secret)
+		h.errs.fail(w, err, "Failed to label version.", ref.SecretID)
 		return
 	}
 	response.Success(w, http.StatusOK, toVersionResponse(&v, nil))

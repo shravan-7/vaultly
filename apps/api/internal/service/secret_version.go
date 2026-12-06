@@ -29,12 +29,12 @@ type SecretVersionView struct {
 
 // ListVersions returns a secret's full history, newest first. Trashed
 // secrets keep theirs readable.
-func (s *SecretService) ListVersions(ctx context.Context, workspaceID, vaultID, secretID uuid.UUID) ([]SecretVersionView, error) {
-	secret, err := s.Get(ctx, workspaceID, vaultID, secretID)
+func (s *SecretService) ListVersions(ctx context.Context, ref SecretRef) ([]SecretVersionView, error) {
+	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
-	versions, err := s.store.ListVersions(ctx, workspaceID, vaultID, secretID)
+	versions, err := s.store.ListVersions(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -48,12 +48,12 @@ func (s *SecretService) ListVersions(ctx context.Context, workspaceID, vaultID, 
 
 // GetVersion returns one version and, when reveal is set, its decrypted
 // values. Viewing an old version never changes the secret.
-func (s *SecretService) GetVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID, reveal bool) (SecretVersionView, SecretFields, error) {
-	secret, err := s.Get(ctx, workspaceID, vaultID, secretID)
+func (s *SecretService) GetVersion(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID, reveal bool) (SecretVersionView, SecretFields, error) {
+	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return SecretVersionView{}, nil, err
 	}
-	v, err := s.store.GetVersion(ctx, workspaceID, vaultID, secretID, versionID)
+	v, err := s.store.GetVersion(ctx, ref, versionID)
 	if err != nil {
 		return SecretVersionView{}, nil, err
 	}
@@ -62,7 +62,7 @@ func (s *SecretService) GetVersion(ctx context.Context, workspaceID, vaultID, se
 	if !reveal {
 		return view, nil, nil
 	}
-	fields, err := s.open(secretID, v.ID, v.FieldsEnc)
+	fields, err := s.open(ref.SecretID, v.ID, v.FieldsEnc)
 	if err != nil {
 		return SecretVersionView{}, nil, err
 	}
@@ -77,39 +77,39 @@ func (s *SecretService) GetVersion(ctx context.Context, workspaceID, vaultID, se
 // values are re-sealed for the new version (fresh nonce, the new version's
 // id in the associated data) rather than copied byte for byte. It runs under the same row lock as
 // edits, so restores and edits get consecutive numbers.
-func (s *SecretService) RestoreVersion(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID) (Secret, error) {
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID) (Secret, error) {
+	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
 	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		locked, err := s.store.LockForUpdate(ctx, workspaceID, vaultID, secretID)
+		locked, err := s.store.LockForUpdate(ctx, ref)
 		if err != nil {
 			return err
 		}
-		source, err := s.store.GetVersion(ctx, workspaceID, vaultID, secretID, versionID)
+		source, err := s.store.GetVersion(ctx, ref, versionID)
 		if err != nil {
 			return err
 		}
 		if source.Number == locked.CurrentVersion {
 			return ErrVersionAlreadyCurrent
 		}
-		fields, err := s.open(secretID, source.ID, source.FieldsEnc)
+		fields, err := s.open(ref.SecretID, source.ID, source.FieldsEnc)
 		if err != nil {
 			return err
 		}
 		newVersionID := uuid.New()
-		enc, err := s.seal(secretID, newVersionID, fields)
+		enc, err := s.seal(ref.SecretID, newVersionID, fields)
 		if err != nil {
 			return err
 		}
-		created, err := s.store.AddVersion(ctx, workspaceID, secretID, newVersionID, locked.CurrentVersion+1, enc, userID)
+		created, err := s.store.AddVersion(ctx, ref.WorkspaceID, ref.SecretID, newVersionID, locked.CurrentVersion+1, enc, userID)
 		if err != nil {
 			return err
 		}
-		if updErr := s.store.Update(ctx, workspaceID, vaultID, secretID, &SecretMetadataUpdate{CurrentVersionID: &created.ID}); updErr != nil {
+		if updErr := s.store.Update(ctx, ref, &SecretMetadataUpdate{CurrentVersionID: &created.ID}); updErr != nil {
 			return updErr
 		}
-		sec, err := s.store.Get(ctx, workspaceID, vaultID, secretID)
+		sec, err := s.store.Get(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -120,13 +120,13 @@ func (s *SecretService) RestoreVersion(ctx context.Context, workspaceID, vaultID
 	if err != nil {
 		return Secret{}, err
 	}
-	return s.store.Get(ctx, workspaceID, vaultID, secretID)
+	return s.store.Get(ctx, ref)
 }
 
 // SetVersionLabel names a version (e.g. "pre-rotation"); a blank label clears
 // it. Labels are the one thing about a version that can change.
-func (s *SecretService) SetVersionLabel(ctx context.Context, workspaceID, vaultID, secretID, versionID, userID uuid.UUID, label string) (SecretVersionView, error) {
-	secret, err := s.Get(ctx, workspaceID, vaultID, secretID)
+func (s *SecretService) SetVersionLabel(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID, label string) (SecretVersionView, error) {
+	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return SecretVersionView{}, err
 	}
@@ -140,11 +140,11 @@ func (s *SecretService) SetVersionLabel(ctx context.Context, workspaceID, vaultI
 	}
 	var view SecretVersionView
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		if labelErr := s.store.SetVersionLabel(ctx, workspaceID, vaultID, secretID, versionID, stored); labelErr != nil {
+		if labelErr := s.store.SetVersionLabel(ctx, ref, versionID, stored); labelErr != nil {
 			return labelErr
 		}
 		var getErr error
-		if view, _, getErr = s.GetVersion(ctx, workspaceID, vaultID, secretID, versionID, userID, false); getErr != nil {
+		if view, _, getErr = s.GetVersion(ctx, ref, versionID, userID, false); getErr != nil {
 			return getErr
 		}
 		return s.record(ctx, &secret, userID, AuditSecretVersionLabeled, map[string]any{
