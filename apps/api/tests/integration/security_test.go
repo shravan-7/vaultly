@@ -25,6 +25,7 @@ func TestRefresh_Replay_TriggersMassRevocation(t *testing.T) {
 	// Rotate A — it is now revoked and replaced by a fresh token.
 	res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(refreshA))
 	require.Equalf(t, http.StatusOK, res.statusCode, "rotate A: %s", res.body)
+	app.pastReuseGrace(t, refreshA)
 
 	// Replay A — a reused (revoked) token signals theft → mass-revocation.
 	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(refreshA))
@@ -142,6 +143,7 @@ func TestRefresh_Rejected_ClearsRefreshCookie(t *testing.T) {
 	// Rotate once so the original is a revoked, replayable token.
 	res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
 	require.Equalf(t, http.StatusOK, res.statusCode, "rotate: %s", res.body)
+	app.pastReuseGrace(t, original)
 
 	cases := map[string]string{
 		"replayed (reuse detected)": original,
@@ -156,4 +158,48 @@ func TestRefresh_Rejected_ClearsRefreshCookie(t *testing.T) {
 			assert.Negative(t, c.MaxAge, "the refresh cookie must be cleared")
 		})
 	}
+}
+
+// Two tabs refresh with the same cookie at once (ADR-037). The one that loses
+// the race presents a token the other just rotated: inside the grace window
+// it gets 409 refresh_superseded, keeps its cookie jar intact (no Set-Cookie
+// that would wipe the winner's new cookie), and nothing is revoked. Outside
+// the window the same reuse is theft. A token ended by sign-out gets no grace.
+func TestRefresh_ConcurrentRefreshIsNotTheft(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+	_, original := app.login(t, email, testPassword)
+	_, otherDevice := app.login(t, email, testPassword)
+
+	res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
+	require.Equalf(t, http.StatusOK, res.statusCode, "winner: %s", res.body)
+	winner := res.refreshCookie().Value
+
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
+	require.Equalf(t, http.StatusConflict, res.statusCode, "loser: %s", res.body)
+	requireErrorCode(t, res.body, "refresh_superseded")
+	assert.Nil(t, res.refreshCookie(), "the loser must not touch the cookie the winner set")
+	assert.False(t, app.refreshRow(t, otherDevice).RevokedAt.Valid, "no session was ended")
+
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(winner))
+	require.Equalf(t, http.StatusOK, res.statusCode, "the loser's retry with the winner's cookie works: %s", res.body)
+
+	// After the window the same token is a replay: every session ends.
+	app.pastReuseGrace(t, original)
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
+	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "%s", res.body)
+	assert.True(t, app.refreshRow(t, otherDevice).RevokedAt.Valid, "theft ends every session")
+}
+
+// A token ended by sign-out, not rotation, is dead at once: no grace.
+func TestRefresh_SignedOutTokenHasNoGrace(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+	access, refresh := app.login(t, email, testPassword)
+	res := app.do(t, http.MethodPost, "/api/v1/auth/logout", nil, withBearer(access))
+	require.Equalf(t, http.StatusOK, res.statusCode, "logout: %s", res.body)
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(refresh))
+	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "%s", res.body)
 }

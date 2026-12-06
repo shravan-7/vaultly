@@ -37,11 +37,24 @@ SET revoked_at = now()
 WHERE id = $1
 RETURNING *;
 
--- name: RevokeAllUserRefreshTokens :exec
+-- name: RotateOutRefreshToken :one
+-- Revokes a token because it was just rotated. rotated_at opens the short
+-- reuse grace window for concurrent refreshes (ADR-037).
 UPDATE refresh_tokens
-SET revoked_at = now()
+SET revoked_at = now(), rotated_at = now()
+WHERE id = $1
+RETURNING *;
+
+-- name: RevokeAllUserRefreshTokens :exec
+-- Ends every session: live tokens are revoked, and recently rotated ones lose
+-- their reuse grace (rotated_at cleared), so after sign-out-everywhere, a
+-- password reset or a theft response, no old token is treated as a
+-- concurrent refresh.
+UPDATE refresh_tokens
+SET revoked_at = COALESCE(revoked_at, now()),
+    rotated_at = NULL
 WHERE user_id = $1
-  AND revoked_at IS NULL;
+  AND (revoked_at IS NULL OR rotated_at IS NOT NULL);
 
 -- name: GetRefreshTokenByID :one
 SELECT * FROM refresh_tokens

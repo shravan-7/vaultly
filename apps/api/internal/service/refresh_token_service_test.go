@@ -188,3 +188,34 @@ func TestRefreshTokenService_Rotate_IsTransactional(t *testing.T) {
 	_, _, err = svc.Rotate(ctx, old.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 	assert.ErrorIs(t, err, service.ErrRefreshTokenReused)
 }
+
+// Two tabs refreshing with the same cookie: the second presents a token the
+// first just rotated. Inside the grace window that is a concurrent refresh,
+// not theft: it's refused without issuing anything and without ending any
+// session. After the window, the same reuse is theft (ADR-037).
+func TestRefreshTokenService_ReuseGrace(t *testing.T) {
+	ctx := context.Background()
+	userID := uuid.New()
+	store := mock.NewRefreshTokenStore()
+	svc := newSessionStack(store, mock.NewTransactor()).refresh
+	now := time.Now()
+	service.SetRefreshClockForTest(svc, func() time.Time { return now })
+
+	old, err := svc.Issue(ctx, userID, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+	_, winner, err := svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+
+	_, issued, err := svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrRefreshTokenSuperseded)
+	assert.Nil(t, issued, "the loser gets nothing to use")
+
+	_, next, err := svc.Rotate(ctx, winner.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err, "the winning tab's session is untouched")
+
+	now = now.Add(service.RefreshReuseGrace + time.Second)
+	_, _, err = svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrRefreshTokenReused, "after the window, reuse is theft")
+	_, _, err = svc.Rotate(ctx, next.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrRefreshTokenReused, "and it ends every session")
+}

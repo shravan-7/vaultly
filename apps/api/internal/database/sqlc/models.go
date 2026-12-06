@@ -443,6 +443,7 @@ type RefreshToken struct {
 	IpAddress *netip.Addr        `json:"ip_address"`
 	UserAgent pgtype.Text        `json:"user_agent"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	RotatedAt pgtype.Timestamptz `json:"rotated_at"`
 }
 
 type RevokedAccessToken struct {

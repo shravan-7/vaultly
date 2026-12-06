@@ -136,6 +136,7 @@ func TestRefreshReplay_AlsoRevokesAccessTokens(t *testing.T) {
 	res = app.getMe(t, stolenAccess)
 	require.Equalf(t, http.StatusOK, res.statusCode, "precondition: access token live before replay: %s", res.body)
 
+	app.pastReuseGrace(t, original)
 	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original)) // replay
 	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "replay: %s", res.body)
 

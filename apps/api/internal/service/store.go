@@ -70,6 +70,9 @@ type StoredRefreshToken struct {
 	UserID    uuid.UUID
 	ExpiresAt time.Time
 	RevokedAt *time.Time // nil = active (not revoked)
+	// RotatedAt is set when the token was revoked by rotation (not by a
+	// sign-out); it opens the reuse grace window (ADR-037).
+	RotatedAt *time.Time
 }
 
 // RefreshTokenStore is the persistence port for refresh tokens.
@@ -83,6 +86,11 @@ type RefreshTokenStore interface {
 	CreateRefreshToken(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (StoredRefreshToken, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (StoredRefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, id uuid.UUID) (StoredRefreshToken, error)
+	// RotateOutRefreshToken revokes a token because it was rotated, marking
+	// it as such (RotatedAt).
+	RotateOutRefreshToken(ctx context.Context, id uuid.UUID) (StoredRefreshToken, error)
+	// RevokeAllUserRefreshTokens revokes every live token and clears the
+	// reuse grace of rotated ones.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
 }
 

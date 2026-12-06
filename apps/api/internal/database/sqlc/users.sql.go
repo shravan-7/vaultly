@@ -67,7 +67,7 @@ func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswo
 const createRefreshToken = `-- name: CreateRefreshToken :one
 INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at
 `
 
 type CreateRefreshTokenParams struct {
@@ -96,6 +96,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		&i.IpAddress,
 		&i.UserAgent,
 		&i.CreatedAt,
+		&i.RotatedAt,
 	)
 	return i, err
 }
@@ -180,7 +181,7 @@ func (q *Queries) GetPasswordResetTokenByHash(ctx context.Context, tokenHash str
 }
 
 const getRefreshTokenByHash = `-- name: GetRefreshTokenByHash :one
-SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at FROM refresh_tokens
+SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at FROM refresh_tokens
 WHERE token_hash = $1
 LIMIT 1
 `
@@ -203,12 +204,13 @@ func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (
 		&i.IpAddress,
 		&i.UserAgent,
 		&i.CreatedAt,
+		&i.RotatedAt,
 	)
 	return i, err
 }
 
 const getRefreshTokenByID = `-- name: GetRefreshTokenByID :one
-SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at FROM refresh_tokens
+SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at FROM refresh_tokens
 WHERE id = $1
 LIMIT 1
 `
@@ -225,6 +227,7 @@ func (q *Queries) GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (Refr
 		&i.IpAddress,
 		&i.UserAgent,
 		&i.CreatedAt,
+		&i.RotatedAt,
 	)
 	return i, err
 }
@@ -345,11 +348,16 @@ func (q *Queries) RevokeAllUserPasswordResetTokens(ctx context.Context, userID p
 
 const revokeAllUserRefreshTokens = `-- name: RevokeAllUserRefreshTokens :exec
 UPDATE refresh_tokens
-SET revoked_at = now()
+SET revoked_at = COALESCE(revoked_at, now()),
+    rotated_at = NULL
 WHERE user_id = $1
-  AND revoked_at IS NULL
+  AND (revoked_at IS NULL OR rotated_at IS NOT NULL)
 `
 
+// Ends every session: live tokens are revoked, and recently rotated ones lose
+// their reuse grace (rotated_at cleared), so after sign-out-everywhere, a
+// password reset or a theft response, no old token is treated as a
+// concurrent refresh.
 func (q *Queries) RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, revokeAllUserRefreshTokens, userID)
 	return err
@@ -359,7 +367,7 @@ const revokeRefreshToken = `-- name: RevokeRefreshToken :one
 UPDATE refresh_tokens
 SET revoked_at = now()
 WHERE id = $1
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at
 `
 
 func (q *Queries) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error) {
@@ -374,6 +382,33 @@ func (q *Queries) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (Refre
 		&i.IpAddress,
 		&i.UserAgent,
 		&i.CreatedAt,
+		&i.RotatedAt,
+	)
+	return i, err
+}
+
+const rotateOutRefreshToken = `-- name: RotateOutRefreshToken :one
+UPDATE refresh_tokens
+SET revoked_at = now(), rotated_at = now()
+WHERE id = $1
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at
+`
+
+// Revokes a token because it was just rotated. rotated_at opens the short
+// reuse grace window for concurrent refreshes (ADR-037).
+func (q *Queries) RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error) {
+	row := q.db.QueryRow(ctx, rotateOutRefreshToken, id)
+	var i RefreshToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.IpAddress,
+		&i.UserAgent,
+		&i.CreatedAt,
+		&i.RotatedAt,
 	)
 	return i, err
 }

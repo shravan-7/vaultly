@@ -24,6 +24,9 @@ const (
 	Err2FARequired      ErrorCode = "2fa_required"
 	ErrInvalid2FACode   ErrorCode = "invalid_2fa_code"
 	ErrAccountLocked    ErrorCode = "account_locked"
+	// ErrRefreshSuperseded: another request just rotated this refresh token;
+	// retry with the cookie it set (ADR-037).
+	ErrRefreshSuperseded ErrorCode = "refresh_superseded"
 
 	// Permission errors
 	ErrForbidden         ErrorCode = "forbidden"

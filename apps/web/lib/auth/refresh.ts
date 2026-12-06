@@ -1,19 +1,48 @@
-import { REFRESH_SKEW_SECONDS } from "./constants";
+import { getErrorCode } from "@/lib/api-errors";
+import {
+  REFRESH_SKEW_SECONDS,
+  REFRESH_SUPERSEDED_CODE,
+  REFRESH_SUPERSEDED_MAX_RETRIES,
+  REFRESH_SUPERSEDED_RETRY_MS,
+} from "./constants";
 import { refreshRequest } from "./service";
 import { authStore } from "./store";
 import { shouldRefresh } from "./token";
 
 /**
- * Refresh-token rotation makes concurrent refreshes destructive (the second
- * call sees the rotated cookie as reused and 401s). So the single in-flight
+ * Refresh-token rotation makes concurrent refreshes in one tab wasteful (the
+ * second would present the cookie the first just rotated). So the single in-flight
  * refresh promise is held at module scope and shared by every concurrent
  * caller — the request interceptor (proactive) and the 401 handler (reactive)
  * both funnel through it.
  */
 let inflight: Promise<string> | null = null;
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Single-flight covers one tab; tabs share the cookie. When another tab wins
+ * the race, the API says `refresh_superseded` and this one retries with the
+ * cookie the winner set (see REFRESH_SUPERSEDED_CODE).
+ */
+async function refreshWithRetry(): Promise<string> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await refreshRequest();
+    } catch (err) {
+      if (
+        getErrorCode(err) !== REFRESH_SUPERSEDED_CODE ||
+        attempt >= REFRESH_SUPERSEDED_MAX_RETRIES
+      ) {
+        throw err;
+      }
+      await wait(REFRESH_SUPERSEDED_RETRY_MS);
+    }
+  }
+}
+
 async function performRefresh(): Promise<string> {
-  const accessToken = await refreshRequest();
+  const accessToken = await refreshWithRetry();
   authStore.getState().setAccessToken(accessToken);
   return accessToken;
 }
