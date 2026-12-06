@@ -137,6 +137,8 @@ type Querier interface {
 	// Denylist one access token by jti. Idempotent: revoking the same token twice
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
+	// A fresh verification link retires the older ones (ADR-040).
+	RevokeAllUserEmailVerificationTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
 	// Ends every session: live tokens are revoked, and recently rotated ones lose
 	// their reuse grace (rotated_at cleared), so after sign-out-everywhere, a

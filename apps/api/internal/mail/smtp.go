@@ -34,7 +34,8 @@ func (s *SMTPSender) Send(ctx context.Context, msg *Message) error {
 	if err := checkHeaders(msg.To, msg.Subject); err != nil {
 		return err
 	}
-	if _, err := netmail.ParseAddress(msg.To); err != nil {
+	rcpt, err := netmail.ParseAddress(msg.To)
+	if err != nil {
 		return fmt.Errorf("%w: invalid recipient: %w", ErrPermanent, err)
 	}
 	raw, err := s.build(msg)
@@ -61,7 +62,7 @@ func (s *SMTPSender) Send(ctx context.Context, msg *Message) error {
 	if err = client.Mail(s.from.Address); err != nil {
 		return fmt.Errorf("smtp: MAIL FROM: %w", err)
 	}
-	if err = client.Rcpt(msg.To); err != nil {
+	if err = client.Rcpt(rcpt.Address); err != nil {
 		return fmt.Errorf("smtp: RCPT TO: %w", err)
 	}
 	w, err := client.Data()

@@ -41,9 +41,10 @@ var (
 )
 
 // Data is what a template can show. Every field is escaped by html/template
-// in the HTML part.
+// in the HTML part. There is no free text from users: account emails go to
+// addresses not yet proven to belong to whoever chose the account's name
+// (see service.AccountEmail).
 type Data struct {
-	Name      string // recipient's display name; may be empty
 	Link      string // the one action the email offers
 	ExpiresIn string // human lifetime of the link, e.g. "24 hours"
 }

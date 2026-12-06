@@ -45,3 +45,11 @@ func (c *RedisCooldown) Start(ctx context.Context, key string, d time.Duration) 
 	}
 	return false, left, nil
 }
+
+// Release ends the cooldown for key.
+func (c *RedisCooldown) Release(ctx context.Context, key string) error {
+	if err := c.client.Del(ctx, cooldownKeyPrefix+key).Err(); err != nil {
+		return fmt.Errorf("cooldown release: %w", err)
+	}
+	return nil
+}

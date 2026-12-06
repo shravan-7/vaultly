@@ -283,6 +283,12 @@ queued by the API and sent by the worker (ADR-040).
   drops it from the address bar and history before spending it.
 - **Never logged.** No log line carries a token, in any environment; the
   worker logs a masked recipient (`a***@example.com`).
+- **No user-written text.** Account emails go to addresses not yet proven
+  to belong to whoever registered, so they never include the display name or
+  any other text a user typed. Otherwise anyone could put their words in a
+  genuine Vaultly email to someone else.
+- **One live link per kind.** A new verification or reset link revokes the
+  account's earlier unused ones.
 - **Paced.** At most one email of each kind per account per minute, so our
   sender can't be used to flood an inbox. The cooldown key holds the user ID,
   not the address.

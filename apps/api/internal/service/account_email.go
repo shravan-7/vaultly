@@ -34,11 +34,13 @@ const (
 )
 
 // AccountEmail is one account email to deliver: who gets it and the
-// single-use token its link carries.
+// single-use token its link carries. It deliberately has no display name:
+// whoever registers chooses the name, and the address isn't proven theirs
+// until it's verified, so a name in the email would let anyone put their
+// words in a genuine Vaultly email to someone else's inbox.
 type AccountEmail struct {
 	Kind      AccountEmailKind
 	To        string
-	Name      string
 	Token     string
 	ExpiresAt time.Time
 }
@@ -51,8 +53,10 @@ type AccountMailer interface {
 
 // EmailCooldown paces account emails. Start begins a cooldown for key and
 // reports true, or reports false and the time left if one is running.
+// Release ends it early, for an email that never went out.
 type EmailCooldown interface {
 	Start(ctx context.Context, key string, d time.Duration) (started bool, retryAfter time.Duration, err error)
+	Release(ctx context.Context, key string) error
 }
 
 var (
@@ -100,9 +104,12 @@ var tokenKinds = map[AccountEmailKind]struct {
 }
 
 // Send issues a fresh token of the email's kind for user and queues the
-// email. A running cooldown returns *EmailCooldownError and sends nothing.
-// If the cooldown store is down it sends anyway: the auth rate limit still
-// bounds the rate, and a lost email is worse than an extra one.
+// email. Earlier tokens of the kind stop working, so only the newest link in
+// the inbox does. A running cooldown returns *EmailCooldownError and sends
+// nothing. If the cooldown store is down it sends anyway: the auth rate limit
+// still bounds the rate, and a lost email is worse than an extra one. If the
+// email can't be issued or queued, the cooldown is released so the user can
+// ask again at once.
 func (a *AccountEmails) Send(ctx context.Context, kind AccountEmailKind, user *User) error {
 	spec, ok := tokenKinds[kind]
 	if !ok {
@@ -117,17 +124,33 @@ func (a *AccountEmails) Send(ctx context.Context, kind AccountEmailKind, user *U
 		return &EmailCooldownError{RetryAfter: retryAfter}
 	}
 
-	token, err := opaquetoken.Generate(spec.ttl)
+	if err := a.issueAndQueue(ctx, kind, spec.kind, spec.ttl, user); err != nil {
+		if started {
+			if relErr := a.cooldown.Release(ctx, key); relErr != nil {
+				a.log.Warn("failed to release email cooldown", zap.String("kind", string(kind)), zap.Error(relErr))
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+// issueAndQueue replaces the user's pending tokens of tokenKind with a fresh
+// one and queues the email carrying it.
+func (a *AccountEmails) issueAndQueue(ctx context.Context, kind AccountEmailKind, tokenKind SingleUseKind, ttl time.Duration, user *User) error {
+	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return err
 	}
-	if _, err := a.tokens.Create(ctx, spec.kind, user.ID, token.Hash, token.ExpiresAt); err != nil {
+	if err := a.tokens.RevokeAllForUser(ctx, tokenKind, user.ID); err != nil {
+		return err
+	}
+	if _, err := a.tokens.Create(ctx, tokenKind, user.ID, token.Hash, token.ExpiresAt); err != nil {
 		return err
 	}
 	return a.mailer.SendAccountEmail(ctx, &AccountEmail{
 		Kind:      kind,
 		To:        user.Email,
-		Name:      user.FullName,
 		Token:     token.Plain,
 		ExpiresAt: token.ExpiresAt,
 	})

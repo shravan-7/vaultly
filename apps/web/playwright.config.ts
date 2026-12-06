@@ -52,7 +52,9 @@ export default defineConfig({
         "cd ../api && go build -o ./bin/e2edb ./cmd/e2edb" +
         ' && DATABASE_URL="$(./bin/e2edb)" && REDIS_URL="$(./bin/e2edb -redis)"' +
         " && export DATABASE_URL REDIS_URL" +
-        " && go build -o ./bin/e2e-worker ./cmd/worker && { ./bin/e2e-worker & }" +
+        // The worker's log goes to apps/api/bin/e2e-worker.log: a spec waiting
+        // on an email that never comes should be one look away from why.
+        " && go build -o ./bin/e2e-worker ./cmd/worker && { ./bin/e2e-worker > ./bin/e2e-worker.log 2>&1 & }" +
         " && exec go run ./cmd/api",
       url: `${API_ORIGIN}/readyz`,
       reuseExistingServer: false,

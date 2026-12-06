@@ -187,7 +187,6 @@ func TestUserService_PasswordReset(t *testing.T) {
 		require.True(t, ok)
 
 		assert.Len(t, email.Token, 64) // 32 bytes = 64 hex chars
-		assert.Equal(t, "Reset User", email.Name)
 		assert.WithinDuration(t, time.Now().Add(service.PasswordResetTTL), email.ExpiresAt, time.Minute)
 	})
 
@@ -289,7 +288,6 @@ func TestUserService_EmailVerification(t *testing.T) {
 		email, ok := box.mailer.Last(service.AccountEmailVerify, user.Email)
 		require.True(t, ok, "registering must send the verification email")
 		assert.Len(t, email.Token, 64) // 32 bytes = 64 hex chars
-		assert.Equal(t, "Verify User", email.Name)
 		assert.WithinDuration(t, time.Now().Add(service.EmailVerificationTTL), email.ExpiresAt, time.Minute)
 	})
 
@@ -370,6 +368,35 @@ func TestUserService_EmailVerification(t *testing.T) {
 		box.cooldown.Clear()
 		require.NoError(t, svc.ResendEmailVerification(ctx, user.ID))
 		assert.Equal(t, 2, sentTo(box, user.Email), "registration's email plus exactly one resend")
+	})
+
+	t.Run("a failed send releases the cooldown", func(t *testing.T) {
+		user, err := svc.RegisterUser(ctx, "verify6@example.com", "Password123!", "Verify User 6")
+		require.NoError(t, err)
+		box.cooldown.Clear()
+
+		box.mailer.Err = errors.New("redis down")
+		require.Error(t, svc.ResendEmailVerification(ctx, user.ID))
+		box.mailer.Err = nil
+
+		require.NoError(t, svc.ResendEmailVerification(ctx, user.ID),
+			"an email that never went out must not make the user wait")
+	})
+
+	t.Run("a new link retires the older ones", func(t *testing.T) {
+		user, err := svc.RegisterUser(ctx, "verify7@example.com", "Password123!", "Verify User 7")
+		require.NoError(t, err)
+		first := box.token(t, service.AccountEmailVerify, user.Email)
+
+		box.cooldown.Clear()
+		require.NoError(t, svc.ResendEmailVerification(ctx, user.ID))
+		second := box.token(t, service.AccountEmailVerify, user.Email)
+		require.NotEqual(t, first, second)
+
+		_, err = svc.VerifyEmail(ctx, first)
+		require.ErrorIs(t, err, service.ErrInvalidEmailVerificationToken, "only the newest link works")
+		_, err = svc.VerifyEmail(ctx, second)
+		require.NoError(t, err)
 	})
 
 	t.Run("a cooldown outage doesn't block resend", func(t *testing.T) {

@@ -334,6 +334,19 @@ func (q *Queries) MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID
 	return i, err
 }
 
+const revokeAllUserEmailVerificationTokens = `-- name: RevokeAllUserEmailVerificationTokens :exec
+UPDATE email_verification_tokens
+SET used_at = now()
+WHERE user_id = $1
+  AND used_at IS NULL
+`
+
+// A fresh verification link retires the older ones (ADR-040).
+func (q *Queries) RevokeAllUserEmailVerificationTokens(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revokeAllUserEmailVerificationTokens, userID)
+	return err
+}
+
 const revokeAllUserPasswordResetTokens = `-- name: RevokeAllUserPasswordResetTokens :exec
 UPDATE password_resets
 SET used_at = now()

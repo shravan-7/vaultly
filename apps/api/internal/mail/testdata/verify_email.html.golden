@@ -13,7 +13,7 @@
 <tr><td style="padding:28px 32px 8px;font-size:15px;font-weight:600;letter-spacing:0.02em;">Vaultly</td></tr>
 <tr><td style="padding:8px 32px 28px;font-size:15px;line-height:1.6;">
 
-<p style="margin:0 0 16px;">Hi Ada Lovelace,</p>
+<p style="margin:0 0 16px;">Hi,</p>
 <p style="margin:0 0 16px;">Confirm this is your email address to finish setting up your Vaultly account. You'll need a verified address to join or invite a team.</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;"><tr><td style="background:#3f3fb8;border-radius:3px;">
 <a href="https://app.vaultly.test/verify-email#token=abc123" style="display:inline-block;padding:12px 22px;color:#ffffff;font-weight:600;text-decoration:none;">Verify email</a>

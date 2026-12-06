@@ -74,7 +74,6 @@ func (o *Outbox) SendAccountEmail(ctx context.Context, e *service.AccountEmail) 
 		Template: spec.template,
 		To:       e.To,
 		Data: Data{
-			Name:      e.Name,
 			Link:      link,
 			ExpiresIn: humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute)),
 		},

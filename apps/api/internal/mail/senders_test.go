@@ -36,7 +36,7 @@ func TestResendSender(t *testing.T) {
 		got.auth, got.idem = r.Header.Get("Authorization"), r.Header.Get("Idempotency-Key")
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&got.body))
 		w.WriteHeader(status)
-		_, _ = io.WriteString(w, `{"message":"detail"}`)
+		_, _ = io.WriteString(w, `{"name":"validation_error","message":"Invalid to: ada@example.com"}`)
 	}))
 	defer srv.Close()
 
@@ -52,6 +52,7 @@ func TestResendSender(t *testing.T) {
 	}, got.body)
 
 	for code, permanent := range map[int]bool{
+		http.StatusRequestTimeout: false, http.StatusConflict: false, // 409: same idempotency key in flight
 		http.StatusTooManyRequests: false, http.StatusBadGateway: false,
 		http.StatusUnauthorized: true, http.StatusUnprocessableEntity: true,
 	} {
@@ -59,6 +60,8 @@ func TestResendSender(t *testing.T) {
 		err := s.Send(context.Background(), &testMessage)
 		require.Error(t, err, code)
 		assert.Equal(t, permanent, errors.Is(err, ErrPermanent), "status %d", code)
+		assert.Contains(t, err.Error(), "validation_error", "the error keeps Resend's error name")
+		assert.NotContains(t, err.Error(), "ada@example.com", "but never its message text, which can quote the recipient")
 	}
 }
 

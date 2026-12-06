@@ -34,7 +34,7 @@ var (
 	errInvalidWebURL          = errors.New("APP_WEB_URL must be an absolute http(s) URL with no path, e.g. http://localhost:3000 (https outside development)")
 	errInvalidMailDriver      = errors.New("MAIL_DRIVER must be one of: resend, smtp")
 	errSMTPInProduction       = errors.New("MAIL_DRIVER=smtp is for local development (Mailpit); production sends with resend")
-	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address")
+	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address (and set to a verified Resend sender when MAIL_DRIVER=resend)")
 )
 
 // Mail drivers (ADR-040): Resend in deployed environments, plain SMTP to
@@ -43,6 +43,10 @@ const (
 	MailDriverResend = "resend"
 	MailDriverSMTP   = "smtp"
 )
+
+// DefaultEmailFromAddress is EMAIL_FROM_ADDRESS's local-development default.
+// Resend would refuse it, so it's rejected with MAIL_DRIVER=resend.
+const DefaultEmailFromAddress = "no-reply@vaultly.localhost"
 
 // Canonical APP_ENV values. Defined here in the config layer rather than reused
 // from the sqlc-generated database AppEnvType: that type maps a DB enum column
@@ -100,7 +104,7 @@ type Config struct {
 	// so the API never needs it.
 	MailDriver       string `env:"MAIL_DRIVER" envDefault:"smtp"`
 	ResendAPIKey     string `env:"RESEND_API_KEY"`
-	EmailFromAddress string `env:"EMAIL_FROM_ADDRESS" envDefault:"no-reply@vaultly.localhost"`
+	EmailFromAddress string `env:"EMAIL_FROM_ADDRESS" envDefault:"no-reply@vaultly.localhost"` // DefaultEmailFromAddress
 	EmailFromName    string `env:"EMAIL_FROM_NAME" envDefault:"Vaultly"`
 	SMTPAddr         string `env:"SMTP_ADDR" envDefault:"localhost:1025"`
 
@@ -330,7 +334,8 @@ func validateMail(cfg *Config) error {
 	default:
 		return errInvalidMailDriver
 	}
-	if addr, err := mail.ParseAddress(cfg.EmailFromAddress); err != nil || addr.Name != "" {
+	addr, err := mail.ParseAddress(cfg.EmailFromAddress)
+	if err != nil || addr.Name != "" || (cfg.MailDriver == MailDriverResend && addr.Address == DefaultEmailFromAddress) {
 		return errMissingEmailFrom
 	}
 	return nil
@@ -340,7 +345,7 @@ func validateMail(cfg *Config) error {
 // most a trailing slash): https, or http in development.
 func validWebOrigin(raw string, dev bool) bool {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return false
 	}
 	return u.Scheme == "https" || (u.Scheme == "http" && dev)

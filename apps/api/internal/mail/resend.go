@@ -54,9 +54,10 @@ type resendEmail struct {
 	Text    string   `json:"text"`
 }
 
-// Send posts msg to Resend. 2xx is sent. 429 and 5xx are worth retrying;
-// any other 4xx (bad key, unverified sender, invalid address) is permanent.
-// The idempotency key makes retries of one task send one email.
+// Send posts msg to Resend. 2xx is sent. 408, 409 (a request with the same
+// idempotency key still in flight), 429 and 5xx are worth retrying; any other
+// 4xx (bad key, unverified sender, invalid address) is permanent. The
+// idempotency key makes retries of one task send one email.
 func (s *ResendSender) Send(ctx context.Context, msg *Message) error {
 	if err := checkHeaders(msg.To, msg.Subject); err != nil {
 		return err
@@ -80,16 +81,26 @@ func (s *ResendSender) Send(ctx context.Context, msg *Message) error {
 		return fmt.Errorf("resend: %w", err)
 	}
 	defer func() { _ = res.Body.Close() }() //nolint:errcheck // a drained response body
-	// The error body names the problem ("The from address is not verified");
-	// it never echoes the message, so it's safe to log.
-	detail, _ := io.ReadAll(io.LimitReader(res.Body, 512)) //nolint:errcheck // best-effort detail for the error
-
-	switch {
-	case res.StatusCode >= 200 && res.StatusCode < 300:
+	switch code := res.StatusCode; {
+	case code >= 200 && code < 300:
 		return nil
-	case res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500:
-		return fmt.Errorf("%w: status %d: %s", errResendUnavailable, res.StatusCode, bytes.TrimSpace(detail))
+	case code == http.StatusRequestTimeout || code == http.StatusConflict ||
+		code == http.StatusTooManyRequests || code >= 500:
+		return fmt.Errorf("%w: status %d (%s)", errResendUnavailable, code, resendErrorName(res.Body))
 	default:
-		return fmt.Errorf("%w: %w: status %d: %s", ErrPermanent, errResendRejected, res.StatusCode, bytes.TrimSpace(detail))
+		return fmt.Errorf("%w: %w: status %d (%s)", ErrPermanent, errResendRejected, code, resendErrorName(res.Body))
 	}
+}
+
+// resendErrorName returns the machine name of a Resend error response
+// (e.g. "validation_error"). Only the name is kept: the message text can
+// quote request fields such as the recipient, and errors end up in logs.
+func resendErrorName(body io.Reader) string {
+	var parsed struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(io.LimitReader(body, 4096)).Decode(&parsed); err != nil || parsed.Name == "" {
+		return "no error name"
+	}
+	return parsed.Name
 }

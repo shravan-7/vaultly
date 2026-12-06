@@ -77,6 +77,13 @@ func (c *EmailCooldown) Start(_ context.Context, key string, d time.Duration) (s
 	return true, 0, nil
 }
 
+func (c *EmailCooldown) Release(_ context.Context, key string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.running, key)
+	return nil
+}
+
 // Clear ends every running cooldown.
 func (c *EmailCooldown) Clear() {
 	c.mu.Lock()

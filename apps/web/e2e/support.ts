@@ -43,7 +43,10 @@ export async function readEmail(
         id = found?.ID ?? "";
         return id;
       },
-      { message: `an email "${subject}" to ${to}`, timeout: 20_000 },
+      {
+        message: `an email "${subject}" to ${to} (if none arrives, see apps/api/bin/e2e-worker.log)`,
+        timeout: 20_000,
+      },
     )
     .not.toBe("");
   const res = await request.get(`${MAILPIT_API}/message/${id}`);

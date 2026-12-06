@@ -52,13 +52,16 @@ func TestValidate_MailSettings(t *testing.T) {
 		{"https origin with a trailing slash", func(c *Config) { c.AppWebURL = "https://app.vaultly.com/" }, nil},
 		{"production on resend over https", func(c *Config) {
 			c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
+			c.EmailFromAddress = "no-reply@vaultly.com"
 		}, nil},
+		{"resend with the local default sender", func(c *Config) { c.MailDriver = MailDriverResend }, errMissingEmailFrom},
+		{"web url with credentials", func(c *Config) { c.AppWebURL = "https://evil.test@app.vaultly.com" }, errInvalidWebURL},
 		{"relative web url", func(c *Config) { c.AppWebURL = "/app" }, errInvalidWebURL},
 		{"web url with a path", func(c *Config) { c.AppWebURL = "https://vaultly.com/app" }, errInvalidWebURL},
 		{"web url with a query", func(c *Config) { c.AppWebURL = "https://vaultly.com?x=1" }, errInvalidWebURL},
 		{"other scheme", func(c *Config) { c.AppWebURL = "javascript://x" }, errInvalidWebURL},
 		{"plain http outside development", func(c *Config) {
-			c.AppEnv, c.MailDriver = AppEnvStaging, MailDriverResend
+			c.AppEnv, c.MailDriver, c.EmailFromAddress = AppEnvStaging, MailDriverResend, "no-reply@vaultly.com"
 		}, errInvalidWebURL},
 		{"unknown driver", func(c *Config) { c.MailDriver = "sendmail" }, errInvalidMailDriver},
 		{"smtp in production", func(c *Config) {

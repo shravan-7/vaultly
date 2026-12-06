@@ -18,7 +18,7 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 // Every template renders, in HTML and text, to exactly its reviewed golden
 // copy. A change to an email shows up as a diff in review.
 func TestRender_Golden(t *testing.T) {
-	data := Data{Name: "Ada Lovelace", Link: "https://app.vaultly.test/verify-email#token=abc123", ExpiresIn: "24 hours"}
+	data := Data{Link: "https://app.vaultly.test/verify-email#token=abc123", ExpiresIn: "24 hours"}
 	for tmpl := range subjects {
 		t.Run(string(tmpl), func(t *testing.T) {
 			msg, err := Render(tmpl, "ada@example.com", data)
@@ -42,21 +42,24 @@ func golden(t *testing.T, name, got string) {
 	assert.Equal(t, string(want), got)
 }
 
-// html/template escapes what the user controls: a display name can't inject
-// markup, and the link stays an attribute value.
-func TestRender_EscapesTheName(t *testing.T) {
+// html/template keeps the link an attribute value: a crafted link can't
+// break out of href.
+func TestRender_EscapesTheLink(t *testing.T) {
 	msg, err := Render(TemplateVerifyEmail, "x@example.com", Data{
-		Name: `<script>alert(1)</script>`, Link: "https://app.vaultly.test/verify-email#token=t", ExpiresIn: "24 hours",
+		Link: `https://x.test/v#token="><script>alert(1)</script>`, ExpiresIn: "24 hours",
 	})
 	require.NoError(t, err)
 	assert.NotContains(t, msg.HTML, "<script>")
-	assert.Contains(t, msg.HTML, "&lt;script&gt;")
 }
 
-func TestRender_NoNameGreetsPlainly(t *testing.T) {
-	msg, err := Render(TemplateVerifyEmail, "x@example.com", Data{Link: "https://x.test/v#token=t", ExpiresIn: "24 hours"})
-	require.NoError(t, err)
-	assert.True(t, strings.HasPrefix(msg.Text, "Hi,\n"), msg.Text)
+// Account emails greet nobody by name: the name is whatever the registrant
+// typed, and the address isn't proven theirs yet.
+func TestRender_GreetsWithoutAName(t *testing.T) {
+	for tmpl := range subjects {
+		msg, err := Render(tmpl, "x@example.com", Data{Link: "https://x.test/v#token=t", ExpiresIn: "24 hours"})
+		require.NoError(t, err)
+		assert.True(t, strings.HasPrefix(msg.Text, "Hi,\n"), msg.Text)
+	}
 }
 
 func TestRender_UnknownTemplateIsPermanent(t *testing.T) {

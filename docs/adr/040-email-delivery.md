@@ -36,17 +36,23 @@ put background work in the worker, sharing `internal/` with the API.
 4. **Two senders, chosen by `MAIL_DRIVER`.**
    - `resend` (deployed environments) posts to Resend's API. Each task's ID
      is sent as the `Idempotency-Key`, so retries of one task send one email.
-     A 429 or 5xx is retried. Any other 4xx (bad key, unverified sender,
-     invalid address) is permanent: the task is archived at once
-     (`asynq.SkipRetry`).
+     A 408, 409 (a request with the same idempotency key still in flight),
+     429 or 5xx is retried. Any other 4xx (bad key, unverified sender, invalid
+     address) is permanent: the task is archived at once
+     (`asynq.SkipRetry`). Errors keep Resend's error `name` only, never its
+     message text, which can quote the recipient.
    - `smtp` (local development) sends plain SMTP to Mailpit (docker-compose
      `mailpit`, inbox at `:8025`). Config refuses `smtp` when
-     `APP_ENV=production`, and `APP_WEB_URL` must be https outside
-     development.
+     `APP_ENV=production`. `APP_WEB_URL` must be a bare https origin outside
+     development (no path, query or credentials), and `MAIL_DRIVER=resend`
+     refuses the local default `EMAIL_FROM_ADDRESS`.
 
 5. **Templates** are `html/template` and `text/template` pairs embedded in
-   the binary, with golden tests. The HTML escapes everything a user
-   controls (their name).
+   the binary, with golden tests. **Account emails carry no user-written
+   text.** Whoever registers chooses the display name, and the address isn't
+   proven theirs until it's verified, so greeting by name would let anyone
+   put their words ("your account is locked, call…") in a genuine Vaultly
+   email to someone else's inbox. They say "Hi," and nothing more personal.
 
 6. **Pacing.** At most one account email of each kind per account per
    minute (`AccountEmailCooldown`), held as a Redis `SET NX PX` marker keyed
@@ -55,16 +61,21 @@ put background work in the worker, sharing `internal/` with the API.
    `POST /auth/email-verification/resend` answers 429 with `Retry-After`. If
    the cooldown store is down, emails go out anyway: the per-IP auth rate
    limit still bounds them, and a lost verification email is worse than an
-   extra one.
+   extra one. If the token can't be issued or the email can't be queued, the
+   cooldown is released, so a failure never makes the user wait.
 
-7. **Failures after the account lookup are invisible to public callers.**
+7. **One live link per kind.** Issuing a verification or reset token
+   revokes that account's earlier unused tokens of the same kind, so only the
+   newest link in the inbox works.
+
+8. **Failures after the account lookup are invisible to public callers.**
    `RequestPasswordReset` and `RequestEmailVerification` return nil for
    unknown accounts, verified accounts (verification only), running
    cooldowns and queue failures alike, and log the last. Registration
    succeeds even if its verification email can't be queued; the user can
    resend from the app.
 
-8. **Logs.** The worker logs each job's template, task ID, attempt, outcome
+9. **Logs.** The worker logs each job's template, task ID, attempt, outcome
    and a masked recipient (`a***@example.com`), never the link or the
    message. The dev-only token log line is gone; tests read tokens from a
    recording mailer instead.
@@ -73,7 +84,8 @@ put background work in the worker, sharing `internal/` with the API.
 
 - Local development and the web E2E suite need Mailpit
   (`docker compose up -d mailpit`). Playwright starts a worker beside the
-  E2E API, and specs read links from Mailpit's API.
+  E2E API (log in `apps/api/bin/e2e-worker.log`), and specs read links from
+  Mailpit's API.
 - Delivery depends on the worker running. If it's down, emails wait in
   Redis, sealed, and go out when it returns.
 - Rotating `VAULT_MASTER_KEY` would strand queued emails. That's acceptable:

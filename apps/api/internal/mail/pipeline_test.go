@@ -50,7 +50,7 @@ func queueVerification(t *testing.T, cipher *crypto.Cipher) *asynq.Task {
 	q := &queueStub{}
 	outbox := NewOutbox(q, cipher, "https://app.vaultly.test/")
 	require.NoError(t, outbox.SendAccountEmail(context.Background(), &service.AccountEmail{
-		Kind: service.AccountEmailVerify, To: "ada@example.com", Name: "Ada",
+		Kind: service.AccountEmailVerify, To: "ada@example.com",
 		Token: plainToken, ExpiresAt: time.Now().Add(service.EmailVerificationTTL),
 	}))
 	require.Len(t, q.tasks, 1)
@@ -75,7 +75,7 @@ func TestOutboxToDispatcher_RoundTrip(t *testing.T) {
 	assert.Equal(t, "ada@example.com", msg.To)
 	assert.Contains(t, msg.Text, "https://app.vaultly.test/verify-email#token="+plainToken)
 	assert.Contains(t, msg.Text, "expires in 24 hours")
-	assert.Contains(t, msg.HTML, "Hi Ada")
+	assert.Contains(t, msg.HTML, plainToken)
 
 	require.Equal(t, 1, logs.FilterMessage("email sent").Len())
 	for _, e := range logs.All() {
