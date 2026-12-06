@@ -94,7 +94,7 @@ stored     = "v2:" + base64.StdEncoding(nonce + ciphertext)
 
 The 12-byte nonce is prepended to the ciphertext before base64 encoding so both are stored together in a single `TEXT` column (`fields_enc`). GCM appends a 16-byte authentication tag to the ciphertext automatically.
 
-The associated data (`aad`) is the secret's id and the version's id. It is not stored in the blob, but GCM authenticates it: a ciphertext copied into another secret's row, or into another version of the same secret, fails to open there rather than revealing the wrong values (ADR-032, ADR-038). Blobs without the `v2:` prefix predate ADR-038 and are bound to the secret only (`vaultly/secret/v1:<secret_id>`); they still open, and `make reseal-secrets` rewrites them. Implementation: `internal/crypto.Cipher`, `internal/service/secret.go`.
+The associated data (`aad`) is the secret's id and the version's id. It is not stored in the blob, but GCM authenticates it: a ciphertext copied into another secret's row, or into another version of the same secret, fails to open there rather than revealing the wrong values (ADR-032, ADR-038). Blobs without the `v2:` prefix predate ADR-038 and are bound to the secret only (`vaultly/secret/v1:<secret_id>`); they open only while `ALLOW_LEGACY_SECRET_BINDING=true` (otherwise they fail closed), and `make reseal-secrets` rewrites them. Implementation: `internal/crypto.Cipher`, `internal/service/secret.go`.
 
 ### 2.4 Decryption Operation
 

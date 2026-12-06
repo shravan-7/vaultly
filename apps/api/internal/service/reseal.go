@@ -57,7 +57,9 @@ func (s *SecretResealService) ResealLegacy(ctx context.Context) (int, error) {
 		}
 		for i := range batch {
 			v := &batch[i]
-			fields, err := openSecretFields(s.cipher, v.SecretID, v.ID, v.FieldsEnc)
+			// The reseal is the one reader that always accepts the legacy
+			// binding: converting it is its whole job.
+			fields, err := openSecretFields(s.cipher, v.SecretID, v.ID, v.FieldsEnc, true)
 			if err != nil {
 				return total, fmt.Errorf("reseal version %s: %w", v.ID, err)
 			}

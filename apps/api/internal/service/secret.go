@@ -253,7 +253,16 @@ type SecretService struct {
 	cipher SecretCipher
 	tx     Transactor
 	now    func() time.Time
+	// acceptLegacy lets blobs sealed with the secret-only binding open
+	// (ADR-038). Off unless ALLOW_LEGACY_SECRET_BINDING is set.
+	acceptLegacy bool
 }
+
+// AcceptLegacyBinding lets blobs sealed before ADR-038 (bound to the secret
+// only) open. Off by default: once `make reseal-secrets` has run there are
+// none, and accepting them would let someone with database write access
+// paste an old blob from a backup into any version of its secret.
+func (s *SecretService) AcceptLegacyBinding(accept bool) { s.acceptLegacy = accept }
 
 // NewSecretService returns a SecretService.
 // Every change, and every decryption, is recorded through audit (ADR-035).
@@ -615,7 +624,7 @@ func (s *SecretService) seal(secretID, versionID uuid.UUID, fields SecretFields)
 }
 
 func (s *SecretService) open(secretID, versionID uuid.UUID, enc string) (SecretFields, error) {
-	return openSecretFields(s.cipher, secretID, versionID, enc)
+	return openSecretFields(s.cipher, secretID, versionID, enc, s.acceptLegacy)
 }
 
 // sealSecretFields seals a version's values, bound to its secret and version.
@@ -632,12 +641,19 @@ func sealSecretFields(c SecretCipher, secretID, versionID uuid.UUID, fields Secr
 }
 
 // openSecretFields decrypts a version's blob, bound to its secret and
-// version (or, for a legacy blob, its secret only). Shared by the secret,
-// share-link and reseal services.
-func openSecretFields(c SecretCipher, secretID, versionID uuid.UUID, enc string) (SecretFields, error) {
-	aad := legacySecretAAD(secretID)
+// version. A legacy blob (no prefix, bound to the secret only) opens only
+// when acceptLegacy is set; otherwise it fails closed like any blob that
+// doesn't belong where it was found. Shared by the secret, share-link and
+// reseal services.
+func openSecretFields(c SecretCipher, secretID, versionID uuid.UUID, enc string, acceptLegacy bool) (SecretFields, error) {
+	aad := secretAAD(secretID, versionID)
 	if body, ok := strings.CutPrefix(enc, sealedV2Prefix); ok {
-		enc, aad = body, secretAAD(secretID, versionID)
+		enc = body
+	} else {
+		if !acceptLegacy {
+			return nil, fmt.Errorf("%w: secret %s: legacy binding not accepted (run make reseal-secrets)", ErrSecretDecrypt, secretID)
+		}
+		aad = legacySecretAAD(secretID)
 	}
 	plaintext, err := c.Open(enc, aad)
 	if err != nil {

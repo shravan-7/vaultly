@@ -54,7 +54,8 @@ func TestSealing_BlobsDontMoveBetweenVersions(t *testing.T) {
 	assert.NotContains(t, string(res.body), "sk_old")
 }
 
-// Blobs sealed before ADR-038 (bound to the secret only) still open, and
+// Blobs sealed before ADR-038 (bound to the secret only) fail closed unless
+// ALLOW_LEGACY_SECRET_BINDING is set (the suite's API runs with it off), and
 // the reseal moves them to the version binding without changing the values.
 func TestSealing_LegacyBlobsOpenAndReseal(t *testing.T) {
 	app.resetTables(t)
@@ -71,8 +72,10 @@ func TestSealing_LegacyBlobsOpenAndReseal(t *testing.T) {
 	_, err = app.pool.Exec(t.Context(), `UPDATE secret_versions SET fields_enc = $1 WHERE id = $2`, legacy, ids[0])
 	require.NoError(t, err)
 
-	revealed, _ := e.reveal(t, s.ID)
-	assert.Equal(t, "legacy-pw", revealed.Fields["password"], "legacy blobs still open")
+	res := e.do(t, http.MethodGet, "/"+s.ID+"?reveal=true", nil)
+	assert.Equal(t, http.StatusInternalServerError, res.statusCode,
+		"a legacy blob doesn't open unless legacy binding is allowed")
+	assert.NotContains(t, string(res.body), "legacy-pw")
 
 	reseal := service.NewSecretResealService(
 		postgres.NewSecretResealStore(&database.Pool{Pool: app.pool}), app.cipher, zap.NewNop(),
@@ -89,8 +92,8 @@ func TestSealing_LegacyBlobsOpenAndReseal(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, left)
 
-	revealed, _ = e.reveal(t, s.ID)
-	assert.Equal(t, "legacy-pw", revealed.Fields["password"], "same values after the reseal")
+	revealed, _ := e.reveal(t, s.ID)
+	assert.Equal(t, "legacy-pw", revealed.Fields["password"], "the reseal kept the values, and they open")
 
 	n, err = reseal.ResealLegacy(t.Context())
 	require.NoError(t, err)
