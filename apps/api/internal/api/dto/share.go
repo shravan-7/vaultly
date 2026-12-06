@@ -35,10 +35,11 @@ type CreatedShareLinkResponse struct {
 }
 
 // PublicShareResponse is what a recipient sees. Fields is null until a
-// reveal.
+// reveal; SecretType and SecretLabel are null for a password-protected link
+// until it is unlocked and revealed.
 type PublicShareResponse struct {
-	SecretType        string            `json:"secretType"`
-	SecretLabel       string            `json:"secretLabel"`
+	SecretType        *string           `json:"secretType"`
+	SecretLabel       *string           `json:"secretLabel"`
 	PasswordProtected bool              `json:"passwordProtected"`
 	ExpiresAt         string            `json:"expiresAt"`
 	ViewsRemaining    *int              `json:"viewsRemaining"`

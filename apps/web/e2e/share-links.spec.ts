@@ -101,6 +101,9 @@ test("a password-protected link needs its password; revoking ends it", async ({
   const recipient = await browser.newContext();
   const visitor = await recipient.newPage();
   await visitor.goto(url);
+  // Until it's unlocked, the link doesn't say what it holds.
+  await expect(visitor.getByRole("heading", { name: "A protected secret" })).toBeVisible();
+  await expect(visitor.getByText("Orders DB")).toHaveCount(0);
   const open = visitor.getByRole("button", { name: "Open the secret" });
   await expect(open).toBeDisabled();
   await visitor.getByLabel("Password").fill("wrong guess");
@@ -110,6 +113,7 @@ test("a password-protected link needs its password; revoking ends it", async ({
   await visitor.getByLabel("Password").fill("correct horse");
   await open.click();
   await expect(visitor.getByText("shared-pw-value", { exact: true })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "Orders DB" })).toBeVisible();
 
   // Revoke from the secret page: the link stops working at once.
   await page.goto(secretUrl);

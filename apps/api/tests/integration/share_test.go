@@ -60,8 +60,9 @@ func TestShare_PublicFlow(t *testing.T) {
 	assert.Equal(t, "no-referrer", res.header.Get("Referrer-Policy"))
 	var meta dto.PublicShareResponse
 	decodeData(t, res.body, &meta)
-	assert.Equal(t, "Stripe", meta.SecretLabel)
-	assert.Equal(t, "api_key", meta.SecretType)
+	require.NotNil(t, meta.SecretLabel, "an open link shows its secret's label up front")
+	assert.Equal(t, "Stripe", *meta.SecretLabel)
+	assert.Equal(t, "api_key", *meta.SecretType)
 	assert.Nil(t, meta.Fields)
 	require.NotNil(t, meta.ViewsRemaining)
 	assert.Equal(t, 2, *meta.ViewsRemaining, "looking spends nothing")
@@ -139,7 +140,16 @@ func TestShare_PasswordProtected(t *testing.T) {
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT password_hash FROM share_links WHERE id = $1`, link.ID).Scan(&hash))
 	assert.Contains(t, hash, "$2a$", "bcrypt")
 
-	res := publicGet(t, link.Token, "?reveal=true")
+	// Before unlocking, the link says nothing about what it holds.
+	res := publicGet(t, link.Token, "")
+	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
+	var sealed dto.PublicShareResponse
+	decodeData(t, res.body, &sealed)
+	assert.Nil(t, sealed.SecretLabel)
+	assert.Nil(t, sealed.SecretType)
+	assert.NotContains(t, string(res.body), `"P"`)
+
+	res = publicGet(t, link.Token, "?reveal=true")
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode, "locked until unlocked")
 	assert.NotContains(t, string(res.body), "guarded-value")
 
@@ -164,6 +174,8 @@ func TestShare_PasswordProtected(t *testing.T) {
 	var opened dto.PublicShareResponse
 	decodeData(t, res.body, &opened)
 	assert.Equal(t, "guarded-value", opened.Fields["password"])
+	require.NotNil(t, opened.SecretLabel)
+	assert.Equal(t, "P", *opened.SecretLabel, "the label comes with the values")
 
 	assert.Len(t, e.auditLog(t, "?action=share_link.unlock_failed").Data, 1)
 }
@@ -258,4 +270,26 @@ func TestShare_ExpiredSecretEndsLinks(t *testing.T) {
 	assert.Equal(t, "expired", out.Data[0].State)
 	res = app.do(t, http.MethodGet, "/api/v1/share-links", nil, withBearer(e.token), withWorkspace(e.ws))
 	assert.NotContains(t, string(res.body), link.ID, "not among active links")
+}
+
+// The unlock lockout is per visitor IP (behind the trusted proxy, RealIP):
+// a guesser locks only themselves out, and the recipient can still unlock.
+func TestShare_UnlockLockoutIsPerVisitor(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "v"}})
+	link := e.share(t, s.ID, map[string]any{"ttl": "1h", "password": "correct horse"})
+	unlockFrom := func(ip, pw string) response {
+		return app.do(t, http.MethodPost, "/api/v1/share/"+link.Token+"/unlock",
+			map[string]string{"password": pw}, func(r *http.Request) { r.Header.Set("X-Forwarded-For", ip) })
+	}
+	for range 10 {
+		require.Equal(t, http.StatusUnauthorized, unlockFrom("203.0.113.9", "guess guess").statusCode)
+	}
+	res := unlockFrom("203.0.113.9", "correct horse")
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode)
+	requireErrorCode(t, res.body, "account_locked")
+
+	res = unlockFrom("198.51.100.7", "correct horse")
+	assert.Equalf(t, http.StatusOK, res.statusCode, "the recipient isn't locked out: %s", res.body)
 }

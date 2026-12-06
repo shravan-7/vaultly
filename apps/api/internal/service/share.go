@@ -47,14 +47,19 @@ const (
 
 // Share link policy.
 const (
-	ShareMaxViewsLimit        = 1000
-	SharePasswordMinLen       = 8
-	SharePasswordMaxLen       = 72 // bcrypt's input limit
-	ShareUnlockTTL            = 5 * time.Minute
-	shareUnlockMaxAttempts    = 10
-	shareUnlockLockout        = 15 * time.Minute
-	shareDefaultBcryptCost    = 12
-	shareUnlockThrottlePrefix = "share:"
+	ShareMaxViewsLimit  = 1000
+	SharePasswordMinLen = 8
+	SharePasswordMaxLen = 72 // bcrypt's input limit
+	ShareUnlockTTL      = 5 * time.Minute
+	// Wrong passwords are counted per visitor (link + client IP), so one
+	// visitor guessing can't lock the real recipient out, and per link, a
+	// much higher cap that bounds a guess spread across many addresses
+	// (ADR-036 §2, revised).
+	shareUnlockMaxAttempts     = 10
+	shareUnlockLinkMaxAttempts = 100
+	shareUnlockLockout         = 15 * time.Minute
+	shareDefaultBcryptCost     = 12
+	shareUnlockThrottlePrefix  = "share:"
 )
 
 // ShareTTLs are the lifetimes a link can be created with.
@@ -324,17 +329,25 @@ func stateErr(state string) error {
 	}
 }
 
-// Inspect returns what a recipient may know before revealing: the secret's
-// label and type, whether a password is needed, expiry, views left. It never
-// spends a view and never decrypts.
+// Inspect returns what a recipient may know before revealing: whether a
+// password is needed, expiry, views left, and, for a link without a
+// password, the secret's label and type. A password-protected link keeps
+// even its label and type to itself until it's unlocked: they can say a lot
+// ("Prod root DB password"). It never spends a view and never decrypts.
 func (s *ShareService) Inspect(ctx context.Context, token string) (ShareLink, error) {
 	link, _, err := s.lookup(ctx, token)
-	return link, err
+	if err != nil {
+		return ShareLink{}, err
+	}
+	if link.PasswordProtected() {
+		link.SecretLabel, link.SecretType = "", ""
+	}
+	return link, nil
 }
 
 // Unlock checks a link's password and returns a short-lived unlock token
 // (ShareUnlockTTL) that the recipient presents to Reveal. Wrong passwords
-// are throttled per link and recorded.
+// are recorded and throttled per visitor and, at a higher cap, per link.
 func (s *ShareService) Unlock(ctx context.Context, token, password string) (string, error) {
 	link, linkHash, err := s.lookup(ctx, token)
 	if err != nil {
@@ -343,13 +356,9 @@ func (s *ShareService) Unlock(ctx context.Context, token, password string) (stri
 	if !link.PasswordProtected() {
 		return "", ErrShareLinkNotProtected
 	}
-	key := shareUnlockThrottlePrefix + link.ID.String()
-	n, err := s.throttle.Attempt(ctx, key, shareUnlockMaxAttempts, shareUnlockLockout)
+	visitorKey, n, err := s.countUnlockAttempt(ctx, link.ID)
 	if err != nil {
 		return "", err
-	}
-	if n > shareUnlockMaxAttempts {
-		return "", ErrShareLinkLocked
 	}
 	if bcrypt.CompareHashAndPassword([]byte(link.PasswordHash), []byte(password)) != nil {
 		if recErr := s.record(ctx, &link, nil, shareRecipient, AuditShareLinkUnlockFailed, map[string]any{"attempt": n}); recErr != nil {
@@ -357,7 +366,9 @@ func (s *ShareService) Unlock(ctx context.Context, token, password string) (stri
 		}
 		return "", ErrShareLinkWrongPassword
 	}
-	if resetErr := s.throttle.Reset(ctx, key); resetErr != nil {
+	// Only this visitor's count resets: the link's count is evidence of
+	// guessing from elsewhere and runs out on its own.
+	if resetErr := s.throttle.Reset(ctx, visitorKey); resetErr != nil {
 		return "", resetErr
 	}
 	// No unlock without its record, as for failures.
@@ -457,4 +468,36 @@ func (s *ShareService) Revoke(ctx context.Context, workspaceID, id, userID uuid.
 		}
 		return s.record(ctx, &link, actor(userID), "", AuditShareLinkRevoked, map[string]any{"viewCount": link.ViewCount})
 	})
+}
+
+// visitorAddress is the client IP the HTTP layer resolved (the trusted
+// RealIP), the identity a visitor's unlock attempts are counted under.
+func visitorAddress(ctx context.Context) string {
+	if ip := RequestInfoFrom(ctx).IP; ip != "" {
+		return ip
+	}
+	return "unknown"
+}
+
+// countUnlockAttempt counts one unlock attempt against the visitor (link +
+// client IP) and, at a higher cap, the link. It returns the visitor's key
+// and attempt number, or ErrShareLinkLocked past either limit.
+func (s *ShareService) countUnlockAttempt(ctx context.Context, linkID uuid.UUID) (visitorKey string, attempt int64, err error) {
+	linkKey := shareUnlockThrottlePrefix + linkID.String()
+	visitorKey = linkKey + ":ip:" + visitorAddress(ctx)
+	attempt, err = s.throttle.Attempt(ctx, visitorKey, shareUnlockMaxAttempts, shareUnlockLockout)
+	if err != nil {
+		return "", 0, err
+	}
+	if attempt > shareUnlockMaxAttempts {
+		return "", 0, ErrShareLinkLocked
+	}
+	total, err := s.throttle.Attempt(ctx, linkKey, shareUnlockLinkMaxAttempts, shareUnlockLockout)
+	if err != nil {
+		return "", 0, err
+	}
+	if total > shareUnlockLinkMaxAttempts {
+		return "", 0, ErrShareLinkLocked
+	}
+	return visitorKey, attempt, nil
 }

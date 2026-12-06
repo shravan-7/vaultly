@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -215,4 +216,62 @@ func TestShare_Audit(t *testing.T) {
 	assert.Equal(t, "share link recipient", viewed.ActorEmail)
 	assert.Equal(t, "Stripe", viewed.ResourceLabel)
 	assert.NotContains(t, string(viewed.Metadata), "sk_shared")
+}
+
+// Wrong passwords lock out the visitor making them, not the link: the real
+// recipient, elsewhere, can still unlock (ADR-036 §2).
+func TestShare_UnlockLockoutIsPerVisitor(t *testing.T) {
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	guesser := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: "203.0.113.9"})
+	recipient := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: "198.51.100.7"})
+
+	for range 10 {
+		_, err := f.shares.Unlock(guesser, created.Token, "guess guess")
+		require.ErrorIs(t, err, service.ErrShareLinkWrongPassword)
+	}
+	_, err := f.shares.Unlock(guesser, created.Token, "correct horse")
+	require.ErrorIs(t, err, service.ErrShareLinkLocked, "the guesser is locked out")
+
+	_, err = f.shares.Unlock(recipient, created.Token, "correct horse")
+	require.NoError(t, err, "the recipient is not")
+}
+
+// Guesses spread over many addresses still hit a per-link cap.
+func TestShare_UnlockHasALinkWideCap(t *testing.T) {
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	for i := range 100 {
+		ctx := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: fmt.Sprintf("10.0.%d.%d", i/250, i%250)})
+		_, err := f.shares.Unlock(ctx, created.Token, "guess guess")
+		require.ErrorIs(t, err, service.ErrShareLinkWrongPassword)
+	}
+	fresh := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: "192.0.2.1"})
+	_, err := f.shares.Unlock(fresh, created.Token, "correct horse")
+	require.ErrorIs(t, err, service.ErrShareLinkLocked)
+}
+
+// A password-protected link says nothing about its secret until unlocked;
+// an open link shows the label and type up front.
+func TestShare_InspectHidesProtectedSecretsIdentity(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	protected := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	got, err := f.shares.Inspect(ctx, protected.Token)
+	require.NoError(t, err)
+	assert.Empty(t, got.SecretLabel)
+	assert.Empty(t, got.SecretType)
+	assert.True(t, got.PasswordProtected())
+
+	unlock, err := f.shares.Unlock(ctx, protected.Token, "correct horse")
+	require.NoError(t, err)
+	opened, _, err := f.shares.Reveal(ctx, protected.Token, unlock)
+	require.NoError(t, err)
+	assert.Equal(t, "Stripe", opened.SecretLabel, "revealed once unlocked")
+
+	open := f.share(t, service.ShareInput{TTL: "1h"})
+	got, err = f.shares.Inspect(ctx, open.Token)
+	require.NoError(t, err)
+	assert.Equal(t, "Stripe", got.SecretLabel)
+	assert.Equal(t, "api_key", got.SecretType)
 }

@@ -26,10 +26,13 @@ export interface CreatedShareLink extends ShareLink {
   path: string;
 }
 
-/** What a recipient sees. `fields` only after a reveal. */
+/**
+ * What a recipient sees. `fields` only after a reveal. A password-protected
+ * link hides even `secretType` and `secretLabel` (null) until it's unlocked.
+ */
 export interface PublicShare {
-  secretType: SecretType;
-  secretLabel: string;
+  secretType: SecretType | null;
+  secretLabel: string | null;
   passwordProtected: boolean;
   expiresAt: string;
   viewsRemaining: number | null;
