@@ -141,8 +141,7 @@ func (s *singleUseTokenStore) RevokeAllForUser(ctx context.Context, kind service
 	case service.KindPasswordReset:
 		return s.queries(ctx).RevokeAllUserPasswordResetTokens(ctx, toPgUUID(userID))
 	case service.KindEmailVerification:
-		// No bulk-revoke flow for verification tokens today.
-		return nil
+		return s.queries(ctx).RevokeAllUserEmailVerificationTokens(ctx, toPgUUID(userID))
 	default:
 		return fmt.Errorf("%w: %s", errUnknownSingleUseKind, kind)
 	}

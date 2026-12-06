@@ -1,5 +1,5 @@
 # Docker Compose - Local Development (Infrastructure Only)
-# This file runs ONLY Postgres and Redis for local development.
+# This file runs ONLY Postgres, Redis and Mailpit for local development.
 # Applications (api, worker, web) run directly on the host.
 
 services:
@@ -40,6 +40,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - vaultly-network
+
+  # Local email catcher (ADR-040): the worker sends over SMTP to :1025 and
+  # every email lands in the inbox at http://localhost:8025. Nothing leaves
+  # the machine. The web E2E suite reads verification links from its API.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: vaultly-mailpit
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
     networks:
       - vaultly-network
 

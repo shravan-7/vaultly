@@ -148,8 +148,8 @@ type SingleUseTokenStore interface {
 	// MarkUsed marks a token consumed by ID.
 	MarkUsed(ctx context.Context, kind SingleUseKind, id uuid.UUID) error
 
-	// RevokeAllForUser invalidates all pending tokens of this kind for a user.
-	// Email-verification has no revoke-all flow today; for that kind this is a
-	// no-op (no current caller revokes verification tokens in bulk).
+	// RevokeAllForUser invalidates all pending tokens of this kind for a user:
+	// after a password reset, and before a fresh reset or verification link
+	// is issued, so only the newest link works (ADR-040).
 	RevokeAllForUser(ctx context.Context, kind SingleUseKind, userID uuid.UUID) error
 }

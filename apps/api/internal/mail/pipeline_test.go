@@ -1,0 +1,127 @@
+package mail
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hibiken/asynq"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
+
+	"github.com/shravan-7/vaultly/internal/crypto"
+	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+type queueStub struct{ tasks []*asynq.Task }
+
+func (q *queueStub) EnqueueContext(_ context.Context, task *asynq.Task, _ ...asynq.Option) (*asynq.TaskInfo, error) {
+	q.tasks = append(q.tasks, task)
+	return &asynq.TaskInfo{}, nil
+}
+
+type senderStub struct {
+	sent []Message
+	err  error
+}
+
+func (s *senderStub) Send(_ context.Context, msg *Message) error {
+	s.sent = append(s.sent, *msg)
+	return s.err
+}
+
+func testCipher(t *testing.T) *crypto.Cipher {
+	t.Helper()
+	c, err := crypto.NewCipher(make([]byte, crypto.KeySize))
+	require.NoError(t, err)
+	return c
+}
+
+const plainToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+func queueVerification(t *testing.T, cipher *crypto.Cipher) *asynq.Task {
+	t.Helper()
+	q := &queueStub{}
+	outbox := NewOutbox(q, cipher, "https://app.vaultly.test/")
+	require.NoError(t, outbox.SendAccountEmail(context.Background(), &service.AccountEmail{
+		Kind: service.AccountEmailVerify, To: "ada@example.com",
+		Token: plainToken, ExpiresAt: time.Now().Add(service.EmailVerificationTTL),
+	}))
+	require.Len(t, q.tasks, 1)
+	return q.tasks[0]
+}
+
+// The API queues a sealed task (no token in Redis); the worker opens it and
+// sends the rendered email with the link on the web app.
+func TestOutboxToDispatcher_RoundTrip(t *testing.T) {
+	cipher := testCipher(t)
+	task := queueVerification(t, cipher)
+	assert.Equal(t, jobs.TypeSendEmail, task.Type())
+	assert.NotContains(t, string(task.Payload()), plainToken, "the queued payload must be sealed")
+	assert.NotContains(t, string(task.Payload()), "ada@example.com", "the recipient is sealed too")
+
+	core, logs := observer.New(zap.DebugLevel)
+	sender := &senderStub{}
+	require.NoError(t, NewDispatcher(sender, cipher, zap.New(core)).SendEmail(context.Background(), task.Payload()))
+
+	require.Len(t, sender.sent, 1)
+	msg := sender.sent[0]
+	assert.Equal(t, "ada@example.com", msg.To)
+	assert.Contains(t, msg.Text, "https://app.vaultly.test/verify-email#token="+plainToken)
+	assert.Contains(t, msg.Text, "expires in 24 hours")
+	assert.Contains(t, msg.HTML, plainToken)
+
+	require.Equal(t, 1, logs.FilterMessage("email sent").Len())
+	for _, e := range logs.All() {
+		for k, v := range e.ContextMap() {
+			s := fmt.Sprint(v)
+			assert.NotContains(t, s, plainToken, "log field %s carries the token", k)
+			assert.NotContains(t, s, "ada@example.com", "log field %s carries the full address", k)
+		}
+	}
+}
+
+func TestOutbox_PasswordResetLink(t *testing.T) {
+	q := &queueStub{}
+	cipher := testCipher(t)
+	require.NoError(t, NewOutbox(q, cipher, "http://localhost:3000").SendAccountEmail(context.Background(), &service.AccountEmail{
+		Kind: service.AccountEmailPasswordReset, To: "ada@example.com", Token: plainToken,
+		ExpiresAt: time.Now().Add(service.PasswordResetTTL),
+	}))
+	env, err := openEnvelope(cipher, q.tasks[0].Payload())
+	require.NoError(t, err)
+	assert.Equal(t, TemplatePasswordReset, env.Template)
+	assert.Equal(t, "http://localhost:3000/reset-password#token="+plainToken, env.Data.Link)
+	assert.Equal(t, "1 hour", env.Data.ExpiresIn)
+}
+
+// Failures retrying can't fix are archived at once (SkipRetry); a provider
+// hiccup is retried.
+func TestDispatcher_FailureClasses(t *testing.T) {
+	cipher := testCipher(t)
+	payload := queueVerification(t, cipher).Payload()
+
+	other, err := crypto.NewCipher([]byte(strings.Repeat("k", crypto.KeySize)))
+	require.NoError(t, err)
+	err = NewDispatcher(&senderStub{}, other, zap.NewNop()).SendEmail(context.Background(), payload)
+	require.ErrorIs(t, err, asynq.SkipRetry, "an envelope sealed under another key never opens")
+
+	err = NewDispatcher(&senderStub{err: ErrPermanent}, cipher, zap.NewNop()).SendEmail(context.Background(), payload)
+	require.ErrorIs(t, err, asynq.SkipRetry, "a rejected message isn't retried")
+
+	err = NewDispatcher(&senderStub{err: errors.New("timeout")}, cipher, zap.NewNop()).SendEmail(context.Background(), payload)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, asynq.SkipRetry, "a transient failure is retried")
+}
+
+func TestOutbox_UnknownKind(t *testing.T) {
+	err := NewOutbox(&queueStub{}, testCipher(t), "https://x.test").SendAccountEmail(context.Background(),
+		&service.AccountEmail{Kind: "nope"})
+	assert.Error(t, err)
+}

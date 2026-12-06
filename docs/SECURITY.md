@@ -246,12 +246,15 @@ account exists for it.
 | Endpoint                                   | Unknown email                                              |
 | ------------------------------------------ | ---------------------------------------------------------- |
 | `POST /api/v1/auth/login`                  | `401 invalid_auth`, same response as a wrong password       |
-| `POST /api/v1/auth/password-reset/request` | `200`, same body as a known email; no token issued         |
-| `POST /api/v1/auth/email-verification/request` | `200`, same body as a known email; no token issued     |
+| `POST /api/v1/auth/password-reset/request` | `200`, same body as a known email; no email sent           |
+| `POST /api/v1/auth/email-verification/request` | `200`, same body as a known email; no email sent       |
 
-The service methods behind the two request endpoints return `(nil, nil)` for an
+The service methods behind the two request endpoints return `nil` for an
 unknown email rather than `ErrUserNotFound`, so the handler has no branch that
-could diverge. Email verification used to answer an unknown email with
+could diverge. The same holds for everything after the account lookup: an
+already-verified account, the per-account email cooldown, and a failure to
+queue the email all return `nil` (ADR-040). Only a failed lookup, which fails
+for every address alike, is an error. Email verification used to answer an unknown email with
 `404 "No account found with this email."`. That leak was closed in #44, trading
 the "no account" hint for consistency with password reset. Both behaviors are
 pinned by handler tests and by end-to-end integration tests
@@ -262,9 +265,39 @@ existing email. That is inherent to self-service signup, so it is mitigated by
 rate limiting rather than masking (§3.7).
 
 **Known residual:** response *timing* still differs slightly. A known email
-inserts a token row, and an unknown email does not. Equalizing that (for
-example, by enqueueing the email asynchronously for both paths) belongs with the
-mailer work.
+inserts a token row and queues an email; an unknown email does neither. Both
+are fast local writes (the email itself is sent by the worker, ADR-040), so
+the gap is small, but it isn't zero.
+
+### 3.6.1 Email Delivery
+
+Account emails (verification, password reset; invites from Slice 2.5) are
+queued by the API and sent by the worker (ADR-040).
+
+- **Sealed in the queue.** The task payload (template, recipient, link) is
+  AES-256-GCM sealed with the master key (AAD `vaultly/email/v1`), so Redis
+  never holds a token or an address in plaintext, including in archived
+  tasks.
+- **Token in the fragment.** Links are `APP_WEB_URL/<page>#token=…`; the
+  fragment never reaches a server, so tokens stay out of access logs. The page
+  drops it from the address bar and history before spending it.
+- **Never logged.** No log line carries a token, in any environment; the
+  worker logs a masked recipient (`a***@example.com`).
+- **No user-written text.** Account emails go to addresses not yet proven
+  to belong to whoever registered, so they never include the display name or
+  any other text a user typed. Otherwise anyone could put their words in a
+  genuine Vaultly email to someone else.
+- **One live link per kind.** A new verification or reset link revokes the
+  account's earlier unused ones. Trade-off: anyone who knows an address can
+  ask for a new link once a minute and so retire the link the owner is about
+  to click. The owner then uses the newer email. The cooldown bounds this,
+  and it gives no access, only a nuisance; fewer live links in an inbox is
+  worth more.
+- **Paced.** At most one email of each kind per account per minute, so our
+  sender can't be used to flood an inbox. The cooldown key holds the user ID,
+  not the address.
+- **Production sends through Resend** over HTTPS; the plain-SMTP driver is for
+  local Mailpit only and is refused when `APP_ENV=production`.
 
 ### 3.7 Rate Limiting (auth endpoints)
 

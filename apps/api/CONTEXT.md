@@ -108,7 +108,9 @@ Handler → Service → Repository → Database
 
 - **Crypto** (`internal/crypto/`) — AES-256-GCM encryption/decryption
 - **WebSocket Hub** (`internal/websocket/`) — In-memory connection management
-- **Email** (`internal/email/`) — Resend client wrapper
+- **Mail** (`internal/mail/`) — the sealing `Outbox` (API side, queues
+  `email:send`), the `Dispatcher` (worker side), templates, and the Resend and
+  SMTP (local Mailpit) senders. ADR-040.
 - **Storage** (`internal/storage/`) — AWS S3 client for exports
 - **Worker** (`internal/worker/`) — Background job tasks and scheduler
 
@@ -185,12 +187,11 @@ tokens for three flows: refresh, password-reset, and email-verification.
 - reset + verify share one kind-parametrised `SingleUseTokenStore` (identical
   row shape); refresh has its own store + `RefreshTokenService` because its
   lifecycle differs (revocation + rotation, not single-use) — see ADR-013
-- reset + verify tokens are delivered out-of-band (email) and **never returned in
-  an API response** — returning one would let any caller take over the account.
-  Until the mailer is wired they are emitted to the debug log **in development
-  only** (`APP_ENV=development`, `handler.logIssuedTokenInDev`). The log level is
-  not the gate — SIGHUP can flip a running API to debug — so in staging and
-  production the token is never logged at any level (#23). The request handlers return the same
+- reset + verify tokens are delivered by email and **never returned in an API
+  response or written to a log** — either would let a reader take over the
+  account (#23). `AccountEmails` issues the token and hands it to the
+  `AccountMailer` (the sealing outbox, ADR-040), paced to one email per kind
+  per account per minute. The request handlers return the same
   enumeration-safe message whether or not the email exists.
 
 ### 2FA Options

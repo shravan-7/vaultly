@@ -1,0 +1,6 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Confirm this is your email address to finish setting up your Vaultly account. You'll need a verified address to join or invite a team.</p>
+{{template "button" (button .Link "Verify email")}}
+<p style="margin:0;">This link works once and expires in {{.ExpiresIn}}. If you didn't create a Vaultly account, you can ignore this email.</p>
+{{template "footer" .}}

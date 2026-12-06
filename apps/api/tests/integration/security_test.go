@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
+	"github.com/shravan-7/vaultly/internal/service"
 )
 
 // TestRefresh_Replay_TriggersMassRevocation is the SECURITY.md reuse invariant
@@ -71,25 +72,26 @@ func TestPasswordReset_InvalidatesSessions(t *testing.T) {
 // TestPasswordResetRequest_UnknownEmail_IsEnumerationSafe asserts the password-
 // reset request endpoint is not an account-existence oracle: an unknown email
 // returns the same 200 + body as a known one and issues no reset token. This is
-// the SECURITY.md enumeration guarantee, proven end-to-end — the unit tests can
-// neither observe the response body nor assert the absence of a debug log.
+// the SECURITY.md enumeration guarantee, proven end-to-end: the body over
+// HTTP, and the absence of an email.
 func TestPasswordResetRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
 	app.resetTables(t)
 	known := uniqueEmail()
 	app.register(t, known)
 
-	// Known email: 200, the canonical message, and a token IS issued (logged).
-	knownBefore := app.logs.Len()
+	// Known email: 200, the canonical message, and a reset email IS sent.
+	app.cooldown.Clear()
+	knownBefore := app.mailCount()
 	knownRes := app.do(t, http.MethodPost, "/api/v1/auth/password-reset/request",
 		map[string]string{"email": known})
 	require.Equalf(t, http.StatusOK, knownRes.statusCode, "known email: %s", knownRes.body)
-	require.NotEmpty(t, app.tokensSince(knownBefore, "password reset token issued"),
+	require.NotEmpty(t, app.tokensSince(knownBefore, service.AccountEmailPasswordReset),
 		"a known email must issue a reset token")
 
 	// Unknown email: same status, same body, and no token issued — a client
 	// cannot tell the two responses apart, so the endpoint cannot probe which
 	// addresses have accounts.
-	unknownBefore := app.logs.Len()
+	unknownBefore := app.mailCount()
 	unknownRes := app.do(t, http.MethodPost, "/api/v1/auth/password-reset/request",
 		map[string]string{"email": uniqueEmail()})
 	require.Equalf(t, http.StatusOK, unknownRes.statusCode, "unknown email: %s", unknownRes.body)
@@ -97,7 +99,7 @@ func TestPasswordResetRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
 	assert.JSONEq(t, string(knownRes.body), string(unknownRes.body),
 		"reset-request body must be identical for known vs unknown email")
 
-	assert.Empty(t, app.tokensSince(unknownBefore, "password reset token issued"),
+	assert.Empty(t, app.tokensSince(unknownBefore, service.AccountEmailPasswordReset),
 		"an unknown email must not issue a reset token (no enumeration oracle)")
 }
 
@@ -112,14 +114,15 @@ func TestEmailVerificationRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
 	known := uniqueEmail()
 	app.register(t, known)
 
-	knownBefore := app.logs.Len()
+	app.cooldown.Clear()
+	knownBefore := app.mailCount()
 	knownRes := app.do(t, http.MethodPost, "/api/v1/auth/email-verification/request",
 		map[string]string{"email": known})
 	require.Equalf(t, http.StatusOK, knownRes.statusCode, "known email: %s", knownRes.body)
-	require.NotEmpty(t, app.tokensSince(knownBefore, "email verification token issued"),
+	require.NotEmpty(t, app.tokensSince(knownBefore, service.AccountEmailVerify),
 		"a known email must issue a verification token")
 
-	unknownBefore := app.logs.Len()
+	unknownBefore := app.mailCount()
 	unknownRes := app.do(t, http.MethodPost, "/api/v1/auth/email-verification/request",
 		map[string]string{"email": uniqueEmail()})
 	require.Equalf(t, http.StatusOK, unknownRes.statusCode, "unknown email: %s", unknownRes.body)
@@ -127,7 +130,7 @@ func TestEmailVerificationRequest_UnknownEmail_IsEnumerationSafe(t *testing.T) {
 	assert.JSONEq(t, string(knownRes.body), string(unknownRes.body),
 		"verification-request body must be identical for known vs unknown email")
 
-	assert.Empty(t, app.tokensSince(unknownBefore, "email verification token issued"),
+	assert.Empty(t, app.tokensSince(unknownBefore, service.AccountEmailVerify),
 		"an unknown email must not issue a verification token (no enumeration oracle)")
 }
 

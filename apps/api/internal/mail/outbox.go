@@ -1,0 +1,115 @@
+package mail
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	netmail "net/mail"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/hibiken/asynq"
+
+	"github.com/shravan-7/vaultly/internal/crypto"
+	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+// envelopeAAD binds sealed envelopes to their purpose: a sealed secret or
+// any other ciphertext under the master key can't pass for an email.
+var envelopeAAD = []byte("vaultly/email/v1")
+
+// errUnknownAccountEmail is an account email kind with no template.
+var errUnknownAccountEmail = errors.New("unknown account email kind")
+
+// envelope is what an email:send task carries, sealed.
+type envelope struct {
+	Template Template `json:"t"`
+	To       string   `json:"to"`
+	Data     Data     `json:"d"`
+}
+
+// Enqueuer queues a task. *asynq.Client satisfies it.
+type Enqueuer interface {
+	EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)
+}
+
+// accountEmails maps each account email to its template and the web page
+// its link opens.
+var accountEmails = map[service.AccountEmailKind]struct {
+	template Template
+	path     string
+}{
+	service.AccountEmailVerify:        {TemplateVerifyEmail, "/verify-email"},
+	service.AccountEmailPasswordReset: {TemplatePasswordReset, "/reset-password"},
+}
+
+// Outbox is the API side of email: it satisfies service.AccountMailer by
+// sealing each email and queueing it for the worker.
+type Outbox struct {
+	queue  Enqueuer
+	cipher *crypto.Cipher
+	webURL string
+	now    func() time.Time
+}
+
+// NewOutbox returns an Outbox that queues on queue, seals with cipher, and
+// builds links on webURL (the web app's origin, APP_WEB_URL).
+func NewOutbox(queue Enqueuer, cipher *crypto.Cipher, webURL string) *Outbox {
+	return &Outbox{queue: queue, cipher: cipher, webURL: strings.TrimRight(webURL, "/"), now: time.Now}
+}
+
+// SendAccountEmail queues e. The token rides in the link's fragment
+// (#token=…), which browsers never send to a server, so it stays out of web
+// server and proxy logs; the page reads it and posts it to the API.
+func (o *Outbox) SendAccountEmail(ctx context.Context, e *service.AccountEmail) error {
+	spec, ok := accountEmails[e.Kind]
+	if !ok {
+		return fmt.Errorf("outbox: %w: %q", errUnknownAccountEmail, e.Kind)
+	}
+	link := o.webURL + spec.path + "#token=" + url.QueryEscape(e.Token)
+	return o.enqueue(ctx, &envelope{
+		Template: spec.template,
+		To:       e.To,
+		Data: Data{
+			Link:      link,
+			ExpiresIn: humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute)),
+		},
+	})
+}
+
+func (o *Outbox) enqueue(ctx context.Context, env *envelope) error {
+	plain, err := json.Marshal(env)
+	if err != nil {
+		return fmt.Errorf("outbox: encode: %w", err)
+	}
+	sealed, err := o.cipher.Seal(plain, envelopeAAD)
+	if err != nil {
+		return fmt.Errorf("outbox: seal: %w", err)
+	}
+	if _, err := o.queue.EnqueueContext(ctx, jobs.NewSendEmailTask([]byte(sealed))); err != nil {
+		return fmt.Errorf("outbox: enqueue: %w", err)
+	}
+	return nil
+}
+
+// openEnvelope reverses Outbox.enqueue.
+func openEnvelope(cipher *crypto.Cipher, sealed []byte) (envelope, error) {
+	plain, err := cipher.Open(string(sealed), envelopeAAD)
+	if err != nil {
+		return envelope{}, fmt.Errorf("open envelope: %w", err)
+	}
+	var env envelope
+	if err := json.Unmarshal(plain, &env); err != nil {
+		return envelope{}, fmt.Errorf("decode envelope: %w", err)
+	}
+	return env, nil
+}
+
+// FormatFrom builds the From address from EMAIL_FROM_NAME and
+// EMAIL_FROM_ADDRESS.
+func FormatFrom(name, address string) *netmail.Address {
+	return &netmail.Address{Name: name, Address: address}
+}

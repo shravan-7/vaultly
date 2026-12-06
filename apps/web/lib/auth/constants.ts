@@ -29,5 +29,17 @@ export const REFRESH_SUPERSEDED_MAX_RETRIES = 12;
 /** API path that exchanges a refresh cookie for a new access token. */
 export const REFRESH_PATH = "/auth/refresh";
 
-/** API paths that must NOT trigger token attachment or refresh. */
-export const AUTH_PATHS = ["/auth/login", "/auth/register", REFRESH_PATH] as const;
+/**
+ * API paths that must NOT trigger token attachment or refresh: the session
+ * endpoints, and the public token endpoints, whose 401 means the emailed
+ * token is bad, not that the session expired.
+ */
+export const AUTH_PATHS = [
+  "/auth/login",
+  "/auth/register",
+  REFRESH_PATH,
+  "/auth/verify-email",
+  "/auth/email-verification/request",
+  "/auth/password-reset/request",
+  "/auth/password-reset/confirm",
+] as const;

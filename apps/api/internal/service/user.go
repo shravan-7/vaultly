@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -31,23 +30,12 @@ var (
 	ErrInvalidEmailVerificationToken = errors.New("invalid or expired email verification token")
 )
 
-// PasswordResetTokenData contains the data needed to return a password reset token.
-type PasswordResetTokenData struct {
-	Token     string    // Plain token (sent via email)
-	ExpiresAt time.Time // Token expiration time
-}
-
-// EmailVerificationTokenData contains the data needed to return an email verification token.
-type EmailVerificationTokenData struct {
-	Token     string    // Plain token (sent via email)
-	ExpiresAt time.Time // Token expiration time
-}
-
 // UserService handles business logic related to users and the cross-facet
 // auth orchestrations (password reset, email verification). It depends on a
-// narrow UserStore and SingleUseTokenStore, and on SessionRevoker for the
+// narrow UserStore and SingleUseTokenStore, on SessionRevoker for the
 // password-reset cascade that ends every session (refresh tokens and
-// outstanding access tokens).
+// outstanding access tokens), and on AccountEmails to deliver the
+// verification and reset links (ADR-040).
 //
 // Refresh-token issuance/rotation lives in RefreshTokenService, not here.
 type UserService struct {
@@ -57,6 +45,7 @@ type UserService struct {
 	guard    *LoginGuard
 	hasher   *password.Hasher
 	tx       Transactor
+	emails   *AccountEmails
 	log      *zap.Logger
 }
 
@@ -65,8 +54,9 @@ type UserService struct {
 // password-reset cascade atomically (see ADR-019); the hasher owns the Argon2id
 // cost parameters used to hash and verify user passwords (see ADR-018). log
 // receives non-fatal warnings (e.g. a verification token that could not be
-// marked used after a successful verify).
-func NewUserService(users UserStore, tokens SingleUseTokenStore, sessions *SessionRevoker, guard *LoginGuard, hasher *password.Hasher, tx Transactor, log *zap.Logger) *UserService {
+// marked used after a successful verify). emails delivers verification and
+// reset links.
+func NewUserService(users UserStore, tokens SingleUseTokenStore, sessions *SessionRevoker, guard *LoginGuard, hasher *password.Hasher, tx Transactor, emails *AccountEmails, log *zap.Logger) *UserService {
 	return &UserService{
 		users:    users,
 		tokens:   tokens,
@@ -74,12 +64,15 @@ func NewUserService(users UserStore, tokens SingleUseTokenStore, sessions *Sessi
 		guard:    guard,
 		hasher:   hasher,
 		tx:       tx,
+		emails:   emails,
 		log:      log,
 	}
 }
 
-// RegisterUser creates a new user account.
-// The password is hashed before being stored in the database.
+// RegisterUser creates a new user account and sends its verification email.
+// The password is hashed before being stored in the database. The account
+// exists once this returns, so a failure to queue the email only logs: the
+// user can ask for another from the app.
 func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fullName string) (User, error) {
 	// Check if user already exists
 	_, err := s.users.GetUserByEmail(ctx, email)
@@ -95,7 +88,15 @@ func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fu
 		return User{}, err
 	}
 
-	return s.users.CreateUser(ctx, email, hashedPassword, fullName)
+	user, err := s.users.CreateUser(ctx, email, hashedPassword, fullName)
+	if err != nil {
+		return User{}, err
+	}
+	if err := s.emails.Send(ctx, AccountEmailVerify, &user); err != nil {
+		s.log.Error("failed to queue verification email after registration",
+			zap.String("user_id", user.ID.String()), zap.Error(err))
+	}
+	return user, nil
 }
 
 // Login authenticates a user with email and password.
@@ -137,38 +138,13 @@ func (s *UserService) GetUserByID(ctx context.Context, userID uuid.UUID) (User, 
 	return s.users.GetUserByID(ctx, userID)
 }
 
-// RequestPasswordReset initiates a password reset flow for a user.
-// Generates a reset token that should be sent via email.
-// Always succeeds (even if email doesn't exist) to prevent account enumeration.
-func (s *UserService) RequestPasswordReset(ctx context.Context, email string, ttl time.Duration) (*PasswordResetTokenData, error) {
-	user, err := s.users.GetUserByEmail(ctx, email)
-	if err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			// Don't reveal if email exists - return success with no token.
-			// This prevents account enumeration.
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return s.CreatePasswordResetToken(ctx, user.ID, ttl)
-}
-
-// CreatePasswordResetToken creates a new password reset token for a user.
-func (s *UserService) CreatePasswordResetToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*PasswordResetTokenData, error) {
-	token, err := opaquetoken.Generate(ttl)
-	if err != nil {
-		return nil, err
-	}
-
-	if _, err := s.tokens.Create(ctx, KindPasswordReset, userID, token.Hash, token.ExpiresAt); err != nil {
-		return nil, err
-	}
-
-	return &PasswordResetTokenData{
-		Token:     token.Plain,
-		ExpiresAt: token.ExpiresAt,
-	}, nil
+// RequestPasswordReset emails a password-reset link to the account with
+// this email, if there is one. It returns nil whether or not the account
+// exists, and whether or not the email was sent (cooldown, queue failure), so
+// neither the response nor its timing class tells a caller anything about
+// the address. Only a failed account lookup is an error (ADR-040).
+func (s *UserService) RequestPasswordReset(ctx context.Context, email string) error {
+	return s.emailIfAccount(ctx, email, AccountEmailPasswordReset, func(User) bool { return true })
 }
 
 // ResetPassword validates a reset token and updates the user's password, then
@@ -239,38 +215,52 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 	})
 }
 
-// RequestEmailVerification generates a new email verification token for a user.
-// Like RequestPasswordReset it is enumeration-safe (#44): an unknown email
-// returns (nil, nil), not ErrUserNotFound, so callers cannot distinguish it from
-// a known one. It still succeeds if the email is already verified.
-func (s *UserService) RequestEmailVerification(ctx context.Context, email string, ttl time.Duration) (*EmailVerificationTokenData, error) {
-	user, err := s.users.GetUserByEmail(ctx, email)
-	if err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			// Don't reveal if email exists - return success with no token.
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return s.CreateEmailVerificationToken(ctx, user.ID, ttl)
+// RequestEmailVerification emails a verification link to the account with
+// this email, if it exists and isn't verified yet. Like RequestPasswordReset
+// it is enumeration-safe (#44): it returns nil for unknown, verified and
+// cooling-down accounts alike.
+func (s *UserService) RequestEmailVerification(ctx context.Context, email string) error {
+	return s.emailIfAccount(ctx, email, AccountEmailVerify, func(u User) bool { return !u.EmailVerified })
 }
 
-// CreateEmailVerificationToken creates a new email verification token for a user.
-func (s *UserService) CreateEmailVerificationToken(ctx context.Context, userID uuid.UUID, ttl time.Duration) (*EmailVerificationTokenData, error) {
-	token, err := opaquetoken.Generate(ttl)
+// ResendEmailVerification emails a fresh verification link to the signed-in
+// user. Unlike the public request it reports what happened:
+// ErrEmailAlreadyVerified, or *EmailCooldownError within a minute of the last
+// one.
+func (s *UserService) ResendEmailVerification(ctx context.Context, userID uuid.UUID) error {
+	user, err := s.users.GetUserByID(ctx, userID)
 	if err != nil {
-		return nil, err
+		return err
 	}
-
-	if _, err := s.tokens.Create(ctx, KindEmailVerification, userID, token.Hash, token.ExpiresAt); err != nil {
-		return nil, err
+	if user.EmailVerified {
+		return ErrEmailAlreadyVerified
 	}
+	return s.emails.Send(ctx, AccountEmailVerify, &user)
+}
 
-	return &EmailVerificationTokenData{
-		Token:     token.Plain,
-		ExpiresAt: token.ExpiresAt,
-	}, nil
+// emailIfAccount sends kind to the account with email when wanted(account)
+// holds. Everything after the lookup is swallowed (and logged), because a
+// caller who could see it would learn the address has an account.
+func (s *UserService) emailIfAccount(ctx context.Context, email string, kind AccountEmailKind, wanted func(User) bool) error {
+	user, err := s.users.GetUserByEmail(ctx, email)
+	if errors.Is(err, ErrUserNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !wanted(user) {
+		return nil
+	}
+	var cooldown *EmailCooldownError
+	switch err := s.emails.Send(ctx, kind, &user); {
+	case errors.As(err, &cooldown):
+		// Paced: the earlier email is still on its way.
+	case err != nil:
+		s.log.Error("failed to queue account email", zap.String("kind", string(kind)),
+			zap.String("user_id", user.ID.String()), zap.Error(err))
+	}
+	return nil
 }
 
 // VerifyEmail validates an email verification token and marks the user's email as verified.

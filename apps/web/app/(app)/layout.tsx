@@ -1,3 +1,4 @@
+import { VerifyEmailBanner } from "@/components/account/verify-email-banner";
 import { CommandPalette } from "@/components/app/command-palette";
 import { Sidebar } from "@/components/app/sidebar";
 import { Toaster } from "@/components/app/toast";
@@ -32,6 +33,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
+          <VerifyEmailBanner />
           <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
             {children}
           </main>

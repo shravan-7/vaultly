@@ -87,10 +87,6 @@ func (s *SingleUseTokenStore) RevokeAllForUser(_ context.Context, kind service.S
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if kind == service.KindEmailVerification {
-		// No bulk-revoke flow for verification tokens today.
-		return nil
-	}
 	for _, tok := range s.byHash {
 		if tok.kind == kind && tok.UserID == userID && !tok.used {
 			tok.used = true
