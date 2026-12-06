@@ -47,14 +47,14 @@ const (
 
 // Share link policy.
 const (
-	ShareMaxViewsLimit      = 1000
-	SharePasswordMinLen     = 8
-	SharePasswordMaxLen     = 72 // bcrypt's input limit
-	ShareUnlockTTL          = 5 * time.Minute
-	shareUnlockMaxAttempts  = 10
-	shareUnlockLockout      = 15 * time.Minute
-	shareDefaultBcryptCost  = 12
-	shareUnlockThrottlePref = "share:"
+	ShareMaxViewsLimit        = 1000
+	SharePasswordMinLen       = 8
+	SharePasswordMaxLen       = 72 // bcrypt's input limit
+	ShareUnlockTTL            = 5 * time.Minute
+	shareUnlockMaxAttempts    = 10
+	shareUnlockLockout        = 15 * time.Minute
+	shareDefaultBcryptCost    = 12
+	shareUnlockThrottlePrefix = "share:"
 )
 
 // ShareTTLs are the lifetimes a link can be created with.
@@ -268,16 +268,16 @@ func (s *ShareService) Create(ctx context.Context, workspaceID, vaultID, secretI
 func (s *ShareService) prepareShare(in ShareInput) (time.Duration, string, error) {
 	ttl, ok := ShareTTLs[in.TTL]
 	if !ok {
-		return 0, "", invalidSecret("ttl", "must be one of: 1h, 24h, 7d")
+		return 0, "", invalidField("ttl", "must be one of: 1h, 24h, 7d")
 	}
 	if in.MaxViews != nil && (*in.MaxViews < 1 || *in.MaxViews > ShareMaxViewsLimit) {
-		return 0, "", invalidSecret("maxViews", "must be between 1 and %d", ShareMaxViewsLimit)
+		return 0, "", invalidField("maxViews", "must be between 1 and %d", ShareMaxViewsLimit)
 	}
 	if in.Password == "" {
 		return ttl, "", nil
 	}
 	if len(in.Password) < SharePasswordMinLen || len(in.Password) > SharePasswordMaxLen {
-		return 0, "", invalidSecret("password", "must be %d to %d bytes", SharePasswordMinLen, SharePasswordMaxLen)
+		return 0, "", invalidField("password", "must be %d to %d bytes", SharePasswordMinLen, SharePasswordMaxLen)
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), s.bcryptCost)
 	if err != nil {
@@ -339,7 +339,7 @@ func (s *ShareService) Unlock(ctx context.Context, token, password string) (stri
 	if !link.PasswordProtected() {
 		return "", ErrShareLinkNotProtected
 	}
-	key := shareUnlockThrottlePref + link.ID.String()
+	key := shareUnlockThrottlePrefix + link.ID.String()
 	n, err := s.throttle.Attempt(ctx, key, shareUnlockMaxAttempts, shareUnlockLockout)
 	if err != nil {
 		return "", err
@@ -397,8 +397,8 @@ func (s *ShareService) Reveal(ctx context.Context, token, unlockToken string) (S
 			if getErr != nil {
 				return getErr
 			}
-			if stErr := stateErr(current.State(s.now())); stErr != nil {
-				return stErr
+			if linkStateErr := stateErr(current.State(s.now())); linkStateErr != nil {
+				return linkStateErr
 			}
 			return ErrShareLinkExpired
 		}
@@ -406,9 +406,9 @@ func (s *ShareService) Reveal(ctx context.Context, token, unlockToken string) (S
 			return consumeErr
 		}
 		link.ViewCount = count
-		version, vErr := s.secrets.GetVersion(ctx, link.WorkspaceID, link.VaultID, link.SecretID, link.SecretVersionID)
-		if vErr != nil {
-			return vErr
+		version, versionErr := s.secrets.GetVersion(ctx, link.WorkspaceID, link.VaultID, link.SecretID, link.SecretVersionID)
+		if versionErr != nil {
+			return versionErr
 		}
 		var openErr error
 		if fields, openErr = openSecretFields(s.cipher, link.SecretID, version.FieldsEnc); openErr != nil {

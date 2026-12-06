@@ -33,7 +33,13 @@ async function createLink(page: Page, options: { views: string; password?: strin
   const dialog = page.getByRole("dialog", { name: /^Share / });
   await dialog.getByRole("radio", { name: "24 hours" }).click();
   await dialog.getByLabel("View limit").selectOption(options.views);
-  if (options.password) await dialog.getByLabel(/^Password/).fill(options.password);
+  if (options.password) {
+    // Too short is caught before anything is sent.
+    await dialog.getByLabel(/^Password/).fill("short");
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(/at least 8 characters/);
+    await dialog.getByLabel(/^Password/).fill(options.password);
+  }
   await dialog.getByRole("button", { name: "Create link" }).click();
   const ready = page.getByRole("dialog", { name: "Share link ready" });
   const url = (await ready.getByLabel("Share link").textContent()) ?? "";

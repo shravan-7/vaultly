@@ -131,7 +131,7 @@ func (s *SecretService) SetVersionLabel(ctx context.Context, workspaceID, vaultI
 	}
 	label = strings.TrimSpace(label)
 	if utf8.RuneCountInString(label) > SecretVersionLabelMaxLen || hasControl(label) {
-		return SecretVersionView{}, invalidSecret("versionLabel", "must be at most %d characters on one line", SecretVersionLabelMaxLen)
+		return SecretVersionView{}, invalidField("versionLabel", "must be at most %d characters on one line", SecretVersionLabelMaxLen)
 	}
 	var stored *string
 	if label != "" {

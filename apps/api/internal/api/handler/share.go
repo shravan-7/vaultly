@@ -10,7 +10,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
-	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/pagination"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -42,11 +41,7 @@ func NewShareHandler(shares ShareService, log *zap.Logger) *ShareHandler {
 }
 
 func (h *ShareHandler) fail(w http.ResponseWriter, err error, msg string) {
-	appErr := httperr.FromService(err, msg)
-	if appErr.HTTPStatus >= http.StatusInternalServerError {
-		h.log.Error(msg, zap.Error(err))
-	}
-	response.Error(w, appErr)
+	writeServiceError(w, h.log, err, msg)
 }
 
 func toShareLinkResponse(l *service.ShareLink) dto.ShareLinkResponse {

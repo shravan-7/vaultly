@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Check, Copy } from "lucide-react";
 import {
   Modal,
@@ -14,6 +17,29 @@ import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import { useCreateShareLink } from "@/lib/shares/hooks";
 import { SHARE_TTLS, type CreatedShareLink, type Secret, type ShareTTL } from "@/types";
+
+/** Link passwords are 8–72 bytes: bcrypt reads at most 72 (ADR-036). */
+const SHARE_PASSWORD_MIN = 8;
+const SHARE_PASSWORD_MAX_BYTES = 72;
+
+const schema = z.object({
+  ttl: z.enum(["1h", "24h", "7d"] as const satisfies readonly ShareTTL[]),
+  views: z.string(),
+  password: z
+    .string()
+    .refine(
+      (p) => p === "" || p.length >= SHARE_PASSWORD_MIN,
+      `Use at least ${SHARE_PASSWORD_MIN} characters, or leave the password empty.`,
+    )
+    .refine(
+      (p) => new TextEncoder().encode(p).length <= SHARE_PASSWORD_MAX_BYTES,
+      "That password is too long.",
+    ),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+const DEFAULTS: FormValues = { ttl: "24h", views: "1", password: "" };
 
 const VIEW_OPTIONS = [
   { value: "", label: "Unlimited" },
@@ -42,36 +68,30 @@ export function ShareDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const create = useCreateShareLink(vaultId, secret.id);
-  const [ttl, setTtl] = useState<ShareTTL>("24h");
-  const [views, setViews] = useState("1");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedShareLink | null>(null);
   const [copied, setCopied] = useState(false);
-
-  const reset = () => {
-    setTtl("24h");
-    setViews("1");
-    setPassword("");
-    setError(null);
-    setCreated(null);
-    setCopied(false);
-  };
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors },
+  } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: DEFAULTS });
 
   const close = (next: boolean) => {
     if (create.isPending) return;
-    if (!next) reset();
+    if (!next) {
+      reset(DEFAULTS);
+      setCreated(null);
+      setCopied(false);
+    }
     onOpenChange(next);
   };
 
   const url = created ? `${window.location.origin}${created.path}` : "";
 
-  const submit = async () => {
-    setError(null);
-    if (password && password.length < 8) {
-      setError("Use at least 8 characters, or leave the password empty.");
-      return;
-    }
+  const onSubmit = async ({ ttl, views, password }: FormValues) => {
     try {
       setCreated(
         await create.mutateAsync({
@@ -81,7 +101,7 @@ export function ShareDialog({
         }),
       );
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError("root.server", { message: getErrorMessage(err) });
     }
   };
 
@@ -152,44 +172,39 @@ export function ShareDialog({
           </div>
         </div>
       ) : (
-        <form
-          className="space-y-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
+        <form className="space-y-5" noValidate onSubmit={handleSubmit(onSubmit)}>
           <fieldset>
             <legend className={labelStyles}>Expires after</legend>
-            <div role="radiogroup" className="mt-2 grid grid-cols-3 gap-2">
-              {SHARE_TTLS.map((t) => (
-                <button
-                  key={t.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={ttl === t.value}
-                  onClick={() => setTtl(t.value)}
-                  className={`env-num h-10 rounded-sm border text-[12.5px] transition-colors ${
-                    ttl === t.value
-                      ? "border-env-cream text-env-cream bg-env-cream-faint"
-                      : "border-env-line text-env-cream-mid hover:border-env-cream-dim"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <Controller
+              control={control}
+              name="ttl"
+              render={({ field }) => (
+                <div role="radiogroup" className="mt-2 grid grid-cols-3 gap-2">
+                  {SHARE_TTLS.map((t) => (
+                    <button
+                      key={t.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={field.value === t.value}
+                      onClick={() => field.onChange(t.value)}
+                      className={`env-num h-10 rounded-sm border text-[12.5px] transition-colors ${
+                        field.value === t.value
+                          ? "border-env-cream text-env-cream bg-env-cream-faint"
+                          : "border-env-line text-env-cream-mid hover:border-env-cream-dim"
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            />
           </fieldset>
           <div>
             <label htmlFor="share-views" className={labelStyles}>
               View limit
             </label>
-            <select
-              id="share-views"
-              value={views}
-              onChange={(e) => setViews(e.target.value)}
-              className={`${fieldStyles} mt-2`}
-            >
+            <select id="share-views" {...register("views")} className={`${fieldStyles} mt-2`}>
               {VIEW_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -205,16 +220,22 @@ export function ShareDialog({
               id="share-password"
               type="password"
               autoComplete="new-password"
-              value={password}
-              maxLength={72}
-              onChange={(e) => setPassword(e.target.value)}
+              maxLength={SHARE_PASSWORD_MAX_BYTES}
+              aria-invalid={errors.password ? true : undefined}
+              aria-describedby={errors.password ? "share-password-error" : undefined}
+              {...register("password")}
               className={`${fieldStyles} mt-2`}
-              placeholder="At least 8 characters"
+              placeholder={`At least ${SHARE_PASSWORD_MIN} characters`}
             />
+            {errors.password && (
+              <p id="share-password-error" role="alert" className={fieldErrorStyles}>
+                {errors.password.message}
+              </p>
+            )}
           </div>
-          {error && (
+          {errors.root?.server && (
             <p role="alert" className={fieldErrorStyles}>
-              {error}
+              {errors.root.server.message}
             </p>
           )}
           <div className="flex justify-end gap-3">

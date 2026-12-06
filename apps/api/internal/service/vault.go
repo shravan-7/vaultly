@@ -215,11 +215,21 @@ func (s *VaultService) Delete(ctx context.Context, workspaceID, id, userID uuid.
 }
 
 func normalizeVaultName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > VaultNameMaxLen || hasControl(name) {
+	name, ok := normalizeName(name, VaultNameMaxLen)
+	if !ok {
 		return "", ErrInvalidVaultName
 	}
 	return name, nil
+}
+
+// normalizeName trims a user-chosen name and reports whether it is 1 to
+// maxLen characters with no control characters (so it stays on one line).
+func normalizeName(name string, maxLen int) (string, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > maxLen || hasControl(name) {
+		return "", false
+	}
+	return name, true
 }
 
 func normalizeVaultDescription(description string) (string, error) {
