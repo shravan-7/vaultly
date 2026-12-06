@@ -293,6 +293,22 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 	return items, nil
 }
 
+const purgeEndedShareLinks = `-- name: PurgeEndedShareLinks :execrows
+DELETE FROM share_links
+WHERE expires_at < $1
+   OR revoked_at < $1
+`
+
+// Links that ended (expired, or revoked) before the cutoff. Their tokens
+// can't be redeemed any more; the audit log keeps their history (ADR-036).
+func (q *Queries) PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeEndedShareLinks, endedBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeShareLink = `-- name: RevokeShareLink :execrows
 UPDATE share_links
 SET revoked_at = now()

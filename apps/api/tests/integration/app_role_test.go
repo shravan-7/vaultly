@@ -57,6 +57,8 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 	require.NoError(t, asApp(`SELECT count(*) FROM audit_logs`))
 	require.NoError(t, asApp(`DELETE FROM revoked_access_tokens WHERE expires_at < now() - interval '1 day'`),
 		"the worker's token purge still works")
+	require.NoError(t, asApp(`DELETE FROM share_links WHERE expires_at < now() - interval '30 days'`),
+		"so does its share-link purge")
 
 	var before int
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE workspace_id = $1`, e.ws).Scan(&before))

@@ -230,7 +230,7 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 | `WORKER_QUEUE_LOW_PRIORITY`      | `int`    | No       | `1`           | Priority weight for the `low` asynq queue (used for weekly digests, CSV exports).                          |
 | `WORKER_TASK_RETENTION_HOURS`    | `int`    | No       | `24`          | How long asynq retains completed/failed task records in Redis for inspection.                              |
 | `CRON_EXPIRY_CHECK_SCHEDULE`     | `string` | No       | `0 0 * * *`   | Cron expression for the daily secret expiry check (00:00 UTC by default).                                  |
-| `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the purge job: today it deletes expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029); the soft-delete purge will join it. |
+| `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) and share links that ended over 30 days ago (ADR-036). The soft-delete purge will join it. |
 | `CRON_DIGEST_SCHEDULE`           | `string` | No       | `0 8 * * 1`   | Cron expression for the weekly team digest email (Monday 08:00 UTC by default).                            |
 | `CRON_USAGE_REFRESH_SCHEDULE`    | `string` | No       | `*/5 * * * *` | Cron expression for refreshing the `workspace_usage` materialized view (every 5 minutes).                  |
 

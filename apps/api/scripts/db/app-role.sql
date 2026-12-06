@@ -37,11 +37,12 @@ GRANT USAGE ON SCHEMA public TO vaultly_app;
 -- The app deletes nothing it owns a record of: workspaces, vaults, secrets
 -- and share links are soft-deleted or revoked, and versions and the audit
 -- log are immutable (ADR-035, ADR-039). So DELETE is granted only where the
--- worker purges expired tokens. A new table that needs it must grant it
--- here explicitly.
+-- worker purges: expired tokens, and share links that ended over 30 days
+-- ago (their history stays in the audit log). A new table that needs it
+-- must grant it here explicitly.
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO vaultly_app;
 REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM vaultly_app;
-GRANT DELETE ON refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens TO vaultly_app;
+GRANT DELETE ON refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens, share_links TO vaultly_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE DELETE ON TABLES FROM vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO vaultly_app;

@@ -31,15 +31,26 @@ func (e *expirerStub) ExpireDueSecrets(context.Context) error {
 	return e.err
 }
 
+type sharePurgerStub struct {
+	calls int
+	err   error
+}
+
+func (s *sharePurgerStub) PurgeEndedShareLinks(context.Context) error {
+	s.calls++
+	return s.err
+}
+
 func TestPurgeTask_HasPurgeType(t *testing.T) {
 	task := jobs.NewPurgeExpiredTokensTask()
 	assert.Equal(t, jobs.TypePurgeExpiredTokens, task.Type())
 	assert.Equal(t, jobs.TypeExpireSecrets, jobs.NewExpireSecretsTask().Type())
+	assert.Equal(t, jobs.TypePurgeEndedShareLinks, jobs.NewPurgeEndedShareLinksTask().Type())
 }
 
 func TestMux_RoutesEachTaskToItsHandler(t *testing.T) {
-	purger, expirer := &purgerStub{}, &expirerStub{}
-	mux := jobs.NewMux(jobs.Handlers{Tokens: purger, Secrets: expirer})
+	purger, expirer, shares := &purgerStub{}, &expirerStub{}, &sharePurgerStub{}
+	mux := jobs.NewMux(jobs.Handlers{Tokens: purger, Secrets: expirer, ShareLinks: shares})
 
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask()))
 	assert.Equal(t, 1, purger.calls)
@@ -48,16 +59,23 @@ func TestMux_RoutesEachTaskToItsHandler(t *testing.T) {
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewExpireSecretsTask()))
 	assert.Equal(t, 1, expirer.calls)
 	assert.Equal(t, 1, purger.calls)
+
+	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeEndedShareLinksTask()))
+	assert.Equal(t, 1, shares.calls)
+	assert.Equal(t, 1, purger.calls)
 }
 
 // A failed task returns an error so asynq retries it with backoff.
 func TestMux_FailuresAreReturnedForRetry(t *testing.T) {
 	mux := jobs.NewMux(jobs.Handlers{
-		Tokens:  &purgerStub{err: errors.New("db down")},
-		Secrets: &expirerStub{err: errors.New("db gone")},
+		Tokens:     &purgerStub{err: errors.New("db down")},
+		Secrets:    &expirerStub{err: errors.New("db gone")},
+		ShareLinks: &sharePurgerStub{err: errors.New("db away")},
 	})
 	err := mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask())
 	require.ErrorContains(t, err, "db down")
 	err = mux.ProcessTask(context.Background(), jobs.NewExpireSecretsTask())
 	require.ErrorContains(t, err, "db gone")
+	err = mux.ProcessTask(context.Background(), jobs.NewPurgeEndedShareLinksTask())
+	require.ErrorContains(t, err, "db away")
 }

@@ -52,10 +52,27 @@ type SecretExpirer interface {
 	ExpireDueSecrets(ctx context.Context) error
 }
 
+// TypePurgeEndedShareLinks deletes share links that ended (expired or
+// revoked) more than 30 days ago (ADR-036). Scheduled by CRON_PURGE_SCHEDULE,
+// with the token purge.
+const TypePurgeEndedShareLinks = "maintenance:purge_ended_share_links"
+
+// NewPurgeEndedShareLinksTask builds the share-link purge task.
+func NewPurgeEndedShareLinksTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeEndedShareLinks, nil, asynq.Queue(QueueLow))
+}
+
+// ShareLinkPurger runs the share-link purge. *service.ShareLinkPurgeService
+// satisfies it.
+type ShareLinkPurger interface {
+	PurgeEndedShareLinks(ctx context.Context) error
+}
+
 // Handlers are the services the worker's tasks call.
 type Handlers struct {
-	Tokens  TokenPurger
-	Secrets SecretExpirer
+	Tokens     TokenPurger
+	Secrets    SecretExpirer
+	ShareLinks ShareLinkPurger
 }
 
 // NewMux routes every task type to its handler.
@@ -71,6 +88,12 @@ func NewMux(h Handlers) *asynq.ServeMux {
 	mux.HandleFunc(TypeExpireSecrets, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.Secrets.ExpireDueSecrets(ctx); err != nil {
 			return fmt.Errorf("%s: %w", TypeExpireSecrets, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypePurgeEndedShareLinks, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.ShareLinks.PurgeEndedShareLinks(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypePurgeEndedShareLinks, err)
 		}
 		return nil
 	})

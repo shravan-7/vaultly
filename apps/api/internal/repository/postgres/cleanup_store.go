@@ -3,6 +3,9 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
@@ -39,4 +42,18 @@ func (s *tokenCleanupStore) PurgeExpiredTokens(ctx context.Context) (service.Pur
 		return c, fmt.Errorf("purge email verification tokens: %w", err)
 	}
 	return c, nil
+}
+
+// shareLinkPurgeStore is the postgres adapter for service.ShareLinkPurgeStore.
+type shareLinkPurgeStore struct {
+	queries *sqlc.Queries
+}
+
+// NewShareLinkPurgeStore creates a ShareLinkPurgeStore backed by postgres.
+func NewShareLinkPurgeStore(pool *database.Pool) service.ShareLinkPurgeStore {
+	return &shareLinkPurgeStore{queries: sqlc.New(pool)}
+}
+
+func (s *shareLinkPurgeStore) PurgeEndedShareLinks(ctx context.Context, endedBefore time.Time) (int64, error) {
+	return s.queries.PurgeEndedShareLinks(ctx, pgtype.Timestamptz{Time: endedBefore, Valid: true})
 }

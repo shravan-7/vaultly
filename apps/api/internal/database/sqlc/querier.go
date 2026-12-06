@@ -113,6 +113,9 @@ type Querier interface {
 	LockSecretForUpdate(ctx context.Context, arg LockSecretForUpdateParams) (LockSecretForUpdateRow, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
+	// Links that ended (expired, or revoked) before the cutoff. Their tokens
+	// can't be redeemed any more; the audit log keeps their history (ADR-036).
+	PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.Timestamptz) (int64, error)
 	// Used or not, a verification token past its expiry can't be redeemed.
 	PurgeExpiredEmailVerificationTokens(ctx context.Context) (int64, error)
 	// Used or not, a reset token past its expiry can't be redeemed.
