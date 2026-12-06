@@ -14,6 +14,22 @@ export const authService = {
     return response.data;
   },
 
+  /**
+   * Ask for a password-reset email. The API answers the same for every
+   * address, so this resolves whether or not an account exists.
+   */
+  async requestPasswordReset(email: string): Promise<void> {
+    await apiClient.post("/auth/password-reset/request", { email });
+  },
+
+  /**
+   * Spend an emailed reset token on a new password. The API signs out every
+   * session, including this browser's.
+   */
+  async resetPassword(token: string, password: string): Promise<void> {
+    await apiClient.post("/auth/password-reset/confirm", { token, password });
+  },
+
   /** The signed-in user as the API sees them now (e.g. after verifying). */
   async me(): Promise<User> {
     const response = await apiClient.get<{ data: User }>("/users/me");

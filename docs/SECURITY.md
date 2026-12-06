@@ -287,6 +287,10 @@ queued by the API and sent by the worker (ADR-040).
   to belong to whoever registered, so they never include the display name or
   any other text a user typed. Otherwise anyone could put their words in a
   genuine Vaultly email to someone else.
+- **The owner hears about password changes.** A successful reset emails a
+  "your password was changed" notice to the account's address. It carries no
+  token and links only to the forgot-password page, so if the change wasn't
+  theirs the owner learns about it and has a way back.
 - **One live link per kind.** A new verification or reset link revokes the
   account's earlier unused ones. Trade-off: anyone who knows an address can
   ask for a new link once a minute and so retire the link the owner is about

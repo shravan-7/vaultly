@@ -187,11 +187,14 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 
 	userID := storedToken.UserID
 
-	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
+	var updated User
+	txErr := s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		// 1. Update the user's password.
-		if _, err := s.users.UpdateUserPassword(ctx, userID, hashedPassword); err != nil {
+		u, err := s.users.UpdateUserPassword(ctx, userID, hashedPassword)
+		if err != nil {
 			return err
 		}
+		updated = u
 
 		// 2. Mark the consumed reset token used so it cannot be replayed.
 		if err := s.tokens.MarkUsed(ctx, KindPasswordReset, storedToken.ID); err != nil {
@@ -213,6 +216,17 @@ func (s *UserService) ResetPassword(ctx context.Context, plainToken, newPassword
 
 		return nil
 	})
+	if txErr != nil {
+		return txErr
+	}
+
+	// Tell the owner, after the commit: if this wasn't them, the notice is
+	// how they find out. The reset already happened, so a failure to queue
+	// it only logs.
+	if err := s.emails.Notify(ctx, AccountEmailPasswordChanged, &updated); err != nil {
+		s.log.Error("failed to queue password-changed notice", zap.String("user_id", userID.String()), zap.Error(err))
+	}
+	return nil
 }
 
 // RequestEmailVerification emails a verification link to the account with

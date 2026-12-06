@@ -64,18 +64,23 @@ put background work in the worker, sharing `internal/` with the API.
    extra one. If the token can't be issued or the email can't be queued, the
    cooldown is released, so a failure never makes the user wait.
 
-7. **One live link per kind.** Issuing a verification or reset token
+7. **Notices** (added in Slice 2.2) are account emails without a token:
+   `AccountEmails.Notify` queues them without pacing, since what triggers
+   them is already gated. The first is "your password was changed", sent
+   after a reset commits and linking only to `/forgot-password`.
+
+8. **One live link per kind.** Issuing a verification or reset token
    revokes that account's earlier unused tokens of the same kind, so only the
    newest link in the inbox works.
 
-8. **Failures after the account lookup are invisible to public callers.**
+9. **Failures after the account lookup are invisible to public callers.**
    `RequestPasswordReset` and `RequestEmailVerification` return nil for
    unknown accounts, verified accounts (verification only), running
    cooldowns and queue failures alike, and log the last. Registration
    succeeds even if its verification email can't be queued; the user can
    resend from the app.
 
-9. **Logs.** The worker logs each job's template, task ID, attempt, outcome
+10. **Logs.** The worker logs each job's template, task ID, attempt, outcome
    and a masked recipient (`a***@example.com`), never the link or the
    message. The dev-only token log line is gone; tests read tokens from a
    recording mailer instead.
