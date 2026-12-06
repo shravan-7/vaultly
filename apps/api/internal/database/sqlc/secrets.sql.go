@@ -11,17 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const countLegacySealedVersions = `-- name: CountLegacySealedVersions :one
-SELECT count(*) FROM secret_versions WHERE fields_enc NOT LIKE 'v2:%'
-`
-
-func (q *Queries) CountLegacySealedVersions(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countLegacySealedVersions)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countSecrets = `-- name: CountSecrets :one
 SELECT count(*)::int
 FROM secrets s
@@ -383,42 +372,6 @@ func (q *Queries) GetSecretVersionByID(ctx context.Context, arg GetSecretVersion
 	return i, err
 }
 
-const listLegacySealedVersions = `-- name: ListLegacySealedVersions :many
-SELECT id, secret_id, fields_enc
-FROM secret_versions
-WHERE fields_enc NOT LIKE 'v2:%'
-ORDER BY id
-LIMIT $1
-`
-
-type ListLegacySealedVersionsRow struct {
-	ID        pgtype.UUID `json:"id"`
-	SecretID  pgtype.UUID `json:"secret_id"`
-	FieldsEnc string      `json:"fields_enc"`
-}
-
-// Versions still sealed with the secret-only binding (no "v2:" prefix,
-// ADR-038), a batch at a time, for the reseal command.
-func (q *Queries) ListLegacySealedVersions(ctx context.Context, pageLimit int32) ([]ListLegacySealedVersionsRow, error) {
-	rows, err := q.db.Query(ctx, listLegacySealedVersions, pageLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListLegacySealedVersionsRow{}
-	for rows.Next() {
-		var i ListLegacySealedVersionsRow
-		if err := rows.Scan(&i.ID, &i.SecretID, &i.FieldsEnc); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listSecretVersions = `-- name: ListSecretVersions :many
 SELECT v.id, v.secret_id, v.version_number, v.version_label, v.created_by, v.created_at,
        COALESCE(u.email, '')::text AS created_by_email
@@ -656,30 +609,6 @@ func (q *Queries) LockSecretForUpdate(ctx context.Context, arg LockSecretForUpda
 	var i LockSecretForUpdateRow
 	err := row.Scan(&i.ID, &i.Type, &i.CurrentVersionID)
 	return i, err
-}
-
-const replaceSecretVersionCiphertext = `-- name: ReplaceSecretVersionCiphertext :execrows
-UPDATE secret_versions
-SET fields_enc = $1
-WHERE id = $2
-  AND fields_enc = $3
-`
-
-type ReplaceSecretVersionCiphertextParams struct {
-	NewEnc string      `json:"new_enc"`
-	ID     pgtype.UUID `json:"id"`
-	OldEnc string      `json:"old_enc"`
-}
-
-// Re-seals one version in place. Conditional on the old blob, so concurrent
-// or repeated runs never overwrite each other. The values don't change; only
-// the binding does.
-func (q *Queries) ReplaceSecretVersionCiphertext(ctx context.Context, arg ReplaceSecretVersionCiphertextParams) (int64, error) {
-	result, err := q.db.Exec(ctx, replaceSecretVersionCiphertext, arg.NewEnc, arg.ID, arg.OldEnc)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const restoreSecret = `-- name: RestoreSecret :execrows

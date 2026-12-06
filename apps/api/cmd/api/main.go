@@ -69,7 +69,6 @@ func main() {
 	// multi-write operation — refresh-token rotation and the password-reset
 	// cascade (ADR-019).
 	svcs := newServices(db, rdb, cfg, zapLog)
-	warnLegacySealedSecrets(db, cfg.AllowLegacySecretBinding, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
@@ -280,8 +279,6 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 	if err != nil {
 		log.Fatal("failed to initialize secret encryption", zap.Error(err))
 	}
-	secretService := service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore)
-	secretService.AcceptLegacyBinding(cfg.AllowLegacySecretBinding)
 	return services{
 		user:         userService,
 		refresh:      refreshService,
@@ -289,7 +286,7 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 		sessions:     sessionRevoker,
 		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db), auditStore, transactor),
 		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
-		secrets:      secretService,
+		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
 		audit:        service.NewAuditService(auditStore),
 		shares: service.NewShareService(&service.ShareDeps{
 			Links:    postgres.NewShareLinkStore(db),
@@ -300,8 +297,6 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 			Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),
 			Audit:    auditStore,
 			Tx:       transactor,
-
-			AcceptLegacyBinding: cfg.AllowLegacySecretBinding,
 		}),
 	}
 }
@@ -334,19 +329,4 @@ func newPasswordHasher(cfg *config.Config) *password.Hasher {
 		SaltLength:  defaults.SaltLength,
 		KeyLength:   defaults.KeyLength,
 	})
-}
-
-// warnLegacySealedSecrets reports secret versions still sealed with the
-// secret-only binding (ADR-038). Unless ALLOW_LEGACY_SECRET_BINDING is set
-// they fail to open until `make reseal-secrets` rewrites them.
-func warnLegacySealedSecrets(db *database.Pool, allowed bool, log *zap.Logger) {
-	n, err := postgres.NewSecretResealStore(db).CountLegacySealedVersions(context.Background())
-	if err != nil {
-		log.Warn("could not count legacy-sealed secret versions", zap.Error(err))
-		return
-	}
-	if n > 0 {
-		log.Warn("secret versions use the legacy encryption binding; run `make reseal-secrets`",
-			zap.Int64("legacy_versions", n), zap.Bool("readable_meanwhile", allowed))
-	}
 }

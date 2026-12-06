@@ -241,16 +241,7 @@ type SecretService struct {
 	cipher SecretCipher
 	tx     Transactor
 	now    func() time.Time
-	// acceptLegacy lets blobs sealed with the secret-only binding open
-	// (ADR-038). Off unless ALLOW_LEGACY_SECRET_BINDING is set.
-	acceptLegacy bool
 }
-
-// AcceptLegacyBinding lets blobs sealed before ADR-038 (bound to the secret
-// only) open. Off by default: once `make reseal-secrets` has run there are
-// none, and accepting them would let someone with database write access
-// paste an old blob from a backup into any version of its secret.
-func (s *SecretService) AcceptLegacyBinding(accept bool) { s.acceptLegacy = accept }
 
 // NewSecretService returns a SecretService.
 // Every change, and every decryption, is recorded through audit (ADR-035).
@@ -297,20 +288,14 @@ type SecretUpdate struct {
 	Fields         SecretFields
 }
 
-// sealedV2Prefix marks a blob sealed with the version-bound associated data
-// (secretAAD). Blobs without it are legacy: bound to the secret only
-// (legacySecretAAD) and rewritten by `make reseal-secrets` (ADR-038).
+// sealedV2Prefix marks the blob format: sealed with the version-bound
+// associated data (secretAAD). A blob without it is refused (ADR-038).
 const sealedV2Prefix = "v2:"
 
 // secretAAD binds a ciphertext to its secret and version: GCM rejects it
 // anywhere else, including another version of the same secret.
 func secretAAD(secretID, versionID uuid.UUID) []byte {
 	return []byte("vaultly/secret/v2:" + secretID.String() + ":" + versionID.String())
-}
-
-// legacySecretAAD is the pre-ADR-038 binding, to the secret only. Read-only.
-func legacySecretAAD(secretID uuid.UUID) []byte {
-	return []byte("vaultly/secret/v1:" + secretID.String())
 }
 
 // Create validates, encrypts and stores a new secret as version 1.
@@ -610,7 +595,7 @@ func (s *SecretService) seal(secretID, versionID uuid.UUID, fields SecretFields)
 }
 
 func (s *SecretService) open(secretID, versionID uuid.UUID, enc string) (SecretFields, error) {
-	return openSecretFields(s.cipher, secretID, versionID, enc, s.acceptLegacy)
+	return openSecretFields(s.cipher, secretID, versionID, enc)
 }
 
 // sealSecretFields seals a version's values, bound to its secret and version.
@@ -627,21 +612,14 @@ func sealSecretFields(c SecretCipher, secretID, versionID uuid.UUID, fields Secr
 }
 
 // openSecretFields decrypts a version's blob, bound to its secret and
-// version. A legacy blob (no prefix, bound to the secret only) opens only
-// when acceptLegacy is set; otherwise it fails closed like any blob that
-// doesn't belong where it was found. Shared by the secret, share-link and
-// reseal services.
-func openSecretFields(c SecretCipher, secretID, versionID uuid.UUID, enc string, acceptLegacy bool) (SecretFields, error) {
-	aad := secretAAD(secretID, versionID)
-	if body, ok := strings.CutPrefix(enc, sealedV2Prefix); ok {
-		enc = body
-	} else {
-		if !acceptLegacy {
-			return nil, fmt.Errorf("%w: secret %s: legacy binding not accepted (run make reseal-secrets)", ErrSecretDecrypt, secretID)
-		}
-		aad = legacySecretAAD(secretID)
+// version. A blob in any other format fails closed, like one that doesn't
+// belong where it was found. Shared by the secret and share-link services.
+func openSecretFields(c SecretCipher, secretID, versionID uuid.UUID, enc string) (SecretFields, error) {
+	body, ok := strings.CutPrefix(enc, sealedV2Prefix)
+	if !ok {
+		return nil, fmt.Errorf("%w: secret %s: unknown blob format", ErrSecretDecrypt, secretID)
 	}
-	plaintext, err := c.Open(enc, aad)
+	plaintext, err := c.Open(body, secretAAD(secretID, versionID))
 	if err != nil {
 		return nil, fmt.Errorf("%w: secret %s", ErrSecretDecrypt, secretID)
 	}
