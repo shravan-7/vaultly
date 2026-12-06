@@ -93,8 +93,13 @@ without its record.
 
 ## Consequences
 
-- Audit rows grow without bound until a retention job exists. That job is
-  the reason for the purge door.
+- Audit rows are never physically deleted. This is PRD §4's decision, not
+  a gap. The free plan *shows* only the last 30 days and Pro shows
+  everything, so the 30-day view is a query window that arrives with plan
+  enforcement (Milestone 6), not a deletion job. If table size ever
+  matters, the answer is time-based partitioning or archiving, not
+  deleting history. The purge door is kept for test resets and any future
+  owner-run archive.
 - Milestone 3 (members) adds role-based visibility: members see only their
   own events.
 

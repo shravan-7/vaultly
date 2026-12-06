@@ -98,6 +98,7 @@ func startWorker(t *testing.T) *asynq.Client {
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(pool), zap.NewNop()),
 		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(pool), postgres.NewTransactor(pool),
 			postgres.NewAuditStore(pool), zap.NewNop()),
+		ShareLinks: service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(pool), zap.NewNop()),
 	})))
 	t.Cleanup(srv.Shutdown)
 

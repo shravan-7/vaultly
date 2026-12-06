@@ -99,8 +99,12 @@ sketch.
 
 - A recipient who loses the unlock token just unlocks again (within the
   throttle).
-- Expired and revoked links aren't purged yet; the soft-delete purge
-  (ADR-029) can take them later.
+- Links that ended (expired or revoked) more than 30 days ago are deleted
+  by the nightly purge (`maintenance:purge_ended_share_links`, on
+  `CRON_PURGE_SCHEDULE`). Their tokens can't be redeemed anyway. The
+  owner's "all links" list keeps recently ended ones, and the audit log
+  keeps every link's history. `vaultly_app` holds `DELETE` on `share_links`
+  for this job only.
 
 ## References
 

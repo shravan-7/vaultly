@@ -77,3 +77,10 @@ SET revoked_at = now()
 WHERE id = @id
   AND workspace_id = @workspace_id
   AND revoked_at IS NULL;
+
+-- name: PurgeEndedShareLinks :execrows
+-- Links that ended (expired, or revoked) before the cutoff. Their tokens
+-- can't be redeemed any more; the audit log keeps their history (ADR-036).
+DELETE FROM share_links
+WHERE expires_at < @ended_before
+   OR revoked_at < @ended_before;
