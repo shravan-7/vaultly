@@ -54,7 +54,7 @@ func TestValidate_MailSettings(t *testing.T) {
 			c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
 			c.EmailFromAddress = "no-reply@vaultly.com"
 		}, nil},
-		{"resend with the local default sender", func(c *Config) { c.MailDriver = MailDriverResend }, errMissingEmailFrom},
+		{"resend with the local default sender", func(c *Config) { c.MailDriver = MailDriverResend }, errDefaultEmailFrom},
 		{"web url with credentials", func(c *Config) { c.AppWebURL = "https://evil.test@app.vaultly.com" }, errInvalidWebURL},
 		{"relative web url", func(c *Config) { c.AppWebURL = "/app" }, errInvalidWebURL},
 		{"web url with a path", func(c *Config) { c.AppWebURL = "https://vaultly.com/app" }, errInvalidWebURL},
@@ -271,7 +271,8 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 	assert.Equal(t, uint8(1), cfg.Argon2Parallelism)
 	assert.Equal(t, "http://localhost:3000", cfg.AppWebURL)
 	assert.Equal(t, MailDriverSMTP, cfg.MailDriver)
-	assert.Equal(t, "no-reply@vaultly.localhost", cfg.EmailFromAddress)
+	assert.Equal(t, DefaultEmailFromAddress, cfg.EmailFromAddress,
+		"the envDefault tag must match DefaultEmailFromAddress (tags can't use constants)")
 	assert.Equal(t, "Vaultly", cfg.EmailFromName)
 	assert.Equal(t, "localhost:1025", cfg.SMTPAddr)
 }

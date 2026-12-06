@@ -34,7 +34,8 @@ var (
 	errInvalidWebURL          = errors.New("APP_WEB_URL must be an absolute http(s) URL with no path, e.g. http://localhost:3000 (https outside development)")
 	errInvalidMailDriver      = errors.New("MAIL_DRIVER must be one of: resend, smtp")
 	errSMTPInProduction       = errors.New("MAIL_DRIVER=smtp is for local development (Mailpit); production sends with resend")
-	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address (and set to a verified Resend sender when MAIL_DRIVER=resend)")
+	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
+	errDefaultEmailFrom       = errors.New("MAIL_DRIVER=resend needs EMAIL_FROM_ADDRESS set to a sender verified in your Resend account")
 )
 
 // Mail drivers (ADR-040): Resend in deployed environments, plain SMTP to
@@ -335,8 +336,11 @@ func validateMail(cfg *Config) error {
 		return errInvalidMailDriver
 	}
 	addr, err := mail.ParseAddress(cfg.EmailFromAddress)
-	if err != nil || addr.Name != "" || (cfg.MailDriver == MailDriverResend && addr.Address == DefaultEmailFromAddress) {
+	if err != nil || addr.Name != "" {
 		return errMissingEmailFrom
+	}
+	if cfg.MailDriver == MailDriverResend && addr.Address == DefaultEmailFromAddress {
+		return errDefaultEmailFrom
 	}
 	return nil
 }

@@ -288,7 +288,11 @@ queued by the API and sent by the worker (ADR-040).
   any other text a user typed. Otherwise anyone could put their words in a
   genuine Vaultly email to someone else.
 - **One live link per kind.** A new verification or reset link revokes the
-  account's earlier unused ones.
+  account's earlier unused ones. Trade-off: anyone who knows an address can
+  ask for a new link once a minute and so retire the link the owner is about
+  to click. The owner then uses the newer email. The cooldown bounds this,
+  and it gives no access, only a nuisance; fewer live links in an inbox is
+  worth more.
 - **Paced.** At most one email of each kind per account per minute, so our
   sender can't be used to flood an inbox. The cooldown key holds the user ID,
   not the address.
