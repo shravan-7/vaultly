@@ -30,6 +30,9 @@ type SecretVersionView struct {
 // ListVersions returns a secret's full history, newest first. Trashed
 // secrets keep theirs readable.
 func (s *SecretService) ListVersions(ctx context.Context, ref SecretRef) ([]SecretVersionView, error) {
+	if _, err := requirePermission(ctx, PermView); err != nil {
+		return nil, err
+	}
 	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return nil, err
@@ -49,6 +52,15 @@ func (s *SecretService) ListVersions(ctx context.Context, ref SecretRef) ([]Secr
 // GetVersion returns one version and, when reveal is set, its decrypted
 // values. Viewing an old version never changes the secret.
 func (s *SecretService) GetVersion(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID, reveal bool) (SecretVersionView, SecretFields, error) {
+	// A version's metadata is for every member; its values only for roles
+	// that may reveal (a viewer sees values masked, PRD §3.1).
+	perm := PermView
+	if reveal {
+		perm = PermRevealSecrets
+	}
+	if _, err := requirePermission(ctx, perm); err != nil {
+		return SecretVersionView{}, nil, err
+	}
 	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return SecretVersionView{}, nil, err
@@ -78,6 +90,9 @@ func (s *SecretService) GetVersion(ctx context.Context, ref SecretRef, versionID
 // id in the associated data) rather than copied byte for byte. It runs under the same row lock as
 // edits, so restores and edits get consecutive numbers.
 func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID) (Secret, error) {
+	if _, err := requirePermission(ctx, PermEditSecrets); err != nil {
+		return Secret{}, err
+	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
@@ -126,6 +141,9 @@ func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versi
 // SetVersionLabel names a version (e.g. "pre-rotation"); a blank label clears
 // it. Labels are the one thing about a version that can change.
 func (s *SecretService) SetVersionLabel(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID, label string) (SecretVersionView, error) {
+	if _, err := requirePermission(ctx, PermEditSecrets); err != nil {
+		return SecretVersionView{}, err
+	}
 	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return SecretVersionView{}, err

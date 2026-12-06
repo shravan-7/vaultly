@@ -41,8 +41,9 @@ WHERE l.id = @id
 RETURNING l.view_count;
 
 -- name: ListShareLinks :many
--- A workspace's links, newest first, optionally for one secret. With
--- active_only, only links that can still be viewed.
+-- A workspace's links, newest first, optionally for one secret or one
+-- creator (a member sees only their own, ADR-042). With active_only, only
+-- links that can still be viewed.
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
        l.expires_at, l.revoked_at, l.created_by, l.created_at,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
@@ -57,6 +58,7 @@ WHERE l.workspace_id = @workspace_id
   AND v.deleted_at IS NULL
   AND s.deleted_at IS NULL
   AND (sqlc.narg(secret_id)::uuid IS NULL OR l.secret_id = sqlc.narg(secret_id)::uuid)
+  AND (sqlc.narg(created_by)::uuid IS NULL OR l.created_by = sqlc.narg(created_by)::uuid)
   AND (NOT @active_only::bool
        OR (l.revoked_at IS NULL AND l.expires_at > now()
            AND (l.max_views IS NULL OR l.view_count < l.max_views)

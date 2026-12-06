@@ -19,6 +19,7 @@ import {
 } from "@/components/app";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
+import { can } from "@/lib/workspace/permissions";
 import { useCurrentWorkspace, useDeleteWorkspace, useRenameWorkspace } from "@/lib/workspace/hooks";
 import { WORKSPACE_NAME_MAX, type Workspace } from "@/types";
 
@@ -66,6 +67,8 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
   const rename = useRenameWorkspace();
   const remove = useDeleteWorkspace();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  // Renaming and deleting belong to the owner (ADR-042).
+  const manage = can(workspace.role, "manage_workspace");
 
   const {
     register,
@@ -122,16 +125,19 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
                 aria-invalid={errors.name ? true : undefined}
                 aria-describedby={errors.name ? "ws-name-error" : undefined}
                 disabled={rename.isPending}
+                readOnly={!manage}
                 {...register("name")}
                 className={`${fieldStyles} sm:max-w-sm`}
               />
-              <button
-                type="submit"
-                className={buttonStyles.primary}
-                disabled={!isDirty || rename.isPending}
-              >
-                {rename.isPending ? "Saving…" : "Save name"}
-              </button>
+              {manage && (
+                <button
+                  type="submit"
+                  className={buttonStyles.primary}
+                  disabled={!isDirty || rename.isPending}
+                >
+                  {rename.isPending ? "Saving…" : "Save name"}
+                </button>
+              )}
             </div>
             {errors.name && (
               <p id="ws-name-error" role="alert" className={fieldErrorStyles}>
@@ -146,32 +152,36 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
             <Detail term="Created" value={formatDate(workspace.createdAt)} />
           </dl>
           <p className="text-env-cream-dim text-[12.5px]">
-            The address is fixed when the workspace is created; renaming doesn&apos;t move it.
+            {manage
+              ? "The address is fixed when the workspace is created; renaming doesn't move it."
+              : "Only the owner can rename or delete this workspace."}
           </p>
         </form>
       </section>
 
-      <section aria-labelledby="ws-danger" className="border-env-red/60 rounded-sm border">
-        <header className="border-env-red/40 border-b px-5 py-4">
-          <h2 id="ws-danger" className="text-env-cream text-[15px] font-semibold">
-            Delete workspace
-          </h2>
-        </header>
-        <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-          <p className="text-env-cream-mid max-w-[52ch] text-[14px] leading-relaxed">
-            Deletes <span className="text-env-cream font-medium">{workspace.name}</span> with all of
-            its vaults ({workspace.vaultCount}) and secrets ({workspace.secretCount}). You lose
-            access immediately.
-          </p>
-          <button
-            type="button"
-            className={buttonStyles.danger}
-            onClick={() => setConfirmingDelete(true)}
-          >
-            Delete workspace
-          </button>
-        </div>
-      </section>
+      {manage && (
+        <section aria-labelledby="ws-danger" className="border-env-red/60 rounded-sm border">
+          <header className="border-env-red/40 border-b px-5 py-4">
+            <h2 id="ws-danger" className="text-env-cream text-[15px] font-semibold">
+              Delete workspace
+            </h2>
+          </header>
+          <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <p className="text-env-cream-mid max-w-[52ch] text-[14px] leading-relaxed">
+              Deletes <span className="text-env-cream font-medium">{workspace.name}</span> with all
+              of its vaults ({workspace.vaultCount}) and secrets ({workspace.secretCount}). You lose
+              access immediately.
+            </p>
+            <button
+              type="button"
+              className={buttonStyles.danger}
+              onClick={() => setConfirmingDelete(true)}
+            >
+              Delete workspace
+            </button>
+          </div>
+        </section>
+      )}
 
       <ConfirmDialog
         open={confirmingDelete}

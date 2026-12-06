@@ -8,6 +8,7 @@ import { ConfirmDialog, PageHeader, buttonStyles, toast } from "@/components/app
 import { SecretList } from "@/components/secrets/secret-list";
 import { formatDate } from "@/lib/format";
 import { useDeleteVault } from "@/lib/vaults/hooks";
+import { useCan } from "@/lib/workspace/permissions";
 import type { Vault } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultLoader } from "./vault-loader";
@@ -36,6 +37,7 @@ function VaultBody({ vault }: { vault: Vault }) {
   const remove = useDeleteVault();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const allowed = useCan();
 
   const onDelete = async () => {
     await remove.mutateAsync(vault.id);
@@ -49,16 +51,26 @@ function VaultBody({ vault }: { vault: Vault }) {
         title={vault.name}
         description={vault.description || undefined}
         actions={
-          <>
-            <button type="button" className={buttonStyles.outline} onClick={() => setEditing(true)}>
-              <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-              Edit
-            </button>
-            <button type="button" className={buttonStyles.ghost} onClick={() => setDeleting(true)}>
-              <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-              Delete
-            </button>
-          </>
+          allowed("manage_vaults") && (
+            <>
+              <button
+                type="button"
+                className={buttonStyles.outline}
+                onClick={() => setEditing(true)}
+              >
+                <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                Edit
+              </button>
+              <button
+                type="button"
+                className={buttonStyles.ghost}
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                Delete
+              </button>
+            </>
+          )
         }
       />
       <dl className="env-num text-env-cream-mid mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px]">

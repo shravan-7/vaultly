@@ -36,7 +36,7 @@ func TestEffectiveStatus(t *testing.T) {
 // Reads show expiry immediately; the job persists it; the secret stays
 // readable; a new date re-opens it.
 func TestSecretExpiry(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	in := passwordSecret("Expiring")
 	future := time.Now().Add(time.Hour)

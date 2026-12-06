@@ -17,7 +17,7 @@ import (
 // Every secret operation leaves its event, in order, and no event carries a
 // secret value.
 func TestAudit_SecretLifecycleIsRecorded(t *testing.T) {
-	ctx := service.WithRequestInfo(context.Background(), service.RequestInfo{IP: "203.0.113.9", UserAgent: "test-agent"})
+	ctx := service.WithRequestInfo(asOwner(context.Background()), service.RequestInfo{IP: "203.0.113.9", UserAgent: "test-agent"})
 	f := newSecretFixture(t)
 	sec, err := f.svc.Create(ctx, f.ws, f.vault, f.user, &service.SecretInput{
 		Type: "password", Label: "Admin", Fields: service.SecretFields{"password": "pw-one-secret"},
@@ -72,7 +72,7 @@ func TestAudit_SecretLifecycleIsRecorded(t *testing.T) {
 // A secret is never opened without its record: if the audit write fails, the
 // reveal fails and returns no values.
 func TestAudit_RevealFailsWhenRecordingFails(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := f.create(t, passwordSecret("Guarded"))
 
@@ -92,7 +92,7 @@ func TestAudit_RevealFailsWhenRecordingFails(t *testing.T) {
 }
 
 func TestAudit_VaultAndWorkspaceEvents(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	audit := mock.NewAuditStore()
 	tx := mock.NewTransactor()
 	owner := uuid.New()
@@ -137,7 +137,7 @@ func TestAuditCursor_RoundTripAndRejectsGarbage(t *testing.T) {
 }
 
 func TestAuditList_Pages(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	store := mock.NewAuditStore()
 	ws, user := uuid.New(), uuid.New()
 	for range 5 {

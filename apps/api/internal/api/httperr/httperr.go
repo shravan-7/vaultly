@@ -87,6 +87,9 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 	switch {
 	case errors.Is(err, service.ErrWorkspaceNotFound):
 		return apperrors.NotFound("Workspace not found.")
+	case errors.Is(err, service.ErrForbidden):
+		// The role check (ADR-042): a member, but not one allowed to do this.
+		return apperrors.Forbidden("You don't have permission to do that.")
 	case errors.Is(err, service.ErrWorkspaceForbidden):
 		return apperrors.Forbidden("You don't have access to this workspace.")
 	case errors.Is(err, service.ErrWorkspaceSlugTaken):

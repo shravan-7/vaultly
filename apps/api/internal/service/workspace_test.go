@@ -231,8 +231,8 @@ func TestWorkspaceRenameDelete_OwnerOnly(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = svc.Rename(ctx, admin, ws.ID, "Taken over")
-	require.ErrorIs(t, err, service.ErrWorkspaceForbidden)
-	require.ErrorIs(t, svc.Delete(ctx, admin, ws.ID), service.ErrWorkspaceForbidden)
+	require.ErrorIs(t, err, service.ErrForbidden)
+	require.ErrorIs(t, svc.Delete(ctx, admin, ws.ID), service.ErrForbidden)
 
 	renamed, err := svc.Rename(ctx, owner, ws.ID, "Acme Corp")
 	require.NoError(t, err)

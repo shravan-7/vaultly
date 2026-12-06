@@ -157,7 +157,9 @@ type ShareLinkStore interface {
 	// ConsumeView atomically spends one view of a usable link and returns
 	// the new count, or ErrShareLinkUnusable.
 	ConsumeView(ctx context.Context, id uuid.UUID) (int, error)
-	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error)
+	// List pages a workspace's links; secretID and createdBy, when set,
+	// narrow it to one secret's or one person's.
+	List(ctx context.Context, workspaceID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error)
 	// Get returns a workspace's link, or ErrShareLinkNotFound.
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (ShareLink, error)
 	// Revoke marks an unrevoked link revoked, or ErrShareLinkNotFound.
@@ -228,6 +230,9 @@ type CreatedShareLink struct {
 // Create shares a secret's current version (a snapshot: later edits don't
 // change what the link shows).
 func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
+	if _, err := requirePermission(ctx, PermShareSecrets); err != nil {
+		return CreatedShareLink{}, err
+	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return CreatedShareLink{}, err
 	}
@@ -457,17 +462,35 @@ func (s *ShareService) checkUnlock(ctx context.Context, linkHash, unlockToken st
 	return s.unlocks.Check(ctx, linkHash, unlockHash)
 }
 
-// List returns a workspace's links (or one secret's), newest first.
+// List returns a workspace's links (or one secret's), newest first. Admins
+// and the owner see everyone's; a member sees only the links they created
+// (ADR-042).
 func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error) {
-	return s.links.List(ctx, workspaceID, secretID, activeOnly, limit, offset)
+	a, err := requirePermission(ctx, PermShareSecrets)
+	if err != nil {
+		return ShareLinkPage{}, err
+	}
+	var createdBy *uuid.UUID
+	if !a.Role.Can(PermManageShareLinks) {
+		createdBy = &a.UserID
+	}
+	return s.links.List(ctx, workspaceID, secretID, createdBy, activeOnly, limit, offset)
 }
 
-// Revoke ends a link immediately.
+// Revoke ends a link immediately. A member may revoke only links they
+// created; someone else's is refused (ADR-042).
 func (s *ShareService) Revoke(ctx context.Context, workspaceID, id, userID uuid.UUID) error {
+	a, err := requirePermission(ctx, PermShareSecrets)
+	if err != nil {
+		return err
+	}
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		link, err := s.links.Get(ctx, workspaceID, id)
 		if err != nil {
 			return err
+		}
+		if link.CreatedBy != a.UserID && !a.Role.Can(PermManageShareLinks) {
+			return ErrForbidden
 		}
 		if err := s.links.Revoke(ctx, workspaceID, id); err != nil {
 			return err

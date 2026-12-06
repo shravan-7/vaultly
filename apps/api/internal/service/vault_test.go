@@ -16,7 +16,7 @@ import (
 func strPtr(s string) *string { return &s }
 
 func TestVaultCreate_NormalizesAndDefaults(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 
@@ -34,7 +34,7 @@ func TestVaultCreate_NormalizesAndDefaults(t *testing.T) {
 }
 
 func TestVaultCreate_Validation(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 
@@ -52,7 +52,7 @@ func TestVaultCreate_Validation(t *testing.T) {
 
 // Names are unique within a workspace, never across workspaces.
 func TestVaultNames_UniquePerWorkspace(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	wsA, wsB, user := uuid.New(), uuid.New(), uuid.New()
 
@@ -67,7 +67,7 @@ func TestVaultNames_UniquePerWorkspace(t *testing.T) {
 // A vault is invisible from any other workspace: every operation is "not
 // found" there, never "forbidden", so ids don't leak across tenants.
 func TestVault_NoCrossWorkspaceAccess(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	wsA, wsB, user := uuid.New(), uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, wsA, user, service.VaultInput{Name: "Production"})
@@ -88,7 +88,7 @@ func TestVault_NoCrossWorkspaceAccess(t *testing.T) {
 }
 
 func TestVaultUpdate_Partial(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "Production", Description: "prod", Color: "#ef4444"})
@@ -114,7 +114,7 @@ func TestVaultUpdate_Partial(t *testing.T) {
 }
 
 func TestVaultList_SearchAndPaging(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 	for _, name := range []string{"Charlie", "alpha", "Bravo"} {
@@ -139,7 +139,7 @@ func TestVaultList_SearchAndPaging(t *testing.T) {
 }
 
 func TestVaultDelete(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
 	ws, user := uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "Production"})

@@ -7,6 +7,7 @@ import { Plus, Search, Vault as VaultIcon } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { formatDate } from "@/lib/format";
+import { can } from "@/lib/workspace/permissions";
 import { useVaults } from "@/lib/vaults/hooks";
 import type { Workspace } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
@@ -31,17 +32,22 @@ export function VaultsView() {
               title="Vaults"
               description={`Groups of secrets in ${workspace.name}. Open one to see what it holds.`}
               actions={
-                <button
-                  type="button"
-                  className={buttonStyles.primary}
-                  onClick={() => setCreating(true)}
-                >
-                  <Plus size={15} strokeWidth={2} aria-hidden="true" />
-                  New vault
-                </button>
+                can(workspace.role, "manage_vaults") ? (
+                  <button
+                    type="button"
+                    className={buttonStyles.primary}
+                    onClick={() => setCreating(true)}
+                  >
+                    <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                    New vault
+                  </button>
+                ) : undefined
               }
             />
-            <VaultList workspace={workspace} onCreate={() => setCreating(true)} />
+            <VaultList
+              workspace={workspace}
+              onCreate={can(workspace.role, "manage_vaults") ? () => setCreating(true) : undefined}
+            />
             <VaultFormDialog
               open={creating}
               onOpenChange={setCreating}
@@ -54,7 +60,13 @@ export function VaultsView() {
   );
 }
 
-function VaultList({ workspace, onCreate }: { workspace: Workspace; onCreate: () => void }) {
+function VaultList({
+  workspace,
+  onCreate,
+}: {
+  workspace: Workspace;
+  onCreate: (() => void) | undefined;
+}) {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search.trim());
   const { data, isPending, isError, refetch } = useVaults(deferredSearch);
@@ -67,12 +79,18 @@ function VaultList({ workspace, onCreate }: { workspace: Workspace; onCreate: ()
         <EmptyState
           icon={VaultIcon}
           title="No vaults yet"
-          description={`${workspace.name} is empty. Create a vault to start storing secrets.`}
+          description={
+            onCreate
+              ? `${workspace.name} is empty. Create a vault to start storing secrets.`
+              : `${workspace.name} has no vaults yet. An admin or the owner can create one.`
+          }
           action={
-            <button type="button" className={buttonStyles.primary} onClick={onCreate}>
-              <Plus size={15} strokeWidth={2} aria-hidden="true" />
-              New vault
-            </button>
+            onCreate && (
+              <button type="button" className={buttonStyles.primary} onClick={onCreate}>
+                <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                New vault
+              </button>
+            )
           }
         />
       </div>

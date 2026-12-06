@@ -116,10 +116,11 @@ func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, error)
 	return int(n), nil
 }
 
-func (s *shareStore) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+func (s *shareStore) List(ctx context.Context, workspaceID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
 	rows, err := s.queries(ctx).ListShareLinks(ctx, sqlc.ListShareLinksParams{
 		WorkspaceID: toPgUUID(workspaceID),
 		SecretID:    optUUID(secretID),
+		CreatedBy:   optUUID(createdBy),
 		ActiveOnly:  activeOnly,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)

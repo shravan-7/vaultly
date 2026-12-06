@@ -21,6 +21,7 @@ import {
   useSecretVersions,
 } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
+import { useCan } from "@/lib/workspace/permissions";
 import { VERSION_LABEL_MAX, type Secret, type SecretVersion, type Vault } from "@/types";
 import { OpenedSheet } from "./opened-sheet";
 
@@ -33,6 +34,9 @@ import { OpenedSheet } from "./opened-sheet";
  * rewrites history.
  */
 export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret }) {
+  // Viewing a version means opening its values; labels and restores edit
+  // the secret (ADR-042).
+  const allowed = useCan();
   const { data: versions, isPending, isError, refetch } = useSecretVersions(vault.id, secret.id);
   const [viewing, setViewing] = useState<SecretVersion | null>(null);
   const [labeling, setLabeling] = useState<SecretVersion | null>(null);
@@ -92,25 +96,29 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                 </p>
               </div>
               <div className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  className={buttonStyles.ghost}
-                  onClick={() => setViewing(v)}
-                  aria-label={`View version ${v.versionNumber}`}
-                >
-                  <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
-                  View
-                </button>
-                <button
-                  type="button"
-                  className={buttonStyles.ghost}
-                  onClick={() => setLabeling(v)}
-                  aria-label={`Label version ${v.versionNumber}`}
-                >
-                  <Tag size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Label
-                </button>
-                {!v.isCurrent && !trashed && (
+                {allowed("reveal_secrets") && (
+                  <button
+                    type="button"
+                    className={buttonStyles.ghost}
+                    onClick={() => setViewing(v)}
+                    aria-label={`View version ${v.versionNumber}`}
+                  >
+                    <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                    View
+                  </button>
+                )}
+                {allowed("edit_secrets") && (
+                  <button
+                    type="button"
+                    className={buttonStyles.ghost}
+                    onClick={() => setLabeling(v)}
+                    aria-label={`Label version ${v.versionNumber}`}
+                  >
+                    <Tag size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Label
+                  </button>
+                )}
+                {!v.isCurrent && !trashed && allowed("edit_secrets") && (
                   <button
                     type="button"
                     className={buttonStyles.ghost}

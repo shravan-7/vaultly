@@ -104,14 +104,14 @@ func (s *ShareLinkStore) ConsumeView(_ context.Context, id uuid.UUID) (int, erro
 	return l.ViewCount, nil
 }
 
-func (s *ShareLinkStore) List(_ context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+func (s *ShareLinkStore) List(_ context.Context, workspaceID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var all []service.ShareLink
 	for _, l := range s.links {
 		e := s.enrich(l)
 		trashed := s.secrets.isTrashed(e.SecretID)
-		if e.WorkspaceID != workspaceID || (secretID != nil && e.SecretID != *secretID) || trashed {
+		if e.WorkspaceID != workspaceID || (secretID != nil && e.SecretID != *secretID) || (createdBy != nil && e.CreatedBy != *createdBy) || trashed {
 			continue
 		}
 		if activeOnly && e.State(time.Now()) != service.ShareStateActive {

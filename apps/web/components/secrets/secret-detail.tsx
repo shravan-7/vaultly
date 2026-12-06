@@ -18,6 +18,7 @@ import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useRestoreSecret, useRevealSecret, useSecret, useTrashSecret } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
+import { useCan } from "@/lib/workspace/permissions";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { OpenedSheet } from "./opened-sheet";
@@ -96,7 +97,8 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   );
 }
 
-function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
+// Exported for its role tests (secret-detail.test.tsx).
+export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
   const router = useRouter();
   const spec = secretTypeSpec(secret.type);
   const reveal = useRevealSecret(vault.id, secret.id);
@@ -106,6 +108,8 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [sharing, setSharing] = useState(false);
   const trashed = secret.status === "trashed";
+  // What this role may do (ADR-042); the API enforces the same.
+  const allowed = useCan();
 
   // Re-seal on a timer, and always on the way out.
   useEffect(() => {
@@ -145,25 +149,29 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
         description={secret.description || undefined}
         actions={
           trashed ? (
-            <button
-              type="button"
-              className={buttonStyles.primary}
-              onClick={() => void onRestore()}
-              disabled={restore.isPending}
-            >
-              <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
-              Restore
-            </button>
+            allowed("trash_secrets") && (
+              <button
+                type="button"
+                className={buttonStyles.primary}
+                onClick={() => void onRestore()}
+                disabled={restore.isPending}
+              >
+                <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
+                Restore
+              </button>
+            )
           ) : (
             <>
-              <Link
-                href={`/vaults/${vault.id}/secrets/${secret.id}/edit`}
-                className={`${buttonStyles.outline} env-no-theme`}
-              >
-                <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-                Edit
-              </Link>
-              {secret.status === "active" && (
+              {allowed("edit_secrets") && (
+                <Link
+                  href={`/vaults/${vault.id}/secrets/${secret.id}/edit`}
+                  className={`${buttonStyles.outline} env-no-theme`}
+                >
+                  <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Edit
+                </Link>
+              )}
+              {secret.status === "active" && allowed("share_secrets") && (
                 <button
                   type="button"
                   className={buttonStyles.outline}
@@ -173,14 +181,16 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
                   Share
                 </button>
               )}
-              <button
-                type="button"
-                className={buttonStyles.ghost}
-                onClick={() => setConfirmTrash(true)}
-              >
-                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                Delete
-              </button>
+              {allowed("trash_secrets") && (
+                <button
+                  type="button"
+                  className={buttonStyles.ghost}
+                  onClick={() => setConfirmTrash(true)}
+                >
+                  <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Delete
+                </button>
+              )}
             </>
           )
         }
@@ -245,7 +255,11 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
           <h2 id="values-heading" className={labelStyles}>
             Values {values ? "· opened" : "· sealed"}
           </h2>
-          {values ? (
+          {!allowed("reveal_secrets") ? (
+            <span className="env-num text-env-cream-dim text-[12px]">
+              Viewers can&apos;t open values
+            </span>
+          ) : values ? (
             <button type="button" className={buttonStyles.ghost} onClick={() => setValues(null)}>
               <EyeOff size={14} strokeWidth={1.75} aria-hidden="true" />
               Hide
@@ -285,7 +299,7 @@ function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) {
         )}
       </section>
 
-      {!trashed && (
+      {!trashed && allowed("share_secrets") && (
         <section aria-labelledby="share-heading" className="mt-10">
           <h2 id="share-heading" className={`${labelStyles} mb-3`}>
             Active share links
