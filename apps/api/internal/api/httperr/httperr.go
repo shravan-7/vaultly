@@ -11,6 +11,7 @@ package httperr
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/shravan-7/vaultly/internal/service"
@@ -48,11 +49,19 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 	case errors.Is(err, service.ErrInvalidEmailVerificationToken):
 		return apperrors.InvalidAuth("Invalid or expired verification token.")
 	default:
-		if appErr := fromWorkspaceError(err); appErr != nil {
-			return appErr
+		for _, mapErr := range domainMappers {
+			if appErr := mapErr(err); appErr != nil {
+				return appErr
+			}
 		}
 		return apperrors.Internal(err, internalMsg)
 	}
+}
+
+// domainMappers map each domain's sentinels; each returns nil for errors that
+// aren't its own, so FromService tries them in turn.
+var domainMappers = []func(error) *apperrors.AppError{
+	fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
 }
 
 // fromWorkspaceError maps the tenancy errors (Slice 1.2). A workspace that
@@ -69,11 +78,14 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 	case errors.Is(err, service.ErrWorkspaceNameTaken):
 		return apperrors.Conflict("You already have a workspace with this name.").WithField("name")
 	case errors.Is(err, service.ErrInvalidWorkspaceName):
-		return apperrors.ValidationError("Name must be 1 to 64 characters, with no control characters.", "name")
+		return apperrors.ValidationError(
+			fmt.Sprintf("Name must be 1 to %d characters, with no control characters.", service.WorkspaceNameMaxLen), "name",
+		)
 	case errors.Is(err, service.ErrInvalidWorkspaceSlug):
-		return apperrors.ValidationError("Address must be 2 to 48 lowercase letters, digits, and single hyphens.", "slug")
+		return apperrors.ValidationError(fmt.Sprintf("Address must be %d to %d lowercase letters, digits, and single hyphens.",
+			service.WorkspaceSlugMinLen, service.WorkspaceSlugMaxLen), "slug")
 	default:
-		return fromVaultError(err)
+		return nil
 	}
 }
 
@@ -85,13 +97,15 @@ func fromVaultError(err error) *apperrors.AppError {
 	case errors.Is(err, service.ErrVaultNameTaken):
 		return apperrors.Conflict("This workspace already has a vault with this name.").WithField("name")
 	case errors.Is(err, service.ErrInvalidVaultName):
-		return apperrors.ValidationError("Name must be 1 to 64 characters on one line.", "name")
+		return apperrors.ValidationError(fmt.Sprintf("Name must be 1 to %d characters on one line.", service.VaultNameMaxLen), "name")
 	case errors.Is(err, service.ErrInvalidVaultDescription):
-		return apperrors.ValidationError("Description must be at most 500 characters.", "description")
+		return apperrors.ValidationError(
+			fmt.Sprintf("Description must be at most %d characters.", service.VaultDescriptionMaxLen), "description",
+		)
 	case errors.Is(err, service.ErrInvalidVaultColor):
 		return apperrors.ValidationError("Color must be a hex color like #6366f1.", "color")
 	default:
-		return fromSecretError(err)
+		return nil
 	}
 }
 
@@ -109,12 +123,10 @@ func fromSecretError(err error) *apperrors.AppError {
 		return apperrors.NotFound("Version not found.")
 	case errors.Is(err, service.ErrVersionAlreadyCurrent):
 		return apperrors.Conflict("That version is already the current one.")
-	case errors.Is(err, service.ErrInvalidAuditCursor):
-		return apperrors.ValidationError("The cursor is invalid; start again from the first page.", "cursor")
 	case errors.Is(err, service.ErrSecretDecrypt):
 		return apperrors.Internal(err, "The secret could not be decrypted.")
 	default:
-		return fromShareError(err)
+		return nil
 	}
 }
 
@@ -141,4 +153,12 @@ func fromShareError(err error) *apperrors.AppError {
 	default:
 		return nil
 	}
+}
+
+// fromAuditError maps the audit log errors (Slice 1.7).
+func fromAuditError(err error) *apperrors.AppError {
+	if errors.Is(err, service.ErrInvalidAuditCursor) {
+		return apperrors.ValidationError("The cursor is invalid; start again from the first page.", "cursor")
+	}
+	return nil
 }

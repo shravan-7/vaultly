@@ -10,7 +10,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
-	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/pagination"
@@ -85,12 +84,8 @@ func secretTarget(w http.ResponseWriter, r *http.Request, withSecret bool) (ws, 
 }
 
 func (h *SecretHandler) fail(w http.ResponseWriter, err error, msg string, secretID uuid.UUID) {
-	appErr := httperr.FromService(err, msg)
-	if appErr.HTTPStatus >= http.StatusInternalServerError {
-		// Never logs values: the error carries ids only.
-		h.log.Error(msg, zap.Error(err), zap.Stringer("secret_id", secretID))
-	}
-	response.Error(w, appErr)
+	// Never logs values: the error carries ids only.
+	writeServiceError(w, h.log, err, msg, zap.Stringer("secret_id", secretID))
 }
 
 // listFilter reads the list query: type, environmentTag (or

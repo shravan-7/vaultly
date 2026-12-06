@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -79,18 +80,12 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 				return
 			}
 
-			_, err = authz.Authorize(r.Context(), userID, workspaceID)
-			switch {
-			case err == nil:
-			case errors.Is(err, service.ErrWorkspaceNotFound):
-				response.Error(w, apperrors.NotFound("Workspace not found."))
-				return
-			case errors.Is(err, service.ErrWorkspaceForbidden):
-				response.Error(w, apperrors.Forbidden("You don't have access to this workspace."))
-				return
-			default:
-				log.Error("authorize workspace", zap.Error(err), zap.String("workspace_id", workspaceID.String()))
-				response.Error(w, apperrors.Internal(err, "Failed to verify workspace access."))
+			if _, err = authz.Authorize(r.Context(), userID, workspaceID); err != nil {
+				appErr := httperr.FromService(err, "Failed to verify workspace access.")
+				if appErr.HTTPStatus >= http.StatusInternalServerError {
+					log.Error("authorize workspace", zap.Error(err), zap.String("workspace_id", workspaceID.String()))
+				}
+				response.Error(w, appErr)
 				return
 			}
 

@@ -8,8 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -212,17 +210,10 @@ func (s *WorkspaceService) Delete(ctx context.Context, userID, workspaceID uuid.
 	})
 }
 
-// normalizeWorkspaceName trims surrounding whitespace and enforces the length
-// and character rules.
 func normalizeWorkspaceName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > WorkspaceNameMaxLen {
+	name, ok := normalizeName(name, WorkspaceNameMaxLen)
+	if !ok {
 		return "", ErrInvalidWorkspaceName
-	}
-	for _, r := range name {
-		if unicode.IsControl(r) {
-			return "", ErrInvalidWorkspaceName
-		}
 	}
 	return name, nil
 }

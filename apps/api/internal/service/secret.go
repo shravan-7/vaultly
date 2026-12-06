@@ -38,7 +38,9 @@ func (e *SecretValidationError) Error() string { return e.Field + ": " + e.Messa
 // Is reports ErrInvalidSecret, so callers can match the category.
 func (e *SecretValidationError) Is(target error) bool { return target == ErrInvalidSecret }
 
-func invalidSecret(field, format string, args ...any) error {
+// invalidField is a field-level validation error, for secret and share-link
+// input alike (both map to 400 validation_error with the field named).
+func invalidField(field, format string, args ...any) error {
 	return &SecretValidationError{Field: field, Message: fmt.Sprintf(format, args...)}
 }
 
@@ -309,7 +311,7 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 	}
 	schema, ok := secretSchemas[in.Type]
 	if !ok {
-		return Secret{}, invalidSecret("type", "must be one of: password, api_key, env_file, ssh_key, db_credential")
+		return Secret{}, invalidField("type", "must be one of: password, api_key, env_file, ssh_key, db_credential")
 	}
 	label, err := normalizeSecretLabel(in.Label)
 	if err != nil {
@@ -327,8 +329,8 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 	if env == "" {
 		env = EnvOther
 	}
-	if !slices.Contains(environmentTags, env) {
-		return Secret{}, invalidSecret("environmentTag", "must be one of: production, staging, development, other")
+	if envErr := checkEnvironmentTag(env); envErr != nil {
+		return Secret{}, envErr
 	}
 	if expiryErr := s.checkExpiry(in.ExpiresAt); expiryErr != nil {
 		return Secret{}, expiryErr
@@ -367,14 +369,14 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 	}
 	if f.Type != "" {
 		if _, ok := secretSchemas[f.Type]; !ok {
-			return SecretPage{}, invalidSecret("type", "unknown secret type")
+			return SecretPage{}, invalidField("type", "unknown secret type")
 		}
 	}
 	if f.EnvironmentTag != "" && !slices.Contains(environmentTags, f.EnvironmentTag) {
-		return SecretPage{}, invalidSecret("environmentTag", "unknown environment tag")
+		return SecretPage{}, invalidField("environmentTag", "unknown environment tag")
 	}
 	if f.Status != "" && !slices.Contains([]string{SecretStatusActive, SecretStatusExpired, SecretStatusTrashed}, f.Status) {
-		return SecretPage{}, invalidSecret("status", "must be one of: active, expired, trashed")
+		return SecretPage{}, invalidField("status", "must be one of: active, expired, trashed")
 	}
 	tags, err := NormalizeTags(f.Tags)
 	if err != nil {
@@ -575,8 +577,8 @@ func (s *SecretService) metadataUpdate(in *SecretUpdate) (*SecretMetadataUpdate,
 		u.Tags = tags
 	}
 	if in.EnvironmentTag != nil {
-		if !slices.Contains(environmentTags, *in.EnvironmentTag) {
-			return nil, invalidSecret("environmentTag", "must be one of: production, staging, development, other")
+		if err := checkEnvironmentTag(*in.EnvironmentTag); err != nil {
+			return nil, err
 		}
 		u.EnvironmentTag = in.EnvironmentTag
 	}
@@ -590,7 +592,7 @@ func (s *SecretService) metadataUpdate(in *SecretUpdate) (*SecretMetadataUpdate,
 
 func (s *SecretService) checkExpiry(at *time.Time) error {
 	if at != nil && !at.After(s.now()) {
-		return invalidSecret("expiresAt", "must be in the future")
+		return invalidField("expiresAt", "must be in the future")
 	}
 	return nil
 }
@@ -630,27 +632,27 @@ func openSecretFields(c SecretCipher, secretID uuid.UUID, enc string) (SecretFie
 // has the same shape.
 func normalizeFields(schema secretSchema, in SecretFields) (SecretFields, error) {
 	if in == nil {
-		return nil, invalidSecret("fields", "are required")
+		return nil, invalidField("fields", "are required")
 	}
 	for name := range in {
 		if !slices.Contains(schema.fields, name) {
-			return nil, invalidSecret("fields."+name, "is not a field of this secret type")
+			return nil, invalidField("fields."+name, "is not a field of this secret type")
 		}
 	}
 	out := make(SecretFields, len(schema.fields))
 	for _, name := range schema.fields {
 		v := in[name]
 		if len(v) > SecretFieldMaxBytes {
-			return nil, invalidSecret("fields."+name, "must be at most %d bytes", SecretFieldMaxBytes)
+			return nil, invalidField("fields."+name, "must be at most %d bytes", SecretFieldMaxBytes)
 		}
 		if !utf8.ValidString(v) {
-			return nil, invalidSecret("fields."+name, "must be valid UTF-8")
+			return nil, invalidField("fields."+name, "must be valid UTF-8")
 		}
 		out[name] = v
 	}
 	for _, name := range schema.required {
 		if strings.TrimSpace(out[name]) == "" {
-			return nil, invalidSecret("fields."+name, "is required")
+			return nil, invalidField("fields."+name, "is required")
 		}
 	}
 	return out, nil
@@ -659,7 +661,7 @@ func normalizeFields(schema secretSchema, in SecretFields) (SecretFields, error)
 func normalizeSecretLabel(label string) (string, error) {
 	label = strings.TrimSpace(label)
 	if label == "" || utf8.RuneCountInString(label) > SecretLabelMaxLen || hasControl(label) {
-		return "", invalidSecret("label", "must be 1 to %d characters on one line", SecretLabelMaxLen)
+		return "", invalidField("label", "must be 1 to %d characters on one line", SecretLabelMaxLen)
 	}
 	return label, nil
 }
@@ -667,7 +669,7 @@ func normalizeSecretLabel(label string) (string, error) {
 func normalizeSecretDescription(description string) (string, error) {
 	description = strings.TrimSpace(description)
 	if utf8.RuneCountInString(description) > SecretDescriptionMaxLen {
-		return "", invalidSecret("description", "must be at most %d characters", SecretDescriptionMaxLen)
+		return "", invalidField("description", "must be at most %d characters", SecretDescriptionMaxLen)
 	}
 	return description, nil
 }
@@ -682,14 +684,14 @@ func NormalizeTags(tags []string) ([]string, error) {
 	for _, t := range tags {
 		t = strings.ToLower(strings.TrimSpace(t))
 		if !tagPattern.MatchString(t) {
-			return nil, invalidSecret("tags", "%q is not a valid tag: use up to 32 letters, digits, '.', '_' or '-'", t)
+			return nil, invalidField("tags", "%q is not a valid tag: use up to 32 letters, digits, '.', '_' or '-'", t)
 		}
 		if !slices.Contains(out, t) {
 			out = append(out, t)
 		}
 	}
 	if len(out) > SecretMaxTags {
-		return nil, invalidSecret("tags", "at most %d tags", SecretMaxTags)
+		return nil, invalidField("tags", "at most %d tags", SecretMaxTags)
 	}
 	return out, nil
 }
@@ -697,4 +699,11 @@ func NormalizeTags(tags []string) ([]string, error) {
 // Tags lists the workspace's tags for autocomplete.
 func (s *SecretService) Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagCount, error) {
 	return s.store.Tags(ctx, workspaceID)
+}
+
+func checkEnvironmentTag(tag string) error {
+	if !slices.Contains(environmentTags, tag) {
+		return invalidField("environmentTag", "must be one of: %s", strings.Join(environmentTags, ", "))
+	}
+	return nil
 }
