@@ -186,11 +186,14 @@ func TestRefresh_ConcurrentRefreshIsNotTheft(t *testing.T) {
 	assert.Equal(t, winner, res.refreshCookie().Value, "the same successor, not a new one")
 	assert.False(t, app.refreshRow(t, otherDevice).RevokedAt.Valid, "no session was ended")
 
-	// Without the kept successor (say Redis lost it), it's a retry instead:
-	// 409, and the cookie left alone so the first response's cookie survives.
+	// The successor is handed back once. A third request with the old
+	// token (or a lost Redis entry) gets the retry instead: 409, and the
+	// cookie left alone so the first response's cookie survives.
 	oldHash, err := opaquetoken.Hash(original)
 	require.NoError(t, err)
-	require.NoError(t, app.redis.Del(t.Context(), "refresh_successor:"+oldHash).Err())
+	exists, err := app.redis.Exists(t.Context(), "refresh_successor:"+oldHash).Result()
+	require.NoError(t, err)
+	assert.Zero(t, exists, "taken on first use")
 	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(original))
 	require.Equalf(t, http.StatusConflict, res.statusCode, "%s", res.body)
 	requireErrorCode(t, res.body, "refresh_superseded")

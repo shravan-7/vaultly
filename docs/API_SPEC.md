@@ -301,8 +301,8 @@ New refresh token set as `HttpOnly` cookie. Old refresh token immediately revoke
 **Errors:** `invalid_auth` (missing/invalid/expired/revoked refresh token; a
 replayed token also ends every session). A token rotated by another request
 less than 10 seconds ago (a second tab, or a response the browser never got)
-returns `200` with that rotation's **same** successor and cookie, while the
-successor is still live. Otherwise it returns `409 refresh_superseded`:
+returns `200` with that rotation's **same** successor and cookie, once, while
+the successor is still live. Otherwise it returns `409 refresh_superseded`:
 retry; nothing was revoked and the cookie is left alone (ADR-037).
 
 ---

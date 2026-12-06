@@ -29,9 +29,10 @@ func (s *RedisStore) Put(ctx context.Context, oldTokenHash, sealed string, ttl t
 	return s.rdb.Set(ctx, keyPrefix+oldTokenHash, sealed, ttl).Err()
 }
 
-// Get returns the sealed successor, or "" when there is none.
-func (s *RedisStore) Get(ctx context.Context, oldTokenHash string) (string, error) {
-	v, err := s.rdb.Get(ctx, keyPrefix+oldTokenHash).Result()
+// Take returns the sealed successor and deletes it atomically (GETDEL), or
+// "" when there is none.
+func (s *RedisStore) Take(ctx context.Context, oldTokenHash string) (string, error) {
+	v, err := s.rdb.GetDel(ctx, keyPrefix+oldTokenHash).Result()
 	if errors.Is(err, redis.Nil) {
 		return "", nil
 	}

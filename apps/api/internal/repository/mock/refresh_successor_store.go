@@ -25,10 +25,12 @@ func (s *RefreshSuccessorStore) Put(_ context.Context, oldTokenHash, sealed stri
 	return nil
 }
 
-func (s *RefreshSuccessorStore) Get(_ context.Context, oldTokenHash string) (string, error) {
+func (s *RefreshSuccessorStore) Take(_ context.Context, oldTokenHash string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.kept[oldTokenHash], nil
+	v := s.kept[oldTokenHash]
+	delete(s.kept, oldTokenHash)
+	return v, nil
 }
 
 // Sealed returns what's kept for oldTokenHash, so tests can check it holds

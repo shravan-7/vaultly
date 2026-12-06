@@ -18,8 +18,9 @@ import (
 // ErrRefreshTokenSuperseded.
 type RefreshSuccessorStore interface {
 	Put(ctx context.Context, oldTokenHash, sealed string, ttl time.Duration) error
-	// Get returns the sealed successor, or "" when there is none.
-	Get(ctx context.Context, oldTokenHash string) (string, error)
+	// Take returns the sealed successor and removes it in one step, or ""
+	// when there is none: each successor is handed back at most once.
+	Take(ctx context.Context, oldTokenHash string) (string, error)
 }
 
 // refreshSuccessor is what's kept: enough to hand the same token back.

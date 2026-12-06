@@ -197,12 +197,14 @@ func (s *RefreshTokenService) rememberSuccessor(ctx context.Context, oldPlain, o
 }
 
 // reissue returns the old token's successor if it was kept and is still
-// live (not signed out, rotated or expired since), else nil.
+// live (not signed out, rotated or expired since), else nil. It is handed
+// back once: the entry is taken, so a second reuse in the window gets the
+// retry (409), and a thief who isn't first gets nothing usable.
 func (s *RefreshTokenService) reissue(ctx context.Context, oldPlain, oldHash string) *RefreshTokenData {
 	if s.successors == nil {
 		return nil
 	}
-	sealed, err := s.successors.Get(ctx, oldHash)
+	sealed, err := s.successors.Take(ctx, oldHash)
 	if err != nil || sealed == "" {
 		return nil
 	}

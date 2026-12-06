@@ -250,10 +250,17 @@ func TestRefreshTokenService_ReuseGraceReissuesTheSuccessor(t *testing.T) {
 	assert.Equal(t, first.Token, again.Token)
 	assert.Equal(t, first.ID, again.ID)
 
-	// Once the successor itself is gone (signed out), there's nothing to
-	// hand back: retry, and nothing else changes.
-	require.NoError(t, svc.Revoke(ctx, first.ID))
+	// Handed back once only: a second reuse in the window gets the retry.
 	_, _, err = svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrRefreshTokenSuperseded)
+
+	// A successor signed out since isn't handed back either.
+	other, err := svc.Issue(ctx, userID, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+	_, otherNext, err := svc.Rotate(ctx, other.Token, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
+	require.NoError(t, svc.Revoke(ctx, otherNext.ID))
+	_, _, err = svc.Rotate(ctx, other.Token, time.Hour, "127.0.0.1", "TestAgent")
 	require.ErrorIs(t, err, service.ErrRefreshTokenSuperseded)
 
 	// After the window, reuse is theft as always.

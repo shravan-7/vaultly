@@ -56,7 +56,9 @@ on every device. Nothing was stolen; the user just had two tabs open.
      tokens; only someone presenting the old token can open its entry.
    - A reuse within the window gets that same successor back, with the
      cookie set again, as long as it is still live (not signed out, rotated
-     or expired since).
+     or expired since). It is handed back **once**: the entry is taken
+     atomically (`GETDEL`). A second reuse in the window gets the retry,
+     and after the window, the theft response.
    - If it isn't, or the entry is gone (Redis lost it), the answer is the
      §1 retry, `409 refresh_superseded`, and the client's §4 retry loop.
    - This is the "reuse interval" that Auth0 and Okta use.
@@ -64,10 +66,12 @@ on every device. Nothing was stolen; the user just had two tabs open.
 ## Consequences
 
 - **Cost:** a thief who replays a stolen token within 10 seconds of the
-  legitimate rotation now gets the same successor as the user, a working
-  session. Detection isn't lost, only delayed: both now hold the same
-  token. Whichever rotates it first makes the other's next use a reuse,
-  which ends every session once outside the window. Stealing a token and
+  legitimate rotation, and before anyone else reuses it, gets the same
+  successor as the user, a working session. Only the first reuse can win
+  that; any later one gets the retry and then, outside the window, the
+  theft response. Detection isn't lost, only delayed: both now hold the
+  same token, and whichever rotates it first makes the other's next use a
+  reuse, which ends every session once outside the window. Stealing a token and
   replaying it within seconds of the user's own refresh is a narrow window
   for an attacker; a lost response on every navigation-mid-refresh was a
   common failure.
