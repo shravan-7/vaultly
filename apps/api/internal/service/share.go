@@ -38,6 +38,7 @@ const (
 	AuditShareLinkCreated      = "share_link.created"
 	AuditShareLinkViewed       = "share_link.viewed"
 	AuditShareLinkRevoked      = "share_link.revoked"
+	AuditShareLinkUnlocked     = "share_link.unlocked"
 	AuditShareLinkUnlockFailed = "share_link.unlock_failed"
 	ResourceShareLink          = "share_link"
 	// shareRecipient names the anonymous viewer in the audit log.
@@ -354,6 +355,10 @@ func (s *ShareService) Unlock(ctx context.Context, token, password string) (stri
 	}
 	if resetErr := s.throttle.Reset(ctx, key); resetErr != nil {
 		return "", resetErr
+	}
+	// No unlock without its record, as for failures.
+	if recErr := s.record(ctx, &link, nil, shareRecipient, AuditShareLinkUnlocked, map[string]any{}); recErr != nil {
+		return "", recErr
 	}
 	unlock, err := opaquetoken.Generate(ShareUnlockTTL)
 	if err != nil {

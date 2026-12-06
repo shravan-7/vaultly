@@ -21,6 +21,15 @@ type SecretStore struct {
 	secrets  map[uuid.UUID]*service.Secret
 	versions map[uuid.UUID][]service.SecretVersion // by secret id, oldest first
 	current  map[uuid.UUID]uuid.UUID               // secret id -> current version id
+	// onTrash revokes a trashed secret's share links (set by ShareLinkStore).
+	onTrash func(secretID uuid.UUID) int
+}
+
+func (s *SecretStore) isTrashed(id uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sec, ok := s.secrets[id]
+	return ok && sec.Status == service.SecretStatusTrashed
 }
 
 // NewSecretStore returns an empty in-memory secret store.
@@ -207,16 +216,22 @@ func (s *SecretStore) Update(_ context.Context, workspaceID, vaultID, id uuid.UU
 	return nil
 }
 
-func (s *SecretStore) Trash(_ context.Context, workspaceID, vaultID, id uuid.UUID) error {
+func (s *SecretStore) Trash(_ context.Context, workspaceID, vaultID, id uuid.UUID) (int, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	sec, ok := s.find(workspaceID, vaultID, id)
 	if !ok || sec.Status == service.SecretStatusTrashed {
-		return service.ErrSecretNotFound
+		s.mu.Unlock()
+		return 0, service.ErrSecretNotFound
 	}
 	sec.Status = service.SecretStatusTrashed
 	sec.UpdatedAt = time.Now()
-	return nil
+	onTrash := s.onTrash
+	s.mu.Unlock()
+	if onTrash == nil {
+		return 0, nil
+	}
+	// Like the postgres query, trashing revokes the secret's share links.
+	return onTrash(id), nil
 }
 
 func (s *SecretStore) Restore(_ context.Context, workspaceID, vaultID, id uuid.UUID) error {

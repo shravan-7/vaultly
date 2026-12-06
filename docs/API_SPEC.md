@@ -1427,6 +1427,8 @@ minutes, bound to whoever unlocked: the link alone isn't enough to reveal
 { "data": { "unlockToken": "<64 hex characters>", "expiresInSeconds": 300 } }
 ```
 
+A correct password is recorded as `share_link.unlocked`.
+
 **Errors:** `401 invalid_auth` (wrong password; recorded as
 `share_link.unlock_failed`), `401 account_locked` (10 wrong passwords lock the
 link's unlock for 15 minutes), `validation_error` (link has no password),
@@ -1444,7 +1446,9 @@ endpoint (and no query) that changes or removes an entry.
 `secret.version_restored`, `secret.version_labeled`, `vault.created`,
 `vault.updated`, `vault.deleted`, `workspace.created`, `workspace.renamed`,
 `workspace.deleted`, `share_link.created`, `share_link.viewed`,
-`share_link.revoked`, `share_link.unlock_failed`. Metadata never holds secret
+`share_link.revoked`, `share_link.unlocked`, `share_link.unlock_failed`.
+`secret.deleted` carries `revokedShareLinks` when trashing revoked links.
+Metadata never holds secret
 values.
 
 ### GET /audit-logs

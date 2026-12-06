@@ -30,6 +30,12 @@ export function describeEntry(e: AuditEntry): string {
       return str("versionLabel")
         ? `v${num("version")} labeled “${str("versionLabel")}”`
         : `v${num("version")} label cleared`;
+    case "secret.deleted": {
+      const revoked = num("revokedShareLinks");
+      return revoked
+        ? `moved to trash · ${revoked} share link${revoked === 1 ? "" : "s"} revoked`
+        : "";
+    }
     case "secret.restored":
       return `out of the trash (${str("status") ?? "active"})`;
     case "vault.updated": {
@@ -48,6 +54,8 @@ export function describeEntry(e: AuditEntry): string {
       const max = num("maxViews");
       return `view ${num("viewCount")}${max ? ` of ${max}` : ""} · v${num("version")}`;
     }
+    case "share_link.unlocked":
+      return "correct password";
     case "share_link.unlock_failed":
       return `wrong password (attempt ${num("attempt")})`;
     case "share_link.revoked":

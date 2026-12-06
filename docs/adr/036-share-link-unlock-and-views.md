@@ -25,7 +25,8 @@ sketch.
 2. **Wrong passwords are throttled per link and logged.** Ten wrong
    passwords lock a link's unlock for 15 minutes, even against the right
    password. This uses the same atomic Redis counter as the account lockout
-   (ADR-027). Each failure records `share_link.unlock_failed`. The public
+   (ADR-027). Each failure records `share_link.unlock_failed`, and each
+   success `share_link.unlocked`. The public
    endpoints also sit under the per-IP auth budget (ADR-026).
 
 3. **A view is spent atomically.** One conditional `UPDATE … SET
@@ -34,6 +35,8 @@ sketch.
    reveals against a 3-view link, exactly 3 succeed. Spending the view,
    decrypting and recording `share_link.viewed` happen in one transaction, so
    no view is lost without values, and no values leave without the record.
+   The same `UPDATE` re-checks that the secret can still be served (see 5),
+   so a link can't spend a view on a secret that went away after the lookup.
 
 4. **Looking is free; opening is explicit.** `GET /share/{token}` (label,
    type, expiry, views left, password needed) never spends a view or
@@ -44,20 +47,34 @@ sketch.
 5. **Links are snapshots, and die with their secret.** A link pins the
    version that was current when it was made; later edits don't change what
    it shows. A link stops working (410 `share_link_expired`) if it is
-   revoked, expires, or its secret is trashed or its vault or workspace
-   deleted. Expired secrets can't be shared (422 `secret_expired`).
+   revoked, expires, or its secret is trashed or expired or its vault or
+   workspace deleted. Expired secrets can't be shared (422 `secret_expired`),
+   and for the same reason an existing link stops serving once its secret
+   expires; it works again if the owner extends the expiry.
+   Trashing a secret **revokes** its links in the same statement, rather than
+   pausing them: restoring the secret doesn't bring back a link its owner
+   may have trashed it to kill. The trash's audit entry counts them
+   (`revokedShareLinks`).
 
 6. **The URL is shown once.** Only the token's hash is stored, so the API
    returns the token (and the web path `/share/<token>`) at creation only.
    Listings can't reproduce it. The web app builds the full URL from its own
    origin, so the API needs no web-URL setting.
 
-7. **No leaks through the browser.** Public responses are
+7. **The token is a bearer credential everywhere.** Only its hash is in
+   the database, and the API's access log redacts the path segment after
+   `/share/`, so neither a database dump nor a log bundle can redeem a link.
+   The public lookups (`GetShareLinkByTokenHash`, `ConsumeShareLinkView`)
+   are the one exception to "every query filters by `workspace_id`"
+   (CONTEXT.md): the recipient has no workspace, and the token hash is the
+   tenant key. Everything they return is the link's own workspace's data.
+
+8. **No leaks through the browser.** Public responses are
    `Cache-Control: no-store` and `Referrer-Policy: no-referrer`. The page is
    `noindex` with `referrer: no-referrer`. Recipient requests use plain
    `fetch` without credentials, never the app's auth client.
 
-8. **Policy values.** TTL is `1h`, `24h` or `7d`. Max views is 1–1000 or
+9. **Policy values.** TTL is `1h`, `24h` or `7d`. Max views is 1–1000 or
    unlimited. Link passwords are 8–72 bytes (bcrypt's limit), hashed at cost
    12 (SECURITY.md §6). Recipients are logged as `share link recipient`, with
    their IP and user agent.

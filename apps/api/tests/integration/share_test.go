@@ -210,10 +210,52 @@ func TestShare_ListRevokeAndIsolation(t *testing.T) {
 	res = publicGet(t, b.Token, "")
 	assert.Equal(t, http.StatusGone, res.statusCode)
 
+	// ...for good: they were revoked, so restoring the secret doesn't revive them.
+	res = e.do(t, http.MethodPost, "/"+s.ID+"/restore", nil)
+	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
+	res = publicGet(t, b.Token, "")
+	assert.Equal(t, http.StatusGone, res.statusCode)
+	for _, l := range list(e, "?status=all") {
+		assert.Equalf(t, "revoked", l.State, "link %s", l.ID)
+	}
+
+	// A malformed secret filter is an empty page that still carries meta.
+	res = app.do(t, http.MethodGet, "/api/v1/share-links?secretId=nope", nil, withBearer(e.token), withWorkspace(e.ws))
+	require.Equal(t, http.StatusOK, res.statusCode)
+	assert.Contains(t, string(res.body), `"total":0`)
+
 	// Validation.
 	s2 := e.create(t, map[string]any{"type": "password", "label": "Q", "fields": map[string]string{"password": "p"}})
 	for _, body := range []map[string]any{{"ttl": "2d"}, {"ttl": "1h", "maxViews": 0}, {"ttl": "1h", "password": "short"}} {
 		res = e.do(t, http.MethodPost, "/"+s2.ID+"/share", body)
 		assert.Equalf(t, http.StatusBadRequest, res.statusCode, "%v: %s", body, res.body)
 	}
+}
+
+// A link stops serving once its secret expires (it couldn't be created
+// then either), but its owner still sees it, as expired.
+func TestShare_ExpiredSecretEndsLinks(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "p"}})
+	link := e.share(t, s.ID, map[string]any{"ttl": "1h"})
+	require.Equal(t, http.StatusOK, publicGet(t, link.Token, "").statusCode)
+
+	_, err := app.pool.Exec(context.Background(), `UPDATE secrets SET expires_at = now() - interval '1 minute' WHERE id = $1`, s.ID)
+	require.NoError(t, err)
+	res := publicGet(t, link.Token, "?reveal=true")
+	assert.Equal(t, http.StatusGone, res.statusCode)
+	requireErrorCode(t, res.body, "share_link_expired")
+	var views int
+	require.NoError(t, app.pool.QueryRow(context.Background(), `SELECT view_count FROM share_links WHERE id = $1`, link.ID).Scan(&views))
+	assert.Zero(t, views, "no view spent")
+
+	res = app.do(t, http.MethodGet, "/api/v1/share-links?status=all", nil, withBearer(e.token), withWorkspace(e.ws))
+	require.Equal(t, http.StatusOK, res.statusCode)
+	var out struct{ Data []dto.ShareLinkResponse }
+	require.NoError(t, json.Unmarshal(res.body, &out))
+	require.Len(t, out.Data, 1)
+	assert.Equal(t, "expired", out.Data[0].State)
+	res = app.do(t, http.MethodGet, "/api/v1/share-links", nil, withBearer(e.token), withWorkspace(e.ws))
+	assert.NotContains(t, string(res.body), link.ID, "not among active links")
 }

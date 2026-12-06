@@ -205,7 +205,9 @@ type SecretStore interface {
 	// Update applies a metadata update to a live secret, or ErrSecretNotFound.
 	Update(ctx context.Context, workspaceID, vaultID, id uuid.UUID, u *SecretMetadataUpdate) error
 	// Trash moves a live secret to the trash, or ErrSecretNotFound.
-	Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
+	// Trash moves a secret to the trash and revokes its share links,
+	// returning how many it revoked.
+	Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (int, error)
 	// Restore takes a trashed secret out of the trash, or ErrSecretNotFound.
 	Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error
 	// ListVersions returns a secret's versions newest first, without
@@ -507,7 +509,8 @@ func secretChanges(before, after *Secret) map[string]any {
 	return meta
 }
 
-// Trash soft-deletes a secret.
+// Trash soft-deletes a secret and revokes its share links: restoring it
+// later doesn't bring them back (ADR-036).
 func (s *SecretService) Trash(ctx context.Context, workspaceID, vaultID, id, userID uuid.UUID) error {
 	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
 		return err
@@ -517,10 +520,15 @@ func (s *SecretService) Trash(ctx context.Context, workspaceID, vaultID, id, use
 		if err != nil {
 			return err
 		}
-		if err := s.store.Trash(ctx, workspaceID, vaultID, id); err != nil {
+		revoked, err := s.store.Trash(ctx, workspaceID, vaultID, id)
+		if err != nil {
 			return err
 		}
-		return s.record(ctx, &sec, userID, AuditSecretDeleted, nil)
+		var meta map[string]any
+		if revoked > 0 {
+			meta = map[string]any{"revokedShareLinks": revoked}
+		}
+		return s.record(ctx, &sec, userID, AuditSecretDeleted, meta)
 	})
 }
 

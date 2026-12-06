@@ -644,13 +644,24 @@ func (q *Queries) SetSecretVersionLabel(ctx context.Context, arg SetSecretVersio
 	return result.RowsAffected(), nil
 }
 
-const trashSecret = `-- name: TrashSecret :execrows
-UPDATE secrets
-SET status = 'trashed', deleted_at = now(), updated_at = now()
-WHERE id = $1
-  AND vault_id = $2
-  AND workspace_id = $3
-  AND deleted_at IS NULL
+const trashSecret = `-- name: TrashSecret :one
+WITH trashed AS (
+    UPDATE secrets AS sec
+    SET status = 'trashed', deleted_at = now(), updated_at = now()
+    WHERE sec.id = $1
+      AND sec.vault_id = $2
+      AND sec.workspace_id = $3
+      AND sec.deleted_at IS NULL
+    RETURNING sec.id AS secret_id
+), revoked AS (
+    UPDATE share_links AS l
+    SET revoked_at = now()
+    WHERE l.secret_id IN (SELECT t.secret_id FROM trashed AS t)
+      AND l.revoked_at IS NULL
+    RETURNING l.id
+)
+SELECT (SELECT count(*) FROM trashed)::bigint AS trashed,
+       (SELECT count(*) FROM revoked)::bigint AS revoked_links
 `
 
 type TrashSecretParams struct {
@@ -659,12 +670,19 @@ type TrashSecretParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 }
 
-func (q *Queries) TrashSecret(ctx context.Context, arg TrashSecretParams) (int64, error) {
-	result, err := q.db.Exec(ctx, trashSecret, arg.ID, arg.VaultID, arg.WorkspaceID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type TrashSecretRow struct {
+	Trashed      int64 `json:"trashed"`
+	RevokedLinks int64 `json:"revoked_links"`
+}
+
+// Into the trash. Its share links are revoked in the same statement, so they
+// stay dead if the secret is restored (ADR-036). trashed is 0 when there was
+// no such untrashed secret.
+func (q *Queries) TrashSecret(ctx context.Context, arg TrashSecretParams) (TrashSecretRow, error) {
+	row := q.db.QueryRow(ctx, trashSecret, arg.ID, arg.VaultID, arg.WorkspaceID)
+	var i TrashSecretRow
+	err := row.Scan(&i.Trashed, &i.RevokedLinks)
+	return i, err
 }
 
 const updateSecret = `-- name: UpdateSecret :exec

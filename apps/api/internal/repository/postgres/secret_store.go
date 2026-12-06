@@ -270,17 +270,17 @@ func (s *secretStore) Update(ctx context.Context, workspaceID, vaultID, id uuid.
 	return s.queries(ctx).UpdateSecret(ctx, params)
 }
 
-func (s *secretStore) Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error {
-	n, err := s.queries(ctx).TrashSecret(ctx, sqlc.TrashSecretParams{
+func (s *secretStore) Trash(ctx context.Context, workspaceID, vaultID, id uuid.UUID) (int, error) {
+	row, err := s.queries(ctx).TrashSecret(ctx, sqlc.TrashSecretParams{
 		ID: toPgUUID(id), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if n == 0 {
-		return service.ErrSecretNotFound
+	if row.Trashed == 0 {
+		return 0, service.ErrSecretNotFound
 	}
-	return nil
+	return int(row.RevokedLinks), nil
 }
 
 func (s *secretStore) Restore(ctx context.Context, workspaceID, vaultID, id uuid.UUID) error {

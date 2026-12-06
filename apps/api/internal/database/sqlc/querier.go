@@ -12,8 +12,10 @@ import (
 
 type Querier interface {
 	// Atomically spends one view of a usable link and returns the new count.
-	// No row means the link isn't usable (revoked, expired or exhausted), so
-	// concurrent viewers can never exceed max_views.
+	// No row means the link isn't usable (revoked, expired or exhausted, or its
+	// secret stopped being servable since the lookup), so concurrent viewers can
+	// never exceed max_views. Trashing a secret revokes its links in one
+	// statement, which this row lock serialises against.
 	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (int32, error)
 	// ListSecrets' filtered total, for a page past the end.
 	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
@@ -57,8 +59,9 @@ type Querier interface {
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
 	GetSecretVersionByID(ctx context.Context, arg GetSecretVersionByIDParams) (SecretVersion, error)
 	GetShareLink(ctx context.Context, arg GetShareLinkParams) (GetShareLinkRow, error)
-	// Public lookup. Also reports whether the shared secret is still reachable:
-	// a trashed secret, deleted vault or deleted workspace ends its links.
+	// Public lookup. Also reports whether the shared secret can still be served:
+	// a trashed or expired secret, deleted vault or deleted workspace ends its
+	// links (an expired secret can't be shared either, ADR-036).
 	GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (GetShareLinkByTokenHashRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
@@ -142,7 +145,10 @@ type Querier interface {
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
 	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
-	TrashSecret(ctx context.Context, arg TrashSecretParams) (int64, error)
+	// Into the trash. Its share links are revoked in the same statement, so they
+	// stay dead if the secret is restored (ADR-036). trashed is 0 when there was
+	// no such untrashed secret.
+	TrashSecret(ctx context.Context, arg TrashSecretParams) (TrashSecretRow, error)
 	// Partial update: a NULL argument keeps the current value. expires_at is
 	// replaced (possibly with NULL, clearing it) only when set_expires_at is true.
 	UpdateSecret(ctx context.Context, arg UpdateSecretParams) error

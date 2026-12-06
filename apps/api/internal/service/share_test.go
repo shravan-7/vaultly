@@ -121,6 +121,8 @@ func TestShare_PasswordUnlock(t *testing.T) {
 
 	unlock, err := f.shares.Unlock(ctx, created.Token, "correct horse")
 	require.NoError(t, err)
+	assert.Equal(t, service.AuditShareLinkUnlocked, f.audit.Actions()[len(f.audit.Actions())-1],
+		"a successful unlock is recorded too")
 	_, _, err = f.shares.Reveal(ctx, created.Token, strings.Repeat("ab", 32))
 	require.ErrorIs(t, err, service.ErrShareLinkNeedsUnlock, "someone else's unlock token doesn't work")
 	_, fields, err := f.shares.Reveal(ctx, created.Token, unlock)
@@ -166,11 +168,34 @@ func TestShare_ExpiryRevocationAndGoneSecret(t *testing.T) {
 	require.NoError(t, f.svc.Trash(ctx, f.ws, f.vault, f.secret.ID, f.user))
 	_, err = f.shares.Inspect(ctx, live.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkExpired, "trashing the secret ends its links")
+	_, err = f.svc.Restore(ctx, f.ws, f.vault, f.secret.ID, f.user)
+	require.NoError(t, err)
+	_, err = f.shares.Inspect(ctx, live.Token)
+	require.ErrorIs(t, err, service.ErrShareLinkExpired, "restoring the secret doesn't revive its links")
+	trashed := f.audit.Entries()
+	assert.Contains(t, string(trashed[len(trashed)-2].Metadata), `"revokedShareLinks":2`,
+		"the trash entry counts the links it revoked: the live one and the time-expired one")
 
 	for _, bad := range []string{"", "nope", strings.Repeat("zz", 32), strings.Repeat("ab", 32)} {
 		_, err = f.shares.Inspect(ctx, bad)
 		require.ErrorIsf(t, err, service.ErrShareLinkNotFound, "token %q", bad)
 	}
+}
+
+// A link stops serving once its secret expires, as it couldn't be created then.
+func TestShare_ExpiredSecretEndsLinks(t *testing.T) {
+	ctx := context.Background()
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "1h"})
+	f.store.SetExpiresAt(f.secret.ID, time.Now().Add(-time.Minute))
+	_, err := f.shares.Inspect(ctx, created.Token)
+	require.ErrorIs(t, err, service.ErrShareLinkExpired)
+	_, _, err = f.shares.Reveal(ctx, created.Token, "")
+	require.ErrorIs(t, err, service.ErrShareLinkExpired)
+	page, err := f.shares.List(ctx, f.ws, nil, false, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, page.Links, 1, "still listed for its owner")
+	assert.Equal(t, service.ShareStateExpired, page.Links[0].State(time.Now()))
 }
 
 func TestShare_Audit(t *testing.T) {

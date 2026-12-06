@@ -111,7 +111,8 @@ func (h *ShareHandler) List(w http.ResponseWriter, r *http.Request) {
 	if raw := q.Get("secretId"); raw != "" {
 		id, err := uuid.Parse(raw)
 		if err != nil {
-			response.Success(w, http.StatusOK, []dto.ShareLinkResponse{})
+			// No secret has a malformed id: an empty page, still with meta.
+			response.SuccessWithMeta(w, http.StatusOK, []dto.ShareLinkResponse{}, pagination.NewMeta(pagination.FromQuery(q), 0))
 			return
 		}
 		secretID = &id
