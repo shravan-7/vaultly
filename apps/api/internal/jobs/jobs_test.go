@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -41,16 +42,27 @@ func (s *sharePurgerStub) PurgeEndedShareLinks(context.Context) error {
 	return s.err
 }
 
+type emailStub struct {
+	payloads [][]byte
+	err      error
+}
+
+func (e *emailStub) SendEmail(_ context.Context, payload []byte) error {
+	e.payloads = append(e.payloads, payload)
+	return e.err
+}
+
 func TestPurgeTask_HasPurgeType(t *testing.T) {
 	task := jobs.NewPurgeExpiredTokensTask()
 	assert.Equal(t, jobs.TypePurgeExpiredTokens, task.Type())
 	assert.Equal(t, jobs.TypeExpireSecrets, jobs.NewExpireSecretsTask().Type())
 	assert.Equal(t, jobs.TypePurgeEndedShareLinks, jobs.NewPurgeEndedShareLinksTask().Type())
+	assert.Equal(t, jobs.TypeSendEmail, jobs.NewSendEmailTask([]byte("x")).Type())
 }
 
 func TestMux_RoutesEachTaskToItsHandler(t *testing.T) {
-	purger, expirer, shares := &purgerStub{}, &expirerStub{}, &sharePurgerStub{}
-	mux := jobs.NewMux(jobs.Handlers{Tokens: purger, Secrets: expirer, ShareLinks: shares})
+	purger, expirer, shares, email := &purgerStub{}, &expirerStub{}, &sharePurgerStub{}, &emailStub{}
+	mux := jobs.NewMux(jobs.Handlers{Tokens: purger, Secrets: expirer, ShareLinks: shares, Email: email})
 
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask()))
 	assert.Equal(t, 1, purger.calls)
@@ -63,14 +75,19 @@ func TestMux_RoutesEachTaskToItsHandler(t *testing.T) {
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeEndedShareLinksTask()))
 	assert.Equal(t, 1, shares.calls)
 	assert.Equal(t, 1, purger.calls)
+
+	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewSendEmailTask([]byte("sealed"))))
+	assert.Equal(t, [][]byte{[]byte("sealed")}, email.payloads, "the handler gets the task's payload untouched")
 }
 
-// A failed task returns an error so asynq retries it with backoff.
+// A failed task returns an error so asynq retries it with backoff, and a
+// SkipRetry from the handler survives the wrapping so asynq archives instead.
 func TestMux_FailuresAreReturnedForRetry(t *testing.T) {
 	mux := jobs.NewMux(jobs.Handlers{
 		Tokens:     &purgerStub{err: errors.New("db down")},
 		Secrets:    &expirerStub{err: errors.New("db gone")},
 		ShareLinks: &sharePurgerStub{err: errors.New("db away")},
+		Email:      &emailStub{err: errors.Join(errors.New("rejected"), asynq.SkipRetry)},
 	})
 	err := mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask())
 	require.ErrorContains(t, err, "db down")
@@ -78,4 +95,6 @@ func TestMux_FailuresAreReturnedForRetry(t *testing.T) {
 	require.ErrorContains(t, err, "db gone")
 	err = mux.ProcessTask(context.Background(), jobs.NewPurgeEndedShareLinksTask())
 	require.ErrorContains(t, err, "db away")
+	err = mux.ProcessTask(context.Background(), jobs.NewSendEmailTask(nil))
+	require.ErrorIs(t, err, asynq.SkipRetry)
 }

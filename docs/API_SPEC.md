@@ -311,6 +311,9 @@ retry; nothing was revoked and the cookie is left alone (ADR-037).
 
 **Auth required:** No
 
+The emailed link is `APP_WEB_URL/verify-email#token=<token>`; the web page
+reads the token from the fragment and posts it here (ADR-040).
+
 **Request:**
 
 ```json
@@ -320,10 +323,51 @@ retry; nothing was revoked and the cookie is left alone (ADR-037).
 **Response `200`:**
 
 ```json
-{ "data": { "message": "Email verified successfully." } }
+{ "data": { "message": "Email verified successfully.", "user": { "id": "uuid", "email": "…", "fullName": "…", "emailVerified": true, "createdAt": "…" } } }
 ```
 
-**Errors:** `bad_request` (invalid or expired token)
+**Errors:** `invalid_auth` (`401`: invalid, expired or already-used token)
+
+---
+
+### POST /auth/email-verification/request
+
+**Auth required:** No · **Rate limit:** auth budget (per IP)
+
+Emails a verification link (valid 24 hours) if the address belongs to an
+unverified account. Registration sends one automatically.
+
+**Request:** `{ "email": "user@example.com" }`
+
+**Response `200`:** the same body for every address, so it can't be used to
+find accounts:
+
+```json
+{ "data": { "message": "If an account exists with this email, a verification link has been sent." } }
+```
+
+At most one verification email per account per minute; requests inside that
+window are answered the same way and send nothing.
+
+---
+
+### POST /auth/email-verification/resend
+
+**Auth required:** Yes
+
+Emails the signed-in user a fresh verification link (Slice 2.1).
+
+**Request:** _(empty body)_
+
+**Response `202`:**
+
+```json
+{ "data": { "message": "Verification email sent." } }
+```
+
+**Errors:** `conflict` (`409`: already verified), `rate_limit_exceeded`
+(`429`, with `Retry-After` in seconds: one email per account per minute,
+counting the one sent at registration)
 
 ---
 

@@ -47,6 +47,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/ratelimit"
 	"github.com/shravan-7/vaultly/internal/refreshsuccessor"
+	"github.com/shravan-7/vaultly/internal/repository/mock"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
@@ -79,7 +80,13 @@ type testApp struct {
 	buildRouter func(scope string, authLimit, userLimit int) http.Handler
 	db          *sqlc.Queries
 	logs        *observer.ObservedLogs
-	client      *http.Client // no cookie jar: refresh token is ferried explicitly
+
+	// mail records the account emails the stack sends instead of queueing
+	// them; cooldown is their per-account pacing, cleared by the request
+	// helpers. TestAccountEmailPipeline_* covers the real queue and worker.
+	mail     *mock.AccountMailer
+	cooldown *mock.EmailCooldown
+	client   *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -156,8 +163,8 @@ func TestMain(m *testing.M) {
 // httptest.Server. JWT keys are generated in-memory (nothing committed); config
 // is built directly (no config.Load / env). AppEnv is "development" so the
 // refresh cookie is non-Secure and would ride a cookie jar — though tests ferry
-// the refresh token explicitly. The user handler's logger is an observer so the
-// debug-emitted reset/verify plaintext tokens are recoverable in tests.
+// the refresh token explicitly. Account emails go to a recording mailer, so
+// tests read reset and verification tokens from what was "sent".
 func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	dbPool := &database.Pool{Pool: pool}
 
@@ -200,7 +207,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// The real Redis-backed failed-login guard (ADR-027). Tests use unique
 	// emails, so their counters never collide.
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb), testLoginMaxAttempts, 15*time.Minute, logger)
-	userSvc := service.NewUserService(userStore, singleUseStore, sessions, loginGuard, hasher, transactor, logger)
+	mailer, cooldown := mock.NewAccountMailer(), mock.NewEmailCooldown()
+	accountEmails := service.NewAccountEmails(singleUseStore, mailer, cooldown, logger)
+	userSvc := service.NewUserService(userStore, singleUseStore, sessions, loginGuard, hasher, transactor, accountEmails, logger)
 
 	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
@@ -241,8 +250,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 
 	// buildRouter assembles the real router over this stack with a real
-	// Redis-backed auth rate limiter. Access logger is a nop so the observer
-	// holds only the user handler's reset/verify token lines. enableDocs=false
+	// Redis-backed auth rate limiter. Access logger is a nop. enableDocs=false
 	// keeps the surface minimal.
 	buildRouter := func(scope string, authLimit, userLimit int) http.Handler {
 		store := ratelimit.NewRedisStore(rdb)
@@ -270,6 +278,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		redis:       rdb,
 		db:          sqlc.New(dbPool),
 		logs:        logs,
+		mail:        mailer,
+		cooldown:    cooldown,
 		client:      &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:     privB64,
 		jwtPub:      pubB64,
@@ -541,54 +551,51 @@ func (a *testApp) expireRefreshToken(t *testing.T, plainRefreshToken string) {
 	require.NoError(t, err)
 }
 
-// tokensSince returns every plaintext token logged under message since the given
-// observer index. extractToken takes the first match; the enumeration-safety
-// test asserts it stays empty for an unknown email (no issued token = no oracle).
-func (a *testApp) tokensSince(since int, message string) []string {
+// mailCount is the number of account emails sent so far; pass it to
+// tokensSince to see only what a request sent.
+func (a *testApp) mailCount() int {
+	return len(a.mail.Sent())
+}
+
+// tokensSince returns the token of every kind email sent since index since
+// (see mailCount). The enumeration-safety tests assert it stays empty for an
+// unknown email (no email = no oracle).
+func (a *testApp) tokensSince(since int, kind service.AccountEmailKind) []string {
 	var tokens []string
-	entries := a.logs.All()[since:]
-	for i := range entries { // index, not range-copy: each entry is ~160 bytes
-		if entries[i].Message != message {
-			continue
-		}
-		if v, ok := entries[i].ContextMap()["token"].(string); ok {
-			tokens = append(tokens, v)
+	sent := a.mail.Sent()[since:]
+	for i := range sent {
+		if sent[i].Kind == kind {
+			tokens = append(tokens, sent[i].Token)
 		}
 	}
 	return tokens
 }
 
-// extractToken returns the first plaintext token logged under message since the
-// given index (the reset / verification "issued" debug lines). Fails the test if
-// none is found.
-func (a *testApp) extractToken(t *testing.T, since int, message string) string {
+// requestAccountToken posts {"email": email} to path, asserts the
+// enumeration-safe 200, and returns the token the resulting kind email
+// carried. The per-account cooldown is cleared first so repeated requests
+// in one test each send.
+func (a *testApp) requestAccountToken(t *testing.T, path, email string, kind service.AccountEmailKind) string {
 	t.Helper()
-	if tokens := a.tokensSince(since, message); len(tokens) > 0 {
-		return tokens[0]
-	}
-	t.Fatalf("no captured token for message %q since log index %d", message, since)
-	return ""
+	a.cooldown.Clear()
+	since := a.mailCount()
+	res := a.do(t, http.MethodPost, path, map[string]string{"email": email})
+	require.Equalf(t, http.StatusOK, res.statusCode, "%s: %s", path, res.body)
+	tokens := a.tokensSince(since, kind)
+	require.Lenf(t, tokens, 1, "%s must send exactly one %s email", path, kind)
+	return tokens[0]
 }
 
-// requestResetToken triggers the password-reset flow for email and returns the
-// plaintext reset token captured from the handler's debug log (no mailer is
-// wired). Asserts the enumeration-safe 200 response.
+// requestResetToken triggers the password-reset flow for email and returns
+// the emailed reset token.
 func (a *testApp) requestResetToken(t *testing.T, email string) string {
 	t.Helper()
-	since := a.logs.Len()
-	res := a.do(t, http.MethodPost, "/api/v1/auth/password-reset/request",
-		map[string]string{"email": email})
-	require.Equalf(t, http.StatusOK, res.statusCode, "password-reset request: %s", res.body)
-	return a.extractToken(t, since, "password reset token issued")
+	return a.requestAccountToken(t, "/api/v1/auth/password-reset/request", email, service.AccountEmailPasswordReset)
 }
 
-// requestVerifyToken triggers the email-verification flow for email and returns
-// the plaintext token captured from the handler's debug log.
+// requestVerifyToken triggers the email-verification flow for email and
+// returns the emailed token.
 func (a *testApp) requestVerifyToken(t *testing.T, email string) string {
 	t.Helper()
-	since := a.logs.Len()
-	res := a.do(t, http.MethodPost, "/api/v1/auth/email-verification/request",
-		map[string]string{"email": email})
-	require.Equalf(t, http.StatusOK, res.statusCode, "email-verification request: %s", res.body)
-	return a.extractToken(t, since, "email verification token issued")
+	return a.requestAccountToken(t, "/api/v1/auth/email-verification/request", email, service.AccountEmailVerify)
 }

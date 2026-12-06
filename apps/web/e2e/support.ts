@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
-import { ACCESS_TTL_SECONDS, API_BASE } from "./env";
+import { ACCESS_TTL_SECONDS, API_BASE, MAILPIT_API, WEB_ORIGIN } from "./env";
 
 export const PASSWORD = "E2ePassword123!";
 
@@ -14,6 +14,49 @@ export const PASSWORD = "E2ePassword123!";
  * the client's point of view for the length of a test.
  */
 export const CLIENT_CLOCK_BEHIND_MS = 5 * 60_000;
+
+interface MailpitSearch {
+  messages: { ID: string; Subject: string }[];
+}
+
+/**
+ * Wait for the newest email to `to` whose subject contains `subject`, as
+ * delivered by the E2E worker to Mailpit, and return its plain-text body.
+ * Recipients are unique per test, so parallel specs never read each other's mail.
+ */
+export async function readEmail(
+  request: APIRequestContext,
+  to: string,
+  subject: string,
+): Promise<string> {
+  let id = "";
+  await expect
+    .poll(
+      async () => {
+        const res = await request.get(`${MAILPIT_API}/search`, {
+          params: { query: `to:"${to}"` },
+        });
+        if (!res.ok()) return "";
+        const found = ((await res.json()) as MailpitSearch).messages.find((m) =>
+          m.Subject.includes(subject),
+        );
+        id = found?.ID ?? "";
+        return id;
+      },
+      { message: `an email "${subject}" to ${to}`, timeout: 20_000 },
+    )
+    .not.toBe("");
+  const res = await request.get(`${MAILPIT_API}/message/${id}`);
+  expect(res.ok()).toBe(true);
+  return ((await res.json()) as { Text: string }).Text;
+}
+
+/** The first link in `text` that opens `path` on the E2E web app. */
+export function linkTo(text: string, path: string): string {
+  const link = text.match(new RegExp(`${WEB_ORIGIN}${path}\\S+`))?.[0];
+  expect(link, `a ${path} link in:\n${text}`).toBeDefined();
+  return link ?? "";
+}
 
 /** Register a fresh user through the real API and return its email. */
 export async function registerUser(request: APIRequestContext): Promise<string> {

@@ -63,7 +63,21 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+}
+
+// fromAccountEmailError maps the account email errors (Slice 2.1).
+func fromAccountEmailError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrEmailAlreadyVerified):
+		return apperrors.Conflict("Your email is already verified.")
+	case errors.As(err, new(*service.EmailCooldownError)):
+		// The handler adds Retry-After; the message says it in words.
+		return apperrors.New(apperrors.ErrRateLimitExceeded,
+			"We just sent you an email. Wait a minute before asking for another.", http.StatusTooManyRequests)
+	default:
+		return nil
+	}
 }
 
 // fromWorkspaceError maps the tenancy errors (Slice 1.2). A workspace that

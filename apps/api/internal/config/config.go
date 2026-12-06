@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/mail"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -29,6 +31,17 @@ var (
 	errInvalidLoginLockout    = errors.New("LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
+	errInvalidWebURL          = errors.New("APP_WEB_URL must be an absolute http(s) URL with no path, e.g. http://localhost:3000 (https outside development)")
+	errInvalidMailDriver      = errors.New("MAIL_DRIVER must be one of: resend, smtp")
+	errSMTPInProduction       = errors.New("MAIL_DRIVER=smtp is for local development (Mailpit); production sends with resend")
+	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address")
+)
+
+// Mail drivers (ADR-040): Resend in deployed environments, plain SMTP to
+// Mailpit for local development.
+const (
+	MailDriverResend = "resend"
+	MailDriverSMTP   = "smtp"
 )
 
 // Canonical APP_ENV values. Defined here in the config layer rather than reused
@@ -77,6 +90,19 @@ type Config struct {
 	// APP_CORS_ORIGINS explicitly (e.g. the web app origin(s)). Populated
 	// manually in Load for the same reason as TrustedProxies.
 	CORSAllowedOrigins []string
+
+	// AppWebURL is the web app's origin. Links in emails open pages there
+	// (ADR-040).
+	AppWebURL string `env:"APP_WEB_URL" envDefault:"http://localhost:3000"`
+
+	// Email (ADR-040). The API only queues emails; the worker sends them with
+	// MailDriver. RESEND_API_KEY is checked when the worker builds its sender,
+	// so the API never needs it.
+	MailDriver       string `env:"MAIL_DRIVER" envDefault:"smtp"`
+	ResendAPIKey     string `env:"RESEND_API_KEY"`
+	EmailFromAddress string `env:"EMAIL_FROM_ADDRESS" envDefault:"no-reply@vaultly.localhost"`
+	EmailFromName    string `env:"EMAIL_FROM_NAME" envDefault:"Vaultly"`
+	SMTPAddr         string `env:"SMTP_ADDR" envDefault:"localhost:1025"`
 
 	// Database
 	DatabaseURL             string `env:"DATABASE_URL"`
@@ -253,21 +279,28 @@ func validate(cfg *Config) error {
 		return errMissingCORSOrigins
 	}
 
-	// Validate format
+	// Formats and ranges. Argon2id password-hash parameters are bounded so a
+	// misconfigured env fails fast at startup with a clear error instead of a
+	// confusing argon2 failure (or silent fallback to defaults). OWASP
+	// defaults are within range.
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateArgon2Params} {
+		if err := check(cfg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateAppEnv checks APP_ENV and the development-only overrides that
+// depend on it.
+func validateAppEnv(cfg *Config) error {
 	if _, ok := validAppEnvs[cfg.AppEnv]; !ok {
 		return errInvalidAppEnv
 	}
 	if cfg.JWTAccessTokenTTLSeconds != 0 && cfg.AppEnv != AppEnvDevelopment {
 		return errAccessTTLSecondsNotDev
 	}
-	if err := validateAbuseLimits(cfg); err != nil {
-		return err
-	}
-
-	// Argon2id password-hash parameters — bounded so a misconfigured env fails
-	// fast at startup with a clear error instead of a confusing argon2 failure
-	// (or silent fallback to defaults). OWASP defaults are within range.
-	return validateArgon2Params(cfg)
+	return nil
 }
 
 // validateAbuseLimits rejects a rate limit or lockout below 1: a zero would
@@ -280,6 +313,37 @@ func validateAbuseLimits(cfg *Config) error {
 		return errInvalidLoginLockout
 	}
 	return nil
+}
+
+// validateMail checks the email settings: links need a real web origin
+// (https outside development), and production can't fall back to SMTP.
+func validateMail(cfg *Config) error {
+	if !validWebOrigin(cfg.AppWebURL, cfg.AppEnv == AppEnvDevelopment) {
+		return errInvalidWebURL
+	}
+	switch cfg.MailDriver {
+	case MailDriverResend:
+	case MailDriverSMTP:
+		if cfg.IsProduction() {
+			return errSMTPInProduction
+		}
+	default:
+		return errInvalidMailDriver
+	}
+	if addr, err := mail.ParseAddress(cfg.EmailFromAddress); err != nil || addr.Name != "" {
+		return errMissingEmailFrom
+	}
+	return nil
+}
+
+// validWebOrigin reports whether raw is a bare origin (scheme and host, at
+// most a trailing slash): https, or http in development.
+func validWebOrigin(raw string, dev bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return false
+	}
+	return u.Scheme == "https" || (u.Scheme == "http" && dev)
 }
 
 // validateArgon2Params enforces sane ranges for the Argon2id cost parameters:

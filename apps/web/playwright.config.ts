@@ -4,6 +4,7 @@ import {
   API_BASE,
   API_ORIGIN,
   API_PORT,
+  MAILPIT_SMTP,
   WEB_ORIGIN,
   WEB_PORT,
 } from "./e2e/env";
@@ -19,11 +20,14 @@ import {
  *   and applies the embedded migrations, and `cmd/e2edb -redis` flushes and
  *   hands over Redis DB 15, so E2E rate-limit counters never touch the dev
  *   API's. `cmd/api` then serves it with a short, development-only
- *   access-token TTL so real expiry happens in seconds.
+ *   access-token TTL so real expiry happens in seconds. A worker runs beside
+ *   it on the same database and Redis, sending email over SMTP to Mailpit,
+ *   where specs read the links (ADR-040). It's started in the background of
+ *   the same shell, so Playwright's process-group kill stops it with the API.
  * - Web (:13000): a production build (`next build && next start`) into
  *   `.next-e2e`, pointed at the E2E API.
  *
- * Prerequisite: Postgres running (`docker compose up -d postgres redis`).
+ * Prerequisite: `docker compose up -d postgres redis mailpit`.
  */
 
 export default defineConfig({
@@ -47,7 +51,9 @@ export default defineConfig({
       command:
         "cd ../api && go build -o ./bin/e2edb ./cmd/e2edb" +
         ' && DATABASE_URL="$(./bin/e2edb)" && REDIS_URL="$(./bin/e2edb -redis)"' +
-        " && export DATABASE_URL REDIS_URL && exec go run ./cmd/api",
+        " && export DATABASE_URL REDIS_URL" +
+        " && go build -o ./bin/e2e-worker ./cmd/worker && { ./bin/e2e-worker & }" +
+        " && exec go run ./cmd/api",
       url: `${API_ORIGIN}/readyz`,
       reuseExistingServer: false,
       timeout: 180_000,
@@ -63,6 +69,10 @@ export default defineConfig({
         // against the real Redis, just with a budget the suite can't exhaust.
         RATE_LIMIT_AUTH_RPM: "1000",
         RATE_LIMIT_FREE_RPM: "1000",
+        // Email: links open the E2E web app; the worker sends to Mailpit.
+        APP_WEB_URL: WEB_ORIGIN,
+        MAIL_DRIVER: "smtp",
+        SMTP_ADDR: MAILPIT_SMTP,
       },
     },
     {

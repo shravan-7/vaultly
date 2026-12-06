@@ -144,6 +144,11 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      # The E2E worker sends email here; specs read links from its API
+      # (ADR-040). Same image as docker-compose.yml.
+      mailpit:
+        image: axllent/mailpit:v1.27
+        ports: ["1025:1025", "8025:8025"]
     env:
       DATABASE_URL: postgres://vaultly:vaultly@localhost:5432/vaultly?sslmode=disable
       REDIS_URL: redis://localhost:6379

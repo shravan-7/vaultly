@@ -27,7 +27,8 @@ func newGuardedUserService(t *testing.T) (*service.UserService, *mock.LoginThrot
 	guard := service.NewLoginGuard(throttle, lockoutAttempts, 15*time.Minute, zap.NewNop())
 	// Minimal Argon2 cost: these tests hash many times.
 	hasher := password.NewHasher(password.Params{Memory: 1024, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32})
-	svc := service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), st.sessions, guard, hasher, tx, zap.NewNop())
+	tokens := mock.NewSingleUseTokenStore()
+	svc := service.NewUserService(mock.NewUserStore(), tokens, st.sessions, guard, hasher, tx, newMailbox().emails(tokens), zap.NewNop())
 	return svc, throttle
 }
 

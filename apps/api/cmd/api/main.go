@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
@@ -18,6 +19,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/ratelimit"
@@ -69,7 +71,15 @@ func main() {
 	// service are assembled in newServices; a single Transactor serves every
 	// multi-write operation — refresh-token rotation and the password-reset
 	// cascade (ADR-019).
-	svcs := newServices(db, rdb, cfg, zapLog)
+	// Emails are queued for the worker (ADR-040); the API never sends one.
+	redisOpt, err := asynq.ParseRedisURI(cfg.RedisURL)
+	if err != nil {
+		zapLog.Fatal("invalid REDIS_URL", zap.Error(err))
+	}
+	queue := asynq.NewClient(redisOpt)
+	defer closeQueue(queue, zapLog)
+
+	svcs := newServices(db, rdb, queue, cfg, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
@@ -191,6 +201,14 @@ func newRateLimits(cfg *config.Config, rdb *database.Redis, log *zap.Logger) rou
 	}
 }
 
+// closeQueue closes the task queue client at shutdown, logging (not failing
+// on) an error.
+func closeQueue(queue *asynq.Client, log *zap.Logger) {
+	if err := queue.Close(); err != nil {
+		log.Warn("failed to close task queue client", zap.Error(err))
+	}
+}
+
 // closeRedis closes the Redis client at shutdown, logging (not failing on) an
 // error.
 func closeRedis(rdb *database.Redis, log *zap.Logger) {
@@ -259,7 +277,7 @@ type services struct {
 // (ADR-017), the transactional password-reset cascade (ADR-019), and ending
 // all of a user's sessions (ADR-025), which joins the reset transaction when
 // called from it.
-func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log *zap.Logger) services {
+func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) services {
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
@@ -271,15 +289,19 @@ func newServices(db *database.Pool, rdb *database.Redis, cfg *config.Config, log
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker, refreshsuccessor.NewRedisStore(rdb.Client))
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
-	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, log)
-	vaultStore := postgres.NewVaultStore(db)
-	auditStore := postgres.NewAuditStore(db)
-	secretStore := postgres.NewSecretStore(db)
-	// The key was validated at config load (SECURITY.md §2.2).
+	// The key was validated at config load (SECURITY.md §2.2). It also seals
+	// queued emails, so their links never sit in Redis in plaintext (ADR-040).
 	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
 	if err != nil {
 		log.Fatal("failed to initialize secret encryption", zap.Error(err))
 	}
+	accountEmails := service.NewAccountEmails(singleUseTokenStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL),
+		ratelimit.NewRedisCooldown(rdb.Client), log)
+	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor,
+		accountEmails, log)
+	vaultStore := postgres.NewVaultStore(db)
+	auditStore := postgres.NewAuditStore(db)
+	secretStore := postgres.NewSecretStore(db)
 	return services{
 		user:         userService,
 		refresh:      refreshService,

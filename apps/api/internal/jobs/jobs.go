@@ -8,6 +8,7 @@ package jobs
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/hibiken/asynq"
 )
@@ -68,11 +69,37 @@ type ShareLinkPurger interface {
 	PurgeEndedShareLinks(ctx context.Context) error
 }
 
+// TypeSendEmail delivers one email (Slice 2.1, ADR-040). The payload is the
+// mail package's sealed envelope: the worker opens, renders and sends it.
+const TypeSendEmail = "email:send"
+
+// Email delivery retries: a provider outage of up to roughly a day is ridden
+// out (asynq's backoff grows with each retry), then the task is archived.
+const (
+	sendEmailMaxRetry = 15
+	sendEmailTimeout  = 30 * time.Second
+)
+
+// NewSendEmailTask builds an email task around a sealed payload. People are
+// waiting on these emails, so they go on the critical queue. Completed tasks
+// are deleted at once (no Retention).
+func NewSendEmailTask(sealedPayload []byte) *asynq.Task {
+	return asynq.NewTask(TypeSendEmail, sealedPayload,
+		asynq.Queue(QueueCritical), asynq.MaxRetry(sendEmailMaxRetry), asynq.Timeout(sendEmailTimeout))
+}
+
+// EmailSender delivers a sealed email payload. *mail.Dispatcher satisfies it.
+// An error wrapping asynq.SkipRetry means retrying can't help.
+type EmailSender interface {
+	SendEmail(ctx context.Context, sealedPayload []byte) error
+}
+
 // Handlers are the services the worker's tasks call.
 type Handlers struct {
 	Tokens     TokenPurger
 	Secrets    SecretExpirer
 	ShareLinks ShareLinkPurger
+	Email      EmailSender
 }
 
 // NewMux routes every task type to its handler.
@@ -94,6 +121,12 @@ func NewMux(h Handlers) *asynq.ServeMux {
 	mux.HandleFunc(TypePurgeEndedShareLinks, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.ShareLinks.PurgeEndedShareLinks(ctx); err != nil {
 			return fmt.Errorf("%s: %w", TypePurgeEndedShareLinks, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypeSendEmail, func(ctx context.Context, t *asynq.Task) error {
+		if err := h.Email.SendEmail(ctx, t.Payload()); err != nil {
+			return fmt.Errorf("%s: %w", TypeSendEmail, err)
 		}
 		return nil
 	})

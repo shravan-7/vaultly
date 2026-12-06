@@ -15,8 +15,10 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/logger"
@@ -69,7 +71,13 @@ func run() int {
 	expiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(db), postgres.NewTransactor(db),
 		postgres.NewAuditStore(db), zapLog)
 	sharePurge := service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), zapLog)
-	if err = srv.Start(jobs.NewMux(jobs.Handlers{Tokens: cleanup, Secrets: expiry, ShareLinks: sharePurge})); err != nil {
+	email, err := newEmailDispatcher(cfg, zapLog)
+	if err != nil {
+		zapLog.Error("failed to set up email delivery", zap.Error(err))
+		return 1
+	}
+	handlers := jobs.Handlers{Tokens: cleanup, Secrets: expiry, ShareLinks: sharePurge, Email: email}
+	if err = srv.Start(jobs.NewMux(handlers)); err != nil {
 		zapLog.Error("failed to start task server", zap.Error(err))
 		return 1
 	}
@@ -90,6 +98,7 @@ func run() int {
 		zap.Int("concurrency", cfg.WorkerConcurrency),
 		zap.String("purge_schedule", cfg.CronPurgeSchedule),
 		zap.String("expiry_schedule", cfg.CronExpiryCheckSchedule),
+		zap.String("mail_driver", cfg.MailDriver),
 	)
 
 	quit := make(chan os.Signal, 1)
@@ -98,6 +107,30 @@ func run() int {
 
 	zapLog.Info("worker shutting down...")
 	return 0
+}
+
+// newEmailDispatcher builds the email:send handler: Resend in deployed
+// environments, SMTP to Mailpit in development (config forbids SMTP in
+// production). It opens envelopes with the master key the API sealed them
+// with (ADR-040).
+func newEmailDispatcher(cfg *config.Config, log *zap.Logger) (*mail.Dispatcher, error) {
+	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	if err != nil {
+		return nil, fmt.Errorf("master key: %w", err)
+	}
+	from := mail.FormatFrom(cfg.EmailFromName, cfg.EmailFromAddress)
+	var sender mail.Sender
+	switch cfg.MailDriver {
+	case config.MailDriverResend:
+		resend, err := mail.NewResendSender(cfg.ResendAPIKey, from.String(), mail.ResendBaseURL)
+		if err != nil {
+			return nil, err
+		}
+		sender = resend
+	default:
+		sender = mail.NewSMTPSender(cfg.SMTPAddr, from)
+	}
+	return mail.NewDispatcher(sender, cipher, log), nil
 }
 
 // serverConfig builds the asynq server config: concurrency and the weighted

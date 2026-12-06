@@ -6,5 +6,12 @@ export const API_ORIGIN = `http://localhost:${API_PORT}`;
 export const API_BASE = `${API_ORIGIN}/api/v1`;
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 
+/**
+ * Mailpit, where the E2E worker delivers email (docker compose `mailpit`
+ * locally, a service container in CI). Specs read links from its API.
+ */
+export const MAILPIT_SMTP = process.env.MAILPIT_SMTP ?? "localhost:1025";
+export const MAILPIT_API = process.env.MAILPIT_API ?? "http://localhost:8025/api/v1";
+
 /** Access-token lifetime the E2E API issues (JWT_ACCESS_TOKEN_TTL_SECONDS). */
 export const ACCESS_TTL_SECONDS = 8;

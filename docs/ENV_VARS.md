@@ -193,12 +193,17 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 
 ---
 
-### 3.8 Email (Resend)
+### 3.8 Email (ADR-040)
+
+The API queues emails; the worker sends them with `MAIL_DRIVER`.
 
 | Variable                       | Type     | Required | Default   | Description                                                                                                                   |
 | ------------------------------ | -------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `RESEND_API_KEY`               | `string` | Yes      | —         | Resend API key. Obtain from resend.com/api-keys.                                                                              |
-| `EMAIL_FROM_ADDRESS`           | `string` | Yes      | —         | The `From` address for all outgoing emails. Must be a verified sender in your Resend account. Example: `noreply@vaultly.com`. |
+| `APP_WEB_URL`                  | `string` | No       | `http://localhost:3000` | Origin of the web app, no path. Links in emails open pages here. Must be `https` outside development. Example: `https://app.vaultly.com`. |
+| `MAIL_DRIVER`                  | `string` | No       | `smtp`    | `resend` (any deployed environment) or `smtp` (local development, to Mailpit). `smtp` is refused when `APP_ENV=production`. |
+| `SMTP_ADDR`                    | `string` | No       | `localhost:1025` | `host:port` of the SMTP server when `MAIL_DRIVER=smtp`. Local Mailpit (`docker compose up -d mailpit`) listens on `:1025`, inbox UI on `:8025`. |
+| `RESEND_API_KEY`               | `string` | Yes\*    | —         | Resend API key. Obtain from resend.com/api-keys. \*Required by the worker when `MAIL_DRIVER=resend`; the API never needs it.  |
+| `EMAIL_FROM_ADDRESS`           | `string` | No       | `no-reply@vaultly.localhost` | The `From` address for all outgoing emails: a bare address, no display name. In production it must be a verified sender in your Resend account. Example: `noreply@vaultly.com`. |
 | `EMAIL_FROM_NAME`              | `string` | No       | `Vaultly` | Display name shown alongside the from address. Example: `Vaultly Security`.                                                   |
 | `EMAIL_MAGIC_LINK_TTL_MINUTES` | `int`    | No       | `15`      | Expiry window for magic link tokens in minutes.                                                                               |
 | `EMAIL_OTP_TTL_MINUTES`        | `int`    | No       | `10`      | Expiry window for email OTP codes in minutes.                                                                                 |
@@ -362,8 +367,11 @@ Quick reference — all variables, their service, and whether they are required.
 | `GITHUB_CLIENT_ID`                   | api         | ✅\*     |
 | `GITHUB_CLIENT_SECRET`               | api         | ✅\*     |
 | `GITHUB_REDIRECT_URL`                | api         | ✅\*     |
-| `RESEND_API_KEY`                     | worker      | ✅       |
-| `EMAIL_FROM_ADDRESS`                 | worker      | ✅       |
+| `APP_WEB_URL`                        | api         | ❌       |
+| `MAIL_DRIVER`                        | worker      | ❌       |
+| `SMTP_ADDR`                          | worker      | ❌       |
+| `RESEND_API_KEY`                     | worker      | ✅\*     |
+| `EMAIL_FROM_ADDRESS`                 | worker      | ❌       |
 | `EMAIL_FROM_NAME`                    | worker      | ❌       |
 | `EMAIL_MAGIC_LINK_TTL_MINUTES`       | api         | ❌       |
 | `EMAIL_OTP_TTL_MINUTES`              | api         | ❌       |

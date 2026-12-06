@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -16,35 +17,73 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
-// newUserService wires UserService with the three narrow stores and a real
-// RefreshTokenService over an in-memory refresh store. Callers that need to
-// drive refresh tokens (e.g. the password-reset cascade test) use the
-// returned refreshService; the rest ignore it.
-func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenService) {
+// mailbox is the fake email pipeline behind a test UserService: it records
+// every account email and lets tests end the per-account cooldown.
+type mailbox struct {
+	mailer   *mock.AccountMailer
+	cooldown *mock.EmailCooldown
+}
+
+func newMailbox() *mailbox {
+	return &mailbox{mailer: mock.NewAccountMailer(), cooldown: mock.NewEmailCooldown()}
+}
+
+func (m *mailbox) emails(tokens service.SingleUseTokenStore) *service.AccountEmails {
+	return service.NewAccountEmails(tokens, m.mailer, m.cooldown, zap.NewNop())
+}
+
+// token returns the token in the newest email of kind sent to `to`.
+func (m *mailbox) token(t *testing.T, kind service.AccountEmailKind, to string) string {
 	t.Helper()
-	userStore := mock.NewUserStore()
-	singleUseStore := mock.NewSingleUseTokenStore()
+	email, ok := m.mailer.Last(kind, to)
+	require.Truef(t, ok, "no %s email to %s", kind, to)
+	return email.Token
+}
+
+// resetToken asks for a password reset for email (ending any cooldown
+// first) and returns the emailed token.
+func (m *mailbox) resetToken(ctx context.Context, t *testing.T, svc *service.UserService, email string) string {
+	t.Helper()
+	m.cooldown.Clear()
+	require.NoError(t, svc.RequestPasswordReset(ctx, email))
+	return m.token(t, service.AccountEmailPasswordReset, email)
+}
+
+func newTestUserService(users service.UserStore, tokens service.SingleUseTokenStore, sessions *service.SessionRevoker,
+	tx service.Transactor, box *mailbox,
+) *service.UserService {
+	return service.NewUserService(users, tokens, sessions,
+		service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()),
+		password.NewHasher(password.DefaultParams()), tx, box.emails(tokens), zap.NewNop())
+}
+
+// newUserService wires UserService with the narrow stores, a real
+// RefreshTokenService over an in-memory refresh store, and a fake mailbox.
+// Callers that need to drive refresh tokens (e.g. the password-reset cascade
+// test) use the returned refreshService; the rest ignore it.
+func newUserService(t *testing.T) (*service.UserService, *service.RefreshTokenService, *mailbox) {
+	t.Helper()
 	tx := mock.NewTransactor()
 	st := newSessionStack(mock.NewRefreshTokenStore(), tx)
-	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(userStore, singleUseStore, st.sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, tx, zap.NewNop()), st.refresh
+	box := newMailbox()
+	return newTestUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), st.sessions, tx, box), st.refresh, box
 }
 
 // newUserServiceWithAccess is newUserService that also returns the access-token
 // service, for tests asserting the reset cascade revokes access tokens.
-func newUserServiceWithAccess(t *testing.T) (*service.UserService, *service.AccessTokenService) {
+func newUserServiceWithAccess(t *testing.T) (*service.UserService, *service.AccessTokenService, *mailbox) {
 	t.Helper()
 	tx := mock.NewTransactor()
 	st := newSessionStack(mock.NewRefreshTokenStore(), tx)
-	hasher := password.NewHasher(password.DefaultParams())
-	return service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), st.sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, tx, zap.NewNop()), st.access
+	box := newMailbox()
+	return newTestUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), st.sessions, tx, box), st.access, box
 }
 
 // A password change revokes every access token already issued (#45): a
 // token minted before the reset must be reported revoked even though its jti
 // was never denylisted.
 func TestUserService_ResetPassword_RevokesOutstandingAccessTokens(t *testing.T) {
-	svc, accessSvc := newUserServiceWithAccess(t)
+	svc, accessSvc, box := newUserServiceWithAccess(t)
 	ctx := context.Background()
 
 	user, err := svc.RegisterUser(ctx, "access-reset@example.com", "OldPassword123!", "Access Reset")
@@ -57,9 +96,7 @@ func TestUserService_ResetPassword_RevokesOutstandingAccessTokens(t *testing.T) 
 	require.NoError(t, err)
 	require.False(t, revoked, "precondition: token is live before the reset")
 
-	resetData, err := svc.CreatePasswordResetToken(ctx, user.ID, time.Hour)
-	require.NoError(t, err)
-	require.NoError(t, svc.ResetPassword(ctx, resetData.Token, "NewPassword456!"))
+	require.NoError(t, svc.ResetPassword(ctx, box.resetToken(ctx, t, svc, user.Email), "NewPassword456!"))
 
 	revoked, err = accessSvc.IsRevoked(ctx, jti, user.ID, issuedBefore)
 	require.NoError(t, err)
@@ -72,7 +109,7 @@ func TestUserService_ResetPassword_RevokesOutstandingAccessTokens(t *testing.T) 
 }
 
 func TestUserService_RegisterUser(t *testing.T) {
-	svc, _ := newUserService(t)
+	svc, _, _ := newUserService(t)
 	ctx := context.Background()
 
 	t.Run("successfully registers a new user", func(t *testing.T) {
@@ -109,7 +146,7 @@ func TestUserService_RegisterUser(t *testing.T) {
 }
 
 func TestUserService_Login(t *testing.T) {
-	svc, _ := newUserService(t)
+	svc, _, _ := newUserService(t)
 	ctx := context.Background()
 
 	// Setup: create a test user
@@ -136,29 +173,42 @@ func TestUserService_Login(t *testing.T) {
 }
 
 func TestUserService_PasswordReset(t *testing.T) {
-	svc, refreshSvc := newUserService(t)
+	svc, refreshSvc, box := newUserService(t)
 	ctx := context.Background()
 
 	user, err := svc.RegisterUser(ctx, "reset@example.com", "OldPassword123!", "Reset User")
 	require.NoError(t, err)
 	userID := user.ID
 
-	t.Run("creates and validates password reset token", func(t *testing.T) {
-		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
-		require.NoError(t, err)
+	t.Run("emails a password reset token", func(t *testing.T) {
+		box.cooldown.Clear()
+		require.NoError(t, svc.RequestPasswordReset(ctx, user.Email))
+		email, ok := box.mailer.Last(service.AccountEmailPasswordReset, user.Email)
+		require.True(t, ok)
 
-		assert.NotEmpty(t, resetData.Token)
-		assert.Len(t, resetData.Token, 64) // 32 bytes = 64 hex chars
-		assert.True(t, resetData.ExpiresAt.After(time.Now()))
+		assert.Len(t, email.Token, 64) // 32 bytes = 64 hex chars
+		assert.Equal(t, "Reset User", email.Name)
+		assert.WithinDuration(t, time.Now().Add(service.PasswordResetTTL), email.ExpiresAt, time.Minute)
+	})
+
+	t.Run("an unknown email gets no email and no error", func(t *testing.T) {
+		before := len(box.mailer.Sent())
+		require.NoError(t, svc.RequestPasswordReset(ctx, "nobody@example.com"))
+		assert.Len(t, box.mailer.Sent(), before)
+	})
+
+	t.Run("a second request within the cooldown sends nothing and still succeeds", func(t *testing.T) {
+		box.cooldown.Clear()
+		require.NoError(t, svc.RequestPasswordReset(ctx, user.Email))
+		before := len(box.mailer.Sent())
+		require.NoError(t, svc.RequestPasswordReset(ctx, user.Email))
+		assert.Len(t, box.mailer.Sent(), before)
 	})
 
 	t.Run("successfully resets password with valid token", func(t *testing.T) {
-		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
-		require.NoError(t, err)
-
 		// Reset password
 		newPassword := "NewPassword456!"
-		err = svc.ResetPassword(ctx, resetData.Token, newPassword)
+		err = svc.ResetPassword(ctx, box.resetToken(ctx, t, svc, user.Email), newPassword)
 		require.NoError(t, err)
 
 		// Verify new password works
@@ -172,15 +222,14 @@ func TestUserService_PasswordReset(t *testing.T) {
 	})
 
 	t.Run("marks token as used after password reset", func(t *testing.T) {
-		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
-		require.NoError(t, err)
+		token := box.resetToken(ctx, t, svc, user.Email)
 
 		// First reset should succeed
-		err = svc.ResetPassword(ctx, resetData.Token, "Password789!")
+		err := svc.ResetPassword(ctx, token, "Password789!")
 		require.NoError(t, err)
 
 		// Second reset with same token should fail (token already used)
-		err = svc.ResetPassword(ctx, resetData.Token, "AnotherPassword!")
+		err = svc.ResetPassword(ctx, token, "AnotherPassword!")
 		assert.ErrorIs(t, err, service.ErrInvalidPasswordResetToken)
 	})
 
@@ -192,9 +241,7 @@ func TestUserService_PasswordReset(t *testing.T) {
 		require.NoError(t, err)
 
 		// Reset password — the cascade revokes all refresh tokens.
-		resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
-		require.NoError(t, err)
-		err = svc.ResetPassword(ctx, resetData.Token, "PasswordReset123!")
+		err = svc.ResetPassword(ctx, box.resetToken(ctx, t, svc, user.Email), "PasswordReset123!")
 		require.NoError(t, err)
 
 		// Both refresh tokens are now revoked. Under the revived invariant,
@@ -216,21 +263,14 @@ func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
 	ctx := context.Background()
 
 	tx := &recordingTransactor{}
-	svc := service.NewUserService(
-		mock.NewUserStore(), mock.NewSingleUseTokenStore(),
-		newSessionStack(mock.NewRefreshTokenStore(), tx).sessions,
-		service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()),
-		password.NewHasher(password.DefaultParams()), tx, zap.NewNop(),
-	)
+	box := newMailbox()
+	svc := newTestUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(),
+		newSessionStack(mock.NewRefreshTokenStore(), tx).sessions, tx, box)
 
 	user, err := svc.RegisterUser(ctx, "tx-reset@example.com", "OldPassword123!", "Tx Reset")
 	require.NoError(t, err)
-	userID := user.ID
 
-	resetData, err := svc.CreatePasswordResetToken(ctx, userID, 1*time.Hour)
-	require.NoError(t, err)
-
-	require.NoError(t, svc.ResetPassword(ctx, resetData.Token, "NewPassword456!"))
+	require.NoError(t, svc.ResetPassword(ctx, box.resetToken(ctx, t, svc, user.Email), "NewPassword456!"))
 	assert.True(t, tx.ran, "ResetPassword must wrap its cascade writes in RunInTx")
 
 	// The password actually changed: the cascade writes ran inside the tx body.
@@ -239,45 +279,66 @@ func TestUserService_ResetPassword_IsTransactional(t *testing.T) {
 }
 
 func TestUserService_EmailVerification(t *testing.T) {
-	svc, _ := newUserService(t)
+	svc, _, box := newUserService(t)
 	ctx := context.Background()
 
-	t.Run("requests email verification for existing user", func(t *testing.T) {
+	t.Run("registration emails a verification token", func(t *testing.T) {
 		user, err := svc.RegisterUser(ctx, "verify@example.com", "Password123!", "Verify User")
 		require.NoError(t, err)
 
-		verifyData, err := svc.RequestEmailVerification(ctx, user.Email, 24*time.Hour)
-		require.NoError(t, err)
-
-		assert.NotEmpty(t, verifyData.Token)
-		assert.Len(t, verifyData.Token, 64) // 32 bytes = 64 hex chars
-		assert.True(t, verifyData.ExpiresAt.After(time.Now()))
+		email, ok := box.mailer.Last(service.AccountEmailVerify, user.Email)
+		require.True(t, ok, "registering must send the verification email")
+		assert.Len(t, email.Token, 64) // 32 bytes = 64 hex chars
+		assert.Equal(t, "Verify User", email.Name)
+		assert.WithinDuration(t, time.Now().Add(service.EmailVerificationTTL), email.ExpiresAt, time.Minute)
 	})
 
-	t.Run("returns no token and no error for non-existent email", func(t *testing.T) {
+	t.Run("registration still succeeds when the email can't be queued", func(t *testing.T) {
+		box.mailer.Err = errors.New("redis down")
+		defer func() { box.mailer.Err = nil }()
+		_, err := svc.RegisterUser(ctx, "verify-down@example.com", "Password123!", "Verify Down")
+		require.NoError(t, err)
+	})
+
+	t.Run("the public request sends nothing for an unknown email", func(t *testing.T) {
 		// Enumeration-safe (#44): an unknown email is indistinguishable from a
 		// known one at the service boundary, mirroring RequestPasswordReset.
-		verifyData, err := svc.RequestEmailVerification(ctx, "nonexistent@example.com", 24*time.Hour)
-		require.NoError(t, err)
-		assert.Nil(t, verifyData)
+		before := len(box.mailer.Sent())
+		require.NoError(t, svc.RequestEmailVerification(ctx, "nonexistent@example.com"))
+		assert.Len(t, box.mailer.Sent(), before)
 	})
 
-	t.Run("successfully verifies email with valid token", func(t *testing.T) {
+	t.Run("the public request hides queue failures", func(t *testing.T) {
+		_, err := svc.RegisterUser(ctx, "verify-hide@example.com", "Password123!", "Verify Hide")
+		require.NoError(t, err)
+		box.cooldown.Clear()
+		box.mailer.Err = errors.New("redis down")
+		defer func() { box.mailer.Err = nil }()
+		require.NoError(t, svc.RequestEmailVerification(ctx, "verify-hide@example.com"),
+			"a failure only a real account can hit must not show")
+	})
+
+	t.Run("successfully verifies email with the emailed token", func(t *testing.T) {
 		user, err := svc.RegisterUser(ctx, "verify2@example.com", "Password123!", "Verify User 2")
 		require.NoError(t, err)
-
-		verifyData, err := svc.RequestEmailVerification(ctx, user.Email, 24*time.Hour)
-		require.NoError(t, err)
-
-		// User should not be verified yet
 		assert.False(t, user.EmailVerified)
 
-		// Verify email
-		verifiedUser, err := svc.VerifyEmail(ctx, verifyData.Token)
+		verifiedUser, err := svc.VerifyEmail(ctx, box.token(t, service.AccountEmailVerify, user.Email))
 		require.NoError(t, err)
-
 		assert.True(t, verifiedUser.EmailVerified)
 		assert.Equal(t, user.Email, verifiedUser.Email)
+
+		t.Run("then the public request sends nothing", func(t *testing.T) {
+			box.cooldown.Clear()
+			before := len(box.mailer.Sent())
+			require.NoError(t, svc.RequestEmailVerification(ctx, user.Email))
+			assert.Len(t, box.mailer.Sent(), before)
+		})
+
+		t.Run("and resend reports it", func(t *testing.T) {
+			box.cooldown.Clear()
+			assert.ErrorIs(t, svc.ResendEmailVerification(ctx, user.ID), service.ErrEmailAlreadyVerified)
+		})
 	})
 
 	t.Run("rejects verification with invalid token", func(t *testing.T) {
@@ -288,22 +349,52 @@ func TestUserService_EmailVerification(t *testing.T) {
 	t.Run("marks token as used after email verification", func(t *testing.T) {
 		user, err := svc.RegisterUser(ctx, "verify3@example.com", "Password123!", "Verify User 3")
 		require.NoError(t, err)
+		token := box.token(t, service.AccountEmailVerify, user.Email)
 
-		verifyData, err := svc.RequestEmailVerification(ctx, user.Email, 24*time.Hour)
+		_, err = svc.VerifyEmail(ctx, token)
 		require.NoError(t, err)
 
-		// First verification should succeed
-		_, err = svc.VerifyEmail(ctx, verifyData.Token)
-		require.NoError(t, err)
-
-		// Second verification with same token should fail
-		_, err = svc.VerifyEmail(ctx, verifyData.Token)
+		_, err = svc.VerifyEmail(ctx, token)
 		assert.ErrorIs(t, err, service.ErrInvalidEmailVerificationToken)
+	})
+
+	t.Run("resend is paced per account", func(t *testing.T) {
+		user, err := svc.RegisterUser(ctx, "verify4@example.com", "Password123!", "Verify User 4")
+		require.NoError(t, err)
+
+		// Registration started the cooldown, so an immediate resend waits.
+		var cooldown *service.EmailCooldownError
+		require.ErrorAs(t, svc.ResendEmailVerification(ctx, user.ID), &cooldown)
+		assert.Positive(t, cooldown.RetryAfter)
+
+		box.cooldown.Clear()
+		require.NoError(t, svc.ResendEmailVerification(ctx, user.ID))
+		assert.Equal(t, 2, sentTo(box, user.Email), "registration's email plus exactly one resend")
+	})
+
+	t.Run("a cooldown outage doesn't block resend", func(t *testing.T) {
+		user, err := svc.RegisterUser(ctx, "verify5@example.com", "Password123!", "Verify User 5")
+		require.NoError(t, err)
+		box.cooldown.Err = errors.New("redis down")
+		defer func() { box.cooldown.Err = nil }()
+		require.NoError(t, svc.ResendEmailVerification(ctx, user.ID))
 	})
 }
 
+// sentTo counts the recorded emails addressed to `to`.
+func sentTo(box *mailbox, to string) int {
+	n := 0
+	sent := box.mailer.Sent()
+	for i := range sent {
+		if sent[i].To == to {
+			n++
+		}
+	}
+	return n
+}
+
 func TestUserService_GetUser(t *testing.T) {
-	svc, _ := newUserService(t)
+	svc, _, _ := newUserService(t)
 	ctx := context.Background()
 
 	t.Run("retrieves user by email", func(t *testing.T) {
@@ -338,7 +429,7 @@ func TestUserService_GetUser(t *testing.T) {
 
 // TestGetUser tests the GetUser method specifically
 func TestGetUser(t *testing.T) {
-	svc, _ := newUserService(t)
+	svc, _, _ := newUserService(t)
 	ctx := context.Background()
 
 	t.Run("gets user by email", func(t *testing.T) {

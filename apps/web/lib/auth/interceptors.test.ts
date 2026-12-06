@@ -52,6 +52,43 @@ describe("auth interceptors: 401 recovery", () => {
     assign.mockRestore();
   });
 
+  // A 401 that survives a successful refresh is the endpoint's answer, not an
+  // expired session: retry exactly once, then give up. The retry marker used
+  // to be a Symbol, which axios drops when it rebuilds the config, so this
+  // looped forever.
+  it("retries a request at most once, even when the refresh succeeds", async () => {
+    authStore.getState().setSession("old-token", {
+      id: "u1",
+      email: "u@example.com",
+      fullName: "U",
+      emailVerified: true,
+    });
+    mockRefresh.mockResolvedValue("new-token");
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+
+    await expect(clientWithInterceptors().get("/workspaces")).rejects.toBeInstanceOf(AxiosError);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    assign.mockRestore();
+  });
+
+  // The public token endpoints answer 401 for a bad emailed token. That says
+  // nothing about the session, so it must not refresh.
+  it.each(["/auth/verify-email", "/auth/password-reset/confirm"])(
+    "does not refresh on a 401 from %s",
+    async (path) => {
+      authStore.getState().setSession("old-token", {
+        id: "u1",
+        email: "u@example.com",
+        fullName: "U",
+        emailVerified: false,
+      });
+      await expect(clientWithInterceptors().post(path, { token: "bad" })).rejects.toBeInstanceOf(
+        AxiosError,
+      );
+      expect(mockRefresh).not.toHaveBeenCalled();
+    },
+  );
+
   // A request that was already in flight when the session ended (its refresh
   // failed and the session was cleared) must not start another refresh. That
   // refresh would carry the same dead cookie and race the redirect to /signin

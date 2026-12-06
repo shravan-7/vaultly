@@ -1,5 +1,4 @@
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
-import { apiClient } from "@/services/api-client";
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
 import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
 import { authStore } from "./store";
@@ -9,7 +8,11 @@ import { authStore } from "./store";
  * `apiClient`. Registered exactly once by `SessionProvider`.
  */
 
-const RETRIED = Symbol("vaultly.retried");
+// A string key, not a Symbol: axios rebuilds the config for a retry with
+// mergeConfig, which copies string keys only. A Symbol marker vanished on
+// the retry, so a request that kept answering 401 looped refresh → retry
+// forever.
+const RETRIED = "_vaultlyRetried";
 
 type RetryableConfig = InternalAxiosRequestConfig & { [RETRIED]?: boolean };
 
@@ -45,8 +48,11 @@ function clearSessionAndRedirect(): void {
   window.location.assign("/signin");
 }
 
-/** 401 recovery: refresh-once-and-retry, terminal logout on unrecoverable failure. */
-async function onResponseError(error: AxiosError): Promise<unknown> {
+/**
+ * 401 recovery: refresh-once-and-retry on the same client, terminal logout on
+ * unrecoverable failure.
+ */
+async function onResponseError(client: AxiosInstance, error: AxiosError): Promise<unknown> {
   const status = error.response?.status;
   const config = error.config as RetryableConfig | undefined;
 
@@ -82,7 +88,7 @@ async function onResponseError(error: AxiosError): Promise<unknown> {
   try {
     const token = await refreshAccessToken();
     config.headers.Authorization = `Bearer ${token}`;
-    return apiClient.request(config);
+    return client.request(config);
   } catch {
     clearSessionAndRedirect();
     return Promise.reject(error);
@@ -96,7 +102,9 @@ export function registerAuthInterceptors(client: AxiosInstance): void {
   if (registered) return;
   registered = true;
   client.interceptors.request.use(onRequest);
-  client.interceptors.response.use(undefined, onResponseError);
+  client.interceptors.response.use(undefined, (error: AxiosError) =>
+    onResponseError(client, error),
+  );
 }
 
 /** Test hook: reset the idempotency guard so a fresh registration can occur. */

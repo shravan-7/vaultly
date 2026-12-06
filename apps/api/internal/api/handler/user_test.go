@@ -57,12 +57,21 @@ func (s *tokenManagerStub) ValidateToken(string) (*jwt.Claims, error) {
 // runs and only the JWT seam is stubbed.
 func newServiceStack(t *testing.T, accessStore *mock.AccessTokenStore) (*service.UserService, *service.RefreshTokenService, *service.AccessTokenService, *service.SessionRevoker) {
 	t.Helper()
+	return newServiceStackWithMail(t, accessStore, mock.NewAccountMailer(), mock.NewEmailCooldown())
+}
+
+// newServiceStackWithMail is newServiceStack over the given fake mailer and
+// cooldown, for tests that read or pace the account emails.
+func newServiceStackWithMail(t *testing.T, accessStore *mock.AccessTokenStore, mailer *mock.AccountMailer, cooldown *mock.EmailCooldown) (*service.UserService, *service.RefreshTokenService, *service.AccessTokenService, *service.SessionRevoker) {
+	t.Helper()
 	refreshStore := mock.NewRefreshTokenStore()
 	accessSvc := service.NewAccessTokenService(accessStore, zap.NewNop())
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, mock.NewTransactor())
 	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor(), sessions, nil)
 	hasher := password.NewHasher(password.DefaultParams())
-	userSvc := service.NewUserService(mock.NewUserStore(), mock.NewSingleUseTokenStore(), sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, mock.NewTransactor(), zap.NewNop())
+	tokens := mock.NewSingleUseTokenStore()
+	emails := service.NewAccountEmails(tokens, mailer, cooldown, zap.NewNop())
+	userSvc := service.NewUserService(mock.NewUserStore(), tokens, sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, mock.NewTransactor(), emails, zap.NewNop())
 	return userSvc, refreshSvc, accessSvc, sessions
 }
 
@@ -203,8 +212,8 @@ func TestUserHandler_Logout_ValidatesViaSeamAndClearsCookie(t *testing.T) {
 
 // RequestPasswordReset must NOT return the reset token in the body — doing so
 // would let anyone who can trigger the request take over the account. The token
-// lives only in the debug log now; the body carries just the enumeration-safe
-// message (identical to the unknown-email branch).
+// leaves only inside the sealed email; the body carries just the
+// enumeration-safe message (identical to the unknown-email branch).
 func TestUserHandler_RequestPasswordReset_DoesNotLeakToken(t *testing.T) {
 	h, userSvc := newHandler(t, &tokenManagerStub{})
 
@@ -229,7 +238,7 @@ func TestUserHandler_RequestPasswordReset_DoesNotLeakToken(t *testing.T) {
 
 // RequestPasswordReset must not reveal whether an email belongs to an account:
 // an unknown address gets the same 200 + enumeration-safe message as a known
-// one (service.RequestPasswordReset returns (nil, nil) for unknown emails), with
+// one (service.RequestPasswordReset returns nil for unknown emails), with
 // no token and no error body. This characterizes the not-found path so the
 // delegation to the service method stays behavior-preserving.
 func TestUserHandler_RequestPasswordReset_UnknownEmail_IsEnumerationSafe(t *testing.T) {
@@ -304,40 +313,22 @@ func TestUserHandler_RequestEmailVerification_IsEnumerationSafe(t *testing.T) {
 	assert.Equal(t, known.Body.String(), unknown.Body.String(), "body must not reveal whether the account exists")
 }
 
-// The plaintext reset / verification token must only ever reach the log in
-// development (#23). The log level alone is not a sufficient gate: the API can
-// be flipped to debug at runtime via SIGHUP (cmd/api setupLogLevelToggle), and
-// an operator doing that in staging/production would otherwise ship every live
-// account-takeover token to the log aggregator. The observer here captures at
-// debug level — the worst case — so only the APP_ENV gate can keep the line out.
-func TestUserHandler_IssuedTokenLog_IsDevelopmentOnly(t *testing.T) {
+// No log line may carry a reset or verification token, in any environment
+// (#23, ADR-040). The observer captures at debug level, the worst case: the
+// API's level can be flipped to debug at runtime via SIGHUP.
+func TestUserHandler_AccountEmailRequests_NeverLogTokens(t *testing.T) {
 	endpoints := []struct {
-		name, path, message string
-		route               func(h *handler.UserHandler) http.HandlerFunc
+		name, path string
+		route      func(h *handler.UserHandler) http.HandlerFunc
 	}{
-		{
-			name: "password reset", path: "/password-reset/request", message: "password reset token issued",
-			route: func(h *handler.UserHandler) http.HandlerFunc { return h.RequestPasswordReset },
-		},
-		{
-			name: "email verification", path: "/email-verification/request", message: "email verification token issued",
-			route: func(h *handler.UserHandler) http.HandlerFunc { return h.RequestEmailVerification },
-		},
+		{"password reset", "/password-reset/request", func(h *handler.UserHandler) http.HandlerFunc { return h.RequestPasswordReset }},
+		{"email verification", "/email-verification/request", func(h *handler.UserHandler) http.HandlerFunc { return h.RequestEmailVerification }},
 	}
-	envs := []struct {
-		appEnv  string
-		wantLog bool
-	}{
-		{config.AppEnvDevelopment, true},
-		{config.AppEnvStaging, false},
-		{config.AppEnvProduction, false},
-	}
-
 	for _, ep := range endpoints {
-		for _, env := range envs {
-			t.Run(ep.name+"/"+env.appEnv, func(t *testing.T) {
+		for _, appEnv := range []string{config.AppEnvDevelopment, config.AppEnvStaging, config.AppEnvProduction} {
+			t.Run(ep.name+"/"+appEnv, func(t *testing.T) {
 				core, logs := observer.New(zap.DebugLevel)
-				h, userSvc := newHandlerFor(t, &tokenManagerStub{}, env.appEnv, zap.New(core))
+				h, userSvc := newHandlerFor(t, &tokenManagerStub{}, appEnv, zap.New(core))
 
 				_, err := userSvc.RegisterUser(context.Background(), "log@example.com", "Password123!", "Log User")
 				require.NoError(t, err)
@@ -351,19 +342,56 @@ func TestUserHandler_IssuedTokenLog_IsDevelopmentOnly(t *testing.T) {
 				r.ServeHTTP(w, req)
 				require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
-				entries := logs.FilterMessage(ep.message).All()
-				if !env.wantLog {
-					assert.Empty(t, entries, "token must never be logged outside development")
-					for _, e := range logs.All() {
-						assert.NotContains(t, e.ContextMap(), "token", "no log line may carry a token outside development")
-					}
-					return
+				for _, e := range logs.All() {
+					assert.NotContains(t, e.ContextMap(), "token", "no log line may carry a token")
 				}
-				require.Len(t, entries, 1, "development keeps the debug token line for local testing")
-				assert.NotEmpty(t, entries[0].ContextMap()["token"])
 			})
 		}
 	}
+}
+
+// postResend runs POST /email-verification/resend through h as userID.
+func postResend(h *handler.UserHandler, userID uuid.UUID) *httptest.ResponseRecorder {
+	r := chi.NewRouter()
+	r.Post("/email-verification/resend", h.ResendEmailVerification)
+	w := httptest.NewRecorder()
+	ctx := middleware.WithUserID(context.Background(), userID)
+	r.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodPost, "/email-verification/resend", nil))
+	return w
+}
+
+// Resend answers 202 and sends; inside the cooldown it answers 429 with
+// Retry-After; once verified it answers 409 (Slice 2.1).
+func TestUserHandler_ResendEmailVerification(t *testing.T) {
+	mailer, cooldown := mock.NewAccountMailer(), mock.NewEmailCooldown()
+	userSvc, refreshSvc, accessSvc, sessions := newServiceStackWithMail(t, mock.NewAccessTokenStore(), mailer, cooldown)
+	h := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, &tokenManagerStub{},
+		&config.Config{AppEnv: config.AppEnvDevelopment, JWTRefreshTTL: time.Hour}, zap.NewNop())
+
+	user, err := userSvc.RegisterUser(context.Background(), "resend@example.com", "Password123!", "Resend User")
+	require.NoError(t, err)
+
+	// Registration's email started the cooldown.
+	w := postResend(h, user.ID)
+	require.Equal(t, http.StatusTooManyRequests, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "rate_limit_exceeded")
+	assert.Equal(t, "60", w.Header().Get("Retry-After"))
+
+	cooldown.Clear()
+	w = postResend(h, user.ID)
+	require.Equal(t, http.StatusAccepted, w.Code, w.Body.String())
+	assert.NotContains(t, w.Body.String(), "token")
+	sent, ok := mailer.Last(service.AccountEmailVerify, user.Email)
+	require.True(t, ok)
+
+	_, err = userSvc.VerifyEmail(context.Background(), sent.Token)
+	require.NoError(t, err)
+	cooldown.Clear()
+	w = postResend(h, user.ID)
+	require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+
+	w = postResend(h, uuid.New())
+	assert.Equal(t, http.StatusNotFound, w.Code, "an unknown user id is a 404, not a send")
 }
 
 // postLogoutAll runs POST /logout-all through h as userID (the auth middleware

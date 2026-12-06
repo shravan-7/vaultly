@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,9 +56,10 @@ type UserService interface {
 	RegisterUser(ctx context.Context, email, password, fullName string) (service.User, error)
 	Login(ctx context.Context, email, password string) (service.User, error)
 	GetUserByID(ctx context.Context, userID uuid.UUID) (service.User, error)
-	RequestPasswordReset(ctx context.Context, email string, ttl time.Duration) (*service.PasswordResetTokenData, error)
+	RequestPasswordReset(ctx context.Context, email string) error
 	ResetPassword(ctx context.Context, plainToken, newPassword string) error
-	RequestEmailVerification(ctx context.Context, email string, ttl time.Duration) (*service.EmailVerificationTokenData, error)
+	RequestEmailVerification(ctx context.Context, email string) error
+	ResendEmailVerification(ctx context.Context, userID uuid.UUID) error
 	VerifyEmail(ctx context.Context, plainToken string) (service.User, error)
 }
 
@@ -97,9 +99,9 @@ type UserHandler struct {
 	log            *zap.Logger
 }
 
-// NewUserHandler creates a new user handler. log receives debug-level token
-// telemetry (reset / verification tokens issued out-of-band) in development
-// only, until the mailer is wired — see logIssuedTokenInDev.
+// NewUserHandler creates a new user handler. Reset and verification tokens
+// leave the process only inside sealed emails (ADR-040), never in a response
+// or a log line.
 func NewUserHandler(userService UserService, refreshService RefreshService, accessTokens AccessTokenRevoker, sessions SessionRevoker, tokenManager TokenManager, cfg *config.Config, log *zap.Logger) *UserHandler {
 	return &UserHandler{
 		userService:    userService,
@@ -359,26 +361,6 @@ func (h *UserHandler) LogoutAll(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// logIssuedTokenInDev is the only place a plaintext reset / verification token
-// may leave the process, and it does so in development only (#23). Until the
-// mailer is wired there is no out-of-band delivery, so local dev and the
-// integration suite recover the token from this debug line.
-//
-// The APP_ENV check is the real gate; the debug level is not. The log level can
-// be flipped to debug at runtime via SIGHUP (cmd/api setupLogLevelToggle), so a
-// level-only gate would let an operator troubleshooting staging or production
-// ship every live account-takeover token to the log aggregator. Outside
-// development the token is never logged at any level.
-func (h *UserHandler) logIssuedTokenInDev(message, token string, expiresAt time.Time) {
-	if h.cfg.AppEnv != config.AppEnvDevelopment {
-		return
-	}
-	h.log.Debug(message,
-		zap.String("token", token),
-		zap.String("expires_at", expiresAt.Format(time.RFC3339)),
-	)
-}
-
 // RequestPasswordReset handles POST /api/v1/auth/password-reset/request
 // Initiates the password reset flow by generating a reset token.
 // For security, always returns success even if email doesn't exist.
@@ -388,28 +370,15 @@ func (h *UserHandler) RequestPasswordReset(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	// Delegate the lookup + token creation to the service (mirroring
-	// RequestEmailVerification). The service returns (nil, nil) for an unknown
-	// email, so the response body is identical whether or not the account exists
-	// — it cannot be used to enumerate addresses. A genuine failure (e.g. the
-	// store is unreachable) propagates as an error instead of masquerading as a
-	// successful "link sent".
-	resetTokenData, err := h.userService.RequestPasswordReset(r.Context(), req.Email, 1*time.Hour)
-	if err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to generate reset token."))
+	// The service emails the link if the account exists and returns nil either
+	// way, so the response can't be used to enumerate addresses (#44). Only a
+	// failed lookup (the store is unreachable) is an error, and that fails for
+	// every address alike.
+	if err := h.userService.RequestPasswordReset(r.Context(), req.Email); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to request a password reset."))
 		return
 	}
 
-	if resetTokenData != nil {
-		// The reset token is delivered out-of-band (email) once the mailer is
-		// wired. It must never appear in the response body — returning it would
-		// let anyone who can trigger this request take over the account.
-		h.logIssuedTokenInDev("password reset token issued", resetTokenData.Token, resetTokenData.ExpiresAt)
-	}
-
-	// This is also the response for an unknown email: resetTokenData is nil then
-	// (the service returns (nil, nil) for it), so the body is identical whether or
-	// not the account exists — it cannot be used for enumeration.
 	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "If an account exists with this email, a password reset link has been sent.",
 	})
@@ -436,35 +405,56 @@ func (h *UserHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // RequestEmailVerification handles POST /api/v1/auth/email-verification/request
-// Generates a new email verification token for the user's email.
-// Enumeration-safe (#44), mirroring RequestPasswordReset: the response is
-// identical whether or not the email belongs to an account.
+// It emails a verification link if the address belongs to an unverified
+// account. Enumeration-safe (#44), mirroring RequestPasswordReset: the
+// response is identical whether or not the email belongs to an account.
 func (h *UserHandler) RequestEmailVerification(w http.ResponseWriter, r *http.Request) {
 	var req dto.EmailVerificationRequest
 	if !bindJSON(w, r, &req) {
 		return
 	}
 
-	// Generate email verification token (24 hour TTL). The service returns
-	// (nil, nil) for an unknown email; only a genuine failure (e.g. the store is
-	// unreachable) is an error.
-	verifyToken, err := h.userService.RequestEmailVerification(r.Context(), req.Email, 24*time.Hour)
-	if err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to generate verification token."))
+	if err := h.userService.RequestEmailVerification(r.Context(), req.Email); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to request a verification email."))
 		return
 	}
 
-	if verifyToken != nil {
-		// The verification token is delivered out-of-band (email) once the mailer
-		// is wired; it must never appear in the response body.
-		h.logIssuedTokenInDev("email verification token issued", verifyToken.Token, verifyToken.ExpiresAt)
-	}
-
-	// Also the response for an unknown email, so it cannot be used to enumerate
-	// accounts.
 	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "If an account exists with this email, a verification link has been sent.",
 	})
+}
+
+// ResendEmailVerification handles POST /api/v1/auth/email-verification/resend
+// It emails the signed-in user a fresh verification link. Unlike the public
+// request it can say what happened: 409 if the email is already verified,
+// 429 with Retry-After within a minute of the last email (ADR-040).
+func (h *UserHandler) ResendEmailVerification(w http.ResponseWriter, r *http.Request) {
+	userID, err := middleware.UserIDFromContext(r.Context())
+	if err != nil {
+		response.Error(w, apperrors.Unauthorized("Could not get user from context"))
+		return
+	}
+
+	if err := h.userService.ResendEmailVerification(r.Context(), userID); err != nil {
+		setRetryAfter(w, err)
+		response.Error(w, httperr.FromService(err, "Failed to send the verification email."))
+		return
+	}
+
+	response.Success(w, http.StatusAccepted, map[string]any{
+		messageKey: "Verification email sent.",
+	})
+}
+
+// setRetryAfter sets Retry-After (whole seconds, rounded up) when err is an
+// email cooldown.
+func setRetryAfter(w http.ResponseWriter, err error) {
+	var cooldown *service.EmailCooldownError
+	if !errors.As(err, &cooldown) {
+		return
+	}
+	secs := int64((cooldown.RetryAfter + time.Second - 1) / time.Second)
+	w.Header().Set("Retry-After", strconv.FormatInt(secs, 10))
 }
 
 // VerifyEmail handles POST /api/v1/auth/verify-email

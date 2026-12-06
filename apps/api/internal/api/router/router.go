@@ -144,6 +144,9 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
 			r.Post("/auth/logout-all", h.User.LogoutAll)
+			// A fresh verification link for the signed-in user, paced to one a
+			// minute (Slice 2.1, ADR-040).
+			r.Post("/auth/email-verification/resend", h.User.ResendEmailVerification)
 
 			// Workspace management (Slice 1.2). The workspace comes from the
 			// path: these routes manage workspaces rather than act in one.

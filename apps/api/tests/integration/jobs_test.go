@@ -14,6 +14,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 )
@@ -86,6 +87,13 @@ func TestTokenPurgeJob_DeletesExpiredTokensOnly(t *testing.T) {
 // over the suite's Redis and Postgres, and returns a client to enqueue with.
 func startWorker(t *testing.T) *asynq.Client {
 	t.Helper()
+	// Stray emails (a pipeline test's leftovers) are delivered nowhere.
+	return startWorkerWith(t, mail.NewDispatcher(&inbox{}, app.cipher, zap.NewNop()))
+}
+
+// startWorkerWith is startWorker whose email:send tasks go to email.
+func startWorkerWith(t *testing.T, email jobs.EmailSender) *asynq.Client {
+	t.Helper()
 	redisOpt, err := asynq.ParseRedisURI(app.redisURL)
 	require.NoError(t, err)
 	pool := &database.Pool{Pool: app.pool}
@@ -99,6 +107,7 @@ func startWorker(t *testing.T) *asynq.Client {
 		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(pool), postgres.NewTransactor(pool),
 			postgres.NewAuditStore(pool), zap.NewNop()),
 		ShareLinks: service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(pool), zap.NewNop()),
+		Email:      email,
 	})))
 	t.Cleanup(srv.Shutdown)
 

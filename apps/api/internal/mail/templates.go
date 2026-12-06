@@ -1,0 +1,84 @@
+package mail
+
+import (
+	"bytes"
+	"embed"
+	"fmt"
+	htmltemplate "html/template"
+	texttemplate "text/template"
+	"time"
+)
+
+// Template names one email. Each has <name>.html.tmpl and <name>.txt.tmpl
+// under templates/, both rendered inside the shared layout.
+type Template string
+
+// Templates.
+const (
+	TemplateVerifyEmail   Template = "verify_email"
+	TemplatePasswordReset Template = "password_reset"
+)
+
+// subjects holds each template's subject line. A template without one is
+// unknown.
+var subjects = map[Template]string{
+	TemplateVerifyEmail:   "Verify your email for Vaultly",
+	TemplatePasswordReset: "Reset your Vaultly password",
+}
+
+//go:embed templates/*.tmpl
+var templateFiles embed.FS
+
+// htmlFuncs are the helpers the HTML templates call: button builds the
+// argument of the layout's "button" block.
+var htmlFuncs = htmltemplate.FuncMap{
+	"button": func(link, label string) map[string]string { return map[string]string{"Link": link, "Label": label} },
+}
+
+var (
+	htmlTemplates = htmltemplate.Must(htmltemplate.New("").Funcs(htmlFuncs).ParseFS(templateFiles, "templates/*.html.tmpl"))
+	textTemplates = texttemplate.Must(texttemplate.New("").ParseFS(templateFiles, "templates/*.txt.tmpl"))
+)
+
+// Data is what a template can show. Every field is escaped by html/template
+// in the HTML part.
+type Data struct {
+	Name      string // recipient's display name; may be empty
+	Link      string // the one action the email offers
+	ExpiresIn string // human lifetime of the link, e.g. "24 hours"
+}
+
+// Render renders template t for `to`.
+func Render(t Template, to string, d Data) (Message, error) {
+	subject, ok := subjects[t]
+	if !ok {
+		return Message{}, fmt.Errorf("%w: unknown template %q", ErrPermanent, t)
+	}
+	view := struct {
+		Data
+		Subject string
+	}{d, subject}
+
+	var html, text bytes.Buffer
+	if err := htmlTemplates.ExecuteTemplate(&html, string(t)+".html.tmpl", view); err != nil {
+		return Message{}, fmt.Errorf("render %s html: %w", t, err)
+	}
+	if err := textTemplates.ExecuteTemplate(&text, string(t)+".txt.tmpl", view); err != nil {
+		return Message{}, fmt.Errorf("render %s text: %w", t, err)
+	}
+	return Message{To: to, Subject: subject, HTML: html.String(), Text: text.String()}, nil
+}
+
+// humanDuration renders a link lifetime the way the email states it.
+func humanDuration(d time.Duration) string {
+	switch {
+	case d >= 48*time.Hour && d%(24*time.Hour) == 0:
+		return fmt.Sprintf("%d days", d/(24*time.Hour))
+	case d >= 2*time.Hour:
+		return fmt.Sprintf("%d hours", (d+30*time.Minute)/time.Hour)
+	case d >= time.Hour:
+		return "1 hour"
+	default:
+		return fmt.Sprintf("%d minutes", (d+30*time.Second)/time.Minute)
+	}
+}

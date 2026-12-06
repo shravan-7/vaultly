@@ -217,7 +217,8 @@ func TestResetPassword_RollsBackAcrossStores(t *testing.T) {
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(testPool), zap.NewNop())
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, tx)
 	guard := service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop())
-	svc := service.NewUserService(userStore, singleUseStore, sessions, guard, hasher, tx, zap.NewNop())
+	emails := service.NewAccountEmails(singleUseStore, mock.NewAccountMailer(), mock.NewEmailCooldown(), zap.NewNop())
+	svc := service.NewUserService(userStore, singleUseStore, sessions, guard, hasher, tx, emails, zap.NewNop())
 
 	ctx := context.Background()
 	q := sqlc.New(testPool)

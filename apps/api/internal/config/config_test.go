@@ -33,6 +33,50 @@ func validConfig() *Config {
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,
 		Argon2Parallelism: 1,
+		// Mail defaults (ADR-040).
+		AppWebURL:        "http://localhost:3000",
+		MailDriver:       MailDriverSMTP,
+		EmailFromAddress: "no-reply@vaultly.localhost",
+	}
+}
+
+// Email links need a real web origin, https outside development, and
+// production can't send through the local SMTP driver (ADR-040).
+func TestValidate_MailSettings(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+		want   error
+	}{
+		{"dev defaults", func(*Config) {}, nil},
+		{"https origin with a trailing slash", func(c *Config) { c.AppWebURL = "https://app.vaultly.com/" }, nil},
+		{"production on resend over https", func(c *Config) {
+			c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
+		}, nil},
+		{"relative web url", func(c *Config) { c.AppWebURL = "/app" }, errInvalidWebURL},
+		{"web url with a path", func(c *Config) { c.AppWebURL = "https://vaultly.com/app" }, errInvalidWebURL},
+		{"web url with a query", func(c *Config) { c.AppWebURL = "https://vaultly.com?x=1" }, errInvalidWebURL},
+		{"other scheme", func(c *Config) { c.AppWebURL = "javascript://x" }, errInvalidWebURL},
+		{"plain http outside development", func(c *Config) {
+			c.AppEnv, c.MailDriver = AppEnvStaging, MailDriverResend
+		}, errInvalidWebURL},
+		{"unknown driver", func(c *Config) { c.MailDriver = "sendmail" }, errInvalidMailDriver},
+		{"smtp in production", func(c *Config) {
+			c.AppEnv, c.AppWebURL = AppEnvProduction, "https://app.vaultly.com"
+		}, errSMTPInProduction},
+		{"from address with a display name", func(c *Config) { c.EmailFromAddress = "Vaultly <a@b.co>" }, errMissingEmailFrom},
+		{"empty from address", func(c *Config) { c.EmailFromAddress = "" }, errMissingEmailFrom},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := validConfig()
+			tc.mutate(c)
+			if tc.want == nil {
+				assert.NoError(t, validate(c))
+				return
+			}
+			assert.ErrorIs(t, validate(c), tc.want)
+		})
 	}
 }
 
@@ -201,6 +245,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_FREE_RPM",
 		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
+		"APP_WEB_URL", "MAIL_DRIVER", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "SMTP_ADDR",
 	} {
 		t.Setenv(name, "")
 	}
@@ -221,6 +266,11 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 	assert.Equal(t, uint32(19456), cfg.Argon2MemoryKiB)
 	assert.Equal(t, uint32(2), cfg.Argon2Iterations)
 	assert.Equal(t, uint8(1), cfg.Argon2Parallelism)
+	assert.Equal(t, "http://localhost:3000", cfg.AppWebURL)
+	assert.Equal(t, MailDriverSMTP, cfg.MailDriver)
+	assert.Equal(t, "no-reply@vaultly.localhost", cfg.EmailFromAddress)
+	assert.Equal(t, "Vaultly", cfg.EmailFromName)
+	assert.Equal(t, "localhost:1025", cfg.SMTPAddr)
 }
 
 // JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (#56): it lets the
