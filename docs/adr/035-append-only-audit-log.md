@@ -35,7 +35,8 @@ without its record.
    triggers. So the guarantee against a compromised app depends on the app
    not connecting as the owner. Production must run migrations as the owner
    role and connect the API and worker as a separate non-superuser role with
-   only `INSERT, SELECT` on `audit_logs` (SECURITY.md §9). In development the
+   only `INSERT, SELECT` on `audit_logs` (SECURITY.md §9). The role setup
+   is `apps/api/scripts/db/app-role.sql`. In development the
    app connects as the owner, so there the trigger is a guard against
    mistakes, not against an attacker.
 
