@@ -1397,7 +1397,9 @@ Without `reveal`: metadata only. **Never spends a view or decrypts.**
 }
 ```
 
-`viewsRemaining` is `null` for unlimited links.
+`viewsRemaining` is `null` for unlimited links. For a password-protected
+link, `secretType` and `secretLabel` are `null` here; they arrive with the
+values on the unlocked reveal.
 
 With `reveal=true`: spends one view (atomically; concurrent recipients can't
 exceed `maxViews`) and returns the snapshot version's `fields`. A
@@ -1434,8 +1436,9 @@ minutes, bound to whoever unlocked: the link alone isn't enough to reveal
 A correct password is recorded as `share_link.unlocked`.
 
 **Errors:** `401 invalid_auth` (wrong password; recorded as
-`share_link.unlock_failed`), `401 account_locked` (10 wrong passwords lock the
-link's unlock for 15 minutes), `validation_error` (link has no password),
+`share_link.unlock_failed`), `401 account_locked` (10 wrong passwords lock out
+that visitor, counted per link and client address with IPv6 by /64, for 15
+minutes; 30 per 15 minutes or 100 per day across all visitors lock the link), `validation_error` (link has no password),
 `share_link_expired`, `share_link_exhausted`
 
 ---

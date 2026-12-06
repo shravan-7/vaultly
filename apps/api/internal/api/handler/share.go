@@ -155,11 +155,12 @@ func publicHeaders(w http.ResponseWriter) {
 
 func toPublicShare(l *service.ShareLink, fields service.SecretFields) dto.PublicShareResponse {
 	out := dto.PublicShareResponse{
-		SecretType:        l.SecretType,
-		SecretLabel:       l.SecretLabel,
 		PasswordProtected: l.PasswordProtected(),
 		ExpiresAt:         formatTime(l.ExpiresAt),
 		Fields:            fields,
+	}
+	if l.SecretType != "" {
+		out.SecretType, out.SecretLabel = &l.SecretType, &l.SecretLabel
 	}
 	if l.MaxViews != nil {
 		left := max(*l.MaxViews-l.ViewCount, 0)

@@ -84,7 +84,8 @@ export function PublicShareView({ token }: { token: string }) {
     } catch (err) {
       const code = err instanceof ShareError ? err.code : "";
       if (code === "invalid_auth") setError("That password isn't right.");
-      else if (code === "account_locked") setError("Too many wrong passwords. Try again later.");
+      else if (code === "account_locked")
+        setError("Too many wrong passwords. Try again in 15 minutes.");
       else setPhase(goneFrom(err));
     } finally {
       setBusy(false);
@@ -148,7 +149,8 @@ function ShareBody({
   busy: boolean;
   onOpen: () => void;
 }) {
-  const spec = secretTypeSpec(share.secretType);
+  // A protected link hides what it holds until it's unlocked.
+  const spec = share.secretType ? secretTypeSpec(share.secretType) : null;
   const views =
     share.viewsRemaining === null
       ? null
@@ -156,12 +158,14 @@ function ShareBody({
 
   return (
     <section aria-labelledby="share-title">
-      <p className="env-num text-env-cream-dim text-[12px]">{spec.label}</p>
+      <p className="env-num text-env-cream-dim text-[12px]">
+        {spec ? spec.label : "Password protected"}
+      </p>
       <h1
         id="share-title"
         className="text-env-cream mt-1 text-2xl font-semibold tracking-[-0.02em]"
       >
-        {share.secretLabel}
+        {share.secretLabel ?? "A protected secret"}
       </h1>
       <p className="env-num text-env-cream-mid mt-2 text-[12px]">
         expires {formatDateTime(share.expiresAt)}
@@ -169,7 +173,7 @@ function ShareBody({
       </p>
 
       <div className="mt-6">
-        {opened && share.fields ? (
+        {opened && share.fields && spec ? (
           <OpenedSheet spec={spec} values={share.fields} note="opened · this view was logged" />
         ) : (
           <form

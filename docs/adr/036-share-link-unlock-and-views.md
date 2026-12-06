@@ -22,12 +22,25 @@ sketch.
    `share_unlock:{link_hash}:{unlock_token_hash}` (5-minute TTL), and a
    reveal must send it as `X-Share-Unlock`.
 
-2. **Wrong passwords are throttled per link and logged.** Ten wrong
-   passwords lock a link's unlock for 15 minutes, even against the right
-   password. This uses the same atomic Redis counter as the account lockout
-   (ADR-027). Each failure records `share_link.unlock_failed`, and each
-   success `share_link.unlocked`. The public
-   endpoints also sit under the per-IP auth budget (ADR-026).
+2. **Wrong passwords are throttled per visitor, with a per-link cap, and
+   logged.** *Revised:* at first, ten wrong passwords locked the link for
+   everyone, so anyone holding the URL could lock the real recipient out.
+   - Ten wrong passwords now lock out only the visitor making them, for 15
+     minutes, even against the right password. A visitor is the link plus
+     the client address (the trusted RealIP). An IPv6 address counts by its
+     /64, the block one subscriber typically controls, so rotating through
+     it resets nothing.
+   - Per-link caps still bound a guess spread across many addresses: 30
+     wrong passwords in 15 minutes, and 100 in a day. That is at most ~700
+     guesses over a 7-day link. Past a cap, the link is locked for everyone,
+     as a last resort.
+   - A locked-out visitor's attempts don't count toward the link's caps.
+   - A correct password resets that visitor's count only.
+   - Both use the same atomic Redis counter as the account lockout
+     (ADR-027).
+   - Each failure records `share_link.unlock_failed`, and each success
+     `share_link.unlocked`.
+   - The public endpoints also sit under the per-IP auth budget (ADR-026).
 
 3. **A view is spent atomically.** One conditional `UPDATE … SET
    view_count = view_count + 1 WHERE <usable> RETURNING` both checks and
@@ -38,9 +51,12 @@ sketch.
    The same `UPDATE` re-checks that the secret can still be served (see 5),
    so a link can't spend a view on a secret that went away after the lookup.
 
-4. **Looking is free; opening is explicit.** `GET /share/{token}` (label,
-   type, expiry, views left, password needed) never spends a view or
-   decrypts. The public page reveals only when the recipient clicks "Open
+4. **Looking is free; opening is explicit.** `GET /share/{token}` (expiry,
+   views left, password needed, and the secret's label and type) never
+   spends a view or decrypts. *Revised:* a password-protected link returns
+   `null` for the label and type until it's unlocked and revealed. A label
+   like "Prod root DB password" says too much to someone who only has the
+   URL. The public page reveals only when the recipient clicks "Open
    the secret", so chat-app link previews and crawlers can't burn a
    single-use link.
 
