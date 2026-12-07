@@ -130,6 +130,7 @@ func (l *ShareLink) PasswordProtected() bool { return l.HasPassword }
 // NewShareLinkRecord is a link to insert.
 type NewShareLinkRecord struct {
 	WorkspaceID     uuid.UUID
+	VaultID         uuid.UUID
 	SecretID        uuid.UUID
 	SecretVersionID uuid.UUID
 	TokenHash       string
@@ -182,7 +183,6 @@ type ShareService struct {
 	links      ShareLinkStore
 	secrets    SecretStore
 	vaults     VaultGate
-	grants     GrantHolder
 	cipher     SecretCipher
 	unlocks    ShareUnlockStore
 	throttle   LoginThrottle
@@ -197,7 +197,6 @@ type ShareDeps struct {
 	Links    ShareLinkStore
 	Secrets  SecretStore
 	Vaults   VaultGate
-	Grants   GrantHolder
 	Cipher   SecretCipher
 	Unlocks  ShareUnlockStore
 	Throttle LoginThrottle
@@ -214,7 +213,7 @@ func NewShareService(d *ShareDeps) *ShareService {
 		cost = shareDefaultBcryptCost
 	}
 	return &ShareService{
-		links: d.Links, secrets: d.Secrets, vaults: d.Vaults, grants: d.Grants, cipher: d.Cipher, unlocks: d.Unlocks,
+		links: d.Links, secrets: d.Secrets, vaults: d.Vaults, cipher: d.Cipher, unlocks: d.Unlocks,
 		throttle: d.Throttle, audit: d.Audit, tx: d.Tx, bcryptCost: cost, now: time.Now,
 	}
 }
@@ -236,8 +235,8 @@ type CreatedShareLink struct {
 // Create shares a secret's current version (a snapshot: later edits don't
 // change what the link shows).
 func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
-	a, err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermShareSecrets)
-	if err != nil {
+	// The store re-checks access under row locks when it inserts.
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermShareSecrets); err != nil {
 		return CreatedShareLink{}, err
 	}
 	secret, err := s.shareable(ctx, ref)
@@ -259,17 +258,9 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 
 	var link ShareLink
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		// A grant-holder's grant is held steady until commit, so a revoke
-		// racing this either sees the new link and revokes it, or ran first
-		// and this fails (ADR-044).
-		if !opensEveryVault(a.Role) {
-			if holdErr := s.grants.HoldLive(ctx, ref.VaultID, a.UserID); holdErr != nil {
-				return holdErr
-			}
-		}
 		var createErr error
 		link, createErr = s.links.Create(ctx, &NewShareLinkRecord{
-			WorkspaceID: ref.WorkspaceID, SecretID: ref.SecretID, SecretVersionID: version.ID,
+			WorkspaceID: ref.WorkspaceID, VaultID: ref.VaultID, SecretID: ref.SecretID, SecretVersionID: version.ID,
 			TokenHash: token.Hash, PasswordHash: passwordHash, MaxViews: in.MaxViews,
 			ExpiresAt: token.ExpiresAt, CreatedBy: userID,
 		})

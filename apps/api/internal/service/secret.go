@@ -311,7 +311,7 @@ func (s *SecretService) newSecretEnvironment(in *SecretInput) (EnvironmentTag, e
 
 // Create validates, encrypts and stores a new secret as version 1.
 func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *SecretInput) (Secret, error) {
-	if _, err := openVault(ctx, s.vaults, workspaceID, vaultID, PermEditSecrets); err != nil {
+	if err := openVault(ctx, s.vaults, workspaceID, vaultID, PermEditSecrets); err != nil {
 		return Secret{}, err
 	}
 	schema, ok := secretSchemas[in.Type]
@@ -362,7 +362,7 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 
 // List returns one page of a vault's secrets: metadata only.
 func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID, filter *SecretFilter, limit, offset int) (SecretPage, error) {
-	if _, err := openVault(ctx, s.vaults, workspaceID, vaultID, PermView); err != nil {
+	if err := openVault(ctx, s.vaults, workspaceID, vaultID, PermView); err != nil {
 		return SecretPage{}, err
 	}
 	f := *filter
@@ -386,7 +386,7 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 
 // Get returns a secret's metadata.
 func (s *SecretService) Get(ctx context.Context, ref SecretRef) (Secret, error) {
-	if _, err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermView); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermView); err != nil {
 		return Secret{}, err
 	}
 	return s.store.Get(ctx, ref)
@@ -420,7 +420,7 @@ func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.U
 // current values, appends a new version. The secret row is locked for the
 // whole edit, so concurrent edits get consecutive version numbers.
 func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.UUID, in *SecretUpdate) (Secret, error) {
-	if _, err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermEditSecrets); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermEditSecrets); err != nil {
 		return Secret{}, err
 	}
 	u, err := s.metadataUpdate(in)
@@ -515,7 +515,7 @@ func secretChanges(before, after *Secret) map[string]any {
 // Trash soft-deletes a secret and revokes its share links: restoring it
 // later doesn't bring them back (ADR-036).
 func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UUID) error {
-	if _, err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermTrashSecrets); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermTrashSecrets); err != nil {
 		return err
 	}
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
@@ -537,7 +537,7 @@ func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UU
 
 // Restore takes a secret out of the trash.
 func (s *SecretService) Restore(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, error) {
-	if _, err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermTrashSecrets); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermTrashSecrets); err != nil {
 		return Secret{}, err
 	}
 	var sec Secret

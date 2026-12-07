@@ -24,6 +24,7 @@ WHERE l.id = $1
   AND (l.max_views IS NULL OR l.view_count < l.max_views)
   AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
   AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+  AND can_open_vault(s.vault_id, l.created_by)
 RETURNING l.view_count
 `
 
@@ -144,7 +145,8 @@ func (q *Queries) GetShareLink(ctx context.Context, arg GetShareLinkParams) (Get
 const getShareLinkByTokenHash = `-- name: GetShareLinkByTokenHash :one
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, s.type AS secret_type, s.label AS secret_label, s.vault_id,
        (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
-        AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now()))::bool AS secret_live
+        AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+        AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
@@ -173,7 +175,9 @@ type GetShareLinkByTokenHashRow struct {
 
 // Public lookup. Also reports whether the shared secret can still be served:
 // a trashed or expired secret, deleted vault or deleted workspace ends its
-// links (an expired secret can't be shared either, ADR-036).
+// links (an expired secret can't be shared either, ADR-036), and so does
+// its creator losing access to the vault, including a grant expiring
+// (ADR-044): a link never serves more than its creator could open.
 func (q *Queries) GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (GetShareLinkByTokenHashRow, error) {
 	row := q.db.QueryRow(ctx, getShareLinkByTokenHash, tokenHash)
 	var i GetShareLinkByTokenHashRow
@@ -203,7 +207,8 @@ SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.vi
        l.expires_at, l.revoked_at, l.created_by, l.created_at,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
-       (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now()))::bool AS secret_live,
+       (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+        AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live,
        count(*) OVER () AS total_count
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
@@ -218,7 +223,8 @@ WHERE l.workspace_id = $1
   AND (NOT $5::bool
        OR (l.revoked_at IS NULL AND l.expires_at > now()
            AND (l.max_views IS NULL OR l.view_count < l.max_views)
-           AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())))
+           AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+           AND can_open_vault(s.vault_id, l.created_by)))
 ORDER BY l.created_at DESC, l.id
 LIMIT $7 OFFSET $6
 `

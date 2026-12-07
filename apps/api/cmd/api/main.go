@@ -338,7 +338,6 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Links:    shareLinks,
 			Secrets:  secretStore,
 			Vaults:   vaultStore,
-			Grants:   grants,
 			Cipher:   cipher,
 			Unlocks:  shareunlock.NewRedisStore(rdb.Client),
 			Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),

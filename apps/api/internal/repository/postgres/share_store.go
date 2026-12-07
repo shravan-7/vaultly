@@ -62,11 +62,18 @@ func toShareLink(l *sqlc.ShareLink) service.ShareLink {
 	}
 }
 
-// Create inserts a link while holding its creator's membership in place
-// (ShareLockLiveWorkspaceMembership): a removal at the same time either
-// waits and revokes the new link, or has already committed, and then the
-// creator is no longer a member (ErrWorkspaceForbidden). Run it in a
-// transaction for the lock to last until the insert commits.
+// Create inserts a link while holding its creator's access in place. Run it
+// in a transaction, so the locks last until the insert commits. It locks
+// in the order every membership and grant change does (membership, then
+// grant; ADR-044 §6), so it can't deadlock with them:
+//   - the creator's membership, shared (ShareLockLiveWorkspaceMembership):
+//     a removal or role change at the same time either waits and then sees
+//     the new link, or has already committed, and then the creator is no
+//     longer a member (ErrWorkspaceForbidden) or the re-check below fails;
+//   - their live grant to the vault, if any, shared: a revoke waits too;
+//   - then whether they can still open the vault, under those locks
+//     (ErrVaultAccessDenied otherwise), which catches an admin demoted
+//     between the service's first check and here.
 func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord) (service.ShareLink, error) {
 	q := s.queries(ctx)
 	if _, err := q.ShareLockLiveWorkspaceMembership(ctx, sqlc.ShareLockLiveWorkspaceMembershipParams{
@@ -77,6 +84,22 @@ func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord
 			return service.ShareLink{}, service.ErrWorkspaceForbidden
 		}
 		return service.ShareLink{}, err
+	}
+	if _, err := q.ShareLockLiveVaultGrant(ctx, sqlc.ShareLockLiveVaultGrantParams{
+		VaultID: toPgUUID(rec.VaultID), UserID: toPgUUID(rec.CreatedBy),
+	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return service.ShareLink{}, err
+	}
+	canOpen, err := q.GetVaultAccess(ctx, sqlc.GetVaultAccessParams{
+		VaultID: toPgUUID(rec.VaultID), WorkspaceID: toPgUUID(rec.WorkspaceID), UserID: toPgUUID(rec.CreatedBy),
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return service.ShareLink{}, service.ErrVaultNotFound
+	case err != nil:
+		return service.ShareLink{}, err
+	case !canOpen:
+		return service.ShareLink{}, service.ErrVaultAccessDenied
 	}
 	l, err := q.CreateShareLink(ctx, sqlc.CreateShareLinkParams{
 		WorkspaceID:     toPgUUID(rec.WorkspaceID),

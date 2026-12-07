@@ -72,16 +72,6 @@ func (s *vaultGrantStore) LockUnrevoked(ctx context.Context, vaultID, userID uui
 	return toVaultGrant(&g), nil
 }
 
-func (s *vaultGrantStore) HoldLive(ctx context.Context, vaultID, userID uuid.UUID) error {
-	_, err := s.queries(ctx).ShareLockLiveVaultGrant(ctx, sqlc.ShareLockLiveVaultGrantParams{
-		VaultID: toPgUUID(vaultID), UserID: toPgUUID(userID),
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return service.ErrVaultAccessDenied
-	}
-	return err
-}
-
 func (s *vaultGrantStore) Create(ctx context.Context, g *service.VaultGrant) (service.VaultGrant, error) {
 	row, err := s.queries(ctx).CreateVaultGrant(ctx, sqlc.CreateVaultGrantParams{
 		WorkspaceID: toPgUUID(g.WorkspaceID),

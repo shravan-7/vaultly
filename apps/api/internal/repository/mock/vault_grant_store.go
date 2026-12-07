@@ -47,16 +47,6 @@ func (s *VaultGrantStore) LockUnrevoked(_ context.Context, vaultID, userID uuid.
 	return service.VaultGrant{}, service.ErrVaultGrantNotFound
 }
 
-func (s *VaultGrantStore) HoldLive(_ context.Context, vaultID, userID uuid.UUID) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	g := s.unrevoked(vaultID, userID)
-	if g == nil || (g.ExpiresAt != nil && !g.ExpiresAt.After(time.Now())) {
-		return service.ErrVaultAccessDenied
-	}
-	return nil
-}
-
 func (s *VaultGrantStore) Create(_ context.Context, g *service.VaultGrant) (service.VaultGrant, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

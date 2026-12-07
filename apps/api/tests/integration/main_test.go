@@ -243,7 +243,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	shareLinks := postgres.NewShareLinkStore(dbPool)
 	grants := postgres.NewVaultGrantStore(dbPool)
 	shareSvc := service.NewShareService(&service.ShareDeps{
-		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore, Grants: grants,
+		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore,
 		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
 		Throttle: ratelimit.NewRedisLoginThrottle(rdb), Audit: auditStore, Tx: transactor, BcryptCost: 4,
 	})

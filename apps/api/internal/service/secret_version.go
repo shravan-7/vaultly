@@ -90,7 +90,7 @@ func (s *SecretService) GetVersion(ctx context.Context, ref SecretRef, versionID
 // id in the associated data) rather than copied byte for byte. It runs under the same row lock as
 // edits, so restores and edits get consecutive numbers.
 func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versionID, userID uuid.UUID) (Secret, error) {
-	if _, err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermEditSecrets); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermEditSecrets); err != nil {
 		return Secret{}, err
 	}
 	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {

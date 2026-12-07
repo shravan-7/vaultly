@@ -103,7 +103,9 @@ export function registerWorkspaceInterceptor(client: AxiosInstance) {
         if (workspaceId) forgetWorkspace(workspaceId);
       } else if (code === VAULT_ACCESS_DENIED) {
         const workspaceId = requestWorkspaceId(error.config);
-        void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, "vaults") });
+        for (const part of ["vaults", "tags", "share-links"]) {
+          void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, part) });
+        }
         void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
       } else if (code === "forbidden") {
         // Still a member, but the role can't do this: it may have just been

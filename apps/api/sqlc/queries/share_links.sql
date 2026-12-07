@@ -29,10 +29,13 @@ FOR UPDATE OF l;
 -- name: GetShareLinkByTokenHash :one
 -- Public lookup. Also reports whether the shared secret can still be served:
 -- a trashed or expired secret, deleted vault or deleted workspace ends its
--- links (an expired secret can't be shared either, ADR-036).
+-- links (an expired secret can't be shared either, ADR-036), and so does
+-- its creator losing access to the vault, including a grant expiring
+-- (ADR-044): a link never serves more than its creator could open.
 SELECT l.*, s.type AS secret_type, s.label AS secret_label, s.vault_id,
        (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
-        AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now()))::bool AS secret_live
+        AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+        AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
@@ -57,6 +60,7 @@ WHERE l.id = @id
   AND (l.max_views IS NULL OR l.view_count < l.max_views)
   AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
   AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+  AND can_open_vault(s.vault_id, l.created_by)
 RETURNING l.view_count;
 
 -- name: ListShareLinks :many
@@ -68,7 +72,8 @@ SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.vi
        l.expires_at, l.revoked_at, l.created_by, l.created_at,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
-       (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now()))::bool AS secret_live,
+       (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+        AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live,
        count(*) OVER () AS total_count
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
@@ -83,7 +88,8 @@ WHERE l.workspace_id = @workspace_id
   AND (NOT @active_only::bool
        OR (l.revoked_at IS NULL AND l.expires_at > now()
            AND (l.max_views IS NULL OR l.view_count < l.max_views)
-           AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())))
+           AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+           AND can_open_vault(s.vault_id, l.created_by)))
 ORDER BY l.created_at DESC, l.id
 LIMIT @page_limit OFFSET @page_offset;
 

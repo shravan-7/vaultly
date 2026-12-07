@@ -80,7 +80,9 @@ type Querier interface {
 	GetShareLink(ctx context.Context, arg GetShareLinkParams) (GetShareLinkRow, error)
 	// Public lookup. Also reports whether the shared secret can still be served:
 	// a trashed or expired secret, deleted vault or deleted workspace ends its
-	// links (an expired secret can't be shared either, ADR-036).
+	// links (an expired secret can't be shared either, ADR-036), and so does
+	// its creator losing access to the vault, including a grant expiring
+	// (ADR-044): a link never serves more than its creator could open.
 	GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (GetShareLinkByTokenHashRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)

@@ -28,9 +28,10 @@ const (
 
 // Audit metadata keys for vault access events.
 const (
-	metaUserID            = "userId"
-	metaExpiresAt         = "expiresAt"
-	metaRevokedShareLinks = "revokedShareLinks"
+	metaUserID             = "userId"
+	metaExpiresAt          = "expiresAt"
+	metaRevokedShareLinks  = "revokedShareLinks"
+	metaRevokedVaultGrants = "revokedVaultGrants"
 )
 
 // VaultAccessLevel is what someone may do with a vault they can see.
@@ -82,25 +83,19 @@ type VaultGate interface {
 // ErrVaultNotFound, so ids never leak across workspaces), and the caller
 // must be able to open it (else ErrVaultAccessDenied). Every secret, version
 // and share-link action on a vault goes through it.
-func openVault(ctx context.Context, gate VaultGate, workspaceID, vaultID uuid.UUID, p Permission) (Actor, error) {
+func openVault(ctx context.Context, gate VaultGate, workspaceID, vaultID uuid.UUID, p Permission) error {
 	a, err := requirePermission(ctx, workspaceID, p)
 	if err != nil {
-		return Actor{}, err
+		return err
 	}
 	ok, err := gate.CanOpen(ctx, workspaceID, vaultID, a.UserID)
 	if err != nil {
-		return Actor{}, err
+		return err
 	}
 	if !ok {
-		return Actor{}, ErrVaultAccessDenied
+		return ErrVaultAccessDenied
 	}
-	return a, nil
-}
-
-// GrantHolder holds a live grant steady for a transaction (VaultGrantStore
-// satisfies it).
-type GrantHolder interface {
-	HoldLive(ctx context.Context, vaultID, userID uuid.UUID) error
+	return nil
 }
 
 // VaultGrant is one person's grant to one vault.
@@ -138,9 +133,6 @@ type VaultGrantStore interface {
 	// or past its expiry), locked for the transaction, or
 	// ErrVaultGrantNotFound.
 	LockUnrevoked(ctx context.Context, vaultID, userID uuid.UUID) (VaultGrant, error)
-	// HoldLive share-locks the person's live grant for the vault for the
-	// transaction, or ErrVaultAccessDenied when there is none.
-	HoldLive(ctx context.Context, vaultID, userID uuid.UUID) error
 	// Create inserts a grant.
 	Create(ctx context.Context, g *VaultGrant) (VaultGrant, error)
 	// Revoke ends a grant, or ErrVaultGrantNotFound if already revoked.

@@ -228,6 +228,7 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 // and returns the role change's audit metadata:
 //   - an invite is only as good as its sender's right to grant it, so a
 //     demoted admin's invites for roles they can no longer grant end;
+//   - becoming owner or admin ends the person's vault grants;
 //   - leaving owner or admin closes every vault the person holds no grant
 //     for, and with it their share links into those vaults (ADR-044).
 func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, workspaceID, callerID uuid.UUID, t *Member, role WorkspaceRole) (map[string]any, error) {
@@ -237,6 +238,15 @@ func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, worksp
 	}
 	meta := map[string]any{
 		metaEmail: t.Email, metaFrom: string(t.Role), metaTo: string(role), metaRevokedInvites: invites,
+	}
+	// Becoming owner or admin opens every vault: grants would only lie in
+	// wait for a later demotion, so they end (ADR-044).
+	if !opensEveryVault(t.Role) && opensEveryVault(role) {
+		grants, err := s.d.Grants.RevokeAllFor(ctx, workspaceID, t.UserID)
+		if err != nil {
+			return nil, err
+		}
+		meta[metaRevokedVaultGrants] = grants
 	}
 	if opensEveryVault(t.Role) && !opensEveryVault(role) {
 		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
@@ -318,7 +328,7 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 		ResourceType: ResourceMember, ResourceID: actor(m.UserID), ResourceLabel: m.Email,
 		Metadata: map[string]any{
 			metaEmail: m.Email, metaRole: string(m.Role), metaRevokedShareLinks: links,
-			metaRevokedInvites: invites, "revokedVaultGrants": grants,
+			metaRevokedInvites: invites, metaRevokedVaultGrants: grants,
 		},
 	})
 }

@@ -33,7 +33,11 @@ access review (3.4) all build on the same grant.
      `none`);
    - tags;
    - the share link list;
-   - the workspace's `secretCount`.
+   - the workspace's `secretCount`;
+   - the public share link lookup and view: a link serves its secret only
+     while its creator can still open the vault. A link therefore never
+     outlives its creator's access, even when a time-limited grant runs out
+     and no job has run yet.
 
    Expiry is part of the predicate, so access ends at the instant
    `expires_at` passes. 3.3's job only cleans up and sends email; a stalled
@@ -67,12 +71,13 @@ access review (3.4) all build on the same grant.
      links into the vaults the new role can't open (`can_open_vault`, read
      after the role change in the same transaction).
 
-6. **Races are closed with row locks, in one order.** Granting and revoking
-   lock the person's membership, then their grant, the same order member
-   removal uses, so a grant can't land on someone being removed. Creating a
-   share link share-locks the creator's live grant until commit, so a
-   concurrent revoke either sees the new link and revokes it, or ran first
-   and the creation fails.
+6. **Races are closed with row locks, in one order: membership, then
+   grant.** Granting, revoking, role changes and member removal all take
+   them in that order, so a grant can't land on someone being removed.
+   Creating a share link takes both as share locks in the same order, then
+   re-checks `can_open_vault` under them before inserting. A concurrent
+   revoke, removal or demotion either waits and then revokes the new link,
+   or committed first and the creation fails with `vault_access_denied`.
 
 7. **Nobody loses access on deploy.** The migration grants every live member
    and viewer a permanent grant to every live vault, with the owner as
@@ -91,8 +96,9 @@ access review (3.4) all build on the same grant.
   that self-service.
 - Each request inside a vault runs one more indexed query (the access check
   replaces the vault lookup, so the count is unchanged).
-- A promotion to admin leaves the person's grants in place (they're unused
-  while they're an admin); a later demotion brings them back into effect.
+- A promotion to owner or admin revokes the person's grants
+  (`revokedVaultGrants` on `member.role_changed`), so a later demotion
+  starts from none rather than silently restoring old access.
 - The web app mirrors the permission (`manage_vault_access`). It treats a
   `403 vault_access_denied` on an open page as "access ended": it refreshes
   the vault and says "You no longer have access to this vault".

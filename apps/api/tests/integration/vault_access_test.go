@@ -418,3 +418,47 @@ func TestVaultAccess_MigrationBackfill(t *testing.T) {
 	res := e.as(t, "viewer", http.MethodGet, "/vaults/"+e.locked+"/secrets", nil)
 	assert.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 }
+
+// A link never serves more than its creator can open: once their grant
+// expires, their links stop working at once, with no job involved.
+func TestVaultAccess_LinksEndWhenTheGrantExpires(t *testing.T) {
+	e := newAccessEnv(t)
+	member := e.people["member"]
+	app.grantVault(t, e.people["owner"].token, e.ws, e.locked, member.id, nil)
+	res := e.as(t, "member", http.MethodPost, "/vaults/"+e.locked+"/secrets/"+e.lockedSecret+"/share", map[string]any{"ttl": "7d"})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var link dto.CreatedShareLinkResponse
+	decodeData(t, res.body, &link)
+	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+
+	// The grant runs out (as if granted with a short expiry an hour ago).
+	_, err := app.pool.Exec(t.Context(), `UPDATE vault_memberships SET expires_at = created_at + interval '1 millisecond'
+		WHERE user_id = $1 AND vault_id = $2 AND revoked_at IS NULL`, member.id, e.locked)
+	require.NoError(t, err)
+	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	assert.Equal(t, http.StatusGone, res.statusCode, string(res.body))
+	assert.NotContains(t, string(res.body), "hunter2")
+}
+
+// Becoming an admin opens every vault, so the person's grants end rather
+// than lie in wait for a later demotion.
+func TestVaultAccess_PromotionEndsGrants(t *testing.T) {
+	e := newAccessEnv(t)
+	owner, member := e.people["owner"], e.people["member"]
+	app.grantVault(t, owner.token, e.ws, e.locked, member.id, nil)
+	setRole := func(role string) {
+		res := app.do(t, http.MethodPatch, "/api/v1/workspaces/"+e.ws+"/members/"+member.id+"/role",
+			map[string]string{"role": role}, withBearer(owner.token))
+		require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	}
+	setRole("admin")
+	var live int
+	require.NoError(t, app.pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM vault_memberships WHERE user_id = $1 AND revoked_at IS NULL`, member.id).Scan(&live))
+	assert.Zero(t, live)
+	setRole("member")
+	res := e.as(t, "member", http.MethodGet, "/vaults/"+e.locked+"/secrets", nil)
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	requireErrorCode(t, res.body, "vault_access_denied")
+}
