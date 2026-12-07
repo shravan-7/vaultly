@@ -18,8 +18,14 @@ import { VerifyEmailBanner } from "./verify-email-banner";
  * in this tab or another (useMe re-checks while it's up).
  */
 export function VerificationGate({ children }: { children: React.ReactNode }) {
-  const { data: me } = useMe();
+  const { data: me, isLoading } = useMe();
   const pathname = usePathname();
+  // Until the account is known, render neither the page (its requests would
+  // fail if unverified) nor the wall (it would flash for verified users).
+  if (isLoading) {
+    return <div className="bg-env-cream-faint h-28 animate-pulse rounded-sm" aria-busy="true" />;
+  }
+  // Verified, or /users/me failed: the page (the API still enforces the gate).
   if (!me || me.emailVerified) return <>{children}</>;
   if (pathname.startsWith("/settings")) {
     return (
