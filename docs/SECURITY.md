@@ -520,6 +520,18 @@ The `WorkspaceMiddleware` runs on all authenticated, workspace-scoped routes:
 
 Service methods receive the `workspace_id` from context and pass it to every repository call. No repository call accepts a `workspace_id` from user-supplied request body — it always comes from the verified context.
 
+Service methods also check the caller's role (ADR-042):
+
+- The workspace middleware puts the verified `Actor` (user, workspace, role
+  from the membership) on the context.
+- Every workspace-scoped method starts with `requirePermission`, against one
+  permission matrix (`service.rolePermissions`).
+- A context without an actor is refused, so a route that forgets the
+  middleware fails closed.
+- A refused action reads no values, writes nothing and records nothing. A
+  viewer's refused reveal leaves no `secret.viewed` row.
+- The web app hides what a role can't do, but the API is the authority.
+
 ---
 
 ## 9. Audit & Observability

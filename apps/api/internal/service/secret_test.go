@@ -50,7 +50,7 @@ func newSecretFixture(t *testing.T) secretFixture {
 		user:    uuid.New(),
 		vaultSv: vaultSvc,
 	}
-	v, err := vaultSvc.Create(context.Background(), f.ws, f.user, service.VaultInput{Name: "Production"})
+	v, err := vaultSvc.Create(asOwner(context.Background()), f.ws, f.user, service.VaultInput{Name: "Production"})
 	require.NoError(t, err)
 	f.vault = v.ID
 	return f
@@ -63,7 +63,7 @@ func (f *secretFixture) ref(id uuid.UUID) service.SecretRef {
 
 func (f *secretFixture) create(t *testing.T, in *service.SecretInput) service.Secret {
 	t.Helper()
-	sec, err := f.svc.Create(t.Context(), f.ws, f.vault, f.user, in)
+	sec, err := f.svc.Create(asOwner(t.Context()), f.ws, f.vault, f.user, in)
 	require.NoError(t, err)
 	return sec
 }
@@ -78,7 +78,7 @@ func passwordSecret(label string) *service.SecretInput {
 // Every type round-trips: encrypted at rest, decrypted only on reveal, with
 // absent optional fields filled in as "".
 func TestSecret_AllTypesRoundTrip(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	cases := map[service.SecretType]service.SecretFields{
 		service.SecretTypePassword:     {"username": "admin", "password": "pw-123", "url": "https://x.test"},
@@ -119,7 +119,7 @@ func TestSecret_AllTypesRoundTrip(t *testing.T) {
 
 func TestSecret_CreateValidation(t *testing.T) {
 	f := newSecretFixture(t)
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	past := time.Now().Add(-time.Minute)
 	cases := map[string]struct {
 		in    service.SecretInput
@@ -170,7 +170,7 @@ func TestNormalizeTags(t *testing.T) {
 // Editing values creates a new version and keeps the old one; editing only
 // metadata, or saving identical values, doesn't.
 func TestSecret_UpdateVersioning(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := f.create(t, passwordSecret("Admin login"))
 
@@ -203,7 +203,7 @@ func TestSecret_UpdateVersioning(t *testing.T) {
 }
 
 func TestSecret_Expiry(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	in := passwordSecret("Expiring")
 	future := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Second)
@@ -224,7 +224,7 @@ func TestSecret_Expiry(t *testing.T) {
 // A ciphertext is bound to its secret: copied into another secret's row it
 // fails to decrypt instead of revealing the wrong secret's values.
 func TestSecret_CiphertextIsBoundToItsSecret(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	a := f.create(t, passwordSecret("A"))
 	b := f.create(t, passwordSecret("B"))
@@ -239,7 +239,7 @@ func TestSecret_CiphertextIsBoundToItsSecret(t *testing.T) {
 }
 
 func TestSecret_ScopedToVaultAndWorkspace(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := f.create(t, passwordSecret("Scoped"))
 	other, err := f.vaultSv.Create(ctx, f.ws, f.user, service.VaultInput{Name: "Staging"})
@@ -259,7 +259,7 @@ func TestSecret_ScopedToVaultAndWorkspace(t *testing.T) {
 }
 
 func TestSecret_TrashAndRestore(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	keep := f.create(t, passwordSecret("Keep"))
 	trash := f.create(t, passwordSecret("Trash me"))
@@ -287,7 +287,7 @@ func TestSecret_TrashAndRestore(t *testing.T) {
 }
 
 func TestSecret_ListFilters(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	f.create(t, &service.SecretInput{Type: "api_key", Label: "Stripe", Tags: []string{"billing", "prod"}, EnvironmentTag: "production", Fields: service.SecretFields{"key": "k"}})
 	f.create(t, &service.SecretInput{Type: "api_key", Label: "Sentry", Tags: []string{"monitoring"}, EnvironmentTag: "staging", Fields: service.SecretFields{"key": "k"}})

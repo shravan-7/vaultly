@@ -1,0 +1,32 @@
+{
+  "admin": [
+    "view",
+    "reveal_secrets",
+    "edit_secrets",
+    "trash_secrets",
+    "manage_vaults",
+    "share_secrets",
+    "manage_share_links",
+    "view_audit"
+  ],
+  "member": [
+    "view",
+    "reveal_secrets",
+    "edit_secrets",
+    "share_secrets"
+  ],
+  "owner": [
+    "view",
+    "reveal_secrets",
+    "edit_secrets",
+    "trash_secrets",
+    "manage_vaults",
+    "share_secrets",
+    "manage_share_links",
+    "view_audit",
+    "manage_workspace"
+  ],
+  "viewer": [
+    "view"
+  ]
+}

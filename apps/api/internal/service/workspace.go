@@ -176,15 +176,16 @@ func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uu
 	return ws, nil
 }
 
-// authorizeOwner is Authorize for the owner-only actions: renaming and
-// deleting the workspace.
+// authorizeOwner is Authorize for renaming and deleting the workspace
+// (PermManageWorkspace: the owner). These routes take the workspace from the
+// path, not the workspace middleware, so the role comes from Authorize.
 func (s *WorkspaceService) authorizeOwner(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
 	ws, err := s.Authorize(ctx, userID, workspaceID)
 	if err != nil {
 		return Workspace{}, err
 	}
-	if ws.Role != RoleOwner {
-		return Workspace{}, ErrWorkspaceForbidden
+	if !ws.Role.Can(PermManageWorkspace) {
+		return Workspace{}, ErrForbidden
 	}
 	return ws, nil
 }

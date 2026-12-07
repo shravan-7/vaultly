@@ -213,17 +213,19 @@ WHERE l.workspace_id = $1
   AND v.deleted_at IS NULL
   AND s.deleted_at IS NULL
   AND ($2::uuid IS NULL OR l.secret_id = $2::uuid)
-  AND (NOT $3::bool
+  AND ($3::uuid IS NULL OR l.created_by = $3::uuid)
+  AND (NOT $4::bool
        OR (l.revoked_at IS NULL AND l.expires_at > now()
            AND (l.max_views IS NULL OR l.view_count < l.max_views)
            AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())))
 ORDER BY l.created_at DESC, l.id
-LIMIT $5 OFFSET $4
+LIMIT $6 OFFSET $5
 `
 
 type ListShareLinksParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 	SecretID    pgtype.UUID `json:"secret_id"`
+	CreatedBy   pgtype.UUID `json:"created_by"`
 	ActiveOnly  bool        `json:"active_only"`
 	PageOffset  int32       `json:"page_offset"`
 	PageLimit   int32       `json:"page_limit"`
@@ -248,12 +250,14 @@ type ListShareLinksRow struct {
 	TotalCount        int64              `json:"total_count"`
 }
 
-// A workspace's links, newest first, optionally for one secret. With
-// active_only, only links that can still be viewed.
+// A workspace's links, newest first, optionally for one secret or one
+// creator (a member sees only their own, ADR-042). With active_only, only
+// links that can still be viewed.
 func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error) {
 	rows, err := q.db.Query(ctx, listShareLinks,
 		arg.WorkspaceID,
 		arg.SecretID,
+		arg.CreatedBy,
 		arg.ActiveOnly,
 		arg.PageOffset,
 		arg.PageLimit,

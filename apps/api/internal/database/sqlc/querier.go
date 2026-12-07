@@ -99,8 +99,9 @@ type Querier interface {
 	// every given tag; search is a case-insensitive substring of the label,
 	// description or any tag.
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
-	// A workspace's links, newest first, optionally for one secret. With
-	// active_only, only links that can still be viewed.
+	// A workspace's links, newest first, optionally for one secret or one
+	// creator (a member sees only their own, ADR-042). With active_only, only
+	// links that can still be viewed.
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the

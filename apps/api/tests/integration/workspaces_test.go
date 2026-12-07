@@ -88,7 +88,7 @@ func TestWorkspaces_Lifecycle(t *testing.T) {
 	assert.True(t, deleted)
 }
 
-// Only the owner can see or manage a workspace: everyone else gets 403.
+// Only members can see a workspace, and only the owner can manage it: everyone else gets 403.
 func TestWorkspaces_NonOwnerIsForbidden(t *testing.T) {
 	app.resetTables(t)
 	owner := app.signedInUser(t)

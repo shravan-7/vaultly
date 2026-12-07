@@ -92,6 +92,9 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 			}
 
 			ctx := WithWorkspaceScope(r.Context(), WorkspaceScope{ID: workspaceID, Role: ws.Role})
+			// The services check permissions against this actor (ADR-042);
+			// it is set only here, after the membership is verified.
+			ctx = service.WithActor(ctx, service.Actor{UserID: userID, WorkspaceID: workspaceID, Role: ws.Role})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

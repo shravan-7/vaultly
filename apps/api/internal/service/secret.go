@@ -298,8 +298,27 @@ func secretAAD(secretID, versionID uuid.UUID) []byte {
 	return []byte("vaultly/secret/v2:" + secretID.String() + ":" + versionID.String())
 }
 
+// newSecretEnvironment checks a new secret's environment tag (defaulting to
+// "other") and its expiry, and returns the tag.
+func (s *SecretService) newSecretEnvironment(in *SecretInput) (EnvironmentTag, error) {
+	env := in.EnvironmentTag
+	if env == "" {
+		env = EnvOther
+	}
+	if err := checkEnvironmentTag(env); err != nil {
+		return "", err
+	}
+	if err := s.checkExpiry(in.ExpiresAt); err != nil {
+		return "", err
+	}
+	return env, nil
+}
+
 // Create validates, encrypts and stores a new secret as version 1.
 func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *SecretInput) (Secret, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermEditSecrets); err != nil {
+		return Secret{}, err
+	}
 	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
 		return Secret{}, err
 	}
@@ -319,15 +338,9 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 	if err != nil {
 		return Secret{}, err
 	}
-	env := in.EnvironmentTag
-	if env == "" {
-		env = EnvOther
-	}
-	if envErr := checkEnvironmentTag(env); envErr != nil {
-		return Secret{}, envErr
-	}
-	if expiryErr := s.checkExpiry(in.ExpiresAt); expiryErr != nil {
-		return Secret{}, expiryErr
+	env, err := s.newSecretEnvironment(in)
+	if err != nil {
+		return Secret{}, err
 	}
 	fields, err := normalizeFields(schema, in.Fields)
 	if err != nil {
@@ -357,6 +370,9 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 
 // List returns one page of a vault's secrets: metadata only.
 func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID, filter *SecretFilter, limit, offset int) (SecretPage, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
+		return SecretPage{}, err
+	}
 	f := *filter
 	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
 		return SecretPage{}, err
@@ -381,6 +397,9 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 
 // Get returns a secret's metadata.
 func (s *SecretService) Get(ctx context.Context, ref SecretRef) (Secret, error) {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermView); err != nil {
+		return Secret{}, err
+	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
@@ -390,6 +409,9 @@ func (s *SecretService) Get(ctx context.Context, ref SecretRef) (Secret, error) 
 // Reveal returns a secret's metadata and its decrypted current values. This
 // is the only path that decrypts (SECURITY.md §2.4).
 func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, SecretFields, error) {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermRevealSecrets); err != nil {
+		return Secret{}, nil, err
+	}
 	secret, err := s.Get(ctx, ref)
 	if err != nil {
 		return Secret{}, nil, err
@@ -412,6 +434,9 @@ func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.U
 // current values, appends a new version. The secret row is locked for the
 // whole edit, so concurrent edits get consecutive version numbers.
 func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.UUID, in *SecretUpdate) (Secret, error) {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermEditSecrets); err != nil {
+		return Secret{}, err
+	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
@@ -507,6 +532,9 @@ func secretChanges(before, after *Secret) map[string]any {
 // Trash soft-deletes a secret and revokes its share links: restoring it
 // later doesn't bring them back (ADR-036).
 func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UUID) error {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermTrashSecrets); err != nil {
+		return err
+	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return err
 	}
@@ -529,6 +557,9 @@ func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UU
 
 // Restore takes a secret out of the trash.
 func (s *SecretService) Restore(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, error) {
+	if _, err := requirePermission(ctx, ref.WorkspaceID, PermTrashSecrets); err != nil {
+		return Secret{}, err
+	}
 	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
 		return Secret{}, err
 	}
@@ -701,6 +732,9 @@ func NormalizeTags(tags []string) ([]string, error) {
 
 // Tags lists the workspace's tags for autocomplete.
 func (s *SecretService) Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagCount, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
+		return nil, err
+	}
 	return s.store.Tags(ctx, workspaceID)
 }
 

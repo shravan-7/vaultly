@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import { Building2, LogOut, MonitorSmartphone, Plus, Search } from "lucide-react";
 import { useSession } from "@/lib/auth";
+import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES } from "./nav-entries";
 import { toast } from "./toast";
 
@@ -84,16 +85,19 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const { logout, logoutEverywhere } = useSession();
+  const allowed = useCan();
 
   const items = useMemo<CommandItem[]>(
     () => [
-      ...NAV_ENTRIES.map(({ href, label, icon }) => ({
-        id: href,
-        label,
-        group: "Go to",
-        icon,
-        run: () => router.push(href),
-      })),
+      ...NAV_ENTRIES.filter((e) => !e.permission || allowed(e.permission)).map(
+        ({ href, label, icon }) => ({
+          id: href,
+          label,
+          group: "Go to",
+          icon,
+          run: () => router.push(href),
+        }),
+      ),
       {
         id: "/workspaces",
         label: "Workspaces",
@@ -129,7 +133,7 @@ export function CommandPalette() {
           ),
       },
     ],
-    [router, logout, logoutEverywhere],
+    [router, logout, logoutEverywhere, allowed],
   );
 
   // ⌘K / Ctrl+K toggles from anywhere; triggers dispatch the open event.

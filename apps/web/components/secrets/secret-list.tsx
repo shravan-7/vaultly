@@ -7,6 +7,7 @@ import { EmptyState, LoadError, buttonStyles, fieldStyles } from "@/components/a
 import { formatDate, relativeDays } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useSecrets } from "@/lib/secrets/hooks";
+import { useCan } from "@/lib/workspace/permissions";
 import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
 import {
   ENVIRONMENT_TAGS,
@@ -36,6 +37,7 @@ export function SecretList({ vault }: { vault: Vault }) {
   const [env, setEnv] = useState<EnvironmentTag | "">("");
   const [tags, setTags] = useState<string[]>([]);
   const [status, setStatus] = useState<SecretStatus | "">("");
+  const canCreate = useCan()("edit_secrets");
   const deferredSearch = useDeferredValue(search.trim());
 
   const { data, isPending, isError, refetch } = useSecrets(vault.id, {
@@ -88,10 +90,12 @@ export function SecretList({ vault }: { vault: Vault }) {
         title="No secrets yet"
         description="Secrets you store in this vault are encrypted at rest and only decrypted when you reveal them."
         action={
-          <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
-            <Plus size={15} strokeWidth={2} aria-hidden="true" />
-            New secret
-          </Link>
+          canCreate && (
+            <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
+              <Plus size={15} strokeWidth={2} aria-hidden="true" />
+              New secret
+            </Link>
+          )
         }
       />
     );
@@ -153,10 +157,12 @@ export function SecretList({ vault }: { vault: Vault }) {
           <option value="expired">Expired</option>
           <option value="trashed">Trash</option>
         </select>
-        <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
-          <Plus size={15} strokeWidth={2} aria-hidden="true" />
-          New secret
-        </Link>
+        {canCreate && (
+          <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
+            <Plus size={15} strokeWidth={2} aria-hidden="true" />
+            New secret
+          </Link>
+        )}
       </div>
 
       {activeFilters.length > 0 && (

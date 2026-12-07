@@ -1,0 +1,118 @@
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type * as Permissions from "@/lib/workspace/permissions";
+import type { Permission } from "@/lib/workspace/permissions";
+import type { Secret, Vault, WorkspaceRole } from "@/types";
+
+// The role under test; useCan answers from the real permission table.
+let role: WorkspaceRole = "owner";
+vi.mock("@/lib/workspace/permissions", async (importOriginal) => {
+  const real = await importOriginal<typeof Permissions>();
+  return { ...real, useCan: () => (p: Permission) => real.can(role, p) };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/lib/secrets/hooks", () => {
+  const mutation = { mutateAsync: vi.fn(), isPending: false };
+  return {
+    useRevealSecret: () => mutation,
+    useTrashSecret: () => mutation,
+    useRestoreSecret: () => mutation,
+    useSecret: vi.fn(),
+  };
+});
+vi.mock("@/components/shares/share-dialog", () => ({ ShareDialog: () => null }));
+vi.mock("@/components/shares/share-link-list", () => ({
+  ShareLinkList: () => <p>share links</p>,
+}));
+vi.mock("./version-history", () => ({ VersionHistory: () => null }));
+
+import { SecretView } from "./secret-detail";
+
+const vault: Vault = {
+  id: "v1",
+  workspaceId: "w1",
+  name: "Production",
+  description: "",
+  color: "#6366f1",
+  secretCount: 1,
+  createdBy: "u1",
+  createdAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+};
+
+const secret = (status: Secret["status"] = "active"): Secret => ({
+  id: "s1",
+  vaultId: "v1",
+  workspaceId: "w1",
+  type: "password",
+  label: "Prod DB",
+  description: "",
+  tags: [],
+  environmentTag: "production",
+  status,
+  expiresAt: null,
+  currentVersionNumber: 1,
+  fields: null,
+  createdBy: "u1",
+  createdAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+});
+
+function controlsFor(as: WorkspaceRole, status: Secret["status"] = "active") {
+  role = as;
+  const { unmount } = render(<SecretView vault={vault} secret={secret(status)} />);
+  const shown = {
+    reveal: !!screen.queryByRole("button", { name: "Reveal" }),
+    edit: !!screen.queryByRole("link", { name: "Edit" }),
+    share: !!screen.queryByRole("button", { name: "Share" }),
+    trash: !!screen.queryByRole("button", { name: "Delete" }),
+    restore: !!screen.queryByRole("button", { name: "Restore" }),
+    shareLinks: !!screen.queryByText("share links"),
+  };
+  unmount();
+  return shown;
+}
+
+// Slice 2.4: each role sees exactly the actions the matrix gives it
+// (ADR-042); the API refuses the rest anyway.
+describe("secret page controls by role", () => {
+  it("owner and admin see everything", () => {
+    for (const r of ["owner", "admin"] as const) {
+      expect(controlsFor(r)).toEqual({
+        reveal: true,
+        edit: true,
+        share: true,
+        trash: true,
+        restore: false,
+        shareLinks: true,
+      });
+    }
+  });
+
+  it("a member can reveal, edit and share, but not trash", () => {
+    expect(controlsFor("member")).toEqual({
+      reveal: true,
+      edit: true,
+      share: true,
+      trash: false,
+      restore: false,
+      shareLinks: true,
+    });
+  });
+
+  it("a viewer sees no reveal, edit, share or trash control", () => {
+    expect(controlsFor("viewer")).toEqual({
+      reveal: false,
+      edit: false,
+      share: false,
+      trash: false,
+      restore: false,
+      shareLinks: false,
+    });
+  });
+
+  it("only admins and the owner restore from the trash", () => {
+    expect(controlsFor("admin", "trashed").restore).toBe(true);
+    expect(controlsFor("member", "trashed").restore).toBe(false);
+  });
+});

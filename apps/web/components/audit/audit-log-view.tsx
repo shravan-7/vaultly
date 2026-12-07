@@ -12,11 +12,13 @@ import {
   labelStyles,
   toast,
 } from "@/components/app";
+import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useAuditActors, useAuditLog } from "@/lib/audit/hooks";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/workspace/permissions";
 import { auditService, type AuditFilters } from "@/services/audit";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES, type AuditEntry } from "@/types";
 import { actionTone, describeEntry, resourceHref } from "./describe";
@@ -32,7 +34,15 @@ import { actionTone, describeEntry, resourceHref } from "./describe";
 export function AuditLogView() {
   return (
     <div className="mx-auto max-w-6xl">
-      <WorkspaceGate>{() => <Ledger />}</WorkspaceGate>
+      <WorkspaceGate>
+        {(workspace) =>
+          can(workspace.role, "view_audit") ? (
+            <Ledger />
+          ) : (
+            <NoPermission what="The audit log" who="admins and the owner" />
+          )
+        }
+      </WorkspaceGate>
     </div>
   );
 }

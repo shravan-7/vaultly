@@ -15,7 +15,7 @@ import (
 // threeVersions creates a password secret with values v1, v2, v3.
 func threeVersions(t *testing.T, f *secretFixture) service.Secret {
 	t.Helper()
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	sec := f.create(t, &service.SecretInput{Type: "password", Label: "Rotating", Fields: service.SecretFields{"password": "v1"}})
 	for _, pw := range []string{"v2", "v3"} {
 		_, err := f.svc.Update(ctx, f.ref(sec.ID), f.user, &service.SecretUpdate{Fields: service.SecretFields{"password": pw}})
@@ -25,7 +25,7 @@ func threeVersions(t *testing.T, f *secretFixture) service.Secret {
 }
 
 func TestVersions_ListNewestFirstWithCurrentMarked(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
 
@@ -42,7 +42,7 @@ func TestVersions_ListNewestFirstWithCurrentMarked(t *testing.T) {
 
 // An old version can be read without touching the secret.
 func TestVersions_ViewOldVersion(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
 	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
@@ -65,7 +65,7 @@ func TestVersions_ViewOldVersion(t *testing.T) {
 
 // Restoring appends a copy as a new version; history is untouched.
 func TestVersions_RestoreIsCopyOnWrite(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
 	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
@@ -96,7 +96,7 @@ func TestVersions_RestoreIsCopyOnWrite(t *testing.T) {
 }
 
 func TestVersions_Labels(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
 	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
@@ -119,7 +119,7 @@ func TestVersions_Labels(t *testing.T) {
 
 // A version is reachable only through its own secret.
 func TestVersions_Scoped(t *testing.T) {
-	ctx := context.Background()
+	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	a := threeVersions(t, &f)
 	b := f.create(t, passwordSecret("Other"))

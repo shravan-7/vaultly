@@ -149,7 +149,7 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 401         | `2fa_required`         | Password valid but 2FA code required         |
 | 401         | `invalid_2fa_code`     | Submitted 2FA code is wrong or expired       |
 | 401         | `account_locked`       | Too many failed attempts; locked for 15 min  |
-| 403         | `forbidden`            | Authenticated but insufficient role          |
+| 403         | `forbidden`            | Not a member, or the role lacks the permission (ADR-042) |
 | 403         | `plan_limit_reached`   | Free plan limit hit; upgrade required        |
 | 403         | `vault_access_denied`  | Not a member of this vault                   |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
@@ -673,14 +673,14 @@ or explicit slug taken; `field` says which)
 
 **Response `200`:** the workspace object.
 
-**Errors:** `forbidden` (someone else's workspace), `not_found` (no such
+**Errors:** `forbidden` (not a member), `not_found` (no such
 workspace, or deleted)
 
 ---
 
 ### PATCH /workspaces/:id
 
-**Auth required:** Yes · **Role:** owner
+**Auth required:** Yes · **Role:** owner (`manage_workspace`, ADR-042)
 
 Renames the workspace. The slug never changes.
 
@@ -698,7 +698,7 @@ Renames the workspace. The slug never changes.
 
 ### DELETE /workspaces/:id
 
-**Auth required:** Yes · **Role:** owner
+**Auth required:** Yes · **Role:** owner (`manage_workspace`, ADR-042)
 
 Soft-deletes the workspace. Its vaults and secrets become unreachable at once
 (every workspace-scoped request is authorized against a live workspace), and
@@ -712,7 +712,7 @@ its name and slug are freed.
 { "data": { "message": "Workspace deleted." } }
 ```
 
-**Errors:** `forbidden` (not owner), `not_found`
+**Errors:** `forbidden` (not the owner), `not_found`
 
 ---
 
@@ -858,7 +858,7 @@ is `404 not_found`, never `403` (ADR-031).
 
 ### GET /vaults
 
-**Role:** owner (Milestone 1)
+**Role:** any member (`view`, ADR-042)
 
 **Query params:** `page` (default 1), `perPage` (default 20, max 100;
 `per_page` also accepted), `search` (case-insensitive substring of name or
@@ -893,7 +893,7 @@ Live vaults, alphabetical by name.
 
 ### POST /vaults
 
-**Role:** owner
+**Role:** owner, admin (`manage_vaults`, ADR-042)
 
 **Request:**
 
@@ -918,7 +918,7 @@ Live vaults, alphabetical by name.
 
 ### GET /vaults/:id
 
-**Role:** owner
+**Role:** any member (`view`, ADR-042)
 
 **Response `200`:** the vault object.
 
@@ -928,7 +928,7 @@ Live vaults, alphabetical by name.
 
 ### PATCH /vaults/:id
 
-**Role:** owner
+**Role:** owner, admin (`manage_vaults`, ADR-042)
 
 Any subset of the fields; omitted fields are unchanged. An empty body is a
 `validation_error`.
@@ -947,7 +947,7 @@ Any subset of the fields; omitted fields are unchanged. An empty body is a
 
 ### DELETE /vaults/:id
 
-**Role:** owner
+**Role:** owner, admin (`manage_vaults`, ADR-042)
 
 Soft-deletes the vault; its secrets become unreachable with it, and its name is
 freed.
@@ -1039,7 +1039,7 @@ the future.
 
 ### GET /vaults/:vault_id/secrets
 
-**Role:** owner (Milestone 1)
+**Role:** any member (`view`, ADR-042)
 
 **Query params:** `page`, `perPage` (max 100), `type`, `environmentTag` (or
 `environment_tag`), `status` (`active`/`expired`/`trashed`; default: all but
@@ -1056,7 +1056,7 @@ objects (`fields: null`), `meta` is `{ page, perPage, total }`.
 
 ### GET /tags
 
-**Role:** owner · requires `X-Workspace-ID`
+**Role:** any member (`view`, ADR-042) · requires `X-Workspace-ID`
 
 Tags in use across the workspace (untrashed secrets in live vaults), most
 used first, at most 200: the tag autocomplete.
@@ -1071,7 +1071,7 @@ used first, at most 200: the tag autocomplete.
 
 ### POST /vaults/:vault_id/secrets
 
-**Role:** owner
+**Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
 All value fields are encrypted server-side before storage.
 
@@ -1103,7 +1103,7 @@ All value fields are encrypted server-side before storage.
 
 ### GET /vaults/:vault_id/secrets/:id
 
-**Role:** owner
+**Role:** any member; `?reveal=true` needs `reveal_secrets` (owner, admin, member; ADR-042)
 
 **Query params:** `reveal=true` to receive the decrypted `fields`.
 
@@ -1120,7 +1120,7 @@ restoring.
 
 ### PATCH /vaults/:vault_id/secrets/:id
 
-**Role:** owner
+**Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
 Any subset of `label`, `description`, `tags`, `environmentTag`, `expiresAt`
 (`null` clears it) and `fields`. `fields` replaces the values: if they differ
@@ -1153,7 +1153,7 @@ Metadata-only edits don't create versions. An empty body is a
 
 ### DELETE /vaults/:vault_id/secrets/:id
 
-**Role:** owner
+**Role:** owner, admin (`trash_secrets`, ADR-042)
 
 Moves the secret to the trash (`status: trashed`).
 
@@ -1167,7 +1167,7 @@ Moves the secret to the trash (`status: trashed`).
 
 ### POST /vaults/:vault_id/secrets/:id/restore
 
-**Role:** owner
+**Role:** owner, admin (`trash_secrets`, ADR-042)
 
 Takes a trashed secret out of the trash: `active`, or `expired` if its
 `expiresAt` has passed.
@@ -1180,7 +1180,7 @@ Takes a trashed secret out of the trash: `active`, or `expired` if its
 
 ### POST /vaults/:vault_id/secrets/:id/share
 
-**Role:** owner
+**Role:** owner, admin, member (`share_secrets`, ADR-042)
 
 Creates a share link for the secret's **current version** (a snapshot: later
 edits don't change what the link shows). Trashed secrets are `not_found`;
@@ -1251,7 +1251,7 @@ Workspace-scoped like §9; a version is only reachable through its own secret
 
 ### GET /vaults/:vault_id/secrets/:id/versions
 
-**Role:** owner (Milestone 1)
+**Role:** any member (`view`, ADR-042)
 
 The full history, newest first, `fields: null`.
 
@@ -1261,7 +1261,7 @@ The full history, newest first, `fields: null`.
 
 ### GET /vaults/:vault_id/secrets/:id/versions/:version_id
 
-**Role:** owner
+**Role:** any member; `?reveal=true` needs `reveal_secrets` (owner, admin, member; ADR-042)
 
 **Query params:** `reveal=true` to decrypt that version's `fields` (sent with
 `Cache-Control: no-store`). Viewing never changes the secret.
@@ -1274,7 +1274,7 @@ The full history, newest first, `fields: null`.
 
 ### POST /vaults/:vault_id/secrets/:id/versions/:version_id/restore
 
-**Role:** owner
+**Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
 Appends a new version with the specified version's values and makes it
 current (copy-on-restore: history is never rewritten).
@@ -1298,7 +1298,7 @@ trashed secret)
 
 ### PATCH /vaults/:vault_id/secrets/:id/versions/:version_id/label
 
-**Role:** owner
+**Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
 Sets the version's label (trimmed, ≤ 64 characters); an empty string clears
 it. The label is a version's only mutable attribute.
@@ -1453,7 +1453,7 @@ Implemented in Slice 1.8 (ADR-006, ADR-036). A link's `state` is `active`,
 
 ### GET /share-links
 
-**Auth required:** Yes · **Role:** owner · **Header:** `X-Workspace-ID`
+**Auth required:** Yes · **Role:** owner, admin (every link); member (only their own); ADR-042 · **Header:** `X-Workspace-ID`
 
 **Query params:** `secretId` (one secret's links), `status` (`active` —
 default — or `all`), `page`, `perPage`
@@ -1465,7 +1465,7 @@ Newest first. Items are the share link object from §9 without `token`/`path`
 
 ### DELETE /share-links/:id
 
-**Auth required:** Yes · **Role:** owner · **Header:** `X-Workspace-ID`
+**Auth required:** Yes · **Role:** owner, admin (any link); member (only their own; anyone else's is 404); ADR-042 · **Header:** `X-Workspace-ID`
 
 Revokes the link immediately; recorded as `share_link.revoked`.
 
@@ -1564,8 +1564,7 @@ values.
 ### GET /audit-logs
 
 **Auth required:** Yes · **Header:** `X-Workspace-ID`
-**Role:** owner (Milestone 1). Members will see only their own events once
-memberships exist.
+**Role:** owner, admin (`view_audit`, ADR-042). Members and viewers get 403.
 
 **Query params:**
 | Param | Type | Description |
