@@ -1143,6 +1143,158 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/access-requests:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Access requests]
+      operationId: listAccessRequests
+      summary: List access requests
+      description: Owners and admins see the workspace's; everyone else, or anyone with mine=true, their own. Pending first (Slice 3.2, ADR-045).
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/AccessRequestStatus" } }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: A page of requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AccessRequest" } }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Access requests]
+      operationId: createAccessRequest
+      summary: Request access to a vault
+      description: For a vault the caller can't open. 409 if one is already pending; 422 if they can already open it; 429 past 20 requests an hour. Emails the owner and admins.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateAccessRequestRequest" }
+      responses:
+        "201":
+          description: The new request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AccessRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/access-requests/{id}/approve:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Access requests]
+      operationId: approveAccessRequest
+      summary: Approve an access request
+      description: Owners and admins. Creates the grant (until expiresAt, or permanent) in the same transaction. 409 if no longer pending; 422 if the requester left. Emails the requester.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApproveAccessRequestRequest" }
+      responses:
+        "200":
+          description: The request as it now stands.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AccessRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/access-requests/{id}/reject:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Access requests]
+      operationId: rejectAccessRequest
+      summary: Reject an access request
+      description: Owners and admins, with an optional reason the requester sees. 409 if no longer pending. Emails the requester.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RejectAccessRequestRequest" }
+      responses:
+        "200":
+          description: The request as it now stands.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AccessRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/access-requests/{id}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Access requests]
+      operationId: withdrawAccessRequest
+      summary: Withdraw your access request
+      description: The requester only; someone else's is 404. 409 if no longer pending.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The request as it now stands.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AccessRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/vaults/{id}/access:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -2184,6 +2336,40 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    AccessRequestStatus: { type: string, enum: [pending, approved, rejected, withdrawn, expired] }
+    AccessRequest:
+      type: object
+      required: [id, vaultId, vaultName, requesterId, requesterEmail, requesterName, message, status, reviewedBy, reviewerEmail, reviewedAt, grantExpiresAt, rejectionReason, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        vaultName: { type: string }
+        requesterId: { type: string, format: uuid }
+        requesterEmail: { type: string }
+        requesterName: { type: string }
+        message: { type: string, maxLength: 500 }
+        status: { $ref: "#/components/schemas/AccessRequestStatus" }
+        reviewedBy: { type: [string, "null"], format: uuid }
+        reviewerEmail: { type: string }
+        reviewedAt: { type: [string, "null"], format: date-time }
+        grantExpiresAt: { type: [string, "null"], format: date-time, description: The approved grant's expiry; null when permanent or not approved. }
+        rejectionReason: { type: string, maxLength: 500 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateAccessRequestRequest:
+      type: object
+      required: [vaultId]
+      properties:
+        vaultId: { type: string, format: uuid }
+        message: { type: string, maxLength: 500 }
+    ApproveAccessRequestRequest:
+      type: object
+      properties:
+        expiresAt: { type: [string, "null"], format: date-time, description: Omitted or null approves permanently. }
+    RejectAccessRequestRequest:
+      type: object
+      properties:
+        reason: { type: string, maxLength: 500 }
     VaultGrant:
       type: object
       required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt]

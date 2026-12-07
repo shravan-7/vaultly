@@ -12,17 +12,18 @@ import (
 )
 
 const createVaultGrant = `-- name: CreateVaultGrant :one
-INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, expires_at)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at
+INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, expires_at, access_request_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id
 `
 
 type CreateVaultGrantParams struct {
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	VaultID     pgtype.UUID        `json:"vault_id"`
-	UserID      pgtype.UUID        `json:"user_id"`
-	GrantedBy   pgtype.UUID        `json:"granted_by"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	VaultID         pgtype.UUID        `json:"vault_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	GrantedBy       pgtype.UUID        `json:"granted_by"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	AccessRequestID pgtype.UUID        `json:"access_request_id"`
 }
 
 func (q *Queries) CreateVaultGrant(ctx context.Context, arg CreateVaultGrantParams) (VaultMembership, error) {
@@ -32,6 +33,7 @@ func (q *Queries) CreateVaultGrant(ctx context.Context, arg CreateVaultGrantPara
 		arg.UserID,
 		arg.GrantedBy,
 		arg.ExpiresAt,
+		arg.AccessRequestID,
 	)
 	var i VaultMembership
 	err := row.Scan(
@@ -43,6 +45,7 @@ func (q *Queries) CreateVaultGrant(ctx context.Context, arg CreateVaultGrantPara
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessRequestID,
 	)
 	return i, err
 }
@@ -192,7 +195,7 @@ func (q *Queries) ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGran
 }
 
 const lockUnrevokedVaultGrant = `-- name: LockUnrevokedVaultGrant :one
-SELECT id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at
+SELECT id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id
 FROM vault_memberships
 WHERE vault_id = $1
   AND user_id = $2
@@ -219,6 +222,7 @@ func (q *Queries) LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevoked
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessRequestID,
 	)
 	return i, err
 }

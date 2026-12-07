@@ -1,0 +1,6 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your request for access to the vault <strong>{{.VaultName}}</strong> in the workspace <strong>{{.WorkspaceName}}</strong> was declined.</p>
+{{if .Reason}}<p style="margin:0 0 16px;">The reason given: {{.Reason}}</p>{{end}}
+{{template "button" (button .Link "See your requests")}}
+{{template "footer" .}}

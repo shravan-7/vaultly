@@ -37,8 +37,7 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   const memberPage = await context.newPage();
   await signInForFeatureTest(memberPage, member);
   await memberPage.goto("/vaults");
-  await expect(memberPage.getByLabel("Production: no access")).toBeVisible();
-  await expect(memberPage.getByRole("link", { name: /Production/ })).toHaveCount(0);
+  await expect(memberPage.getByRole("link", { name: "Production: no access" })).toBeVisible();
   await memberPage.goto(`/vaults/${vault}`);
   await expect(memberPage.getByText("You don't have access to Production")).toBeVisible();
 

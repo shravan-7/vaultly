@@ -33,7 +33,7 @@ func (s *vaultGrantStore) queries(ctx context.Context) *sqlc.Queries {
 }
 
 func toVaultGrant(g *sqlc.VaultMembership) service.VaultGrant {
-	return service.VaultGrant{
+	out := service.VaultGrant{
 		ID:          uuid.UUID(g.ID.Bytes),
 		WorkspaceID: uuid.UUID(g.WorkspaceID.Bytes),
 		VaultID:     uuid.UUID(g.VaultID.Bytes),
@@ -42,6 +42,11 @@ func toVaultGrant(g *sqlc.VaultMembership) service.VaultGrant {
 		ExpiresAt:   optTime(g.ExpiresAt),
 		CreatedAt:   g.CreatedAt.Time,
 	}
+	if g.AccessRequestID.Valid {
+		id := uuid.UUID(g.AccessRequestID.Bytes)
+		out.AccessRequestID = &id
+	}
+	return out
 }
 
 func optTimestamptz(t *service.VaultGrant) pgtype.Timestamptz {
@@ -74,11 +79,12 @@ func (s *vaultGrantStore) LockUnrevoked(ctx context.Context, vaultID, userID uui
 
 func (s *vaultGrantStore) Create(ctx context.Context, g *service.VaultGrant) (service.VaultGrant, error) {
 	row, err := s.queries(ctx).CreateVaultGrant(ctx, sqlc.CreateVaultGrantParams{
-		WorkspaceID: toPgUUID(g.WorkspaceID),
-		VaultID:     toPgUUID(g.VaultID),
-		UserID:      toPgUUID(g.UserID),
-		GrantedBy:   toPgUUID(g.GrantedBy),
-		ExpiresAt:   optTimestamptz(g),
+		WorkspaceID:     toPgUUID(g.WorkspaceID),
+		VaultID:         toPgUUID(g.VaultID),
+		UserID:          toPgUUID(g.UserID),
+		GrantedBy:       toPgUUID(g.GrantedBy),
+		ExpiresAt:       optTimestamptz(g),
+		AccessRequestID: optUUID(g.AccessRequestID),
 	})
 	if err != nil {
 		// A concurrent grant to the same person won the one-grant index.

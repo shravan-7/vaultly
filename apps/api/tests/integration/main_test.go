@@ -88,7 +88,9 @@ type testApp struct {
 	cooldown *mock.EmailCooldown
 	// invites records the invitation emails (Slice 2.5).
 	invites *mock.InviteMailer
-	client  *http.Client // no cookie jar: refresh token is ferried explicitly
+	// accessMail records the access request emails (Slice 3.2).
+	accessMail *mock.AccessRequestMailer
+	client     *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -126,10 +128,12 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	if err = testutil.ApplyMigrations(ctx, pool); err != nil {
-		log.Printf("integration tests skipped: apply migrations: %v", err)
+		// A broken migration is a failure, not a reason to skip: only a
+		// missing Docker skips the suite.
+		log.Printf("integration tests: apply migrations: %v", err)
 		pool.Close()
 		_ = container.Terminate(ctx)
-		os.Exit(0)
+		os.Exit(1)
 	}
 
 	redisContainer, redisURL, err := testutil.StartRedis(ctx)
@@ -248,13 +252,19 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Throttle: ratelimit.NewRedisLoginThrottle(rdb), Audit: auditStore, Tx: transactor, BcryptCost: 4,
 	})
 	secretHandler := handler.NewSecretHandler(secretSvc, logger)
+	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
+		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
+	})
+	accessMail := mock.NewAccessRequestMailer()
 	handlers := router.Handlers{
 		Health:    healthHandler,
 		User:      userHandler,
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
 		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
-		Access: handler.NewVaultAccessHandler(service.NewVaultAccessService(&service.VaultAccessDeps{
-			Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
+		Access:    handler.NewVaultAccessHandler(vaultAccess),
+		Requests: handler.NewAccessRequestHandler(service.NewAccessRequestService(&service.AccessRequestDeps{
+			Requests: postgres.NewAccessRequestStore(dbPool), Access: vaultAccess, Workspaces: workspaceSvc,
+			Mailer: accessMail, Audit: auditStore, Tx: transactor,
 		})),
 		Secret:  secretHandler,
 		Version: handler.NewSecretVersionHandler(secretSvc, secretHandler),
@@ -299,6 +309,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		mail:        mailer,
 		cooldown:    cooldown,
 		invites:     inviteMailer,
+		accessMail:  accessMail,
 		client:      &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:     privB64,
 		jwtPub:      pubB64,
@@ -422,7 +433,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		// deliberate door, vaultly.audit_purge, set for this transaction only.
 		_, err := a.pool.Exec(ctx, `BEGIN;
 SET LOCAL vaultly.audit_purge = 'on';
-TRUNCATE audit_logs, share_links, secret_versions, secrets, vault_memberships, vaults, workspace_invites, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
+TRUNCATE audit_logs, share_links, secret_versions, secrets, vault_memberships, access_requests, vaults, workspace_invites, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
 COMMIT;`)
 		require.NoError(t, err)
 	})

@@ -15,10 +15,11 @@ import (
 type AccessRequestStatus string
 
 const (
-	AccessRequestStatusPending  AccessRequestStatus = "pending"
-	AccessRequestStatusApproved AccessRequestStatus = "approved"
-	AccessRequestStatusRejected AccessRequestStatus = "rejected"
-	AccessRequestStatusExpired  AccessRequestStatus = "expired"
+	AccessRequestStatusPending   AccessRequestStatus = "pending"
+	AccessRequestStatusApproved  AccessRequestStatus = "approved"
+	AccessRequestStatusRejected  AccessRequestStatus = "rejected"
+	AccessRequestStatusWithdrawn AccessRequestStatus = "withdrawn"
+	AccessRequestStatusExpired   AccessRequestStatus = "expired"
 )
 
 func (e *AccessRequestStatus) Scan(src interface{}) error {
@@ -401,6 +402,21 @@ func (ns NullWorkspaceType) Value() (driver.Value, error) {
 	return string(ns.WorkspaceType), nil
 }
 
+type AccessRequest struct {
+	ID              pgtype.UUID         `json:"id"`
+	WorkspaceID     pgtype.UUID         `json:"workspace_id"`
+	VaultID         pgtype.UUID         `json:"vault_id"`
+	RequesterID     pgtype.UUID         `json:"requester_id"`
+	Message         string              `json:"message"`
+	Status          AccessRequestStatus `json:"status"`
+	ReviewedBy      pgtype.UUID         `json:"reviewed_by"`
+	ReviewedAt      pgtype.Timestamptz  `json:"reviewed_at"`
+	GrantExpiresAt  pgtype.Timestamptz  `json:"grant_expires_at"`
+	RejectionReason string              `json:"rejection_reason"`
+	CreatedAt       pgtype.Timestamptz  `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz  `json:"updated_at"`
+}
+
 type AuditLog struct {
 	ID            pgtype.UUID        `json:"id"`
 	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
@@ -528,14 +544,15 @@ type Vault struct {
 }
 
 type VaultMembership struct {
-	ID          pgtype.UUID        `json:"id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	VaultID     pgtype.UUID        `json:"vault_id"`
-	UserID      pgtype.UUID        `json:"user_id"`
-	GrantedBy   pgtype.UUID        `json:"granted_by"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	VaultID         pgtype.UUID        `json:"vault_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	GrantedBy       pgtype.UUID        `json:"granted_by"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	AccessRequestID pgtype.UUID        `json:"access_request_id"`
 }
 
 type Workspace struct {

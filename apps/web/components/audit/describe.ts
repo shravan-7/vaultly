@@ -94,6 +94,14 @@ export function describeEntry(e: AuditEntry): string {
         revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
       }`;
     }
+    case "access.requested":
+      return `${str("email") ?? "someone"} asked${str("message") ? `: “${str("message")}”` : ""}`;
+    case "access.approved":
+      return `${str("email") ?? "someone"} · ${grantDuration(str("expiresAt"))}`;
+    case "access.rejected":
+      return `${str("email") ?? "someone"}${str("reason") ? ` · rejected: “${str("reason")}”` : ""}`;
+    case "access.withdrawn":
+      return `${str("email") ?? "someone"} withdrew it`;
     case "vault.access_granted":
       return `${str("email") ?? "someone"} · ${grantDuration(str("expiresAt"))}`;
     case "vault.access_revoked": {
@@ -137,6 +145,7 @@ export function actionTone(action: string): "red" | "indigo" | "neutral" {
 export function resourceHref(e: AuditEntry): string | null {
   if (!e.resourceId) return null;
   if (e.resourceType === "vault" && e.action !== "vault.deleted") return `/vaults/${e.resourceId}`;
+  if (e.resourceType === "access_request") return "/access-requests";
   if (e.resourceType === "secret" && typeof e.metadata["vaultId"] === "string") {
     return `/vaults/${e.metadata["vaultId"]}/secrets/${e.resourceId}`;
   }
