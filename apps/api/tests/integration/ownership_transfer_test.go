@@ -76,8 +76,12 @@ func TestTransfer_Refusals(t *testing.T) {
 		res := e.transfer(t, "owner", target, testPassword)
 		assert.Equalf(t, http.StatusUnprocessableEntity, res.statusCode, "to %s: %s", target, res.body)
 	}
+	// A bad target is refused before the password is looked at, so it
+	// spends no lockout attempt.
+	res := e.transfer(t, "owner", "member", "not-my-password")
+	assert.Equal(t, http.StatusUnprocessableEntity, res.statusCode, string(res.body))
 	e.people["outsider"] = app.newPerson(t)
-	res := e.transfer(t, "owner", "outsider", testPassword)
+	res = e.transfer(t, "owner", "outsider", testPassword)
 	assert.Equal(t, http.StatusUnprocessableEntity, res.statusCode, string(res.body))
 	res = e.transfer(t, "outsider", "admin", testPassword)
 	assert.Equal(t, http.StatusForbidden, res.statusCode)

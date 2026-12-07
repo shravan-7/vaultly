@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  LoadError,
   Modal,
   buttonStyles,
   fieldErrorStyles,
@@ -44,6 +45,8 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
         </p>
         {admins.isPending ? (
           <div className="bg-env-cream-faint h-10 animate-pulse rounded-sm" aria-busy="true" />
+        ) : admins.isError ? (
+          <LoadError what="the admins" onRetry={() => void admins.refetch()} />
         ) : list.length === 0 ? (
           <p className="text-env-cream-dim text-[13px]">
             Ownership can only go to an admin. Make someone an admin in{" "}

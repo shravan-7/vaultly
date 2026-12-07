@@ -307,15 +307,9 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 // trigger and one-owner index (migration 000018) back this at commit. The
 // former owner's open invites as admin end, since an admin can't grant admin.
 func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspaceID, targetID uuid.UUID, password string) (Workspace, error) {
-	ws, err := s.d.Workspaces.Authorize(ctx, callerID, workspaceID)
+	ws, err := s.precheckTransfer(ctx, callerID, workspaceID, targetID)
 	if err != nil {
 		return Workspace{}, err
-	}
-	if ws.Role != RoleOwner {
-		return Workspace{}, ErrForbidden
-	}
-	if targetID == callerID {
-		return Workspace{}, ErrTransferTarget
 	}
 	if pwErr := s.d.Passwords.VerifyPassword(ctx, callerID, password); pwErr != nil {
 		return Workspace{}, pwErr
@@ -340,6 +334,28 @@ func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspa
 	ws.OwnerID = targetID
 	ws.Role = RoleAdmin
 	return ws, nil
+}
+
+// precheckTransfer is everything about a transfer that can be refused
+// before the password is checked, so a refusal never spends a lockout
+// attempt: the caller owns the workspace, and the target is another of its
+// live admins. The transaction checks both again under locks.
+func (s *MemberService) precheckTransfer(ctx context.Context, callerID, workspaceID, targetID uuid.UUID) (Workspace, error) {
+	ws, err := s.d.Workspaces.Authorize(ctx, callerID, workspaceID)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if ws.Role != RoleOwner {
+		return Workspace{}, ErrForbidden
+	}
+	if targetID == callerID {
+		return Workspace{}, ErrTransferTarget
+	}
+	target, err := s.d.Members.GetLive(ctx, workspaceID, targetID)
+	if errors.Is(err, ErrMembershipNotFound) || (err == nil && target.Role != RoleAdmin) {
+		return Workspace{}, ErrTransferTarget
+	}
+	return ws, err
 }
 
 // swapOwner writes a transfer inside its transaction: the old owner steps
