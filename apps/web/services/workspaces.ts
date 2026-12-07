@@ -107,11 +107,27 @@ export const workspaceService = {
     await apiClient.post(`/workspaces/${id}/leave`, {});
   },
 
-  /** A page of the workspace's live members, owner first. */
-  async members(id: string, perPage = 100): Promise<{ members: Member[]; meta: PageMeta }> {
+  /**
+   * Hand the workspace to one of its admins (Slice 2.7). Needs the owner's
+   * password; returns the workspace as the caller now sees it (as admin).
+   */
+  async transfer(id: string, userId: string, password: string): Promise<Workspace> {
+    const response = await apiClient.post<ApiResponse<Workspace>>(`/workspaces/${id}/transfer`, {
+      userId,
+      password,
+    });
+    return response.data.data as Workspace;
+  },
+
+  /** A page of the workspace's live members, owner first; optionally one role. */
+  async members(
+    id: string,
+    perPage = 100,
+    role?: WorkspaceRole,
+  ): Promise<{ members: Member[]; meta: PageMeta }> {
     const response = await apiClient.get<ApiResponse<Member[]> & { meta: PageMeta }>(
       `/workspaces/${id}/members`,
-      { params: { perPage } },
+      { params: role ? { perPage, role } : { perPage } },
     );
     return { members: response.data.data ?? [], meta: response.data.meta };
   },

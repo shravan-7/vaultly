@@ -144,6 +144,19 @@ func (s *workspaceStore) Rename(ctx context.Context, id, ownerID uuid.UUID, name
 	return s.GetByID(ctx, id)
 }
 
+func (s *workspaceStore) SetOwner(ctx context.Context, id, ownerID, newOwnerID uuid.UUID) error {
+	n, err := s.queries(ctx).SetWorkspaceOwner(ctx, sqlc.SetWorkspaceOwnerParams{
+		ID: toPgUUID(id), OwnerID: toPgUUID(ownerID), NewOwnerID: toPgUUID(newOwnerID),
+	})
+	if err != nil {
+		return workspaceConflict(err)
+	}
+	if n == 0 {
+		return service.ErrWorkspaceNotFound
+	}
+	return nil
+}
+
 func (s *workspaceStore) SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error {
 	n, err := s.queries(ctx).SoftDeleteWorkspace(ctx, sqlc.SoftDeleteWorkspaceParams{
 		ID:      toPgUUID(id),

@@ -128,6 +128,40 @@ func (s *UserService) Login(ctx context.Context, email, plainPassword string) (U
 	return user, nil
 }
 
+// Re-authentication errors (Slice 2.7). Distinct from the sign-in errors:
+// the caller is signed in, so these are not 401s (which the web app would
+// answer by refreshing and resubmitting the password).
+var (
+	// ErrPasswordIncorrect: the signed-in user's password didn't match.
+	ErrPasswordIncorrect = errors.New("password incorrect")
+	// ErrPasswordAttemptsLocked: too many wrong passwords (the login
+	// lockout, ADR-027).
+	ErrPasswordAttemptsLocked = errors.New("too many wrong passwords")
+)
+
+// VerifyPassword re-checks the signed-in user's password before a sensitive
+// action (ownership transfer). Attempts count toward the same lockout as
+// sign-in (ADR-027): a stolen session can't guess the password here any
+// faster than at the sign-in form, and a locked account is refused without
+// checking.
+func (s *UserService) VerifyPassword(ctx context.Context, userID uuid.UUID, plainPassword string) error {
+	user, err := s.users.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if err := s.guard.Begin(ctx, user.Email); err != nil {
+		if errors.Is(err, ErrAccountLocked) {
+			return ErrPasswordAttemptsLocked
+		}
+		return err
+	}
+	if !s.hasher.Check(plainPassword, user.PasswordHash) {
+		return ErrPasswordIncorrect
+	}
+	s.guard.Succeeded(ctx, user.Email)
+	return nil
+}
+
 // GetUser retrieves a user by email.
 func (s *UserService) GetUser(ctx context.Context, email string) (User, error) {
 	return s.users.GetUserByEmail(ctx, email)

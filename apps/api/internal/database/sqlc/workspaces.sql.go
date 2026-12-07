@@ -194,6 +194,32 @@ func (q *Queries) RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams
 	return i, err
 }
 
+const setWorkspaceOwner = `-- name: SetWorkspaceOwner :execrows
+UPDATE workspaces
+SET owner_id = $1,
+    updated_at = now()
+WHERE id = $2
+  AND owner_id = $3
+  AND deleted_at IS NULL
+`
+
+type SetWorkspaceOwnerParams struct {
+	NewOwnerID pgtype.UUID `json:"new_owner_id"`
+	ID         pgtype.UUID `json:"id"`
+	OwnerID    pgtype.UUID `json:"owner_id"`
+}
+
+// Ownership transfer (Slice 2.7): only from the current owner, of a live
+// workspace. Names are unique per owner, so this can hit
+// workspaces_owner_name_unique_idx when the new owner has one of that name.
+func (q *Queries) SetWorkspaceOwner(ctx context.Context, arg SetWorkspaceOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkspaceOwner, arg.NewOwnerID, arg.ID, arg.OwnerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const softDeleteWorkspace = `-- name: SoftDeleteWorkspace :execrows
 UPDATE workspaces
 SET deleted_at = now(),

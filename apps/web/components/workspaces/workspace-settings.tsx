@@ -27,6 +27,7 @@ import {
   useRenameWorkspace,
 } from "@/lib/workspace/hooks";
 import { WORKSPACE_NAME_MAX, type Workspace } from "@/types";
+import { TransferOwnership } from "./transfer-ownership";
 
 const renameSchema = z.object({
   name: z
@@ -174,6 +175,8 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
           </p>
         </form>
       </section>
+
+      {workspace.role === "owner" && <TransferOwnership workspace={workspace} />}
 
       {manage && (
         <section aria-labelledby="ws-danger" className="border-env-red/60 rounded-sm border">

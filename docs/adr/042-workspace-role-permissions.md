@@ -112,6 +112,26 @@ workspace (invitations, Slice 2.5), each role must already be limited.
      uses it to drop the workspace from the switcher and its cache, and to
      say "You no longer have access to (workspace)".
 
+9. **Ownership transfer (Slice 2.7)** is the only way the owner role moves.
+   The owner hands the workspace to a live admin: in one transaction the
+   admin's membership becomes `owner`, the owner's becomes `admin`, and
+   `workspaces.owner_id` moves. The old owner steps down first, so the
+   one-owner index never sees two; the deferred owner trigger checks
+   `owner_id` against the memberships at commit.
+   - **Re-authenticated.** The owner's password is re-checked, because a
+     stolen session shouldn't be able to give the workspace away. Attempts
+     count toward the login lockout (ADR-027). A wrong password is a 400 and
+     a lockout a 429, not 401s, which the web app would answer by refreshing
+     the session and resubmitting.
+   - **Serialized.** Both memberships are locked and re-checked as in §8, so
+     two transfers started together can't both win: the second finds the
+     caller is an admin now and is refused.
+   - **Names stay unique per owner** (ADR-030 §4). If the new owner already
+     owns a workspace with this name, the transfer is refused with 409
+     `name_conflict`, and the owner renames first.
+   - The former owner's open invites as admin end (§8): an admin can't
+     grant admin.
+
 ## Consequences
 
 - Adding a workspace-scoped service method means choosing its permission;

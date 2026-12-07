@@ -70,6 +70,8 @@ export function describeEntry(e: AuditEntry): string {
       const why = REVOKE_REASON[str("reason") ?? ""];
       return `after ${num("viewCount") ?? 0} views${why ? ` · ${why}` : ""}`;
     }
+    case "workspace.ownership_transferred":
+      return `owner ${str("fromEmail") ?? ""} → ${str("toEmail") ?? ""}`;
     case "workspace.renamed":
       return `“${str("from")}” → “${str("to")}”`;
     case "member.invited":

@@ -14,6 +14,9 @@ const (
 	AuditMemberRoleChanged = "member.role_changed"
 	AuditMemberRemoved     = "member.removed"
 	AuditMemberLeft        = "member.left"
+	// AuditOwnershipTransferred: the owner handed the workspace to an admin
+	// (Slice 2.7).
+	AuditOwnershipTransferred = "workspace.ownership_transferred"
 
 	// ShareRevokedMemberRemoved and ShareRevokedMemberLeft are the "reason"
 	// on a share_link.revoked event when the link's creator stopped being a
@@ -35,6 +38,12 @@ var (
 	ErrInvalidMemberRole = errors.New("invalid member role")
 	// ErrOwnerCannotLeave: the owner transfers ownership before leaving.
 	ErrOwnerCannotLeave = errors.New("the owner must transfer ownership before leaving")
+	// ErrTransferTarget: ownership goes only to a live admin of the
+	// workspace, other than the owner.
+	ErrTransferTarget = errors.New("ownership can only be transferred to an admin")
+	// ErrTransferNameConflict: the new owner already owns a workspace with
+	// this name (names are unique per owner, ADR-030).
+	ErrTransferNameConflict = errors.New("the new owner already has a workspace with this name")
 )
 
 // ShareLinkRevoker ends a person's share links when they stop being a
@@ -49,12 +58,19 @@ type InviteRevoker interface {
 	RevokeOpenBy(ctx context.Context, workspaceID, invitedBy uuid.UUID, keep []WorkspaceRole) (int, error)
 }
 
+// PasswordVerifier re-checks a signed-in user's password, counting the
+// attempt toward the login lockout (UserService satisfies it).
+type PasswordVerifier interface {
+	VerifyPassword(ctx context.Context, userID uuid.UUID, plainPassword string) error
+}
+
 // MemberDeps are the MemberService's collaborators.
 type MemberDeps struct {
 	Workspaces *WorkspaceService
 	Members    MembershipStore
 	Links      ShareLinkRevoker
 	Invites    InviteRevoker
+	Passwords  PasswordVerifier
 	Audit      AuditRecorder
 	Tx         Transactor
 }
@@ -125,6 +141,12 @@ func (s *MemberService) lockPair(ctx context.Context, workspaceID, callerID, tar
 	return a, b, nil
 }
 
+// Audit metadata keys for a change from one value to another.
+const (
+	metaFrom = "from"
+	metaTo   = "to"
+)
+
 // metaRevokedInvites counts the open invites a change ended.
 const metaRevokedInvites = "revokedInvites"
 
@@ -189,7 +211,7 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 			WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
 			ResourceType: ResourceMember, ResourceID: actor(targetID), ResourceLabel: t.Email,
 			Metadata: map[string]any{
-				metaEmail: t.Email, "from": string(t.Role), "to": string(role), metaRevokedInvites: invites,
+				metaEmail: t.Email, metaFrom: string(t.Role), metaTo: string(role), metaRevokedInvites: invites,
 			},
 		})
 	})
@@ -270,6 +292,82 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 		ResourceType: ResourceMember, ResourceID: actor(m.UserID), ResourceLabel: m.Email,
 		Metadata: map[string]any{
 			metaEmail: m.Email, metaRole: string(m.Role), "revokedShareLinks": len(links), metaRevokedInvites: invites,
+		},
+	})
+}
+
+// TransferOwnership hands the workspace to one of its admins (Slice 2.7):
+// the admin becomes the owner and the caller becomes an admin, atomically.
+// Only the owner may do it, and only after re-entering their password, since
+// it gives away full control; wrong passwords count toward the login lockout.
+//
+// The caller's and the target's memberships are locked and re-checked inside
+// the transaction, so two transfers started at once serialize: the second
+// finds the caller is no longer the owner. The database's deferred owner
+// trigger and one-owner index (migration 000018) back this at commit. The
+// former owner's open invites as admin end, since an admin can't grant admin.
+func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspaceID, targetID uuid.UUID, password string) (Workspace, error) {
+	ws, err := s.d.Workspaces.Authorize(ctx, callerID, workspaceID)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if ws.Role != RoleOwner {
+		return Workspace{}, ErrForbidden
+	}
+	if targetID == callerID {
+		return Workspace{}, ErrTransferTarget
+	}
+	if pwErr := s.d.Passwords.VerifyPassword(ctx, callerID, password); pwErr != nil {
+		return Workspace{}, pwErr
+	}
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		caller, target, lockErr := s.lockPair(ctx, workspaceID, callerID, targetID)
+		switch {
+		case errors.Is(lockErr, ErrMemberNotFound):
+			return ErrTransferTarget
+		case lockErr != nil:
+			return lockErr
+		case caller.Role != RoleOwner:
+			return ErrForbidden
+		case target.Role != RoleAdmin:
+			return ErrTransferTarget
+		}
+		return s.swapOwner(ctx, &ws, &caller, &target)
+	})
+	if err != nil {
+		return Workspace{}, err
+	}
+	ws.OwnerID = targetID
+	ws.Role = RoleAdmin
+	return ws, nil
+}
+
+// swapOwner writes a transfer inside its transaction: the old owner steps
+// down first, freeing the one-owner index for the new one.
+func (s *MemberService) swapOwner(ctx context.Context, ws *Workspace, from, to *Member) error {
+	workspaceID := ws.ID
+	if err := s.d.Members.SetRole(ctx, workspaceID, from.UserID, RoleAdmin); err != nil {
+		return err
+	}
+	if err := s.d.Members.SetRole(ctx, workspaceID, to.UserID, RoleOwner); err != nil {
+		return err
+	}
+	if err := s.d.Workspaces.store.SetOwner(ctx, workspaceID, from.UserID, to.UserID); err != nil {
+		if errors.Is(err, ErrWorkspaceNameTaken) {
+			return ErrTransferNameConflict
+		}
+		return err
+	}
+	invites, err := s.d.Invites.RevokeOpenBy(ctx, workspaceID, from.UserID, grantable(RoleAdmin))
+	if err != nil {
+		return err
+	}
+	return s.d.Audit.Record(ctx, &AuditEvent{
+		WorkspaceID: workspaceID, ActorID: actor(from.UserID), Action: AuditOwnershipTransferred,
+		ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
+		Metadata: map[string]any{
+			metaFrom: from.UserID.String(), metaTo: to.UserID.String(),
+			"fromEmail": from.Email, "toEmail": to.Email, metaRevokedInvites: invites,
 		},
 	})
 }

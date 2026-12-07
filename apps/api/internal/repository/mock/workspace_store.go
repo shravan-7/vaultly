@@ -200,6 +200,25 @@ func (s *WorkspaceStore) Rename(_ context.Context, id, ownerID uuid.UUID, name s
 	return w, nil
 }
 
+// SetOwner moves ownership, enforcing per-owner name uniqueness.
+func (s *WorkspaceStore) SetOwner(_ context.Context, id, ownerID, newOwnerID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ws, ok := s.rows[id]
+	if !ok || s.deleted[id] || ws.OwnerID != ownerID {
+		return service.ErrWorkspaceNotFound
+	}
+	for oid := range s.rows {
+		other := s.rows[oid]
+		if oid != id && !s.deleted[oid] && other.OwnerID == newOwnerID && strings.EqualFold(other.Name, ws.Name) {
+			return service.ErrWorkspaceNameTaken
+		}
+	}
+	ws.OwnerID = newOwnerID
+	s.rows[id] = ws
+	return nil
+}
+
 func (s *WorkspaceStore) SoftDelete(_ context.Context, id, ownerID uuid.UUID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

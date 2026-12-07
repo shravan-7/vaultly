@@ -36,6 +36,16 @@ func (f *fakeInviteRevoker) RevokeOpenBy(_ context.Context, _, invitedBy uuid.UU
 	return 0, nil
 }
 
+// fakePasswords accepts only "right".
+type fakePasswords struct{}
+
+func (fakePasswords) VerifyPassword(_ context.Context, _ uuid.UUID, pw string) error {
+	if pw != "right" {
+		return service.ErrPasswordIncorrect
+	}
+	return nil
+}
+
 type memberFixture struct {
 	invites *fakeInviteRevoker
 	svc     *service.MemberService
@@ -67,7 +77,7 @@ func newMemberFixture(t *testing.T) *memberFixture {
 		f.byRole[role] = id
 	}
 	f.svc = service.NewMemberService(&service.MemberDeps{
-		Workspaces: workspaces, Members: store, Links: f.links, Invites: f.invites, Audit: audit, Tx: tx,
+		Workspaces: workspaces, Members: store, Links: f.links, Invites: f.invites, Passwords: fakePasswords{}, Audit: audit, Tx: tx,
 	})
 	return f
 }
@@ -141,4 +151,33 @@ func TestMember_InvitesFollowTheSendersRights(t *testing.T) {
 	assert.Empty(t, f.invites.calls[0].keep, "a member grants nothing")
 	assert.Equal(t, member, f.invites.calls[1].by)
 	assert.Empty(t, f.invites.calls[1].keep)
+}
+
+func TestMemberTransferOwnership(t *testing.T) {
+	f := newMemberFixture(t)
+	admin, member := f.byRole[service.RoleAdmin], f.byRole[service.RoleMember]
+
+	_, err := f.svc.TransferOwnership(f.context, admin, f.ws, f.owner, "right")
+	require.ErrorIs(t, err, service.ErrForbidden, "only the owner transfers")
+	_, err = f.svc.TransferOwnership(f.context, f.owner, f.ws, member, "right")
+	require.ErrorIs(t, err, service.ErrTransferTarget, "only to an admin")
+	_, err = f.svc.TransferOwnership(f.context, f.owner, f.ws, f.owner, "right")
+	require.ErrorIs(t, err, service.ErrTransferTarget)
+	_, err = f.svc.TransferOwnership(f.context, f.owner, f.ws, admin, "wrong")
+	require.ErrorIs(t, err, service.ErrPasswordIncorrect)
+
+	ws, err := f.svc.TransferOwnership(f.context, f.owner, f.ws, admin, "right")
+	require.NoError(t, err)
+	assert.Equal(t, admin, ws.OwnerID)
+	assert.Equal(t, service.RoleAdmin, ws.Role, "the caller is now an admin")
+	newOwner, err := f.store.GetLive(f.context, f.ws, admin)
+	require.NoError(t, err)
+	assert.Equal(t, service.RoleOwner, newOwner.Role)
+	oldOwner, err := f.store.GetLive(f.context, f.ws, f.owner)
+	require.NoError(t, err)
+	assert.Equal(t, service.RoleAdmin, oldOwner.Role)
+	assert.Contains(t, f.audit.Actions(), service.AuditOwnershipTransferred)
+
+	// The former owner can leave now.
+	require.NoError(t, f.svc.Leave(f.context, f.owner, f.ws))
 }

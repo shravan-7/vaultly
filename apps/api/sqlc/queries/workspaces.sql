@@ -44,6 +44,17 @@ WHERE id = @id
   AND deleted_at IS NULL
 RETURNING *;
 
+-- name: SetWorkspaceOwner :execrows
+-- Ownership transfer (Slice 2.7): only from the current owner, of a live
+-- workspace. Names are unique per owner, so this can hit
+-- workspaces_owner_name_unique_idx when the new owner has one of that name.
+UPDATE workspaces
+SET owner_id = @new_owner_id,
+    updated_at = now()
+WHERE id = @id
+  AND owner_id = @owner_id
+  AND deleted_at IS NULL;
+
 -- name: SoftDeleteWorkspace :execrows
 UPDATE workspaces
 SET deleted_at = now(),

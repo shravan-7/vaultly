@@ -322,7 +322,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour,
 		}),
 		members: service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Audit: auditStore, Tx: transactor,
+			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Passwords: userService, Audit: auditStore, Tx: transactor,
 		}),
 		vaults:  service.NewVaultService(vaultStore, auditStore, transactor),
 		secrets: service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),

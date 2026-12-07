@@ -9,6 +9,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -18,6 +19,7 @@ type MemberService interface {
 	ChangeRole(ctx context.Context, callerID, workspaceID, targetID uuid.UUID, role service.WorkspaceRole) (service.Member, error)
 	Remove(ctx context.Context, callerID, workspaceID, targetID uuid.UUID) error
 	Leave(ctx context.Context, userID, workspaceID uuid.UUID) error
+	TransferOwnership(ctx context.Context, callerID, workspaceID, targetID uuid.UUID, password string) (service.Workspace, error)
 }
 
 // MemberHandler manages the people in a workspace (Slice 2.6): changing a
@@ -85,4 +87,31 @@ func (h *MemberHandler) Leave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, map[string]string{messageKey: "You left the workspace."})
+}
+
+// Transfer handles POST /workspaces/{id}/transfer (Slice 2.7).
+func (h *MemberHandler) Transfer(w http.ResponseWriter, r *http.Request) {
+	userID, workspaceID, ok := workspaceAndUser(w, r)
+	if !ok {
+		return
+	}
+	var req dto.TransferOwnershipRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	targetID, err := uuid.Parse(req.UserID)
+	if err != nil {
+		response.Error(w, apperrors.ValidationError("Choose an admin to transfer the workspace to.", "userId"))
+		return
+	}
+	if req.Password == "" {
+		response.Error(w, apperrors.ValidationError("Enter your password.", "password"))
+		return
+	}
+	ws, err := h.members.TransferOwnership(r.Context(), userID, workspaceID, targetID, req.Password)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to transfer ownership."))
+		return
+	}
+	response.Success(w, http.StatusOK, toWorkspaceResponse(&ws))
 }

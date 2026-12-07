@@ -74,6 +74,10 @@ type WorkspaceStore interface {
 	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
 	// SoftDelete marks a live owned workspace deleted, or ErrWorkspaceNotFound.
 	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error
+	// SetOwner moves owner_id from ownerID to newOwnerID on a live workspace
+	// (Slice 2.7), or ErrWorkspaceNotFound; ErrWorkspaceNameTaken if the new
+	// owner already owns a live workspace with this name.
+	SetOwner(ctx context.Context, id, ownerID, newOwnerID uuid.UUID) error
 }
 
 // WorkspaceService owns workspace CRUD and the membership check every
@@ -222,7 +226,7 @@ func (s *WorkspaceService) Rename(ctx context.Context, userID, workspaceID uuid.
 		return s.audit.Record(ctx, &AuditEvent{
 			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditWorkspaceRenamed,
 			ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
-			Metadata: map[string]any{"from": before.Name, "to": ws.Name},
+			Metadata: map[string]any{metaFrom: before.Name, metaTo: ws.Name},
 		})
 	})
 	ws.Role = before.Role
