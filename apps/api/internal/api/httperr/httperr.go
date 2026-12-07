@@ -165,11 +165,23 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 	}
 }
 
-// fromVaultError maps the vault errors (Slice 1.3).
+// fromVaultError maps the vault errors (Slice 1.3) and the vault access
+// errors (Slice 3.1, ADR-044). A vault in the caller's workspace that they
+// can't open is 403 vault_access_denied; one outside it stays 404.
 func fromVaultError(err error) *apperrors.AppError {
 	switch {
 	case errors.Is(err, service.ErrVaultNotFound):
 		return apperrors.NotFound("Vault not found.")
+	case errors.Is(err, service.ErrVaultAccessDenied):
+		return apperrors.New(apperrors.ErrVaultAccessDenied, "You don't have access to this vault.", http.StatusForbidden)
+	case errors.Is(err, service.ErrVaultGrantNotFound):
+		return apperrors.NotFound("That person has no access grant for this vault.")
+	case errors.Is(err, service.ErrVaultGrantExists):
+		return apperrors.Conflict("That person already has access to this vault.").WithField("userId")
+	case errors.Is(err, service.ErrVaultGrantFullAccess):
+		return apperrors.New(apperrors.ErrValidation, "Owners and admins already open every vault.", http.StatusUnprocessableEntity).WithField("userId")
+	case errors.Is(err, service.ErrInvalidGrantExpiry):
+		return apperrors.ValidationError("Expiry must be in the future and within a year.", "expiresAt")
 	case errors.Is(err, service.ErrVaultNameTaken):
 		return apperrors.Conflict("This workspace already has a vault with this name.").WithField("name")
 	case errors.Is(err, service.ErrInvalidVaultName):

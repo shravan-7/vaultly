@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { KeyRound } from "lucide-react";
+import { KeyRound, Lock } from "lucide-react";
 import { EmptyState, LoadError, buttonStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorCode } from "@/lib/api-errors";
@@ -12,7 +13,10 @@ import type { Vault } from "@/types";
  * VaultLoader - resolve a vault in the current workspace, then render
  *
  * Handles the no-workspace, loading, not-found (deleted, or another
- * workspace's) and failed states once for every page under /vaults/[id].
+ * workspace's), locked (no access, Slice 3.1) and failed states once for
+ * every page under /vaults/[id]. A page left open when access ends finds
+ * out on its next request (the API's vault_access_denied refreshes the
+ * vault) and says so here, instead of failing piecemeal.
  */
 export function VaultLoader({
   vaultId,
@@ -32,6 +36,11 @@ function LoadVault({
   children: (vault: Vault) => React.ReactNode;
 }) {
   const { data: vault, isPending, isError, error, refetch } = useVault(vaultId);
+  // Whether this page has shown the vault open, so losing access reads as
+  // "no longer" rather than "never".
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  if (vault && vault.access !== "none" && openedId !== vault.id) setOpenedId(vault.id);
+  const hadAccess = openedId === vaultId;
   if (isPending) {
     return <div className="bg-env-cream-faint h-28 animate-pulse rounded-sm" aria-busy="true" />;
   }
@@ -51,6 +60,24 @@ function LoadVault({
       );
     }
     return <LoadError what="this vault" onRetry={() => void refetch()} />;
+  }
+  if (vault.access === "none") {
+    return (
+      <EmptyState
+        icon={Lock}
+        title={
+          hadAccess
+            ? "You no longer have access to this vault"
+            : `You don't have access to ${vault.name}`
+        }
+        description="Vault access is granted by the workspace's owner and admins. Ask one of them if you need it."
+        action={
+          <Link href="/vaults" className={`${buttonStyles.outline} env-no-theme`}>
+            Back to vaults
+          </Link>
+        }
+      />
+    );
   }
   return <>{children(vault)}</>;
 }

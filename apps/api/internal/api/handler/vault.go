@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -36,17 +37,32 @@ func NewVaultHandler(vaults VaultService) *VaultHandler {
 }
 
 func toVaultResponse(v *service.Vault) dto.VaultResponse {
-	return dto.VaultResponse{
-		ID:          v.ID.String(),
-		WorkspaceID: v.WorkspaceID.String(),
-		Name:        v.Name,
-		Description: v.Description,
-		Color:       v.Color,
-		SecretCount: v.SecretCount,
-		CreatedBy:   v.CreatedBy.String(),
-		CreatedAt:   formatTime(v.CreatedAt),
-		UpdatedAt:   formatTime(v.UpdatedAt),
+	out := dto.VaultResponse{
+		ID:              v.ID.String(),
+		WorkspaceID:     v.WorkspaceID.String(),
+		Name:            v.Name,
+		Description:     v.Description,
+		Color:           v.Color,
+		Access:          string(v.Access),
+		AccessExpiresAt: formatOptTime(v.AccessExpiresAt),
+		CreatedBy:       v.CreatedBy.String(),
+		CreatedAt:       formatTime(v.CreatedAt),
+		UpdatedAt:       formatTime(v.UpdatedAt),
 	}
+	if v.Access != service.VaultAccessNone {
+		count := v.SecretCount
+		out.SecretCount = &count
+	}
+	return out
+}
+
+// formatOptTime formats t, or nil.
+func formatOptTime(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := formatTime(*t)
+	return &s
 }
 
 // workspaceScope reads the verified workspace, writing a 500 when the route

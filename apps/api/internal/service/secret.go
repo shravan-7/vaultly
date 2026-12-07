@@ -212,7 +212,7 @@ type SecretStore interface {
 	SetVersionLabel(ctx context.Context, ref SecretRef, versionID uuid.UUID, label *string) error
 	// Tags returns the workspace's tags in use (untrashed secrets in live
 	// vaults), most used first.
-	Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagCount, error)
+	Tags(ctx context.Context, workspaceID, userID uuid.UUID) ([]TagCount, error)
 }
 
 // TagCount is a tag and how many secrets carry it.
@@ -227,17 +227,12 @@ type SecretCipher interface {
 	Open(encoded string, associatedData []byte) ([]byte, error)
 }
 
-// VaultLookup confirms a vault is live in a workspace. VaultStore satisfies it.
-type VaultLookup interface {
-	Get(ctx context.Context, workspaceID, id uuid.UUID) (Vault, error)
-}
-
 // SecretService owns secrets: validation, encryption on save, decryption on
 // explicit reveal, and version creation (ADR-032).
 type SecretService struct {
 	audit  AuditRecorder
 	store  SecretStore
-	vaults VaultLookup
+	vaults VaultGate
 	cipher SecretCipher
 	tx     Transactor
 	now    func() time.Time
@@ -245,7 +240,7 @@ type SecretService struct {
 
 // NewSecretService returns a SecretService.
 // Every change, and every decryption, is recorded through audit (ADR-035).
-func NewSecretService(store SecretStore, vaults VaultLookup, cipher SecretCipher, tx Transactor, audit AuditRecorder) *SecretService {
+func NewSecretService(store SecretStore, vaults VaultGate, cipher SecretCipher, tx Transactor, audit AuditRecorder) *SecretService {
 	return &SecretService{store: store, vaults: vaults, cipher: cipher, tx: tx, audit: audit, now: time.Now}
 }
 
@@ -316,10 +311,7 @@ func (s *SecretService) newSecretEnvironment(in *SecretInput) (EnvironmentTag, e
 
 // Create validates, encrypts and stores a new secret as version 1.
 func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *SecretInput) (Secret, error) {
-	if _, err := requirePermission(ctx, workspaceID, PermEditSecrets); err != nil {
-		return Secret{}, err
-	}
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
+	if err := openVault(ctx, s.vaults, workspaceID, vaultID, PermEditSecrets); err != nil {
 		return Secret{}, err
 	}
 	schema, ok := secretSchemas[in.Type]
@@ -370,13 +362,10 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 
 // List returns one page of a vault's secrets: metadata only.
 func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID, filter *SecretFilter, limit, offset int) (SecretPage, error) {
-	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
+	if err := openVault(ctx, s.vaults, workspaceID, vaultID, PermView); err != nil {
 		return SecretPage{}, err
 	}
 	f := *filter
-	if _, err := s.vaults.Get(ctx, workspaceID, vaultID); err != nil {
-		return SecretPage{}, err
-	}
 	if f.Type != "" && !f.Type.Valid() {
 		return SecretPage{}, invalidField("type", "unknown secret type")
 	}
@@ -397,10 +386,7 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 
 // Get returns a secret's metadata.
 func (s *SecretService) Get(ctx context.Context, ref SecretRef) (Secret, error) {
-	if _, err := requirePermission(ctx, ref.WorkspaceID, PermView); err != nil {
-		return Secret{}, err
-	}
-	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermView); err != nil {
 		return Secret{}, err
 	}
 	return s.store.Get(ctx, ref)
@@ -434,10 +420,7 @@ func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.U
 // current values, appends a new version. The secret row is locked for the
 // whole edit, so concurrent edits get consecutive version numbers.
 func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.UUID, in *SecretUpdate) (Secret, error) {
-	if _, err := requirePermission(ctx, ref.WorkspaceID, PermEditSecrets); err != nil {
-		return Secret{}, err
-	}
-	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermEditSecrets); err != nil {
 		return Secret{}, err
 	}
 	u, err := s.metadataUpdate(in)
@@ -532,10 +515,7 @@ func secretChanges(before, after *Secret) map[string]any {
 // Trash soft-deletes a secret and revokes its share links: restoring it
 // later doesn't bring them back (ADR-036).
 func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UUID) error {
-	if _, err := requirePermission(ctx, ref.WorkspaceID, PermTrashSecrets); err != nil {
-		return err
-	}
-	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermTrashSecrets); err != nil {
 		return err
 	}
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
@@ -557,10 +537,7 @@ func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UU
 
 // Restore takes a secret out of the trash.
 func (s *SecretService) Restore(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, error) {
-	if _, err := requirePermission(ctx, ref.WorkspaceID, PermTrashSecrets); err != nil {
-		return Secret{}, err
-	}
-	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermTrashSecrets); err != nil {
 		return Secret{}, err
 	}
 	var sec Secret
@@ -732,10 +709,11 @@ func NormalizeTags(tags []string) ([]string, error) {
 
 // Tags lists the workspace's tags for autocomplete.
 func (s *SecretService) Tags(ctx context.Context, workspaceID uuid.UUID) ([]TagCount, error) {
-	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
 		return nil, err
 	}
-	return s.store.Tags(ctx, workspaceID)
+	return s.store.Tags(ctx, workspaceID, a.UserID)
 }
 
 func checkEnvironmentTag(tag EnvironmentTag) error {

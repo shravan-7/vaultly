@@ -104,7 +104,7 @@ func (s *ShareLinkStore) ConsumeView(_ context.Context, id uuid.UUID) (int, erro
 	return l.ViewCount, nil
 }
 
-func (s *ShareLinkStore) List(_ context.Context, workspaceID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+func (s *ShareLinkStore) List(_ context.Context, workspaceID, _ uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var all []service.ShareLink
@@ -152,13 +152,21 @@ func (s *ShareLinkStore) Revoke(_ context.Context, workspaceID, id uuid.UUID) er
 	return nil
 }
 
-// RevokeAllBy revokes createdBy's still-usable links in the workspace.
-func (s *ShareLinkStore) RevokeAllBy(_ context.Context, workspaceID, createdBy uuid.UUID) ([]service.ShareLink, error) {
+// RevokeAllBy revokes createdBy's still-usable links in the workspace that
+// f selects. The mock knows no vault access, so LostAccessOnly selects
+// nothing; the integration tests cover it.
+func (s *ShareLinkStore) RevokeAllBy(_ context.Context, workspaceID, createdBy uuid.UUID, f service.ShareRevokeFilter) ([]service.ShareLink, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
 	out := []service.ShareLink{}
+	if f.LostAccessOnly {
+		return out, nil
+	}
 	for _, l := range s.links {
+		if f.VaultID != nil && s.enrich(l).VaultID != *f.VaultID {
+			continue
+		}
 		if l.WorkspaceID == workspaceID && l.CreatedBy == createdBy && l.RevokedAt == nil &&
 			l.ExpiresAt.After(now) && (l.MaxViews == nil || l.ViewCount < *l.MaxViews) {
 			l.RevokedAt = &now

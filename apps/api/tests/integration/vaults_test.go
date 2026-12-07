@@ -61,7 +61,9 @@ func TestVaults_Lifecycle(t *testing.T) {
 	prod := app.createVault(t, token, ws.ID, map[string]string{"name": "Production", "description": "prod creds", "color": "#EF4444"})
 	assert.Equal(t, "#ef4444", prod.Color)
 	assert.Equal(t, ws.ID, prod.WorkspaceID)
-	assert.Zero(t, prod.SecretCount)
+	require.NotNil(t, prod.SecretCount)
+	assert.Zero(t, *prod.SecretCount)
+	assert.Equal(t, "full", prod.Access)
 	app.createVault(t, token, ws.ID, map[string]string{"name": "Staging"})
 	app.createVault(t, token, ws.ID, map[string]string{"name": "Dev"})
 

@@ -156,7 +156,8 @@ func TestSecrets_AllTypesEncryptedAndRevealed(t *testing.T) {
 	vaultRes := app.do(t, http.MethodGet, "/api/v1/vaults/"+e.vault, nil, withBearer(e.token), withWorkspace(e.ws))
 	var vault dto.VaultResponse
 	decodeData(t, vaultRes.body, &vault)
-	assert.Equal(t, 5, vault.SecretCount)
+	require.NotNil(t, vault.SecretCount)
+	assert.Equal(t, 5, *vault.SecretCount)
 	assert.Equal(t, 5, app.listWorkspaces(t, e.token)[0].SecretCount)
 }
 

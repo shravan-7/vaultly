@@ -35,6 +35,7 @@ const vault: Vault = {
   description: "",
   color: "#6366f1",
   secretCount: 1,
+  access: "full",
   createdBy: "u1",
   createdAt: "2026-12-01T00:00:00Z",
   updatedAt: "2026-12-01T00:00:00Z",

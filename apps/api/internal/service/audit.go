@@ -42,7 +42,7 @@ const (
 var AuditActions = []string{
 	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired,
 	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
-	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted,
+	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultAccessGranted, AuditVaultAccessRevoked,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,
 	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,
 	AuditMemberInvited, AuditMemberInviteResent, AuditMemberInviteCanceled, AuditMemberJoined,

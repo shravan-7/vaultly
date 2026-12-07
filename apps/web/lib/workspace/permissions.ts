@@ -16,6 +16,7 @@ export type Permission =
   | "edit_secrets"
   | "trash_secrets"
   | "manage_vaults"
+  | "manage_vault_access"
   | "share_secrets"
   | "manage_share_links"
   | "view_audit"
@@ -29,6 +30,7 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, readonly Permission[]> = {
     "edit_secrets",
     "trash_secrets",
     "manage_vaults",
+    "manage_vault_access",
     "share_secrets",
     "manage_share_links",
     "view_audit",
@@ -41,6 +43,7 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, readonly Permission[]> = {
     "edit_secrets",
     "trash_secrets",
     "manage_vaults",
+    "manage_vault_access",
     "share_secrets",
     "manage_share_links",
     "view_audit",

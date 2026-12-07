@@ -67,8 +67,9 @@ type WorkspaceStore interface {
 	// of, oldest first, each with the user's Role.
 	ListForMember(ctx context.Context, userID uuid.UUID) ([]Workspace, error)
 	// GetByID returns a live workspace regardless of membership, or
-	// ErrWorkspaceNotFound.
-	GetByID(ctx context.Context, id uuid.UUID) (Workspace, error)
+	// ErrWorkspaceNotFound. Its secret count covers the vaults viewerID can
+	// open (ADR-044).
+	GetByID(ctx context.Context, id, viewerID uuid.UUID) (Workspace, error)
 	// Rename sets the name of a live workspace the owner owns, or
 	// ErrWorkspaceNotFound; ErrWorkspaceNameTaken on conflict.
 	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
@@ -165,7 +166,7 @@ func (s *WorkspaceService) List(ctx context.Context, userID uuid.UUID) ([]Worksp
 // check: both the /workspaces/{id} routes and the X-Workspace-ID middleware
 // go through it (ADR-041).
 func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
-	ws, err := s.store.GetByID(ctx, workspaceID)
+	ws, err := s.store.GetByID(ctx, workspaceID, userID)
 	if err != nil {
 		return Workspace{}, err
 	}

@@ -79,33 +79,40 @@ func (q *Queries) CreateVault(ctx context.Context, arg CreateVaultParams) (Vault
 const getVaultByID = `-- name: GetVaultByID :one
 SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at,
        (SELECT count(*) FROM secrets s
-        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       can_open_vault(v.id, $1)::bool AS can_open,
+       (SELECT g.expires_at FROM vault_memberships g
+        WHERE g.vault_id = v.id AND g.user_id = $1 AND g.revoked_at IS NULL
+          AND (g.expires_at IS NULL OR g.expires_at > now()))::timestamptz AS access_expires_at
 FROM vaults v
-WHERE v.id = $1
-  AND v.workspace_id = $2
+WHERE v.id = $2
+  AND v.workspace_id = $3
   AND v.deleted_at IS NULL
 `
 
 type GetVaultByIDParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
 	ID          pgtype.UUID `json:"id"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 }
 
 type GetVaultByIDRow struct {
-	ID          pgtype.UUID        `json:"id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	Color       string             `json:"color"`
-	CreatedBy   pgtype.UUID        `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
-	SecretCount int32              `json:"secret_count"`
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	Name            string             `json:"name"`
+	Description     string             `json:"description"`
+	Color           string             `json:"color"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	SecretCount     int32              `json:"secret_count"`
+	CanOpen         bool               `json:"can_open"`
+	AccessExpiresAt pgtype.Timestamptz `json:"access_expires_at"`
 }
 
 func (q *Queries) GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error) {
-	row := q.db.QueryRow(ctx, getVaultByID, arg.ID, arg.WorkspaceID)
+	row := q.db.QueryRow(ctx, getVaultByID, arg.UserID, arg.ID, arg.WorkspaceID)
 	var i GetVaultByIDRow
 	err := row.Scan(
 		&i.ID,
@@ -118,6 +125,8 @@ func (q *Queries) GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (Get
 		&i.UpdatedAt,
 		&i.DeletedAt,
 		&i.SecretCount,
+		&i.CanOpen,
+		&i.AccessExpiresAt,
 	)
 	return i, err
 }
@@ -126,18 +135,23 @@ const listVaultsByWorkspace = `-- name: ListVaultsByWorkspace :many
 SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at,
        (SELECT count(*) FROM secrets s
         WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       can_open_vault(v.id, $1)::bool AS can_open,
+       (SELECT g.expires_at FROM vault_memberships g
+        WHERE g.vault_id = v.id AND g.user_id = $1 AND g.revoked_at IS NULL
+          AND (g.expires_at IS NULL OR g.expires_at > now()))::timestamptz AS access_expires_at,
        count(*) OVER () AS total_count
 FROM vaults v
-WHERE v.workspace_id = $1
+WHERE v.workspace_id = $2
   AND v.deleted_at IS NULL
-  AND ($2::text = ''
-       OR v.name ILIKE '%' || $2::text || '%'
-       OR v.description ILIKE '%' || $2::text || '%')
+  AND ($3::text = ''
+       OR v.name ILIKE '%' || $3::text || '%'
+       OR v.description ILIKE '%' || $3::text || '%')
 ORDER BY lower(v.name), v.id
-LIMIT $4 OFFSET $3
+LIMIT $5 OFFSET $4
 `
 
 type ListVaultsByWorkspaceParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 	Search      string      `json:"search"`
 	PageOffset  int32       `json:"page_offset"`
@@ -145,24 +159,29 @@ type ListVaultsByWorkspaceParams struct {
 }
 
 type ListVaultsByWorkspaceRow struct {
-	ID          pgtype.UUID        `json:"id"`
-	WorkspaceID pgtype.UUID        `json:"workspace_id"`
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	Color       string             `json:"color"`
-	CreatedBy   pgtype.UUID        `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
-	SecretCount int32              `json:"secret_count"`
-	TotalCount  int64              `json:"total_count"`
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	Name            string             `json:"name"`
+	Description     string             `json:"description"`
+	Color           string             `json:"color"`
+	CreatedBy       pgtype.UUID        `json:"created_by"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	SecretCount     int32              `json:"secret_count"`
+	CanOpen         bool               `json:"can_open"`
+	AccessExpiresAt pgtype.Timestamptz `json:"access_expires_at"`
+	TotalCount      int64              `json:"total_count"`
 }
 
 // One page of live vaults, alphabetical, optionally filtered by a
 // case-insensitive substring of the name or description. total_count is the
-// whole filtered set's size, for pagination meta.
+// whole filtered set's size, for pagination meta. Every vault is listed;
+// can_open and the user's grant expiry say what they may do with it, and the
+// service hides a locked vault's secret count (ADR-044).
 func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error) {
 	rows, err := q.db.Query(ctx, listVaultsByWorkspace,
+		arg.UserID,
 		arg.WorkspaceID,
 		arg.Search,
 		arg.PageOffset,
@@ -186,6 +205,8 @@ func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWor
 			&i.UpdatedAt,
 			&i.DeletedAt,
 			&i.SecretCount,
+			&i.CanOpen,
+			&i.AccessExpiresAt,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err

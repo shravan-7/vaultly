@@ -152,7 +152,7 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 403         | `forbidden`            | A member whose role lacks the permission (ADR-042) |
 | 403         | `workspace_access_denied` | Not (or no longer) a member of the workspace |
 | 403         | `plan_limit_reached`   | Free plan limit hit; upgrade required        |
-| 403         | `vault_access_denied`  | Not a member of this vault                   |
+| 403         | `vault_access_denied`  | The vault is in your workspace, but you hold no live grant for it (ADR-044) |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
 | 409         | `conflict`             | Duplicate resource (e.g. slug already taken) |
 | 409         | `name_conflict`        | Ownership transfer would give the new owner two workspaces with one name |
@@ -1014,6 +1014,15 @@ All vault endpoints require `Authorization` + `X-Workspace-ID` (see
 "Workspace-scoped requests" in §6). A vault id outside the header's workspace
 is `404 not_found`, never `403` (ADR-031).
 
+**Vault access (Slice 3.1, ADR-044).** Owners and admins open every vault.
+Members and viewers open only the vaults they hold a live grant for (an
+unrevoked grant whose `expiresAt` hasn't passed). Every route inside a vault
+the caller can't open (secrets, versions, sharing) is
+`403 vault_access_denied`. The role check comes first: a viewer asking to
+reveal hears `forbidden` either way. Workspace-wide reads (`GET /tags`,
+`GET /share-links`, the workspace's `secretCount`) count only vaults the
+caller can open.
+
 ### GET /vaults
 
 **Role:** any member (`view`, ADR-042)
@@ -1022,7 +1031,13 @@ is `404 not_found`, never `403` (ADR-031).
 `per_page` also accepted), `search` (case-insensitive substring of name or
 description)
 
-Live vaults, alphabetical by name.
+Every live vault, alphabetical by name, each with the caller's `access`:
+
+- `full`: an owner or admin;
+- `granted`: a member or viewer with a live grant, with `accessExpiresAt`
+  when the grant is time-limited;
+- `none`: listed by name, description and colour only. `secretCount` is
+  left out.
 
 **Response `200`:**
 
@@ -1036,6 +1051,8 @@ Live vaults, alphabetical by name.
       "description": "Production credentials",
       "color": "#ef4444",
       "secretCount": 12,
+      "access": "granted",
+      "accessExpiresAt": "2026-05-20T10:00:00Z",
       "createdBy": "uuid",
       "createdAt": "2026-05-16T10:00:00Z",
       "updatedAt": "2026-05-16T10:00:00Z"
@@ -1078,7 +1095,9 @@ Live vaults, alphabetical by name.
 
 **Role:** any member (`view`, ADR-042)
 
-**Response `200`:** the vault object.
+**Response `200`:** the vault object, with the caller's `access`. A vault the
+caller can't open is returned too (`access: "none"`, no `secretCount`), so the
+app can show it as locked.
 
 **Errors:** `not_found`
 
@@ -1117,6 +1136,98 @@ freed.
 ```
 
 **Errors:** `not_found`
+
+---
+
+### GET /vaults/:id/access
+
+**Role:** owner, admin (`manage_vault_access`, ADR-044)
+
+Who can open the vault: the owner and admins (`fullAccess`, owner first), and
+the live grants.
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "fullAccess": [
+      { "userId": "uuid", "email": "owner@example.com", "fullName": "Ada", "avatarUrl": null, "role": "owner", "joinedAt": "..." }
+    ],
+    "grants": [
+      {
+        "userId": "uuid",
+        "email": "sam@example.com",
+        "fullName": "Sam",
+        "avatarUrl": null,
+        "role": "member",
+        "expiresAt": "2026-05-20T10:00:00Z",
+        "grantedBy": "uuid",
+        "grantedByEmail": "ada@example.com",
+        "grantedAt": "2026-05-19T10:00:00Z"
+      }
+    ]
+  }
+}
+```
+
+**Errors:** `forbidden`, `not_found`
+
+---
+
+### POST /vaults/:id/access
+
+**Role:** owner, admin (`manage_vault_access`, ADR-044)
+
+Grants a member or viewer access to the vault.
+
+**Request:**
+
+```json
+{ "userId": "uuid", "expiresAt": "2026-05-20T10:00:00Z" }
+```
+
+- `expiresAt` (optional): in the future and within a year. Omitted or
+  `null` grants permanent access.
+- A grant that has passed its expiry but hasn't been cleaned up yet is
+  replaced.
+
+**Response `201`:** the grant, shaped like an entry of `grants` above.
+
+**Errors:**
+- `validation_error` (400): `userId` missing, or a bad `expiresAt`.
+- `not_found`: the vault, or `userId` isn't a live member.
+- `conflict`: they already hold a live grant.
+- `validation_error` (422): they're an owner or admin, who open every vault
+  already.
+
+Audited as `vault.access_granted` with `userId`, `email` and `expiresAt`.
+
+---
+
+### DELETE /vaults/:id/access/:user_id
+
+**Role:** owner, admin (`manage_vault_access`, ADR-044)
+
+Ends the person's grant. Their still-usable share links into this vault are
+revoked in the same transaction, each audited as `share_link.revoked` with
+`reason: vault_access_revoked`.
+
+**Response `200`:**
+
+```json
+{ "data": { "message": "Access revoked." } }
+```
+
+**Errors:** `forbidden`, `not_found` (the vault, or no grant)
+
+Audited as `vault.access_revoked` with `userId`, `email` and
+`revokedShareLinks`.
+
+**Related changes:**
+- Removing a member, or a member leaving (§7), revokes all their grants.
+- Demoting an owner or admin to member or viewer revokes their share links
+  into the vaults they can no longer open (`reason: role_changed`).
 
 ---
 

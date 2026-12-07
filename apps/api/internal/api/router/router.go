@@ -33,6 +33,7 @@ type Handlers struct {
 	User      *handler.UserHandler
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
+	Access    *handler.VaultAccessHandler
 	Secret    *handler.SecretHandler
 	Version   *handler.SecretVersionHandler
 	Audit     *handler.AuditHandler
@@ -220,6 +221,11 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers) {
 		r.Get("/{id}", h.Vault.Get)
 		r.Patch("/{id}", h.Vault.Update)
 		r.Delete("/{id}", h.Vault.Delete)
+
+		// Who can open the vault (Slice 3.1, ADR-044): owners and admins.
+		r.Get("/{id}/access", h.Access.List)
+		r.Post("/{id}/access", h.Access.Grant)
+		r.Delete("/{id}/access/{userId}", h.Access.Revoke)
 
 		r.Route("/{id}/secrets", func(r chi.Router) {
 			r.Get("/", h.Secret.List)

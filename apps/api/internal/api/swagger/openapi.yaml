@@ -1143,6 +1143,100 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/access:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Vault access]
+      operationId: listVaultAccess
+      summary: Who can open a vault
+      description: |
+        The workspace's owner and admins, who open every vault, and the live
+        grants (unrevoked and unexpired). Owners and admins only (Slice 3.1,
+        ADR-044).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Full-access members and live grants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/VaultAccess" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Vault access]
+      operationId: grantVaultAccess
+      summary: Grant someone access to a vault
+      description: |
+        Grants a member or viewer access, permanently (no expiresAt) or until
+        expiresAt (in the future, within a year). Owners and admins only.
+        Granting to an owner or admin is 422 (they open every vault); to
+        someone who isn't a live member, 404; to someone who already holds a
+        live grant, 409. Audited as `vault.access_granted`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GrantVaultAccessRequest" }
+      responses:
+        "201":
+          description: The new grant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/VaultGrant" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/access/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Vault access]
+      operationId: revokeVaultAccess
+      summary: Revoke someone's access to a vault
+      description: |
+        Ends the person's grant, and revokes the still-usable share links they
+        made into the vault (reason `vault_access_revoked`). 404 when they
+        hold no grant. Audited as `vault.access_revoked`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Access revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/vaults/{id}/secrets:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -1885,8 +1979,10 @@ components:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     Forbidden:
       description: |
-        Authenticated, but the resource belongs to a workspace the caller
-        doesn't own. Code `forbidden`.
+        Authenticated, but not allowed. Code `workspace_access_denied`: not a
+        member of the workspace. `forbidden`: the caller's role doesn't allow
+        the action (ADR-042). `vault_access_denied`: the vault is in the
+        caller's workspace, but they hold no live grant for it (ADR-044).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -2068,17 +2164,51 @@ components:
 
     Vault:
       type: object
-      required: [id, workspaceId, name, description, color, secretCount, createdBy, createdAt, updatedAt]
+      required: [id, workspaceId, name, description, color, access, createdBy, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         workspaceId: { type: string, format: uuid }
         name: { type: string, maxLength: 64, description: Unique within the workspace (case-insensitive). }
         description: { type: string, maxLength: 500 }
         color: { type: string, pattern: "^#[0-9a-f]{6}$" }
-        secretCount: { type: integer, description: Live secrets in the vault. }
+        secretCount: { type: integer, description: Live secrets in the vault. Absent when access is `none`. }
+        access:
+          type: string
+          enum: [full, granted, none]
+          description: |
+            The caller's access (ADR-044). `full`: an owner or admin, who opens
+            every vault. `granted`: a member or viewer with a live grant.
+            `none`: listed by name only; every route inside it is 403
+            `vault_access_denied`.
+        accessExpiresAt: { type: string, format: date-time, description: When the caller's grant ends. Absent for full access and permanent grants. }
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    VaultGrant:
+      type: object
+      required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt]
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        avatarUrl: { type: [string, "null"] }
+        role: { type: string, enum: [member, viewer] }
+        expiresAt: { type: [string, "null"], format: date-time, description: Null for a permanent grant. }
+        grantedBy: { type: string, format: uuid }
+        grantedByEmail: { type: string }
+        grantedAt: { type: string, format: date-time }
+    VaultAccess:
+      type: object
+      required: [fullAccess, grants]
+      properties:
+        fullAccess: { type: array, items: { $ref: "#/components/schemas/Member" }, description: The owner and admins, owner first. }
+        grants: { type: array, items: { $ref: "#/components/schemas/VaultGrant" } }
+    GrantVaultAccessRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+        expiresAt: { type: [string, "null"], format: date-time, description: Omitted or null for permanent access. }
     SecretType: { type: string, enum: [password, api_key, env_file, ssh_key, db_credential] }
     EnvironmentTag: { type: string, enum: [production, staging, development, other] }
     Secret:

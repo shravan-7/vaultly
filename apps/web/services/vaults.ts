@@ -1,5 +1,5 @@
 import { apiClient } from "./api-client";
-import type { ApiResponse, PageMeta, Vault } from "@/types";
+import type { ApiResponse, PageMeta, Vault, VaultAccessList, VaultGrant } from "@/types";
 
 export interface VaultInput {
   name: string;
@@ -42,5 +42,24 @@ export const vaultService = {
 
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/vaults/${id}`);
+  },
+
+  /** Who can open the vault (owners and admins only, Slice 3.1). */
+  async access(id: string): Promise<VaultAccessList> {
+    const response = await apiClient.get<ApiResponse<VaultAccessList>>(`/vaults/${id}/access`);
+    return response.data.data as VaultAccessList;
+  },
+
+  /** Grant access, until `expiresAt` or (null) permanently. */
+  async grant(id: string, userId: string, expiresAt: string | null): Promise<VaultGrant> {
+    const response = await apiClient.post<ApiResponse<VaultGrant>>(`/vaults/${id}/access`, {
+      userId,
+      expiresAt,
+    });
+    return response.data.data as VaultGrant;
+  },
+
+  async revoke(id: string, userId: string): Promise<void> {
+    await apiClient.delete(`/vaults/${id}/access/${userId}`);
   },
 };

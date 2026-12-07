@@ -62,11 +62,18 @@ func toShareLink(l *sqlc.ShareLink) service.ShareLink {
 	}
 }
 
-// Create inserts a link while holding its creator's membership in place
-// (ShareLockLiveWorkspaceMembership): a removal at the same time either
-// waits and revokes the new link, or has already committed, and then the
-// creator is no longer a member (ErrWorkspaceForbidden). Run it in a
-// transaction for the lock to last until the insert commits.
+// Create inserts a link while holding its creator's access in place. Run it
+// in a transaction, so the locks last until the insert commits. It locks
+// in the order every membership and grant change does (membership, then
+// grant; ADR-044 §6), so it can't deadlock with them:
+//   - the creator's membership, shared (ShareLockLiveWorkspaceMembership):
+//     a removal or role change at the same time either waits and then sees
+//     the new link, or has already committed, and then the creator is no
+//     longer a member (ErrWorkspaceForbidden) or the re-check below fails;
+//   - their live grant to the vault, if any, shared: a revoke waits too;
+//   - then whether they can still open the vault, under those locks
+//     (ErrVaultAccessDenied otherwise), which catches an admin demoted
+//     between the service's first check and here.
 func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord) (service.ShareLink, error) {
 	q := s.queries(ctx)
 	if _, err := q.ShareLockLiveWorkspaceMembership(ctx, sqlc.ShareLockLiveWorkspaceMembershipParams{
@@ -77,6 +84,22 @@ func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord
 			return service.ShareLink{}, service.ErrWorkspaceForbidden
 		}
 		return service.ShareLink{}, err
+	}
+	if _, err := q.ShareLockLiveVaultGrant(ctx, sqlc.ShareLockLiveVaultGrantParams{
+		VaultID: toPgUUID(rec.VaultID), UserID: toPgUUID(rec.CreatedBy),
+	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return service.ShareLink{}, err
+	}
+	canOpen, err := q.GetVaultAccess(ctx, sqlc.GetVaultAccessParams{
+		VaultID: toPgUUID(rec.VaultID), WorkspaceID: toPgUUID(rec.WorkspaceID), UserID: toPgUUID(rec.CreatedBy),
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return service.ShareLink{}, service.ErrVaultNotFound
+	case err != nil:
+		return service.ShareLink{}, err
+	case !canOpen:
+		return service.ShareLink{}, service.ErrVaultAccessDenied
 	}
 	l, err := q.CreateShareLink(ctx, sqlc.CreateShareLinkParams{
 		WorkspaceID:     toPgUUID(rec.WorkspaceID),
@@ -131,9 +154,10 @@ func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, error)
 	return int(n), nil
 }
 
-func (s *shareStore) List(ctx context.Context, workspaceID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
 	rows, err := s.queries(ctx).ListShareLinks(ctx, sqlc.ListShareLinksParams{
 		WorkspaceID: toPgUUID(workspaceID),
+		ViewerID:    toPgUUID(viewerID),
 		SecretID:    optUUID(secretID),
 		CreatedBy:   optUUID(createdBy),
 		ActiveOnly:  activeOnly,
@@ -189,14 +213,16 @@ func (s *shareStore) Revoke(ctx context.Context, workspaceID, id uuid.UUID) erro
 	return nil
 }
 
-// RevokeAllBy revokes every still-usable link createdBy made in the
-// workspace and returns them. Run it in a transaction: the links are locked
+// RevokeAllBy revokes the still-usable links createdBy made in the
+// workspace that f selects, and returns them. Run it in a transaction: the links are locked
 // first, so a view being spent at the same time lands before or after.
-func (s *shareStore) RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID) ([]service.ShareLink, error) {
+func (s *shareStore) RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID, f service.ShareRevokeFilter) ([]service.ShareLink, error) {
 	q := s.queries(ctx)
 	rows, err := q.LockUsableShareLinksByCreator(ctx, sqlc.LockUsableShareLinksByCreatorParams{
-		WorkspaceID: toPgUUID(workspaceID),
-		CreatedBy:   toPgUUID(createdBy),
+		WorkspaceID:    toPgUUID(workspaceID),
+		CreatedBy:      toPgUUID(createdBy),
+		VaultID:        optUUID(f.VaultID),
+		LostAccessOnly: f.LostAccessOnly,
 	})
 	if err != nil {
 		return nil, err

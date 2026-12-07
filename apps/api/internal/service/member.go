@@ -49,7 +49,13 @@ var (
 // ShareLinkRevoker ends a person's share links when they stop being a
 // member (ShareLinkStore satisfies it).
 type ShareLinkRevoker interface {
-	RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID) ([]ShareLink, error)
+	RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID, f ShareRevokeFilter) ([]ShareLink, error)
+}
+
+// VaultGrantRevoker ends every vault grant someone holds in a workspace when
+// they stop being a member (VaultGrantStore satisfies it).
+type VaultGrantRevoker interface {
+	RevokeAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error)
 }
 
 // InviteRevoker ends the open invites someone sent, when they may no longer
@@ -70,6 +76,7 @@ type MemberDeps struct {
 	Members    MembershipStore
 	Links      ShareLinkRevoker
 	Invites    InviteRevoker
+	Grants     VaultGrantRevoker
 	Passwords  PasswordVerifier
 	Audit      AuditRecorder
 	Tx         Transactor
@@ -197,28 +204,82 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 		if t.Role == role {
 			return nil
 		}
-		if setErr := s.d.Members.SetRole(ctx, workspaceID, targetID, role); setErr != nil {
-			return setErr
-		}
-		target.Role = role
-		// An invite is only as good as its sender's right to grant it: a
-		// demoted admin's invites for roles they can no longer grant end.
-		invites, err := s.d.Invites.RevokeOpenBy(ctx, workspaceID, targetID, grantable(role))
-		if err != nil {
+		if err := s.setRole(ctx, workspaceID, callerID, &t, role); err != nil {
 			return err
 		}
-		return s.d.Audit.Record(ctx, &AuditEvent{
-			WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
-			ResourceType: ResourceMember, ResourceID: actor(targetID), ResourceLabel: t.Email,
-			Metadata: map[string]any{
-				metaEmail: t.Email, metaFrom: string(t.Role), metaTo: string(role), metaRevokedInvites: invites,
-			},
-		})
+		target.Role = role
+		return nil
 	})
 	if err != nil {
 		return Member{}, err
 	}
 	return target, nil
+}
+
+// setRole moves t to role inside the caller's transaction, ends what the
+// change makes stale, and records it.
+func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.UUID, t *Member, role WorkspaceRole) error {
+	// A promotion opens every vault, which would wake the person's dormant
+	// links into vaults they can't open now (an expired grant): end those
+	// first, while the old role still decides (ADR-044 §5).
+	dormant := 0
+	if !opensEveryVault(t.Role) && opensEveryVault(role) {
+		var err error
+		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
+			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedVaultAccessExpired); err != nil {
+			return err
+		}
+	}
+	if err := s.d.Members.SetRole(ctx, workspaceID, t.UserID, role); err != nil {
+		return err
+	}
+	meta, err := s.endWhatTheRoleNoLongerAllows(ctx, workspaceID, callerID, t, role)
+	if err != nil {
+		return err
+	}
+	if dormant > 0 {
+		meta[metaRevokedShareLinks] = dormant
+	}
+	return s.d.Audit.Record(ctx, &AuditEvent{
+		WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
+		ResourceType: ResourceMember, ResourceID: actor(t.UserID), ResourceLabel: t.Email,
+		Metadata: meta,
+	})
+}
+
+// endWhatTheRoleNoLongerAllows ends what t's new role can no longer back,
+// and returns the role change's audit metadata:
+//   - an invite is only as good as its sender's right to grant it, so a
+//     demoted admin's invites for roles they can no longer grant end;
+//   - becoming owner or admin ends the person's vault grants;
+//   - leaving owner or admin closes every vault the person holds no grant
+//     for, and with it their share links into those vaults (ADR-044).
+func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, workspaceID, callerID uuid.UUID, t *Member, role WorkspaceRole) (map[string]any, error) {
+	invites, err := s.d.Invites.RevokeOpenBy(ctx, workspaceID, t.UserID, grantable(role))
+	if err != nil {
+		return nil, err
+	}
+	meta := map[string]any{
+		metaEmail: t.Email, metaFrom: string(t.Role), metaTo: string(role), metaRevokedInvites: invites,
+	}
+	// Becoming owner or admin opens every vault: grants would only lie in
+	// wait for a later demotion, so they end (ADR-044).
+	if !opensEveryVault(t.Role) && opensEveryVault(role) {
+		grants, err := s.d.Grants.RevokeAllFor(ctx, workspaceID, t.UserID)
+		if err != nil {
+			return nil, err
+		}
+		meta[metaRevokedVaultGrants] = grants
+	}
+	if opensEveryVault(t.Role) && !opensEveryVault(role) {
+		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
+			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedRoleChanged)
+		if err != nil {
+			return nil, err
+		}
+		meta[metaRevokedShareLinks] = links
+	}
+	return meta, nil
 }
 
 // Remove ends someone else's membership: the owner may remove anyone but
@@ -276,22 +337,21 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 	if err != nil {
 		return err
 	}
-	links, err := s.d.Links.RevokeAllBy(ctx, workspaceID, m.UserID)
+	links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actorID, m.UserID, ShareRevokeFilter{}, reason)
 	if err != nil {
 		return err
 	}
-	for i := range links {
-		if err := s.d.Audit.Record(ctx, shareLinkEvent(&links[i], actor(actorID), "", AuditShareLinkRevoked, map[string]any{
-			metaViewCount: links[i].ViewCount, "reason": reason, "createdBy": m.UserID.String(),
-		})); err != nil {
-			return err
-		}
+	// And their vault grants (Slice 3.1): rejoining starts with none.
+	grants, err := s.d.Grants.RevokeAllFor(ctx, workspaceID, m.UserID)
+	if err != nil {
+		return err
 	}
 	return s.d.Audit.Record(ctx, &AuditEvent{
 		WorkspaceID: workspaceID, ActorID: actor(actorID), Action: action,
 		ResourceType: ResourceMember, ResourceID: actor(m.UserID), ResourceLabel: m.Email,
 		Metadata: map[string]any{
-			metaEmail: m.Email, metaRole: string(m.Role), "revokedShareLinks": len(links), metaRevokedInvites: invites,
+			metaEmail: m.Email, metaRole: string(m.Role), metaRevokedShareLinks: links,
+			metaRevokedInvites: invites, metaRevokedVaultGrants: grants,
 		},
 	})
 }

@@ -64,6 +64,48 @@ export function useUpdateVault() {
   });
 }
 
+/** Who can open a vault: owners and admins only. */
+export function useVaultAccess(id: string, enabled: boolean) {
+  const { current } = useCurrentWorkspace();
+  const workspaceId = current?.id;
+  return useQuery({
+    queryKey: workspaceScopedKey(workspaceId, "vaults", "access", id),
+    queryFn: () => vaultService.access(id),
+    enabled: !!workspaceId && enabled,
+  });
+}
+
+/** Granting or revoking changes the vault's access list, and the share links revoked with it. */
+function useInvalidateAccess(id: string) {
+  const queryClient = useQueryClient();
+  const { current } = useCurrentWorkspace();
+  return async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: workspaceScopedKey(current?.id, "vaults", "access", id),
+      }),
+      queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "share-links") }),
+    ]);
+  };
+}
+
+export function useGrantVaultAccess(id: string) {
+  const invalidate = useInvalidateAccess(id);
+  return useMutation({
+    mutationFn: ({ userId, expiresAt }: { userId: string; expiresAt: string | null }) =>
+      vaultService.grant(id, userId, expiresAt),
+    onSuccess: invalidate,
+  });
+}
+
+export function useRevokeVaultAccess(id: string) {
+  const invalidate = useInvalidateAccess(id);
+  return useMutation({
+    mutationFn: (userId: string) => vaultService.revoke(id, userId),
+    onSuccess: invalidate,
+  });
+}
+
 export function useDeleteVault() {
   const invalidate = useInvalidateVaults();
   return useMutation({

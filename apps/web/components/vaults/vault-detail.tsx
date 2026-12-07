@@ -6,10 +6,11 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog, PageHeader, buttonStyles, toast } from "@/components/app";
 import { SecretList } from "@/components/secrets/secret-list";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { useDeleteVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Vault } from "@/types";
+import { VaultAccessPanel } from "./vault-access";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultLoader } from "./vault-loader";
 import { VaultSwatch } from "./vault-swatch";
@@ -38,6 +39,7 @@ function VaultBody({ vault }: { vault: Vault }) {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const allowed = useCan();
+  const secretCount = vault.secretCount ?? 0;
 
   const onDelete = async () => {
     await remove.mutateAsync(vault.id);
@@ -81,8 +83,18 @@ function VaultBody({ vault }: { vault: Vault }) {
         </div>
         <div className="flex gap-1.5">
           <dt>secrets</dt>
-          <dd className="text-env-cream-strong tabular-nums">{vault.secretCount}</dd>
+          <dd className="text-env-cream-strong tabular-nums">{secretCount}</dd>
         </div>
+        {vault.access === "granted" && (
+          <div className="flex gap-1.5">
+            <dt>access</dt>
+            <dd className="text-env-cream-strong">
+              {vault.accessExpiresAt
+                ? `until ${formatDateTime(vault.accessExpiresAt)}`
+                : "permanent"}
+            </dd>
+          </div>
+        )}
         <div className="flex gap-1.5">
           <dt>created</dt>
           <dd className="text-env-cream-strong">{formatDate(vault.createdAt)}</dd>
@@ -93,12 +105,18 @@ function VaultBody({ vault }: { vault: Vault }) {
         <SecretList vault={vault} />
       </div>
 
+      {allowed("manage_vault_access") && (
+        <div className="mt-10">
+          <VaultAccessPanel vault={vault} />
+        </div>
+      )}
+
       <VaultFormDialog open={editing} onOpenChange={setEditing} vault={vault} />
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${vault.name}?`}
-        description={`Its ${vault.secretCount} ${vault.secretCount === 1 ? "secret goes" : "secrets go"} with it.`}
+        description={`Its ${secretCount} ${secretCount === 1 ? "secret goes" : "secrets go"} with it.`}
         confirmLabel="Delete vault"
         confirmText={vault.name}
         onConfirm={onDelete}

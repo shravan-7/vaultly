@@ -48,6 +48,27 @@ type Vault struct {
 	CreatedBy   uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+
+	// CanOpen is whether the user the vault was read for can open it, and
+	// AccessExpiresAt when their grant ends (nil: no grant, or permanent).
+	CanOpen         bool
+	AccessExpiresAt *time.Time
+	// Access is what the caller may do with it, set by the service. A
+	// locked vault (VaultAccessNone) shows no contents: SecretCount is 0.
+	Access VaultAccessLevel
+}
+
+// withAccess sets v.Access for a caller with role, and hides a locked
+// vault's contents.
+func (v *Vault) withAccess(role WorkspaceRole) {
+	switch {
+	case opensEveryVault(role):
+		v.Access, v.AccessExpiresAt = VaultAccessFull, nil
+	case v.CanOpen:
+		v.Access = VaultAccessGranted
+	default:
+		v.Access, v.SecretCount, v.AccessExpiresAt = VaultAccessNone, 0, nil
+	}
 }
 
 // VaultPatch is a partial update; nil fields are left unchanged.
@@ -66,13 +87,17 @@ type VaultPage struct {
 // VaultStore is the persistence port for vaults. Every method is scoped by
 // workspace (SECURITY.md §8, layer 1).
 type VaultStore interface {
+	VaultGate
 	// Create inserts a vault; ErrVaultNameTaken on a name conflict.
 	Create(ctx context.Context, workspaceID, createdBy uuid.UUID, name, description, color string) (Vault, error)
 	// List returns live vaults by name, filtered by a case-insensitive
-	// substring of name or description when search is non-empty.
-	List(ctx context.Context, workspaceID uuid.UUID, search string, limit, offset int) (VaultPage, error)
+	// substring of name or description when search is non-empty, each with
+	// whether userID can open it.
+	List(ctx context.Context, workspaceID, userID uuid.UUID, search string, limit, offset int) (VaultPage, error)
 	// Get returns a live vault, or ErrVaultNotFound.
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (Vault, error)
+	// GetAs is Get with whether userID can open the vault.
+	GetAs(ctx context.Context, workspaceID, id, userID uuid.UUID) (Vault, error)
 	// Update applies the patch, or ErrVaultNotFound / ErrVaultNameTaken.
 	Update(ctx context.Context, workspaceID, id uuid.UUID, patch VaultPatch) (Vault, error)
 	// SoftDelete marks a live vault deleted, or ErrVaultNotFound.
@@ -135,23 +160,41 @@ func (s *VaultService) Create(ctx context.Context, workspaceID, userID uuid.UUID
 		}
 		return s.record(ctx, &v, userID, AuditVaultCreated, map[string]any{"color": v.Color})
 	})
+	v.Access = VaultAccessFull
 	return v, err
 }
 
-// List returns one page of the workspace's vaults.
+// List returns one page of the workspace's vaults: every live vault, each
+// with the caller's access to it. Locked vaults show no contents (ADR-044).
 func (s *VaultService) List(ctx context.Context, workspaceID uuid.UUID, search string, limit, offset int) (VaultPage, error) {
-	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
 		return VaultPage{}, err
 	}
-	return s.store.List(ctx, workspaceID, strings.TrimSpace(search), limit, offset)
+	page, err := s.store.List(ctx, workspaceID, a.UserID, strings.TrimSpace(search), limit, offset)
+	if err != nil {
+		return VaultPage{}, err
+	}
+	for i := range page.Vaults {
+		page.Vaults[i].withAccess(a.Role)
+	}
+	return page, nil
 }
 
-// Get returns one vault in the workspace.
+// Get returns one vault in the workspace with the caller's access to it. A
+// locked vault is returned too, without its contents, so the page can say
+// so (ADR-044).
 func (s *VaultService) Get(ctx context.Context, workspaceID, id uuid.UUID) (Vault, error) {
-	if _, err := requirePermission(ctx, workspaceID, PermView); err != nil {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
 		return Vault{}, err
 	}
-	return s.store.Get(ctx, workspaceID, id)
+	v, err := s.store.GetAs(ctx, workspaceID, id, a.UserID)
+	if err != nil {
+		return Vault{}, err
+	}
+	v.withAccess(a.Role)
+	return v, nil
 }
 
 // Update renames a vault or changes its description or color.
@@ -191,6 +234,7 @@ func (s *VaultService) Update(ctx context.Context, workspaceID, id, userID uuid.
 		}
 		return s.record(ctx, &v, userID, AuditVaultUpdated, vaultChanges(&before, &v))
 	})
+	v.Access = VaultAccessFull
 	return v, err
 }
 

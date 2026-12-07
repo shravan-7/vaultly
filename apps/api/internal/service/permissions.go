@@ -14,7 +14,8 @@ type Permission string
 // Permissions, each the right to a group of actions.
 const (
 	// PermView: see the workspace, its vaults, secret metadata, tags and
-	// version lists. Every member.
+	// version lists. Every member; inside a vault, members and viewers also
+	// need a grant for it (ADR-044).
 	PermView Permission = "view"
 	// PermRevealSecrets: see secret values, current or past.
 	PermRevealSecrets Permission = "reveal_secrets"
@@ -24,6 +25,9 @@ const (
 	PermTrashSecrets Permission = "trash_secrets"
 	// PermManageVaults: create, rename and delete vaults.
 	PermManageVaults Permission = "manage_vaults"
+	// PermManageVaultAccess: grant and revoke vault access (Slice 3.1,
+	// ADR-044). The roles holding it open every vault without a grant.
+	PermManageVaultAccess Permission = "manage_vault_access"
 	// PermShareSecrets: create share links, and list and revoke your own.
 	PermShareSecrets Permission = "share_secrets"
 	// PermManageShareLinks: list and revoke anyone's share links.
@@ -39,7 +43,7 @@ const (
 
 // Permissions lists every permission, in the order the matrix shows them.
 var Permissions = []Permission{
-	PermView, PermRevealSecrets, PermEditSecrets, PermTrashSecrets, PermManageVaults,
+	PermView, PermRevealSecrets, PermEditSecrets, PermTrashSecrets, PermManageVaults, PermManageVaultAccess,
 	PermShareSecrets, PermManageShareLinks, PermViewAudit, PermManageMembers, PermManageWorkspace,
 }
 
@@ -49,7 +53,7 @@ var Permissions = []Permission{
 var rolePermissions = map[WorkspaceRole][]Permission{
 	RoleOwner: Permissions,
 	RoleAdmin: {
-		PermView, PermRevealSecrets, PermEditSecrets, PermTrashSecrets, PermManageVaults,
+		PermView, PermRevealSecrets, PermEditSecrets, PermTrashSecrets, PermManageVaults, PermManageVaultAccess,
 		PermShareSecrets, PermManageShareLinks, PermViewAudit, PermManageMembers,
 	},
 	RoleMember: {PermView, PermRevealSecrets, PermEditSecrets, PermShareSecrets},

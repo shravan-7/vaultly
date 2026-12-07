@@ -174,7 +174,7 @@ func (s *WorkspaceStore) ListMembers(_ context.Context, workspaceID uuid.UUID, r
 	return page, nil
 }
 
-func (s *WorkspaceStore) GetByID(_ context.Context, id uuid.UUID) (service.Workspace, error) {
+func (s *WorkspaceStore) GetByID(_ context.Context, id, _ uuid.UUID) (service.Workspace, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w, ok := s.rows[id]

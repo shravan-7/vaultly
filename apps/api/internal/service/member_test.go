@@ -12,12 +12,25 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
-// fakeRevoker hands back one link per call and records who it was for.
-type fakeRevoker struct{ calls []uuid.UUID }
+// fakeRevoker hands back one link per call and records who it was for and
+// with which filter.
+type fakeRevoker struct {
+	calls   []uuid.UUID
+	filters []service.ShareRevokeFilter
+}
 
-func (f *fakeRevoker) RevokeAllBy(_ context.Context, workspaceID, createdBy uuid.UUID) ([]service.ShareLink, error) {
+func (f *fakeRevoker) RevokeAllBy(_ context.Context, workspaceID, createdBy uuid.UUID, filter service.ShareRevokeFilter) ([]service.ShareLink, error) {
 	f.calls = append(f.calls, createdBy)
+	f.filters = append(f.filters, filter)
 	return []service.ShareLink{{ID: uuid.New(), WorkspaceID: workspaceID, CreatedBy: createdBy, SecretLabel: "DB"}}, nil
+}
+
+// fakeGrantRevoker records whose vault grants were revoked.
+type fakeGrantRevoker struct{ calls []uuid.UUID }
+
+func (f *fakeGrantRevoker) RevokeAllFor(_ context.Context, _, userID uuid.UUID) (int, error) {
+	f.calls = append(f.calls, userID)
+	return 2, nil
 }
 
 // fakeInviteRevoker records each RevokeOpenBy call.
@@ -52,6 +65,7 @@ type memberFixture struct {
 	store   *mock.WorkspaceStore
 	audit   *mock.AuditStore
 	links   *fakeRevoker
+	grants  *fakeGrantRevoker
 	ws      uuid.UUID
 	owner   uuid.UUID
 	byRole  map[service.WorkspaceRole]uuid.UUID
@@ -63,7 +77,7 @@ func newMemberFixture(t *testing.T) *memberFixture {
 	audit, tx := mock.NewAuditStore(), mock.NewTransactor()
 	workspaces, store := newWorkspaceServiceWith(audit, tx)
 	f := &memberFixture{
-		store: store, audit: audit, links: &fakeRevoker{}, invites: &fakeInviteRevoker{}, owner: uuid.New(),
+		store: store, audit: audit, links: &fakeRevoker{}, grants: &fakeGrantRevoker{}, invites: &fakeInviteRevoker{}, owner: uuid.New(),
 		byRole: map[service.WorkspaceRole]uuid.UUID{}, context: context.Background(),
 	}
 	ws, err := workspaces.Create(f.context, f.owner, "Acme", "")
@@ -77,7 +91,7 @@ func newMemberFixture(t *testing.T) *memberFixture {
 		f.byRole[role] = id
 	}
 	f.svc = service.NewMemberService(&service.MemberDeps{
-		Workspaces: workspaces, Members: store, Links: f.links, Invites: f.invites, Passwords: fakePasswords{}, Audit: audit, Tx: tx,
+		Workspaces: workspaces, Members: store, Links: f.links, Invites: f.invites, Grants: f.grants, Passwords: fakePasswords{}, Audit: audit, Tx: tx,
 	})
 	return f
 }
@@ -124,9 +138,27 @@ func TestMemberRemove_RevokesTheirLinks(t *testing.T) {
 	_, err := f.store.GetLive(f.context, f.ws, member)
 	require.ErrorIs(t, err, service.ErrMembershipNotFound)
 	assert.Equal(t, []uuid.UUID{member}, f.links.calls)
+	assert.Equal(t, []service.ShareRevokeFilter{{}}, f.links.filters, "every link they made, in any vault")
+	assert.Equal(t, []uuid.UUID{member}, f.grants.calls, "their vault grants end with them")
 	actions := f.audit.Actions()
 	assert.Contains(t, actions, service.AuditShareLinkRevoked)
 	assert.Contains(t, actions, service.AuditMemberRemoved)
+}
+
+// Leaving admin closes the vaults the person has no grant for, and their
+// links into those; moving between member and viewer changes no access.
+func TestMemberChangeRole_DemotedAdminLosesLinksIntoClosedVaults(t *testing.T) {
+	f := newMemberFixture(t)
+	admin, member := f.byRole[service.RoleAdmin], f.byRole[service.RoleMember]
+	_, err := f.svc.ChangeRole(f.context, f.owner, f.ws, member, service.RoleViewer)
+	require.NoError(t, err)
+	assert.Empty(t, f.links.calls)
+
+	_, err = f.svc.ChangeRole(f.context, f.owner, f.ws, admin, service.RoleMember)
+	require.NoError(t, err)
+	assert.Equal(t, []uuid.UUID{admin}, f.links.calls)
+	assert.Equal(t, []service.ShareRevokeFilter{{LostAccessOnly: true}}, f.links.filters)
+	assert.Empty(t, f.grants.calls, "a role change keeps grants")
 }
 
 func TestMemberLeave(t *testing.T) {

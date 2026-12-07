@@ -15,15 +15,37 @@ import (
 // VaultStore is an in-memory service.VaultStore with the postgres store's
 // scoping and uniqueness rules: every lookup is by workspace, and names are
 // unique per workspace case-insensitively among live vaults.
+//
+// Access: everyone can open every vault unless Deny says otherwise; the
+// real rule (roles and grants) lives in the database and is covered by the
+// integration tests.
 type VaultStore struct {
 	mu      sync.Mutex
 	rows    map[uuid.UUID]*service.Vault
 	deleted map[uuid.UUID]bool
+	denied  map[[2]uuid.UUID]bool
 }
 
 // NewVaultStore returns an empty in-memory vault store.
 func NewVaultStore() *VaultStore {
-	return &VaultStore{rows: map[uuid.UUID]*service.Vault{}, deleted: map[uuid.UUID]bool{}}
+	return &VaultStore{rows: map[uuid.UUID]*service.Vault{}, deleted: map[uuid.UUID]bool{}, denied: map[[2]uuid.UUID]bool{}}
+}
+
+// Deny makes vaultID locked for userID.
+func (s *VaultStore) Deny(vaultID, userID uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.denied[[2]uuid.UUID{vaultID, userID}] = true
+}
+
+// CanOpen reports whether userID may open the live vault.
+func (s *VaultStore) CanOpen(_ context.Context, workspaceID, vaultID, userID uuid.UUID) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.live(workspaceID, vaultID); !ok {
+		return false, service.ErrVaultNotFound
+	}
+	return !s.denied[[2]uuid.UUID{vaultID, userID}], nil
 }
 
 func (s *VaultStore) live(workspaceID, id uuid.UUID) (*service.Vault, bool) {
@@ -58,7 +80,7 @@ func (s *VaultStore) Create(_ context.Context, workspaceID, createdBy uuid.UUID,
 	return *v, nil
 }
 
-func (s *VaultStore) List(_ context.Context, workspaceID uuid.UUID, search string, limit, offset int) (service.VaultPage, error) {
+func (s *VaultStore) List(_ context.Context, workspaceID, userID uuid.UUID, search string, limit, offset int) (service.VaultPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	needle := strings.ToLower(search)
@@ -71,7 +93,9 @@ func (s *VaultStore) List(_ context.Context, workspaceID uuid.UUID, search strin
 			!strings.Contains(strings.ToLower(v.Description), needle) {
 			continue
 		}
-		all = append(all, *v)
+		out := *v
+		out.CanOpen = !s.denied[[2]uuid.UUID{id, userID}]
+		all = append(all, out)
 	}
 	sort.Slice(all, func(i, j int) bool { return strings.ToLower(all[i].Name) < strings.ToLower(all[j].Name) })
 	page := service.VaultPage{Vaults: []service.Vault{}, Total: len(all)}
@@ -89,6 +113,17 @@ func (s *VaultStore) Get(_ context.Context, workspaceID, id uuid.UUID) (service.
 		return service.Vault{}, service.ErrVaultNotFound
 	}
 	return *v, nil
+}
+
+func (s *VaultStore) GetAs(ctx context.Context, workspaceID, id, userID uuid.UUID) (service.Vault, error) {
+	v, err := s.Get(ctx, workspaceID, id)
+	if err != nil {
+		return service.Vault{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v.CanOpen = !s.denied[[2]uuid.UUID{id, userID}]
+	return v, nil
 }
 
 func (s *VaultStore) Update(_ context.Context, workspaceID, id uuid.UUID, patch service.VaultPatch) (service.Vault, error) {
