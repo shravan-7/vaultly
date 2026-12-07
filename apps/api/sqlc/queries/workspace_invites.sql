@@ -41,6 +41,18 @@ WHERE id = @id
   AND accepted_at IS NULL
   AND revoked_at IS NULL;
 
+-- name: RevokeOpenInvitesBy :execrows
+-- Ends the open invites one person sent in a workspace, except those for a
+-- role in keep_roles: when they leave or are removed (keep nothing), or are
+-- demoted (keep what the new role may still grant). Slice 2.6.
+UPDATE workspace_invites
+SET revoked_at = now()
+WHERE workspace_id = @workspace_id
+  AND invited_by = @invited_by
+  AND accepted_at IS NULL
+  AND revoked_at IS NULL
+  AND NOT (role::text = ANY (@keep_roles::text[]));
+
 -- name: RotateInviteToken :one
 -- Resending: a new token and expiry; the old link stops working.
 UPDATE workspace_invites

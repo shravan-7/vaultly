@@ -1,5 +1,11 @@
 import type { AuditEntry } from "@/types";
 
+/** Why a share link was revoked when it wasn't revoked by hand (Slice 2.6). */
+const REVOKE_REASON: Record<string, string> = {
+  member_removed: "its creator was removed",
+  member_left: "its creator left",
+};
+
 /**
  * Plain-language details for an entry, from its metadata. Metadata never
  * holds secret values; this only reads what the API puts there.
@@ -60,8 +66,10 @@ export function describeEntry(e: AuditEntry): string {
       return "correct password";
     case "share_link.unlock_failed":
       return `wrong password (attempt ${num("attempt")})`;
-    case "share_link.revoked":
-      return `after ${num("viewCount") ?? 0} views`;
+    case "share_link.revoked": {
+      const why = REVOKE_REASON[str("reason") ?? ""];
+      return `after ${num("viewCount") ?? 0} views${why ? ` · ${why}` : ""}`;
+    }
     case "workspace.renamed":
       return `“${str("from")}” → “${str("to")}”`;
     case "member.invited":
@@ -70,6 +78,15 @@ export function describeEntry(e: AuditEntry): string {
       return `${str("email") ?? ""} as ${str("role") ?? "member"}`;
     case "member.joined":
       return `as ${str("role") ?? "member"}`;
+    case "member.role_changed":
+      return `${str("from")} → ${str("to")}`;
+    case "member.removed":
+    case "member.left": {
+      const revoked = num("revokedShareLinks") ?? 0;
+      return `was ${str("role") ?? "member"}${
+        revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
+      }`;
+    }
     default:
       return "";
   }

@@ -109,6 +109,36 @@ export async function seedWorkspace(
   return ((await res.json()) as { data: { id: string } }).data.id;
 }
 
+/**
+ * A fresh, verified user who joined workspace `ws` with `role` through the
+ * real invitation flow (the owner invites, the worker emails the link, the
+ * invitee accepts). Returns their email.
+ */
+export async function joinWorkspace(
+  request: APIRequestContext,
+  ownerEmail: string,
+  ws: string,
+  role: "admin" | "member" | "viewer",
+): Promise<string> {
+  const email = await registerUser(request);
+  await verifyByEmail(request, email);
+  const invite = await request.post(`${API_BASE}/workspaces/${ws}/invites`, {
+    data: { email, role },
+    headers: { Authorization: `Bearer ${await apiToken(request, ownerEmail)}` },
+  });
+  expect(invite.status(), await invite.text()).toBe(201);
+  const link = linkTo(
+    await readEmail(request, email, "invited to a Vaultly workspace"),
+    "/invite#token=",
+  );
+  const accept = await request.post(`${API_BASE}/invites/accept`, {
+    data: { token: new URL(link).hash.replace("#token=", "") },
+    headers: { Authorization: `Bearer ${await apiToken(request, email)}` },
+  });
+  expect(accept.status(), await accept.text()).toBe(200);
+  return email;
+}
+
 /** Create a vault in a workspace through the API and return its id. */
 export async function seedVault(
   request: APIRequestContext,

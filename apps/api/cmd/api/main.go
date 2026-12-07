@@ -103,7 +103,7 @@ func main() {
 	// silent trust-everyone / trust-no-one fallback. See ADR-020. The final flag
 	// enables the /docs Swagger UI everywhere except production, where the
 	// endpoint surface should not be exposed.
-	r, err := router.Setup(handlers, mw, newRateLimits(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
+	r, err := router.Setup(&handlers, mw, newRateLimits(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
@@ -156,6 +156,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Audit:     handler.NewAuditHandler(svcs.audit, log),
 		Share:     handler.NewShareHandler(svcs.shares, log),
 		Invite:    handler.NewInviteHandler(svcs.invites),
+		Member:    handler.NewMemberHandler(svcs.members),
 	}
 }
 
@@ -271,6 +272,7 @@ type services struct {
 	audit        *service.AuditService
 	shares       *service.ShareService
 	invites      *service.InviteService
+	members      *service.MemberService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -306,6 +308,8 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	secretStore := postgres.NewSecretStore(db)
 	memberships := postgres.NewMembershipStore(db)
 	workspaces := service.NewWorkspaceService(postgres.NewWorkspaceStore(db), memberships, auditStore, transactor)
+	shareLinks := postgres.NewShareLinkStore(db)
+	invites := postgres.NewInviteStore(db)
 	return services{
 		user:         userService,
 		refresh:      refreshService,
@@ -313,15 +317,18 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		sessions:     sessionRevoker,
 		workspaces:   workspaces,
 		invites: service.NewInviteService(&service.InviteDeps{
-			Invites: postgres.NewInviteStore(db), Workspaces: workspaces, Members: memberships, Users: userStore,
+			Invites: invites, Workspaces: workspaces, Members: memberships, Users: userStore,
 			Mailer: outbox, Limiter: ratelimit.NewRedisStore(rdb.Client), Audit: auditStore, Tx: transactor,
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour,
+		}),
+		members: service.NewMemberService(&service.MemberDeps{
+			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Audit: auditStore, Tx: transactor,
 		}),
 		vaults:  service.NewVaultService(vaultStore, auditStore, transactor),
 		secrets: service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
 		audit:   service.NewAuditService(auditStore),
 		shares: service.NewShareService(&service.ShareDeps{
-			Links:    postgres.NewShareLinkStore(db),
+			Links:    shareLinks,
 			Secrets:  secretStore,
 			Vaults:   vaultStore,
 			Cipher:   cipher,

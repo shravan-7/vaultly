@@ -51,8 +51,9 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, readonly Permission[]> = {
 };
 
 /**
- * The roles each role may grant (invite as; API WorkspaceRole.CanAssign).
- * Nobody grants owner: ownership moves only by transfer.
+ * The roles each role may grant (invite as, change someone to; API
+ * WorkspaceRole.CanAssign). Nobody grants owner: ownership moves only by
+ * transfer.
  */
 export const ASSIGNABLE_ROLES: Record<WorkspaceRole, readonly WorkspaceRole[]> = {
   owner: ["admin", "member", "viewer"],
@@ -60,6 +61,19 @@ export const ASSIGNABLE_ROLES: Record<WorkspaceRole, readonly WorkspaceRole[]> =
   member: [],
   viewer: [],
 };
+
+/**
+ * Whether `caller` may change the role of, or remove, someone whose role is
+ * `target` (Slice 2.6; API mayManage): they manage members, and `target` is
+ * a role they could grant. The owner manages everyone else; an admin manages
+ * members and viewers; nobody manages the owner.
+ */
+export function canManageMember(
+  caller: WorkspaceRole | null | undefined,
+  target: WorkspaceRole,
+): boolean {
+  return !!caller && can(caller, "manage_members") && ASSIGNABLE_ROLES[caller].includes(target);
+}
 
 /** Whether `role` may do `permission`. No role (still loading) may do nothing. */
 export function can(role: WorkspaceRole | null | undefined, permission: Permission): boolean {

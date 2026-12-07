@@ -106,18 +106,67 @@ func (s *membershipStore) ListMembers(ctx context.Context, workspaceID uuid.UUID
 	}
 	members := make([]service.Member, len(rows))
 	for i := range rows {
-		r := &rows[i]
-		members[i] = service.Member{
-			UserID:   uuid.UUID(r.UserID.Bytes),
-			Email:    r.Email,
-			FullName: r.FullName,
-			Role:     service.WorkspaceRole(r.Role),
-			JoinedAt: r.JoinedAt.Time,
-		}
-		if r.AvatarUrl.Valid {
-			avatar := r.AvatarUrl.String
-			members[i].AvatarURL = &avatar
-		}
+		members[i] = toMember((*sqlc.LockLiveWorkspaceMemberRow)(&rows[i]))
 	}
 	return service.MemberPage{Members: members, Total: int(total)}, nil
+}
+
+// toMember maps a membership joined with its user (ListWorkspaceMembers and
+// LockLiveWorkspaceMember select the same columns).
+func toMember(r *sqlc.LockLiveWorkspaceMemberRow) service.Member {
+	m := service.Member{
+		UserID:   uuid.UUID(r.UserID.Bytes),
+		Email:    r.Email,
+		FullName: r.FullName,
+		Role:     service.WorkspaceRole(r.Role),
+		JoinedAt: r.JoinedAt.Time,
+	}
+	if r.AvatarUrl.Valid {
+		avatar := r.AvatarUrl.String
+		m.AvatarURL = &avatar
+	}
+	return m
+}
+
+func (s *membershipStore) LockLive(ctx context.Context, workspaceID, userID uuid.UUID) (service.Member, error) {
+	r, err := s.queries(ctx).LockLiveWorkspaceMember(ctx, sqlc.LockLiveWorkspaceMemberParams{
+		WorkspaceID: toPgUUID(workspaceID),
+		UserID:      toPgUUID(userID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.Member{}, service.ErrMembershipNotFound
+		}
+		return service.Member{}, err
+	}
+	return toMember(&r), nil
+}
+
+func (s *membershipStore) SetRole(ctx context.Context, workspaceID, userID uuid.UUID, role service.WorkspaceRole) error {
+	n, err := s.queries(ctx).SetWorkspaceMembershipRole(ctx, sqlc.SetWorkspaceMembershipRoleParams{
+		WorkspaceID: toPgUUID(workspaceID),
+		UserID:      toPgUUID(userID),
+		Role:        sqlc.WorkspaceRole(role),
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrMembershipNotFound
+	}
+	return nil
+}
+
+func (s *membershipStore) Remove(ctx context.Context, workspaceID, userID uuid.UUID) error {
+	n, err := s.queries(ctx).RemoveWorkspaceMembership(ctx, sqlc.RemoveWorkspaceMembershipParams{
+		WorkspaceID: toPgUUID(workspaceID),
+		UserID:      toPgUUID(userID),
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrMembershipNotFound
+	}
+	return nil
 }

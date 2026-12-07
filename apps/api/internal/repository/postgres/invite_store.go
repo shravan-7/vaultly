@@ -112,6 +112,17 @@ func (s *inviteStore) Revoke(ctx context.Context, workspaceID, id uuid.UUID) err
 	return nil
 }
 
+func (s *inviteStore) RevokeOpenBy(ctx context.Context, workspaceID, invitedBy uuid.UUID, keep []service.WorkspaceRole) (int, error) {
+	keepRoles := make([]string, len(keep))
+	for i, r := range keep {
+		keepRoles[i] = string(r)
+	}
+	n, err := s.queries(ctx).RevokeOpenInvitesBy(ctx, sqlc.RevokeOpenInvitesByParams{
+		WorkspaceID: toPgUUID(workspaceID), InvitedBy: toPgUUID(invitedBy), KeepRoles: keepRoles,
+	})
+	return int(n), err
+}
+
 func (s *inviteStore) RotateToken(ctx context.Context, workspaceID, id uuid.UUID, tokenHash string, expiresAt time.Time) (service.Invite, error) {
 	r, err := s.queries(ctx).RotateInviteToken(ctx, sqlc.RotateInviteTokenParams{
 		ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID), TokenHash: tokenHash,

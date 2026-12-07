@@ -164,6 +164,9 @@ type ShareLinkStore interface {
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (ShareLink, error)
 	// Revoke marks an unrevoked link revoked, or ErrShareLinkNotFound.
 	Revoke(ctx context.Context, workspaceID, id uuid.UUID) error
+	// RevokeAllBy revokes every still-usable link createdBy made in the
+	// workspace and returns them (Slice 2.6).
+	RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID) ([]ShareLink, error)
 }
 
 // ShareUnlockStore remembers who unlocked which link, briefly. Grants are
@@ -307,12 +310,20 @@ func (s *ShareService) prepareShare(in ShareInput) (time.Duration, string, error
 }
 
 func (s *ShareService) record(ctx context.Context, l *ShareLink, actorID *uuid.UUID, actorLabel, action string, meta map[string]any) error {
+	return s.audit.Record(ctx, shareLinkEvent(l, actorID, actorLabel, action, meta))
+}
+
+// metaViewCount is the audit metadata key for a link's view count.
+const metaViewCount = "viewCount"
+
+// shareLinkEvent is the audit event for something that happened to a link.
+func shareLinkEvent(l *ShareLink, actorID *uuid.UUID, actorLabel, action string, meta map[string]any) *AuditEvent {
 	meta["secretId"] = l.SecretID.String()
 	meta["vaultId"] = l.VaultID.String()
-	return s.audit.Record(ctx, &AuditEvent{
+	return &AuditEvent{
 		WorkspaceID: l.WorkspaceID, ActorID: actorID, ActorLabel: actorLabel, Action: action,
 		ResourceType: ResourceShareLink, ResourceID: actor(l.ID), ResourceLabel: l.SecretLabel, Metadata: meta,
-	})
+	}
 }
 
 // lookup resolves a token to a link, mapping every unusable state to its
@@ -441,7 +452,7 @@ func (s *ShareService) Reveal(ctx context.Context, token, unlockToken string) (S
 			return openErr
 		}
 		return s.record(ctx, &link, nil, shareRecipient, AuditShareLinkViewed, map[string]any{
-			"viewCount": count, "maxViews": link.MaxViews, "passwordProtected": link.PasswordProtected(),
+			metaViewCount: count, "maxViews": link.MaxViews, "passwordProtected": link.PasswordProtected(),
 			metaVersion: link.VersionNumber,
 		})
 	})
@@ -498,7 +509,7 @@ func (s *ShareService) Revoke(ctx context.Context, workspaceID, id uuid.UUID) er
 		if err := s.links.Revoke(ctx, workspaceID, id); err != nil {
 			return err
 		}
-		return s.record(ctx, &link, actor(a.UserID), "", AuditShareLinkRevoked, map[string]any{"viewCount": link.ViewCount})
+		return s.record(ctx, &link, actor(a.UserID), "", AuditShareLinkRevoked, map[string]any{metaViewCount: link.ViewCount})
 	})
 }
 

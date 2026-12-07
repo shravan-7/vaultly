@@ -191,15 +191,18 @@ func (h *WorkspaceHandler) Members(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]dto.MemberResponse, len(page.Members))
 	for i := range page.Members {
-		m := &page.Members[i]
-		out[i] = dto.MemberResponse{
-			UserID:    m.UserID.String(),
-			Email:     m.Email,
-			FullName:  m.FullName,
-			AvatarURL: m.AvatarURL,
-			Role:      string(m.Role),
-			JoinedAt:  formatTime(m.JoinedAt),
-		}
+		out[i] = toMemberResponse(&page.Members[i])
 	}
 	response.SuccessWithMeta(w, http.StatusOK, out, pagination.NewMeta(p, page.Total))
+}
+
+func toMemberResponse(m *service.Member) dto.MemberResponse {
+	return dto.MemberResponse{
+		UserID:    m.UserID.String(),
+		Email:     m.Email,
+		FullName:  m.FullName,
+		AvatarURL: m.AvatarURL,
+		Role:      string(m.Role),
+		JoinedAt:  formatTime(m.JoinedAt),
+	}
 }

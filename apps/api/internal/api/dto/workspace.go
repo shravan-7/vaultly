@@ -32,6 +32,12 @@ type WorkspaceResponse struct {
 	UpdatedAt   string  `json:"updatedAt"`
 }
 
+// UpdateMemberRoleRequest is the PATCH /workspaces/{id}/members/{uid}/role
+// body (Slice 2.6).
+type UpdateMemberRoleRequest struct {
+	Role string `json:"role"`
+}
+
 // MemberResponse is one live member of a workspace (GET
 // /workspaces/{id}/members).
 type MemberResponse struct {

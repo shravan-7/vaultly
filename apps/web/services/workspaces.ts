@@ -88,6 +88,25 @@ export const workspaceService = {
     return response.data.data as { workspaceId: string; role: WorkspaceRole };
   },
 
+  /** Change a member's role (Slice 2.6). Owner is never a target role. */
+  async changeMemberRole(id: string, userId: string, role: WorkspaceRole): Promise<Member> {
+    const response = await apiClient.patch<ApiResponse<Member>>(
+      `/workspaces/${id}/members/${userId}/role`,
+      { role },
+    );
+    return response.data.data as Member;
+  },
+
+  /** Remove someone; their share links in the workspace are revoked. */
+  async removeMember(id: string, userId: string): Promise<void> {
+    await apiClient.delete(`/workspaces/${id}/members/${userId}`);
+  },
+
+  /** Leave the workspace (anyone but the owner). */
+  async leave(id: string): Promise<void> {
+    await apiClient.post(`/workspaces/${id}/leave`, {});
+  },
+
   /** A page of the workspace's live members, owner first. */
   async members(id: string, perPage = 100): Promise<{ members: Member[]; meta: PageMeta }> {
     const response = await apiClient.get<ApiResponse<Member[]> & { meta: PageMeta }>(

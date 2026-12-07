@@ -154,3 +154,113 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMem
 	}
 	return items, nil
 }
+
+const lockLiveWorkspaceMember = `-- name: LockLiveWorkspaceMember :one
+SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url
+FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = $1
+  AND m.user_id = $2
+  AND m.removed_at IS NULL
+FOR UPDATE OF m
+`
+
+type LockLiveWorkspaceMemberParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+type LockLiveWorkspaceMemberRow struct {
+	UserID    pgtype.UUID        `json:"user_id"`
+	Role      WorkspaceRole      `json:"role"`
+	JoinedAt  pgtype.Timestamptz `json:"joined_at"`
+	Email     string             `json:"email"`
+	FullName  string             `json:"full_name"`
+	AvatarUrl pgtype.Text        `json:"avatar_url"`
+}
+
+// A live membership with its person's details, locked until the transaction
+// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
+// roles nobody else is changing at the same time.
+func (q *Queries) LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorkspaceMemberParams) (LockLiveWorkspaceMemberRow, error) {
+	row := q.db.QueryRow(ctx, lockLiveWorkspaceMember, arg.WorkspaceID, arg.UserID)
+	var i LockLiveWorkspaceMemberRow
+	err := row.Scan(
+		&i.UserID,
+		&i.Role,
+		&i.JoinedAt,
+		&i.Email,
+		&i.FullName,
+		&i.AvatarUrl,
+	)
+	return i, err
+}
+
+const removeWorkspaceMembership = `-- name: RemoveWorkspaceMembership :execrows
+UPDATE workspace_memberships
+SET removed_at = now()
+WHERE workspace_id = $1
+  AND user_id = $2
+  AND removed_at IS NULL
+`
+
+type RemoveWorkspaceMembershipParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+// Ends a live membership. The row stays; rejoining is a new row.
+func (q *Queries) RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeWorkspaceMembership, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setWorkspaceMembershipRole = `-- name: SetWorkspaceMembershipRole :execrows
+UPDATE workspace_memberships
+SET role = $1
+WHERE workspace_id = $2
+  AND user_id = $3
+  AND removed_at IS NULL
+`
+
+type SetWorkspaceMembershipRoleParams struct {
+	Role        WorkspaceRole `json:"role"`
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	UserID      pgtype.UUID   `json:"user_id"`
+}
+
+func (q *Queries) SetWorkspaceMembershipRole(ctx context.Context, arg SetWorkspaceMembershipRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkspaceMembershipRole, arg.Role, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const shareLockLiveWorkspaceMembership = `-- name: ShareLockLiveWorkspaceMembership :one
+SELECT id
+FROM workspace_memberships
+WHERE workspace_id = $1
+  AND user_id = $2
+  AND removed_at IS NULL
+FOR SHARE
+`
+
+type ShareLockLiveWorkspaceMembershipParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+// Holds a live membership in place (a share lock) for the rest of the
+// transaction: removing it waits until then. Creating a share link takes it,
+// so a link is never made by someone whose removal has committed, and one
+// made just before a removal is seen, and revoked, by it (Slice 2.6).
+func (q *Queries) ShareLockLiveWorkspaceMembership(ctx context.Context, arg ShareLockLiveWorkspaceMembershipParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, shareLockLiveWorkspaceMembership, arg.WorkspaceID, arg.UserID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}

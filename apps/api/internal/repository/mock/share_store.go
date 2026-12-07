@@ -152,6 +152,22 @@ func (s *ShareLinkStore) Revoke(_ context.Context, workspaceID, id uuid.UUID) er
 	return nil
 }
 
+// RevokeAllBy revokes createdBy's still-usable links in the workspace.
+func (s *ShareLinkStore) RevokeAllBy(_ context.Context, workspaceID, createdBy uuid.UUID) ([]service.ShareLink, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	out := []service.ShareLink{}
+	for _, l := range s.links {
+		if l.WorkspaceID == workspaceID && l.CreatedBy == createdBy && l.RevokedAt == nil &&
+			l.ExpiresAt.After(now) && (l.MaxViews == nil || l.ViewCount < *l.MaxViews) {
+			l.RevokedAt = &now
+			out = append(out, *l)
+		}
+	}
+	return out, nil
+}
+
 // ShareUnlockStore is an in-memory service.ShareUnlockStore (TTL ignored;
 // Revoke removes a grant to simulate expiry).
 type ShareUnlockStore struct {

@@ -105,7 +105,7 @@ func TestWorkspaces_NonOwnerIsForbidden(t *testing.T) {
 	} {
 		res := app.do(t, tc.method, "/api/v1/workspaces/"+ws.ID, tc.body, withBearer(stranger))
 		assert.Equalf(t, http.StatusForbidden, res.statusCode, "%s: %s", tc.method, res.body)
-		requireErrorCode(t, res.body, "forbidden")
+		requireErrorCode(t, res.body, "workspace_access_denied")
 	}
 	assert.Empty(t, app.listWorkspaces(t, stranger), "another user's workspace is not listed")
 

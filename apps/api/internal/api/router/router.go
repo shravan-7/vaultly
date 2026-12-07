@@ -38,6 +38,7 @@ type Handlers struct {
 	Audit     *handler.AuditHandler
 	Share     *handler.ShareHandler
 	Invite    *handler.InviteHandler
+	Member    *handler.MemberHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -58,7 +59,7 @@ type Middleware struct {
 // dev it renders a compact positional line, in prod structured JSON; build it
 // with logger.NewAccessLogger. limits holds the rate limiters for the route
 // groups (ADR-026, ADR-028).
-func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
+func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
@@ -176,7 +177,7 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 
 // mountWorkspaces mounts /workspaces: managing workspaces, their members and
 // their invitations. The workspace comes from the path.
-func mountWorkspaces(r chi.Router, h Handlers) {
+func mountWorkspaces(r chi.Router, h *Handlers) {
 	r.Get("/", h.Workspace.List)
 	r.Post("/", h.Workspace.Create)
 	r.Get("/{id}", h.Workspace.Get)
@@ -184,6 +185,10 @@ func mountWorkspaces(r chi.Router, h Handlers) {
 	r.Delete("/{id}", h.Workspace.Delete)
 	// Any member sees who else is in the workspace (Slice 2.3).
 	r.Get("/{id}/members", h.Workspace.Members)
+	// Managing them (Slice 2.6): change a role, remove someone, or leave.
+	r.Patch("/{id}/members/{uid}/role", h.Member.ChangeRole)
+	r.Delete("/{id}/members/{uid}", h.Member.Remove)
+	r.Post("/{id}/leave", h.Member.Leave)
 	// Invitations, for those who manage members (Slice 2.5).
 	r.Get("/{id}/invites", h.Invite.List)
 	r.Post("/{id}/invites", h.Invite.Create)
@@ -194,7 +199,7 @@ func mountWorkspaces(r chi.Router, h Handlers) {
 // mountWorkspaceScoped mounts the routes that act inside the verified
 // workspace: vaults, and the secrets inside them (values only on
 // ?reveal=true).
-func mountWorkspaceScoped(r chi.Router, h Handlers) {
+func mountWorkspaceScoped(r chi.Router, h *Handlers) {
 	// Tags in use across the workspace, for autocomplete (Slice 1.6).
 	r.Get("/tags", h.Secret.Tags)
 

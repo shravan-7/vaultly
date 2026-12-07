@@ -73,4 +73,11 @@ type MembershipStore interface {
 	// ListMembers pages through the live members, owner first then by join
 	// date; role, when set, filters to that role.
 	ListMembers(ctx context.Context, workspaceID uuid.UUID, role WorkspaceRole, limit, offset int) (MemberPage, error)
+	// LockLive returns the user's live membership locked for the rest of the
+	// transaction, or ErrMembershipNotFound (Slice 2.6).
+	LockLive(ctx context.Context, workspaceID, userID uuid.UUID) (Member, error)
+	// SetRole changes a live membership's role, or ErrMembershipNotFound.
+	SetRole(ctx context.Context, workspaceID, userID uuid.UUID, role WorkspaceRole) error
+	// Remove ends a live membership, or ErrMembershipNotFound.
+	Remove(ctx context.Context, workspaceID, userID uuid.UUID) error
 }

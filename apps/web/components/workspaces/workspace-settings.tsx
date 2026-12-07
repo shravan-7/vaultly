@@ -20,7 +20,12 @@ import {
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
-import { useCurrentWorkspace, useDeleteWorkspace, useRenameWorkspace } from "@/lib/workspace/hooks";
+import {
+  useCurrentWorkspace,
+  useDeleteWorkspace,
+  useLeaveWorkspace,
+  useRenameWorkspace,
+} from "@/lib/workspace/hooks";
 import { WORKSPACE_NAME_MAX, type Workspace } from "@/types";
 
 const renameSchema = z.object({
@@ -66,7 +71,11 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
   const router = useRouter();
   const rename = useRenameWorkspace();
   const remove = useDeleteWorkspace();
+  const leave = useLeaveWorkspace();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingLeave, setConfirmingLeave] = useState(false);
+  // Everyone but the owner can leave; the owner transfers ownership first.
+  const canLeave = workspace.role !== "owner";
   // Renaming and deleting belong to the owner (ADR-042).
   const manage = can(workspace.role, "manage_workspace");
 
@@ -96,6 +105,13 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
             : getErrorMessage(err),
       });
     }
+  };
+
+  const onLeave = async () => {
+    await leave.mutateAsync(workspace.id);
+    toast.success("You left the workspace", `You no longer have access to ${workspace.name}.`);
+    router.push("/workspaces");
+    leave.forget(workspace.id);
   };
 
   const onDelete = async () => {
@@ -182,6 +198,39 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
           </div>
         </section>
       )}
+
+      {canLeave && (
+        <section aria-labelledby="ws-leave" className="border-env-line rounded-sm border">
+          <header className="border-env-line border-b px-5 py-4">
+            <h2 id="ws-leave" className="text-env-cream text-[15px] font-semibold">
+              Leave workspace
+            </h2>
+          </header>
+          <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+            <p className="text-env-cream-mid max-w-[52ch] text-[14px] leading-relaxed">
+              You lose access to{" "}
+              <span className="text-env-cream font-medium">{workspace.name}</span> at once, and the
+              share links you made here are revoked. To come back, someone has to invite you again.
+            </p>
+            <button
+              type="button"
+              className={buttonStyles.outline}
+              onClick={() => setConfirmingLeave(true)}
+            >
+              Leave workspace
+            </button>
+          </div>
+        </section>
+      )}
+
+      <ConfirmDialog
+        open={confirmingLeave}
+        onOpenChange={setConfirmingLeave}
+        title={`Leave ${workspace.name}?`}
+        description="You lose access immediately and your share links here are revoked."
+        confirmLabel="Leave workspace"
+        onConfirm={onLeave}
+      />
 
       <ConfirmDialog
         open={confirmingDelete}

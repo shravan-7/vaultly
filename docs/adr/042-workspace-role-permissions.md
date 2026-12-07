@@ -76,6 +76,42 @@ workspace (invitations, Slice 2.5), each role must already be limited.
    matrix to `internal/service/testdata/permissions.json`, and a web test
    compares the TypeScript table to it, so the two can't drift.
 
+8. **Managing members (Slice 2.6).** Who may change or remove whom is one
+   rule, `mayManage`: the caller has `manage_members` and the target's
+   role is one they could grant (`CanAssign`). So the owner manages
+   admins, members and viewers; an admin manages members and viewers;
+   nobody manages the owner. A role change also needs the new role to be
+   one the caller could grant, and `owner` is never one: ownership moves
+   only by transfer (Slice 2.7). Nobody changes their own role or removes
+   themselves; anyone but the owner may leave.
+   - **Decided under row locks.** Each change locks the caller's and the
+     target's live memberships (`FOR UPDATE`, in user-id order so two
+     changes can't deadlock) and re-reads both roles inside its
+     transaction. An admin demoted mid-request can't still demote someone
+     else, and two owners' actions on one member serialize.
+   - **A departing member's share links are revoked**, in the same
+     transaction as the removal or leaving: one `share_link.revoked` per
+     link, with `reason` `member_removed` or `member_left`. Links are
+     bearer credentials that outlive the session, so without this a removed
+     member could keep reading secrets through links made before removal.
+     Their secrets, versions and audit history stay with the workspace.
+   - **Invites follow their sender's rights.** Removing or leaving ends
+     every open invite the person sent; a demotion ends those for roles the
+     new role can't grant (all of them for a member or viewer). Otherwise
+     someone could join on the word of a person who no longer belongs, or
+     as a role their inviter can no longer grant. The counts are in the
+     audit metadata (`revokedInvites`).
+   - **No link outlives a removal.** Creating a share link first takes a
+     share lock on its creator's live membership. A removal running at the
+     same time either waits and then revokes the new link, or has already
+     committed, and the link is refused.
+   - **No token revocation.** Every workspace request re-checks the
+     membership (ADR-041), so a removed member's very next request is
+     refused, with its own code, `workspace_access_denied`, distinct from
+     `forbidden` (a member whose role can't do the action). The web app
+     uses it to drop the workspace from the switcher and its cache, and to
+     say "You no longer have access to (workspace)".
+
 ## Consequences
 
 - Adding a workspace-scoped service method means choosing its permission;
@@ -83,8 +119,8 @@ workspace (invitations, Slice 2.5), each role must already be limited.
   open door.
 - Milestone 3 narrows member and viewer visibility to granted vaults (vault
   memberships). That plugs into the same guard.
-- Member management (invite, change role, remove) has its own rules in
-  Slices 2.5–2.6. Ownership transfer is Slice 2.7.
+- Invitations (Slice 2.5, ADR-043) and member management (Slice 2.6, §8
+  above) reuse `CanAssign`. Ownership transfer is Slice 2.7.
 
 ## References
 

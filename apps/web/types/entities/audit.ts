@@ -57,7 +57,15 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
   },
   {
     group: "Members",
-    actions: ["member.invited", "member.invite_resent", "member.invite_canceled", "member.joined"],
+    actions: [
+      "member.invited",
+      "member.invite_resent",
+      "member.invite_canceled",
+      "member.joined",
+      "member.role_changed",
+      "member.removed",
+      "member.left",
+    ],
   },
 ];
 
