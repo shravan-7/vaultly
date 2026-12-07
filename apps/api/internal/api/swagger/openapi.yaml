@@ -1143,6 +1143,87 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vault-access:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Vault access]
+      operationId: vaultAccessOverview
+      summary: Every live grant in the workspace
+      description: Owners and admins. Live grants with their vault and originating request, and who opens every vault by role (Slice 3.4, ADR-047).
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: vaultId, in: query, schema: { type: string, format: uuid } }
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: expiring, in: query, description: "Only time-limited grants ending within N days, e.g. 7d (1-366).", schema: { type: string, pattern: "^[0-9]+d$" } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: A page of grants.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/VaultAccessOverview" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vault-access/mine:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Vault access]
+      operationId: myVaultAccess
+      summary: Your own vault access
+      description: Anyone in the workspace. fullAccess for owners and admins; otherwise the caller's live grants.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The caller's access.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MyVaultAccess" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vault-access/export:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Vault access]
+      operationId: exportVaultAccess
+      summary: Export the grants as CSV
+      description: Owners and admins. The filtered grants (up to 10,000), streamed. Audited as vault.access_exported.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: vaultId, in: query, schema: { type: string, format: uuid } }
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: expiring, in: query, description: "Only time-limited grants ending within N days, e.g. 7d (1-366).", schema: { type: string, pattern: "^[0-9]+d$" } }
+      responses:
+        "200":
+          description: The grants as CSV.
+          content:
+            text/csv:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/access-requests:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -1776,7 +1857,9 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - { name: actor_id, in: query, schema: { type: string, format: uuid } }
         - { name: resource_id, in: query, schema: { type: string, format: uuid } }
-        - { name: resource_type, in: query, schema: { type: string, enum: [secret, vault, workspace] } }
+        - { name: resource_type, in: query, schema: { type: string, enum: [secret, vault, workspace, share_link, invite, member, access_request, vault_access] } }
+        - { name: vault_id, in: query, description: Events about this vault, or naming it in metadata (Slice 3.4)., schema: { type: string, format: uuid } }
+        - { name: subject_id, in: query, description: Events about this person (Slice 3.4)., schema: { type: string, format: uuid } }
         - { name: action, in: query, schema: { type: string } }
         - { name: from, in: query, description: Inclusive., schema: { type: string, format: date-time } }
         - { name: to, in: query, description: Exclusive., schema: { type: string, format: date-time } }
@@ -1848,7 +1931,9 @@ paths:
       parameters:
         - { name: actor_id, in: query, schema: { type: string, format: uuid } }
         - { name: resource_id, in: query, schema: { type: string, format: uuid } }
-        - { name: resource_type, in: query, schema: { type: string, enum: [secret, vault, workspace] } }
+        - { name: resource_type, in: query, schema: { type: string, enum: [secret, vault, workspace, share_link, invite, member, access_request, vault_access] } }
+        - { name: vault_id, in: query, description: Events about this vault, or naming it in metadata (Slice 3.4)., schema: { type: string, format: uuid } }
+        - { name: subject_id, in: query, description: Events about this person (Slice 3.4)., schema: { type: string, format: uuid } }
         - { name: action, in: query, schema: { type: string } }
         - { name: from, in: query, description: Inclusive., schema: { type: string, format: date-time } }
         - { name: to, in: query, description: Exclusive., schema: { type: string, format: date-time } }
@@ -2407,6 +2492,27 @@ components:
       required: [expiresAt]
       properties:
         expiresAt: { type: [string, "null"], format: date-time, description: The new end; null makes the grant permanent. }
+    GrantOverview:
+      allOf:
+        - $ref: "#/components/schemas/VaultGrant"
+        - type: object
+          required: [vaultId, vaultName, accessRequestId]
+          properties:
+            vaultId: { type: string, format: uuid }
+            vaultName: { type: string }
+            accessRequestId: { type: [string, "null"], format: uuid }
+    VaultAccessOverview:
+      type: object
+      required: [fullAccess, grants]
+      properties:
+        fullAccess: { type: array, items: { $ref: "#/components/schemas/Member" } }
+        grants: { type: array, items: { $ref: "#/components/schemas/GrantOverview" } }
+    MyVaultAccess:
+      type: object
+      required: [fullAccess, grants]
+      properties:
+        fullAccess: { type: boolean }
+        grants: { type: array, items: { $ref: "#/components/schemas/GrantOverview" } }
     VaultGrant:
       type: object
       required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt]

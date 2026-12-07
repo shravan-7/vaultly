@@ -157,3 +157,45 @@ WHERE workspace_id = @workspace_id
   AND revoked_at IS NULL
 ORDER BY id
 FOR UPDATE;
+
+-- name: ListWorkspaceVaultGrants :many
+-- The access overview (Slice 3.4): live grants of live members to live
+-- vaults, by vault then person. Optional filters: one vault, one person,
+-- and grants ending before expiring_before.
+SELECT g.id, g.vault_id, v.name AS vault_name, g.user_id, u.email, u.full_name, u.avatar_url, m.role,
+       g.granted_by, COALESCE(gb.email, '')::text AS granted_by_email, g.created_at, g.expires_at,
+       g.access_request_id
+FROM vault_memberships g
+JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
+JOIN users u ON u.id = g.user_id
+JOIN workspace_memberships m
+  ON m.workspace_id = g.workspace_id
+ AND m.user_id = g.user_id
+ AND m.removed_at IS NULL
+LEFT JOIN users gb ON gb.id = g.granted_by
+WHERE g.workspace_id = @workspace_id
+  AND g.revoked_at IS NULL
+  AND (g.expires_at IS NULL OR g.expires_at > now())
+  AND (sqlc.narg(vault_id)::uuid IS NULL OR g.vault_id = sqlc.narg(vault_id)::uuid)
+  AND (sqlc.narg(user_id)::uuid IS NULL OR g.user_id = sqlc.narg(user_id)::uuid)
+  AND (sqlc.narg(expiring_before)::timestamptz IS NULL
+       OR (g.expires_at IS NOT NULL AND g.expires_at <= sqlc.narg(expiring_before)::timestamptz))
+ORDER BY lower(v.name), v.id, lower(u.full_name), u.email, g.id
+LIMIT @page_limit OFFSET @page_offset;
+
+-- name: CountWorkspaceVaultGrants :one
+-- The overview's total under the same filters.
+SELECT count(*)::int
+FROM vault_memberships g
+JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
+JOIN workspace_memberships m
+  ON m.workspace_id = g.workspace_id
+ AND m.user_id = g.user_id
+ AND m.removed_at IS NULL
+WHERE g.workspace_id = @workspace_id
+  AND g.revoked_at IS NULL
+  AND (g.expires_at IS NULL OR g.expires_at > now())
+  AND (sqlc.narg(vault_id)::uuid IS NULL OR g.vault_id = sqlc.narg(vault_id)::uuid)
+  AND (sqlc.narg(user_id)::uuid IS NULL OR g.user_id = sqlc.narg(user_id)::uuid)
+  AND (sqlc.narg(expiring_before)::timestamptz IS NULL
+       OR (g.expires_at IS NOT NULL AND g.expires_at <= sqlc.narg(expiring_before)::timestamptz));

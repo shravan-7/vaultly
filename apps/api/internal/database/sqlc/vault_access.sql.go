@@ -92,6 +92,43 @@ func (q *Queries) ClaimVaultGrantWarnings(ctx context.Context, batchSize int32) 
 	return items, nil
 }
 
+const countWorkspaceVaultGrants = `-- name: CountWorkspaceVaultGrants :one
+SELECT count(*)::int
+FROM vault_memberships g
+JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
+JOIN workspace_memberships m
+  ON m.workspace_id = g.workspace_id
+ AND m.user_id = g.user_id
+ AND m.removed_at IS NULL
+WHERE g.workspace_id = $1
+  AND g.revoked_at IS NULL
+  AND (g.expires_at IS NULL OR g.expires_at > now())
+  AND ($2::uuid IS NULL OR g.vault_id = $2::uuid)
+  AND ($3::uuid IS NULL OR g.user_id = $3::uuid)
+  AND ($4::timestamptz IS NULL
+       OR (g.expires_at IS NOT NULL AND g.expires_at <= $4::timestamptz))
+`
+
+type CountWorkspaceVaultGrantsParams struct {
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	VaultID        pgtype.UUID        `json:"vault_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	ExpiringBefore pgtype.Timestamptz `json:"expiring_before"`
+}
+
+// The overview's total under the same filters.
+func (q *Queries) CountWorkspaceVaultGrants(ctx context.Context, arg CountWorkspaceVaultGrantsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countWorkspaceVaultGrants,
+		arg.WorkspaceID,
+		arg.VaultID,
+		arg.UserID,
+		arg.ExpiringBefore,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createVaultGrant = `-- name: CreateVaultGrant :one
 INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, expires_at, access_request_id)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -265,6 +302,98 @@ func (q *Queries) ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGran
 			&i.AvatarUrl,
 			&i.Role,
 			&i.GrantedByEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkspaceVaultGrants = `-- name: ListWorkspaceVaultGrants :many
+SELECT g.id, g.vault_id, v.name AS vault_name, g.user_id, u.email, u.full_name, u.avatar_url, m.role,
+       g.granted_by, COALESCE(gb.email, '')::text AS granted_by_email, g.created_at, g.expires_at,
+       g.access_request_id
+FROM vault_memberships g
+JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
+JOIN users u ON u.id = g.user_id
+JOIN workspace_memberships m
+  ON m.workspace_id = g.workspace_id
+ AND m.user_id = g.user_id
+ AND m.removed_at IS NULL
+LEFT JOIN users gb ON gb.id = g.granted_by
+WHERE g.workspace_id = $1
+  AND g.revoked_at IS NULL
+  AND (g.expires_at IS NULL OR g.expires_at > now())
+  AND ($2::uuid IS NULL OR g.vault_id = $2::uuid)
+  AND ($3::uuid IS NULL OR g.user_id = $3::uuid)
+  AND ($4::timestamptz IS NULL
+       OR (g.expires_at IS NOT NULL AND g.expires_at <= $4::timestamptz))
+ORDER BY lower(v.name), v.id, lower(u.full_name), u.email, g.id
+LIMIT $6 OFFSET $5
+`
+
+type ListWorkspaceVaultGrantsParams struct {
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	VaultID        pgtype.UUID        `json:"vault_id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	ExpiringBefore pgtype.Timestamptz `json:"expiring_before"`
+	PageOffset     int32              `json:"page_offset"`
+	PageLimit      int32              `json:"page_limit"`
+}
+
+type ListWorkspaceVaultGrantsRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	VaultID         pgtype.UUID        `json:"vault_id"`
+	VaultName       string             `json:"vault_name"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	Email           string             `json:"email"`
+	FullName        string             `json:"full_name"`
+	AvatarUrl       pgtype.Text        `json:"avatar_url"`
+	Role            WorkspaceRole      `json:"role"`
+	GrantedBy       pgtype.UUID        `json:"granted_by"`
+	GrantedByEmail  string             `json:"granted_by_email"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	AccessRequestID pgtype.UUID        `json:"access_request_id"`
+}
+
+// The access overview (Slice 3.4): live grants of live members to live
+// vaults, by vault then person. Optional filters: one vault, one person,
+// and grants ending before expiring_before.
+func (q *Queries) ListWorkspaceVaultGrants(ctx context.Context, arg ListWorkspaceVaultGrantsParams) ([]ListWorkspaceVaultGrantsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceVaultGrants,
+		arg.WorkspaceID,
+		arg.VaultID,
+		arg.UserID,
+		arg.ExpiringBefore,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkspaceVaultGrantsRow{}
+	for rows.Next() {
+		var i ListWorkspaceVaultGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.VaultName,
+			&i.UserID,
+			&i.Email,
+			&i.FullName,
+			&i.AvatarUrl,
+			&i.Role,
+			&i.GrantedBy,
+			&i.GrantedByEmail,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.AccessRequestID,
 		); err != nil {
 			return nil, err
 		}

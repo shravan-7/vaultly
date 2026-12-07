@@ -21,6 +21,9 @@ type VaultAccessService interface {
 	Grant(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, expiresAt *time.Time) (service.VaultGrantView, error)
 	Revoke(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) error
 	Change(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, expiresAt *time.Time) (service.VaultGrantView, error)
+	Overview(ctx context.Context, workspaceID uuid.UUID, f *service.GrantFilter, limit, offset int) (service.GrantPage, error)
+	Mine(ctx context.Context, workspaceID uuid.UUID) (service.MyAccess, error)
+	ExportGrants(ctx context.Context, workspaceID uuid.UUID, f *service.GrantFilter, write func([]service.GrantOverview) error) error
 }
 
 // VaultAccessHandler serves /vaults/{id}/access (Slice 3.1, ADR-044): who

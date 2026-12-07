@@ -58,6 +58,7 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "vault.access_changed",
       "vault.access_revoked",
       "vault.access_expired",
+      "vault.access_exported",
     ],
   },
   {
@@ -95,4 +96,5 @@ export const AUDIT_RESOURCE_TYPES = [
   "invite",
   "member",
   "access_request",
+  "vault_access",
 ] as const;

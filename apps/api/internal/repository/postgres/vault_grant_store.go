@@ -108,6 +108,43 @@ func (s *vaultGrantStore) Revoke(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (s *vaultGrantStore) ListWorkspace(ctx context.Context, workspaceID uuid.UUID, f *service.GrantFilter, limit, offset int) ([]service.GrantOverview, int, error) {
+	q := s.queries(ctx)
+	expiring := pgtype.Timestamptz{}
+	if f.ExpiringBefore != nil {
+		expiring = pgtype.Timestamptz{Time: *f.ExpiringBefore, Valid: true}
+	}
+	total, err := q.CountWorkspaceVaultGrants(ctx, sqlc.CountWorkspaceVaultGrantsParams{
+		WorkspaceID: toPgUUID(workspaceID), VaultID: optUUID(f.VaultID), UserID: optUUID(f.UserID), ExpiringBefore: expiring,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	rows, err := q.ListWorkspaceVaultGrants(ctx, sqlc.ListWorkspaceVaultGrantsParams{
+		WorkspaceID: toPgUUID(workspaceID), VaultID: optUUID(f.VaultID), UserID: optUUID(f.UserID), ExpiringBefore: expiring,
+		PageLimit: int32(limit), PageOffset: int32(offset), //nolint:gosec // bounded by the caller's page size
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]service.GrantOverview, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		g := toVaultGrant(&sqlc.VaultMembership{
+			ID: r.ID, WorkspaceID: toPgUUID(workspaceID), VaultID: r.VaultID, UserID: r.UserID, GrantedBy: r.GrantedBy,
+			ExpiresAt: r.ExpiresAt, AccessRequestID: r.AccessRequestID, CreatedAt: r.CreatedAt,
+		})
+		out[i] = service.GrantOverview{
+			VaultGrantView: service.VaultGrantView{
+				VaultGrant: g, Email: r.Email, FullName: r.FullName, AvatarURL: optAvatar(r.AvatarUrl),
+				Role: service.WorkspaceRole(r.Role), GrantedByEmail: r.GrantedByEmail,
+			},
+			VaultName: r.VaultName,
+		}
+	}
+	return out, int(total), nil
+}
+
 func (s *vaultGrantStore) LockAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error {
 	_, err := s.queries(ctx).LockVaultGrantsForUser(ctx, sqlc.LockVaultGrantsForUserParams{
 		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),

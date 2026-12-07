@@ -38,6 +38,8 @@ type Querier interface {
 	// count above has no row to ride on then).
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
 	CountWorkspaceMembers(ctx context.Context, arg CountWorkspaceMembersParams) (int32, error)
+	// The overview's total under the same filters.
+	CountWorkspaceVaultGrants(ctx context.Context, arg CountWorkspaceVaultGrantsParams) (int32, error)
 	// Access requests (Slice 3.2, ADR-045). Every transition is a guarded
 	// UPDATE (WHERE status = 'pending'), so two reviewers acting at once can't
 	// both win.
@@ -169,6 +171,10 @@ type Querier interface {
 	// secrets) with how many secrets carry it, most used first: the tag
 	// autocomplete.
 	ListWorkspaceTags(ctx context.Context, arg ListWorkspaceTagsParams) ([]ListWorkspaceTagsRow, error)
+	// The access overview (Slice 3.4): live grants of live members to live
+	// vaults, by vault then person. Optional filters: one vault, one person,
+	// and grants ending before expiring_before.
+	ListWorkspaceVaultGrants(ctx context.Context, arg ListWorkspaceVaultGrantsParams) ([]ListWorkspaceVaultGrantsRow, error)
 	// Every live workspace the user is a live member of, with their role there
 	// (ADR-041).
 	ListWorkspacesForMember(ctx context.Context, userID pgtype.UUID) ([]ListWorkspacesForMemberRow, error)

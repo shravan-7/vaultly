@@ -212,6 +212,16 @@ function MemberRow({
         <span className="env-num text-env-cream-dim mt-0.5 block text-[11.5px]">
           {member.email}
         </span>
+        {can(callerRole, "manage_vault_access") &&
+          (member.role === "member" || member.role === "viewer") && (
+            <Link
+              href={`/access?userId=${member.userId}`}
+              className="env-no-theme text-env-indigo-bright mt-1 inline-block text-[12px] underline"
+              aria-label={`${name}'s vault access`}
+            >
+              Vault access
+            </Link>
+          )}
       </td>
       <td className="px-5 py-3.5">
         {manageable ? (

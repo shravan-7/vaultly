@@ -36,13 +36,17 @@ const (
 	ResourceWorkspace = "workspace"
 	ResourceVault     = "vault"
 	ResourceSecret    = "secret"
+	// ResourceVaultAccess filters the vault.access_* events (Slice 3.4); no
+	// event is stored with it.
+	ResourceVaultAccess = "vault_access"
 )
 
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
 	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired,
 	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
-	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultAccessGranted, AuditVaultAccessRevoked,
+	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultAccessGranted, AuditVaultAccessChanged,
+	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,
 	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,
 	AuditMemberInvited, AuditMemberInviteResent, AuditMemberInviteCanceled, AuditMemberJoined,
@@ -92,12 +96,19 @@ type AuditEntry struct {
 
 // AuditFilter narrows a listing; zero values don't filter. To is exclusive.
 type AuditFilter struct {
-	ActorID      *uuid.UUID
-	ResourceID   *uuid.UUID
+	ActorID    *uuid.UUID
+	ResourceID *uuid.UUID
+	// ResourceType is a stored resource type, or ResourceVaultAccess for
+	// the grant events (recorded on their vault).
 	ResourceType string
 	Action       string
-	From         *time.Time
-	To           *time.Time
+	// VaultID: events about the vault, or naming it in their metadata.
+	VaultID *uuid.UUID
+	// SubjectID: events about a person (their membership, grants and
+	// requests), whoever did them.
+	SubjectID *uuid.UUID
+	From      *time.Time
+	To        *time.Time
 }
 
 // AuditCursor is the position after the last row of a page.

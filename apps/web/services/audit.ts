@@ -5,6 +5,9 @@ export interface AuditFilters {
   actorId?: string | undefined;
   action?: string | undefined;
   resourceType?: string | undefined;
+  /** Events about a vault, or about a person (Slice 3.4). */
+  vaultId?: string | undefined;
+  subjectId?: string | undefined;
   /** ISO timestamps; `to` is exclusive. */
   from?: string | undefined;
   to?: string | undefined;
@@ -14,6 +17,8 @@ const params = (f: AuditFilters) => ({
   actor_id: f.actorId || undefined,
   action: f.action || undefined,
   resource_type: f.resourceType || undefined,
+  vault_id: f.vaultId || undefined,
+  subject_id: f.subjectId || undefined,
   from: f.from || undefined,
   to: f.to || undefined,
 });

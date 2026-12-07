@@ -86,6 +86,8 @@ func (s *auditStore) List(ctx context.Context, workspaceID uuid.UUID, f *service
 		ResourceID:   optUUID(f.ResourceID),
 		ResourceType: optNonEmpty(f.ResourceType),
 		Action:       optNonEmpty(f.Action),
+		VaultID:      optUUID(f.VaultID),
+		SubjectID:    optUUID(f.SubjectID),
 		FromTime:     toPgOptTime(f.From),
 		ToTime:       toPgOptTime(f.To),
 		PageLimit:    int32(limit), //nolint:gosec // bounded by AuditMaxLimit+1

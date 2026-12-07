@@ -171,3 +171,19 @@ func (s *VaultGrantStore) SetRequestExpiry(context.Context, uuid.UUID, *time.Tim
 
 // LockAllFor is a no-op: the mock has no row locks.
 func (s *VaultGrantStore) LockAllFor(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+
+// ListWorkspace returns the live grants matching f (no names), unpaged.
+func (s *VaultGrantStore) ListWorkspace(_ context.Context, workspaceID uuid.UUID, f *service.GrantFilter, _, _ int) ([]service.GrantOverview, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	var out []service.GrantOverview
+	for _, g := range s.grants {
+		if g.revoked || g.WorkspaceID != workspaceID || (g.ExpiresAt != nil && !g.ExpiresAt.After(now)) ||
+			(f.VaultID != nil && g.VaultID != *f.VaultID) || (f.UserID != nil && g.UserID != *f.UserID) {
+			continue
+		}
+		out = append(out, service.GrantOverview{VaultGrantView: service.VaultGrantView{VaultGrant: g.VaultGrant}})
+	}
+	return out, len(out), nil
+}

@@ -581,13 +581,13 @@ Everything around a time-limited grant running out: a worker job that revokes ex
 Governance views: an access overview for owners and admins (every live grant, filterable, with inline revoke and extend, and CSV export), "My access" for everyone, and audit log filters and plain-language descriptions for every access event.
 
 **Acceptance Criteria:**
-- [ ] Owners and admins see every live grant in the workspace, filterable by vault, person and upcoming expiry
-- [ ] Members see their own access and expiries; they can't see anyone else's
-- [ ] The overview can revoke and extend grants inline
-- [ ] The grants export downloads as CSV and is audited
-- [ ] The audit log filters by the access event types and describes each M3 event, including the system actor for expiries
-- [ ] Integration tests cover the overview's filters and role restrictions, and the export
-- [ ] E2E: an admin finds a member's grant in the overview by filtering, and revokes it
+- [x] Owners and admins see every live grant in the workspace, filterable by vault, person and upcoming expiry
+- [x] Members see their own access and expiries; they can't see anyone else's
+- [x] The overview can revoke and extend grants inline
+- [x] The grants export downloads as CSV and is audited
+- [x] The audit log filters by the access event types and describes each M3 event, including the system actor for expiries
+- [x] Integration tests cover the overview's filters and role restrictions, and the export
+- [x] E2E: an admin finds a member's grant in the overview by filtering, and revokes it
 
 ---
 
