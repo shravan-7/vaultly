@@ -498,146 +498,96 @@ The owner transfers the workspace to an admin, re-entering their password and ty
 
 ## Milestone 3: Access Control & Governance
 
-**Goal:** Members can request access to specific vaults; admins approve with optional time-limited grants.
+**Goal:** Members reach only the vaults they've been granted. They request access to others, and owners and admins approve it, permanently or for a limited time.
 
 **Target:** 3 weeks
 
 **Prerequisites:** Milestone 2 complete
 
-### Slice 3.1: Vault Memberships Backend
+Each slice is a vertical cut (migration → service → API → web → tests) tracked as a GitHub issue under the "M3: Access Control & Governance" milestone. The issue holds the full backend and frontend breakdown; the acceptance criteria are repeated here.
 
-**Type:** AFK
-**Blocked by:** Milestone 2
+**Order:** 3.1 → 3.2 → 3.3 → 3.4. Grants (3.1) are the access boundary, and everything else builds on them: requests create grants, expiry ends them, and review shows them.
 
-Per-vault access tracking.
+**Changes from the original plan:**
+- The backend-only "Vault Memberships" slice and the UI-only "Access Request UI" slice are re-cut into vertical slices. Grants come with direct grant and revoke in the UI (3.1), so the boundary is usable before requests exist.
+- Expiry is enforced by the access check itself (3.1). The worker job (3.3) cleans up and sends email; it isn't what locks people out.
+- There is no separate "Audit Log Enhancements" slice. Each slice audits its own events, and 3.4 adds the review views and filters.
+- **Design fixes:**
+  - `vault_memberships`' unique index can't use `now()` (Postgres refuses non-immutable index predicates). It is unique on live, unrevoked grants instead.
+  - Requests are no longer blocked by expired secrets, since a request is for a vault, not a secret.
 
-**Backend (Go):**
-- Migration: `vault_memberships` table (id, vault_id, workspace_id, user_id, granted_by, expires_at, revoked_at, created_at)
-- sqlc queries: AddVaultMembership, ListVaultMemberships, CheckVaultAccess, RevokeVaultAccess
-- Unique constraint: one active grant per user per vault
-- Unit tests
+### Slice 3.1: Vault Access Grants
+
+**Type:** AFK · **Blocked by:** None · **Issue:** [#102](https://github.com/shravan-7/vaultly/issues/102)
+
+Per-vault access. Owners and admins keep every vault; members and viewers open only vaults they hold a live grant for. Admins grant (permanent or until a date) and revoke from a vault's Access panel. Existing members are backfilled so nobody loses access on deploy.
 
 **Acceptance Criteria:**
-- [ ] Vault membership can be granted to workspace member
-- [ ] Vault membership can have optional expiry (TTL)
-- [ ] Vault membership can be revoked
-- [ ] Each user can have at most one active grant per vault
-
-**Technical Notes:** This replaces the "all members access all vaults" model with per-vault access control.
+- [ ] Owners and admins see and open every vault; members and viewers open only vaults they hold a live grant for
+- [ ] Every secret, version and share-link route for a vault without access returns 403 `vault_access_denied`, and workspace-wide reads leak nothing from it
+- [ ] Locked vaults are listed by name with `access: none` and no contents
+- [ ] Existing members and viewers keep their access after the migration
+- [ ] Owners and admins can grant (permanent or until a date) and revoke; a grant past its expiry stops working immediately
+- [ ] One live grant per person per vault, enforced by the database
+- [ ] Revoking a grant revokes that person's share links into the vault, and removing a member revokes all their grants
+- [ ] `vault.access_granted` and `vault.access_revoked` are audited
+- [ ] Integration tests cover every vault-scoped route for each role with and without a grant, including expired and revoked grants
+- [ ] E2E: an admin grants a member access to a vault and the member opens it; the admin revokes it and the member is locked out
 
 ---
 
-### Slice 3.2: Access Request Flow
+### Slice 3.2: Access Requests
 
-**Type:** AFK
-**Blocked by:** Slice 3.1
+**Type:** AFK · **Blocked by:** 3.1 · **Issue:** [#103](https://github.com/shravan-7/vaultly/issues/103)
 
-Request and approval workflow for vault access.
-
-**Backend (Go):**
-- Migration: `access_requests` table (id, workspace_id, vault_id, requester_id, reviewed_by, status, ttl_hours, grant_expires_at, rejection_reason, created_at, updated_at)
-- sqlc queries: CreateAccessRequest, ListAccessRequests, GetAccessRequest, ApproveAccessRequest, RejectAccessRequest
-- Access request service: state machine (pending → approved/rejected/expired)
-- HTTP handlers: GET /access-requests, POST /access-requests, PATCH /access-requests/:id/approve, PATCH /access-requests/:id/reject
-- Unit tests
-
-**Frontend (Next.js):**
-- Member view: "Request Access" button on vaults they don't have access to
-- Member view: "My Requests" page showing status
-- Admin view: "Pending Requests" page
-- Admin action: approve with TTL picker (hours or permanent)
-- Admin action: reject with optional reason
+Members request access to a locked vault, with an optional message. Owners and admins approve (permanent or time-limited, which creates the grant) or reject (with an optional reason). Requests can be withdrawn. Admins are emailed on new requests and requesters on decisions.
 
 **Acceptance Criteria:**
-- [ ] Member can request access to vault
-- [ ] Duplicate pending requests are blocked
-- [ ] Admin sees all pending requests
-- [ ] Admin can approve with TTL (hours) or permanent access
-- [ ] Admin can reject with optional reason
-- [ ] Approval creates vault_membership row
-- [ ] Requester is notified on approval/rejection
-
-**Technical Notes:** Status enum: pending, approved, rejected, expired. State machine prevents invalid transitions.
+- [ ] A member or viewer can request access to a vault they can't open, with an optional message
+- [ ] A duplicate pending request is refused (409); someone with access can't request (422)
+- [ ] Owners and admins see pending requests; members see only their own
+- [ ] Approval creates a live grant (permanent or until the chosen time) in the same transaction; rejection stores the optional reason
+- [ ] Two admins acting on one request at once: exactly one wins, the other gets 409
+- [ ] The requester can withdraw a pending request, and can request again after a rejection
+- [ ] Admins are emailed on a new request; the requester is emailed on approval or rejection
+- [ ] `access.requested`, `access.approved`, `access.rejected` and `access.withdrawn` are audited with their metadata
+- [ ] Integration tests cover every transition, every role and the races
+- [ ] E2E: a member requests access, an admin approves it for 1 day, and the member opens the vault and sees "Access until …"
 
 ---
 
-### Slice 3.3: TTL Grants
+### Slice 3.3: Grant Expiry
 
-**Type:** AFK
-**Blocked by:** Slice 3.2
+**Type:** AFK · **Blocked by:** 3.2 · **Issue:** [#104](https://github.com/shravan-7/vaultly/issues/104)
 
-Time-limited access grants with auto-revoke.
-
-**Backend (Go):**
-- Cron job: check access_requests where grant_expires_at <= now() and status = approved
-- Revoke action: set vault_membership.revoked_at, set access_requests.status = expired
-- Enqueue notification job to worker (email)
-- Register cron in worker scheduler
-
-**Frontend (Next.js):**
-- Show "Expires at" on approved requests
-- Show "Expired" badge on expired grants
-- "Request again" button for expired grants
+Everything around a time-limited grant running out: a worker job that revokes expired grants and their share links and marks their requests expired; a warning email an hour before and a notice after; admins extending or shortening grants; and "Request again" in the UI.
 
 **Acceptance Criteria:**
-- [ ] TTL grants are automatically revoked when expired
-- [ ] Expired member receives email notification
-- [ ] Access request status updated to expired
-- [ ] Vault membership is revoked
-- [ ] Member can request access again after expiry
-
-**Technical Notes:** Cron runs every minute to check for expired grants.
+- [ ] A grant past its expiry is revoked by the job within a minute, its request becomes `expired`, and `vault.access_expired` is audited with the system as actor
+- [ ] The person's share links into that vault are revoked when the grant expires
+- [ ] The member is warned by email about an hour before expiry (once) and told when access has ended
+- [ ] Owners and admins can extend or shorten a live grant (`vault.access_changed`)
+- [ ] An expired grant shows as expired in the UI, and the member can request access again
+- [ ] Running the job twice, or in two workers at once, revokes each grant once and sends each email once
+- [ ] Integration tests cover expiry, the warning window, extension, and concurrent job runs
+- [ ] E2E: a short grant expires, the member is locked out and requests again
 
 ---
 
-### Slice 3.4: Access Request UI
+### Slice 3.4: Access Review & Audit
 
-**Type:** AFK
-**Blocked by:** Slice 3.2
+**Type:** AFK · **Blocked by:** 3.3 · **Issue:** [#105](https://github.com/shravan-7/vaultly/issues/105)
 
-Complete UI for access request workflow.
-
-**Frontend (Next.js):**
-- Vault list: show "Request Access" button for inaccessible vaults
-- Access request modal: select vault, add message
-- My Requests page: list all user's requests with status badges
-- Admin Requests page: pending requests queue
-- Approve modal: TTL slider or "Permanent" checkbox
-- Reject modal: reason textarea
+Governance views: an access overview for owners and admins (every live grant, filterable, with inline revoke and extend, and CSV export), "My access" for everyone, and audit log filters and plain-language descriptions for every access event.
 
 **Acceptance Criteria:**
-- [ ] User can request access to any vault in workspace
-- [ ] User sees all their requests with status
-- [ ] Admin sees all pending requests for workspace
-- [ ] Admin can approve with granular TTL control
-- [ ] Admin can reject with reason
-- [ ] Toast notifications on status changes
-
----
-
-### Slice 3.5: Audit Log Enhancements
-
-**Type:** AFK
-**Blocked by:** Slice 3.2
-
-Enhanced audit logging for access control events.
-
-**Backend (Go):**
-- Add audit events: access.requested, access.approved, access.rejected, access.revoked, access.grant_expired
-- Include metadata: ttl_hours, grant_expires_at, rejection_reason
-- Enhanced filters: by resource_type = "access_request"
-- Unit tests
-
-**Frontend (Next.js):**
-- Show access request events in audit log
-- Display metadata for access events
-- Filter by access request actions
-
-**Acceptance Criteria:**
-- [ ] All access request events are logged
-- [ ] Audit log shows who requested access to what vault
-- [ ] Approval/rejection events show actor and reason
-- [ ] TTL expiry events logged with system as actor
+- [ ] Owners and admins see every live grant in the workspace, filterable by vault, person and upcoming expiry
+- [ ] Members see their own access and expiries; they can't see anyone else's
+- [ ] The overview can revoke and extend grants inline
+- [ ] The grants export downloads as CSV and is audited
+- [ ] The audit log filters by the access event types and describes each M3 event, including the system actor for expiries
+- [ ] Integration tests cover the overview's filters and role restrictions, and the export
+- [ ] E2E: an admin finds a member's grant in the overview by filtering, and revokes it
 
 ---
 
