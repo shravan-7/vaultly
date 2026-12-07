@@ -25,6 +25,11 @@ type TwoFactorService interface {
 	DisableTOTP(ctx context.Context, userID uuid.UUID, password, code string) error
 	RegenerateBackupCodes(ctx context.Context, userID uuid.UUID, password, code string) ([]string, error)
 	Verify(ctx context.Context, token, code string) (service.User, error)
+	StartEmailOTP(ctx context.Context, userID uuid.UUID, password string) error
+	EnableEmailOTP(ctx context.Context, userID uuid.UUID, code string) ([]string, error)
+	DisableEmailOTP(ctx context.Context, userID uuid.UUID, password, code string) error
+	SendSignInCode(ctx context.Context, token string) error
+	SendConfirmCode(ctx context.Context, userID uuid.UUID) error
 }
 
 // TwoFactorHandler serves /auth/2fa (Slice 4.2, ADR-049). Sessions it
@@ -74,7 +79,9 @@ func (h *TwoFactorHandler) Status(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, httperr.FromService(err, "Failed to read two-factor settings."))
 		return
 	}
-	response.Success(w, http.StatusOK, dto.TwoFactorStatusResponse{TOTPEnabled: st.TOTPEnabled, BackupCodesLeft: st.BackupCodesLeft})
+	response.Success(w, http.StatusOK, dto.TwoFactorStatusResponse{
+		TOTPEnabled: st.TOTPEnabled, EmailEnabled: st.EmailEnabled, BackupCodesLeft: st.BackupCodesLeft,
+	})
 }
 
 // SetupTOTP handles POST /auth/2fa/totp/setup.
@@ -147,6 +154,92 @@ func (h *TwoFactorHandler) RegenerateBackupCodes(w http.ResponseWriter, r *http.
 		return
 	}
 	response.Success(w, http.StatusOK, dto.TwoFactorChangedResponse{BackupCodes: codes})
+}
+
+// codeSent answers a request that emailed a code.
+func codeSent(w http.ResponseWriter) {
+	response.Success(w, http.StatusAccepted, map[string]string{messageKey: "Code sent. Check your email."})
+}
+
+// SendSignInCode handles POST /auth/2fa/email/send: a code by email for a
+// sign-in challenge (Slice 4.3).
+func (h *TwoFactorHandler) SendSignInCode(w http.ResponseWriter, r *http.Request) {
+	var req dto.MFASendCodeRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	if err := h.tf.SendSignInCode(r.Context(), req.MFAToken); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to send a code."))
+		return
+	}
+	codeSent(w)
+}
+
+// StartEmailOTP handles POST /auth/2fa/email/setup: after the password, a
+// code to confirm turning email codes on.
+func (h *TwoFactorHandler) StartEmailOTP(w http.ResponseWriter, r *http.Request) {
+	userID, ok := signedInUser(w, r)
+	if !ok {
+		return
+	}
+	var req dto.PasswordConfirmRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	if err := h.tf.StartEmailOTP(r.Context(), userID, req.Password); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to send a code."))
+		return
+	}
+	codeSent(w)
+}
+
+// EnableEmailOTP handles POST /auth/2fa/email/enable.
+func (h *TwoFactorHandler) EnableEmailOTP(w http.ResponseWriter, r *http.Request) {
+	userID, ok := signedInUser(w, r)
+	if !ok {
+		return
+	}
+	var req dto.TwoFactorCodeRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	codes, err := h.tf.EnableEmailOTP(r.Context(), userID, req.Code)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to turn on email codes."))
+		return
+	}
+	h.respondWithSession(w, r, userID, codes)
+}
+
+// DisableEmailOTP handles POST /auth/2fa/email/disable.
+func (h *TwoFactorHandler) DisableEmailOTP(w http.ResponseWriter, r *http.Request) {
+	userID, ok := signedInUser(w, r)
+	if !ok {
+		return
+	}
+	var req dto.TwoFactorConfirmRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	if err := h.tf.DisableEmailOTP(r.Context(), userID, req.Password, req.Code); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to turn off email codes."))
+		return
+	}
+	h.respondWithSession(w, r, userID, nil)
+}
+
+// SendConfirmCode handles POST /auth/2fa/email/code: a code by email to
+// confirm a two-factor change while signed in.
+func (h *TwoFactorHandler) SendConfirmCode(w http.ResponseWriter, r *http.Request) {
+	userID, ok := signedInUser(w, r)
+	if !ok {
+		return
+	}
+	if err := h.tf.SendConfirmCode(r.Context(), userID); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to send a code."))
+		return
+	}
+	codeSent(w)
 }
 
 // sleepToNextSecond waits until the next whole second, or ctx ends.

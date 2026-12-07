@@ -580,6 +580,119 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/email/send:
+    post:
+      tags: [Auth]
+      operationId: sendTwoFactorEmailCode
+      summary: Email a sign-in code
+      description: For a sign-in challenge (Slice 4.3, ADR-050). One a minute, 5 an hour.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MFASendCode" }
+      responses:
+        "202":
+          description: Code sent.
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/email/setup:
+    post:
+      tags: [Auth]
+      operationId: startEmailCodes
+      summary: Start turning on email codes
+      description: After the password, emails a confirmation code.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordConfirm" }
+      responses:
+        "202":
+          description: Code sent.
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/email/enable:
+    post:
+      tags: [Auth]
+      operationId: enableEmailCodes
+      summary: Turn on email codes
+      description: With the emailed code. Ends every session; backup codes when it is the first factor.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TwoFactorCode" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorChanged" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/email/disable:
+    post:
+      tags: [Auth]
+      operationId: disableEmailCodes
+      summary: Turn off email codes
+      description: The password and a code from any method. Ends every session.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TwoFactorConfirm" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorChanged" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/email/code:
+    post:
+      tags: [Auth]
+      operationId: sendConfirmEmailCode
+      summary: Email a confirmation code
+      description: To confirm a two-factor change while signed in.
+      security:
+        - bearerAuth: []
+      responses:
+        "202":
+          description: Code sent.
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/auth/verify-email:
     post:
       tags: [Auth]
@@ -2514,7 +2627,7 @@ components:
       properties:
         mfaRequired: { type: boolean, const: true }
         mfaToken: { type: string, description: Valid 5 minutes and 5 codes. }
-        methods: { type: array, items: { type: string, enum: [totp] } }
+        methods: { type: array, items: { type: string, enum: [totp, email] } }
     MFAVerifyRequest:
       type: object
       required: [mfaToken, code]
@@ -2526,7 +2639,13 @@ components:
       required: [totpEnabled, backupCodesLeft]
       properties:
         totpEnabled: { type: boolean }
+        emailEnabled: { type: boolean }
         backupCodesLeft: { type: integer }
+    MFASendCode:
+      type: object
+      required: [mfaToken]
+      properties:
+        mfaToken: { type: string }
     PasswordConfirm:
       type: object
       required: [password]

@@ -1,0 +1,8 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your Vaultly verification code is:</p>
+<p style="margin:0 0 16px;font-size:28px;font-weight:700;letter-spacing:6px;font-family:ui-monospace,Menlo,Consolas,monospace;">{{.Code}}</p>
+<p style="margin:0 0 16px;">It works once, for {{.ExpiresIn}}. Enter it where you asked for it.</p>
+<p style="margin:0;">If you didn't ask for a code, someone may have your password. Change it now:</p>
+{{template "button" (button .Link "Reset password")}}
+{{template "footer" .}}

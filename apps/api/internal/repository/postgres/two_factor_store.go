@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,8 @@ func (s *twoFactorStore) Lock(ctx context.Context, userID uuid.UUID) (service.Tw
 		UserID: userID, Email: r.Email, TOTPEnabled: r.TotpEnabled,
 		TOTPSecretEnc: r.TotpSecretEnc.String, TOTPPendingEnc: r.TotpPendingSecretEnc.String,
 	}
+	out.EmailOTPEnabled = r.EmailOtpEnabled
+	out.EmailLockedUntil = optTime(r.EmailOtpLockedUntil)
 	if r.TotpLastStep.Valid {
 		step := r.TotpLastStep.Int64
 		out.TOTPLastStep = &step
@@ -98,4 +101,23 @@ func (s *twoFactorStore) CountBackupCodes(ctx context.Context, userID uuid.UUID)
 func (s *twoFactorStore) SpendBackupCode(ctx context.Context, userID uuid.UUID, hash string) (bool, error) {
 	n, err := s.queries(ctx).SpendBackupCode(ctx, sqlc.SpendBackupCodeParams{UserID: toPgUUID(userID), CodeHash: hash})
 	return n > 0, err
+}
+
+func (s *twoFactorStore) SetEmailOTP(ctx context.Context, userID uuid.UUID, enabled bool) error {
+	return s.queries(ctx).SetEmailOTPEnabled(ctx, sqlc.SetEmailOTPEnabledParams{ID: toPgUUID(userID), Enabled: enabled})
+}
+
+func (s *twoFactorStore) RecordEmailCodeFailure(ctx context.Context, userID uuid.UUID, maxFailures int, lockout time.Duration) (*time.Time, error) {
+	until, err := s.queries(ctx).RecordEmailCodeFailure(ctx, sqlc.RecordEmailCodeFailureParams{
+		ID: toPgUUID(userID), MaxFailures: int32(maxFailures), //nolint:gosec // a small constant
+		LockoutMinutes: int32(lockout / time.Minute), //nolint:gosec // a small constant
+	})
+	if err != nil {
+		return nil, err
+	}
+	return optTime(until), nil
+}
+
+func (s *twoFactorStore) ClearEmailCodeFailures(ctx context.Context, userID uuid.UUID) error {
+	return s.queries(ctx).ClearEmailCodeFailures(ctx, toPgUUID(userID))
 }

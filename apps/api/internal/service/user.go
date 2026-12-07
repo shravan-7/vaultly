@@ -128,7 +128,7 @@ func (s *UserService) Login(ctx context.Context, email, plainPassword string) (U
 	// is cleared when the second step succeeds (TwoFactorService.Verify).
 	// Clearing it here would let someone with the password fetch fresh
 	// challenges forever and guess codes without ever locking the account.
-	if !user.TOTPEnabled {
+	if !user.TwoFactorEnabled() {
 		s.guard.Succeeded(ctx, email)
 	}
 	return user, nil

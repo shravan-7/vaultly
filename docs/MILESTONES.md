@@ -651,13 +651,13 @@ Authenticator-app two-factor: setup with a QR code, a second sign-in step, singl
 An emailed one-time code as a second factor.
 
 **Acceptance Criteria:**
-- [ ] A user can enable email codes (confirmed by a code) and disable them
-- [ ] At sign-in, a code is emailed on request and validated
-- [ ] Codes expire after 10 minutes and are replaced by a new send
-- [ ] 5 wrong codes lock email codes for 15 minutes, with a clear message
-- [ ] Sends are rate-limited
-- [ ] Integration tests cover enable, send, verify, expiry, lockout and limits
-- [ ] E2E: enable email codes, sign in with a code read from Mailpit
+- [x] A user can enable email codes (confirmed by a code) and disable them
+- [x] At sign-in, a code is emailed on request and validated
+- [x] Codes expire after 10 minutes and are replaced by a new send
+- [x] 5 wrong codes lock email codes for 15 minutes, with a clear message
+- [x] Sends are rate-limited
+- [x] Integration tests cover enable, send, verify, expiry, lockout and limits
+- [x] E2E: enable email codes, sign in with a code read from Mailpit
 
 ---
 

@@ -172,13 +172,20 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	// Two-factor on (Slice 4.2): no session yet, only a short-lived
 	// challenge the second step completes.
-	if user.TOTPEnabled && h.twoFactor != nil {
+	if user.TwoFactorEnabled() && h.twoFactor != nil {
 		token, chErr := h.twoFactor.Challenge(r.Context(), user.ID)
 		if chErr != nil {
 			response.Error(w, apperrors.Internal(chErr, "Failed to start two-factor sign-in."))
 			return
 		}
-		response.Success(w, http.StatusOK, dto.MFAChallengeResponse{MFARequired: true, MFAToken: token, Methods: []string{"totp"}})
+		methods := make([]string, 0, 2)
+		if user.TOTPEnabled {
+			methods = append(methods, "totp")
+		}
+		if user.EmailOTPEnabled {
+			methods = append(methods, "email")
+		}
+		response.Success(w, http.StatusOK, dto.MFAChallengeResponse{MFARequired: true, MFAToken: token, Methods: methods})
 		return
 	}
 	h.issueSession(w, r, &user)

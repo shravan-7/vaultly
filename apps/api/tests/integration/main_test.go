@@ -247,7 +247,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 	twoFactorSvc := service.NewTwoFactorService(&service.TwoFactorDeps{
 		Store: postgres.NewTwoFactorStore(dbPool), Users: userStore, Passwords: userSvc, Sealer: secretCipher,
-		Challenges: mfachallenge.NewRedisStore(rdb), Guard: loginGuard, Sessions: sessions,
+		Challenges: mfachallenge.NewRedisStore(rdb), EmailCodes: mfachallenge.NewEmailCodes(rdb), Guard: loginGuard, Sessions: sessions,
 		Emails: accountEmails, Tx: transactor, Log: logger,
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)

@@ -27,7 +27,7 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   // Two-factor on (Slice 4.2): the password checked out; a code finishes.
-  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<{ mfaToken: string; methods: string[] } | null>(null);
   // Arriving from a password reset (Slice 2.2): every session was signed out.
   // Where to go after signing in: a same-site ?next= (an invite), else the
   // dashboard.
@@ -58,7 +58,7 @@ export default function LoginPage() {
       // HttpOnly cookie. Throws on failure so we can inspect the error code.
       const outcome = await login(data);
       if ("mfaToken" in outcome) {
-        setMfaToken(outcome.mfaToken);
+        setChallenge(outcome);
         return;
       }
 
@@ -118,12 +118,13 @@ export default function LoginPage() {
             </p>
           )}
 
-          {mfaToken ? (
+          {challenge ? (
             <TwoFactorStep
-              mfaToken={mfaToken}
+              mfaToken={challenge.mfaToken}
+              methods={challenge.methods}
               onSignedIn={() => router.push(next ?? "/dashboard")}
               onExpired={(message) => {
-                setMfaToken(null);
+                setChallenge(null);
                 setError(message);
               }}
             />

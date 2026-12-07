@@ -4,6 +4,8 @@ import type { ApiResponse, LoginResponse } from "@/types";
 /** Two-factor settings (Slice 4.2, API ADR-049). Not workspace-scoped. */
 export interface TwoFactorStatus {
   totpEnabled: boolean;
+  /** Email codes as a second factor (Slice 4.3). */
+  emailEnabled: boolean;
   backupCodesLeft: number;
 }
 
@@ -49,6 +51,31 @@ export const twoFactorService = {
       code,
     });
     return response.data.data as TwoFactorChanged;
+  },
+
+  /** Email codes: after the password, a code to confirm turning them on. */
+  async startEmail(password: string): Promise<void> {
+    await apiClient.post("/auth/2fa/email/setup", { password });
+  },
+
+  async enableEmail(code: string): Promise<TwoFactorChanged> {
+    const response = await apiClient.post<ApiResponse<TwoFactorChanged>>("/auth/2fa/email/enable", {
+      code,
+    });
+    return response.data.data as TwoFactorChanged;
+  },
+
+  async disableEmail(password: string, code: string): Promise<TwoFactorChanged> {
+    const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
+      "/auth/2fa/email/disable",
+      { password, code },
+    );
+    return response.data.data as TwoFactorChanged;
+  },
+
+  /** A code by email to confirm a change while signed in. */
+  async sendConfirmCode(): Promise<void> {
+    await apiClient.post("/auth/2fa/email/code");
   },
 
   async regenerate(password: string, code: string): Promise<TwoFactorChanged> {

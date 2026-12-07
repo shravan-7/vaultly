@@ -327,7 +327,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	})
 	twoFactor := service.NewTwoFactorService(&service.TwoFactorDeps{
 		Store: postgres.NewTwoFactorStore(db), Users: userStore, Passwords: userService, Sealer: cipher,
-		Challenges: mfachallenge.NewRedisStore(rdb.Client), Guard: loginGuard, Sessions: sessionRevoker,
+		Challenges: mfachallenge.NewRedisStore(rdb.Client), EmailCodes: mfachallenge.NewEmailCodes(rdb.Client), Guard: loginGuard, Sessions: sessionRevoker,
 		Emails: accountEmails, Tx: transactor, Log: log,
 	})
 	return services{

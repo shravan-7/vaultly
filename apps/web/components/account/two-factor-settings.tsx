@@ -15,17 +15,19 @@ import { twoFactorService, type TOTPSetup, type TwoFactorChanged } from "@/servi
 const STATUS_KEY = ["two-factor"] as const;
 
 /**
- * TwoFactorSettings - an authenticator app as a second sign-in step
- * (Slice 4.2)
+ * TwoFactorSettings - a second sign-in step (Slices 4.2, 4.3)
  *
- * Off: set it up (password, then scan the QR code and confirm a code, then
- * save the backup codes, shown once). On: make new backup codes, or turn it
- * off (password and a code). Turning it on or off signs out every other
- * device; this one carries on with the session the API hands back.
+ * Two methods, either or both: an authenticator app (set up with a QR
+ * code) and codes sent by email. Turning on the first one brings 10 backup
+ * codes, shown once; turning off the last one removes them. Turning a
+ * method on or off signs out every other device; this one carries on with
+ * the session the API hands back.
  */
 export function TwoFactorSettings() {
   const status = useQuery({ queryKey: STATUS_KEY, queryFn: () => twoFactorService.status() });
-  const [dialog, setDialog] = useState<"setup" | "disable" | "regenerate" | null>(null);
+  const [dialog, setDialog] = useState<
+    "setup" | "disable" | "regenerate" | "email-setup" | "email-disable" | null
+  >(null);
 
   if (status.isPending) {
     return <div className="bg-env-cream-faint h-40 animate-pulse rounded-sm" aria-busy="true" />;
@@ -33,7 +35,9 @@ export function TwoFactorSettings() {
   if (status.isError) {
     return <LoadError what="your two-factor settings" onRetry={() => void status.refetch()} />;
   }
-  const on = status.data.totpEnabled;
+  const { totpEnabled, emailEnabled, backupCodesLeft } = status.data;
+  const on = totpEnabled || emailEnabled;
+  const close = () => setDialog(null);
 
   return (
     <section aria-labelledby="two-factor" className="border-env-line rounded-sm border">
@@ -43,69 +47,133 @@ export function TwoFactorSettings() {
             Two-factor authentication
           </h2>
           <p className="text-env-cream-mid mt-0.5 text-[13px]">
-            A code from an authenticator app, asked for after your password.
+            A code asked for after your password, from an app or by email.
           </p>
         </div>
-        <span
-          className={`env-num inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11.5px] ${
-            on
-              ? "border-env-indigo-line text-env-indigo-bright"
-              : "border-env-line text-env-cream-mid"
-          }`}
-        >
-          {on ? (
-            <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
-          ) : (
-            <ShieldOff size={13} strokeWidth={1.75} aria-hidden="true" />
-          )}
-          {on ? "On" : "Off"}
-        </span>
+        <StatusBadge on={on} />
       </header>
-      <div className="flex flex-wrap items-center gap-3 p-5">
-        {on ? (
-          <>
-            <p className="text-env-cream-mid min-w-0 flex-1 text-[13px]">
-              {status.data.backupCodesLeft} of 10 backup codes left.
-            </p>
-            <button
-              type="button"
-              className={buttonStyles.outline}
-              onClick={() => setDialog("regenerate")}
-            >
-              New backup codes
-            </button>
-            <button
-              type="button"
-              className={buttonStyles.ghost}
-              onClick={() => setDialog("disable")}
-            >
-              Turn off
-            </button>
-          </>
-        ) : (
-          <button type="button" className={buttonStyles.primary} onClick={() => setDialog("setup")}>
-            Set up authenticator app
+      <ul className="divide-env-line-soft divide-y">
+        <MethodRow
+          name="Authenticator app"
+          description="A code from an app like 1Password, Google Authenticator or Authy."
+          on={totpEnabled}
+          onLabel="Set up authenticator app"
+          offLabel="Turn off authenticator app"
+          onEnable={() => setDialog("setup")}
+          onDisable={() => setDialog("disable")}
+        />
+        <MethodRow
+          name="Email codes"
+          description="A code sent to your email address when you sign in."
+          on={emailEnabled}
+          onLabel="Turn on email codes"
+          offLabel="Turn off email codes"
+          onEnable={() => setDialog("email-setup")}
+          onDisable={() => setDialog("email-disable")}
+        />
+      </ul>
+      {on && (
+        <div className="border-env-line flex flex-wrap items-center gap-3 border-t px-5 py-4">
+          <p className="text-env-cream-mid min-w-0 flex-1 text-[13px]">
+            {backupCodesLeft} of 10 backup codes left.
+          </p>
+          <button
+            type="button"
+            className={buttonStyles.outline}
+            onClick={() => setDialog("regenerate")}
+          >
+            New backup codes
           </button>
-        )}
-      </div>
-      <SetupDialog open={dialog === "setup"} onClose={() => setDialog(null)} />
+        </div>
+      )}
+      <SetupDialog open={dialog === "setup"} onClose={close} />
+      <EmailSetupDialog open={dialog === "email-setup"} onClose={close} />
       <ConfirmCodeDialog
         open={dialog === "regenerate"}
-        onClose={() => setDialog(null)}
+        onClose={close}
+        canEmail={emailEnabled}
         title="New backup codes"
         description="Your current backup codes stop working. Confirm with your password and a code."
         submitLabel="Make new codes"
+        doneMessage="New backup codes made"
         run={(password, code) => twoFactorService.regenerate(password, code)}
       />
       <ConfirmCodeDialog
         open={dialog === "disable"}
-        onClose={() => setDialog(null)}
-        title="Turn off two-factor authentication?"
-        description="Signing in will need only your password, and every other device is signed out. Confirm with your password and a code."
+        onClose={close}
+        canEmail={emailEnabled}
+        title="Turn off the authenticator app?"
+        description="Every other device is signed out. Confirm with your password and a code."
         submitLabel="Turn off"
+        doneMessage="Authenticator app turned off"
         run={(password, code) => twoFactorService.disable(password, code)}
       />
+      <ConfirmCodeDialog
+        open={dialog === "email-disable"}
+        onClose={close}
+        canEmail={emailEnabled}
+        title="Turn off email codes?"
+        description="Every other device is signed out. Confirm with your password and a code."
+        submitLabel="Turn off"
+        doneMessage="Email codes turned off"
+        run={(password, code) => twoFactorService.disableEmail(password, code)}
+      />
     </section>
+  );
+}
+
+function StatusBadge({ on }: { on: boolean }) {
+  return (
+    <span
+      className={`env-num inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11.5px] ${
+        on ? "border-env-indigo-line text-env-indigo-bright" : "border-env-line text-env-cream-mid"
+      }`}
+    >
+      {on ? (
+        <ShieldCheck size={13} strokeWidth={1.75} aria-hidden="true" />
+      ) : (
+        <ShieldOff size={13} strokeWidth={1.75} aria-hidden="true" />
+      )}
+      {on ? "On" : "Off"}
+    </span>
+  );
+}
+
+function MethodRow({
+  name,
+  description,
+  on,
+  onLabel,
+  offLabel,
+  onEnable,
+  onDisable,
+}: {
+  name: string;
+  description: string;
+  on: boolean;
+  onLabel: string;
+  offLabel: string;
+  onEnable: () => void;
+  onDisable: () => void;
+}) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+      <span className="min-w-0 flex-1">
+        <span className="text-env-cream block text-[14px]">
+          {name} <span className="text-env-cream-dim text-[12.5px]">· {on ? "on" : "off"}</span>
+        </span>
+        <span className="text-env-cream-mid block text-[12.5px]">{description}</span>
+      </span>
+      {on ? (
+        <button type="button" className={buttonStyles.ghost} onClick={onDisable}>
+          {offLabel}
+        </button>
+      ) : (
+        <button type="button" className={buttonStyles.outline} onClick={onEnable}>
+          {onLabel}
+        </button>
+      )}
+    </li>
   );
 }
 
@@ -139,8 +207,15 @@ function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     mutationFn: () => twoFactorService.enable(code.trim()),
     onSuccess: (changed) => {
       afterChange(changed);
-      setCodes(changed.backupCodes ?? []);
       setError(null);
+      if (changed.backupCodes?.length) {
+        setCodes(changed.backupCodes);
+      } else {
+        // Email codes were on already: the backup codes stay as they are.
+        toast.success("Authenticator app turned on", "Other devices were signed out.");
+        reset();
+        onClose();
+      }
     },
     onError: (err) => {
       setError(getErrorMessage(err));
@@ -148,14 +223,17 @@ function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     },
   });
 
-  const close = () => {
-    if (start.isPending || enable.isPending) return;
-    if (codes) toast.success("Two-factor authentication is on", "Other devices were signed out.");
+  function reset() {
     setPassword("");
     setSetup(null);
     setCode("");
     setCodes(null);
     setError(null);
+  }
+  const close = () => {
+    if (start.isPending || enable.isPending) return;
+    if (codes) toast.success("Two-factor authentication is on", "Other devices were signed out.");
+    reset();
     onClose();
   };
 
@@ -357,16 +435,21 @@ function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void })
 function ConfirmCodeDialog({
   open,
   onClose,
+  canEmail,
   title,
   description,
   submitLabel,
+  doneMessage,
   run,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Email codes are on: offer to email a confirmation code. */
+  canEmail: boolean;
   title: string;
   description: string;
   submitLabel: string;
+  doneMessage: string;
   run: (password: string, code: string) => Promise<TwoFactorChanged>;
 }) {
   const [password, setPassword] = useState("");
@@ -374,6 +457,12 @@ function ConfirmCodeDialog({
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const afterChange = useAfterChange();
+  const [emailed, setEmailed] = useState(false);
+  const sendCode = useMutation({
+    mutationFn: () => twoFactorService.sendConfirmCode(),
+    onSuccess: () => setEmailed(true),
+    onError: (err) => setError(getErrorMessage(err)),
+  });
   const action = useMutation({
     mutationFn: () => run(password, code.trim()),
     onSuccess: (changed) => {
@@ -381,7 +470,7 @@ function ConfirmCodeDialog({
       if (changed.backupCodes?.length) {
         setCodes(changed.backupCodes);
       } else {
-        toast.success("Two-factor authentication is off", "Other devices were signed out.");
+        toast.success(doneMessage, changed.session ? "Other devices were signed out." : undefined);
         close(true);
       }
     },
@@ -394,6 +483,7 @@ function ConfirmCodeDialog({
     setCode("");
     setCodes(null);
     setError(null);
+    setEmailed(false);
     onClose();
   };
 
@@ -431,7 +521,9 @@ function ConfirmCodeDialog({
           </div>
           <div>
             <label htmlFor="confirm-code" className={labelStyles}>
-              Code from your app, or a backup code
+              {canEmail
+                ? "Code from your app or email, or a backup code"
+                : "Code from your app, or a backup code"}
             </label>
             <input
               id="confirm-code"
@@ -441,6 +533,16 @@ function ConfirmCodeDialog({
               disabled={action.isPending}
               className={`${fieldStyles} mt-2`}
             />
+            {canEmail && (
+              <button
+                type="button"
+                className={`${buttonStyles.ghost} mt-2`}
+                disabled={sendCode.isPending}
+                onClick={() => sendCode.mutate()}
+              >
+                {emailed ? "Code sent. Email another" : "Email me a code"}
+              </button>
+            )}
           </div>
           {error && (
             <p role="alert" className={fieldErrorStyles}>
@@ -458,6 +560,147 @@ function ConfirmCodeDialog({
             >
               {action.isPending ? "Working…" : submitLabel}
             </button>
+          </div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/** Turn on email codes: the password, then the code we email. */
+function EmailSetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const afterChange = useAfterChange();
+
+  const start = useMutation({
+    mutationFn: () => twoFactorService.startEmail(password),
+    onSuccess: () => {
+      setSent(true);
+      setPassword("");
+      setError(null);
+    },
+    onError: (err) => setError(getErrorMessage(err)),
+  });
+  const enable = useMutation({
+    mutationFn: () => twoFactorService.enableEmail(code.trim()),
+    onSuccess: (changed) => {
+      afterChange(changed);
+      setError(null);
+      if (changed.backupCodes?.length) {
+        setCodes(changed.backupCodes);
+      } else {
+        toast.success("Email codes turned on", "Other devices were signed out.");
+        reset();
+        onClose();
+      }
+    },
+    onError: (err) => {
+      setError(getErrorMessage(err));
+      setCode("");
+    },
+  });
+
+  function reset() {
+    setPassword("");
+    setSent(false);
+    setCode("");
+    setCodes(null);
+    setError(null);
+  }
+  const close = () => {
+    if (start.isPending || enable.isPending) return;
+    if (codes) toast.success("Email codes turned on", "Other devices were signed out.");
+    reset();
+    onClose();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(next) => !next && close()}
+      title={codes ? "Save your backup codes" : "Turn on email codes"}
+      description={
+        codes
+          ? "Each works once, if you can't get to your email. They won't be shown again."
+          : sent
+            ? "We emailed you a 6-digit code. Enter it to turn email codes on."
+            : "Confirm your password, and we'll email you a code."
+      }
+      width="sm"
+    >
+      {codes ? (
+        <BackupCodes codes={codes} onDone={close} />
+      ) : (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (sent) enable.mutate();
+            else start.mutate();
+          }}
+          className="space-y-4"
+        >
+          {sent ? (
+            <div>
+              <label htmlFor="email-setup-code" className={labelStyles}>
+                Code from the email
+              </label>
+              <input
+                id="email-setup-code"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                maxLength={6}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                disabled={enable.isPending}
+                className={`${fieldStyles} mt-2`}
+              />
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="email-setup-password" className={labelStyles}>
+                Password
+              </label>
+              <input
+                id="email-setup-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={start.isPending}
+                className={`${fieldStyles} mt-2`}
+              />
+            </div>
+          )}
+          {error && (
+            <p role="alert" className={fieldErrorStyles}>
+              {error}
+            </p>
+          )}
+          <div className="mt-6 flex justify-end gap-3">
+            <button type="button" className={buttonStyles.outline} onClick={close}>
+              Cancel
+            </button>
+            {sent ? (
+              <button
+                type="submit"
+                className={buttonStyles.primary}
+                disabled={enable.isPending || code.trim().length !== 6}
+              >
+                {enable.isPending ? "Turning on…" : "Turn on"}
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className={buttonStyles.primary}
+                disabled={start.isPending || password === ""}
+              >
+                {start.isPending ? "Sending…" : "Send code"}
+              </button>
+            )}
           </div>
         </form>
       )}

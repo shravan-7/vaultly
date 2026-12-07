@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "@/lib/auth";
+import { sendTwoFactorCodeRequest } from "@/lib/auth/service";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 
 const fieldClass =
@@ -11,24 +12,51 @@ const fieldClass =
  * TwoFactorStep - the second sign-in step (Slice 4.2)
  *
  * After a correct password for an account with two-factor on: a 6-digit
- * code from the authenticator app, or one of the backup codes. A challenge
+ * code from the authenticator app, a code sent by email on request (Slice
+ * 4.3), or one of the backup codes. A challenge
  * expires after a few minutes or a few wrong codes; then the user starts
  * over with their password (onExpired).
  */
 export function TwoFactorStep({
   mfaToken,
+  methods,
   onSignedIn,
   onExpired,
 }: {
   mfaToken: string;
+  methods: string[];
   onSignedIn: () => void;
   onExpired: (message: string) => void;
 }) {
   const { verifyTwoFactor } = useSession();
+  const hasApp = methods.includes("totp");
+  const hasEmail = methods.includes("email");
   const [useBackup, setUseBackup] = useState(false);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [wait, setWait] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+
+  const sendCode = async () => {
+    setError(null);
+    try {
+      await sendTwoFactorCodeRequest(mfaToken);
+      setSent(true);
+      setWait(60);
+    } catch (err) {
+      if (getErrorCode(err) === "invalid_auth") {
+        onExpired("That sign-in expired. Enter your password again.");
+        return;
+      }
+      setError(getErrorMessage(err));
+    }
+  };
 
   const submit = async () => {
     setError(null);
@@ -62,7 +90,13 @@ export function TwoFactorStep({
       <p className="env-num text-env-ink-mid text-[12.5px] leading-relaxed">
         {useBackup
           ? "Enter one of the backup codes you saved when you turned on two-factor authentication. Each works once."
-          : "Enter the 6-digit code from your authenticator app."}
+          : sent
+            ? "We emailed you a 6-digit code. It works for 10 minutes."
+            : hasApp && hasEmail
+              ? "Enter the 6-digit code from your authenticator app, or have one emailed to you."
+              : hasEmail
+                ? "We'll email you a 6-digit code."
+                : "Enter the 6-digit code from your authenticator app."}
       </p>
       {error && (
         <p role="alert" className="env-num text-env-red-print text-[12px] leading-relaxed">
@@ -97,6 +131,20 @@ export function TwoFactorStep({
       >
         {busy ? "Checking…" : "Verify"}
       </button>
+      {hasEmail && !useBackup && (
+        <button
+          type="button"
+          onClick={() => void sendCode()}
+          disabled={wait > 0}
+          className="env-num border-env-cream-line text-env-ink hover:border-env-indigo inline-flex h-10 w-full items-center justify-center rounded-sm border px-6 text-[12.5px] font-semibold transition-colors disabled:opacity-50"
+        >
+          {wait > 0
+            ? `Send another in ${wait}s`
+            : sent
+              ? "Email me another code"
+              : "Email me a code"}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => {
@@ -106,7 +154,7 @@ export function TwoFactorStep({
         }}
         className="env-num decoration-env-indigo-wash text-env-indigo hover:text-env-ink block text-[12px] underline underline-offset-[4px] transition-colors"
       >
-        {useBackup ? "Use your authenticator app instead" : "Use a backup code instead"}
+        {useBackup ? "Use a 6-digit code instead" : "Use a backup code instead"}
       </button>
     </form>
   );

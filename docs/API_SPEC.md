@@ -557,53 +557,35 @@ Replaces the backup codes. Answers `{ "backupCodes": [...] }`; the old codes sto
 
 ---
 
-### POST /auth/2fa/email/send
+### Email codes (Slice 4.3, ADR-050)
 
-**Auth required:** Yes (or via `sessionToken`)
+A 6-digit code sent by email, as a second factor instead of (or alongside) the authenticator app.
 
-Sends a 6-digit OTP to the user's email.
+Rules:
+- A code is valid for 10 minutes, works once, and is replaced by the next one sent.
+- Sends are limited to one a minute per purpose (sign-in, setup, confirming a change) and 5 an hour in all.
+- 5 wrong email codes in a row lock email codes for 15 minutes (429: "Too many wrong codes. Try again in 15 minutes.").
+- The challenge from `POST /auth/login` lists the methods the account has (`"totp"`, `"email"`). An email code is checked by the same `POST /auth/2fa/verify`, in its `code` field, after the authenticator.
 
-**Request:**
+#### POST /auth/2fa/email/send
 
-```json
-{ "sessionToken": "<from-login-response-if-2fa-step>" }
-```
+**Auth required:** No (rate limited like `/auth/login`). `{ "mfaToken": "…" }`. Emails a sign-in code. **202**. Doesn't count as an attempt on the challenge.
 
-**Response `200`:**
+#### POST /auth/2fa/email/setup
 
-```json
-{ "data": { "message": "OTP sent. Check your email." } }
-```
+**Auth required:** Yes. `{ "password": "…" }`. Emails a code to confirm turning email codes on. **202**.
 
-**Errors:** `account_locked`, `rate_limit_exceeded`
+#### POST /auth/2fa/email/enable
 
----
+**Auth required:** Yes. `{ "code": "123456" }`. Turns email codes on and ends every session. When it's the first second factor, the response includes the 10 backup codes. Response as `/auth/2fa/totp/enable`.
 
-### POST /auth/2fa/email/verify
+#### POST /auth/2fa/email/disable
 
-**Auth required:** Yes (or via `sessionToken`)
+**Auth required:** Yes. `{ "password": "…", "code": "<app, email or backup code>" }`. Turns email codes off. The backup codes go only with the last factor. Response as `/auth/2fa/totp/disable`.
 
-**Request:**
+#### POST /auth/2fa/email/code
 
-```json
-{
-  "code": "847291",
-  "sessionToken": "<from-login-response-if-2fa-step>"
-}
-```
-
-**Response `200`:**
-
-```json
-{
-  "data": {
-    "accessToken": "eyJ...",
-    "user": { "id": "uuid", "email": "...", "fullName": "..." }
-  }
-}
-```
-
-**Errors:** `invalid_2fa_code`, `account_locked`
+**Auth required:** Yes. Emails a code to confirm a change (turning a method off, new backup codes). **202**.
 
 ---
 

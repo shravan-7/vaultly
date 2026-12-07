@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearEmailCodeFailures = `-- name: ClearEmailCodeFailures :exec
+UPDATE users
+SET email_otp_attempts = 0,
+    email_otp_locked_until = NULL
+WHERE id = $1
+  AND (email_otp_attempts <> 0 OR email_otp_locked_until IS NOT NULL)
+`
+
+func (q *Queries) ClearEmailCodeFailures(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearEmailCodeFailures, id)
+	return err
+}
+
 const countBackupCodes = `-- name: CountBackupCodes :one
 SELECT count(*)::int FROM user_backup_codes WHERE user_id = $1
 `
@@ -89,7 +102,8 @@ func (q *Queries) EnableTOTP(ctx context.Context, arg EnableTOTPParams) (int64, 
 
 const lockTwoFactor = `-- name: LockTwoFactor :one
 
-SELECT id, email, totp_enabled, totp_secret_enc, totp_pending_secret_enc, totp_last_step
+SELECT id, email, totp_enabled, totp_secret_enc, totp_pending_secret_enc, totp_last_step,
+       email_otp_enabled, email_otp_locked_until
 FROM users
 WHERE id = $1
   AND deleted_at IS NULL
@@ -97,12 +111,14 @@ FOR UPDATE
 `
 
 type LockTwoFactorRow struct {
-	ID                   pgtype.UUID `json:"id"`
-	Email                string      `json:"email"`
-	TotpEnabled          bool        `json:"totp_enabled"`
-	TotpSecretEnc        pgtype.Text `json:"totp_secret_enc"`
-	TotpPendingSecretEnc pgtype.Text `json:"totp_pending_secret_enc"`
-	TotpLastStep         pgtype.Int8 `json:"totp_last_step"`
+	ID                   pgtype.UUID        `json:"id"`
+	Email                string             `json:"email"`
+	TotpEnabled          bool               `json:"totp_enabled"`
+	TotpSecretEnc        pgtype.Text        `json:"totp_secret_enc"`
+	TotpPendingSecretEnc pgtype.Text        `json:"totp_pending_secret_enc"`
+	TotpLastStep         pgtype.Int8        `json:"totp_last_step"`
+	EmailOtpEnabled      bool               `json:"email_otp_enabled"`
+	EmailOtpLockedUntil  pgtype.Timestamptz `json:"email_otp_locked_until"`
 }
 
 // Two-factor authentication (Slice 4.2, ADR-049).
@@ -117,8 +133,56 @@ func (q *Queries) LockTwoFactor(ctx context.Context, id pgtype.UUID) (LockTwoFac
 		&i.TotpSecretEnc,
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
+		&i.EmailOtpEnabled,
+		&i.EmailOtpLockedUntil,
 	)
 	return i, err
+}
+
+const recordEmailCodeFailure = `-- name: RecordEmailCodeFailure :one
+UPDATE users
+SET email_otp_attempts = CASE WHEN email_otp_attempts + 1 >= $1::int THEN 0 ELSE email_otp_attempts + 1 END,
+    email_otp_locked_until = CASE WHEN email_otp_attempts + 1 >= $1::int
+                                  THEN now() + make_interval(mins => $2::int)
+                                  ELSE email_otp_locked_until END
+WHERE id = $3
+RETURNING email_otp_locked_until
+`
+
+type RecordEmailCodeFailureParams struct {
+	MaxFailures    int32       `json:"max_failures"`
+	LockoutMinutes int32       `json:"lockout_minutes"`
+	ID             pgtype.UUID `json:"id"`
+}
+
+// A wrong email code (Slice 4.3). The fifth in a row locks email codes for
+// 15 minutes and starts the count again.
+func (q *Queries) RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, recordEmailCodeFailure, arg.MaxFailures, arg.LockoutMinutes, arg.ID)
+	var email_otp_locked_until pgtype.Timestamptz
+	err := row.Scan(&email_otp_locked_until)
+	return email_otp_locked_until, err
+}
+
+const setEmailOTPEnabled = `-- name: SetEmailOTPEnabled :exec
+UPDATE users
+SET email_otp_enabled = $1,
+    email_otp_attempts = 0,
+    email_otp_locked_until = NULL,
+    updated_at = now()
+WHERE id = $2
+`
+
+type SetEmailOTPEnabledParams struct {
+	Enabled bool        `json:"enabled"`
+	ID      pgtype.UUID `json:"id"`
+}
+
+// Email codes on or off (Slice 4.3). Either way the failure count starts
+// afresh.
+func (q *Queries) SetEmailOTPEnabled(ctx context.Context, arg SetEmailOTPEnabledParams) error {
+	_, err := q.db.Exec(ctx, setEmailOTPEnabled, arg.Enabled, arg.ID)
+	return err
 }
 
 const setPendingTOTPSecret = `-- name: SetPendingTOTPSecret :exec

@@ -44,13 +44,14 @@ func toPgUUID(id uuid.UUID) pgtype.UUID {
 // above the store seam receives the clean domain type.
 func toUser(u *sqlc.User) service.User {
 	return service.User{
-		ID:            uuid.UUID(u.ID.Bytes),
-		Email:         u.Email,
-		PasswordHash:  u.PasswordHash.String,
-		FullName:      u.FullName,
-		EmailVerified: u.EmailVerifiedAt.Valid,
-		TOTPEnabled:   u.TotpEnabled,
-		CreatedAt:     u.CreatedAt.Time,
+		ID:              uuid.UUID(u.ID.Bytes),
+		Email:           u.Email,
+		PasswordHash:    u.PasswordHash.String,
+		FullName:        u.FullName,
+		EmailVerified:   u.EmailVerifiedAt.Valid,
+		TOTPEnabled:     u.TotpEnabled,
+		EmailOTPEnabled: u.EmailOtpEnabled,
+		CreatedAt:       u.CreatedAt.Time,
 	}
 }
 

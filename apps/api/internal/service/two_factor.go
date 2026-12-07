@@ -68,7 +68,13 @@ type TwoFactorState struct {
 	TOTPSecretEnc  string // "" when none
 	TOTPPendingEnc string // "" when no setup is in progress
 	TOTPLastStep   *int64
+	// Email codes (Slice 4.3), and until when wrong ones locked them.
+	EmailOTPEnabled  bool
+	EmailLockedUntil *time.Time
 }
+
+// Enabled reports whether any second factor is on.
+func (st *TwoFactorState) Enabled() bool { return st.TOTPEnabled || st.EmailOTPEnabled }
 
 // TwoFactorStore persists second-factor state. Every method enlists in the
 // caller's transaction.
@@ -89,6 +95,14 @@ type TwoFactorStore interface {
 	CountBackupCodes(ctx context.Context, userID uuid.UUID) (int, error)
 	// SpendBackupCode deletes the user's code with this hash; false if none.
 	SpendBackupCode(ctx context.Context, userID uuid.UUID, hash string) (bool, error)
+
+	// SetEmailOTP turns email codes on or off (Slice 4.3), clearing the
+	// failure count.
+	SetEmailOTP(ctx context.Context, userID uuid.UUID, enabled bool) error
+	// RecordEmailCodeFailure counts a wrong email code; at maxFailures in a
+	// row email codes lock for lockout, and the lock's end is returned.
+	RecordEmailCodeFailure(ctx context.Context, userID uuid.UUID, maxFailures int, lockout time.Duration) (*time.Time, error)
+	ClearEmailCodeFailures(ctx context.Context, userID uuid.UUID) error
 }
 
 // MFAChallenges holds the sign-in challenges between the password and the
@@ -101,6 +115,9 @@ type MFAChallenges interface {
 	Attempt(ctx context.Context, token string) (uuid.UUID, int, error)
 	// Consume ends the challenge; true only for the call that ended it.
 	Consume(ctx context.Context, token string) (bool, error)
+	// Peek returns the challenge's user without counting an attempt, or
+	// ErrMFAChallengeInvalid.
+	Peek(ctx context.Context, token string) (uuid.UUID, error)
 }
 
 // SecretSealer encrypts small secrets under the master key, bound to their
@@ -126,6 +143,7 @@ type TwoFactorDeps struct {
 	Passwords  TwoFactorPasswords
 	Sealer     SecretSealer
 	Challenges MFAChallenges
+	EmailCodes EmailCodeStore
 	Guard      *LoginGuard
 	Sessions   *SessionRevoker
 	Emails     *AccountEmails
@@ -154,6 +172,7 @@ func NewTwoFactorService(d *TwoFactorDeps) *TwoFactorService {
 // TwoFactorStatus is what Settings shows.
 type TwoFactorStatus struct {
 	TOTPEnabled     bool
+	EmailEnabled    bool
 	BackupCodesLeft int
 }
 
@@ -174,8 +193,8 @@ func (s *TwoFactorService) Status(ctx context.Context, userID uuid.UUID) (TwoFac
 		if err != nil {
 			return err
 		}
-		out.TOTPEnabled = st.TOTPEnabled
-		if st.TOTPEnabled {
+		out.TOTPEnabled, out.EmailEnabled = st.TOTPEnabled, st.EmailOTPEnabled
+		if st.Enabled() {
 			out.BackupCodesLeft, err = s.d.Store.CountBackupCodes(ctx, userID)
 		}
 		return err
@@ -216,9 +235,10 @@ func (s *TwoFactorService) SetupTOTP(ctx context.Context, userID uuid.UUID, pass
 }
 
 // EnableTOTP confirms the pending secret with a code from the authenticator
-// and turns two-factor on. It returns the backup codes, shown once. Every
-// session ends (the caller issues a fresh one for this client), and the
-// account is emailed.
+// and turns it on. When it's the first second factor, it returns the backup
+// codes, shown once (with email codes already on, the existing ones stay).
+// Every session ends (the caller issues a fresh one for this client), and
+// the account is emailed.
 func (s *TwoFactorService) EnableTOTP(ctx context.Context, userID uuid.UUID, code string) ([]string, error) {
 	var codes []string
 	var user User
@@ -247,8 +267,10 @@ func (s *TwoFactorService) EnableTOTP(ctx context.Context, userID uuid.UUID, cod
 		if !enabled {
 			return ErrTOTPNotPending
 		}
-		if codes, err = s.newBackupCodes(ctx, userID); err != nil {
-			return err
+		if !st.EmailOTPEnabled {
+			if codes, err = s.newBackupCodes(ctx, userID); err != nil {
+				return err
+			}
 		}
 		user, err = s.d.Users.GetUserByID(ctx, userID)
 		return err
@@ -260,26 +282,31 @@ func (s *TwoFactorService) EnableTOTP(ctx context.Context, userID uuid.UUID, cod
 	return codes, nil
 }
 
-// DisableTOTP turns two-factor off, after the password and a code (or a
-// backup code). Backup codes are deleted, every session ends, and the
-// account is emailed.
+// DisableTOTP turns the authenticator off, after the password and a code
+// (or a backup code). If it was the last second factor, the backup codes
+// are deleted. Every session ends, and the account is emailed.
 func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, password, code string) error {
 	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
 	if err != nil {
 		return err
 	}
 	var user User
-	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		if txErr := s.checkSecondFactor(ctx, userID, code); txErr != nil {
+	err = s.withEmailFailures(ctx, userID, func(ctx context.Context) error {
+		st, txErr := s.checkSecondFactor(ctx, userID, code, emailCodeConfirm)
+		if txErr != nil {
 			return txErr
 		}
-		if txErr := s.d.Store.Disable(ctx, userID); txErr != nil {
-			return txErr
+		if !st.TOTPEnabled {
+			return ErrTOTPNotEnabled
 		}
-		if txErr := s.d.Store.DeleteBackupCodes(ctx, userID); txErr != nil {
-			return txErr
+		if disableErr := s.d.Store.Disable(ctx, userID); disableErr != nil {
+			return disableErr
 		}
-		var txErr error
+		if !st.EmailOTPEnabled {
+			if deleteErr := s.d.Store.DeleteBackupCodes(ctx, userID); deleteErr != nil {
+				return deleteErr
+			}
+		}
 		user, txErr = s.d.Users.GetUserByID(ctx, userID)
 		return txErr
 	})
@@ -299,8 +326,8 @@ func (s *TwoFactorService) RegenerateBackupCodes(ctx context.Context, userID uui
 		return nil, err
 	}
 	var codes []string
-	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		if checkErr := s.checkSecondFactor(ctx, userID, code); checkErr != nil {
+	err = s.withEmailFailures(ctx, userID, func(ctx context.Context) error {
+		if _, checkErr := s.checkSecondFactor(ctx, userID, code, emailCodeConfirm); checkErr != nil {
 			return checkErr
 		}
 		var genErr error
@@ -347,8 +374,9 @@ func (s *TwoFactorService) Verify(ctx context.Context, token, code string) (User
 	if guardErr := s.d.Guard.Begin(ctx, user.Email); guardErr != nil {
 		return User{}, guardErr
 	}
-	if checkErr := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		return s.checkSecondFactor(ctx, userID, code)
+	if checkErr := s.withEmailFailures(ctx, userID, func(ctx context.Context) error {
+		_, factorErr := s.checkSecondFactor(ctx, userID, code, emailCodeSignIn)
+		return factorErr
 	}); checkErr != nil {
 		return User{}, checkErr
 	}
@@ -364,42 +392,50 @@ func (s *TwoFactorService) Verify(ctx context.Context, token, code string) (User
 	return user, nil
 }
 
-// checkSecondFactor accepts an authenticator code (spending its step) or a
-// backup code (spending the code), inside the caller's transaction. It
-// requires two-factor to be on.
-func (s *TwoFactorService) checkSecondFactor(ctx context.Context, userID uuid.UUID, code string) error {
+// checkSecondFactor accepts, inside the caller's transaction, a backup
+// code (spending it), an authenticator code (spending its step), or an
+// email code for purpose (spending it). Email codes are tried when the
+// authenticator didn't match. It requires a second factor to be on, and
+// returns the state it locked.
+func (s *TwoFactorService) checkSecondFactor(ctx context.Context, userID uuid.UUID, code string, purpose emailCodePurpose) (TwoFactorState, error) {
 	st, err := s.d.Store.Lock(ctx, userID)
 	if err != nil {
-		return err
+		return st, err
 	}
-	if !st.TOTPEnabled {
-		return ErrTOTPNotEnabled
+	if !st.Enabled() {
+		return st, ErrTOTPNotEnabled
 	}
 	if normalized := normalizeBackupCode(code); len(normalized) == backupCodeLen {
 		spent, spendErr := s.d.Store.SpendBackupCode(ctx, userID, hashBackupCode(normalized))
 		if spendErr != nil {
-			return spendErr
+			return st, spendErr
 		}
 		if !spent {
-			return ErrInvalidTwoFactorCode
+			return st, ErrInvalidTwoFactorCode
 		}
-		return nil
+		return st, nil
 	}
-	step, ok, err := s.matchTOTP(userID, st.TOTPSecretEnc, code)
-	if err != nil {
-		return err
+	if st.TOTPEnabled {
+		step, ok, matchErr := s.matchTOTP(userID, st.TOTPSecretEnc, code)
+		if matchErr != nil {
+			return st, matchErr
+		}
+		if ok {
+			spent, spendErr := s.d.Store.SpendStep(ctx, userID, step)
+			if spendErr != nil {
+				return st, spendErr
+			}
+			if !spent {
+				return st, ErrInvalidTwoFactorCode // a replay of an accepted code
+			}
+			return st, nil
+		}
 	}
-	if !ok {
-		return ErrInvalidTwoFactorCode
+	if st.EmailOTPEnabled {
+		emailErr := s.checkEmailCode(ctx, &st, purpose, code)
+		return st, emailErr
 	}
-	spent, err := s.d.Store.SpendStep(ctx, userID, step)
-	if err != nil {
-		return err
-	}
-	if !spent {
-		return ErrInvalidTwoFactorCode // a replay of an accepted code
-	}
-	return nil
+	return st, ErrInvalidTwoFactorCode
 }
 
 // matchTOTP checks code against the sealed secret at the current step and
