@@ -280,18 +280,22 @@ func TestGrantExpiry_ConcurrentRuns(t *testing.T) {
 	}
 }
 
-// The job (grant, then links) racing a removal or a promotion of the same
-// person (who has a dormant link) deadlocks neither: every path locks
+// The job (grant, then links) racing a removal or a promotion of people
+// with dormant links deadlocks neither: every path locks
 // grants before links.
 func TestGrantExpiry_JobRacesRemovalAndPromotion(t *testing.T) {
 	for round := range 5 {
 		e := newAccessEnv(t)
-		member, viewer := e.people["member"], e.people["viewer"]
-		app.grantVault(t, e.people["owner"].token, e.ws, e.locked, member.id, nil)
-		app.grantVault(t, e.people["owner"].token, e.ws, e.locked, viewer.id, nil)
-		e.shareLocked(t, "member")
-		expireNow(t, member.id, e.locked)
-		expireNow(t, viewer.id, e.locked)
+		// Two members, each with a link from a grant that has run out: one
+		// is removed and the other promoted while the job runs.
+		e.people["other"] = app.newPerson(t)
+		app.addMember(t, e.ws, e.people["other"].id, "member")
+		member, other := e.people["member"], e.people["other"]
+		for _, p := range []string{"member", "other"} {
+			app.grantVault(t, e.people["owner"].token, e.ws, e.locked, e.people[p].id, nil)
+			e.shareLocked(t, p)
+			expireNow(t, e.people[p].id, e.locked)
+		}
 
 		var wg sync.WaitGroup
 		var jobErr error
@@ -306,7 +310,7 @@ func TestGrantExpiry_JobRacesRemovalAndPromotion(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			promoted = rawCall(t.Context(), http.MethodPatch, base+viewer.id+"/role", owner, e.ws, `{"role":"admin"}`)
+			promoted = rawCall(t.Context(), http.MethodPatch, base+other.id+"/role", owner, e.ws, `{"role":"admin"}`)
 		}()
 		wg.Wait()
 		require.NoError(t, jobErr, "round %d", round)
