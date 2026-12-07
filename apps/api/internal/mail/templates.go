@@ -19,6 +19,10 @@ const (
 	TemplatePasswordReset   Template = "password_reset"
 	TemplatePasswordChanged Template = "password_changed"
 	TemplateWorkspaceInvite Template = "workspace_invite"
+	// Access requests (Slice 3.2, ADR-045).
+	TemplateAccessRequested Template = "access_requested"
+	TemplateAccessApproved  Template = "access_approved"
+	TemplateAccessRejected  Template = "access_rejected"
 )
 
 // subjects holds each template's subject line. A template without one is
@@ -29,6 +33,9 @@ var subjects = map[Template]string{
 	TemplatePasswordChanged: "Your Vaultly password was changed",
 	// Fixed, like every subject: no user-written text goes in a header.
 	TemplateWorkspaceInvite: "You're invited to a Vaultly workspace",
+	TemplateAccessRequested: "Someone asked for access to a Vaultly vault",
+	TemplateAccessApproved:  "Your Vaultly access request was approved",
+	TemplateAccessRejected:  "Your Vaultly access request was declined",
 }
 
 //go:embed templates/*.tmpl
@@ -59,6 +66,15 @@ type Data struct {
 	InviterEmail  string `json:"inviterEmail,omitempty"`
 	WorkspaceName string `json:"workspaceName,omitempty"`
 	Role          string `json:"role,omitempty"`
+
+	// Access requests: the vault asked for (named by the workspace's
+	// admins), who asked (a verified address), until when an approval
+	// lasts, and the reason an admin gave for declining. The requester's own
+	// message never goes in an email (ADR-040).
+	VaultName      string `json:"vaultName,omitempty"`
+	RequesterEmail string `json:"requesterEmail,omitempty"`
+	Until          string `json:"until,omitempty"`
+	Reason         string `json:"reason,omitempty"`
 }
 
 // RoleArticle is "an" before "admin", else "a".

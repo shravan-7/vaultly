@@ -129,12 +129,14 @@ function VaultList({
           {vaults.map((vault) => (
             <li key={vault.id}>
               {vault.access === "none" ? (
-                <div
+                // Opens the locked page, where access can be requested.
+                <Link
+                  href={`/vaults/${vault.id}`}
                   aria-label={`${vault.name}: no access`}
-                  className="flex items-center gap-4 px-4 py-4 opacity-70 sm:px-5"
+                  className="env-no-theme hover:bg-env-cream-faint flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
-                </div>
+                </Link>
               ) : (
                 <Link
                   href={`/vaults/${vault.id}`}

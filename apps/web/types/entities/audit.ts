@@ -53,6 +53,10 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
   { group: "Vaults", actions: ["vault.created", "vault.updated", "vault.deleted"] },
   { group: "Vault access", actions: ["vault.access_granted", "vault.access_revoked"] },
   {
+    group: "Access requests",
+    actions: ["access.requested", "access.approved", "access.rejected", "access.withdrawn"],
+  },
+  {
     group: "Workspace",
     actions: [
       "workspace.created",
@@ -82,4 +86,5 @@ export const AUDIT_RESOURCE_TYPES = [
   "workspace",
   "invite",
   "member",
+  "access_request",
 ] as const;

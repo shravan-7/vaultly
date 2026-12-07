@@ -34,6 +34,7 @@ type Handlers struct {
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
 	Access    *handler.VaultAccessHandler
+	Requests  *handler.AccessRequestHandler
 	Secret    *handler.SecretHandler
 	Version   *handler.SecretVersionHandler
 	Audit     *handler.AuditHandler
@@ -210,6 +211,13 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers) {
 	r.Get("/audit-logs", h.Audit.List)
 	r.Get("/audit-logs/actors", h.Audit.Actors)
 	r.Get("/audit-logs/export", h.Audit.Export)
+
+	// Access requests (Slice 3.2, ADR-045).
+	r.Get("/access-requests", h.Requests.List)
+	r.Post("/access-requests", h.Requests.Create)
+	r.Post("/access-requests/{id}/approve", h.Requests.Approve)
+	r.Post("/access-requests/{id}/reject", h.Requests.Reject)
+	r.Post("/access-requests/{id}/withdraw", h.Requests.Withdraw)
 
 	// Share link management (Slice 1.8).
 	r.Get("/share-links", h.Share.List)

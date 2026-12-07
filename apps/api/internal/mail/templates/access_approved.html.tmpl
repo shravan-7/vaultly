@@ -1,0 +1,5 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your request for access to the vault <strong>{{.VaultName}}</strong> in the workspace <strong>{{.WorkspaceName}}</strong> was approved. You can open it {{.Until}}.</p>
+{{template "button" (button .Link "Open the vault")}}
+{{template "footer" .}}

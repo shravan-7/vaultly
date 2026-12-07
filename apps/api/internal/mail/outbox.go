@@ -103,6 +103,41 @@ func (o *Outbox) SendInviteEmail(ctx context.Context, e *service.InviteEmail) er
 	})
 }
 
+// accessRequestTemplates maps each access request email to its template.
+var accessRequestTemplates = map[service.AccessRequestEmailKind]Template{
+	service.AccessRequestEmailNew:      TemplateAccessRequested,
+	service.AccessRequestEmailApproved: TemplateAccessApproved,
+	service.AccessRequestEmailRejected: TemplateAccessRejected,
+}
+
+// accessReasonMax caps the decline reason an email repeats.
+const accessReasonMax = 500
+
+// SendAccessRequestEmail queues an access request email (Slice 3.2): to an
+// admin about a new request (linking to the queue), or to the requester
+// about the decision (linking to the vault, or their requests).
+func (o *Outbox) SendAccessRequestEmail(ctx context.Context, e *service.AccessRequestEmail) error {
+	t, ok := accessRequestTemplates[e.Kind]
+	if !ok {
+		return fmt.Errorf("outbox: unknown access request email %q", e.Kind)
+	}
+	data := Data{
+		Link:           o.webURL + "/access-requests",
+		VaultName:      clip(e.VaultName, inviteTextMax),
+		WorkspaceName:  clip(e.WorkspaceName, inviteTextMax),
+		RequesterEmail: e.RequesterEmail,
+		Reason:         clip(e.Reason, accessReasonMax),
+	}
+	if e.Kind == service.AccessRequestEmailApproved {
+		data.Link = o.webURL + "/vaults/" + url.PathEscape(e.VaultID.String())
+		data.Until = "permanently"
+		if e.ExpiresAt != nil {
+			data.Until = "until " + e.ExpiresAt.UTC().Format("2 Jan 2006, 15:04 UTC")
+		}
+	}
+	return o.enqueue(ctx, &envelope{Template: t, To: e.To, Data: data})
+}
+
 // clip shortens s to at most n runes, marking the cut, and flattens line
 // breaks so a name can't lay out a paragraph of its own.
 func clip(s string, n int) string {

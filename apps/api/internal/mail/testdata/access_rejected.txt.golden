@@ -1,0 +1,11 @@
+Hi,
+
+Your request for access to the vault "Prod <DB>" in the workspace "Acme & Co" was declined.
+
+The reason given: Use <staging> instead
+
+You can see your requests, and ask again, in Vaultly:
+https://app.vaultly.test/verify-email#token=abc123
+
+--
+Vaultly. We never ask for your password by email.

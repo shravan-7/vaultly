@@ -1,0 +1,6 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">{{.RequesterEmail}} asked for access to the vault <strong>{{.VaultName}}</strong> in the workspace <strong>{{.WorkspaceName}}</strong> on Vaultly.</p>
+{{template "button" (button .Link "Review the request")}}
+<p style="margin:0;">You're getting this because you're an owner or admin of the workspace. Any message they left is shown with the request in Vaultly.</p>
+{{template "footer" .}}

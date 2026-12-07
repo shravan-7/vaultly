@@ -1,0 +1,11 @@
+Hi,
+
+Your request for access to the vault "{{.VaultName}}" in the workspace "{{.WorkspaceName}}" was declined.
+{{if .Reason}}
+The reason given: {{.Reason}}
+{{end}}
+You can see your requests, and ask again, in Vaultly:
+{{.Link}}
+
+--
+Vaultly. We never ask for your password by email.

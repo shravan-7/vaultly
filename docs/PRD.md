@@ -454,13 +454,14 @@ Common metadata on all secrets (plaintext — not sensitive, used for display an
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING : Member submits request
-    PENDING --> APPROVED : Admin approves
+    PENDING --> APPROVED : Admin approves (grant created)
     PENDING --> REJECTED : Admin rejects (reason stored, member notified)
-    APPROVED --> EXPIRED : TTL set → auto-revoked by worker
-    APPROVED --> ACTIVE : No TTL → permanent grant
-    ACTIVE --> [*]
+    PENDING --> WITHDRAWN : Requester withdraws
+    APPROVED --> EXPIRED : Time-limited grant runs out
+    APPROVED --> [*] : Permanent grant
     EXPIRED --> [*]
     REJECTED --> [*]
+    WITHDRAWN --> [*]
 ```
 
 ### 11.2 Rules
@@ -470,8 +471,10 @@ stateDiagram-v2
 - On approval, admin sets a time-limited grant (hours/days) or permanent access
 - Time-limited grants auto-revoked by the worker when TTL elapses
 - Rejected requests include an optional reason message
-- Member may re-request after rejection (no cooldown in v1)
-- Access requests against expired secrets blocked at the service layer
+- Member may re-request after rejection (no cooldown in v1), and may withdraw a pending request
+- One pending request per person per vault; at most 20 new requests per person per hour
+- A permanent approval is simply `approved` with no expiry (the separate `ACTIVE` state is folded into it, Slice 3.2)
+- Requests are for vaults, not secrets: a vault whose secrets have all expired can still be requested (the earlier "blocked against expired secrets" rule was dropped in Slice 3.2)
 
 ### 11.3 Notifications Triggered
 
@@ -527,6 +530,7 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 | `access.requested`          | Member submits request                      |
 | `access.approved`           | Admin approves; TTL in metadata             |
 | `access.rejected`           | Admin rejects; reason in metadata           |
+| `access.withdrawn`          | Requester withdraws a pending request       |
 | `access.revoked`            | TTL elapsed (system) or admin manual revoke |
 | `vault.created`             | New vault created                           |
 | `vault.deleted`             | Vault deleted                               |

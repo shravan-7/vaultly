@@ -1,0 +1,11 @@
+Hi,
+
+sam@example.com asked for access to the vault "Prod <DB>" in the workspace "Acme & Co" on Vaultly.
+
+Review the request, and any message they left, in Vaultly:
+https://app.vaultly.test/verify-email#token=abc123
+
+You're getting this because you're an owner or admin of the workspace.
+
+--
+Vaultly. We never ask for your password by email.

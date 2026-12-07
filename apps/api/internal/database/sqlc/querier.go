@@ -24,12 +24,19 @@ type Querier interface {
 	// never exceed max_views. Trashing a secret revokes its links in one
 	// statement, which this row lock serialises against.
 	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (int32, error)
+	// The requester's new requests since a time, across workspaces: the
+	// per-person budget.
+	CountRecentAccessRequests(ctx context.Context, arg CountRecentAccessRequestsParams) (int32, error)
 	// ListSecrets' filtered total, for a page past the end.
 	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
 	// The filtered total when the requested page is past the end (the window
 	// count above has no row to ride on then).
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
 	CountWorkspaceMembers(ctx context.Context, arg CountWorkspaceMembersParams) (int32, error)
+	// Access requests (Slice 3.2, ADR-045). Every transition is a guarded
+	// UPDATE (WHERE status = 'pending'), so two reviewers acting at once can't
+	// both win.
+	CreateAccessRequest(ctx context.Context, arg CreateAccessRequestParams) (AccessRequest, error)
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
 	// Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
 	// nor revoked; an open invite may still have expired.
@@ -52,10 +59,14 @@ type Querier interface {
 	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
 	// soft-deleted workspace is gone for every caller.
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
+	// Approve or reject a pending request. No row: it isn't pending (or isn't
+	// in this workspace).
+	DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (AccessRequest, error)
 	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
 	// become 'expired'. updated_at is left alone: nobody edited them. Returns
 	// them so the job can record a system event for each (ADR-035).
 	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
+	GetAccessRequest(ctx context.Context, arg GetAccessRequestParams) (GetAccessRequestRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
 	// The invite a link names, with what the invitee is shown: the workspace
@@ -109,6 +120,10 @@ type Querier interface {
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
 	IsLiveMemberByEmail(ctx context.Context, arg IsLiveMemberByEmailParams) (bool, error)
+	// A workspace's requests, pending first, then newest first. requester_id
+	// narrows it to one person's; status to one status. A pending request from
+	// someone no longer a member is left out: nobody can act on it.
+	ListAccessRequests(ctx context.Context, arg ListAccessRequestsParams) ([]ListAccessRequestsRow, error)
 	// Who appears in a workspace's log, for the actor filter.
 	ListAuditActors(ctx context.Context, workspaceID pgtype.UUID) ([]ListAuditActorsRow, error)
 	// One page, newest first. The cursor is the (created_at, id) of the last row
@@ -255,6 +270,9 @@ type Querier interface {
 	// Partial update: a NULL argument keeps the current value.
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error)
+	// The requester withdraws their own pending request. No row: not theirs,
+	// or not pending.
+	WithdrawAccessRequest(ctx context.Context, arg WithdrawAccessRequestParams) (AccessRequest, error)
 }
 
 var _ Querier = (*Queries)(nil)

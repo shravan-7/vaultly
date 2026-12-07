@@ -63,7 +63,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromInviteError, fromMemberError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
 }
 
 // fromInviteError maps the invitation errors (Slice 2.5). A link that can't
@@ -89,6 +89,31 @@ func fromInviteError(err error) *apperrors.AppError {
 		return apperrors.ValidationError("Role must be admin, member or viewer.", "role")
 	case errors.Is(err, service.ErrInviteEmailNotQueued):
 		return apperrors.Internal(err, "The invite was saved, but its email couldn't be sent. Resend it from the list of open invites.")
+	default:
+		return nil
+	}
+}
+
+// fromAccessRequestError maps the access request errors (Slice 3.2,
+// ADR-045).
+func fromAccessRequestError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrAccessRequestNotFound):
+		return apperrors.NotFound("Access request not found.")
+	case errors.Is(err, service.ErrAccessRequestNotPending):
+		return apperrors.Conflict("This request was already decided or withdrawn.")
+	case errors.Is(err, service.ErrAccessRequestDuplicate):
+		return apperrors.Conflict("You already have a pending request for this vault.").WithField("vaultId")
+	case errors.Is(err, service.ErrAccessRequestHasAccess):
+		return apperrors.New(apperrors.ErrValidation, "You can already open this vault.", http.StatusUnprocessableEntity).WithField("vaultId")
+	case errors.Is(err, service.ErrAccessRequestRequesterGone):
+		return apperrors.New(apperrors.ErrValidation, "The requester is no longer a member of this workspace.", http.StatusUnprocessableEntity)
+	case errors.Is(err, service.ErrAccessRequestRateLimited):
+		return apperrors.New(apperrors.ErrRateLimitExceeded, "You've sent too many access requests. Try again in an hour.", http.StatusTooManyRequests)
+	case errors.Is(err, service.ErrInvalidAccessRequestText):
+		return apperrors.ValidationError(fmt.Sprintf("Keep it to %d characters.", service.AccessRequestTextMaxLen), "")
+	case errors.Is(err, service.ErrInvalidAccessRequestStatus):
+		return apperrors.ValidationError("Status must be pending, approved, rejected, withdrawn or expired.", "status")
 	default:
 		return nil
 	}

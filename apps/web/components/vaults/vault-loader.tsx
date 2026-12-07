@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { KeyRound, Lock } from "lucide-react";
+import { RequestAccess } from "@/components/access/request-access";
 import { EmptyState, LoadError, buttonStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorCode } from "@/lib/api-errors";
@@ -70,11 +71,14 @@ function LoadVault({
             ? "You no longer have access to this vault"
             : `You don't have access to ${vault.name}`
         }
-        description="Vault access is granted by the workspace's owner and admins. Ask one of them if you need it."
+        description="Vault access is granted by the workspace's owners and admins. Ask for it here."
         action={
-          <Link href="/vaults" className={`${buttonStyles.outline} env-no-theme`}>
-            Back to vaults
-          </Link>
+          <div className="flex flex-col items-center gap-4">
+            <RequestAccess vaultId={vault.id} vaultName={vault.name} />
+            <Link href="/vaults" className={`${buttonStyles.ghost} env-no-theme`}>
+              Back to vaults
+            </Link>
+          </div>
         }
       />
     );

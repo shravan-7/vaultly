@@ -33,8 +33,8 @@ WHERE vault_id = @vault_id
 FOR UPDATE;
 
 -- name: CreateVaultGrant :one
-INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, expires_at)
-VALUES (@workspace_id, @vault_id, @user_id, @granted_by, sqlc.narg(expires_at))
+INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, expires_at, access_request_id)
+VALUES (@workspace_id, @vault_id, @user_id, @granted_by, sqlc.narg(expires_at), sqlc.narg(access_request_id))
 RETURNING *;
 
 -- name: RevokeVaultGrant :execrows

@@ -35,6 +35,7 @@ const (
 	metaExpiresAt          = "expiresAt"
 	metaRevokedShareLinks  = "revokedShareLinks"
 	metaRevokedVaultGrants = "revokedVaultGrants"
+	metaAccessRequestID    = "accessRequestId"
 )
 
 // VaultAccessLevel is what someone may do with a vault they can see.
@@ -109,7 +110,9 @@ type VaultGrant struct {
 	UserID      uuid.UUID
 	GrantedBy   uuid.UUID
 	ExpiresAt   *time.Time // nil: permanent
-	CreatedAt   time.Time
+	// AccessRequestID is the request whose approval made the grant (3.2).
+	AccessRequestID *uuid.UUID
+	CreatedAt       time.Time
 }
 
 // VaultGrantView is a live grant as a vault's Access panel shows it.
@@ -218,9 +221,8 @@ func (s *VaultAccessService) Grant(ctx context.Context, workspaceID, vaultID, us
 	if err != nil {
 		return VaultGrantView{}, err
 	}
-	now := s.d.Now()
-	if expiresAt != nil && (!expiresAt.After(now) || expiresAt.Sub(now) > GrantMaxDuration) {
-		return VaultGrantView{}, ErrInvalidGrantExpiry
+	if err := s.checkExpiry(expiresAt); err != nil {
+		return VaultGrantView{}, err
 	}
 	var view VaultGrantView
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
@@ -235,31 +237,57 @@ func (s *VaultAccessService) Grant(ctx context.Context, workspaceID, vaultID, us
 		if opensEveryVault(m.Role) {
 			return ErrVaultGrantFullAccess
 		}
-		if freeErr := s.freeSlot(ctx, vaultID, userID, now); freeErr != nil {
-			return freeErr
-		}
-		// With no live grant, any usable links they hold into the vault are
-		// dormant ones from an expired grant. A new grant must not wake
-		// them: sharing again is a new act (ADR-044 §5).
-		if _, revokeErr := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, a.UserID, userID,
-			ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccessExpired); revokeErr != nil {
-			return revokeErr
-		}
-		g, createErr := s.d.Grants.Create(ctx, &VaultGrant{
-			WorkspaceID: workspaceID, VaultID: vaultID, UserID: userID, GrantedBy: a.UserID, ExpiresAt: expiresAt,
-		})
-		if createErr != nil {
-			return createErr
+		g, grantErr := s.grantTo(ctx, &v, &m, a.UserID, expiresAt, nil)
+		if grantErr != nil {
+			return grantErr
 		}
 		view = VaultGrantView{VaultGrant: g, Email: m.Email, FullName: m.FullName, AvatarURL: m.AvatarURL, Role: m.Role}
-		return s.record(ctx, &v, a.UserID, AuditVaultAccessGranted, map[string]any{
-			metaUserID: userID.String(), metaEmail: m.Email, metaExpiresAt: formatExpiry(expiresAt),
-		})
+		return nil
 	})
 	if err != nil {
 		return VaultGrantView{}, err
 	}
 	return view, nil
+}
+
+// checkExpiry validates a grant's expiry: nil (permanent), or in the
+// future and within GrantMaxDuration.
+func (s *VaultAccessService) checkExpiry(expiresAt *time.Time) error {
+	now := s.d.Now()
+	if expiresAt != nil && (!expiresAt.After(now) || expiresAt.Sub(now) > GrantMaxDuration) {
+		return ErrInvalidGrantExpiry
+	}
+	return nil
+}
+
+// grantTo creates m's grant to v and records it, inside the caller's
+// transaction, with m's membership already locked. requestID links a grant
+// made by approving an access request (Slice 3.2). A live grant is
+// ErrVaultGrantExists.
+func (s *VaultAccessService) grantTo(ctx context.Context, v *Vault, m *Member, grantedBy uuid.UUID, expiresAt *time.Time, requestID *uuid.UUID) (VaultGrant, error) {
+	if err := s.freeSlot(ctx, v.ID, m.UserID, s.d.Now()); err != nil {
+		return VaultGrant{}, err
+	}
+	// With no live grant, any usable links they hold into the vault are
+	// dormant ones from an expired grant. A new grant must not wake them:
+	// sharing again is a new act (ADR-044 §5).
+	vaultID := v.ID
+	if _, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, v.WorkspaceID, grantedBy, m.UserID,
+		ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccessExpired); err != nil {
+		return VaultGrant{}, err
+	}
+	g, err := s.d.Grants.Create(ctx, &VaultGrant{
+		WorkspaceID: v.WorkspaceID, VaultID: v.ID, UserID: m.UserID, GrantedBy: grantedBy,
+		ExpiresAt: expiresAt, AccessRequestID: requestID,
+	})
+	if err != nil {
+		return VaultGrant{}, err
+	}
+	meta := map[string]any{metaUserID: m.UserID.String(), metaEmail: m.Email, metaExpiresAt: formatExpiry(expiresAt)}
+	if requestID != nil {
+		meta[metaAccessRequestID] = requestID.String()
+	}
+	return g, s.record(ctx, v, grantedBy, AuditVaultAccessGranted, meta)
 }
 
 // freeSlot makes room for a new grant: none unrevoked is fine, a live one

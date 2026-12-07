@@ -152,6 +152,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:     handler.NewVaultHandler(svcs.vaults),
 		Access:    handler.NewVaultAccessHandler(svcs.vaultAccess),
+		Requests:  handler.NewAccessRequestHandler(svcs.requests),
 		Secret:    secretHandler,
 		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
 		Audit:     handler.NewAuditHandler(svcs.audit, log),
@@ -275,6 +276,7 @@ type services struct {
 	invites      *service.InviteService
 	members      *service.MemberService
 	vaultAccess  *service.VaultAccessService
+	requests     *service.AccessRequestService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -313,6 +315,9 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	shareLinks := postgres.NewShareLinkStore(db)
 	invites := postgres.NewInviteStore(db)
 	grants := postgres.NewVaultGrantStore(db)
+	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
+		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
+	})
 	return services{
 		user:         userService,
 		refresh:      refreshService,
@@ -328,8 +333,10 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Grants: grants,
 			Passwords: userService, Audit: auditStore, Tx: transactor,
 		}),
-		vaultAccess: service.NewVaultAccessService(&service.VaultAccessDeps{
-			Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
+		vaultAccess: vaultAccess,
+		requests: service.NewAccessRequestService(&service.AccessRequestDeps{
+			Requests: postgres.NewAccessRequestStore(db), Access: vaultAccess, Workspaces: workspaces,
+			Mailer: outbox, Audit: auditStore, Tx: transactor, Log: log,
 		}),
 		vaults:  service.NewVaultService(vaultStore, auditStore, transactor),
 		secrets: service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),

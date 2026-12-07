@@ -1584,133 +1584,129 @@ it. The label is a version's only mutable attribute.
 
 ## 11. Access Request Endpoints
 
-### GET /access-requests
+Members and viewers ask for vaults they can't open; owners and admins decide
+(Slice 3.2, ADR-045). All routes need `Authorization` + `X-Workspace-ID`.
+Every transition is a guarded update on a pending request, so two reviewers
+acting at once can't both win: the second gets `409 conflict`.
 
-**Auth required:** Yes · **Header:** `X-Workspace-ID`
-
-Returns requests relevant to the calling user:
-
-- Members see their own submitted requests.
-- Admins/Owners see all pending requests for the workspace.
-
-**Query params:** `status` (pending/approved/rejected/expired), `page`, `per_page`
-
-**Response `200`:**
+**The request object:**
 
 ```json
 {
-  "data": [
-    {
-      "id": "uuid",
-      "vaultId": "uuid",
-      "vaultName": "Production",
-      "requesterId": "uuid",
-      "requesterEmail": "dev@example.com",
-      "status": "pending",
-      "createdAt": "2026-05-16T10:00:00Z"
-    }
-  ],
-  "meta": { "page": 1, "perPage": 20, "total": 2 }
+  "id": "uuid",
+  "vaultId": "uuid",
+  "vaultName": "Production",
+  "requesterId": "uuid",
+  "requesterEmail": "sam@example.com",
+  "requesterName": "Sam",
+  "message": "Need it for the migration",
+  "status": "pending",
+  "reviewedBy": null,
+  "reviewerEmail": "",
+  "reviewedAt": null,
+  "grantExpiresAt": null,
+  "rejectionReason": "",
+  "createdAt": "2026-05-19T10:00:00Z",
+  "updatedAt": "2026-05-19T10:00:00Z"
 }
 ```
+
+`status`: `pending`, `approved`, `rejected`, `withdrawn`, or `expired` (a
+time-limited approval whose grant ran out, Slice 3.3).
+
+### GET /access-requests
+
+**Role:** any member (`view`)
+
+**Query params:** `status`, `mine=true`, `page`, `perPage`
+
+Owners and admins see the workspace's requests; everyone else (or anyone
+with `mine=true`) sees only their own. Pending first, then newest first. A
+pending request from someone who has since left is omitted.
+
+**Response `200`:** a page of request objects with `meta`.
+
+**Errors:** `validation_error` (unknown `status`)
 
 ---
 
 ### POST /access-requests
 
-**Role:** member, viewer
+**Role:** any member (`view`), for a vault they can't open
 
 **Request:**
 
 ```json
-{
-  "vaultId": "uuid",
-  "message": "I need access for the onboarding task."
-}
+{ "vaultId": "uuid", "message": "optional, up to 500 characters" }
 ```
 
-**Response `201`:**
+**Response `201`:** the request.
 
-```json
-{
-  "data": {
-    "id": "uuid",
-    "vaultId": "uuid",
-    "status": "pending",
-    "createdAt": "2026-05-16T10:00:00Z"
-  }
-}
-```
+**Errors:**
+- `not_found`: no such vault in the workspace.
+- `conflict` (409): a request for this vault is already pending.
+- `validation_error` (422): you can already open the vault (owners and
+  admins always can).
+- `validation_error` (400): the message is too long.
+- `rate_limit_exceeded` (429): more than 20 requests in an hour.
 
-**Errors:** `conflict` (pending request already exists), `secret_expired` (vault has no active secrets), `forbidden` (already a vault member)
+Emails every owner and admin (no requester-written text goes in the email).
+Audited as `access.requested`.
 
 ---
 
-### PATCH /access-requests/:id/approve
+### POST /access-requests/:id/approve
 
-**Role:** admin, owner
+**Role:** owner, admin (`manage_vault_access`)
 
 **Request:**
 
 ```json
-{
-  "ttlHours": 24
-}
+{ "expiresAt": "2026-05-20T10:00:00Z" }
 ```
 
-`ttl_hours`: integer, or `null` for permanent access.
+`expiresAt` null or omitted approves permanently; otherwise it must be in the
+future and within a year. The grant (ADR-044) is created in the same
+transaction and linked to the request. If the requester gained access
+meanwhile, the request is approved without a second grant.
 
-**Response `200`:**
+**Response `200`:** the approved request.
 
-```json
-{
-  "data": {
-    "id": "uuid",
-    "status": "approved",
-    "grantExpiresAt": "2026-05-17T10:00:00Z",
-    "reviewedAt": "2026-05-16T10:00:00Z"
-  }
-}
-```
+**Errors:**
+- `not_found`
+- `conflict`: no longer pending.
+- `validation_error` (422): the requester is no longer a member.
+
+Emails the requester. Audited as `access.approved` (with `expiresAt` and
+`grantCreated`).
 
 ---
 
-### PATCH /access-requests/:id/reject
+### POST /access-requests/:id/reject
 
-**Role:** admin, owner
+**Role:** owner, admin (`manage_vault_access`)
 
-**Request:**
+**Request:** `{ "reason": "optional, up to 500 characters" }`
 
-```json
-{ "reason": "Please request staging access instead." }
-```
+**Response `200`:** the rejected request.
 
-**Response `200`:**
+**Errors:** `not_found`, `conflict`
 
-```json
-{
-  "data": {
-    "id": "uuid",
-    "status": "rejected",
-    "rejectionReason": "Please request staging access instead.",
-    "reviewedAt": "2026-05-16T10:00:00Z"
-  }
-}
-```
+Emails the requester, with the reason. Audited as `access.rejected`.
 
 ---
 
-### DELETE /access-requests/:id
+### POST /access-requests/:id/withdraw
 
-**Role:** admin, owner
+**Role:** the requester
 
-Revokes an active (approved) grant — sets `vault_memberships.revoked_at`.
+Withdraws your own pending request. Someone else's request is `not_found`.
 
-**Response `200`:**
+**Response `200`:** the withdrawn request.
 
-```json
-{ "data": { "message": "Access grant revoked." } }
-```
+**Errors:** `not_found`, `conflict`
+
+Audited as `access.withdrawn`.
 
 ---
 

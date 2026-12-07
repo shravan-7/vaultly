@@ -543,16 +543,16 @@ Per-vault access. Owners and admins keep every vault; members and viewers open o
 Members request access to a locked vault, with an optional message. Owners and admins approve (permanent or time-limited, which creates the grant) or reject (with an optional reason). Requests can be withdrawn. Admins are emailed on new requests and requesters on decisions.
 
 **Acceptance Criteria:**
-- [ ] A member or viewer can request access to a vault they can't open, with an optional message
-- [ ] A duplicate pending request is refused (409); someone with access can't request (422)
-- [ ] Owners and admins see pending requests; members see only their own
-- [ ] Approval creates a live grant (permanent or until the chosen time) in the same transaction; rejection stores the optional reason
-- [ ] Two admins acting on one request at once: exactly one wins, the other gets 409
-- [ ] The requester can withdraw a pending request, and can request again after a rejection
-- [ ] Admins are emailed on a new request; the requester is emailed on approval or rejection
-- [ ] `access.requested`, `access.approved`, `access.rejected` and `access.withdrawn` are audited with their metadata
-- [ ] Integration tests cover every transition, every role and the races
-- [ ] E2E: a member requests access, an admin approves it for 1 day, and the member opens the vault and sees "Access until …"
+- [x] A member or viewer can request access to a vault they can't open, with an optional message
+- [x] A duplicate pending request is refused (409); someone with access can't request (422)
+- [x] Owners and admins see pending requests; members see only their own
+- [x] Approval creates a live grant (permanent or until the chosen time) in the same transaction; rejection stores the optional reason
+- [x] Two admins acting on one request at once: exactly one wins, the other gets 409
+- [x] The requester can withdraw a pending request, and can request again after a rejection
+- [x] Admins are emailed on a new request; the requester is emailed on approval or rejection
+- [x] `access.requested`, `access.approved`, `access.rejected` and `access.withdrawn` are audited with their metadata
+- [x] Integration tests cover every transition, every role and the races
+- [x] E2E: a member requests access, an admin approves it for 1 day, and the member opens the vault and sees "Access until …"
 
 ---
 
