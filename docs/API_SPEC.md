@@ -1747,6 +1747,54 @@ Audited as `access.withdrawn`.
 
 ---
 
+## 11a. Access Review Endpoints (Slice 3.4, ADR-047)
+
+### GET /vault-access
+
+**Role:** owner, admin (`manage_vault_access`)
+
+Every live grant in the workspace (unrevoked, unexpired, of live members to
+live vaults), ordered by vault then person, and who opens every vault by
+role.
+
+**Query params:** `vaultId`, `userId`, `expiring` (`Nd`, 1 to 366: only
+time-limited grants ending within N days), `page`, `perPage`.
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "fullAccess": [{ "userId": "uuid", "email": "…", "role": "owner" }],
+    "grants": [{
+      "vaultId": "uuid", "vaultName": "Production",
+      "userId": "uuid", "email": "sam@example.com", "fullName": "Sam", "role": "member",
+      "grantedBy": "uuid", "grantedByEmail": "ada@example.com", "grantedAt": "…",
+      "expiresAt": "2026-12-14T10:00:00Z", "accessRequestId": "uuid"
+    }]
+  },
+  "meta": { "page": 1, "perPage": 50, "total": 3 }
+}
+```
+
+`accessRequestId` is null for a grant made directly.
+
+**Errors:** `forbidden`, `validation_error` (a bad id or `expiring`)
+
+### GET /vault-access/mine
+
+**Role:** anyone in the workspace. `{ "fullAccess": true, "grants": [] }` for
+owners and admins; otherwise the caller's own live grants, shaped as above.
+Nobody sees anyone else's.
+
+### GET /vault-access/export
+
+**Role:** owner, admin. The same filters; the grants as CSV (up to 10,000
+rows), streamed, with cells defused against spreadsheet formulas. Audited as
+`vault.access_exported` with the filters and the row count.
+
+---
+
 ## 12. Share Link Endpoints
 
 Implemented in Slice 1.8 (ADR-006, ADR-036). A link's `state` is `active`,
@@ -1875,8 +1923,10 @@ values.
 | `limit` | int | Results per page (max 100, default 50) |
 | `actor_id` | UUID | Filter by actor |
 | `resource_id` | UUID | Filter by resource |
-| `resource_type` | string | `secret`, `vault`, `workspace` |
+| `resource_type` | string | `secret`, `vault`, `workspace`, `share_link`, `invite`, `member`, `access_request`, or `vault_access` (the `vault.access_*` grant events, recorded on their vault) |
 | `action` | string | e.g. `secret.viewed` |
+| `vault_id` | UUID | Events about a vault: the vault itself, or naming it as `vaultId` in their metadata (Slice 3.4) |
+| `subject_id` | UUID | Events about a person: their membership, or a grant or request naming them as `userId` (Slice 3.4) |
 | `from` | ISO 8601 | Start of the range (inclusive) |
 | `to` | ISO 8601 | End of the range (exclusive) |
 

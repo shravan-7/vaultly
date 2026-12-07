@@ -23,6 +23,9 @@ const (
 	AuditVaultAccessChanged = "vault.access_changed"
 	// AuditVaultAccessExpired: a grant ran out (system, Slice 3.3).
 	AuditVaultAccessExpired = "vault.access_expired"
+	// AuditVaultAccessExported: an owner or admin downloaded the grants as
+	// CSV (Slice 3.4).
+	AuditVaultAccessExported = "vault.access_exported"
 
 	// ShareRevokedVaultAccess is the "reason" on a share_link.revoked event
 	// when the link's creator lost access to its vault.
@@ -149,6 +152,9 @@ type VaultGrantStore interface {
 	Create(ctx context.Context, g *VaultGrant) (VaultGrant, error)
 	// Revoke ends a grant, or ErrVaultGrantNotFound if already revoked.
 	Revoke(ctx context.Context, id uuid.UUID) error
+	// ListWorkspace returns a page of the workspace's live grants under f,
+	// and how many there are in all (Slice 3.4).
+	ListWorkspace(ctx context.Context, workspaceID uuid.UUID, f *GrantFilter, limit, offset int) ([]GrantOverview, int, error)
 	// LockAllFor locks every unrevoked grant userID holds in the workspace.
 	// Anything that changes a person's grants and share links together locks
 	// membership, then grants, then links, the order the expiry job also

@@ -98,11 +98,19 @@ func auditFilter(w http.ResponseWriter, q url.Values) (*service.AuditFilter, boo
 		return &t, true
 	}
 	var ok bool
-	if f.ActorID, ok = parseID("actor_id", "actorId"); !ok {
-		return nil, false
+	ids := []struct {
+		dst   **uuid.UUID
+		names []string
+	}{
+		{&f.ActorID, []string{"actor_id", "actorId"}},
+		{&f.ResourceID, []string{"resource_id", "resourceId"}},
+		{&f.VaultID, []string{"vault_id", "vaultId"}},
+		{&f.SubjectID, []string{"subject_id", "subjectId"}},
 	}
-	if f.ResourceID, ok = parseID("resource_id", "resourceId"); !ok {
-		return nil, false
+	for i := range ids {
+		if *ids[i].dst, ok = parseID(ids[i].names...); !ok {
+			return nil, false
+		}
 	}
 	if f.From, ok = parseTime("from"); !ok {
 		return nil, false

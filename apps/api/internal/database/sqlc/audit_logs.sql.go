@@ -98,14 +98,27 @@ FROM audit_logs
 WHERE workspace_id = $1
   AND ($2::uuid IS NULL OR actor_id = $2::uuid)
   AND ($3::uuid IS NULL OR resource_id = $3::uuid)
-  AND ($4::text IS NULL OR resource_type = $4::text)
+  -- 'vault_access' is the grant events (vault.access_*), recorded on the
+  -- vault (Slice 3.4).
+  AND ($4::text IS NULL OR resource_type = $4::text
+       OR ($4::text = 'vault_access' AND action LIKE 'vault.access\_%'))
   AND ($5::text IS NULL OR action = $5::text)
-  AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz)
-  AND ($8::timestamptz IS NULL
-       OR (created_at, id) < ($8::timestamptz, $9::uuid))
+  -- An event about a vault: the vault itself, or one naming it in metadata
+  -- (secrets, share links, access requests).
+  AND ($6::uuid IS NULL
+       OR (resource_type = 'vault' AND resource_id = $6::uuid)
+       OR metadata->>'vaultId' = $6::text)
+  -- An event about a person: their membership, or a grant or request naming
+  -- them as userId.
+  AND ($7::uuid IS NULL
+       OR (resource_type = 'member' AND resource_id = $7::uuid)
+       OR metadata->>'userId' = $7::text)
+  AND ($8::timestamptz IS NULL OR created_at >= $8::timestamptz)
+  AND ($9::timestamptz IS NULL OR created_at < $9::timestamptz)
+  AND ($10::timestamptz IS NULL
+       OR (created_at, id) < ($10::timestamptz, $11::uuid))
 ORDER BY created_at DESC, id DESC
-LIMIT $10
+LIMIT $12
 `
 
 type ListAuditLogsParams struct {
@@ -114,6 +127,8 @@ type ListAuditLogsParams struct {
 	ResourceID   pgtype.UUID        `json:"resource_id"`
 	ResourceType pgtype.Text        `json:"resource_type"`
 	Action       pgtype.Text        `json:"action"`
+	VaultID      pgtype.UUID        `json:"vault_id"`
+	SubjectID    pgtype.UUID        `json:"subject_id"`
 	FromTime     pgtype.Timestamptz `json:"from_time"`
 	ToTime       pgtype.Timestamptz `json:"to_time"`
 	CursorTime   pgtype.Timestamptz `json:"cursor_time"`
@@ -145,6 +160,8 @@ func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([
 		arg.ResourceID,
 		arg.ResourceType,
 		arg.Action,
+		arg.VaultID,
+		arg.SubjectID,
 		arg.FromTime,
 		arg.ToTime,
 		arg.CursorTime,

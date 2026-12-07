@@ -301,7 +301,9 @@ function Row({ entry: e }: { entry: AuditEntry }) {
       <td className="env-num text-env-cream-mid px-4 py-3 text-[12px] whitespace-nowrap">
         <time dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
       </td>
-      <td className="env-num text-env-cream-strong px-4 py-3 text-[12.5px]">{e.actorEmail}</td>
+      <td className="env-num text-env-cream-strong px-4 py-3 text-[12.5px]">
+        {e.actorEmail || (e.actorId ? "" : "System")}
+      </td>
       <td className="px-4 py-3">
         <span
           className={`env-num inline-flex h-6 items-center rounded-sm border px-1.5 text-[11.5px] whitespace-nowrap ${TONE[actionTone(e.action)]}`}

@@ -104,18 +104,20 @@ export function describeEntry(e: AuditEntry): string {
     case "access.withdrawn":
       return `${str("email") ?? "someone"} withdrew it`;
     case "vault.access_granted":
-      return `${str("email") ?? "someone"} · ${grantDuration(str("expiresAt"))}`;
+      return `granted ${str("email") ?? "someone"} access ${grantDuration(str("expiresAt"))}`;
     case "vault.access_changed":
-      return `${str("email") ?? "someone"} · now ${grantDuration(str("expiresAt"))}`;
+      return `${str("email") ?? "someone"} can now open it ${grantDuration(str("expiresAt"))}`;
     case "vault.access_expired": {
       const revoked = num("revokedShareLinks") ?? 0;
-      return `${str("email") ?? "someone"}'s access ran out${
+      return `${str("email") ?? "someone"}: access ended (expired)${
         revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
       }`;
     }
+    case "vault.access_exported":
+      return `${num("rows") ?? 0} grant${num("rows") === 1 ? "" : "s"} exported as CSV`;
     case "vault.access_revoked": {
       const revoked = num("revokedShareLinks") ?? 0;
-      return `${str("email") ?? "someone"}${
+      return `revoked ${str("email") ?? "someone"}'s access${
         revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
       }`;
     }

@@ -76,13 +76,14 @@ export function useVaultAccess(id: string, enabled: boolean) {
 }
 
 /** Granting or revoking changes the vault's access list, and the share links revoked with it. */
-function useInvalidateAccess(id: string) {
+function useInvalidateAccess() {
   const queryClient = useQueryClient();
   const { current } = useCurrentWorkspace();
   return async () => {
     await Promise.all([
+      // This vault's panel, and the workspace overview (Slice 3.4).
       queryClient.invalidateQueries({
-        queryKey: workspaceScopedKey(current?.id, "vaults", "access", id),
+        queryKey: workspaceScopedKey(current?.id, "vaults", "access"),
       }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "share-links") }),
     ]);
@@ -90,7 +91,7 @@ function useInvalidateAccess(id: string) {
 }
 
 export function useGrantVaultAccess(id: string) {
-  const invalidate = useInvalidateAccess(id);
+  const invalidate = useInvalidateAccess();
   return useMutation({
     mutationFn: ({ userId, expiresAt }: { userId: string; expiresAt: string | null }) =>
       vaultService.grant(id, userId, expiresAt),
@@ -99,7 +100,7 @@ export function useGrantVaultAccess(id: string) {
 }
 
 export function useChangeVaultAccess(id: string) {
-  const invalidate = useInvalidateAccess(id);
+  const invalidate = useInvalidateAccess();
   const queryClient = useQueryClient();
   const { current } = useCurrentWorkspace();
   return useMutation({
@@ -118,7 +119,7 @@ export function useChangeVaultAccess(id: string) {
 }
 
 export function useRevokeVaultAccess(id: string) {
-  const invalidate = useInvalidateAccess(id);
+  const invalidate = useInvalidateAccess();
   return useMutation({
     mutationFn: (userId: string) => vaultService.revoke(id, userId),
     onSuccess: invalidate,

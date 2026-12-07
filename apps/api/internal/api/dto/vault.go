@@ -63,6 +63,29 @@ type VaultGrantResponse struct {
 	GrantedAt      string  `json:"grantedAt"`
 }
 
+// GrantOverviewResponse is one live grant in the access overview (Slice
+// 3.4): the grant, its vault, and the request that made it, if any.
+type GrantOverviewResponse struct {
+	VaultGrantResponse
+	VaultID         string  `json:"vaultId"`
+	VaultName       string  `json:"vaultName"`
+	AccessRequestID *string `json:"accessRequestId"`
+}
+
+// VaultAccessOverviewResponse is GET /vault-access: who opens every vault
+// by role, and a page of the live grants.
+type VaultAccessOverviewResponse struct {
+	FullAccess []MemberResponse        `json:"fullAccess"`
+	Grants     []GrantOverviewResponse `json:"grants"`
+}
+
+// MyAccessResponse is GET /vault-access/mine: every vault (an owner or
+// admin), or the caller's live grants.
+type MyAccessResponse struct {
+	FullAccess bool                    `json:"fullAccess"`
+	Grants     []GrantOverviewResponse `json:"grants"`
+}
+
 // VaultAccessResponse is GET /vaults/{id}/access: the owner and admins, who
 // open every vault, and the live grants.
 type VaultAccessResponse struct {

@@ -22,8 +22,21 @@ FROM audit_logs
 WHERE workspace_id = @workspace_id
   AND (sqlc.narg(actor_id)::uuid IS NULL OR actor_id = sqlc.narg(actor_id)::uuid)
   AND (sqlc.narg(resource_id)::uuid IS NULL OR resource_id = sqlc.narg(resource_id)::uuid)
-  AND (sqlc.narg(resource_type)::text IS NULL OR resource_type = sqlc.narg(resource_type)::text)
+  -- 'vault_access' is the grant events (vault.access_*), recorded on the
+  -- vault (Slice 3.4).
+  AND (sqlc.narg(resource_type)::text IS NULL OR resource_type = sqlc.narg(resource_type)::text
+       OR (sqlc.narg(resource_type)::text = 'vault_access' AND action LIKE 'vault.access\_%'))
   AND (sqlc.narg(action)::text IS NULL OR action = sqlc.narg(action)::text)
+  -- An event about a vault: the vault itself, or one naming it in metadata
+  -- (secrets, share links, access requests).
+  AND (sqlc.narg(vault_id)::uuid IS NULL
+       OR (resource_type = 'vault' AND resource_id = sqlc.narg(vault_id)::uuid)
+       OR metadata->>'vaultId' = sqlc.narg(vault_id)::text)
+  -- An event about a person: their membership, or a grant or request naming
+  -- them as userId.
+  AND (sqlc.narg(subject_id)::uuid IS NULL
+       OR (resource_type = 'member' AND resource_id = sqlc.narg(subject_id)::uuid)
+       OR metadata->>'userId' = sqlc.narg(subject_id)::text)
   AND (sqlc.narg(from_time)::timestamptz IS NULL OR created_at >= sqlc.narg(from_time)::timestamptz)
   AND (sqlc.narg(to_time)::timestamptz IS NULL OR created_at < sqlc.narg(to_time)::timestamptz)
   AND (sqlc.narg(cursor_time)::timestamptz IS NULL

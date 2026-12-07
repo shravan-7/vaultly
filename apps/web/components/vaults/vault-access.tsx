@@ -320,14 +320,14 @@ function GrantAccessDialog({
 }
 
 /** Extend or shorten a live grant, counting from now (Slice 3.3). */
-function ChangeAccessDialog({
+export function ChangeAccessDialog({
   grant,
   onClose,
   vault,
 }: {
   grant: VaultGrant | null;
   onClose: () => void;
-  vault: Vault;
+  vault: Pick<Vault, "id" | "name">;
 }) {
   const change = useChangeVaultAccess(vault.id);
   const [duration, setDuration] = useState<Duration>("7d");

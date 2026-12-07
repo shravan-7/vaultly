@@ -212,6 +212,12 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers) {
 	r.Get("/audit-logs/actors", h.Audit.Actors)
 	r.Get("/audit-logs/export", h.Audit.Export)
 
+	// Access review (Slice 3.4): the workspace's grants (owners and admins)
+	// and your own.
+	r.Get("/vault-access", h.Access.Overview)
+	r.Get("/vault-access/mine", h.Access.Mine)
+	r.Get("/vault-access/export", h.Access.Export)
+
 	// Access requests (Slice 3.2, ADR-045).
 	r.Get("/access-requests", h.Requests.List)
 	r.Post("/access-requests", h.Requests.Create)
