@@ -246,22 +246,33 @@ func (s *TwoFactorService) checkEmailCode(ctx context.Context, st *TwoFactorStat
 	return s.d.Store.ClearEmailCodeFailures(ctx, st.UserID)
 }
 
-// withEmailFailures runs fn in a transaction; if it failed on a wrong email
-// code, the failure is counted afterwards (the rollback would undo it), and
-// the fifth in a row locks email codes.
+// withEmailFailures runs fn in a transaction. If fn fails on a wrong email
+// code, the failure is counted in that same transaction, which then commits
+// instead of rolling back: fn has written nothing yet (the email code is the
+// first and only check that ran), and its row lock on the user makes
+// parallel guesses queue up and each see the count the last one left, so
+// the lock can't be overshot. The fifth failure in a row locks email codes.
 func (s *TwoFactorService) withEmailFailures(ctx context.Context, userID uuid.UUID, fn func(ctx context.Context) error) error {
-	err := s.d.Tx.RunInTx(ctx, fn)
-	if !errors.Is(err, errWrongEmailCode) {
+	var wrong error
+	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		fnErr := fn(ctx)
+		if !errors.Is(fnErr, errWrongEmailCode) {
+			return fnErr
+		}
+		until, recErr := s.d.Store.RecordEmailCodeFailure(ctx, userID, EmailCodeMaxFailures, EmailCodeLockout)
+		if recErr != nil {
+			return recErr
+		}
+		wrong = ErrInvalidTwoFactorCode
+		if until != nil && until.After(s.d.Now()) {
+			wrong = &EmailCodesLockedError{Until: *until}
+		}
+		return nil // commit the count
+	})
+	if err != nil {
 		return err
 	}
-	until, recErr := s.d.Store.RecordEmailCodeFailure(ctx, userID, EmailCodeMaxFailures, EmailCodeLockout)
-	if recErr != nil {
-		return recErr
-	}
-	if until != nil && until.After(s.d.Now()) {
-		return &EmailCodesLockedError{Until: *until}
-	}
-	return ErrInvalidTwoFactorCode
+	return wrong
 }
 
 func randomEmailCode() (string, error) {

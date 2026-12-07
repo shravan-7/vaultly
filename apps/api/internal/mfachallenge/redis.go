@@ -144,17 +144,18 @@ func (e *EmailCodes) Take(ctx context.Context, userID uuid.UUID, purpose, code s
 	return n == 1, err
 }
 
+// countScript counts and sets the window's expiry in one step, so a key
+// can never be left counting forever.
+var countScript = redis.NewScript(`
+local n = redis.call("INCR", KEYS[1])
+if redis.call("PTTL", KEYS[1]) < 0 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+end
+return n
+`)
+
 // CountSend counts a send in the window that starts with the first one.
 func (e *EmailCodes) CountSend(ctx context.Context, userID uuid.UUID, window time.Duration) (int, error) {
-	k := "mfa:emailsends:" + userID.String()
-	n, err := e.rdb.Incr(ctx, k).Result()
-	if err != nil {
-		return 0, err
-	}
-	if n == 1 {
-		if err := e.rdb.Expire(ctx, k, window).Err(); err != nil {
-			return 0, err
-		}
-	}
-	return int(n), nil
+	n, err := countScript.Run(ctx, e.rdb, []string{"mfa:emailsends:" + userID.String()}, window.Milliseconds()).Int()
+	return n, err
 }
