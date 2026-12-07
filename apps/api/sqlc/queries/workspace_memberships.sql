@@ -30,3 +30,42 @@ FROM workspace_memberships m
 WHERE m.workspace_id = @workspace_id
   AND m.removed_at IS NULL
   AND (sqlc.narg(role)::workspace_role IS NULL OR m.role = sqlc.narg(role)::workspace_role);
+
+-- name: LockLiveWorkspaceMember :one
+-- A live membership with its person's details, locked until the transaction
+-- ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
+-- roles nobody else is changing at the same time.
+SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url
+FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = @workspace_id
+  AND m.user_id = @user_id
+  AND m.removed_at IS NULL
+FOR UPDATE OF m;
+
+-- name: ShareLockLiveWorkspaceMembership :one
+-- Holds a live membership in place (a share lock) for the rest of the
+-- transaction: removing it waits until then. Creating a share link takes it,
+-- so a link is never made by someone whose removal has committed, and one
+-- made just before a removal is seen, and revoked, by it (Slice 2.6).
+SELECT id
+FROM workspace_memberships
+WHERE workspace_id = @workspace_id
+  AND user_id = @user_id
+  AND removed_at IS NULL
+FOR SHARE;
+
+-- name: SetWorkspaceMembershipRole :execrows
+UPDATE workspace_memberships
+SET role = @role
+WHERE workspace_id = @workspace_id
+  AND user_id = @user_id
+  AND removed_at IS NULL;
+
+-- name: RemoveWorkspaceMembership :execrows
+-- Ends a live membership. The row stays; rejoining is a new row.
+UPDATE workspace_memberships
+SET removed_at = now()
+WHERE workspace_id = @workspace_id
+  AND user_id = @user_id
+  AND removed_at IS NULL;

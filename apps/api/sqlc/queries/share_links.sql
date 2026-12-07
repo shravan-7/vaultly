@@ -7,6 +7,20 @@ VALUES (@workspace_id, @secret_id, @secret_version_id, @token_hash, sqlc.narg(pa
         sqlc.narg(max_views), @expires_at, @created_by)
 RETURNING *;
 
+-- name: LockUsableShareLinksByCreator :many
+-- The still-usable links one person created in a workspace, locked so they
+-- can be revoked when that person is removed or leaves (Slice 2.6, ADR-042).
+SELECT l.id, l.secret_id, l.view_count, s.vault_id, s.label AS secret_label
+FROM share_links l
+JOIN secrets s ON s.id = l.secret_id
+WHERE l.workspace_id = @workspace_id
+  AND l.created_by = @created_by
+  AND l.revoked_at IS NULL
+  AND l.expires_at > now()
+  AND (l.max_views IS NULL OR l.view_count < l.max_views)
+ORDER BY l.created_at, l.id
+FOR UPDATE OF l;
+
 -- name: GetShareLinkByTokenHash :one
 -- Public lookup. Also reports whether the shared secret can still be served:
 -- a trashed or expired secret, deleted vault or deleted workspace ends its

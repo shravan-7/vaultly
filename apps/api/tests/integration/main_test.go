@@ -239,8 +239,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	secretSvc := service.NewSecretService(secretStore, vaultStore, secretCipher, transactor, auditStore)
 	// Real Redis for unlock grants and the per-link unlock throttle; minimum
 	// bcrypt cost keeps link passwords fast in tests.
+	shareLinks := postgres.NewShareLinkStore(dbPool)
 	shareSvc := service.NewShareService(&service.ShareDeps{
-		Links: postgres.NewShareLinkStore(dbPool), Secrets: secretStore, Vaults: vaultStore,
+		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore,
 		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
 		Throttle: ratelimit.NewRedisLoginThrottle(rdb), Audit: auditStore, Tx: transactor, BcryptCost: 4,
 	})
@@ -255,6 +256,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Audit:     handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
 		Share:     handler.NewShareHandler(shareSvc, logger),
 		Invite:    handler.NewInviteHandler(inviteSvc),
+		Member: handler.NewMemberHandler(service.NewMemberService(&service.MemberDeps{
+			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Audit: auditStore, Tx: transactor,
+		})),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 
@@ -268,7 +272,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			User: middleware.UserRateLimit(store, scope+"-user", ratelimit.FreePlanLimits{RPM: userLimit}, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
-			handlers, mw, limits, zap.NewNop(),
+			&handlers, mw, limits, zap.NewNop(),
 			config.DefaultTrustedProxies, []string{"https://example.com"}, false,
 		)
 		if err != nil {

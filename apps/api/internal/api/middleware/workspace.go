@@ -61,7 +61,8 @@ func WorkspaceScopeFromContext(ctx context.Context) (WorkspaceScope, error) {
 //
 //   - missing or malformed header → 400 bad_request
 //   - no such (or deleted) workspace → 404 not_found
-//   - a workspace they aren't a member of → 403 forbidden
+//   - a workspace they aren't (or are no longer) a member of → 403
+//     workspace_access_denied
 func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

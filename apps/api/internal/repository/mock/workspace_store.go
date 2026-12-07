@@ -111,6 +111,44 @@ func (s *WorkspaceStore) GetLive(_ context.Context, workspaceID, userID uuid.UUI
 	return m, nil
 }
 
+// LockLive returns the live membership as a Member (no user details; the
+// mock has no locks), or service.ErrMembershipNotFound.
+func (s *WorkspaceStore) LockLive(_ context.Context, workspaceID, userID uuid.UUID) (service.Member, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, ok := s.members[memberKey{workspaceID, userID}]
+	if !ok {
+		return service.Member{}, service.ErrMembershipNotFound
+	}
+	return service.Member{UserID: m.UserID, Role: m.Role, JoinedAt: m.JoinedAt}, nil
+}
+
+// SetRole changes a live membership's role.
+func (s *WorkspaceStore) SetRole(_ context.Context, workspaceID, userID uuid.UUID, role service.WorkspaceRole) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := memberKey{workspaceID, userID}
+	m, ok := s.members[key]
+	if !ok {
+		return service.ErrMembershipNotFound
+	}
+	m.Role = role
+	s.members[key] = m
+	return nil
+}
+
+// Remove ends a live membership (the mock keeps no history).
+func (s *WorkspaceStore) Remove(_ context.Context, workspaceID, userID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := memberKey{workspaceID, userID}
+	if _, ok := s.members[key]; !ok {
+		return service.ErrMembershipNotFound
+	}
+	delete(s.members, key)
+	return nil
+}
+
 // ListMembers pages the live members, owner first then by join time. The
 // mock knows no user details: Email and FullName are empty.
 func (s *WorkspaceStore) ListMembers(_ context.Context, workspaceID uuid.UUID, role service.WorkspaceRole, limit, offset int) (service.MemberPage, error) {

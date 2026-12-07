@@ -694,6 +694,90 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/workspaces/{id}/members/{uid}/role:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: uid, in: path, required: true, schema: { type: string, format: uuid }, description: The member's user id. }
+    patch:
+      tags: [Workspaces]
+      operationId: changeMemberRole
+      summary: Change a member's role
+      description: |
+        Slice 2.6, ADR-042. The owner sets any non-owner to admin, member or
+        viewer; an admin moves members and viewers between member and viewer.
+        Nobody changes their own role, and owner is never a target (ownership
+        moves by transfer). Audited as member.role_changed with from and to.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [admin, member, viewer] }
+      responses:
+        "200":
+          description: The member with their new role.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Member" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/workspaces/{id}/members/{uid}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: uid, in: path, required: true, schema: { type: string, format: uuid }, description: The member's user id. }
+    delete:
+      tags: [Workspaces]
+      operationId: removeMember
+      summary: Remove a member
+      description: |
+        Slice 2.6. The owner removes anyone but themselves; an admin removes
+        members and viewers. Their still-usable share links in the workspace
+        are revoked in the same transaction (share_link.revoked, reason
+        member_removed); their next workspace request is refused with 403
+        workspace_access_denied. They can be invited again later.
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/workspaces/{id}/leave:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Workspaces]
+      operationId: leaveWorkspace
+      summary: Leave a workspace
+      description: |
+        Slice 2.6. Anyone but the owner (409: transfer ownership first). Like
+        removal, revokes the caller's share links there (reason member_left)
+        and is audited as member.left.
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/workspaces/{id}/invites:
     parameters:
       - name: id

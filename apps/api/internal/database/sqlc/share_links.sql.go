@@ -297,6 +297,60 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 	return items, nil
 }
 
+const lockUsableShareLinksByCreator = `-- name: LockUsableShareLinksByCreator :many
+SELECT l.id, l.secret_id, l.view_count, s.vault_id, s.label AS secret_label
+FROM share_links l
+JOIN secrets s ON s.id = l.secret_id
+WHERE l.workspace_id = $1
+  AND l.created_by = $2
+  AND l.revoked_at IS NULL
+  AND l.expires_at > now()
+  AND (l.max_views IS NULL OR l.view_count < l.max_views)
+ORDER BY l.created_at, l.id
+FOR UPDATE OF l
+`
+
+type LockUsableShareLinksByCreatorParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	CreatedBy   pgtype.UUID `json:"created_by"`
+}
+
+type LockUsableShareLinksByCreatorRow struct {
+	ID          pgtype.UUID `json:"id"`
+	SecretID    pgtype.UUID `json:"secret_id"`
+	ViewCount   int32       `json:"view_count"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+	SecretLabel string      `json:"secret_label"`
+}
+
+// The still-usable links one person created in a workspace, locked so they
+// can be revoked when that person is removed or leaves (Slice 2.6, ADR-042).
+func (q *Queries) LockUsableShareLinksByCreator(ctx context.Context, arg LockUsableShareLinksByCreatorParams) ([]LockUsableShareLinksByCreatorRow, error) {
+	rows, err := q.db.Query(ctx, lockUsableShareLinksByCreator, arg.WorkspaceID, arg.CreatedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockUsableShareLinksByCreatorRow{}
+	for rows.Next() {
+		var i LockUsableShareLinksByCreatorRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SecretID,
+			&i.ViewCount,
+			&i.VaultID,
+			&i.SecretLabel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeEndedShareLinks = `-- name: PurgeEndedShareLinks :execrows
 DELETE FROM share_links
 WHERE expires_at < $1

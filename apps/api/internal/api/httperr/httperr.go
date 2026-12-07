@@ -63,7 +63,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromInviteError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromInviteError, fromMemberError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
 }
 
 // fromInviteError maps the invitation errors (Slice 2.5). A link that can't
@@ -94,6 +94,24 @@ func fromInviteError(err error) *apperrors.AppError {
 	}
 }
 
+// fromMemberError maps the member management errors (Slice 2.6).
+func fromMemberError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrMemberNotFound):
+		return apperrors.NotFound("That person isn't a member of this workspace.")
+	case errors.Is(err, service.ErrCannotManageSelf):
+		return apperrors.Forbidden("You can't change your own role or remove yourself. To go, leave the workspace.")
+	case errors.Is(err, service.ErrOwnerRoleNotAssignable):
+		return apperrors.ValidationError("Ownership moves only by transfer. Role must be admin, member or viewer.", "role")
+	case errors.Is(err, service.ErrInvalidMemberRole):
+		return apperrors.ValidationError("Role must be admin, member or viewer.", "role")
+	case errors.Is(err, service.ErrOwnerCannotLeave):
+		return apperrors.Conflict("The owner can't leave. Transfer ownership to an admin first.")
+	default:
+		return nil
+	}
+}
+
 // fromAccountEmailError maps the account email errors (Slice 2.1).
 func fromAccountEmailError(err error) *apperrors.AppError {
 	switch {
@@ -119,7 +137,7 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 		// The role check (ADR-042): a member, but not one allowed to do this.
 		return apperrors.Forbidden("You don't have permission to do that.")
 	case errors.Is(err, service.ErrWorkspaceForbidden):
-		return apperrors.Forbidden("You don't have access to this workspace.")
+		return apperrors.New(apperrors.ErrWorkspaceAccessDenied, "You don't have access to this workspace.", http.StatusForbidden)
 	case errors.Is(err, service.ErrWorkspaceSlugTaken):
 		return apperrors.Conflict("That workspace address is already taken.").WithField("slug")
 	case errors.Is(err, service.ErrWorkspaceNameTaken):

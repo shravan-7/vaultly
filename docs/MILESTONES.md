@@ -466,15 +466,15 @@ Owners and admins invite by email with a role. The invitee signs in with that ad
 Change roles, remove members and leave a workspace. Removal or leaving revokes that person's share links. Access ends on the next request.
 
 **Acceptance Criteria:**
-- [ ] The owner changes any non-owner's role; an admin changes only members and viewers
-- [ ] Nobody changes their own role or sets `owner` here
-- [ ] The owner removes anyone but themselves; an admin removes only members and viewers; the UI asks for confirmation
-- [ ] A removed member gets 403 on their next request and the web app moves them out cleanly
-- [ ] A removed or departing member's share links are revoked, with the reason audited
-- [ ] Non-owners can leave; the owner can't
-- [ ] `member.role_changed`, `member.removed` and `member.left` are audited
-- [ ] A removed user can be re-invited
-- [ ] E2E test: demoting to viewer removes the reveal control
+- [x] The owner changes any non-owner's role; an admin changes only members and viewers
+- [x] Nobody changes their own role or sets `owner` here
+- [x] The owner removes anyone but themselves; an admin removes only members and viewers; the UI asks for confirmation
+- [x] A removed member gets 403 on their next request and the web app moves them out cleanly
+- [x] A removed or departing member's share links are revoked, with the reason audited
+- [x] Non-owners can leave; the owner can't
+- [x] `member.role_changed`, `member.removed` and `member.left` are audited
+- [x] A removed user can be re-invited
+- [x] E2E test: demoting to viewer removes the reveal control
 
 ---
 

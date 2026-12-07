@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { workspaceService, type CreateWorkspaceInput } from "@/services/workspaces";
 import type { Workspace, WorkspaceRole } from "@/types";
-import { WORKSPACES_QUERY_KEY } from "./resolve";
+import { WORKSPACES_QUERY_KEY, forgetWorkspace, workspaceScopedKey } from "./resolve";
 import { useWorkspaceStore } from "./store";
 
 /**
@@ -36,12 +36,7 @@ export function useCurrentWorkspace() {
   return { ...query, workspaces: list, current };
 }
 
-/**
- * Query keys for data inside a workspace start with this prefix, so switching
- * or deleting a workspace never serves another workspace's cached rows.
- */
-export const workspaceScopedKey = (workspaceId: string | null | undefined, ...parts: unknown[]) =>
-  ["ws", workspaceId ?? "none", ...parts] as const;
+export { workspaceScopedKey };
 
 /** The workspace's live members, owner first (Slice 2.3). */
 export function useMembers(workspaceId: string | null | undefined) {
@@ -81,6 +76,39 @@ export function useInviteActions(workspaceId: string) {
       onSuccess: refresh,
     }),
   };
+}
+
+/** Change a member's role or remove them; each refreshes the members. */
+export function useMemberActions(workspaceId: string) {
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, "members") });
+  return {
+    changeRole: useMutation({
+      mutationFn: ({ userId, role }: { userId: string; role: WorkspaceRole }) =>
+        workspaceService.changeMemberRole(workspaceId, userId, role),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (userId: string) => workspaceService.removeMember(workspaceId, userId),
+      // Their links were revoked too.
+      onSuccess: () =>
+        Promise.all([
+          refresh(),
+          queryClient.invalidateQueries({
+            queryKey: workspaceScopedKey(workspaceId, "share-links"),
+          }),
+        ]),
+    }),
+  };
+}
+
+/** Leave a workspace: it drops out of the list and its cache, quietly. */
+export function useLeaveWorkspace() {
+  return useMutation({
+    mutationFn: (id: string) => workspaceService.leave(id),
+    onSuccess: (_data, id) => forgetWorkspace(id, { notify: false }),
+  });
 }
 
 export function useCreateWorkspace() {

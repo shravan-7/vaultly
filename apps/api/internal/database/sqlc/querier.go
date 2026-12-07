@@ -130,12 +130,19 @@ type Querier interface {
 	// Every live workspace the user is a live member of, with their role there
 	// (ADR-041).
 	ListWorkspacesForMember(ctx context.Context, userID pgtype.UUID) ([]ListWorkspacesForMemberRow, error)
+	// A live membership with its person's details, locked until the transaction
+	// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
+	// roles nobody else is changing at the same time.
+	LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorkspaceMemberParams) (LockLiveWorkspaceMemberRow, error)
 	// Locks a live (untrashed) secret's row for an edit. Concurrent edits
 	// serialize here, so version numbers never collide. Deliberately no join: a
 	// transaction that waited on this lock re-checks only the locked row, and a
 	// joined version row would still be the pre-wait one, so the re-check would
 	// drop the secret. The current version is read by the next statement.
 	LockSecretForUpdate(ctx context.Context, arg LockSecretForUpdateParams) (LockSecretForUpdateRow, error)
+	// The still-usable links one person created in a workspace, locked so they
+	// can be revoked when that person is removed or leaves (Slice 2.6, ADR-042).
+	LockUsableShareLinksByCreator(ctx context.Context, arg LockUsableShareLinksByCreatorParams) ([]LockUsableShareLinksByCreatorRow, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	// Conditional, so two requests racing with one token can't both spend it:
 	// the loser matches no row (single-use under concurrency).
@@ -158,6 +165,8 @@ type Querier interface {
 	// Denylist rows whose access token has expired anyway (ADR-024). The worker's
 	// scheduled purge replaces the old per-logout purge.
 	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
+	// Ends a live membership. The row stays; rejoining is a new row.
+	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
@@ -186,6 +195,12 @@ type Querier interface {
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
+	SetWorkspaceMembershipRole(ctx context.Context, arg SetWorkspaceMembershipRoleParams) (int64, error)
+	// Holds a live membership in place (a share lock) for the rest of the
+	// transaction: removing it waits until then. Creating a share link takes it,
+	// so a link is never made by someone whose removal has committed, and one
+	// made just before a removal is seen, and revoked, by it (Slice 2.6).
+	ShareLockLiveWorkspaceMembership(ctx context.Context, arg ShareLockLiveWorkspaceMembershipParams) (pgtype.UUID, error)
 	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
 	// Into the trash. Its share links are revoked in the same statement, so they

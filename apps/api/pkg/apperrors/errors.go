@@ -32,6 +32,11 @@ const (
 	ErrForbidden         ErrorCode = "forbidden"
 	ErrPlanLimitReached  ErrorCode = "plan_limit_reached"
 	ErrVaultAccessDenied ErrorCode = "vault_access_denied"
+	// ErrWorkspaceAccessDenied: not a live member of the workspace (never
+	// was, or was removed or left), as opposed to a member whose role
+	// doesn't allow an action (ErrForbidden). The web app drops a workspace
+	// it gets this for (Slice 2.6).
+	ErrWorkspaceAccessDenied ErrorCode = "workspace_access_denied"
 
 	// Resource errors
 	ErrShareLinkExpired   ErrorCode = "share_link_expired"

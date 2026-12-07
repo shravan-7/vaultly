@@ -1,9 +1,20 @@
-import type { AxiosInstance } from "axios";
+import { isAxiosError, type AxiosInstance } from "axios";
 import type { ApiResponse, Workspace } from "@/types";
+import { toast } from "@/components/app/toast";
 import { queryClient } from "@/lib/query-client";
 import { useWorkspaceStore } from "./store";
 
 export const WORKSPACES_QUERY_KEY = ["workspaces"] as const;
+
+/**
+ * Query keys for data inside a workspace start with this prefix, so switching
+ * or deleting a workspace never serves another workspace's cached rows.
+ */
+export const workspaceScopedKey = (workspaceId: string | null | undefined, ...parts: unknown[]) =>
+  ["ws", workspaceId ?? "none", ...parts] as const;
+
+/** The API's code for "not (or no longer) a member of this workspace". */
+export const WORKSPACE_ACCESS_DENIED = "workspace_access_denied";
 
 /**
  * The workspace API calls target: the explicit choice if it still names
@@ -29,14 +40,61 @@ export function resolveWorkspace(): Workspace | null {
 }
 
 /**
+ * Drop a workspace the user no longer belongs to (removed, or left): out of
+ * the switcher, its cached data gone, the choice cleared if it was the
+ * current one, so requests fall back to another workspace. Says so once,
+ * while the workspace is still in the list.
+ */
+export function forgetWorkspace(workspaceId: string, { notify = true } = {}) {
+  const list = queryClient.getQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY);
+  const lost = list?.data?.find((workspace) => workspace.id === workspaceId);
+  if (list?.data && lost) {
+    queryClient.setQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY, {
+      ...list,
+      data: list.data.filter((workspace) => workspace.id !== workspaceId),
+    });
+  }
+  const store = useWorkspaceStore.getState();
+  if (store.workspaceId === workspaceId) store.clearWorkspace();
+  queryClient.removeQueries({ queryKey: workspaceScopedKey(workspaceId) });
+  void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+  if (notify && lost) toast.error(`You no longer have access to ${lost.name}`);
+}
+
+/** The workspace a request was about: its X-Workspace-ID, or /workspaces/{id}. */
+function requestWorkspaceId(config: { url?: string; headers?: unknown }): string | null {
+  const headers = config.headers as { get?: (name: string) => unknown } | undefined;
+  const header = headers?.get?.("X-Workspace-ID");
+  if (typeof header === "string" && header) return header;
+  const match = /^\/?workspaces\/([0-9a-f-]{36})(?:\/|$)/i.exec(config.url ?? "");
+  return match?.[1] ?? null;
+}
+
+/**
  * Attach the effective workspace id to every request as X-Workspace-ID.
  * Workspace-scoped endpoints require it; workspace-agnostic endpoints
  * ignore it. Registered once alongside the auth interceptors.
+ *
+ * A 403 workspace_access_denied means the user was removed from (or left)
+ * that workspace since the list was loaded (Slice 2.6): forget it.
  */
 export function registerWorkspaceInterceptor(client: AxiosInstance) {
   client.interceptors.request.use((config) => {
     const workspaceId = resolveWorkspaceId();
     if (workspaceId) config.headers.set?.("X-Workspace-ID", workspaceId);
     return config;
+  });
+  client.interceptors.response.use(undefined, (error: unknown) => {
+    if (
+      isAxiosError(error) &&
+      error.response?.status === 403 &&
+      (error.response.data as { error?: { code?: string } } | undefined)?.error?.code ===
+        WORKSPACE_ACCESS_DENIED &&
+      error.config
+    ) {
+      const workspaceId = requestWorkspaceId(error.config);
+      if (workspaceId) forgetWorkspace(workspaceId);
+    }
+    return Promise.reject(error);
   });
 }

@@ -87,7 +87,7 @@ func TestRequireWorkspace_Rejections(t *testing.T) {
 		{"malformed header", "not-a-uuid", true, nil, http.StatusBadRequest, "bad_request"},
 		{"no authenticated user", uuid.NewString(), false, nil, http.StatusUnauthorized, "unauthorized"},
 		{"unknown workspace", uuid.NewString(), true, service.ErrWorkspaceNotFound, http.StatusNotFound, "not_found"},
-		{"someone else's workspace", uuid.NewString(), true, service.ErrWorkspaceForbidden, http.StatusForbidden, "forbidden"},
+		{"someone else's workspace", uuid.NewString(), true, service.ErrWorkspaceForbidden, http.StatusForbidden, "workspace_access_denied"},
 		{"store failure", uuid.NewString(), true, errors.New("db down"), http.StatusInternalServerError, "internal_error"},
 	}
 	for _, tc := range cases {

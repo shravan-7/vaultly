@@ -149,7 +149,8 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 401         | `2fa_required`         | Password valid but 2FA code required         |
 | 401         | `invalid_2fa_code`     | Submitted 2FA code is wrong or expired       |
 | 401         | `account_locked`       | Too many failed attempts; locked for 15 min  |
-| 403         | `forbidden`            | Not a member, or the role lacks the permission (ADR-042) |
+| 403         | `forbidden`            | A member whose role lacks the permission (ADR-042) |
+| 403         | `workspace_access_denied` | Not (or no longer) a member of the workspace |
 | 403         | `plan_limit_reached`   | Free plan limit hit; upgrade required        |
 | 403         | `vault_access_denied`  | Not a member of this vault                   |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
@@ -673,7 +674,7 @@ or explicit slug taken; `field` says which)
 
 **Response `200`:** the workspace object.
 
-**Errors:** `forbidden` (not a member), `not_found` (no such
+**Errors:** `workspace_access_denied` (not a member), `not_found` (no such
 workspace, or deleted)
 
 ---
@@ -725,7 +726,7 @@ logs) require `X-Workspace-ID`:
 | --------------------------------- | ----------------------- |
 | Header missing or not a UUID      | `400 bad_request`       |
 | No such workspace, or deleted     | `404 not_found`         |
-| Workspace owned by someone else   | `403 forbidden`         |
+| You are not (or no longer) a member | `403 workspace_access_denied` |
 
 ---
 
@@ -760,7 +761,7 @@ ADR-041).
 }
 ```
 
-**Errors:** `forbidden` (`403`: not a member), `not_found` (`404`: no such
+**Errors:** `workspace_access_denied` (`403`: not a member), `not_found` (`404`: no such
 workspace), `validation_error` (`400`: unknown `role`)
 
 ---
@@ -882,7 +883,14 @@ accepts), `forbidden` (signed in as a different address),
 
 ### PATCH /workspaces/:id/members/:user_id/role
 
-**Auth required:** Yes · **Role:** admin, owner
+**Auth required:** Yes · **Role:** owner, admin (`manage_members`, ADR-042)
+
+Changes a member's role (Slice 2.6). The owner may set any non-owner to
+`admin`, `member` or `viewer`; an admin may move members and viewers
+between `member` and `viewer`. Nobody changes their own role, and `owner`
+is never a target: ownership moves only by transfer. Setting the role a
+member already has changes nothing and isn't audited; a change is audited as
+`member.role_changed` with `from` and `to`.
 
 **Request:**
 
@@ -890,27 +898,72 @@ accepts), `forbidden` (signed in as a different address),
 { "role": "viewer" }
 ```
 
-**Response `200`:**
+**Response `200`:** the member, as `GET /workspaces/:id/members` lists them.
 
 ```json
-{ "data": { "userId": "uuid", "role": "viewer" } }
+{
+  "data": {
+    "userId": "uuid",
+    "email": "sam@example.com",
+    "fullName": "Sam Lee",
+    "avatarUrl": null,
+    "role": "viewer",
+    "joinedAt": "2026-12-01T10:00:00Z"
+  }
+}
 ```
 
-**Errors:** `forbidden` (cannot downgrade owner), `not_found`
+**Errors:** `validation_error` (400: `owner`, or not a role),
+`forbidden` (your own role; a member you don't manage; a role you can't
+grant), `workspace_access_denied` (not a member), `not_found` (no such
+workspace, or the user isn't a live member of it)
 
 ---
 
 ### DELETE /workspaces/:id/members/:user_id
 
-**Auth required:** Yes · **Role:** admin, owner
+**Auth required:** Yes · **Role:** owner, admin (`manage_members`)
 
-Removes a member. Their refresh tokens are revoked. Active WS connection force-closed.
+Removes a member (Slice 2.6): the owner may remove anyone but themselves, an
+admin only members and viewers. The membership row is kept with
+`removed_at` set; a removed person can be invited again, which makes a new
+membership. In the same transaction, every still-usable share link they made
+in the workspace is revoked (`share_link.revoked` with `reason:
+member_removed`), and `member.removed` is audited with their role and the
+number of links revoked. Their secrets and history stay with the workspace.
+
+Their access ends on their next request: every workspace request re-checks
+the membership, so no token needs revoking (ADR-041). That request gets
+`403 workspace_access_denied`.
 
 **Response `200`:**
 
 ```json
 { "data": { "message": "Member removed." } }
 ```
+
+**Errors:** `forbidden` (yourself, or a member you don't manage),
+`workspace_access_denied`, `not_found`
+
+---
+
+### POST /workspaces/:id/leave
+
+**Auth required:** Yes · **Role:** admin, member, viewer
+
+Leaves the workspace (Slice 2.6), with the same effects as being removed:
+your share links there are revoked (`reason: member_left`) and
+`member.left` is audited. The owner can't leave; they transfer ownership
+first.
+
+**Response `200`:**
+
+```json
+{ "data": { "message": "You left the workspace." } }
+```
+
+**Errors:** `conflict` (the owner), `workspace_access_denied` (not a
+member), `not_found`
 
 ---
 

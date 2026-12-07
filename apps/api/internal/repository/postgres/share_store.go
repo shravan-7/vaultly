@@ -62,8 +62,23 @@ func toShareLink(l *sqlc.ShareLink) service.ShareLink {
 	}
 }
 
+// Create inserts a link while holding its creator's membership in place
+// (ShareLockLiveWorkspaceMembership): a removal at the same time either
+// waits and revokes the new link, or has already committed, and then the
+// creator is no longer a member (ErrWorkspaceForbidden). Run it in a
+// transaction for the lock to last until the insert commits.
 func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord) (service.ShareLink, error) {
-	l, err := s.queries(ctx).CreateShareLink(ctx, sqlc.CreateShareLinkParams{
+	q := s.queries(ctx)
+	if _, err := q.ShareLockLiveWorkspaceMembership(ctx, sqlc.ShareLockLiveWorkspaceMembershipParams{
+		WorkspaceID: toPgUUID(rec.WorkspaceID),
+		UserID:      toPgUUID(rec.CreatedBy),
+	}); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.ShareLink{}, service.ErrWorkspaceForbidden
+		}
+		return service.ShareLink{}, err
+	}
+	l, err := q.CreateShareLink(ctx, sqlc.CreateShareLinkParams{
 		WorkspaceID:     toPgUUID(rec.WorkspaceID),
 		SecretID:        toPgUUID(rec.SecretID),
 		SecretVersionID: toPgUUID(rec.SecretVersionID),
@@ -172,4 +187,31 @@ func (s *shareStore) Revoke(ctx context.Context, workspaceID, id uuid.UUID) erro
 		return service.ErrShareLinkNotFound
 	}
 	return nil
+}
+
+// RevokeAllBy revokes every still-usable link createdBy made in the
+// workspace and returns them. Run it in a transaction: the links are locked
+// first, so a view being spent at the same time lands before or after.
+func (s *shareStore) RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID) ([]service.ShareLink, error) {
+	q := s.queries(ctx)
+	rows, err := q.LockUsableShareLinksByCreator(ctx, sqlc.LockUsableShareLinksByCreatorParams{
+		WorkspaceID: toPgUUID(workspaceID),
+		CreatedBy:   toPgUUID(createdBy),
+	})
+	if err != nil {
+		return nil, err
+	}
+	links := make([]service.ShareLink, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		if _, err := q.RevokeShareLink(ctx, sqlc.RevokeShareLinkParams{ID: r.ID, WorkspaceID: toPgUUID(workspaceID)}); err != nil {
+			return nil, err
+		}
+		links[i] = service.ShareLink{
+			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: workspaceID, VaultID: uuid.UUID(r.VaultID.Bytes),
+			SecretID: uuid.UUID(r.SecretID.Bytes), SecretLabel: r.SecretLabel, ViewCount: int(r.ViewCount),
+			CreatedBy: createdBy,
+		}
+	}
+	return links, nil
 }

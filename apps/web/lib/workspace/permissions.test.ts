@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ROLE_PERMISSIONS, can } from "./permissions";
+import { ROLE_PERMISSIONS, can, canManageMember } from "./permissions";
 
 // The API writes its matrix here (internal/service/permissions_test.go).
 const apiMatrixPath = path.resolve(
@@ -31,5 +31,20 @@ describe("permission matrix", () => {
     expect(can("member", "trash_secrets")).toBe(false);
     expect(can("admin", "manage_workspace")).toBe(false);
     expect(can("owner", "manage_workspace")).toBe(true);
+  });
+
+  it("lets the owner manage everyone else and admins only members and viewers", () => {
+    const roles = ["owner", "admin", "member", "viewer"] as const;
+    const managed = roles.flatMap((caller) =>
+      roles.filter((target) => canManageMember(caller, target)).map((t) => `${caller}>${t}`),
+    );
+    expect(managed).toEqual([
+      "owner>admin",
+      "owner>member",
+      "owner>viewer",
+      "admin>member",
+      "admin>viewer",
+    ]);
+    expect(canManageMember(undefined, "viewer")).toBe(false);
   });
 });

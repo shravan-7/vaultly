@@ -1,13 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import { Building2, Users } from "lucide-react";
 import Link from "next/link";
-import { EmptyState, LoadError, buttonStyles } from "@/components/app";
+import {
+  ConfirmDialog,
+  EmptyState,
+  LoadError,
+  buttonStyles,
+  fieldStyles,
+  toast,
+} from "@/components/app";
 import { useSession } from "@/lib/auth";
+import { getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
-import { useCurrentWorkspace, useMembers } from "@/lib/workspace/hooks";
-import { can } from "@/lib/workspace/permissions";
-import type { Member, WorkspaceRole } from "@/types";
+import { useCurrentWorkspace, useMemberActions, useMembers } from "@/lib/workspace/hooks";
+import { ASSIGNABLE_ROLES, can, canManageMember } from "@/lib/workspace/permissions";
+import type { Member, Workspace, WorkspaceRole } from "@/types";
 import { InviteMembers } from "./invite-members";
 
 const ROLE_LABEL: Record<WorkspaceRole, string> = {
@@ -17,12 +26,16 @@ const ROLE_LABEL: Record<WorkspaceRole, string> = {
   viewer: "Viewer",
 };
 
+const memberName = (m: Member) => m.fullName || m.email;
+
 /**
  * MembersView - who belongs to the current workspace
  *
  * Every live member with their role and when they joined, owner first; you
- * are marked. Owners and admins also invite people here (Slice 2.5);
- * changing roles and removing people arrive with Slice 2.6.
+ * are marked. Owners and admins invite people here (Slice 2.5), and change
+ * the roles of, or remove, the people they manage (Slice 2.6): the owner
+ * manages everyone else, an admin manages members and viewers. Nobody acts
+ * on themselves here; leaving is in Settings → Workspace.
  */
 export function MembersView() {
   const { current, isPending: workspacePending } = useCurrentWorkspace();
@@ -43,7 +56,7 @@ export function MembersView() {
       />
     );
   }
-  if (workspacePending || isPending) {
+  if (workspacePending || isPending || !current) {
     return <div className="bg-env-cream-faint h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (isError) return <LoadError what="the members" onRetry={() => void refetch()} />;
@@ -55,58 +68,141 @@ export function MembersView() {
 
   return (
     <div className="space-y-8">
-      {current && can(current.role, "manage_members") && (
+      {can(current.role, "manage_members") && (
         <InviteMembers key={current.id} workspace={current} />
       )}
-      <section aria-labelledby="members-heading" className="border-env-line rounded-sm border">
-        <header className="border-env-line flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
-          <h2 id="members-heading" className="text-env-cream text-[15px] font-semibold">
-            Members of {current?.name}
-          </h2>
-          <span className="env-num text-env-cream-dim text-[12px]">
-            {data.meta.total} {data.meta.total === 1 ? "member" : "members"}
-          </span>
-        </header>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left">
-            <thead>
-              <tr className="border-env-line bg-env-ink-2 border-b">
-                <th scope="col" className="env-label px-5 py-3 font-normal">
-                  Member
-                </th>
-                <th scope="col" className="env-label px-5 py-3 font-normal">
-                  Role
-                </th>
-                <th scope="col" className="env-label px-5 py-3 font-normal">
-                  Joined
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.members.map((m) => (
-                <MemberRow key={m.userId} member={m} isYou={m.userId === user?.id} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {data.meta.total > data.members.length && (
-          <p className="env-num text-env-cream-dim border-env-line border-t px-5 py-3 text-[12px]">
-            Showing {data.members.length} of {data.meta.total} members.
-          </p>
-        )}
-      </section>
+      <MembersTable
+        key={current.id}
+        workspace={current}
+        members={data.members}
+        total={data.meta.total}
+        youId={user?.id}
+      />
     </div>
   );
 }
 
-function MemberRow({ member, isYou }: { member: Member; isYou: boolean }) {
+function MembersTable({
+  workspace,
+  members,
+  total,
+  youId,
+}: {
+  workspace: Workspace;
+  members: Member[];
+  total: number;
+  youId: string | undefined;
+}) {
+  const actions = useMemberActions(workspace.id);
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const manages = can(workspace.role, "manage_members");
+
+  const changeRole = async (member: Member, role: WorkspaceRole) => {
+    try {
+      await actions.changeRole.mutateAsync({ userId: member.userId, role });
+      toast.success(`${memberName(member)} is now ${ROLE_LABEL[role].toLowerCase()}`);
+    } catch (err) {
+      toast.error("Role not changed", getErrorMessage(err));
+    }
+  };
+
+  const remove = async () => {
+    if (!removing) return;
+    await actions.remove.mutateAsync(removing.userId);
+    toast.success(`${memberName(removing)} was removed`, "Their share links were revoked.");
+  };
+
+  return (
+    <section aria-labelledby="members-heading" className="border-env-line rounded-sm border">
+      <header className="border-env-line flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
+        <h2 id="members-heading" className="text-env-cream text-[15px] font-semibold">
+          Members of {workspace.name}
+        </h2>
+        <span className="env-num text-env-cream-dim text-[12px]">
+          {total} {total === 1 ? "member" : "members"}
+        </span>
+      </header>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[520px] text-left">
+          <thead>
+            <tr className="border-env-line bg-env-ink-2 border-b">
+              <th scope="col" className="env-label px-5 py-3 font-normal">
+                Member
+              </th>
+              <th scope="col" className="env-label px-5 py-3 font-normal">
+                Role
+              </th>
+              <th scope="col" className="env-label px-5 py-3 font-normal">
+                Joined
+              </th>
+              {manages && (
+                <th scope="col" className="px-5 py-3">
+                  <span className="sr-only">Actions</span>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {members.map((m) => (
+              <MemberRow
+                key={m.userId}
+                member={m}
+                isYou={m.userId === youId}
+                callerRole={workspace.role}
+                showActions={manages}
+                busy={
+                  actions.changeRole.isPending && actions.changeRole.variables?.userId === m.userId
+                }
+                onRoleChange={(role) => void changeRole(m, role)}
+                onRemove={() => setRemoving(m)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {total > members.length && (
+        <p className="env-num text-env-cream-dim border-env-line border-t px-5 py-3 text-[12px]">
+          Showing {members.length} of {total} members.
+        </p>
+      )}
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoving(null);
+        }}
+        title={removing ? `Remove ${memberName(removing)} from ${workspace.name}?` : ""}
+        description="Their share links will be revoked. Their secrets and history stay in the workspace, and you can invite them again later."
+        confirmLabel="Remove"
+        onConfirm={remove}
+      />
+    </section>
+  );
+}
+
+function MemberRow({
+  member,
+  isYou,
+  callerRole,
+  showActions,
+  busy,
+  onRoleChange,
+  onRemove,
+}: {
+  member: Member;
+  isYou: boolean;
+  callerRole: WorkspaceRole;
+  showActions: boolean;
+  busy: boolean;
+  onRoleChange: (role: WorkspaceRole) => void;
+  onRemove: () => void;
+}) {
+  const manageable = !isYou && canManageMember(callerRole, member.role);
+  const name = memberName(member);
   return (
     <tr className="border-env-line-soft border-b last:border-b-0">
       <td className="px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <span className="text-env-cream truncate text-[14px] font-medium">
-            {member.fullName || member.email}
-          </span>
+          <span className="text-env-cream truncate text-[14px] font-medium">{name}</span>
           {isYou && (
             <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase">
               you
@@ -118,19 +214,49 @@ function MemberRow({ member, isYou }: { member: Member; isYou: boolean }) {
         </span>
       </td>
       <td className="px-5 py-3.5">
-        <span
-          className={`env-num rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold ${
-            member.role === "owner"
-              ? "border-env-indigo-line bg-env-indigo-wash text-env-indigo-bright"
-              : "border-env-line text-env-cream-strong"
-          }`}
-        >
-          {ROLE_LABEL[member.role]}
-        </span>
+        {manageable ? (
+          <select
+            aria-label={`Role for ${name}`}
+            value={member.role}
+            disabled={busy}
+            onChange={(e) => onRoleChange(e.target.value as WorkspaceRole)}
+            className={`${fieldStyles} w-auto py-1.5`}
+          >
+            {ASSIGNABLE_ROLES[callerRole].map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABEL[r]}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span
+            className={`env-num rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold ${
+              member.role === "owner"
+                ? "border-env-indigo-line bg-env-indigo-wash text-env-indigo-bright"
+                : "border-env-line text-env-cream-strong"
+            }`}
+          >
+            {ROLE_LABEL[member.role]}
+          </span>
+        )}
       </td>
       <td className="env-num text-env-cream-mid px-5 py-3.5 text-[12.5px]">
         {formatDate(member.joinedAt)}
       </td>
+      {showActions && (
+        <td className="px-5 py-3.5 text-right">
+          {manageable && (
+            <button
+              type="button"
+              className={`${buttonStyles.ghost} h-8 px-3`}
+              aria-label={`Remove ${name}`}
+              onClick={onRemove}
+            >
+              Remove
+            </button>
+          )}
+        </td>
+      )}
     </tr>
   );
 }
