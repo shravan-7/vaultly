@@ -29,7 +29,6 @@ test("invite a viewer by email; they sign up, verify, accept, and can't reveal",
 }) => {
   // The owner: verified (inviting needs it), with a workspace holding a secret.
   const owner = await registerUser(request);
-  await verifyByEmail(request, owner);
   const ws = await seedWorkspace(request, owner, "Invite Co");
   const vault = await seedVault(request, owner, ws, "Production");
   const secret = await request.post(`${API_BASE}/vaults/${vault}/secrets`, {

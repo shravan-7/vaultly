@@ -50,6 +50,9 @@ type Middleware struct {
 	// Workspace verifies X-Workspace-ID on workspace-scoped routes
 	// (middleware.RequireWorkspace; ADR-030).
 	Workspace func(http.Handler) http.Handler
+	// Verified lets only users with a verified email through
+	// (middleware.RequireVerifiedEmail; Slice 4.1). Nil passes everyone.
+	Verified func(http.Handler) http.Handler
 }
 
 // Setup configures all routes for the API server and returns the assembled
@@ -99,6 +102,11 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 		docs := swagger.NewHandler()
 		r.Get("/docs", docs.UI)
 		r.Get("/docs/openapi.yaml", docs.Spec)
+	}
+
+	verified := mw.Verified
+	if verified == nil {
+		verified = func(next http.Handler) http.Handler { return next }
 	}
 
 	// API v1 routes
@@ -157,12 +165,14 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 
 			// Workspace management (Slice 1.2). The workspace comes from the
 			// path: these routes manage workspaces rather than act in one.
-			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h) })
+			// All but the list need a verified email (Slice 4.1, ADR-048).
+			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, verified) })
 
-			// Workspace-scoped routes: X-Workspace-ID is verified once here,
-			// and handlers read the workspace only from the context
-			// (SECURITY.md §8, layer 2).
+			// Workspace-scoped routes: a verified email (Slice 4.1), then
+			// X-Workspace-ID is verified once here, and handlers read the
+			// workspace only from the context (SECURITY.md §8, layer 2).
 			r.Group(func(r chi.Router) {
+				r.Use(verified)
 				r.Use(mw.Workspace)
 				mountWorkspaceScoped(r, h)
 			})
@@ -179,8 +189,19 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 
 // mountWorkspaces mounts /workspaces: managing workspaces, their members and
 // their invitations. The workspace comes from the path.
-func mountWorkspaces(r chi.Router, h *Handlers) {
+func mountWorkspaces(r chi.Router, h *Handlers, verified func(http.Handler) http.Handler) {
+	// Listing your workspaces stays open while unverified: it's how the app
+	// learns there's nothing to show yet.
 	r.Get("/", h.Workspace.List)
+	r.Group(func(r chi.Router) {
+		r.Use(verified)
+		mountWorkspaceManagement(r, h)
+	})
+}
+
+// mountWorkspaceManagement mounts the /workspaces routes that create or act
+// on a workspace.
+func mountWorkspaceManagement(r chi.Router, h *Handlers) {
 	r.Post("/", h.Workspace.Create)
 	r.Get("/{id}", h.Workspace.Get)
 	r.Patch("/{id}", h.Workspace.Update)

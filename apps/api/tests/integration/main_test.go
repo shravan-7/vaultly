@@ -281,7 +281,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
 		})),
 	}
-	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
+	mw := router.Middleware{
+		Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
+		Verified: middleware.RequireVerifiedEmail(userStore, zap.NewNop()),
+	}
 
 	// buildRouter assembles the real router over this stack with a real
 	// Redis-backed auth rate limiter. Access logger is a nop. enableDocs=false
@@ -513,6 +516,16 @@ func (a *testApp) register(t *testing.T, email string) dto.UserResponse {
 	var out dto.RegisterResponse
 	decodeData(t, res.body, &out)
 	return out.User
+}
+
+// markVerified verifies email's account directly, as following the emailed
+// link would: workspaces need a verified email (Slice 4.1).
+func (a *testApp) markVerified(t *testing.T, email string) {
+	t.Helper()
+	tag, err := a.pool.Exec(t.Context(),
+		`UPDATE users SET email_verified_at = now() WHERE email = $1 AND email_verified_at IS NULL`, email)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected(), "verify %s", email)
 }
 
 // login authenticates and returns the access token (from the JSON body) plus

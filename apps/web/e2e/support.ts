@@ -72,8 +72,18 @@ export async function verifyByEmail(request: APIRequestContext, email: string): 
   expect(res.status(), await res.text()).toBe(200);
 }
 
-/** Register a fresh user through the real API and return its email. */
+/**
+ * Register a fresh user through the real API, verify their email from
+ * Mailpit (workspaces need it, Slice 4.1), and return the email.
+ */
 export async function registerUser(request: APIRequestContext): Promise<string> {
+  const email = await registerUnverifiedUser(request);
+  await verifyByEmail(request, email);
+  return email;
+}
+
+/** Register a fresh user who hasn't verified their email yet. */
+export async function registerUnverifiedUser(request: APIRequestContext): Promise<string> {
   const email = `e2e-${randomUUID().slice(0, 12)}@example.com`;
   const res = await request.post(`${API_BASE}/auth/register`, {
     data: { email, password: PASSWORD, fullName: "E2E User" },
@@ -121,7 +131,6 @@ export async function joinWorkspace(
   role: "admin" | "member" | "viewer",
 ): Promise<string> {
   const email = await registerUser(request);
-  await verifyByEmail(request, email);
   const invite = await request.post(`${API_BASE}/workspaces/${ws}/invites`, {
     data: { email, role },
     headers: { Authorization: `Bearer ${await apiToken(request, ownerEmail)}` },

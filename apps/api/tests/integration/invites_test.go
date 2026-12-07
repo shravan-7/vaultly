@@ -25,7 +25,7 @@ func (a *testApp) verify(t *testing.T, p person) {
 
 func (a *testApp) verifiedPerson(t *testing.T) person {
 	t.Helper()
-	p := a.newPerson(t)
+	p := a.newUnverifiedPerson(t)
 	a.verify(t, p)
 	return p
 }
@@ -153,7 +153,7 @@ func TestInvites_WhoMayInviteAsWhat(t *testing.T) {
 		assert.Equalf(t, c.status, res.statusCode, "case %d: %s", i, res.body)
 	}
 
-	unverified := app.newPerson(t)
+	unverified := app.newUnverifiedPerson(t)
 	app.addMember(t, ws.ID, unverified.id, "admin")
 	res := app.invite(t, unverified, ws.ID, uniqueEmail(), "viewer")
 	assert.Equal(t, http.StatusForbidden, res.statusCode)
@@ -213,7 +213,7 @@ func TestInvites_OnlyTheInvitedVerifiedAddressAccepts(t *testing.T) {
 	app.resetTables(t)
 	owner := app.verifiedPerson(t)
 	ws := app.createWorkspace(t, owner.token, "Acme")
-	invitee := app.newPerson(t) // not verified yet
+	invitee := app.newUnverifiedPerson(t) // not verified yet
 	someoneElse := app.verifiedPerson(t)
 
 	require.Equal(t, http.StatusCreated, app.invite(t, owner, ws.ID, invitee.email, "member").statusCode)

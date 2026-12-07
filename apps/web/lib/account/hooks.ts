@@ -21,6 +21,10 @@ export function useMe() {
     queryKey: ME_QUERY_KEY,
     queryFn: () => authService.me(),
     enabled: isAuthenticated,
+    // While unverified, look again now and then: the link is usually
+    // opened in another tab or the mail app (Slice 4.1).
+    refetchInterval: (query) =>
+      query.state.data && !query.state.data.emailVerified ? 10_000 : false,
   });
 }
 

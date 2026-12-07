@@ -5,7 +5,6 @@ import {
   registerUser,
   seedWorkspace,
   signInForFeatureTest,
-  verifyByEmail,
 } from "./support";
 
 /**
@@ -19,7 +18,6 @@ test("the owner transfers ownership to an admin, then leaves", async ({
   request,
 }) => {
   const owner = await registerUser(request);
-  await verifyByEmail(request, owner);
   const ws = await seedWorkspace(request, owner, "Transfer Co");
   const admin = await joinWorkspace(request, owner, ws, "admin");
 

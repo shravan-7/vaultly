@@ -7,7 +7,6 @@ import {
   seedVault,
   seedWorkspace,
   signInForFeatureTest,
-  verifyByEmail,
 } from "./support";
 
 /**
@@ -21,7 +20,6 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   request,
 }) => {
   const owner = await registerUser(request);
-  await verifyByEmail(request, owner);
   const ws = await seedWorkspace(request, owner, "Access Co");
   const vault = await seedVault(request, owner, ws, "Production");
   const secret = await request.post(`${API_BASE}/vaults/${vault}/secrets`, {

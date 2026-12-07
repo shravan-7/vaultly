@@ -96,6 +96,8 @@ func main() {
 		Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens),
 		// Workspace-scoped routes are authorized against the owner (ADR-030).
 		Workspace: middleware.RequireWorkspace(svcs.workspaces, zapLog),
+		// Workspaces need a verified email (Slice 4.1, ADR-048).
+		Verified: middleware.RequireVerifiedEmail(postgres.NewUserStore(db), zapLog),
 	}
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails

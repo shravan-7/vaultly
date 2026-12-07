@@ -8,7 +8,6 @@ import {
   seedVault,
   seedWorkspace,
   signInForFeatureTest,
-  verifyByEmail,
 } from "./support";
 
 /**
@@ -19,7 +18,6 @@ import {
 
 async function seedTeam(request: APIRequestContext, name: string) {
   const owner = await registerUser(request);
-  await verifyByEmail(request, owner);
   const ws = await seedWorkspace(request, owner, name);
   const vault = await seedVault(request, owner, ws, "Production");
   const secret = await request.post(`${API_BASE}/vaults/${vault}/secrets`, {

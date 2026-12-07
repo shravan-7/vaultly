@@ -8,9 +8,9 @@ import { ResendVerification } from "./resend-verification";
 /**
  * VerifyEmailBanner - the shell's standing reminder for an unverified address
  *
- * Shown on every app page until the address is verified, because teams
- * need it: joining or inviting a workspace requires a verified email. It
- * renders nothing while loading or once verified.
+ * Shown above account settings until the address is verified (elsewhere
+ * the verification wall stands in for the page, Slice 4.1). It renders
+ * nothing while loading or once verified.
  */
 export function VerifyEmailBanner() {
   const { data: me } = useMe();
@@ -20,7 +20,7 @@ export function VerifyEmailBanner() {
     <div
       role="region"
       aria-label="Verify your email"
-      className="border-env-indigo-line bg-env-indigo-wash border-b px-4 py-3 sm:px-6 lg:px-10"
+      className="border-env-indigo-line bg-env-indigo-wash mb-6 rounded-sm border px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <MailWarning
@@ -33,7 +33,7 @@ export function VerifyEmailBanner() {
           <span className="font-semibold">Verify your email.</span>{" "}
           <span className="text-env-cream-mid">
             We sent a link to <span className="env-num text-env-cream">{me.email}</span>.
-            You&apos;ll need it to join or invite a team.
+            You&apos;ll need it to use workspaces.
           </span>
         </p>
         <ResendVerification className={`${buttonStyles.outline} h-8 px-3 text-[12px]`} />
