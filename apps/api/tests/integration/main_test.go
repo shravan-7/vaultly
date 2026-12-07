@@ -220,8 +220,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	memberships := postgres.NewMembershipStore(dbPool)
 	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), memberships, auditStore, transactor)
 	inviteMailer := mock.NewInviteMailer()
+	inviteStore := postgres.NewInviteStore(dbPool)
 	inviteSvc := service.NewInviteService(&service.InviteDeps{
-		Invites: postgres.NewInviteStore(dbPool), Workspaces: workspaceSvc, Members: memberships, Users: userStore,
+		Invites: inviteStore, Workspaces: workspaceSvc, Members: memberships, Users: userStore,
 		Mailer: inviteMailer, Limiter: ratelimit.NewRedisStore(rdb), Audit: auditStore, Tx: transactor,
 	})
 	vaultStore := postgres.NewVaultStore(dbPool)
@@ -257,7 +258,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Share:     handler.NewShareHandler(shareSvc, logger),
 		Invite:    handler.NewInviteHandler(inviteSvc),
 		Member: handler.NewMemberHandler(service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Audit: auditStore, Tx: transactor,
+			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Audit: auditStore, Tx: transactor,
 		})),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}

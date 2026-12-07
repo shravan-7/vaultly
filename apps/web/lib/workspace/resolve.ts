@@ -61,13 +61,18 @@ export function forgetWorkspace(workspaceId: string, { notify = true } = {}) {
   if (notify && lost) toast.error(`You no longer have access to ${lost.name}`);
 }
 
-/** The workspace a request was about: its X-Workspace-ID, or /workspaces/{id}. */
-function requestWorkspaceId(config: { url?: string; headers?: unknown }): string | null {
+/**
+ * The workspace a refused request was about. A /workspaces/{id} route is
+ * authorized against the id in its path (the X-Workspace-ID header there is
+ * just the current workspace, stamped on every request), so the path wins;
+ * other routes are about the header's workspace.
+ */
+export function requestWorkspaceId(config: { url?: string; headers?: unknown }): string | null {
+  const match = /^\/?workspaces\/([0-9a-f-]{36})(?:[/?#]|$)/i.exec(config.url ?? "");
+  if (match?.[1]) return match[1];
   const headers = config.headers as { get?: (name: string) => unknown } | undefined;
   const header = headers?.get?.("X-Workspace-ID");
-  if (typeof header === "string" && header) return header;
-  const match = /^\/?workspaces\/([0-9a-f-]{36})(?:\/|$)/i.exec(config.url ?? "");
-  return match?.[1] ?? null;
+  return typeof header === "string" && header ? header : null;
 }
 
 /**
@@ -85,15 +90,16 @@ export function registerWorkspaceInterceptor(client: AxiosInstance) {
     return config;
   });
   client.interceptors.response.use(undefined, (error: unknown) => {
-    if (
-      isAxiosError(error) &&
-      error.response?.status === 403 &&
-      (error.response.data as { error?: { code?: string } } | undefined)?.error?.code ===
-        WORKSPACE_ACCESS_DENIED &&
-      error.config
-    ) {
-      const workspaceId = requestWorkspaceId(error.config);
-      if (workspaceId) forgetWorkspace(workspaceId);
+    if (isAxiosError(error) && error.response?.status === 403 && error.config) {
+      const code = (error.response.data as { error?: { code?: string } } | undefined)?.error?.code;
+      if (code === WORKSPACE_ACCESS_DENIED) {
+        const workspaceId = requestWorkspaceId(error.config);
+        if (workspaceId) forgetWorkspace(workspaceId);
+      } else if (code === "forbidden") {
+        // Still a member, but the role can't do this: it may have just been
+        // changed, so refresh the roles the UI decides what to show from.
+        void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+      }
     }
     return Promise.reject(error);
   });

@@ -298,6 +298,33 @@ func (q *Queries) RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int
 	return result.RowsAffected(), nil
 }
 
+const revokeOpenInvitesBy = `-- name: RevokeOpenInvitesBy :execrows
+UPDATE workspace_invites
+SET revoked_at = now()
+WHERE workspace_id = $1
+  AND invited_by = $2
+  AND accepted_at IS NULL
+  AND revoked_at IS NULL
+  AND NOT (role::text = ANY ($3::text[]))
+`
+
+type RevokeOpenInvitesByParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	InvitedBy   pgtype.UUID `json:"invited_by"`
+	KeepRoles   []string    `json:"keep_roles"`
+}
+
+// Ends the open invites one person sent in a workspace, except those for a
+// role in keep_roles: when they leave or are removed (keep nothing), or are
+// demoted (keep what the new role may still grant). Slice 2.6.
+func (q *Queries) RevokeOpenInvitesBy(ctx context.Context, arg RevokeOpenInvitesByParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeOpenInvitesBy, arg.WorkspaceID, arg.InvitedBy, arg.KeepRoles)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const rotateInviteToken = `-- name: RotateInviteToken :one
 UPDATE workspace_invites
 SET token_hash = $1,

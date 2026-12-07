@@ -232,6 +232,16 @@ func TestMembers_RemovalCutsAccessAndRevokesLinks(t *testing.T) {
 	requireErrorCode(t, res.body, "workspace_access_denied")
 	res = app.listMembers(t, e.people["member"].token, e.ws, "")
 	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	// Whatever they try, they hear they're no longer a member, even for
+	// requests that would be refused for another reason too.
+	for _, res := range []response{
+		e.changeRole(t, "member", "member", "owner"),
+		e.remove(t, "member", "member"),
+		e.leave(t, "member"),
+	} {
+		assert.Equal(t, http.StatusForbidden, res.statusCode, string(res.body))
+		requireErrorCode(t, res.body, "workspace_access_denied")
+	}
 	for _, w := range app.listWorkspaces(t, e.people["member"].token) {
 		assert.NotEqual(t, e.ws, w.ID, "the workspace is gone from their list")
 	}
@@ -344,4 +354,42 @@ func TestMembers_RemovalRacesLinkCreation(t *testing.T) {
 		require.Zero(t, live, "round %d", i)
 		app.addMember(t, e.ws, e.people["member"].id, "member")
 	}
+}
+
+// An invite is only as good as its sender's right to grant it (#92 review):
+// a demoted admin's invites for roles they can no longer grant end, and a
+// removed admin's invites all end, so nobody joins on their word.
+func TestMembers_InvitesFollowTheSendersRights(t *testing.T) {
+	app.resetTables(t)
+	owner := app.verifiedPerson(t)
+	ws := app.createWorkspace(t, owner.token, "Acme")
+	admin := app.verifiedPerson(t)
+	res := app.invite(t, owner, ws.ID, admin.email, "admin")
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	require.Equal(t, http.StatusOK, app.acceptInvite(t, admin, app.inviteToken(t, admin.email)).statusCode)
+
+	invitee := app.verifiedPerson(t)
+	res = app.invite(t, admin, ws.ID, invitee.email, "member")
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	token := app.inviteToken(t, invitee.email)
+
+	res = app.do(t, http.MethodDelete, "/api/v1/workspaces/"+ws.ID+"/members/"+admin.id, nil, withBearer(owner.token))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	res = app.acceptInvite(t, invitee, token)
+	assert.Equal(t, http.StatusNotFound, res.statusCode, "the removed admin's invite is void: %s", res.body)
+
+	// Demotion: an admin demoted to member can't grant anything, so their
+	// open invites end too.
+	admin2 := app.verifiedPerson(t)
+	res = app.invite(t, owner, ws.ID, admin2.email, "admin")
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	require.Equal(t, http.StatusOK, app.acceptInvite(t, admin2, app.inviteToken(t, admin2.email)).statusCode)
+	other := app.verifiedPerson(t)
+	res = app.invite(t, admin2, ws.ID, other.email, "viewer")
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	res = app.do(t, http.MethodPatch, "/api/v1/workspaces/"+ws.ID+"/members/"+admin2.id+"/role",
+		map[string]string{"role": "member"}, withBearer(owner.token))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	res = app.acceptInvite(t, other, app.inviteToken(t, other.email))
+	assert.Equal(t, http.StatusNotFound, res.statusCode, string(res.body))
 }

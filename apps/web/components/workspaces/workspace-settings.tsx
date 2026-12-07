@@ -111,6 +111,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
     await leave.mutateAsync(workspace.id);
     toast.success("You left the workspace", `You no longer have access to ${workspace.name}.`);
     router.push("/workspaces");
+    leave.forget(workspace.id);
   };
 
   const onDelete = async () => {

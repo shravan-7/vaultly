@@ -20,7 +20,24 @@ func (f *fakeRevoker) RevokeAllBy(_ context.Context, workspaceID, createdBy uuid
 	return []service.ShareLink{{ID: uuid.New(), WorkspaceID: workspaceID, CreatedBy: createdBy, SecretLabel: "DB"}}, nil
 }
 
+// fakeInviteRevoker records each RevokeOpenBy call.
+type fakeInviteRevoker struct {
+	calls []struct {
+		by   uuid.UUID
+		keep []service.WorkspaceRole
+	}
+}
+
+func (f *fakeInviteRevoker) RevokeOpenBy(_ context.Context, _, invitedBy uuid.UUID, keep []service.WorkspaceRole) (int, error) {
+	f.calls = append(f.calls, struct {
+		by   uuid.UUID
+		keep []service.WorkspaceRole
+	}{invitedBy, keep})
+	return 0, nil
+}
+
 type memberFixture struct {
+	invites *fakeInviteRevoker
 	svc     *service.MemberService
 	store   *mock.WorkspaceStore
 	audit   *mock.AuditStore
@@ -36,7 +53,7 @@ func newMemberFixture(t *testing.T) *memberFixture {
 	audit, tx := mock.NewAuditStore(), mock.NewTransactor()
 	workspaces, store := newWorkspaceServiceWith(audit, tx)
 	f := &memberFixture{
-		store: store, audit: audit, links: &fakeRevoker{}, owner: uuid.New(),
+		store: store, audit: audit, links: &fakeRevoker{}, invites: &fakeInviteRevoker{}, owner: uuid.New(),
 		byRole: map[service.WorkspaceRole]uuid.UUID{}, context: context.Background(),
 	}
 	ws, err := workspaces.Create(f.context, f.owner, "Acme", "")
@@ -50,7 +67,7 @@ func newMemberFixture(t *testing.T) *memberFixture {
 		f.byRole[role] = id
 	}
 	f.svc = service.NewMemberService(&service.MemberDeps{
-		Workspaces: workspaces, Members: store, Links: f.links, Audit: audit, Tx: tx,
+		Workspaces: workspaces, Members: store, Links: f.links, Invites: f.invites, Audit: audit, Tx: tx,
 	})
 	return f
 }
@@ -109,4 +126,19 @@ func TestMemberLeave(t *testing.T) {
 	require.NoError(t, f.svc.Leave(f.context, viewer, f.ws))
 	require.ErrorIs(t, f.svc.Leave(f.context, viewer, f.ws), service.ErrWorkspaceForbidden)
 	assert.Contains(t, f.audit.Actions(), service.AuditMemberLeft)
+}
+
+// A demoted admin keeps no invites they can no longer grant; someone who
+// goes keeps none.
+func TestMember_InvitesFollowTheSendersRights(t *testing.T) {
+	f := newMemberFixture(t)
+	admin, member := f.byRole[service.RoleAdmin], f.byRole[service.RoleMember]
+	_, err := f.svc.ChangeRole(f.context, f.owner, f.ws, admin, service.RoleMember)
+	require.NoError(t, err)
+	require.NoError(t, f.svc.Remove(f.context, f.owner, f.ws, member))
+	require.Len(t, f.invites.calls, 2)
+	assert.Equal(t, admin, f.invites.calls[0].by)
+	assert.Empty(t, f.invites.calls[0].keep, "a member grants nothing")
+	assert.Equal(t, member, f.invites.calls[1].by)
+	assert.Empty(t, f.invites.calls[1].keep)
 }

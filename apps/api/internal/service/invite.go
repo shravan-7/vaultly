@@ -123,6 +123,9 @@ type InviteStore interface {
 	// token is ErrInviteNotFound.
 	Accept(ctx context.Context, id, userID uuid.UUID, tokenHash string) error
 	IsLiveMemberByEmail(ctx context.Context, workspaceID uuid.UUID, email string) (bool, error)
+	// RevokeOpenBy ends the open invites invitedBy sent in the workspace,
+	// except those for a role in keep, and returns how many (Slice 2.6).
+	RevokeOpenBy(ctx context.Context, workspaceID, invitedBy uuid.UUID, keep []WorkspaceRole) (int, error)
 }
 
 // InviteEmail is an invitation to deliver.

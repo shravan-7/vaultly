@@ -889,7 +889,8 @@ Changes a member's role (Slice 2.6). The owner may set any non-owner to
 `admin`, `member` or `viewer`; an admin may move members and viewers
 between `member` and `viewer`. Nobody changes their own role, and `owner`
 is never a target: ownership moves only by transfer. Setting the role a
-member already has changes nothing and isn't audited; a change is audited as
+member already has changes nothing and isn't audited. A demotion cancels the
+member's open invites for roles they can no longer grant; a change is audited as
 `member.role_changed` with `from` and `to`.
 
 **Request:**
@@ -930,7 +931,8 @@ admin only members and viewers. The membership row is kept with
 membership. In the same transaction, every still-usable share link they made
 in the workspace is revoked (`share_link.revoked` with `reason:
 member_removed`), and `member.removed` is audited with their role and the
-number of links revoked. Their secrets and history stay with the workspace.
+number of links revoked. Their open invites are canceled too. Their secrets and
+history stay with the workspace.
 
 Their access ends on their next request: every workspace request re-checks
 the membership, so no token needs revoking (ADR-041). That request gets

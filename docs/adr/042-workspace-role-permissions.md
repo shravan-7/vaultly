@@ -95,6 +95,12 @@ workspace (invitations, Slice 2.5), each role must already be limited.
      bearer credentials that outlive the session, so without this a removed
      member could keep reading secrets through links made before removal.
      Their secrets, versions and audit history stay with the workspace.
+   - **Invites follow their sender's rights.** Removing or leaving ends
+     every open invite the person sent; a demotion ends those for roles the
+     new role can't grant (all of them for a member or viewer). Otherwise
+     someone could join on the word of a person who no longer belongs, or
+     as a role their inviter can no longer grant. The counts are in the
+     audit metadata (`revokedInvites`).
    - **No link outlives a removal.** Creating a share link first takes a
      share lock on its creator's live membership. A removal running at the
      same time either waits and then revokes the new link, or has already

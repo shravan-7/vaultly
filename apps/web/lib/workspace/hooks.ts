@@ -103,12 +103,14 @@ export function useMemberActions(workspaceId: string) {
   };
 }
 
-/** Leave a workspace: it drops out of the list and its cache, quietly. */
+/**
+ * Leave a workspace. The caller navigates away first, then calls `forget`
+ * to drop it from the list and cache quietly, so the page they were on
+ * never re-renders with another workspace's data.
+ */
 export function useLeaveWorkspace() {
-  return useMutation({
-    mutationFn: (id: string) => workspaceService.leave(id),
-    onSuccess: (_data, id) => forgetWorkspace(id, { notify: false }),
-  });
+  const mutation = useMutation({ mutationFn: (id: string) => workspaceService.leave(id) });
+  return { ...mutation, forget: (id: string) => forgetWorkspace(id, { notify: false }) };
 }
 
 export function useCreateWorkspace() {

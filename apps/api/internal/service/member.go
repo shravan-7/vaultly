@@ -43,11 +43,18 @@ type ShareLinkRevoker interface {
 	RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID) ([]ShareLink, error)
 }
 
+// InviteRevoker ends the open invites someone sent, when they may no longer
+// grant them (InviteStore satisfies it).
+type InviteRevoker interface {
+	RevokeOpenBy(ctx context.Context, workspaceID, invitedBy uuid.UUID, keep []WorkspaceRole) (int, error)
+}
+
 // MemberDeps are the MemberService's collaborators.
 type MemberDeps struct {
 	Workspaces *WorkspaceService
 	Members    MembershipStore
 	Links      ShareLinkRevoker
+	Invites    InviteRevoker
 	Audit      AuditRecorder
 	Tx         Transactor
 }
@@ -118,6 +125,17 @@ func (s *MemberService) lockPair(ctx context.Context, workspaceID, callerID, tar
 	return a, b, nil
 }
 
+// metaRevokedInvites counts the open invites a change ended.
+const metaRevokedInvites = "revokedInvites"
+
+// grantable is the roles someone with role may still invite people as.
+func grantable(role WorkspaceRole) []WorkspaceRole {
+	if !role.Can(PermManageMembers) {
+		return nil
+	}
+	return AssignableRoles(role)
+}
+
 // mayManage reports whether caller may change or remove target: they manage
 // members, and target's role is one they could grant. So the owner manages
 // admins, members and viewers; an admin manages members and viewers; nobody
@@ -131,6 +149,11 @@ func mayManage(caller, target WorkspaceRole) bool {
 // viewer. Nobody changes their own role, and owner is never a target role.
 // Setting the role someone already has changes nothing and records nothing.
 func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, targetID uuid.UUID, role WorkspaceRole) (Member, error) {
+	// Membership first: someone no longer in the workspace hears that
+	// (workspace_access_denied), whatever else is wrong with the request.
+	if err := s.authorizeManager(ctx, callerID, workspaceID); err != nil {
+		return Member{}, err
+	}
 	switch {
 	case role == RoleOwner:
 		return Member{}, ErrOwnerRoleNotAssignable
@@ -138,9 +161,6 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 		return Member{}, ErrInvalidMemberRole
 	case callerID == targetID:
 		return Member{}, ErrCannotManageSelf
-	}
-	if err := s.authorizeManager(ctx, callerID, workspaceID); err != nil {
-		return Member{}, err
 	}
 	var target Member
 	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
@@ -155,14 +175,22 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 		if t.Role == role {
 			return nil
 		}
-		if err := s.d.Members.SetRole(ctx, workspaceID, targetID, role); err != nil {
-			return err
+		if setErr := s.d.Members.SetRole(ctx, workspaceID, targetID, role); setErr != nil {
+			return setErr
 		}
 		target.Role = role
+		// An invite is only as good as its sender's right to grant it: a
+		// demoted admin's invites for roles they can no longer grant end.
+		invites, err := s.d.Invites.RevokeOpenBy(ctx, workspaceID, targetID, grantable(role))
+		if err != nil {
+			return err
+		}
 		return s.d.Audit.Record(ctx, &AuditEvent{
 			WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
 			ResourceType: ResourceMember, ResourceID: actor(targetID), ResourceLabel: t.Email,
-			Metadata: map[string]any{metaEmail: t.Email, "from": string(t.Role), "to": string(role)},
+			Metadata: map[string]any{
+				metaEmail: t.Email, "from": string(t.Role), "to": string(role), metaRevokedInvites: invites,
+			},
 		})
 	})
 	if err != nil {
@@ -175,11 +203,11 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 // themselves, an admin only members and viewers. Their share links in the
 // workspace are revoked; their secrets and history stay.
 func (s *MemberService) Remove(ctx context.Context, callerID, workspaceID, targetID uuid.UUID) error {
-	if callerID == targetID {
-		return ErrCannotManageSelf
-	}
 	if err := s.authorizeManager(ctx, callerID, workspaceID); err != nil {
 		return err
+	}
+	if callerID == targetID {
+		return ErrCannotManageSelf
 	}
 	return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		caller, target, err := s.lockPair(ctx, workspaceID, callerID, targetID)
@@ -220,6 +248,12 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 	if err := s.d.Members.Remove(ctx, workspaceID, m.UserID); err != nil {
 		return err
 	}
+	// Their open invites end with them: nobody joins on the word of someone
+	// who is gone.
+	invites, err := s.d.Invites.RevokeOpenBy(ctx, workspaceID, m.UserID, nil)
+	if err != nil {
+		return err
+	}
 	links, err := s.d.Links.RevokeAllBy(ctx, workspaceID, m.UserID)
 	if err != nil {
 		return err
@@ -234,6 +268,8 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 	return s.d.Audit.Record(ctx, &AuditEvent{
 		WorkspaceID: workspaceID, ActorID: actor(actorID), Action: action,
 		ResourceType: ResourceMember, ResourceID: actor(m.UserID), ResourceLabel: m.Email,
-		Metadata: map[string]any{metaEmail: m.Email, metaRole: string(m.Role), "revokedShareLinks": len(links)},
+		Metadata: map[string]any{
+			metaEmail: m.Email, metaRole: string(m.Role), "revokedShareLinks": len(links), metaRevokedInvites: invites,
+		},
 	})
 }

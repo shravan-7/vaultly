@@ -309,6 +309,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	memberships := postgres.NewMembershipStore(db)
 	workspaces := service.NewWorkspaceService(postgres.NewWorkspaceStore(db), memberships, auditStore, transactor)
 	shareLinks := postgres.NewShareLinkStore(db)
+	invites := postgres.NewInviteStore(db)
 	return services{
 		user:         userService,
 		refresh:      refreshService,
@@ -316,12 +317,12 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		sessions:     sessionRevoker,
 		workspaces:   workspaces,
 		invites: service.NewInviteService(&service.InviteDeps{
-			Invites: postgres.NewInviteStore(db), Workspaces: workspaces, Members: memberships, Users: userStore,
+			Invites: invites, Workspaces: workspaces, Members: memberships, Users: userStore,
 			Mailer: outbox, Limiter: ratelimit.NewRedisStore(rdb.Client), Audit: auditStore, Tx: transactor,
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour,
 		}),
 		members: service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaces, Members: memberships, Links: shareLinks, Audit: auditStore, Tx: transactor,
+			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Audit: auditStore, Tx: transactor,
 		}),
 		vaults:  service.NewVaultService(vaultStore, auditStore, transactor),
 		secrets: service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),

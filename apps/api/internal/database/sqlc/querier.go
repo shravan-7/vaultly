@@ -182,6 +182,10 @@ type Querier interface {
 	// concurrent refresh.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int64, error)
+	// Ends the open invites one person sent in a workspace, except those for a
+	// role in keep_roles: when they leave or are removed (keep nothing), or are
+	// demoted (keep what the new role may still grant). Slice 2.6.
+	RevokeOpenInvitesBy(ctx context.Context, arg RevokeOpenInvitesByParams) (int64, error)
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	RevokeShareLink(ctx context.Context, arg RevokeShareLinkParams) (int64, error)
 	// Resending: a new token and expiry; the old link stops working.
