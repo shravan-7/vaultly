@@ -24,6 +24,9 @@ const (
 	// ShareRevokedRoleChanged: the creator's new role no longer opens the
 	// link's vault.
 	ShareRevokedRoleChanged = "role_changed"
+	// ShareRevokedVaultAccessExpired: the creator's grant had expired; the
+	// link was ended when access was given back, so it can't wake up.
+	ShareRevokedVaultAccessExpired = "vault_access_expired"
 )
 
 // Audit metadata keys for vault access events.
@@ -234,6 +237,13 @@ func (s *VaultAccessService) Grant(ctx context.Context, workspaceID, vaultID, us
 		}
 		if freeErr := s.freeSlot(ctx, vaultID, userID, now); freeErr != nil {
 			return freeErr
+		}
+		// With no live grant, any usable links they hold into the vault are
+		// dormant ones from an expired grant. A new grant must not wake
+		// them: sharing again is a new act (ADR-044 §5).
+		if _, revokeErr := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, a.UserID, userID,
+			ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccessExpired); revokeErr != nil {
+			return revokeErr
 		}
 		g, createErr := s.d.Grants.Create(ctx, &VaultGrant{
 			WorkspaceID: workspaceID, VaultID: vaultID, UserID: userID, GrantedBy: a.UserID, ExpiresAt: expiresAt,

@@ -439,6 +439,37 @@ func TestVaultAccess_LinksEndWhenTheGrantExpires(t *testing.T) {
 	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
 	assert.Equal(t, http.StatusGone, res.statusCode, string(res.body))
 	assert.NotContains(t, string(res.body), "hunter2")
+
+	// Access given back, by a new grant or a promotion, doesn't wake the
+	// dormant link: sharing again is a new act.
+	app.grantVault(t, e.people["admin"].token, e.ws, e.locked, member.id, nil)
+	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	assert.Equal(t, http.StatusGone, res.statusCode, string(res.body))
+	var reason string
+	require.NoError(t, app.pool.QueryRow(t.Context(),
+		`SELECT metadata->>'reason' FROM audit_logs WHERE action = 'share_link.revoked' AND resource_id = $1`, link.ID).Scan(&reason))
+	assert.Equal(t, "vault_access_expired", reason)
+}
+
+// Promotion ends links that only slept because the creator's grant had
+// expired; otherwise opening every vault would wake them.
+func TestVaultAccess_PromotionDoesNotWakeDormantLinks(t *testing.T) {
+	e := newAccessEnv(t)
+	owner, member := e.people["owner"], e.people["member"]
+	app.grantVault(t, owner.token, e.ws, e.locked, member.id, nil)
+	res := e.as(t, "member", http.MethodPost, "/vaults/"+e.locked+"/secrets/"+e.lockedSecret+"/share", map[string]any{"ttl": "7d"})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var link dto.CreatedShareLinkResponse
+	decodeData(t, res.body, &link)
+	_, err := app.pool.Exec(t.Context(), `UPDATE vault_memberships SET expires_at = created_at + interval '1 millisecond'
+		WHERE user_id = $1 AND revoked_at IS NULL`, member.id)
+	require.NoError(t, err)
+
+	res = app.do(t, http.MethodPatch, "/api/v1/workspaces/"+e.ws+"/members/"+member.id+"/role",
+		map[string]string{"role": "admin"}, withBearer(owner.token))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	res = app.do(t, http.MethodGet, "/api/v1/share/"+link.Token+"?reveal=true", nil)
+	assert.Equal(t, http.StatusGone, res.statusCode, string(res.body))
 }
 
 // Becoming an admin opens every vault, so the person's grants end rather

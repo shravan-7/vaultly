@@ -204,24 +204,47 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 		if t.Role == role {
 			return nil
 		}
-		if setErr := s.d.Members.SetRole(ctx, workspaceID, targetID, role); setErr != nil {
-			return setErr
-		}
-		target.Role = role
-		meta, err := s.endWhatTheRoleNoLongerAllows(ctx, workspaceID, callerID, &t, role)
-		if err != nil {
+		if err := s.setRole(ctx, workspaceID, callerID, &t, role); err != nil {
 			return err
 		}
-		return s.d.Audit.Record(ctx, &AuditEvent{
-			WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
-			ResourceType: ResourceMember, ResourceID: actor(targetID), ResourceLabel: t.Email,
-			Metadata: meta,
-		})
+		target.Role = role
+		return nil
 	})
 	if err != nil {
 		return Member{}, err
 	}
 	return target, nil
+}
+
+// setRole moves t to role inside the caller's transaction, ends what the
+// change makes stale, and records it.
+func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.UUID, t *Member, role WorkspaceRole) error {
+	// A promotion opens every vault, which would wake the person's dormant
+	// links into vaults they can't open now (an expired grant): end those
+	// first, while the old role still decides (ADR-044 §5).
+	dormant := 0
+	if !opensEveryVault(t.Role) && opensEveryVault(role) {
+		var err error
+		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
+			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedVaultAccessExpired); err != nil {
+			return err
+		}
+	}
+	if err := s.d.Members.SetRole(ctx, workspaceID, t.UserID, role); err != nil {
+		return err
+	}
+	meta, err := s.endWhatTheRoleNoLongerAllows(ctx, workspaceID, callerID, t, role)
+	if err != nil {
+		return err
+	}
+	if dormant > 0 {
+		meta[metaRevokedShareLinks] = dormant
+	}
+	return s.d.Audit.Record(ctx, &AuditEvent{
+		WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
+		ResourceType: ResourceMember, ResourceID: actor(t.UserID), ResourceLabel: t.Email,
+		Metadata: meta,
+	})
 }
 
 // endWhatTheRoleNoLongerAllows ends what t's new role can no longer back,
