@@ -128,10 +128,12 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	if err = testutil.ApplyMigrations(ctx, pool); err != nil {
-		log.Printf("integration tests skipped: apply migrations: %v", err)
+		// A broken migration is a failure, not a reason to skip: only a
+		// missing Docker skips the suite.
+		log.Printf("integration tests: apply migrations: %v", err)
 		pool.Close()
 		_ = container.Terminate(ctx)
-		os.Exit(0)
+		os.Exit(1)
 	}
 
 	redisContainer, redisURL, err := testutil.StartRedis(ctx)

@@ -180,9 +180,9 @@ type AccessRequestDeps struct {
 
 // AccessRequestService runs access requests (Slice 3.2).
 //
-// Approving locks the request (its guarded update), then the requester's
-// membership, then their grant: the same membership-then-grant order as
-// every other access change (ADR-044 §6). Emails are queued after commit,
+// Approving locks the requester's membership, then their grant (the
+// membership-then-grant order of every access change, ADR-044 §6), then
+// the request (its guarded update). Emails are queued after commit,
 // and a failure to queue one is logged, never undoes the decision.
 type AccessRequestService struct {
 	d AccessRequestDeps
@@ -283,7 +283,13 @@ func (s *AccessRequestService) decide(ctx context.Context, workspaceID, id uuid.
 
 // Approve grants the requester the vault, permanently (nil expiresAt) or
 // until expiresAt, in the same transaction as the decision. Someone who
-// gained access meanwhile is approved without a second grant.
+// already has access is approved without a second grant, and the request
+// records the access they actually have, not the one asked for.
+//
+// The grant is made first and the decision stored after, so the request
+// says what really happened. The guarded update still decides races: if
+// another reviewer got there first, it fails and the whole approval,
+// grant included, rolls back.
 func (s *AccessRequestService) Approve(ctx context.Context, workspaceID, id uuid.UUID, expiresAt *time.Time) (AccessRequest, error) {
 	a, err := requirePermission(ctx, workspaceID, PermManageVaultAccess)
 	if err != nil {
@@ -294,18 +300,24 @@ func (s *AccessRequestService) Approve(ctx context.Context, workspaceID, id uuid
 	}
 	var r AccessRequest
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		var txErr error
-		if r, txErr = s.decide(ctx, workspaceID, id, &AccessRequestDecision{
-			Status: AccessRequestApproved, ReviewedBy: a.UserID, GrantExpiresAt: expiresAt,
-		}); txErr != nil {
-			return txErr
-		}
-		granted, txErr := s.grantRequested(ctx, &r, a.UserID, expiresAt)
+		pending, txErr := s.d.Requests.Get(ctx, workspaceID, id)
 		if txErr != nil {
 			return txErr
 		}
+		if pending.Status != AccessRequestPending {
+			return ErrAccessRequestNotPending
+		}
+		access, txErr := s.grantRequested(ctx, &pending, a.UserID, expiresAt)
+		if txErr != nil {
+			return txErr
+		}
+		if r, txErr = s.decide(ctx, workspaceID, id, &AccessRequestDecision{
+			Status: AccessRequestApproved, ReviewedBy: a.UserID, GrantExpiresAt: access.expiresAt,
+		}); txErr != nil {
+			return txErr
+		}
 		return s.record(ctx, &r, a.UserID, AuditAccessApproved, map[string]any{
-			metaExpiresAt: formatExpiry(expiresAt), "grantCreated": granted,
+			metaExpiresAt: formatExpiry(access.expiresAt), "grantCreated": access.created,
 		})
 	})
 	if err != nil {
@@ -315,33 +327,44 @@ func (s *AccessRequestService) Approve(ctx context.Context, workspaceID, id uuid
 	return r, nil
 }
 
-// grantRequested gives r's requester the vault and reports whether a new
-// grant was made. Their membership is locked first; someone who left is
-// ErrAccessRequestRequesterGone.
-func (s *AccessRequestService) grantRequested(ctx context.Context, r *AccessRequest, reviewer uuid.UUID, expiresAt *time.Time) (bool, error) {
+// requestedAccess is what approving gave the requester: whether a new grant
+// was made, and when their access ends (nil: permanent, or full access).
+type requestedAccess struct {
+	created   bool
+	expiresAt *time.Time
+}
+
+// grantRequested gives r's requester the vault. Their membership is locked
+// first; someone who left is ErrAccessRequestRequesterGone. An owner or
+// admin, or someone with a live grant, keeps the access they have.
+func (s *AccessRequestService) grantRequested(ctx context.Context, r *AccessRequest, reviewer uuid.UUID, expiresAt *time.Time) (requestedAccess, error) {
 	v, err := s.d.Access.d.Vaults.Get(ctx, r.WorkspaceID, r.VaultID)
 	if err != nil {
-		return false, err
+		return requestedAccess{}, err
 	}
 	m, err := s.d.Access.lockMember(ctx, r.WorkspaceID, r.RequesterID)
 	if errors.Is(err, ErrMemberNotFound) {
-		return false, ErrAccessRequestRequesterGone
+		return requestedAccess{}, ErrAccessRequestRequesterGone
 	}
 	if err != nil {
-		return false, err
+		return requestedAccess{}, err
 	}
 	if opensEveryVault(m.Role) {
-		return false, nil
+		return requestedAccess{}, nil
 	}
 	requestID := r.ID
 	_, err = s.d.Access.grantTo(ctx, &v, &m, reviewer, expiresAt, &requestID)
 	switch {
 	case errors.Is(err, ErrVaultGrantExists):
-		return false, nil
+		existing, lockErr := s.d.Access.d.Grants.LockUnrevoked(ctx, r.VaultID, r.RequesterID)
+		if lockErr != nil {
+			return requestedAccess{}, lockErr
+		}
+		return requestedAccess{expiresAt: existing.ExpiresAt}, nil
 	case err != nil:
-		return false, err
+		return requestedAccess{}, err
 	}
-	return true, nil
+	return requestedAccess{created: true, expiresAt: expiresAt}, nil
 }
 
 // Reject declines a pending request, with an optional reason the requester

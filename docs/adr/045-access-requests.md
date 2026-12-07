@@ -31,9 +31,19 @@ workflow.
 3. **Races.** Each transition is a guarded update (`WHERE status =
    'pending'`), so two reviewers acting at once can't both win. The loser
    gets 409. A partial unique index keeps one pending request per person per
-   vault. Approval then locks the requester's membership and their grant, in
-   the membership-then-grant order of ADR-044 §6. A requester who left in
-   the meantime gets 422, and the whole approval rolls back.
+   vault.
+
+   Approval works in this order:
+   1. It locks the requester's membership and grant, in the
+      membership-then-grant order of ADR-044 §6, and makes the grant.
+   2. Only then does it store the decision, so the request records the
+      access that was actually given. Someone who already had access keeps
+      their existing grant, and the request records that grant's expiry, not
+      the one asked for.
+
+   If another reviewer decided first, the guarded update fails and
+   everything rolls back, grant included. A requester who left in the
+   meantime gets 422, which also rolls back.
 
 4. **Who.** Any member or viewer may ask for a vault they can't open.
    Owners and admins can open every vault, so they never need to ask (422).
@@ -54,7 +64,9 @@ workflow.
    capped in length, as invitations do (ADR-043).
 
 6. **A per-person budget** of 20 new requests an hour, counted in the
-   database, stops anyone using requests to flood admins' inboxes.
+   database, stops anyone using requests to flood admins' inboxes. It is a
+   soft cap: the count isn't locked, so a burst of parallel requests can go
+   slightly over. The one-pending-per-vault index still bounds the total.
 
 7. **Dropped: "requests against expired secrets are blocked"** (PRD §11.2).
    A request is for a vault, not a secret. A vault whose secrets have all

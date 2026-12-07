@@ -206,12 +206,16 @@ func TestAccessRequests_ApproveEdgeCases(t *testing.T) {
 	e := newAccessEnv(t)
 	r := e.requestAccess(t, "member", "")
 	app.grantVault(t, e.people["owner"].token, e.ws, e.locked, e.people["member"].id, nil)
-	res := e.as(t, "admin", http.MethodPost, "/access-requests/"+r.ID+"/approve", map[string]any{})
+	res := e.as(t, "admin", http.MethodPost, "/access-requests/"+r.ID+"/approve",
+		map[string]any{"expiresAt": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 	var grants int
 	require.NoError(t, app.pool.QueryRow(t.Context(),
 		`SELECT count(*) FROM vault_memberships WHERE user_id = $1 AND revoked_at IS NULL`, e.people["member"].id).Scan(&grants))
 	assert.Equal(t, 1, grants)
+	var approvedReq dto.AccessRequestResponse
+	decodeData(t, res.body, &approvedReq)
+	assert.Nil(t, approvedReq.GrantExpiresAt, "records the permanent access they already had")
 
 	v := e.requestAccess(t, "viewer", "")
 	res = app.do(t, http.MethodPost, "/api/v1/workspaces/"+e.ws+"/leave", nil, withBearer(e.people["viewer"].token))
