@@ -155,6 +155,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
 		Audit:     handler.NewAuditHandler(svcs.audit, log),
 		Share:     handler.NewShareHandler(svcs.shares, log),
+		Invite:    handler.NewInviteHandler(svcs.invites),
 	}
 }
 
@@ -269,6 +270,7 @@ type services struct {
 	secrets      *service.SecretService
 	audit        *service.AuditService
 	shares       *service.ShareService
+	invites      *service.InviteService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -295,22 +297,29 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	if err != nil {
 		log.Fatal("failed to initialize secret encryption", zap.Error(err))
 	}
-	accountEmails := service.NewAccountEmails(singleUseTokenStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL),
-		ratelimit.NewRedisCooldown(rdb.Client), log)
+	outbox := mail.NewOutbox(queue, cipher, cfg.AppWebURL)
+	accountEmails := service.NewAccountEmails(singleUseTokenStore, outbox, ratelimit.NewRedisCooldown(rdb.Client), log)
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor,
 		accountEmails, log)
 	vaultStore := postgres.NewVaultStore(db)
 	auditStore := postgres.NewAuditStore(db)
 	secretStore := postgres.NewSecretStore(db)
+	memberships := postgres.NewMembershipStore(db)
+	workspaces := service.NewWorkspaceService(postgres.NewWorkspaceStore(db), memberships, auditStore, transactor)
 	return services{
 		user:         userService,
 		refresh:      refreshService,
 		accessTokens: accessTokenService,
 		sessions:     sessionRevoker,
-		workspaces:   service.NewWorkspaceService(postgres.NewWorkspaceStore(db), postgres.NewMembershipStore(db), auditStore, transactor),
-		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
-		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
-		audit:        service.NewAuditService(auditStore),
+		workspaces:   workspaces,
+		invites: service.NewInviteService(&service.InviteDeps{
+			Invites: postgres.NewInviteStore(db), Workspaces: workspaces, Members: memberships, Users: userStore,
+			Mailer: outbox, Limiter: ratelimit.NewRedisStore(rdb.Client), Audit: auditStore, Tx: transactor,
+			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour,
+		}),
+		vaults:  service.NewVaultService(vaultStore, auditStore, transactor),
+		secrets: service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
+		audit:   service.NewAuditService(auditStore),
 		shares: service.NewShareService(&service.ShareDeps{
 			Links:    postgres.NewShareLinkStore(db),
 			Secrets:  secretStore,

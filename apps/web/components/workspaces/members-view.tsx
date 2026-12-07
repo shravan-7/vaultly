@@ -6,7 +6,9 @@ import { EmptyState, LoadError, buttonStyles } from "@/components/app";
 import { useSession } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { useCurrentWorkspace, useMembers } from "@/lib/workspace/hooks";
+import { can } from "@/lib/workspace/permissions";
 import type { Member, WorkspaceRole } from "@/types";
+import { InviteMembers } from "./invite-members";
 
 const ROLE_LABEL: Record<WorkspaceRole, string> = {
   owner: "Owner",
@@ -19,8 +21,8 @@ const ROLE_LABEL: Record<WorkspaceRole, string> = {
  * MembersView - who belongs to the current workspace
  *
  * Every live member with their role and when they joined, owner first; you
- * are marked. Read-only for now: inviting, changing roles and removing
- * people arrive with Slices 2.5 and 2.6.
+ * are marked. Owners and admins also invite people here (Slice 2.5);
+ * changing roles and removing people arrive with Slice 2.6.
  */
 export function MembersView() {
   const { current, isPending: workspacePending } = useCurrentWorkspace();
@@ -52,43 +54,48 @@ export function MembersView() {
   }
 
   return (
-    <section aria-labelledby="members-heading" className="border-env-line rounded-sm border">
-      <header className="border-env-line flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="members-heading" className="text-env-cream text-[15px] font-semibold">
-          Members of {current?.name}
-        </h2>
-        <span className="env-num text-env-cream-dim text-[12px]">
-          {data.meta.total} {data.meta.total === 1 ? "member" : "members"}
-        </span>
-      </header>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-left">
-          <thead>
-            <tr className="border-env-line bg-env-ink-2 border-b">
-              <th scope="col" className="env-label px-5 py-3 font-normal">
-                Member
-              </th>
-              <th scope="col" className="env-label px-5 py-3 font-normal">
-                Role
-              </th>
-              <th scope="col" className="env-label px-5 py-3 font-normal">
-                Joined
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.members.map((m) => (
-              <MemberRow key={m.userId} member={m} isYou={m.userId === user?.id} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {data.meta.total > data.members.length && (
-        <p className="env-num text-env-cream-dim border-env-line border-t px-5 py-3 text-[12px]">
-          Showing {data.members.length} of {data.meta.total} members.
-        </p>
+    <div className="space-y-8">
+      {current && can(current.role, "manage_members") && (
+        <InviteMembers key={current.id} workspace={current} />
       )}
-    </section>
+      <section aria-labelledby="members-heading" className="border-env-line rounded-sm border">
+        <header className="border-env-line flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
+          <h2 id="members-heading" className="text-env-cream text-[15px] font-semibold">
+            Members of {current?.name}
+          </h2>
+          <span className="env-num text-env-cream-dim text-[12px]">
+            {data.meta.total} {data.meta.total === 1 ? "member" : "members"}
+          </span>
+        </header>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left">
+            <thead>
+              <tr className="border-env-line bg-env-ink-2 border-b">
+                <th scope="col" className="env-label px-5 py-3 font-normal">
+                  Member
+                </th>
+                <th scope="col" className="env-label px-5 py-3 font-normal">
+                  Role
+                </th>
+                <th scope="col" className="env-label px-5 py-3 font-normal">
+                  Joined
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.members.map((m) => (
+                <MemberRow key={m.userId} member={m} isYou={m.userId === user?.id} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {data.meta.total > data.members.length && (
+          <p className="env-num text-env-cream-dim border-env-line border-t px-5 py-3 text-[12px]">
+            Showing {data.members.length} of {data.meta.total} members.
+          </p>
+        )}
+      </section>
+    </div>
   );
 }
 

@@ -19,6 +19,7 @@ export type Permission =
   | "share_secrets"
   | "manage_share_links"
   | "view_audit"
+  | "manage_members"
   | "manage_workspace";
 
 export const ROLE_PERMISSIONS: Record<WorkspaceRole, readonly Permission[]> = {
@@ -31,6 +32,7 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, readonly Permission[]> = {
     "share_secrets",
     "manage_share_links",
     "view_audit",
+    "manage_members",
     "manage_workspace",
   ],
   admin: [
@@ -42,9 +44,21 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, readonly Permission[]> = {
     "share_secrets",
     "manage_share_links",
     "view_audit",
+    "manage_members",
   ],
   member: ["view", "reveal_secrets", "edit_secrets", "share_secrets"],
   viewer: ["view"],
+};
+
+/**
+ * The roles each role may grant (invite as; API WorkspaceRole.CanAssign).
+ * Nobody grants owner: ownership moves only by transfer.
+ */
+export const ASSIGNABLE_ROLES: Record<WorkspaceRole, readonly WorkspaceRole[]> = {
+  owner: ["admin", "member", "viewer"],
+  admin: ["member", "viewer"],
+  member: [],
+  viewer: [],
 };
 
 /** Whether `role` may do `permission`. No role (still loading) may do nothing. */

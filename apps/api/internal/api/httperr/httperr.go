@@ -63,7 +63,33 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromInviteError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+}
+
+// fromInviteError maps the invitation errors (Slice 2.5). A link that can't
+// be accepted any more (used, canceled, replaced, expired, unknown) is one
+// 404, so it says nothing about which.
+func fromInviteError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrInviteNotFound):
+		return apperrors.NotFound("This invite is no longer valid: it was used, canceled or replaced, or it expired.")
+	case errors.Is(err, service.ErrInviteAlreadyOpen):
+		return apperrors.Conflict("This address already has an open invite. Resend it instead.").WithField("email")
+	case errors.Is(err, service.ErrAlreadyMember):
+		return apperrors.Conflict("Already a member of this workspace.")
+	case errors.Is(err, service.ErrInviteWrongAccount):
+		return apperrors.Forbidden("This invite was sent to a different email address.")
+	case errors.Is(err, service.ErrEmailNotVerified):
+		return apperrors.New(apperrors.ErrEmailNotVerified, "Verify your email address first.", http.StatusForbidden)
+	case errors.Is(err, service.ErrInviteRateLimited):
+		return apperrors.New(apperrors.ErrRateLimitExceeded, "This workspace has sent too many invites. Try again in an hour.", http.StatusTooManyRequests)
+	case errors.Is(err, service.ErrInvalidInviteEmail):
+		return apperrors.ValidationError("Enter a valid email address.", "email")
+	case errors.Is(err, service.ErrInvalidInviteRole):
+		return apperrors.ValidationError("Role must be admin, member or viewer.", "role")
+	default:
+		return nil
+	}
 }
 
 // fromAccountEmailError maps the account email errors (Slice 2.1).

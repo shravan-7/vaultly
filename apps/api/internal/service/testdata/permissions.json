@@ -7,7 +7,8 @@
     "manage_vaults",
     "share_secrets",
     "manage_share_links",
-    "view_audit"
+    "view_audit",
+    "manage_members"
   ],
   "member": [
     "view",
@@ -24,6 +25,7 @@
     "share_secrets",
     "manage_share_links",
     "view_audit",
+    "manage_members",
     "manage_workspace"
   ],
   "viewer": [

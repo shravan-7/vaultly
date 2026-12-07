@@ -43,7 +43,7 @@ func (d *Dispatcher) SendEmail(ctx context.Context, sealed []byte) error {
 	}
 	fields = append(fields, zap.String("template", string(env.Template)), zap.String("to", MaskAddress(env.To)))
 
-	msg, err := Render(env.Template, env.To, env.Data)
+	msg, err := Render(env.Template, env.To, &env.Data)
 	if err != nil {
 		d.log.Error("email render failed", append(fields, zap.Error(err))...)
 		return fmt.Errorf("%w: %w", err, asynq.SkipRetry)

@@ -29,6 +29,7 @@ func validConfig() *Config {
 		RateLimitFreeRPM:       60,
 		LoginMaxFailedAttempts: 5,
 		LoginLockoutMinutes:    15,
+		EmailInviteTTLHours:    48,
 		// OWASP Argon2id defaults — within the validated range.
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,
@@ -248,7 +249,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_FREE_RPM",
 		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
-		"APP_WEB_URL", "MAIL_DRIVER", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "SMTP_ADDR",
+		"APP_WEB_URL", "MAIL_DRIVER", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "SMTP_ADDR", "EMAIL_INVITE_TTL_HOURS",
 	} {
 		t.Setenv(name, "")
 	}
@@ -275,6 +276,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"the envDefault tag must match DefaultEmailFromAddress (tags can't use constants)")
 	assert.Equal(t, "Vaultly", cfg.EmailFromName)
 	assert.Equal(t, "localhost:1025", cfg.SMTPAddr)
+	assert.Equal(t, 48, cfg.EmailInviteTTLHours)
 }
 
 // JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (#56): it lets the

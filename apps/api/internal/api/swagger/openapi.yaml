@@ -694,6 +694,184 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/workspaces/{id}/invites:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Workspaces]
+      operationId: listInvites
+      summary: List open invites
+      description: Open invites (neither accepted nor canceled), newest first, including expired ones. Owner and admins (ADR-043).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The open invites.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Invite" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Workspaces]
+      operationId: createInvite
+      summary: Invite an email address
+      description: |
+        Emails a single-use link (`/invite#token=…`, 48 hours). The caller
+        needs `manage_members`, must be allowed to grant the role, and must
+        have a verified email. At most 20 invite emails per workspace per
+        hour (ADR-043).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [admin, member, viewer] }
+      responses:
+        "201":
+          description: The invite (the token travels only by email).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Invite" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/workspaces/{id}/invites/{inviteId}/resend:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Workspaces]
+      operationId: resendInvite
+      summary: Resend an invite
+      description: A new link and expiry; the old link stops working.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The invite.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Invite" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
+  /api/v1/workspaces/{id}/invites/{inviteId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: inviteId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Workspaces]
+      operationId: cancelInvite
+      summary: Cancel an invite
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Canceled; the link stops working.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/invites/inspect:
+    post:
+      tags: [Workspaces]
+      operationId: inspectInvite
+      summary: See what an invite link offers
+      description: The token goes in the body, never the path. A used, canceled, replaced, expired or unknown link is one 404.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteTokenRequest" }
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/InviteView" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/invites/accept:
+    post:
+      tags: [Workspaces]
+      operationId: acceptInvite
+      summary: Accept an invite
+      description: |
+        Signed in as the invited address, verified, and not already a
+        member. Single-use: of two racing accepts, one wins.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteTokenRequest" }
+      responses:
+        "200":
+          description: Joined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [workspaceId, role]
+                    properties:
+                      workspaceId: { type: string, format: uuid }
+                      role: { type: string, enum: [admin, member, viewer] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /api/v1/vaults:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -1726,6 +1904,37 @@ components:
         avatarUrl: { type: [string, "null"] }
         role: { type: string, enum: [owner, admin, member, viewer] }
         joinedAt: { type: string, format: date-time }
+
+    Invite:
+      type: object
+      required: [id, email, role, invitedBy, inviterName, expiresAt, expired, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [admin, member, viewer] }
+        invitedBy: { type: string, format: uuid }
+        inviterName: { type: string }
+        expiresAt: { type: string, format: date-time }
+        expired: { type: boolean }
+        createdAt: { type: string, format: date-time }
+
+    InviteView:
+      type: object
+      required: [workspaceId, workspaceName, inviterName, role, expiresAt, maskedEmail, forYou]
+      properties:
+        workspaceId: { type: string, format: uuid }
+        workspaceName: { type: string }
+        inviterName: { type: string }
+        role: { type: string, enum: [admin, member, viewer] }
+        expiresAt: { type: string, format: date-time }
+        maskedEmail: { type: string, description: The invited address, partly hidden. }
+        forYou: { type: boolean, description: Whether the signed-in account is the invited address. }
+
+    InviteTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 256 }
 
     Vault:
       type: object

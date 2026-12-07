@@ -61,6 +61,17 @@ export function linkTo(text: string, path: string): string {
   return link ?? "";
 }
 
+/**
+ * Verify `email` the way its owner would: read the verification email the
+ * worker delivered to Mailpit and spend its token.
+ */
+export async function verifyByEmail(request: APIRequestContext, email: string): Promise<void> {
+  const link = linkTo(await readEmail(request, email, "Verify your email"), "/verify-email#token=");
+  const token = new URL(link).hash.replace("#token=", "");
+  const res = await request.post(`${API_BASE}/auth/verify-email`, { data: { token } });
+  expect(res.status(), await res.text()).toBe(200);
+}
+
 /** Register a fresh user through the real API and return its email. */
 export async function registerUser(request: APIRequestContext): Promise<string> {
   const email = `e2e-${randomUUID().slice(0, 12)}@example.com`;

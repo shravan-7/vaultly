@@ -18,6 +18,7 @@ const (
 	TemplateVerifyEmail     Template = "verify_email"
 	TemplatePasswordReset   Template = "password_reset"
 	TemplatePasswordChanged Template = "password_changed"
+	TemplateWorkspaceInvite Template = "workspace_invite"
 )
 
 // subjects holds each template's subject line. A template without one is
@@ -26,6 +27,8 @@ var subjects = map[Template]string{
 	TemplateVerifyEmail:     "Verify your email for Vaultly",
 	TemplatePasswordReset:   "Reset your Vaultly password",
 	TemplatePasswordChanged: "Your Vaultly password was changed",
+	// Fixed, like every subject: no user-written text goes in a header.
+	TemplateWorkspaceInvite: "You're invited to a Vaultly workspace",
 }
 
 //go:embed templates/*.tmpl
@@ -43,22 +46,37 @@ var (
 )
 
 // Data is what a template can show. Every field is escaped by html/template
-// in the HTML part. There is no free text from users: account emails go to
+// in the HTML part. Account emails carry no free text from users: they go to
 // addresses not yet proven to belong to whoever chose the account's name
-// (see service.AccountEmail).
+// (see service.AccountEmail). Invitations name the workspace and the
+// inviter, a verified member, each capped in length (ADR-043).
 type Data struct {
 	Link      string // the one action the email offers
 	ExpiresIn string // human lifetime of the link, e.g. "24 hours"; empty for notices
+
+	// Invitations only.
+	InviterName   string `json:"inviterName,omitempty"`
+	InviterEmail  string `json:"inviterEmail,omitempty"`
+	WorkspaceName string `json:"workspaceName,omitempty"`
+	Role          string `json:"role,omitempty"`
+}
+
+// RoleArticle is "an" before "admin", else "a".
+func (d *Data) RoleArticle() string {
+	if d.Role == "admin" {
+		return "an"
+	}
+	return "a"
 }
 
 // Render renders template t for `to`.
-func Render(t Template, to string, d Data) (Message, error) {
+func Render(t Template, to string, d *Data) (Message, error) {
 	subject, ok := subjects[t]
 	if !ok {
 		return Message{}, fmt.Errorf("%w: unknown template %q", ErrPermanent, t)
 	}
 	view := struct {
-		Data
+		*Data
 		Subject string
 	}{d, subject}
 

@@ -18,10 +18,14 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 // Every template renders, in HTML and text, to exactly its reviewed golden
 // copy. A change to an email shows up as a diff in review.
 func TestRender_Golden(t *testing.T) {
-	data := Data{Link: "https://app.vaultly.test/verify-email#token=abc123", ExpiresIn: "24 hours"}
+	data := Data{
+		Link: "https://app.vaultly.test/verify-email#token=abc123", ExpiresIn: "24 hours",
+		// Invitations only; the other templates ignore them.
+		InviterName: "Grace <Hopper>", InviterEmail: "grace@example.com", WorkspaceName: "Acme & Co", Role: "admin",
+	}
 	for tmpl := range subjects {
 		t.Run(string(tmpl), func(t *testing.T) {
-			msg, err := Render(tmpl, "ada@example.com", data)
+			msg, err := Render(tmpl, "ada@example.com", &data)
 			require.NoError(t, err)
 			assert.Equal(t, "ada@example.com", msg.To)
 			assert.Equal(t, subjects[tmpl], msg.Subject)
@@ -45,7 +49,7 @@ func golden(t *testing.T, name, got string) {
 // html/template keeps the link an attribute value: a crafted link can't
 // break out of href.
 func TestRender_EscapesTheLink(t *testing.T) {
-	msg, err := Render(TemplateVerifyEmail, "x@example.com", Data{
+	msg, err := Render(TemplateVerifyEmail, "x@example.com", &Data{
 		Link: `https://x.test/v#token="><script>alert(1)</script>`, ExpiresIn: "24 hours",
 	})
 	require.NoError(t, err)
@@ -56,14 +60,14 @@ func TestRender_EscapesTheLink(t *testing.T) {
 // typed, and the address isn't proven theirs yet.
 func TestRender_GreetsWithoutAName(t *testing.T) {
 	for tmpl := range subjects {
-		msg, err := Render(tmpl, "x@example.com", Data{Link: "https://x.test/v#token=t", ExpiresIn: "24 hours"})
+		msg, err := Render(tmpl, "x@example.com", &Data{Link: "https://x.test/v#token=t", ExpiresIn: "24 hours"})
 		require.NoError(t, err)
 		assert.True(t, strings.HasPrefix(msg.Text, "Hi,\n"), msg.Text)
 	}
 }
 
 func TestRender_UnknownTemplateIsPermanent(t *testing.T) {
-	_, err := Render("nope", "x@example.com", Data{})
+	_, err := Render("nope", "x@example.com", &Data{})
 	assert.ErrorIs(t, err, ErrPermanent)
 }
 

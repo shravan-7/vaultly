@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { workspaceService, type CreateWorkspaceInput } from "@/services/workspaces";
-import type { Workspace } from "@/types";
+import type { Workspace, WorkspaceRole } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "./resolve";
 import { useWorkspaceStore } from "./store";
 
@@ -50,6 +50,37 @@ export function useMembers(workspaceId: string | null | undefined) {
     queryFn: () => workspaceService.members(workspaceId as string),
     enabled: !!workspaceId,
   });
+}
+
+/** The workspace's open invitations (owner and admins; Slice 2.5). */
+export function useInvites(workspaceId: string | null | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: workspaceScopedKey(workspaceId, "invites"),
+    queryFn: () => workspaceService.invites(workspaceId as string),
+    enabled: !!workspaceId && enabled,
+  });
+}
+
+/** Invite, resend and cancel; each refreshes the open invites. */
+export function useInviteActions(workspaceId: string) {
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, "invites") });
+  return {
+    invite: useMutation({
+      mutationFn: ({ email, role }: { email: string; role: WorkspaceRole }) =>
+        workspaceService.invite(workspaceId, email, role),
+      onSuccess: refresh,
+    }),
+    resend: useMutation({
+      mutationFn: (inviteId: string) => workspaceService.resendInvite(workspaceId, inviteId),
+      onSuccess: refresh,
+    }),
+    cancel: useMutation({
+      mutationFn: (inviteId: string) => workspaceService.cancelInvite(workspaceId, inviteId),
+      onSuccess: refresh,
+    }),
+  };
 }
 
 export function useCreateWorkspace() {

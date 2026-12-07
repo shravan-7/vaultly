@@ -37,6 +37,7 @@ type Handlers struct {
 	Version   *handler.SecretVersionHandler
 	Audit     *handler.AuditHandler
 	Share     *handler.ShareHandler
+	Invite    *handler.InviteHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -147,18 +148,13 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 			// A fresh verification link for the signed-in user, paced to one a
 			// minute (Slice 2.1, ADR-040).
 			r.Post("/auth/email-verification/resend", h.User.ResendEmailVerification)
+			// The invitee's side (Slice 2.5): the token is in the body.
+			r.Post("/invites/inspect", h.Invite.Inspect)
+			r.Post("/invites/accept", h.Invite.Accept)
 
 			// Workspace management (Slice 1.2). The workspace comes from the
 			// path: these routes manage workspaces rather than act in one.
-			r.Route("/workspaces", func(r chi.Router) {
-				r.Get("/", h.Workspace.List)
-				r.Post("/", h.Workspace.Create)
-				r.Get("/{id}", h.Workspace.Get)
-				r.Patch("/{id}", h.Workspace.Update)
-				r.Delete("/{id}", h.Workspace.Delete)
-				// Any member sees who else is in the workspace (Slice 2.3).
-				r.Get("/{id}/members", h.Workspace.Members)
-			})
+			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h) })
 
 			// Workspace-scoped routes: X-Workspace-ID is verified once here,
 			// and handlers read the workspace only from the context
@@ -176,6 +172,23 @@ func Setup(h Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logge
 	})
 
 	return r, nil
+}
+
+// mountWorkspaces mounts /workspaces: managing workspaces, their members and
+// their invitations. The workspace comes from the path.
+func mountWorkspaces(r chi.Router, h Handlers) {
+	r.Get("/", h.Workspace.List)
+	r.Post("/", h.Workspace.Create)
+	r.Get("/{id}", h.Workspace.Get)
+	r.Patch("/{id}", h.Workspace.Update)
+	r.Delete("/{id}", h.Workspace.Delete)
+	// Any member sees who else is in the workspace (Slice 2.3).
+	r.Get("/{id}/members", h.Workspace.Members)
+	// Invitations, for those who manage members (Slice 2.5).
+	r.Get("/{id}/invites", h.Invite.List)
+	r.Post("/{id}/invites", h.Invite.Create)
+	r.Post("/{id}/invites/{inviteId}/resend", h.Invite.Resend)
+	r.Delete("/{id}/invites/{inviteId}", h.Invite.Cancel)
 }
 
 // mountWorkspaceScoped mounts the routes that act inside the verified

@@ -540,6 +540,20 @@ type Workspace struct {
 	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type WorkspaceInvite struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Email       string             `json:"email"`
+	Role        WorkspaceRole      `json:"role"`
+	TokenHash   string             `json:"token_hash"`
+	InvitedBy   pgtype.UUID        `json:"invited_by"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	AcceptedAt  pgtype.Timestamptz `json:"accepted_at"`
+	AcceptedBy  pgtype.UUID        `json:"accepted_by"`
+	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type WorkspaceMembership struct {
 	ID          pgtype.UUID        `json:"id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`

@@ -22,3 +22,14 @@ export function useLocationValue<T>(read: (location: Location) => T): T | null {
 export function fragmentParam(location: Location, key: string): string {
   return new URLSearchParams(location.hash.slice(1)).get(key) ?? "";
 }
+
+/**
+ * The `?next=` path to return to after signing in, if it is a same-site
+ * path ("/invite"), else null. Anything that could leave the site
+ * ("//evil.test", "https://…", "/\\evil.test") is refused: no open redirect.
+ */
+export function safeNextPath(location: Location): string | null {
+  const next = new URLSearchParams(location.search).get("next");
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return null;
+  return next;
+}

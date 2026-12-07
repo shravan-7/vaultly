@@ -86,7 +86,9 @@ type testApp struct {
 	// helpers. TestAccountEmailPipeline_* covers the real queue and worker.
 	mail     *mock.AccountMailer
 	cooldown *mock.EmailCooldown
-	client   *http.Client // no cookie jar: refresh token is ferried explicitly
+	// invites records the invitation emails (Slice 2.5).
+	invites *mock.InviteMailer
+	client  *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -215,7 +217,13 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
 	auditStore := postgres.NewAuditStore(dbPool)
-	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), postgres.NewMembershipStore(dbPool), auditStore, transactor)
+	memberships := postgres.NewMembershipStore(dbPool)
+	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), memberships, auditStore, transactor)
+	inviteMailer := mock.NewInviteMailer()
+	inviteSvc := service.NewInviteService(&service.InviteDeps{
+		Invites: postgres.NewInviteStore(dbPool), Workspaces: workspaceSvc, Members: memberships, Users: userStore,
+		Mailer: inviteMailer, Limiter: ratelimit.NewRedisStore(rdb), Audit: auditStore, Tx: transactor,
+	})
 	vaultStore := postgres.NewVaultStore(dbPool)
 	// A fresh random master key per run: nothing committed, and ciphertext
 	// from one run can never open in another.
@@ -246,6 +254,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Version:   handler.NewSecretVersionHandler(secretSvc, secretHandler),
 		Audit:     handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
 		Share:     handler.NewShareHandler(shareSvc, logger),
+		Invite:    handler.NewInviteHandler(inviteSvc),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
 
@@ -280,6 +289,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		logs:        logs,
 		mail:        mailer,
 		cooldown:    cooldown,
+		invites:     inviteMailer,
 		client:      &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:     privB64,
 		jwtPub:      pubB64,
@@ -403,7 +413,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		// deliberate door, vaultly.audit_purge, set for this transaction only.
 		_, err := a.pool.Exec(ctx, `BEGIN;
 SET LOCAL vaultly.audit_purge = 'on';
-TRUNCATE audit_logs, share_links, secret_versions, secrets, vaults, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
+TRUNCATE audit_logs, share_links, secret_versions, secrets, vaults, workspace_invites, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
 COMMIT;`)
 		require.NoError(t, err)
 	})
