@@ -20,6 +20,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/mail"
+	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/ratelimit"
@@ -148,9 +149,12 @@ func main() {
 // and Redis so /readyz can ping both; /healthz stays dependency-free.
 func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtManager *jwt.Manager, cfg *config.Config, log *zap.Logger) router.Handlers {
 	secretHandler := handler.NewSecretHandler(svcs.secrets, log)
+	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log).
+		WithTwoFactor(svcs.twoFactor)
 	return router.Handlers{
 		Health:    handler.NewHealthHandler(db, rdb),
-		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log),
+		User:      userHandler,
+		TwoFactor: handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:     handler.NewVaultHandler(svcs.vaults),
 		Access:    handler.NewVaultAccessHandler(svcs.vaultAccess),
@@ -279,6 +283,7 @@ type services struct {
 	members      *service.MemberService
 	vaultAccess  *service.VaultAccessService
 	requests     *service.AccessRequestService
+	twoFactor    *service.TwoFactorService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -320,7 +325,13 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
 	})
+	twoFactor := service.NewTwoFactorService(&service.TwoFactorDeps{
+		Store: postgres.NewTwoFactorStore(db), Users: userStore, Passwords: userService, Sealer: cipher,
+		Challenges: mfachallenge.NewRedisStore(rdb.Client), Guard: loginGuard, Sessions: sessionRevoker,
+		Emails: accountEmails, Tx: transactor, Log: log,
+	})
 	return services{
+		twoFactor:    twoFactor,
 		user:         userService,
 		refresh:      refreshService,
 		accessTokens: accessTokenService,

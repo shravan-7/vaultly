@@ -232,14 +232,14 @@ Register a new user account. Creates a personal workspace automatically.
 
 Refresh token set as `HttpOnly` cookie.
 
-**Response `200` — 2FA required:**
+**Response `200` — two-factor on (Slice 4.2, ADR-049):** no session and no cookie yet. Complete it with `POST /auth/2fa/verify`.
 
 ```json
 {
   "data": {
-    "requires2fa": true,
-    "method": "totp",
-    "sessionToken": "<short-lived-token>"
+    "mfaRequired": true,
+    "mfaToken": "<challenge, valid 5 minutes, 5 codes>",
+    "methods": ["totp"]
   }
 }
 ```
@@ -496,62 +496,64 @@ OAuth callback — handled server-side. On success, issues tokens and redirects 
 
 ---
 
-### POST /auth/2fa/totp/setup
+### Two-factor authentication (Slice 4.2, ADR-049)
 
-**Auth required:** Yes
+An authenticator app (TOTP: SHA-1, 6 digits, 30 seconds, ±1 step) as a second sign-in step, with 10 single-use backup codes.
 
-Generates a new TOTP secret and returns a QR code URI. Does NOT enable 2FA yet — requires verification.
+#### POST /auth/2fa/verify
 
-**Request:** _(empty body)_
+**Auth required:** No (rate limited like `/auth/login`)
 
-**Response `200`:**
-
-```json
-{
-  "data": {
-    "otpauthUri": "otpauth://totp/Vaultly:jane@example.com?secret=BASE32SECRET&issuer=Vaultly",
-    "backupCodes": ["ABCD1234EF", "..."]
-  }
-}
-```
-
-Backup codes shown **once only** — not retrievable again.
-
----
-
-### POST /auth/2fa/totp/verify
-
-**Auth required:** Yes (or via `sessionToken` from login step)
-
-Verifies a TOTP code. On first call after setup, enables TOTP. On login 2FA step, issues full tokens.
-
-**Request:**
+The second sign-in step.
 
 ```json
-{
-  "code": "123456",
-  "sessionToken": "<from-login-response-if-2fa-step>"
-}
+{ "mfaToken": "<from /auth/login>", "code": "123456" }
 ```
 
-**Response `200` (2FA login step):**
+`code` is the app's 6-digit code, or a backup code (`xxxx-xxxx-xxxx-xxxx`; case and dashes don't matter).
 
-```json
-{
-  "data": {
-    "accessToken": "eyJ...",
-    "user": { "id": "uuid", "email": "...", "fullName": "..." }
-  }
-}
-```
+**Response `200`:** exactly as `POST /auth/login` without two-factor (access token in the body, refresh token in its cookie).
 
-**Response `200` (setup verification):**
+**Errors:**
+- `validation_error` (400): wrong code, a code already accepted (no replay), or a spent backup code.
+- `invalid_auth` (401): the challenge is unknown, expired, already used, or out of its 5 attempts. Sign in again.
+- `account_locked`: wrong codes count toward the sign-in lockout (ADR-027).
 
-```json
-{ "data": { "message": "TOTP two-factor authentication enabled." } }
-```
+#### GET /auth/2fa
 
-**Errors:** `invalid_2fa_code`, `bad_request`
+**Auth required:** Yes. `{ "totpEnabled": true, "backupCodesLeft": 9 }`
+
+#### POST /auth/2fa/totp/setup
+
+**Auth required:** Yes. `{ "password": "…" }`
+
+Starts setup: a new secret, kept pending until confirmed (replacing any earlier pending one). A working authenticator is never disturbed.
+
+**Response `200`:** `{ "secret": "BASE32", "uri": "otpauth://totp/Vaultly:jane@example.com?…" }`
+
+**Errors:** `validation_error` (wrong password), `conflict` (already on)
+
+#### POST /auth/2fa/totp/enable
+
+**Auth required:** Yes. `{ "code": "123456" }`, a code from the app for the pending secret.
+
+Turns two-factor on and ends every session. The account is emailed.
+
+**Response `200`:** `{ "backupCodes": ["…" ×10], "session": { <LoginResponse> } }`. The backup codes are shown once. `session` is this client's new session, and its refresh cookie is set.
+
+**Errors:** `validation_error` (wrong code), `conflict` (no setup in progress, or already on)
+
+#### POST /auth/2fa/totp/disable
+
+**Auth required:** Yes. `{ "password": "…", "code": "<app or backup code>" }`
+
+Turns two-factor off, deletes the backup codes, ends every session (`session` as above), and emails the account.
+
+#### POST /auth/2fa/backup-codes
+
+**Auth required:** Yes. `{ "password": "…", "code": "<app or backup code>" }`
+
+Replaces the backup codes. Answers `{ "backupCodes": [...] }`; the old codes stop working.
 
 ---
 

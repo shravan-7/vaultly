@@ -97,6 +97,21 @@ type UserHandler struct {
 	refreshCookie  *cookie.RefreshCookie
 	cfg            *config.Config
 	log            *zap.Logger
+	// twoFactor starts the second sign-in step (Slice 4.2); nil: none.
+	twoFactor TwoFactorChallenger
+}
+
+// TwoFactorChallenger starts a two-factor sign-in challenge.
+// *service.TwoFactorService satisfies it.
+type TwoFactorChallenger interface {
+	Challenge(ctx context.Context, userID uuid.UUID) (string, error)
+}
+
+// WithTwoFactor makes sign-in ask for a second factor from users who have
+// one on (Slice 4.2).
+func (h *UserHandler) WithTwoFactor(tf TwoFactorChallenger) *UserHandler {
+	h.twoFactor = tf
+	return h
 }
 
 // NewUserHandler creates a new user handler. Reset and verification tokens
@@ -155,46 +170,59 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID := user.ID
+	// Two-factor on (Slice 4.2): no session yet, only a short-lived
+	// challenge the second step completes.
+	if user.TOTPEnabled && h.twoFactor != nil {
+		token, chErr := h.twoFactor.Challenge(r.Context(), user.ID)
+		if chErr != nil {
+			response.Error(w, apperrors.Internal(chErr, "Failed to start two-factor sign-in."))
+			return
+		}
+		response.Success(w, http.StatusOK, dto.MFAChallengeResponse{MFARequired: true, MFAToken: token, Methods: []string{"totp"}})
+		return
+	}
+	h.issueSession(w, r, &user)
+}
 
-	// Create refresh token. The client IP comes from the realip middleware
-	// (replacing gin's c.ClientIP()) and the user agent from the request header.
+// issueSession signs user in and answers with the LoginResponse. Password
+// sign-in and the two-factor step both end here.
+func (h *UserHandler) issueSession(w http.ResponseWriter, r *http.Request, user *service.User) {
+	session, err := h.newSession(w, r, user)
+	if err != nil {
+		response.Error(w, apperrors.Internal(err, "Failed to sign in."))
+		return
+	}
+	response.Success(w, http.StatusOK, session)
+}
+
+// newSession issues a refresh token (set in its HttpOnly cookie) and an
+// access token for user, and returns the response body describing them.
+func (h *UserHandler) newSession(w http.ResponseWriter, r *http.Request, user *service.User) (dto.LoginResponse, error) {
 	refreshToken, err := h.refreshService.Issue(
 		r.Context(),
-		userID,
+		user.ID,
 		h.cfg.JWTRefreshTTL,
 		middleware.ClientIPFromContext(r.Context()),
 		r.Header.Get("User-Agent"),
 	)
 	if err != nil {
-		response.Error(w, apperrors.Internal(err, "Failed to create refresh token."))
-		return
+		return dto.LoginResponse{}, err
 	}
-
-	// Generate JWT access token with refresh token ID
-	accessToken, err := h.tokenManager.GenerateAccessToken(userID, &refreshToken.ID)
+	accessToken, err := h.tokenManager.GenerateAccessToken(user.ID, &refreshToken.ID)
 	if err != nil {
-		response.Error(w, apperrors.Internal(err, "Failed to generate access token."))
-		return
+		return dto.LoginResponse{}, err
 	}
-
-	userResp := dto.UserResponse{
-		ID:            userID.String(),
-		Email:         user.Email,
-		FullName:      user.FullName,
-		EmailVerified: user.EmailVerified,
-		CreatedAt:     formatTime(user.CreatedAt),
-	}
-
 	// Set the refresh-token cookie — HttpOnly; Secure; SameSite=Strict per
 	// SECURITY.md §3.2 — through the owning cookie module.
 	h.refreshCookie.Set(w, refreshToken.Token, h.cfg.JWTRefreshTTL)
-
-	response.Success(w, http.StatusOK, dto.LoginResponse{
+	return dto.LoginResponse{
 		AccessToken: accessToken,
 		ExpiresAt:   formatTime(refreshToken.ExpiresAt),
-		User:        userResp,
-	})
+		User: dto.UserResponse{
+			ID: user.ID.String(), Email: user.Email, FullName: user.FullName,
+			EmailVerified: user.EmailVerified, CreatedAt: formatTime(user.CreatedAt),
+		},
+	}, nil
 }
 
 // Refresh handles POST /api/v1/auth/refresh

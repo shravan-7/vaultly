@@ -1,22 +1,13 @@
 import type { Metadata } from "next";
-import { PageStub } from "@/components/app";
+import { TwoFactorSettings } from "@/components/account/two-factor-settings";
 
 /**
- * Security Settings
- *
- * TODO: Implement with:
- * - 2FA (TOTP setup/disable)
- * - Email OTP toggle
- * - Backup codes
+ * Security Settings - how you prove it's you: an authenticator app as a
+ * second sign-in step, with backup codes (Slice 4.2). Email codes (4.3)
+ * join it.
  */
 export const metadata: Metadata = { title: "Security" };
 
 export default function SecuritySettingsPage() {
-  return (
-    <PageStub
-      title="Security"
-      description="How you prove it's you: a second factor on sign-in, and codes that work when the authenticator doesn't."
-      planned={["TOTP authenticator setup and disable", "Email OTP toggle", "Backup codes"]}
-    />
-  );
+  return <TwoFactorSettings />;
 }

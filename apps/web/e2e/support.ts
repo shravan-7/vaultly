@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { ACCESS_TTL_SECONDS, API_BASE, MAILPIT_API, WEB_ORIGIN } from "./env";
 
@@ -332,4 +332,24 @@ export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic)
         : { data: [], meta: { page: 1, perPage: 1, total: 0 }, error: null };
     await route.fulfill({ response: real, json });
   });
+}
+
+/**
+ * The authenticator code (RFC 6238: SHA-1, 6 digits, 30 s) for a base32
+ * `secret` at `at` (ms), as an app would show it. For the two-factor specs
+ * (Slice 4.2).
+ */
+export function totpCode(secret: string, at = Date.now()): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const ch of secret.replace(/=+$/, "").toUpperCase()) {
+    bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
+  }
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 1000 / 30)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = (mac[mac.length - 1] ?? 0) & 0x0f;
+  const value = (mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
+  return value.toString().padStart(6, "0");
 }

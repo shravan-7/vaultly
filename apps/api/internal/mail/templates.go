@@ -15,10 +15,13 @@ type Template string
 
 // Templates.
 const (
-	TemplateVerifyEmail     Template = "verify_email"
-	TemplatePasswordReset   Template = "password_reset"
-	TemplatePasswordChanged Template = "password_changed"
-	TemplateWorkspaceInvite Template = "workspace_invite"
+	TemplateVerifyEmail Template = "verify_email"
+	// Two-factor notices (Slice 4.2).
+	TemplateTwoFactorEnabled  Template = "two_factor_enabled"
+	TemplateTwoFactorDisabled Template = "two_factor_disabled"
+	TemplatePasswordReset     Template = "password_reset"
+	TemplatePasswordChanged   Template = "password_changed"
+	TemplateWorkspaceInvite   Template = "workspace_invite"
 	// Access requests (Slice 3.2, ADR-045).
 	TemplateAccessRequested Template = "access_requested"
 	TemplateAccessApproved  Template = "access_approved"
@@ -32,9 +35,11 @@ const (
 // subjects holds each template's subject line. A template without one is
 // unknown.
 var subjects = map[Template]string{
-	TemplateVerifyEmail:     "Verify your email for Vaultly",
-	TemplatePasswordReset:   "Reset your Vaultly password",
-	TemplatePasswordChanged: "Your Vaultly password was changed",
+	TemplateVerifyEmail:       "Verify your email for Vaultly",
+	TemplatePasswordReset:     "Reset your Vaultly password",
+	TemplatePasswordChanged:   "Your Vaultly password was changed",
+	TemplateTwoFactorEnabled:  "Two-factor authentication was turned on",
+	TemplateTwoFactorDisabled: "Two-factor authentication was turned off",
 	// Fixed, like every subject: no user-written text goes in a header.
 	TemplateWorkspaceInvite: "You're invited to a Vaultly workspace",
 	TemplateAccessRequested: "Someone asked for access to a Vaultly vault",

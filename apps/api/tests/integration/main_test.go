@@ -42,6 +42,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
@@ -244,6 +245,12 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	if err != nil {
 		log.Fatalf("integration harness: cipher: %v", err)
 	}
+	twoFactorSvc := service.NewTwoFactorService(&service.TwoFactorDeps{
+		Store: postgres.NewTwoFactorStore(dbPool), Users: userStore, Passwords: userSvc, Sealer: secretCipher,
+		Challenges: mfachallenge.NewRedisStore(rdb), Guard: loginGuard, Sessions: sessions,
+		Emails: accountEmails, Tx: transactor, Log: logger,
+	})
+	userHandler.WithTwoFactor(twoFactorSvc)
 	secretStore := postgres.NewSecretStore(dbPool)
 	secretSvc := service.NewSecretService(secretStore, vaultStore, secretCipher, transactor, auditStore)
 	// Real Redis for unlock grants and the per-link unlock throttle; minimum
@@ -265,6 +272,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	handlers := router.Handlers{
 		Health:    healthHandler,
 		User:      userHandler,
+		TwoFactor: handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
 		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
 		Access:    handler.NewVaultAccessHandler(vaultAccess),

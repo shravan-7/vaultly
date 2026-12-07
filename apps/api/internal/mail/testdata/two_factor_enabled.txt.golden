@@ -1,0 +1,11 @@
+Hi,
+
+Two-factor authentication was just turned on for the Vaultly account using this address. Signing in now needs a code from an authenticator app, and every device signed in to the account was signed out.
+
+If this was you, keep your backup codes somewhere safe.
+
+If it wasn't, someone may have your password. Reset it now, then contact your workspace owner:
+https://app.vaultly.test/verify-email#token=abc123
+
+--
+Vaultly. We never ask for your password by email.

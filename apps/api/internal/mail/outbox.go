@@ -43,6 +43,9 @@ type Enqueuer interface {
 	EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)
 }
 
+// forgotPasswordPath is where a notice's "wasn't you?" link goes.
+const forgotPasswordPath = "/forgot-password"
+
 // accountEmails maps each account email to its template and the web page
 // its link opens. Notices (no token) link to a page that acts on nothing by
 // itself.
@@ -52,7 +55,10 @@ var accountEmails = map[service.AccountEmailKind]struct {
 }{
 	service.AccountEmailVerify:          {TemplateVerifyEmail, "/verify-email"},
 	service.AccountEmailPasswordReset:   {TemplatePasswordReset, "/reset-password"},
-	service.AccountEmailPasswordChanged: {TemplatePasswordChanged, "/forgot-password"},
+	service.AccountEmailPasswordChanged: {TemplatePasswordChanged, forgotPasswordPath},
+	// Two-factor notices (Slice 4.2): if it wasn't you, reset the password.
+	service.AccountEmailTwoFactorEnabled:  {TemplateTwoFactorEnabled, forgotPasswordPath},
+	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},
 }
 
 // Outbox is the API side of email: it satisfies service.AccountMailer by
