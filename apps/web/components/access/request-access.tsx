@@ -19,14 +19,17 @@ import { ACCESS_REQUEST_TEXT_MAX } from "@/services/access-requests";
  *
  * "Request access" opens a short form with an optional message. While the
  * request is pending the control reads "Requested" and offers to withdraw.
+ * Someone who asked before (their access expired, say) "Requests again".
  */
 export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultName: string }) {
-  const pending = useAccessRequests({ mine: true, status: "pending" });
+  const requests = useAccessRequests({ mine: true });
   const withdraw = useWithdrawRequest();
   const [open, setOpen] = useState(false);
-  const mine = pending.data?.find((r) => r.vaultId === vaultId);
+  const forVault = requests.data?.filter((r) => r.vaultId === vaultId) ?? [];
+  const mine = forVault.find((r) => r.status === "pending");
+  const askedBefore = forVault.length > 0;
 
-  if (pending.isPending) {
+  if (requests.isPending) {
     return (
       <div className="bg-env-cream-faint h-9 w-36 animate-pulse rounded-sm" aria-busy="true" />
     );
@@ -59,7 +62,7 @@ export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultNa
     <>
       <button type="button" className={buttonStyles.primary} onClick={() => setOpen(true)}>
         <Send size={14} strokeWidth={1.75} aria-hidden="true" />
-        Request access
+        {askedBefore ? "Request again" : "Request access"}
       </button>
       <RequestDialog open={open} onOpenChange={setOpen} vaultId={vaultId} vaultName={vaultName} />
     </>

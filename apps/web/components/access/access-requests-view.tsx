@@ -415,6 +415,10 @@ function describeMine(r: AccessRequest): string {
     case "pending":
       return "Waiting for an owner or admin";
     case "approved":
+      // Past its end, the expiry job will soon mark it expired (Slice 3.3).
+      if (r.grantExpiresAt && new Date(r.grantExpiresAt).getTime() <= Date.now()) {
+        return "Access ended";
+      }
       return r.grantExpiresAt
         ? `Access until ${formatDateTime(r.grantExpiresAt)}`
         : "Permanent access";

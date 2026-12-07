@@ -73,3 +73,20 @@ WHERE r.workspace_id = @workspace_id
         WHERE m.workspace_id = r.workspace_id AND m.user_id = r.requester_id AND m.removed_at IS NULL))
 ORDER BY (r.status = 'pending') DESC, r.created_at DESC, r.id
 LIMIT @page_limit OFFSET @page_offset;
+
+-- name: ExpireApprovedAccessRequest :execrows
+-- The grant an approval made has run out (Slice 3.3).
+UPDATE access_requests
+SET status = 'expired',
+    updated_at = now()
+WHERE id = @id
+  AND status = 'approved';
+
+-- name: SetAccessRequestGrantExpiry :execrows
+-- An admin extended or shortened the grant an approval made (Slice 3.3):
+-- grant_expires_at follows it, so the requester sees when access ends.
+UPDATE access_requests
+SET grant_expires_at = sqlc.narg(grant_expires_at),
+    updated_at = now()
+WHERE id = @id
+  AND status = 'approved';

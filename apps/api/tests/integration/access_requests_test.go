@@ -232,7 +232,13 @@ func TestAccessRequests_ApproveEdgeCases(t *testing.T) {
 // status, or -1 if the request failed. No assertions, so goroutines may
 // call it.
 func rawPost(ctx context.Context, url, token, workspaceID string) int {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader([]byte("{}")))
+	return rawCall(ctx, http.MethodPost, url, token, workspaceID, "{}")
+}
+
+// rawCall sends one request and returns only its status (-1 if it failed),
+// so it can run in a goroutine without asserting there.
+func rawCall(ctx context.Context, method, url, token, workspaceID, body string) int {
+	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader([]byte(body)))
 	if err != nil {
 		return -1
 	}

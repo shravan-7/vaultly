@@ -166,6 +166,7 @@ type Config struct {
 	WorkerTaskRetentionHours    int    `env:"WORKER_TASK_RETENTION_HOURS" envDefault:"24"`
 	CronPurgeSchedule           string `env:"CRON_PURGE_SCHEDULE" envDefault:"0 2 * * *"`
 	CronExpiryCheckSchedule     string `env:"CRON_EXPIRY_CHECK_SCHEDULE" envDefault:"0 0 * * *"`
+	CronVaultAccessSchedule     string `env:"CRON_VAULT_ACCESS_SCHEDULE" envDefault:"* * * * *"`
 
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
 	// fixed (not tunable); only the cost parameters are exposed. They are

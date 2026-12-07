@@ -11,10 +11,91 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimVaultGrantWarnings = `-- name: ClaimVaultGrantWarnings :many
+WITH due AS (
+    SELECT g.id
+    FROM vault_memberships g
+    JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
+    JOIN workspaces w ON w.id = g.workspace_id AND w.deleted_at IS NULL
+    JOIN workspace_memberships m
+      ON m.workspace_id = g.workspace_id
+     AND m.user_id = g.user_id
+     AND m.removed_at IS NULL
+    WHERE g.revoked_at IS NULL
+      AND g.warned_at IS NULL
+      AND g.expires_at > now()
+      AND g.expires_at <= now() + interval '1 hour'
+      AND g.expires_at - g.created_at > interval '1 hour'
+    ORDER BY g.expires_at, g.id
+    LIMIT $1
+    FOR UPDATE OF g SKIP LOCKED
+)
+UPDATE vault_memberships g
+SET warned_at = now()
+FROM due, vaults v, workspaces w, users u
+WHERE g.id = due.id
+  AND v.id = g.vault_id
+  AND w.id = g.workspace_id
+  AND u.id = g.user_id
+RETURNING g.id, g.workspace_id, g.vault_id, g.user_id, g.granted_by, g.expires_at,
+          g.access_request_id, g.created_at,
+          v.name AS vault_name, w.name AS workspace_name, u.email
+`
+
+type ClaimVaultGrantWarningsRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	VaultID         pgtype.UUID        `json:"vault_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	GrantedBy       pgtype.UUID        `json:"granted_by"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	AccessRequestID pgtype.UUID        `json:"access_request_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	VaultName       string             `json:"vault_name"`
+	WorkspaceName   string             `json:"workspace_name"`
+	Email           string             `json:"email"`
+}
+
+// The expiry job's warning (Slice 3.3): live grants ending within the hour,
+// not yet warned of, are marked warned and returned, so each is warned of
+// once. A grant that never ran longer than an hour isn't warned of: it was
+// short on purpose. Only live members of live vaults and workspaces.
+func (q *Queries) ClaimVaultGrantWarnings(ctx context.Context, batchSize int32) ([]ClaimVaultGrantWarningsRow, error) {
+	rows, err := q.db.Query(ctx, claimVaultGrantWarnings, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimVaultGrantWarningsRow{}
+	for rows.Next() {
+		var i ClaimVaultGrantWarningsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.VaultID,
+			&i.UserID,
+			&i.GrantedBy,
+			&i.ExpiresAt,
+			&i.AccessRequestID,
+			&i.CreatedAt,
+			&i.VaultName,
+			&i.WorkspaceName,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createVaultGrant = `-- name: CreateVaultGrant :one
 INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, expires_at, access_request_id)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id
+RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at
 `
 
 type CreateVaultGrantParams struct {
@@ -46,6 +127,7 @@ func (q *Queries) CreateVaultGrant(ctx context.Context, arg CreateVaultGrantPara
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.AccessRequestID,
+		&i.WarnedAt,
 	)
 	return i, err
 }
@@ -194,8 +276,77 @@ func (q *Queries) ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGran
 	return items, nil
 }
 
+const lockDueVaultGrants = `-- name: LockDueVaultGrants :many
+SELECT g.id, g.workspace_id, g.vault_id, g.user_id, g.granted_by, g.expires_at,
+       g.access_request_id, g.created_at,
+       v.name AS vault_name, w.name AS workspace_name, u.email,
+       (v.deleted_at IS NULL AND w.deleted_at IS NULL)::bool AS notify
+FROM vault_memberships g
+JOIN vaults v ON v.id = g.vault_id
+JOIN workspaces w ON w.id = g.workspace_id
+JOIN users u ON u.id = g.user_id
+WHERE g.revoked_at IS NULL
+  AND g.expires_at <= now()
+ORDER BY g.expires_at, g.id
+LIMIT $1
+FOR UPDATE OF g SKIP LOCKED
+`
+
+type LockDueVaultGrantsRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
+	VaultID         pgtype.UUID        `json:"vault_id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	GrantedBy       pgtype.UUID        `json:"granted_by"`
+	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
+	AccessRequestID pgtype.UUID        `json:"access_request_id"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	VaultName       string             `json:"vault_name"`
+	WorkspaceName   string             `json:"workspace_name"`
+	Email           string             `json:"email"`
+	Notify          bool               `json:"notify"`
+}
+
+// The expiry job (Slice 3.3): a batch of unrevoked grants past their expiry,
+// locked. SKIP LOCKED lets two workers split the work, never share a grant,
+// and steps around a grant an admin is changing right now (the next run
+// sees the outcome). notify is false when the vault or workspace is gone:
+// the grant still ends, but there is nothing to tell anyone about.
+func (q *Queries) LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error) {
+	rows, err := q.db.Query(ctx, lockDueVaultGrants, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockDueVaultGrantsRow{}
+	for rows.Next() {
+		var i LockDueVaultGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.VaultID,
+			&i.UserID,
+			&i.GrantedBy,
+			&i.ExpiresAt,
+			&i.AccessRequestID,
+			&i.CreatedAt,
+			&i.VaultName,
+			&i.WorkspaceName,
+			&i.Email,
+			&i.Notify,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUnrevokedVaultGrant = `-- name: LockUnrevokedVaultGrant :one
-SELECT id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id
+SELECT id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at
 FROM vault_memberships
 WHERE vault_id = $1
   AND user_id = $2
@@ -223,8 +374,47 @@ func (q *Queries) LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevoked
 		&i.RevokedAt,
 		&i.CreatedAt,
 		&i.AccessRequestID,
+		&i.WarnedAt,
 	)
 	return i, err
+}
+
+const lockVaultGrantsForUser = `-- name: LockVaultGrantsForUser :many
+SELECT id
+FROM vault_memberships
+WHERE workspace_id = $1
+  AND user_id = $2
+  AND revoked_at IS NULL
+ORDER BY id
+FOR UPDATE
+`
+
+type LockVaultGrantsForUserParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+// Every unrevoked grant a person holds in a workspace, locked before their
+// share links are touched (removal, leaving, a role change), so those paths
+// take grants before links, like the expiry job (ADR-046 §3).
+func (q *Queries) LockVaultGrantsForUser(ctx context.Context, arg LockVaultGrantsForUserParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockVaultGrantsForUser, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeVaultGrant = `-- name: RevokeVaultGrant :execrows
@@ -263,6 +453,40 @@ func (q *Queries) RevokeVaultGrantsForUser(ctx context.Context, arg RevokeVaultG
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setVaultGrantExpiry = `-- name: SetVaultGrantExpiry :one
+UPDATE vault_memberships
+SET expires_at = $1,
+    warned_at = NULL
+WHERE id = $2
+  AND revoked_at IS NULL
+RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at
+`
+
+type SetVaultGrantExpiryParams struct {
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	ID        pgtype.UUID        `json:"id"`
+}
+
+// Extends or shortens a live grant (Slice 3.3). The warning is re-armed, so
+// the new end is warned of too.
+func (q *Queries) SetVaultGrantExpiry(ctx context.Context, arg SetVaultGrantExpiryParams) (VaultMembership, error) {
+	row := q.db.QueryRow(ctx, setVaultGrantExpiry, arg.ExpiresAt, arg.ID)
+	var i VaultMembership
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.VaultID,
+		&i.UserID,
+		&i.GrantedBy,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.AccessRequestID,
+		&i.WarnedAt,
+	)
+	return i, err
 }
 
 const shareLockLiveVaultGrant = `-- name: ShareLockLiveVaultGrant :one

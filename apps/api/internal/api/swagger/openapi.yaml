@@ -1364,6 +1364,38 @@ paths:
       - $ref: "#/components/parameters/WorkspaceID"
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Vault access]
+      operationId: changeVaultAccess
+      summary: Extend or shorten someone's access to a vault
+      description: |
+        Changes a live grant's expiry, or makes it permanent (null), and
+        re-arms its "ends soon" warning. 404 when there is no live grant (one
+        that has run out can't be changed). Audited as `vault.access_changed`
+        (Slice 3.3, ADR-046).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChangeVaultAccessRequest" }
+      responses:
+        "200":
+          description: The changed grant.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/VaultGrant" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
     delete:
       tags: [Vault access]
       operationId: revokeVaultAccess
@@ -2370,6 +2402,11 @@ components:
       type: object
       properties:
         reason: { type: string, maxLength: 500 }
+    ChangeVaultAccessRequest:
+      type: object
+      required: [expiresAt]
+      properties:
+        expiresAt: { type: [string, "null"], format: date-time, description: The new end; null makes the grant permanent. }
     VaultGrant:
       type: object
       required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt]

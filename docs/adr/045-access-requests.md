@@ -23,7 +23,7 @@ workflow.
 
 2. **States.** The request starts `pending`. From there it becomes
    `approved`, `rejected` or `withdrawn`. An `approved` request becomes
-   `expired` when its time-limited grant runs out (Slice 3.3). The PRD's
+   `expired` when its time-limited grant runs out (Slice 3.3, ADR-046). The PRD's
    separate `ACTIVE` state is folded into `approved`: a permanent approval
    simply has no expiry. `withdrawn` is added to the existing
    `access_request_status` enum.

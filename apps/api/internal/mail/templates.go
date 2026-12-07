@@ -23,6 +23,10 @@ const (
 	TemplateAccessRequested Template = "access_requested"
 	TemplateAccessApproved  Template = "access_approved"
 	TemplateAccessRejected  Template = "access_rejected"
+
+	// Grant expiry (Slice 3.3).
+	TemplateAccessEnding Template = "access_ending"
+	TemplateAccessEnded  Template = "access_ended"
 )
 
 // subjects holds each template's subject line. A template without one is
@@ -36,6 +40,8 @@ var subjects = map[Template]string{
 	TemplateAccessRequested: "Someone asked for access to a Vaultly vault",
 	TemplateAccessApproved:  "Your Vaultly access request was approved",
 	TemplateAccessRejected:  "Your Vaultly access request was declined",
+	TemplateAccessEnding:    "Your access to a Vaultly vault ends soon",
+	TemplateAccessEnded:     "Your access to a Vaultly vault has ended",
 }
 
 //go:embed templates/*.tmpl
@@ -75,6 +81,9 @@ type Data struct {
 	RequesterEmail string `json:"requesterEmail,omitempty"`
 	Until          string `json:"until,omitempty"`
 	Reason         string `json:"reason,omitempty"`
+
+	// Grant expiry: when access to VaultName ends, or ended.
+	EndsAt string `json:"endsAt,omitempty"`
 }
 
 // RoleArticle is "an" before "admin", else "a".

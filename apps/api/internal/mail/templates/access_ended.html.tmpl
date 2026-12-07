@@ -1,0 +1,5 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your access to the vault <strong>{{.VaultName}}</strong> in the workspace <strong>{{.WorkspaceName}}</strong> ended at {{.EndsAt}}. If you still need it, you can request access again.</p>
+{{template "button" (button .Link "Request access again")}}
+{{template "footer" .}}

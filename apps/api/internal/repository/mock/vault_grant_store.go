@@ -17,11 +17,14 @@ type VaultGrantStore struct {
 	mu         sync.Mutex
 	grants     map[uuid.UUID]*grantRow
 	FullAccess []service.Member
+	// ExpiredRequests are the requests ExpireRequest moved to expired.
+	ExpiredRequests []uuid.UUID
 }
 
 type grantRow struct {
 	service.VaultGrant
 	revoked bool
+	warned  bool
 }
 
 // NewVaultGrantStore returns an empty grant store.
@@ -111,3 +114,60 @@ func (s *VaultGrantStore) ListLive(_ context.Context, workspaceID, vaultID uuid.
 func (s *VaultGrantStore) ListFullAccess(_ context.Context, _ uuid.UUID) ([]service.Member, error) {
 	return s.FullAccess, nil
 }
+
+func (s *VaultGrantStore) SetExpiry(_ context.Context, id uuid.UUID, expiresAt *time.Time) (service.VaultGrant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, ok := s.grants[id]
+	if !ok || g.revoked {
+		return service.VaultGrant{}, service.ErrVaultGrantNotFound
+	}
+	g.ExpiresAt = expiresAt
+	g.warned = false
+	return g.VaultGrant, nil
+}
+
+// LockDue returns the unrevoked grants past their expiry. Names and emails
+// are left empty.
+func (s *VaultGrantStore) LockDue(_ context.Context, limit int) ([]service.EndingGrant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	var out []service.EndingGrant
+	for _, g := range s.grants {
+		if len(out) < limit && !g.revoked && g.ExpiresAt != nil && !g.ExpiresAt.After(now) {
+			out = append(out, service.EndingGrant{VaultGrant: g.VaultGrant, Notify: true})
+		}
+	}
+	return out, nil
+}
+
+// ClaimWarnings claims the live grants ending within the hour, each once.
+func (s *VaultGrantStore) ClaimWarnings(_ context.Context, limit int) ([]service.EndingGrant, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	var out []service.EndingGrant
+	for _, g := range s.grants {
+		if len(out) < limit && !g.revoked && !g.warned && g.ExpiresAt != nil &&
+			g.ExpiresAt.After(now) && !g.ExpiresAt.After(now.Add(time.Hour)) {
+			g.warned = true
+			out = append(out, service.EndingGrant{VaultGrant: g.VaultGrant, Notify: true})
+		}
+	}
+	return out, nil
+}
+
+// ExpireRequest records the request as expired.
+func (s *VaultGrantStore) ExpireRequest(_ context.Context, requestID uuid.UUID) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ExpiredRequests = append(s.ExpiredRequests, requestID)
+	return true, nil
+}
+
+// SetRequestExpiry is a no-op.
+func (s *VaultGrantStore) SetRequestExpiry(context.Context, uuid.UUID, *time.Time) error { return nil }
+
+// LockAllFor is a no-op: the mock has no row locks.
+func (s *VaultGrantStore) LockAllFor(context.Context, uuid.UUID, uuid.UUID) error { return nil }

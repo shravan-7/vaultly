@@ -24,7 +24,12 @@ var envelopeAAD = []byte("vaultly/email/v1")
 // errUnknownAccountEmail is an account email kind with no template.
 var errUnknownAccountEmail = errors.New("unknown account email kind")
 
+// errUnknownAccessRequestEmail is an access request email kind with no
+// template.
 var errUnknownAccessRequestEmail = errors.New("unknown access request email kind")
+
+// errUnknownVaultAccessEmail is a grant expiry email kind with no template.
+var errUnknownVaultAccessEmail = errors.New("unknown vault access email kind")
 
 // envelope is what an email:send task carries, sealed.
 type envelope struct {
@@ -138,6 +143,28 @@ func (o *Outbox) SendAccessRequestEmail(ctx context.Context, e *service.AccessRe
 		}
 	}
 	return o.enqueue(ctx, &envelope{Template: t, To: e.To, Data: data})
+}
+
+// vaultAccessTemplates maps each grant expiry email to its template.
+var vaultAccessTemplates = map[service.VaultAccessEmailKind]Template{
+	service.VaultAccessEmailEnding: TemplateAccessEnding,
+	service.VaultAccessEmailEnded:  TemplateAccessEnded,
+}
+
+// SendVaultAccessEmail queues a grant expiry email (Slice 3.3): access ends
+// within the hour, or has ended. Both link to the vault: while access lasts
+// it opens, and afterwards its locked page offers to request access again.
+func (o *Outbox) SendVaultAccessEmail(ctx context.Context, e *service.VaultAccessEmail) error {
+	t, ok := vaultAccessTemplates[e.Kind]
+	if !ok {
+		return fmt.Errorf("outbox: %w %q", errUnknownVaultAccessEmail, e.Kind)
+	}
+	return o.enqueue(ctx, &envelope{Template: t, To: e.To, Data: Data{
+		Link:          o.webURL + "/vaults/" + url.PathEscape(e.VaultID.String()),
+		VaultName:     clip(e.VaultName, inviteTextMax),
+		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
+		EndsAt:        e.ExpiresAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+	}})
 }
 
 // clip shortens s to at most n runes, marking the cut, and flattens line

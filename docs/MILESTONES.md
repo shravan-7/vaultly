@@ -563,14 +563,14 @@ Members request access to a locked vault, with an optional message. Owners and a
 Everything around a time-limited grant running out: a worker job that revokes expired grants and their share links and marks their requests expired; a warning email an hour before and a notice after; admins extending or shortening grants; and "Request again" in the UI.
 
 **Acceptance Criteria:**
-- [ ] A grant past its expiry is revoked by the job within a minute, its request becomes `expired`, and `vault.access_expired` is audited with the system as actor
-- [ ] The person's share links into that vault are revoked when the grant expires
-- [ ] The member is warned by email about an hour before expiry (once) and told when access has ended
-- [ ] Owners and admins can extend or shorten a live grant (`vault.access_changed`)
-- [ ] An expired grant shows as expired in the UI, and the member can request access again
-- [ ] Running the job twice, or in two workers at once, revokes each grant once and sends each email once
-- [ ] Integration tests cover expiry, the warning window, extension, and concurrent job runs
-- [ ] E2E: a short grant expires, the member is locked out and requests again
+- [x] A grant past its expiry is revoked by the job within a minute, its request becomes `expired`, and `vault.access_expired` is audited with the system as actor
+- [x] The person's share links into that vault are revoked when the grant expires
+- [x] The member is warned by email about an hour before expiry (once) and told when access has ended
+- [x] Owners and admins can extend or shorten a live grant (`vault.access_changed`)
+- [x] An expired grant shows as expired in the UI, and the member can request access again
+- [x] Running the job twice, or in two workers at once, revokes each grant once and sends each email once
+- [x] Integration tests cover expiry, the warning window, extension, and concurrent job runs
+- [x] E2E: a short grant expires, the member is locked out and requests again
 
 ---
 

@@ -20,6 +20,7 @@ type VaultAccessService interface {
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID) (service.VaultAccessList, error)
 	Grant(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, expiresAt *time.Time) (service.VaultGrantView, error)
 	Revoke(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) error
+	Change(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, expiresAt *time.Time) (service.VaultGrantView, error)
 }
 
 // VaultAccessHandler serves /vaults/{id}/access (Slice 3.1, ADR-044): who
@@ -99,6 +100,33 @@ func (h *VaultAccessHandler) Grant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusCreated, toVaultGrantResponse(&g))
+}
+
+// Change handles PATCH /vaults/{id}/access/{userId} (Slice 3.3): extend or
+// shorten a live grant. expiresAt is required; null makes it permanent.
+func (h *VaultAccessHandler) Change(w http.ResponseWriter, r *http.Request) {
+	workspaceID, vaultID, ok := vaultInScope(w, r)
+	if !ok {
+		return
+	}
+	userID, ok := pathUUID(w, r, "userId", "Grant")
+	if !ok {
+		return
+	}
+	var req dto.ChangeVaultAccessRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	if !req.ExpiresAt.Set {
+		response.Error(w, apperrors.ValidationError("expiresAt is required (null for permanent access).", "expiresAt"))
+		return
+	}
+	g, err := h.access.Change(r.Context(), workspaceID, vaultID, userID, req.ExpiresAt.Value)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to change vault access."))
+		return
+	}
+	response.Success(w, http.StatusOK, toVaultGrantResponse(&g))
 }
 
 // Revoke handles DELETE /vaults/{id}/access/{userId}.

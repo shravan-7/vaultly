@@ -15,7 +15,13 @@ import {
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
-import { useGrantVaultAccess, useRevokeVaultAccess, useVaultAccess } from "@/lib/vaults/hooks";
+import { accessEndsLabel, useNow } from "@/lib/access/expiry";
+import {
+  useChangeVaultAccess,
+  useGrantVaultAccess,
+  useRevokeVaultAccess,
+  useVaultAccess,
+} from "@/lib/vaults/hooks";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { workspaceScopedKey } from "@/lib/workspace/resolve";
 import { workspaceService } from "@/services/workspaces";
@@ -45,13 +51,16 @@ export function grantExpiry(duration: Duration, now = Date.now()): string | null
  *
  * Owners and admins open every vault, so they're listed as full access.
  * Members and viewers need a grant: permanent, or until a time. Revoking a
- * grant also ends the share links that person made into the vault.
+ * grant also ends the share links that person made into the vault. A grant
+ * can be extended or shortened while it lasts (Slice 3.3).
  */
 export function VaultAccessPanel({ vault }: { vault: Vault }) {
   const access = useVaultAccess(vault.id, true);
   const [granting, setGranting] = useState(false);
   const [revoking, setRevoking] = useState<VaultGrant | null>(null);
+  const [extending, setExtending] = useState<VaultGrant | null>(null);
   const revoke = useRevokeVaultAccess(vault.id);
+  const now = useNow();
 
   const onRevoke = async () => {
     if (!revoking) return;
@@ -94,8 +103,16 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
           {access.data.grants.map((g) => (
             <AccessRow key={g.userId} name={personName(g)} email={g.email} role={g.role}>
               <span className="env-num text-env-cream-mid text-[12.5px]">
-                {g.expiresAt ? `Until ${formatDateTime(g.expiresAt)}` : "Permanent"}
+                {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
               </span>
+              <button
+                type="button"
+                className={buttonStyles.ghost}
+                onClick={() => setExtending(g)}
+                aria-label={`Extend ${personName(g)}'s access`}
+              >
+                Extend
+              </button>
               <button
                 type="button"
                 className={buttonStyles.ghost}
@@ -119,6 +136,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
         vault={vault}
         granted={access.data?.grants ?? []}
       />
+      <ChangeAccessDialog grant={extending} onClose={() => setExtending(null)} vault={vault} />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}
@@ -297,6 +315,105 @@ function GrantAccessDialog({
           </div>
         </form>
       )}
+    </Modal>
+  );
+}
+
+/** Extend or shorten a live grant, counting from now (Slice 3.3). */
+function ChangeAccessDialog({
+  grant,
+  onClose,
+  vault,
+}: {
+  grant: VaultGrant | null;
+  onClose: () => void;
+  vault: Vault;
+}) {
+  const change = useChangeVaultAccess(vault.id);
+  const [duration, setDuration] = useState<Duration>("7d");
+  const [error, setError] = useState<string | null>(null);
+
+  const close = () => {
+    if (change.isPending) return;
+    setDuration("7d");
+    setError(null);
+    onClose();
+  };
+
+  const submit = async () => {
+    if (!grant) return;
+    setError(null);
+    try {
+      const g = await change.mutateAsync({
+        userId: grant.userId,
+        expiresAt: grantExpiry(duration),
+      });
+      toast.success(
+        "Access changed",
+        `${personName(grant)} can open ${vault.name} ${g.expiresAt ? `until ${formatDateTime(g.expiresAt)}` : "permanently"}.`,
+      );
+      close();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  return (
+    <Modal
+      open={grant !== null}
+      onOpenChange={(open) => !open && close()}
+      title={grant ? `Change ${personName(grant)}'s access` : "Change access"}
+      description={
+        grant?.expiresAt
+          ? `Their access to ${vault.name} ends ${formatDateTime(grant.expiresAt)}. Pick a new end, counted from now.`
+          : `Their access to ${vault.name} is permanent. Pick an end, counted from now.`
+      }
+      width="sm"
+    >
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+        className="space-y-4"
+      >
+        <div>
+          <label htmlFor="change-duration" className={labelStyles}>
+            Access for
+          </label>
+          <select
+            id="change-duration"
+            value={duration}
+            onChange={(e) => setDuration(e.target.value as Duration)}
+            disabled={change.isPending}
+            className={`${fieldStyles} mt-2`}
+          >
+            {GRANT_DURATIONS.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        {error && (
+          <p role="alert" className={fieldErrorStyles}>
+            {error}
+          </p>
+        )}
+        <div className="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            className={buttonStyles.outline}
+            onClick={close}
+            disabled={change.isPending}
+          >
+            Cancel
+          </button>
+          <button type="submit" className={buttonStyles.primary} disabled={change.isPending}>
+            {change.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

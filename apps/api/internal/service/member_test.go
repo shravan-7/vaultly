@@ -28,6 +28,8 @@ func (f *fakeRevoker) RevokeAllBy(_ context.Context, workspaceID, createdBy uuid
 // fakeGrantRevoker records whose vault grants were revoked.
 type fakeGrantRevoker struct{ calls []uuid.UUID }
 
+func (f *fakeGrantRevoker) LockAllFor(context.Context, uuid.UUID, uuid.UUID) error { return nil }
+
 func (f *fakeGrantRevoker) RevokeAllFor(_ context.Context, _, userID uuid.UUID) (int, error) {
 	f.calls = append(f.calls, userID)
 	return 2, nil

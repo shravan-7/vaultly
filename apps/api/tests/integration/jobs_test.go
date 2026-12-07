@@ -102,7 +102,7 @@ func startWorkerWith(t *testing.T, email jobs.EmailSender) *asynq.Client {
 		Queues:      map[string]int{jobs.QueueCritical: 1, jobs.QueueDefault: 1, jobs.QueueLow: 1},
 		Logger:      zap.NewNop().Sugar(),
 	})
-	require.NoError(t, srv.Start(jobs.NewMux(jobs.Handlers{
+	require.NoError(t, srv.Start(jobs.NewMux(&jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(pool), zap.NewNop()),
 		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(pool), postgres.NewTransactor(pool),
 			postgres.NewAuditStore(pool), zap.NewNop()),

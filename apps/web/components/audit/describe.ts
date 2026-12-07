@@ -7,6 +7,7 @@ const REVOKE_REASON: Record<string, string> = {
   member_left: "its creator left",
   vault_access_revoked: "its creator lost access to the vault",
   role_changed: "its creator's new role can't open the vault",
+  vault_access_expired: "its creator's access to the vault expired",
 };
 
 /** "until 14 Dec 2026, 10:00" for a grant's expiry, or "permanently". */
@@ -104,6 +105,14 @@ export function describeEntry(e: AuditEntry): string {
       return `${str("email") ?? "someone"} withdrew it`;
     case "vault.access_granted":
       return `${str("email") ?? "someone"} · ${grantDuration(str("expiresAt"))}`;
+    case "vault.access_changed":
+      return `${str("email") ?? "someone"} · now ${grantDuration(str("expiresAt"))}`;
+    case "vault.access_expired": {
+      const revoked = num("revokedShareLinks") ?? 0;
+      return `${str("email") ?? "someone"}'s access ran out${
+        revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
+      }`;
+    }
     case "vault.access_revoked": {
       const revoked = num("revokedShareLinks") ?? 0;
       return `${str("email") ?? "someone"}${

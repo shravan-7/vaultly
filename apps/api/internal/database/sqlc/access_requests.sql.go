@@ -126,6 +126,23 @@ func (q *Queries) DecideAccessRequest(ctx context.Context, arg DecideAccessReque
 	return i, err
 }
 
+const expireApprovedAccessRequest = `-- name: ExpireApprovedAccessRequest :execrows
+UPDATE access_requests
+SET status = 'expired',
+    updated_at = now()
+WHERE id = $1
+  AND status = 'approved'
+`
+
+// The grant an approval made has run out (Slice 3.3).
+func (q *Queries) ExpireApprovedAccessRequest(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, expireApprovedAccessRequest, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAccessRequest = `-- name: GetAccessRequest :one
 SELECT r.id, r.workspace_id, r.vault_id, r.requester_id, r.message, r.status, r.reviewed_by, r.reviewed_at, r.grant_expires_at, r.rejection_reason, r.created_at, r.updated_at, v.name AS vault_name,
        u.email AS requester_email, u.full_name AS requester_name,
@@ -279,6 +296,29 @@ func (q *Queries) ListAccessRequests(ctx context.Context, arg ListAccessRequests
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAccessRequestGrantExpiry = `-- name: SetAccessRequestGrantExpiry :execrows
+UPDATE access_requests
+SET grant_expires_at = $1,
+    updated_at = now()
+WHERE id = $2
+  AND status = 'approved'
+`
+
+type SetAccessRequestGrantExpiryParams struct {
+	GrantExpiresAt pgtype.Timestamptz `json:"grant_expires_at"`
+	ID             pgtype.UUID        `json:"id"`
+}
+
+// An admin extended or shortened the grant an approval made (Slice 3.3):
+// grant_expires_at follows it, so the requester sees when access ends.
+func (q *Queries) SetAccessRequestGrantExpiry(ctx context.Context, arg SetAccessRequestGrantExpiryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAccessRequestGrantExpiry, arg.GrantExpiresAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const withdrawAccessRequest = `-- name: WithdrawAccessRequest :one

@@ -51,7 +51,15 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
     ],
   },
   { group: "Vaults", actions: ["vault.created", "vault.updated", "vault.deleted"] },
-  { group: "Vault access", actions: ["vault.access_granted", "vault.access_revoked"] },
+  {
+    group: "Vault access",
+    actions: [
+      "vault.access_granted",
+      "vault.access_changed",
+      "vault.access_revoked",
+      "vault.access_expired",
+    ],
+  },
   {
     group: "Access requests",
     actions: ["access.requested", "access.approved", "access.rejected", "access.withdrawn"],

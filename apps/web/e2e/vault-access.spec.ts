@@ -53,7 +53,14 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   await dialog.getByRole("button", { name: "Grant access" }).click();
   await expect(page.getByText("Access granted")).toBeVisible();
   const row = panel.getByRole("listitem").filter({ hasText: member });
-  await expect(row).toContainText("Until");
+  await expect(row).toContainText("Access until");
+
+  // Then extends it to 30 days (Slice 3.3).
+  await row.getByRole("button", { name: /^Extend/ }).click();
+  const extend = page.getByRole("dialog");
+  await extend.getByLabel("Access for").selectOption("30d");
+  await extend.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Access changed")).toBeVisible();
 
   // The member opens it now, and sees until when.
   await memberPage.goto("/vaults");
@@ -75,6 +82,6 @@ test("an admin grants a member a vault, then revokes it and the member is locked
     .getByRole("link", { name: /Prod DB/ })
     .first()
     .click();
-  await expect(memberPage.getByText("You no longer have access to this vault")).toBeVisible();
+  await expect(memberPage.getByText("Your access to this vault ended")).toBeVisible();
   await context.close();
 });

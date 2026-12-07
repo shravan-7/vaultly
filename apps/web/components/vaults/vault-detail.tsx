@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog, PageHeader, buttonStyles, toast } from "@/components/app";
 import { SecretList } from "@/components/secrets/secret-list";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { accessEnds, useNow } from "@/lib/access/expiry";
+import { formatDate } from "@/lib/format";
 import { useDeleteVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Vault } from "@/types";
@@ -40,6 +41,7 @@ function VaultBody({ vault }: { vault: Vault }) {
   const [deleting, setDeleting] = useState(false);
   const allowed = useCan();
   const secretCount = vault.secretCount ?? 0;
+  const now = useNow();
 
   const onDelete = async () => {
     await remove.mutateAsync(vault.id);
@@ -89,9 +91,7 @@ function VaultBody({ vault }: { vault: Vault }) {
           <div className="flex gap-1.5">
             <dt>access</dt>
             <dd className="text-env-cream-strong">
-              {vault.accessExpiresAt
-                ? `until ${formatDateTime(vault.accessExpiresAt)}`
-                : "permanent"}
+              {vault.accessExpiresAt ? accessEnds(vault.accessExpiresAt, now) : "permanent"}
             </dd>
           </div>
         )}

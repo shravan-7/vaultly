@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Lock, Plus, Search, Vault as VaultIcon } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { accessEndsLabel, useNow } from "@/lib/access/expiry";
+import { formatDate } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
 import { useVaults } from "@/lib/vaults/hooks";
 import type { Vault, Workspace } from "@/types";
@@ -164,6 +165,7 @@ function VaultList({
  */
 function VaultRowBody({ vault }: { vault: Vault }) {
   const locked = vault.access === "none";
+  const now = useNow();
   return (
     <>
       <VaultSwatch color={vault.color} size="lg" />
@@ -176,7 +178,7 @@ function VaultRowBody({ vault }: { vault: Vault }) {
         )}
         {vault.access === "granted" && vault.accessExpiresAt && (
           <span className="env-num text-env-cream-dim mt-0.5 block text-[12px]">
-            Access until {formatDateTime(vault.accessExpiresAt)}
+            {accessEndsLabel(vault.accessExpiresAt, now)}
           </span>
         )}
       </span>

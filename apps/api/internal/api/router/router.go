@@ -233,6 +233,7 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers) {
 		// Who can open the vault (Slice 3.1, ADR-044): owners and admins.
 		r.Get("/{id}/access", h.Access.List)
 		r.Post("/{id}/access", h.Access.Grant)
+		r.Patch("/{id}/access/{userId}", h.Access.Change)
 		r.Delete("/{id}/access/{userId}", h.Access.Revoke)
 
 		r.Route("/{id}/secrets", func(r chi.Router) {

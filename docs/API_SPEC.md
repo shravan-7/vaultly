@@ -1205,6 +1205,43 @@ Audited as `vault.access_granted` with `userId`, `email` and `expiresAt`.
 
 ---
 
+### PATCH /vaults/:id/access/:user_id
+
+**Role:** owner, admin (`manage_vault_access`, ADR-046)
+
+Extends or shortens a live grant, or makes it permanent. The "ends soon"
+warning is re-armed for the new end.
+
+**Request:**
+
+```json
+{ "expiresAt": "2026-06-20T10:00:00Z" }
+```
+
+- `expiresAt` (required): in the future and within a year, or `null` for
+  permanent access.
+- When an access request made the grant, the request's `grantExpiresAt`
+  follows.
+
+**Response `200`:** the grant, shaped like an entry of `grants` above.
+
+**Errors:**
+- `validation_error` (400): `expiresAt` missing or not in the future.
+- `not_found`: the vault, or no live grant. A grant that has already run
+  out can't be changed: grant access again instead.
+
+Audited as `vault.access_changed` with `userId`, `email`, `expiresAt` and
+`previousExpiresAt`.
+
+**Expiry (Slice 3.3, ADR-046):** access ends when `expiresAt` passes. Within
+a minute the worker's `vault_access:expire` job revokes the grant and the
+holder's share links into the vault (`reason: vault_access_expired`), marks
+the request that made it `expired`, and records `vault.access_expired` with
+the system as actor. The holder is emailed about an hour before (once) and
+when access has ended.
+
+---
+
 ### DELETE /vaults/:id/access/:user_id
 
 **Role:** owner, admin (`manage_vault_access`, ADR-044)

@@ -55,6 +55,7 @@ type ShareLinkRevoker interface {
 // VaultGrantRevoker ends every vault grant someone holds in a workspace when
 // they stop being a member (VaultGrantStore satisfies it).
 type VaultGrantRevoker interface {
+	LockAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error
 	RevokeAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error)
 }
 
@@ -219,13 +220,18 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 // setRole moves t to role inside the caller's transaction, ends what the
 // change makes stale, and records it.
 func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.UUID, t *Member, role WorkspaceRole) error {
+	// Grants before links, like the expiry job, so the two can't deadlock
+	// (ADR-046 §3).
+	if err := s.d.Grants.LockAllFor(ctx, workspaceID, t.UserID); err != nil {
+		return err
+	}
 	// A promotion opens every vault, which would wake the person's dormant
 	// links into vaults they can't open now (an expired grant): end those
 	// first, while the old role still decides (ADR-044 §5).
 	dormant := 0
 	if !opensEveryVault(t.Role) && opensEveryVault(role) {
 		var err error
-		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
+		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(callerID), t.UserID,
 			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedVaultAccessExpired); err != nil {
 			return err
 		}
@@ -272,7 +278,7 @@ func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, worksp
 		meta[metaRevokedVaultGrants] = grants
 	}
 	if opensEveryVault(t.Role) && !opensEveryVault(role) {
-		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
+		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(callerID), t.UserID,
 			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedRoleChanged)
 		if err != nil {
 			return nil, err
@@ -328,6 +334,11 @@ func (s *MemberService) Leave(ctx context.Context, userID, workspaceID uuid.UUID
 // end removes m, revokes their share links and records it all, inside the
 // caller's transaction. actorID is who did it (m themselves when leaving).
 func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID, m *Member, action, reason string) error {
+	// Grants before links, like the expiry job, so the two can't deadlock
+	// (ADR-046 §3).
+	if err := s.d.Grants.LockAllFor(ctx, workspaceID, m.UserID); err != nil {
+		return err
+	}
 	if err := s.d.Members.Remove(ctx, workspaceID, m.UserID); err != nil {
 		return err
 	}
@@ -337,7 +348,7 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 	if err != nil {
 		return err
 	}
-	links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actorID, m.UserID, ShareRevokeFilter{}, reason)
+	links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(actorID), m.UserID, ShareRevokeFilter{}, reason)
 	if err != nil {
 		return err
 	}
