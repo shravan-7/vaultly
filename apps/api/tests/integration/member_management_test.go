@@ -5,6 +5,7 @@ package integration
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -392,4 +393,44 @@ func TestMembers_InvitesFollowTheSendersRights(t *testing.T) {
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 	res = app.acceptInvite(t, other, app.inviteToken(t, other.email))
 	assert.Equal(t, http.StatusNotFound, res.statusCode, string(res.body))
+}
+
+// Demoting an admin while they send an invite never leaves an invite they
+// could no longer send: it is either refused or canceled by the demotion.
+func TestMembers_DemotionRacesInviting(t *testing.T) {
+	app.resetTables(t)
+	owner := app.verifiedPerson(t)
+	ws := app.createWorkspace(t, owner.token, "Acme")
+	admin := app.verifiedPerson(t)
+	app.addMember(t, ws.ID, admin.id, "admin")
+	setRole := func(role string) response {
+		return app.do(t, http.MethodPatch, "/api/v1/workspaces/"+ws.ID+"/members/"+admin.id+"/role",
+			map[string]string{"role": role}, withBearer(owner.token))
+	}
+	for i := 0; i < 8; i++ {
+		body := strings.NewReader(`{"email":"race` + strconv.Itoa(i) + `@example.com","role":"viewer"}`)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+			app.server.URL+"/api/v1/workspaces/"+ws.ID+"/invites", body)
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		withBearer(admin.token)(req)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			if resp, doErr := app.client.Do(req); doErr == nil {
+				_ = resp.Body.Close()
+			}
+		}()
+		res := setRole("member")
+		require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+		<-done
+
+		var open int
+		require.NoError(t, app.pool.QueryRow(t.Context(),
+			`SELECT count(*) FROM workspace_invites WHERE workspace_id = $1 AND invited_by = $2
+			   AND accepted_at IS NULL AND revoked_at IS NULL`, ws.ID, admin.id).Scan(&open))
+		require.Zero(t, open, "round %d", i)
+		res = setRole("admin")
+		require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	}
 }

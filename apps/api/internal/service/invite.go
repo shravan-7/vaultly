@@ -220,6 +220,9 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 
 	var inv Invite
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if lockErr := s.recheckInviter(ctx, inviterID, workspaceID, role); lockErr != nil {
+			return lockErr
+		}
 		if clearErr := s.clearExpiredInvite(ctx, workspaceID, email); clearErr != nil {
 			return clearErr
 		}
@@ -323,6 +326,9 @@ func (s *InviteService) Resend(ctx context.Context, userID, workspaceID, inviteI
 	}
 	var inv Invite
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if lockErr := s.recheckInviter(ctx, userID, workspaceID, open.Role); lockErr != nil {
+			return lockErr
+		}
 		var rotErr error
 		if inv, rotErr = s.d.Invites.RotateToken(ctx, workspaceID, inviteID, token.Hash, token.ExpiresAt); rotErr != nil {
 			return rotErr
@@ -452,6 +458,25 @@ func (s *InviteService) authorizeInviter(ctx context.Context, userID, workspaceI
 		return Workspace{}, User{}, ErrEmailNotVerified
 	}
 	return ws, inviter, nil
+}
+
+// recheckInviter repeats the role check inside the invite's transaction,
+// under a lock on the inviter's membership: the same lock a role change or
+// removal takes (Slice 2.6). A demotion or removal committing at the same
+// time either lands first, and the invite is refused, or waits and then
+// cancels the new invite along with the inviter's others.
+func (s *InviteService) recheckInviter(ctx context.Context, userID, workspaceID uuid.UUID, role WorkspaceRole) error {
+	m, err := s.d.Members.LockLive(ctx, workspaceID, userID)
+	if errors.Is(err, ErrMembershipNotFound) {
+		return ErrWorkspaceForbidden
+	}
+	if err != nil {
+		return err
+	}
+	if !m.Role.Can(PermManageMembers) || !m.Role.CanAssign(role) {
+		return ErrForbidden
+	}
+	return nil
 }
 
 // spendInviteBudget counts one invite email against the workspace's and the
