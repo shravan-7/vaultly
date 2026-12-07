@@ -108,6 +108,13 @@ func (s *vaultGrantStore) Revoke(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func (s *vaultGrantStore) LockAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error {
+	_, err := s.queries(ctx).LockVaultGrantsForUser(ctx, sqlc.LockVaultGrantsForUserParams{
+		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+	})
+	return err
+}
+
 func (s *vaultGrantStore) RevokeAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error) {
 	n, err := s.queries(ctx).RevokeVaultGrantsForUser(ctx, sqlc.RevokeVaultGrantsForUserParams{
 		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),

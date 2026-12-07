@@ -168,3 +168,6 @@ func (s *VaultGrantStore) ExpireRequest(_ context.Context, requestID uuid.UUID) 
 
 // SetRequestExpiry is a no-op.
 func (s *VaultGrantStore) SetRequestExpiry(context.Context, uuid.UUID, *time.Time) error { return nil }
+
+// LockAllFor is a no-op: the mock has no row locks.
+func (s *VaultGrantStore) LockAllFor(context.Context, uuid.UUID, uuid.UUID) error { return nil }

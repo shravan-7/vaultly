@@ -379,6 +379,44 @@ func (q *Queries) LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevoked
 	return i, err
 }
 
+const lockVaultGrantsForUser = `-- name: LockVaultGrantsForUser :many
+SELECT id
+FROM vault_memberships
+WHERE workspace_id = $1
+  AND user_id = $2
+  AND revoked_at IS NULL
+ORDER BY id
+FOR UPDATE
+`
+
+type LockVaultGrantsForUserParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+// Every unrevoked grant a person holds in a workspace, locked before their
+// share links are touched (removal, leaving, a role change), so those paths
+// take grants before links, like the expiry job (ADR-046 §3).
+func (q *Queries) LockVaultGrantsForUser(ctx context.Context, arg LockVaultGrantsForUserParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockVaultGrantsForUser, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeVaultGrant = `-- name: RevokeVaultGrant :execrows
 UPDATE vault_memberships
 SET revoked_at = now()

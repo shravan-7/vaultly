@@ -47,6 +47,12 @@ again.
    the claim commits: at most once. An email that fails to queue is logged
    and not retried.
 
+   The job locks a grant, then its holder's share links. Removing a member,
+   leaving and changing a role used to lock the links first and the grants
+   after, which could deadlock against the job. They now lock the person's
+   grants right after their membership, so every path takes membership,
+   then grants, then links.
+
 4. **The warning.** About an hour before a grant ends, its holder is
    emailed once. Grants that never lasted more than an hour aren't warned
    of: they were short on purpose, and the warning would arrive with the

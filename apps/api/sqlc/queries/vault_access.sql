@@ -145,3 +145,15 @@ WHERE g.id = due.id
 RETURNING g.id, g.workspace_id, g.vault_id, g.user_id, g.granted_by, g.expires_at,
           g.access_request_id, g.created_at,
           v.name AS vault_name, w.name AS workspace_name, u.email;
+
+-- name: LockVaultGrantsForUser :many
+-- Every unrevoked grant a person holds in a workspace, locked before their
+-- share links are touched (removal, leaving, a role change), so those paths
+-- take grants before links, like the expiry job (ADR-046 §3).
+SELECT id
+FROM vault_memberships
+WHERE workspace_id = @workspace_id
+  AND user_id = @user_id
+  AND revoked_at IS NULL
+ORDER BY id
+FOR UPDATE;

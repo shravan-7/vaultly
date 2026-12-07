@@ -279,3 +279,38 @@ func TestGrantExpiry_ConcurrentRuns(t *testing.T) {
 		assert.Len(t, app.expiryMail.To(p.email), len(vaults), "one email per grant")
 	}
 }
+
+// The job (grant, then links) racing a removal or a promotion of the same
+// person (who has a dormant link) deadlocks neither: every path locks
+// grants before links.
+func TestGrantExpiry_JobRacesRemovalAndPromotion(t *testing.T) {
+	for round := range 5 {
+		e := newAccessEnv(t)
+		member, viewer := e.people["member"], e.people["viewer"]
+		app.grantVault(t, e.people["owner"].token, e.ws, e.locked, member.id, nil)
+		app.grantVault(t, e.people["owner"].token, e.ws, e.locked, viewer.id, nil)
+		e.shareLocked(t, "member")
+		expireNow(t, member.id, e.locked)
+		expireNow(t, viewer.id, e.locked)
+
+		var wg sync.WaitGroup
+		var jobErr error
+		var removed, promoted int
+		owner := e.people["owner"].token
+		base := app.server.URL + "/api/v1/workspaces/" + e.ws + "/members/"
+		wg.Add(3)
+		go func() { defer wg.Done(); jobErr = app.vaultAccess.ExpireGrants(context.Background()) }()
+		go func() {
+			defer wg.Done()
+			removed = rawCall(t.Context(), http.MethodDelete, base+member.id, owner, e.ws, "")
+		}()
+		go func() {
+			defer wg.Done()
+			promoted = rawCall(t.Context(), http.MethodPatch, base+viewer.id+"/role", owner, e.ws, `{"role":"admin"}`)
+		}()
+		wg.Wait()
+		require.NoError(t, jobErr, "round %d", round)
+		require.Equal(t, http.StatusOK, removed, "round %d: remove", round)
+		require.Equal(t, http.StatusOK, promoted, "round %d: promote", round)
+	}
+}

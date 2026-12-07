@@ -197,6 +197,10 @@ type Querier interface {
 	// (Slice 3.1, ADR-044). With lost_access_only, only links into vaults the
 	// creator can no longer open (a role change earlier in the transaction).
 	LockUsableShareLinksByCreator(ctx context.Context, arg LockUsableShareLinksByCreatorParams) ([]LockUsableShareLinksByCreatorRow, error)
+	// Every unrevoked grant a person holds in a workspace, locked before their
+	// share links are touched (removal, leaving, a role change), so those paths
+	// take grants before links, like the expiry job (ADR-046 §3).
+	LockVaultGrantsForUser(ctx context.Context, arg LockVaultGrantsForUserParams) ([]pgtype.UUID, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	// Conditional, so two requests racing with one token can't both spend it:
 	// the loser matches no row (single-use under concurrency).

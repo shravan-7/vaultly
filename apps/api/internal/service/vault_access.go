@@ -149,6 +149,11 @@ type VaultGrantStore interface {
 	Create(ctx context.Context, g *VaultGrant) (VaultGrant, error)
 	// Revoke ends a grant, or ErrVaultGrantNotFound if already revoked.
 	Revoke(ctx context.Context, id uuid.UUID) error
+	// LockAllFor locks every unrevoked grant userID holds in the workspace.
+	// Anything that changes a person's grants and share links together locks
+	// membership, then grants, then links, the order the expiry job also
+	// follows (grant, then links), so they can't deadlock.
+	LockAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error
 	// RevokeAllFor ends every unrevoked grant userID holds in the workspace
 	// and returns how many.
 	RevokeAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error)
