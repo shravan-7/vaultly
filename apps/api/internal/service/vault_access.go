@@ -221,8 +221,8 @@ func (s *VaultAccessService) Grant(ctx context.Context, workspaceID, vaultID, us
 	if err != nil {
 		return VaultGrantView{}, err
 	}
-	if err := s.checkExpiry(expiresAt); err != nil {
-		return VaultGrantView{}, err
+	if expiryErr := s.checkExpiry(expiresAt); expiryErr != nil {
+		return VaultGrantView{}, expiryErr
 	}
 	var view VaultGrantView
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {

@@ -121,7 +121,7 @@ func TestAccessRequests_Refusals(t *testing.T) {
 	assert.Len(t, e.listRequests(t, "member", ""), 1)
 	assert.Len(t, e.listRequests(t, "viewer", ""), 1)
 	assert.Len(t, e.listRequests(t, "admin", "?status=pending"), 2)
-	assert.Len(t, e.listRequests(t, "admin", "?mine=true"), 0)
+	assert.Empty(t, e.listRequests(t, "admin", "?mine=true"))
 
 	// The hourly budget.
 	_, err := app.pool.Exec(t.Context(), `INSERT INTO access_requests (workspace_id, vault_id, requester_id, status)
@@ -238,7 +238,7 @@ func rawPost(ctx context.Context, url, token, workspaceID string) int {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("X-Workspace-ID", workspaceID)
+	req.Header.Set("X-Workspace-Id", workspaceID)
 	resp, err := app.client.Do(req)
 	if err != nil {
 		return -1

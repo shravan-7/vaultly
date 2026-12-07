@@ -24,6 +24,8 @@ var envelopeAAD = []byte("vaultly/email/v1")
 // errUnknownAccountEmail is an account email kind with no template.
 var errUnknownAccountEmail = errors.New("unknown account email kind")
 
+var errUnknownAccessRequestEmail = errors.New("unknown access request email kind")
+
 // envelope is what an email:send task carries, sealed.
 type envelope struct {
 	Template Template `json:"t"`
@@ -119,7 +121,7 @@ const accessReasonMax = 500
 func (o *Outbox) SendAccessRequestEmail(ctx context.Context, e *service.AccessRequestEmail) error {
 	t, ok := accessRequestTemplates[e.Kind]
 	if !ok {
-		return fmt.Errorf("outbox: unknown access request email %q", e.Kind)
+		return fmt.Errorf("outbox: %w %q", errUnknownAccessRequestEmail, e.Kind)
 	}
 	data := Data{
 		Link:           o.webURL + "/access-requests",

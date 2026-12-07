@@ -295,8 +295,8 @@ func (s *AccessRequestService) Approve(ctx context.Context, workspaceID, id uuid
 	if err != nil {
 		return AccessRequest{}, err
 	}
-	if err := s.d.Access.checkExpiry(expiresAt); err != nil {
-		return AccessRequest{}, err
+	if expiryErr := s.d.Access.checkExpiry(expiresAt); expiryErr != nil {
+		return AccessRequest{}, expiryErr
 	}
 	var r AccessRequest
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {

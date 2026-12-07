@@ -63,12 +63,12 @@ func requestInScope(w http.ResponseWriter, r *http.Request) (workspaceID, id uui
 }
 
 // respondRequest writes one request, or the mapped error.
-func respondRequest(w http.ResponseWriter, status int, req service.AccessRequest, err error, failMsg string) {
+func respondRequest(w http.ResponseWriter, status int, req *service.AccessRequest, err error, failMsg string) {
 	if err != nil {
 		response.Error(w, httperr.FromService(err, failMsg))
 		return
 	}
-	response.Success(w, status, toAccessRequestResponse(&req))
+	response.Success(w, status, toAccessRequestResponse(req))
 }
 
 // Create handles POST /access-requests.
@@ -87,7 +87,7 @@ func (h *AccessRequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created, err := h.requests.Create(r.Context(), scope.ID, vaultID, req.Message)
-	respondRequest(w, http.StatusCreated, created, err, "Failed to request access.")
+	respondRequest(w, http.StatusCreated, &created, err, "Failed to request access.")
 }
 
 // List handles GET /access-requests?status=&mine=&page=&perPage=.
@@ -122,7 +122,7 @@ func (h *AccessRequestHandler) Approve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	approved, err := h.requests.Approve(r.Context(), workspaceID, id, req.ExpiresAt)
-	respondRequest(w, http.StatusOK, approved, err, "Failed to approve the request.")
+	respondRequest(w, http.StatusOK, &approved, err, "Failed to approve the request.")
 }
 
 // Reject handles POST /access-requests/{id}/reject.
@@ -136,7 +136,7 @@ func (h *AccessRequestHandler) Reject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rejected, err := h.requests.Reject(r.Context(), workspaceID, id, req.Reason)
-	respondRequest(w, http.StatusOK, rejected, err, "Failed to reject the request.")
+	respondRequest(w, http.StatusOK, &rejected, err, "Failed to reject the request.")
 }
 
 // Withdraw handles POST /access-requests/{id}/withdraw.
@@ -146,5 +146,5 @@ func (h *AccessRequestHandler) Withdraw(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	withdrawn, err := h.requests.Withdraw(r.Context(), workspaceID, id)
-	respondRequest(w, http.StatusOK, withdrawn, err, "Failed to withdraw the request.")
+	respondRequest(w, http.StatusOK, &withdrawn, err, "Failed to withdraw the request.")
 }
