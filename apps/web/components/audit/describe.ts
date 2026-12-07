@@ -1,10 +1,18 @@
+import { formatDateTime } from "@/lib/format";
 import type { AuditEntry } from "@/types";
 
 /** Why a share link was revoked when it wasn't revoked by hand (Slice 2.6). */
 const REVOKE_REASON: Record<string, string> = {
   member_removed: "its creator was removed",
   member_left: "its creator left",
+  vault_access_revoked: "its creator lost access to the vault",
+  role_changed: "its creator's new role can't open the vault",
 };
+
+/** "until 14 Dec 2026, 10:00" for a grant's expiry, or "permanently". */
+function grantDuration(expiresAt: string | undefined): string {
+  return expiresAt ? `until ${formatDateTime(expiresAt)}` : "permanently";
+}
 
 /**
  * Plain-language details for an entry, from its metadata. Metadata never
@@ -80,8 +88,20 @@ export function describeEntry(e: AuditEntry): string {
       return `${str("email") ?? ""} as ${str("role") ?? "member"}`;
     case "member.joined":
       return `as ${str("role") ?? "member"}`;
-    case "member.role_changed":
-      return `${str("from")} → ${str("to")}`;
+    case "member.role_changed": {
+      const revoked = num("revokedShareLinks") ?? 0;
+      return `${str("from")} → ${str("to")}${
+        revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
+      }`;
+    }
+    case "vault.access_granted":
+      return `${str("email") ?? "someone"} · ${grantDuration(str("expiresAt"))}`;
+    case "vault.access_revoked": {
+      const revoked = num("revokedShareLinks") ?? 0;
+      return `${str("email") ?? "someone"}${
+        revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
+      }`;
+    }
     case "member.removed":
     case "member.left": {
       const revoked = num("revokedShareLinks") ?? 0;

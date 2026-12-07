@@ -3,13 +3,13 @@
 import { useDeferredValue, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search, Vault as VaultIcon } from "lucide-react";
+import { Lock, Plus, Search, Vault as VaultIcon } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
 import { useVaults } from "@/lib/vaults/hooks";
-import type { Workspace } from "@/types";
+import type { Vault, Workspace } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultSwatch } from "./vault-swatch";
 
@@ -128,28 +128,21 @@ function VaultList({
         <ul className="border-env-line divide-env-line-soft divide-y rounded-sm border">
           {vaults.map((vault) => (
             <li key={vault.id}>
-              <Link
-                href={`/vaults/${vault.id}`}
-                className="env-no-theme hover:bg-env-cream-faint group flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
-              >
-                <VaultSwatch color={vault.color} size="lg" />
-                <span className="min-w-0 flex-1">
-                  <span className="text-env-cream block truncate text-[14px] font-medium">
-                    {vault.name}
-                  </span>
-                  {vault.description && (
-                    <span className="text-env-cream-mid mt-0.5 block truncate text-[13px]">
-                      {vault.description}
-                    </span>
-                  )}
-                </span>
-                <span className="env-num text-env-cream-strong shrink-0 text-right text-[12.5px] tabular-nums">
-                  {vault.secretCount} {vault.secretCount === 1 ? "secret" : "secrets"}
-                </span>
-                <span className="env-num text-env-cream-dim hidden w-28 shrink-0 text-right text-[12px] sm:block">
-                  {formatDate(vault.createdAt)}
-                </span>
-              </Link>
+              {vault.access === "none" ? (
+                <div
+                  aria-label={`${vault.name}: no access`}
+                  className="flex items-center gap-4 px-4 py-4 opacity-70 sm:px-5"
+                >
+                  <VaultRowBody vault={vault} />
+                </div>
+              ) : (
+                <Link
+                  href={`/vaults/${vault.id}`}
+                  className="env-no-theme hover:bg-env-cream-faint group flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+                >
+                  <VaultRowBody vault={vault} />
+                </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -160,5 +153,44 @@ function VaultList({
         </p>
       )}
     </div>
+  );
+}
+
+/**
+ * One vault row. A locked vault (no access, Slice 3.1) shows its name and a
+ * lock instead of its contents; a time-limited grant says until when.
+ */
+function VaultRowBody({ vault }: { vault: Vault }) {
+  const locked = vault.access === "none";
+  return (
+    <>
+      <VaultSwatch color={vault.color} size="lg" />
+      <span className="min-w-0 flex-1">
+        <span className="text-env-cream block truncate text-[14px] font-medium">{vault.name}</span>
+        {vault.description && (
+          <span className="text-env-cream-mid mt-0.5 block truncate text-[13px]">
+            {vault.description}
+          </span>
+        )}
+        {vault.access === "granted" && vault.accessExpiresAt && (
+          <span className="env-num text-env-cream-dim mt-0.5 block text-[12px]">
+            Access until {formatDateTime(vault.accessExpiresAt)}
+          </span>
+        )}
+      </span>
+      {locked ? (
+        <span className="text-env-cream-dim inline-flex shrink-0 items-center gap-1.5 text-[12.5px]">
+          <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
+          No access
+        </span>
+      ) : (
+        <span className="env-num text-env-cream-strong shrink-0 text-right text-[12.5px] tabular-nums">
+          {vault.secretCount ?? 0} {vault.secretCount === 1 ? "secret" : "secrets"}
+        </span>
+      )}
+      <span className="env-num text-env-cream-dim hidden w-28 shrink-0 text-right text-[12px] sm:block">
+        {formatDate(vault.createdAt)}
+      </span>
+    </>
   );
 }

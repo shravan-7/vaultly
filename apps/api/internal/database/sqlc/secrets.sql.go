@@ -545,20 +545,27 @@ CROSS JOIN LATERAL unnest(s.tags) AS t(tag)
 WHERE s.workspace_id = $1
   AND s.status <> 'trashed'
   AND v.deleted_at IS NULL
+  AND can_open_vault(v.id, $2)
 GROUP BY t.tag
 ORDER BY count(*) DESC, t.tag
 LIMIT 200
 `
+
+type ListWorkspaceTagsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
 
 type ListWorkspaceTagsRow struct {
 	Tag         string `json:"tag"`
 	SecretCount int32  `json:"secret_count"`
 }
 
-// Every tag in use in a workspace (live vaults, untrashed secrets) with how
-// many secrets carry it, most used first: the tag autocomplete.
-func (q *Queries) ListWorkspaceTags(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkspaceTagsRow, error) {
-	rows, err := q.db.Query(ctx, listWorkspaceTags, workspaceID)
+// Every tag in use in a workspace (live vaults the user can open, untrashed
+// secrets) with how many secrets carry it, most used first: the tag
+// autocomplete.
+func (q *Queries) ListWorkspaceTags(ctx context.Context, arg ListWorkspaceTagsParams) ([]ListWorkspaceTagsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceTags, arg.WorkspaceID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}

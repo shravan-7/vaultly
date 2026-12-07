@@ -36,6 +36,10 @@ func newPermEnv(t *testing.T) permEnv {
 		app.addMember(t, e.ws, e.people[role].id, role)
 	}
 	e.vault = app.createVault(t, owner.token, e.ws, map[string]string{"name": "Production"}).ID
+	// Members and viewers open only vaults they're granted (Slice 3.1).
+	for _, role := range []string{"member", "viewer"} {
+		app.grantVault(t, owner.token, e.ws, e.vault, e.people[role].id, nil)
+	}
 	res := e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/secrets", map[string]any{
 		"type": "password", "label": "Prod DB", "fields": map[string]string{"password": "hunter2-hunter2"},
 	})

@@ -390,36 +390,62 @@ CREATE UNIQUE INDEX vaults_name_workspace_unique_idx
 
 ### 4.8 vault_memberships
 
-Controls which users have access to which vaults, with optional TTL for time-limited grants.
+Vault access grants (Slice 3.1, ADR-044). Owners and admins open every vault in their workspace; members and viewers open only the vaults they hold a live grant for. A grant is live while it is unrevoked and unexpired. Rows are never deleted: granting again after a revoke is a new row.
 
 ```sql
--- 000010_vault_memberships.up.sql
+-- 000020_vault_memberships.up.sql
 
 CREATE TABLE vault_memberships (
-    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  UUID        NOT NULL REFERENCES workspaces (id),
+    vault_id      UUID        NOT NULL REFERENCES vaults (id),
+    user_id       UUID        NOT NULL REFERENCES users (id),
+    granted_by    UUID        NOT NULL REFERENCES users (id),
+    expires_at    TIMESTAMPTZ,                -- NULL: permanent
+    revoked_at    TIMESTAMPTZ,                -- set on revoke (and by 3.3's expiry job)
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    vault_id        UUID        NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
-    workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
-    user_id         UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    granted_by      UUID        NOT NULL REFERENCES users (id),
-
-    expires_at      TIMESTAMPTZ,                        -- NULL = permanent grant
-    revoked_at      TIMESTAMPTZ,                        -- NULL = still active
-
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    CONSTRAINT vault_memberships_expiry_after_grant_chk
+        CHECK (expires_at IS NULL OR expires_at > created_at),
+    CONSTRAINT vault_memberships_revoked_after_grant_chk
+        CHECK (revoked_at IS NULL OR revoked_at >= created_at)
 );
 
--- A user can have at most one active grant per vault
-CREATE UNIQUE INDEX vault_memberships_active_unique_idx
+-- One unrevoked grant per person per vault.
+CREATE UNIQUE INDEX vault_memberships_live_idx
     ON vault_memberships (vault_id, user_id)
-    WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
+    WHERE revoked_at IS NULL;
 
-CREATE INDEX vault_memberships_vault_id_idx      ON vault_memberships (vault_id);
-CREATE INDEX vault_memberships_workspace_id_idx  ON vault_memberships (workspace_id);
-CREATE INDEX vault_memberships_user_id_idx       ON vault_memberships (user_id);
-CREATE INDEX vault_memberships_expires_at_idx    ON vault_memberships (expires_at)
-    WHERE expires_at IS NOT NULL AND revoked_at IS NULL;
+CREATE INDEX vault_memberships_user_idx
+    ON vault_memberships (workspace_id, user_id)
+    WHERE revoked_at IS NULL;
 ```
+
+**Why expiry isn't in the unique index:** an earlier version of this document used `WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`. Postgres refuses that, because an index predicate must be immutable and `now()` isn't. The index therefore covers unrevoked grants. A grant past its expiry but not yet revoked still holds the slot, so granting again revokes it first (the service does this in the same transaction), and 3.3's expiry job revokes expired grants.
+
+**Expiry is enforced by the access check, not by a job.** `can_open_vault(vault_id, user_id)` is the one access predicate. The service's per-request check uses it, and so does every workspace-wide read (vault list, tags, share link list, workspace secret counts). Access therefore ends at the instant `expires_at` passes:
+
+```sql
+CREATE FUNCTION can_open_vault(p_vault_id UUID, p_user_id UUID) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM vaults v
+        JOIN workspace_memberships m
+          ON m.workspace_id = v.workspace_id AND m.user_id = p_user_id AND m.removed_at IS NULL
+        WHERE v.id = p_vault_id
+          AND (m.role IN ('owner', 'admin')
+               OR EXISTS (SELECT 1 FROM vault_memberships g
+                          WHERE g.vault_id = v.id AND g.user_id = p_user_id
+                            AND g.revoked_at IS NULL
+                            AND (g.expires_at IS NULL OR g.expires_at > now())))
+    );
+$$;
+```
+
+**Guard trigger:** a grant's identity (workspace, vault, user, granter, creation time) never changes. Only `expires_at` and `revoked_at` move, and a revoked grant is final.
+
+**Backfill:** the migration gives every live member and viewer a permanent grant to every live vault, with the workspace owner as `granted_by`. Until then every member could open every vault, so nobody loses access on deploy.
 
 ---
 
@@ -762,8 +788,8 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage;
 | workspace_invites     | `workspace_invites_token_hash_idx`       | `token_hash`                                         | Unique | Invite acceptance      |
 | vaults                | `vaults_name_workspace_unique_idx`       | `workspace_id, name` WHERE active                    | Unique | Name uniqueness        |
 | vaults                | `vaults_workspace_id_idx`                | `workspace_id`                                       | B-tree | Vault list             |
-| vault_memberships     | `vault_memberships_active_unique_idx`    | `vault_id, user_id` WHERE active                     | Unique | One grant per user     |
-| vault_memberships     | `vault_memberships_expires_at_idx`       | `expires_at` WHERE active                            | B-tree | TTL revoke job         |
+| vault_memberships     | `vault_memberships_live_idx`             | `vault_id, user_id` WHERE unrevoked                  | Unique | One grant per user     |
+| vault_memberships     | `vault_memberships_user_idx`             | `workspace_id, user_id` WHERE unrevoked              | B-tree | A person's grants      |
 | secrets               | `secrets_vault_id_idx`                   | `vault_id`                                           | B-tree | Secret list            |
 | secrets               | `secrets_workspace_id_idx`               | `workspace_id`                                       | B-tree | Tenant scoping         |
 | secrets               | `secrets_expires_at_idx`                 | `expires_at` WHERE active                            | B-tree | Expiry cron            |

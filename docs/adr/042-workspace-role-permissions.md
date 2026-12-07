@@ -24,6 +24,7 @@ workspace (invitations, Slice 2.5), each role must already be limited.
    | `edit_secrets` | create and edit secrets; restore and label versions | ✓ | ✓ | ✓ | |
    | `trash_secrets` | trash secrets and restore them | ✓ | ✓ | | |
    | `manage_vaults` | create, rename and delete vaults | ✓ | ✓ | | |
+   | `manage_vault_access` | grant and revoke vault access; open every vault (ADR-044) | ✓ | ✓ | | |
    | `share_secrets` | create share links; list and revoke your own | ✓ | ✓ | ✓ | |
    | `manage_share_links` | list and revoke anyone's links | ✓ | ✓ | | |
    | `view_audit` | read and export the audit log | ✓ | ✓ | | |

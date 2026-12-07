@@ -1,0 +1,359 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Vault access (Slice 3.1, ADR-044). Owners and admins open every vault in
+// their workspace; members and viewers open only the vaults they hold a live
+// grant for. A grant narrows what a role may do to the vaults it covers; it
+// never widens the role (a viewer with a grant still can't reveal).
+
+// Vault access audit actions and the share-link revocation reasons.
+const (
+	AuditVaultAccessGranted = "vault.access_granted"
+	AuditVaultAccessRevoked = "vault.access_revoked"
+
+	// ShareRevokedVaultAccess is the "reason" on a share_link.revoked event
+	// when the link's creator lost access to its vault.
+	ShareRevokedVaultAccess = "vault_access_revoked"
+	// ShareRevokedRoleChanged: the creator's new role no longer opens the
+	// link's vault.
+	ShareRevokedRoleChanged = "role_changed"
+)
+
+// Audit metadata keys for vault access events.
+const (
+	metaUserID            = "userId"
+	metaExpiresAt         = "expiresAt"
+	metaRevokedShareLinks = "revokedShareLinks"
+)
+
+// VaultAccessLevel is what someone may do with a vault they can see.
+type VaultAccessLevel string
+
+// Vault access levels.
+const (
+	// VaultAccessFull: an owner or admin, who opens every vault.
+	VaultAccessFull VaultAccessLevel = "full"
+	// VaultAccessGranted: a member or viewer with a live grant.
+	VaultAccessGranted VaultAccessLevel = "granted"
+	// VaultAccessNone: listed by name only; its contents stay hidden.
+	VaultAccessNone VaultAccessLevel = "none"
+)
+
+var (
+	// ErrVaultAccessDenied: the vault exists in the caller's workspace, but
+	// they hold no live grant for it (403 vault_access_denied).
+	ErrVaultAccessDenied = errors.New("no access to this vault")
+	// ErrVaultGrantNotFound: the person holds no grant for the vault.
+	ErrVaultGrantNotFound = errors.New("vault grant not found")
+	// ErrVaultGrantExists: the person already holds a live grant for it.
+	ErrVaultGrantExists = errors.New("vault access already granted")
+	// ErrVaultGrantFullAccess: owners and admins open every vault, so they
+	// are never granted one.
+	ErrVaultGrantFullAccess = errors.New("owners and admins already open every vault")
+	// ErrInvalidGrantExpiry: a grant's expiry must be in the future.
+	ErrInvalidGrantExpiry = errors.New("grant expiry must be in the future")
+)
+
+// GrantMaxDuration bounds a time-limited grant; longer is "permanent".
+const GrantMaxDuration = 366 * 24 * time.Hour
+
+// opensEveryVault reports whether role r opens every vault in its workspace
+// without a grant: the roles that manage vault access. The database's
+// can_open_vault() (migration 000020) names the same roles, owner and admin.
+func opensEveryVault(r WorkspaceRole) bool { return r.Can(PermManageVaultAccess) }
+
+// VaultGate answers whether someone can open a vault. VaultStore satisfies
+// it through the database's can_open_vault(), the one access predicate.
+type VaultGate interface {
+	// CanOpen reports whether userID can open the live vault, or
+	// ErrVaultNotFound when the workspace has no such vault.
+	CanOpen(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) (bool, error)
+}
+
+// openVault is requirePermission for everything inside a vault: the
+// caller's role must allow p, the vault must exist in the workspace (else
+// ErrVaultNotFound, so ids never leak across workspaces), and the caller
+// must be able to open it (else ErrVaultAccessDenied). Every secret, version
+// and share-link action on a vault goes through it.
+func openVault(ctx context.Context, gate VaultGate, workspaceID, vaultID uuid.UUID, p Permission) (Actor, error) {
+	a, err := requirePermission(ctx, workspaceID, p)
+	if err != nil {
+		return Actor{}, err
+	}
+	ok, err := gate.CanOpen(ctx, workspaceID, vaultID, a.UserID)
+	if err != nil {
+		return Actor{}, err
+	}
+	if !ok {
+		return Actor{}, ErrVaultAccessDenied
+	}
+	return a, nil
+}
+
+// GrantHolder holds a live grant steady for a transaction (VaultGrantStore
+// satisfies it).
+type GrantHolder interface {
+	HoldLive(ctx context.Context, vaultID, userID uuid.UUID) error
+}
+
+// VaultGrant is one person's grant to one vault.
+type VaultGrant struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	VaultID     uuid.UUID
+	UserID      uuid.UUID
+	GrantedBy   uuid.UUID
+	ExpiresAt   *time.Time // nil: permanent
+	CreatedAt   time.Time
+}
+
+// VaultGrantView is a live grant as a vault's Access panel shows it.
+type VaultGrantView struct {
+	VaultGrant
+	Email          string
+	FullName       string
+	AvatarURL      *string
+	Role           WorkspaceRole
+	GrantedByEmail string
+}
+
+// VaultAccessList is who can open a vault: the owners and admins, who open
+// every vault, and the live grants.
+type VaultAccessList struct {
+	FullAccess []Member
+	Grants     []VaultGrantView
+}
+
+// VaultGrantStore is the persistence port for vault grants. The database
+// keeps one unrevoked grant per person per vault (migration 000020).
+type VaultGrantStore interface {
+	// LockUnrevoked returns the person's unrevoked grant for the vault (live
+	// or past its expiry), locked for the transaction, or
+	// ErrVaultGrantNotFound.
+	LockUnrevoked(ctx context.Context, vaultID, userID uuid.UUID) (VaultGrant, error)
+	// HoldLive share-locks the person's live grant for the vault for the
+	// transaction, or ErrVaultAccessDenied when there is none.
+	HoldLive(ctx context.Context, vaultID, userID uuid.UUID) error
+	// Create inserts a grant.
+	Create(ctx context.Context, g *VaultGrant) (VaultGrant, error)
+	// Revoke ends a grant, or ErrVaultGrantNotFound if already revoked.
+	Revoke(ctx context.Context, id uuid.UUID) error
+	// RevokeAllFor ends every unrevoked grant userID holds in the workspace
+	// and returns how many.
+	RevokeAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error)
+	// ListLive returns the vault's live grants of live members.
+	ListLive(ctx context.Context, workspaceID, vaultID uuid.UUID) ([]VaultGrantView, error)
+	// ListFullAccess returns the workspace's live owner and admins.
+	ListFullAccess(ctx context.Context, workspaceID uuid.UUID) ([]Member, error)
+}
+
+// ShareRevokeFilter narrows which of a person's still-usable share links
+// RevokeAllBy ends. The zero value is every link they made in the workspace.
+type ShareRevokeFilter struct {
+	// VaultID limits it to links into one vault.
+	VaultID *uuid.UUID
+	// LostAccessOnly limits it to links into vaults the creator can no
+	// longer open (after a role change in the same transaction).
+	LostAccessOnly bool
+}
+
+// VaultAccessDeps are VaultAccessService's collaborators.
+type VaultAccessDeps struct {
+	Vaults  VaultStore
+	Members MembershipStore
+	Grants  VaultGrantStore
+	Links   ShareLinkRevoker
+	Audit   AuditRecorder
+	Tx      Transactor
+	Now     func() time.Time
+}
+
+// VaultAccessService grants and revokes vault access (Slice 3.1). Owners and
+// admins manage it (PermManageVaultAccess).
+//
+// A grant or revoke locks the person's membership, then their grant, the
+// same order member removal (Slice 2.6) locks them in, so a grant can't land
+// on someone being removed. Revoking also revokes the share links the person
+// made into the vault: a link would otherwise keep serving its secret on
+// behalf of someone who can no longer open it.
+type VaultAccessService struct {
+	d VaultAccessDeps
+}
+
+// NewVaultAccessService returns a VaultAccessService.
+func NewVaultAccessService(d *VaultAccessDeps) *VaultAccessService {
+	deps := *d
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	return &VaultAccessService{d: deps}
+}
+
+// List returns who can open the vault.
+func (s *VaultAccessService) List(ctx context.Context, workspaceID, vaultID uuid.UUID) (VaultAccessList, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermManageVaultAccess); err != nil {
+		return VaultAccessList{}, err
+	}
+	if _, err := s.d.Vaults.Get(ctx, workspaceID, vaultID); err != nil {
+		return VaultAccessList{}, err
+	}
+	full, err := s.d.Grants.ListFullAccess(ctx, workspaceID)
+	if err != nil {
+		return VaultAccessList{}, err
+	}
+	grants, err := s.d.Grants.ListLive(ctx, workspaceID, vaultID)
+	if err != nil {
+		return VaultAccessList{}, err
+	}
+	return VaultAccessList{FullAccess: full, Grants: grants}, nil
+}
+
+// Grant gives a member or viewer access to the vault, permanently (nil
+// expiresAt) or until expiresAt. A grant past its expiry that the cleanup
+// job hasn't revoked yet is replaced; a live one is ErrVaultGrantExists.
+func (s *VaultAccessService) Grant(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, expiresAt *time.Time) (VaultGrantView, error) {
+	a, err := requirePermission(ctx, workspaceID, PermManageVaultAccess)
+	if err != nil {
+		return VaultGrantView{}, err
+	}
+	now := s.d.Now()
+	if expiresAt != nil && (!expiresAt.After(now) || expiresAt.Sub(now) > GrantMaxDuration) {
+		return VaultGrantView{}, ErrInvalidGrantExpiry
+	}
+	var view VaultGrantView
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		v, getErr := s.d.Vaults.Get(ctx, workspaceID, vaultID)
+		if getErr != nil {
+			return getErr
+		}
+		m, lockErr := s.lockMember(ctx, workspaceID, userID)
+		if lockErr != nil {
+			return lockErr
+		}
+		if opensEveryVault(m.Role) {
+			return ErrVaultGrantFullAccess
+		}
+		if freeErr := s.freeSlot(ctx, vaultID, userID, now); freeErr != nil {
+			return freeErr
+		}
+		g, createErr := s.d.Grants.Create(ctx, &VaultGrant{
+			WorkspaceID: workspaceID, VaultID: vaultID, UserID: userID, GrantedBy: a.UserID, ExpiresAt: expiresAt,
+		})
+		if createErr != nil {
+			return createErr
+		}
+		view = VaultGrantView{VaultGrant: g, Email: m.Email, FullName: m.FullName, AvatarURL: m.AvatarURL, Role: m.Role}
+		return s.record(ctx, &v, a.UserID, AuditVaultAccessGranted, map[string]any{
+			metaUserID: userID.String(), metaEmail: m.Email, metaExpiresAt: formatExpiry(expiresAt),
+		})
+	})
+	if err != nil {
+		return VaultGrantView{}, err
+	}
+	return view, nil
+}
+
+// freeSlot makes room for a new grant: none unrevoked is fine, a live one
+// is ErrVaultGrantExists, and one past its expiry that the cleanup job
+// hasn't reached yet (it still holds the one-grant slot) is revoked.
+func (s *VaultAccessService) freeSlot(ctx context.Context, vaultID, userID uuid.UUID, now time.Time) error {
+	existing, err := s.d.Grants.LockUnrevoked(ctx, vaultID, userID)
+	switch {
+	case errors.Is(err, ErrVaultGrantNotFound):
+		return nil
+	case err != nil:
+		return err
+	case existing.ExpiresAt == nil || existing.ExpiresAt.After(now):
+		return ErrVaultGrantExists
+	default:
+		return s.d.Grants.Revoke(ctx, existing.ID)
+	}
+}
+
+// Revoke ends the person's grant to the vault, and the share links they made
+// into it. An expired grant not yet cleaned up can be revoked too.
+func (s *VaultAccessService) Revoke(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) error {
+	a, err := requirePermission(ctx, workspaceID, PermManageVaultAccess)
+	if err != nil {
+		return err
+	}
+	return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		v, err := s.d.Vaults.Get(ctx, workspaceID, vaultID)
+		if err != nil {
+			return err
+		}
+		m, err := s.lockMember(ctx, workspaceID, userID)
+		if errors.Is(err, ErrMemberNotFound) {
+			// A removed member's grants ended with their membership.
+			return ErrVaultGrantNotFound
+		}
+		if err != nil {
+			return err
+		}
+		g, err := s.d.Grants.LockUnrevoked(ctx, vaultID, userID)
+		if err != nil {
+			return err
+		}
+		if revokeErr := s.d.Grants.Revoke(ctx, g.ID); revokeErr != nil {
+			return revokeErr
+		}
+		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, a.UserID, userID,
+			ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccess)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, &v, a.UserID, AuditVaultAccessRevoked, map[string]any{
+			metaUserID: userID.String(), metaEmail: m.Email, metaRevokedShareLinks: links,
+		})
+	})
+}
+
+// lockMember locks userID's live membership, or ErrMemberNotFound.
+func (s *VaultAccessService) lockMember(ctx context.Context, workspaceID, userID uuid.UUID) (Member, error) {
+	m, err := s.d.Members.LockLive(ctx, workspaceID, userID)
+	if errors.Is(err, ErrMembershipNotFound) {
+		return Member{}, ErrMemberNotFound
+	}
+	return m, err
+}
+
+func (s *VaultAccessService) record(ctx context.Context, v *Vault, actorID uuid.UUID, action string, meta map[string]any) error {
+	return s.d.Audit.Record(ctx, &AuditEvent{
+		WorkspaceID: v.WorkspaceID, ActorID: actor(actorID), Action: action,
+		ResourceType: ResourceVault, ResourceID: actor(v.ID), ResourceLabel: v.Name, Metadata: meta,
+	})
+}
+
+// formatExpiry renders a grant expiry for audit metadata: RFC 3339, or nil
+// for a permanent grant.
+func formatExpiry(at *time.Time) any {
+	if at == nil {
+		return nil
+	}
+	return at.UTC().Format(time.RFC3339)
+}
+
+// revokeShareLinks ends createdBy's still-usable links that f selects and
+// records a share_link.revoked event for each, with reason. It returns how
+// many it revoked. Run it inside the change's transaction.
+func revokeShareLinks(ctx context.Context, links ShareLinkRevoker, audit AuditRecorder, workspaceID, actorID, createdBy uuid.UUID, f ShareRevokeFilter, reason string) (int, error) {
+	revoked, err := links.RevokeAllBy(ctx, workspaceID, createdBy, f)
+	if err != nil {
+		return 0, err
+	}
+	for i := range revoked {
+		if err := audit.Record(ctx, shareLinkEvent(&revoked[i], actor(actorID), "", AuditShareLinkRevoked, map[string]any{
+			metaViewCount: revoked[i].ViewCount, "reason": reason, "createdBy": createdBy.String(),
+		})); err != nil {
+			return 0, err
+		}
+	}
+	return len(revoked), nil
+}

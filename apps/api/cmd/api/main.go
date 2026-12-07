@@ -151,6 +151,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		User:      handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log),
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:     handler.NewVaultHandler(svcs.vaults),
+		Access:    handler.NewVaultAccessHandler(svcs.vaultAccess),
 		Secret:    secretHandler,
 		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
 		Audit:     handler.NewAuditHandler(svcs.audit, log),
@@ -273,6 +274,7 @@ type services struct {
 	shares       *service.ShareService
 	invites      *service.InviteService
 	members      *service.MemberService
+	vaultAccess  *service.VaultAccessService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -310,6 +312,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	workspaces := service.NewWorkspaceService(postgres.NewWorkspaceStore(db), memberships, auditStore, transactor)
 	shareLinks := postgres.NewShareLinkStore(db)
 	invites := postgres.NewInviteStore(db)
+	grants := postgres.NewVaultGrantStore(db)
 	return services{
 		user:         userService,
 		refresh:      refreshService,
@@ -322,7 +325,11 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour,
 		}),
 		members: service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Passwords: userService, Audit: auditStore, Tx: transactor,
+			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Grants: grants,
+			Passwords: userService, Audit: auditStore, Tx: transactor,
+		}),
+		vaultAccess: service.NewVaultAccessService(&service.VaultAccessDeps{
+			Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
 		}),
 		vaults:  service.NewVaultService(vaultStore, auditStore, transactor),
 		secrets: service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
@@ -331,6 +338,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Links:    shareLinks,
 			Secrets:  secretStore,
 			Vaults:   vaultStore,
+			Grants:   grants,
 			Cipher:   cipher,
 			Unlocks:  shareunlock.NewRedisStore(rdb.Client),
 			Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),

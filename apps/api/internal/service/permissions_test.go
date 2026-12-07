@@ -39,8 +39,8 @@ func TestPermissionMatrix(t *testing.T) {
 		service.RoleOwner: service.Permissions,
 		service.RoleAdmin: {
 			service.PermView, service.PermRevealSecrets, service.PermEditSecrets, service.PermTrashSecrets,
-			service.PermManageVaults, service.PermShareSecrets, service.PermManageShareLinks, service.PermViewAudit,
-			service.PermManageMembers,
+			service.PermManageVaults, service.PermManageVaultAccess, service.PermShareSecrets, service.PermManageShareLinks,
+			service.PermViewAudit, service.PermManageMembers,
 		},
 		service.RoleMember: {service.PermView, service.PermRevealSecrets, service.PermEditSecrets, service.PermShareSecrets},
 		service.RoleViewer: {service.PermView},

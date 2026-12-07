@@ -131,9 +131,10 @@ func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, error)
 	return int(n), nil
 }
 
-func (s *shareStore) List(ctx context.Context, workspaceID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
 	rows, err := s.queries(ctx).ListShareLinks(ctx, sqlc.ListShareLinksParams{
 		WorkspaceID: toPgUUID(workspaceID),
+		ViewerID:    toPgUUID(viewerID),
 		SecretID:    optUUID(secretID),
 		CreatedBy:   optUUID(createdBy),
 		ActiveOnly:  activeOnly,
@@ -189,14 +190,16 @@ func (s *shareStore) Revoke(ctx context.Context, workspaceID, id uuid.UUID) erro
 	return nil
 }
 
-// RevokeAllBy revokes every still-usable link createdBy made in the
-// workspace and returns them. Run it in a transaction: the links are locked
+// RevokeAllBy revokes the still-usable links createdBy made in the
+// workspace that f selects, and returns them. Run it in a transaction: the links are locked
 // first, so a view being spent at the same time lands before or after.
-func (s *shareStore) RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID) ([]service.ShareLink, error) {
+func (s *shareStore) RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID, f service.ShareRevokeFilter) ([]service.ShareLink, error) {
 	q := s.queries(ctx)
 	rows, err := q.LockUsableShareLinksByCreator(ctx, sqlc.LockUsableShareLinksByCreatorParams{
-		WorkspaceID: toPgUUID(workspaceID),
-		CreatedBy:   toPgUUID(createdBy),
+		WorkspaceID:    toPgUUID(workspaceID),
+		CreatedBy:      toPgUUID(createdBy),
+		VaultID:        optUUID(f.VaultID),
+		LostAccessOnly: f.LostAccessOnly,
 	})
 	if err != nil {
 		return nil, err

@@ -48,6 +48,7 @@ type Querier interface {
 	// (SECURITY.md §8, layer 1): a vault id from another workspace matches
 	// nothing.
 	CreateVault(ctx context.Context, arg CreateVaultParams) (Vault, error)
+	CreateVaultGrant(ctx context.Context, arg CreateVaultGrantParams) (VaultMembership, error)
 	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
 	// soft-deleted workspace is gone for every caller.
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
@@ -83,10 +84,17 @@ type Querier interface {
 	GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (GetShareLinkByTokenHashRow, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
+	// Vault access grants (Slice 3.1, ADR-044). Whether someone can open a vault
+	// is the can_open_vault() function (migration 000020): live owner or admin,
+	// or a live grant. A grant is live while unrevoked and unexpired.
+	// Whether a live vault exists in the workspace (no row: 404) and whether
+	// the user can open it.
+	GetVaultAccess(ctx context.Context, arg GetVaultAccessParams) (bool, error)
 	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error)
 	// Not membership-filtered on purpose: the service must tell "no such
-	// workspace" (404) from "not yours" (403).
-	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error)
+	// workspace" (404) from "not yours" (403). secret_count counts only the
+	// vaults user_id can open (ADR-044).
+	GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDParams) (GetWorkspaceByIDRow, error)
 	// Audit log queries (Slice 1.7). Insert and read only: there is no update or
 	// delete query, and the table's triggers refuse them anyway (ADR-035).
 	// actor_email is snapshotted from users at insert time, so the record
@@ -104,6 +112,12 @@ type Querier interface {
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	// The workspace's live owner and admins, who open every vault: the owner
+	// first, then by name.
+	ListFullAccessMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListFullAccessMembersRow, error)
+	// Who holds a live grant for a vault, with who granted it, soonest expiry
+	// last (permanent grants first), then by name.
+	ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGrantsParams) ([]ListLiveVaultGrantsRow, error)
 	// The workspace's open invites, newest first, with who sent each.
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
 	// A secret's history, newest first, with each creator's email. Scoped
@@ -115,18 +129,22 @@ type Querier interface {
 	// description or any tag.
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
 	// A workspace's links, newest first, optionally for one secret or one
-	// creator (a member sees only their own, ADR-042). With active_only, only
-	// links that can still be viewed.
+	// creator (a member sees only their own, ADR-042), and only into vaults the
+	// viewer can open (ADR-044). With active_only, only links that can still be
+	// viewed.
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
-	// whole filtered set's size, for pagination meta.
+	// whole filtered set's size, for pagination meta. Every vault is listed;
+	// can_open and the user's grant expiry say what they may do with it, and the
+	// service hides a locked vault's secret count (ADR-044).
 	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
 	// The owner first, then by when they joined.
 	ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMembersParams) ([]ListWorkspaceMembersRow, error)
-	// Every tag in use in a workspace (live vaults, untrashed secrets) with how
-	// many secrets carry it, most used first: the tag autocomplete.
-	ListWorkspaceTags(ctx context.Context, workspaceID pgtype.UUID) ([]ListWorkspaceTagsRow, error)
+	// Every tag in use in a workspace (live vaults the user can open, untrashed
+	// secrets) with how many secrets carry it, most used first: the tag
+	// autocomplete.
+	ListWorkspaceTags(ctx context.Context, arg ListWorkspaceTagsParams) ([]ListWorkspaceTagsRow, error)
 	// Every live workspace the user is a live member of, with their role there
 	// (ADR-041).
 	ListWorkspacesForMember(ctx context.Context, userID pgtype.UUID) ([]ListWorkspacesForMemberRow, error)
@@ -140,8 +158,14 @@ type Querier interface {
 	// joined version row would still be the pre-wait one, so the re-check would
 	// drop the secret. The current version is read by the next statement.
 	LockSecretForUpdate(ctx context.Context, arg LockSecretForUpdateParams) (LockSecretForUpdateRow, error)
-	// The still-usable links one person created in a workspace, locked so they
-	// can be revoked when that person is removed or leaves (Slice 2.6, ADR-042).
+	// The person's unrevoked grant for the vault (live or past its expiry),
+	// locked for a grant or revoke.
+	LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevokedVaultGrantParams) (VaultMembership, error)
+	// The still-usable links one person created in a workspace (or, with
+	// vault_id, in one vault), locked so they can be revoked when that person is
+	// removed or leaves (Slice 2.6, ADR-042) or loses access to the vault
+	// (Slice 3.1, ADR-044). With lost_access_only, only links into vaults the
+	// creator can no longer open (a role change earlier in the transaction).
 	LockUsableShareLinksByCreator(ctx context.Context, arg LockUsableShareLinksByCreatorParams) ([]LockUsableShareLinksByCreatorRow, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	// Conditional, so two requests racing with one token can't both spend it:
@@ -188,6 +212,10 @@ type Querier interface {
 	RevokeOpenInvitesBy(ctx context.Context, arg RevokeOpenInvitesByParams) (int64, error)
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	RevokeShareLink(ctx context.Context, arg RevokeShareLinkParams) (int64, error)
+	RevokeVaultGrant(ctx context.Context, id pgtype.UUID) (int64, error)
+	// Every unrevoked grant a person holds in a workspace, when they stop being
+	// a member (Slice 2.6).
+	RevokeVaultGrantsForUser(ctx context.Context, arg RevokeVaultGrantsForUserParams) (int64, error)
 	// Resending: a new token and expiry; the old link stops working.
 	RotateInviteToken(ctx context.Context, arg RotateInviteTokenParams) (WorkspaceInvite, error)
 	// Revokes a token because it was just rotated. rotated_at opens the short
@@ -204,6 +232,9 @@ type Querier interface {
 	// workspace. Names are unique per owner, so this can hit
 	// workspaces_owner_name_unique_idx when the new owner has one of that name.
 	SetWorkspaceOwner(ctx context.Context, arg SetWorkspaceOwnerParams) (int64, error)
+	// Holds a live grant steady while a share link into its vault is created, so
+	// a concurrent revoke waits and then revokes the new link too.
+	ShareLockLiveVaultGrant(ctx context.Context, arg ShareLockLiveVaultGrantParams) (pgtype.UUID, error)
 	// Holds a live membership in place (a share lock) for the rest of the
 	// transaction: removing it waits until then. Creating a share link takes it,
 	// so a link is never made by someone whose removal has committed, and one

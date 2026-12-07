@@ -530,6 +530,8 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 | `access.revoked`            | TTL elapsed (system) or admin manual revoke |
 | `vault.created`             | New vault created                           |
 | `vault.deleted`             | Vault deleted                               |
+| `vault.access_granted`      | Admin grants vault access; user + expiry in metadata (Slice 3.1) |
+| `vault.access_revoked`      | Admin revokes vault access; the person's share links into it revoked |
 | `vault.exported`            | Vault ZIP export initiated                  |
 | `member.invited`            | Invite link generated                       |
 | `member.joined`             | Invite accepted                             |

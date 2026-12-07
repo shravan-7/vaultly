@@ -14,7 +14,8 @@ SELECT w.*,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
        (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
+          AND can_open_vault(v.id, @user_id))::int AS secret_count
 FROM workspaces w
 JOIN workspace_memberships m
   ON m.workspace_id = w.id
@@ -25,12 +26,14 @@ ORDER BY w.created_at, w.id;
 
 -- name: GetWorkspaceByID :one
 -- Not membership-filtered on purpose: the service must tell "no such
--- workspace" (404) from "not yours" (403).
+-- workspace" (404) from "not yours" (403). secret_count counts only the
+-- vaults user_id can open (ADR-044).
 SELECT w.*,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
        (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
+          AND can_open_vault(v.id, @user_id))::int AS secret_count
 FROM workspaces w
 WHERE w.id = @id
   AND w.deleted_at IS NULL;

@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { API_BASE } from "./env";
 import {
   apiToken,
+  grantVaultAccess,
   joinWorkspace,
   registerUser,
   seedVault,
@@ -28,6 +29,8 @@ async function seedTeam(request: APIRequestContext, name: string) {
   expect(secret.status(), await secret.text()).toBe(201);
   const admin = await joinWorkspace(request, owner, ws, "admin");
   const member = await joinWorkspace(request, owner, ws, "member");
+  // Members open only the vaults they're granted (Slice 3.1).
+  await grantVaultAccess(request, owner, ws, vault, member);
   return { owner, admin, member, ws };
 }
 

@@ -212,18 +212,20 @@ JOIN secret_versions sv ON sv.id = l.secret_version_id
 WHERE l.workspace_id = $1
   AND v.deleted_at IS NULL
   AND s.deleted_at IS NULL
-  AND ($2::uuid IS NULL OR l.secret_id = $2::uuid)
-  AND ($3::uuid IS NULL OR l.created_by = $3::uuid)
-  AND (NOT $4::bool
+  AND can_open_vault(v.id, $2)
+  AND ($3::uuid IS NULL OR l.secret_id = $3::uuid)
+  AND ($4::uuid IS NULL OR l.created_by = $4::uuid)
+  AND (NOT $5::bool
        OR (l.revoked_at IS NULL AND l.expires_at > now()
            AND (l.max_views IS NULL OR l.view_count < l.max_views)
            AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())))
 ORDER BY l.created_at DESC, l.id
-LIMIT $6 OFFSET $5
+LIMIT $7 OFFSET $6
 `
 
 type ListShareLinksParams struct {
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ViewerID    pgtype.UUID `json:"viewer_id"`
 	SecretID    pgtype.UUID `json:"secret_id"`
 	CreatedBy   pgtype.UUID `json:"created_by"`
 	ActiveOnly  bool        `json:"active_only"`
@@ -251,11 +253,13 @@ type ListShareLinksRow struct {
 }
 
 // A workspace's links, newest first, optionally for one secret or one
-// creator (a member sees only their own, ADR-042). With active_only, only
-// links that can still be viewed.
+// creator (a member sees only their own, ADR-042), and only into vaults the
+// viewer can open (ADR-044). With active_only, only links that can still be
+// viewed.
 func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error) {
 	rows, err := q.db.Query(ctx, listShareLinks,
 		arg.WorkspaceID,
+		arg.ViewerID,
 		arg.SecretID,
 		arg.CreatedBy,
 		arg.ActiveOnly,
@@ -303,6 +307,8 @@ FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 WHERE l.workspace_id = $1
   AND l.created_by = $2
+  AND ($3::uuid IS NULL OR s.vault_id = $3::uuid)
+  AND (NOT $4::bool OR NOT can_open_vault(s.vault_id, l.created_by))
   AND l.revoked_at IS NULL
   AND l.expires_at > now()
   AND (l.max_views IS NULL OR l.view_count < l.max_views)
@@ -311,8 +317,10 @@ FOR UPDATE OF l
 `
 
 type LockUsableShareLinksByCreatorParams struct {
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
-	CreatedBy   pgtype.UUID `json:"created_by"`
+	WorkspaceID    pgtype.UUID `json:"workspace_id"`
+	CreatedBy      pgtype.UUID `json:"created_by"`
+	VaultID        pgtype.UUID `json:"vault_id"`
+	LostAccessOnly bool        `json:"lost_access_only"`
 }
 
 type LockUsableShareLinksByCreatorRow struct {
@@ -323,10 +331,18 @@ type LockUsableShareLinksByCreatorRow struct {
 	SecretLabel string      `json:"secret_label"`
 }
 
-// The still-usable links one person created in a workspace, locked so they
-// can be revoked when that person is removed or leaves (Slice 2.6, ADR-042).
+// The still-usable links one person created in a workspace (or, with
+// vault_id, in one vault), locked so they can be revoked when that person is
+// removed or leaves (Slice 2.6, ADR-042) or loses access to the vault
+// (Slice 3.1, ADR-044). With lost_access_only, only links into vaults the
+// creator can no longer open (a role change earlier in the transaction).
 func (q *Queries) LockUsableShareLinksByCreator(ctx context.Context, arg LockUsableShareLinksByCreatorParams) ([]LockUsableShareLinksByCreatorRow, error) {
-	rows, err := q.db.Query(ctx, lockUsableShareLinksByCreator, arg.WorkspaceID, arg.CreatedBy)
+	rows, err := q.db.Query(ctx, lockUsableShareLinksByCreator,
+		arg.WorkspaceID,
+		arg.CreatedBy,
+		arg.VaultID,
+		arg.LostAccessOnly,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -523,16 +523,16 @@ Each slice is a vertical cut (migration → service → API → web → tests) t
 Per-vault access. Owners and admins keep every vault; members and viewers open only vaults they hold a live grant for. Admins grant (permanent or until a date) and revoke from a vault's Access panel. Existing members are backfilled so nobody loses access on deploy.
 
 **Acceptance Criteria:**
-- [ ] Owners and admins see and open every vault; members and viewers open only vaults they hold a live grant for
-- [ ] Every secret, version and share-link route for a vault without access returns 403 `vault_access_denied`, and workspace-wide reads leak nothing from it
-- [ ] Locked vaults are listed by name with `access: none` and no contents
-- [ ] Existing members and viewers keep their access after the migration
-- [ ] Owners and admins can grant (permanent or until a date) and revoke; a grant past its expiry stops working immediately
-- [ ] One live grant per person per vault, enforced by the database
-- [ ] Revoking a grant revokes that person's share links into the vault, and removing a member revokes all their grants
-- [ ] `vault.access_granted` and `vault.access_revoked` are audited
-- [ ] Integration tests cover every vault-scoped route for each role with and without a grant, including expired and revoked grants
-- [ ] E2E: an admin grants a member access to a vault and the member opens it; the admin revokes it and the member is locked out
+- [x] Owners and admins see and open every vault; members and viewers open only vaults they hold a live grant for
+- [x] Every secret, version and share-link route for a vault without access returns 403 `vault_access_denied`, and workspace-wide reads leak nothing from it
+- [x] Locked vaults are listed by name with `access: none` and no contents
+- [x] Existing members and viewers keep their access after the migration
+- [x] Owners and admins can grant (permanent or until a date) and revoke; a grant past its expiry stops working immediately
+- [x] One live grant per person per vault, enforced by the database
+- [x] Revoking a grant revokes that person's share links into the vault, and removing a member revokes all their grants
+- [x] `vault.access_granted` and `vault.access_revoked` are audited
+- [x] Integration tests cover every vault-scoped route for each role with and without a grant, including expired and revoked grants
+- [x] E2E: an admin grants a member access to a vault and the member opens it; the admin revokes it and the member is locked out
 
 ---
 

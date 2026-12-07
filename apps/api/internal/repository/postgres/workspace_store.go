@@ -117,8 +117,8 @@ func (s *workspaceStore) ListForMember(ctx context.Context, userID uuid.UUID) ([
 	return out, nil
 }
 
-func (s *workspaceStore) GetByID(ctx context.Context, id uuid.UUID) (service.Workspace, error) {
-	w, err := s.queries(ctx).GetWorkspaceByID(ctx, toPgUUID(id))
+func (s *workspaceStore) GetByID(ctx context.Context, id, viewerID uuid.UUID) (service.Workspace, error) {
+	w, err := s.queries(ctx).GetWorkspaceByID(ctx, sqlc.GetWorkspaceByIDParams{ID: toPgUUID(id), UserID: toPgUUID(viewerID)})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return service.Workspace{}, service.ErrWorkspaceNotFound
@@ -141,7 +141,7 @@ func (s *workspaceStore) Rename(ctx context.Context, id, ownerID uuid.UUID, name
 		return service.Workspace{}, workspaceConflict(err)
 	}
 	// Re-read so the response carries the live counts like every other read.
-	return s.GetByID(ctx, id)
+	return s.GetByID(ctx, id, ownerID)
 }
 
 func (s *workspaceStore) SetOwner(ctx context.Context, id, ownerID, newOwnerID uuid.UUID) error {

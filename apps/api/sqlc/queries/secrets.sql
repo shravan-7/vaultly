@@ -198,8 +198,9 @@ WHERE status = 'active'
 RETURNING id, workspace_id, vault_id, label, expires_at;
 
 -- name: ListWorkspaceTags :many
--- Every tag in use in a workspace (live vaults, untrashed secrets) with how
--- many secrets carry it, most used first: the tag autocomplete.
+-- Every tag in use in a workspace (live vaults the user can open, untrashed
+-- secrets) with how many secrets carry it, most used first: the tag
+-- autocomplete.
 SELECT t.tag::text AS tag, count(*)::int AS secret_count
 FROM secrets s
 JOIN vaults v ON v.id = s.vault_id
@@ -207,6 +208,7 @@ CROSS JOIN LATERAL unnest(s.tags) AS t(tag)
 WHERE s.workspace_id = @workspace_id
   AND s.status <> 'trashed'
   AND v.deleted_at IS NULL
+  AND can_open_vault(v.id, @user_id)
 GROUP BY t.tag
 ORDER BY count(*) DESC, t.tag
 LIMIT 200;

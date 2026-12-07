@@ -4,6 +4,7 @@ import { API_BASE } from "./env";
 import {
   PASSWORD,
   apiToken,
+  grantVaultAccess,
   linkTo,
   readEmail,
   registerUser,
@@ -80,6 +81,12 @@ test("invite a viewer by email; they sign up, verify, accept, and can't reveal",
   await guest.getByRole("button", { name: "I've verified" }).click();
   await guest.getByRole("button", { name: "Accept invitation" }).click();
   await guest.waitForURL("**/vaults");
+
+  // A new viewer starts with no vaults (Slice 3.1): Production is listed,
+  // locked. Once granted, they open it.
+  await expect(guest.getByLabel("Production: no access")).toBeVisible();
+  await grantVaultAccess(request, owner, ws, vault, invitee);
+  await guest.reload();
 
   // In the workspace as a viewer: the secret is listed, its values aren't offered.
   await guest

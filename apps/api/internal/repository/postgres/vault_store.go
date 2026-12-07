@@ -71,11 +71,12 @@ func (s *vaultStore) Create(ctx context.Context, workspaceID, createdBy uuid.UUI
 	return toVault(&v), nil
 }
 
-func (s *vaultStore) List(ctx context.Context, workspaceID uuid.UUID, search string, limit, offset int) (service.VaultPage, error) {
+func (s *vaultStore) List(ctx context.Context, workspaceID, userID uuid.UUID, search string, limit, offset int) (service.VaultPage, error) {
 	q := s.queries(ctx)
 	search = escapeLike(search)
 	rows, err := q.ListVaultsByWorkspace(ctx, sqlc.ListVaultsByWorkspaceParams{
 		WorkspaceID: toPgUUID(workspaceID),
+		UserID:      toPgUUID(userID),
 		Search:      search,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
@@ -91,6 +92,8 @@ func (s *vaultStore) List(ctx context.Context, workspaceID uuid.UUID, search str
 			Color: r.Color, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		})
 		page.Vaults[i].SecretCount = int(r.SecretCount)
+		page.Vaults[i].CanOpen = r.CanOpen
+		page.Vaults[i].AccessExpiresAt = optTime(r.AccessExpiresAt)
 		page.Total = int(r.TotalCount)
 	}
 	if len(rows) == 0 && offset > 0 {
@@ -107,7 +110,13 @@ func (s *vaultStore) List(ctx context.Context, workspaceID uuid.UUID, search str
 }
 
 func (s *vaultStore) Get(ctx context.Context, workspaceID, id uuid.UUID) (service.Vault, error) {
-	v, err := s.queries(ctx).GetVaultByID(ctx, sqlc.GetVaultByIDParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
+	return s.GetAs(ctx, workspaceID, id, uuid.Nil)
+}
+
+func (s *vaultStore) GetAs(ctx context.Context, workspaceID, id, userID uuid.UUID) (service.Vault, error) {
+	v, err := s.queries(ctx).GetVaultByID(ctx, sqlc.GetVaultByIDParams{
+		ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return service.Vault{}, service.ErrVaultNotFound
@@ -119,7 +128,21 @@ func (s *vaultStore) Get(ctx context.Context, workspaceID, id uuid.UUID) (servic
 		Color: v.Color, CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	})
 	vault.SecretCount = int(v.SecretCount)
+	vault.CanOpen = v.CanOpen
+	vault.AccessExpiresAt = optTime(v.AccessExpiresAt)
 	return vault, nil
+}
+
+// CanOpen asks the database's can_open_vault(), the one access predicate
+// (ADR-044).
+func (s *vaultStore) CanOpen(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) (bool, error) {
+	ok, err := s.queries(ctx).GetVaultAccess(ctx, sqlc.GetVaultAccessParams{
+		VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, service.ErrVaultNotFound
+	}
+	return ok, err
 }
 
 func optText(s *string) pgtype.Text {

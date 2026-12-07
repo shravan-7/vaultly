@@ -360,8 +360,10 @@ func (s *secretStore) SetVersionLabel(ctx context.Context, ref service.SecretRef
 	return nil
 }
 
-func (s *secretStore) Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error) {
-	rows, err := s.queries(ctx).ListWorkspaceTags(ctx, toPgUUID(workspaceID))
+func (s *secretStore) Tags(ctx context.Context, workspaceID, userID uuid.UUID) ([]service.TagCount, error) {
+	rows, err := s.queries(ctx).ListWorkspaceTags(ctx, sqlc.ListWorkspaceTagsParams{
+		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+	})
 	if err != nil {
 		return nil, err
 	}

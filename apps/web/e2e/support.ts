@@ -139,6 +139,37 @@ export async function joinWorkspace(
   return email;
 }
 
+/** The user id behind an email, from their own GET /users/me. */
+export async function userId(request: APIRequestContext, email: string): Promise<string> {
+  const res = await request.get(`${API_BASE}/users/me`, {
+    headers: { Authorization: `Bearer ${await apiToken(request, email)}` },
+  });
+  expect(res.status(), await res.text()).toBe(200);
+  return ((await res.json()) as { data: { id: string } }).data.id;
+}
+
+/**
+ * Grant `grantee` access to a vault through the API (Slice 3.1), as
+ * `granter` (an owner or admin). Permanent unless `expiresAt` is given.
+ */
+export async function grantVaultAccess(
+  request: APIRequestContext,
+  granter: string,
+  workspaceId: string,
+  vaultId: string,
+  grantee: string,
+  expiresAt: string | null = null,
+): Promise<void> {
+  const res = await request.post(`${API_BASE}/vaults/${vaultId}/access`, {
+    data: { userId: await userId(request, grantee), expiresAt },
+    headers: {
+      Authorization: `Bearer ${await apiToken(request, granter)}`,
+      "X-Workspace-ID": workspaceId,
+    },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+}
+
 /** Create a vault in a workspace through the API and return its id. */
 export async function seedVault(
   request: APIRequestContext,

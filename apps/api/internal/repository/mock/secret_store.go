@@ -301,7 +301,7 @@ func (s *SecretStore) SetVersionLabel(_ context.Context, ref service.SecretRef, 
 	return service.ErrSecretVersionNotFound
 }
 
-func (s *SecretStore) Tags(_ context.Context, workspaceID uuid.UUID) ([]service.TagCount, error) {
+func (s *SecretStore) Tags(_ context.Context, workspaceID, _ uuid.UUID) ([]service.TagCount, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	counts := map[string]int{}

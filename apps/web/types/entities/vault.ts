@@ -1,6 +1,16 @@
+import type { Member } from "./workspace";
+
+/**
+ * What the caller may do with a vault (Slice 3.1, API ADR-044). `full`: an
+ * owner or admin, who opens every vault. `granted`: a member or viewer with
+ * a live grant. `none`: listed by name only; its contents stay hidden.
+ */
+export type VaultAccessLevel = "full" | "granted" | "none";
+
 /**
  * Vault entity - a named group of secrets inside a workspace. `secretCount`
- * counts live secrets.
+ * counts live secrets, and is absent from a vault the caller can't open.
+ * `accessExpiresAt` is when the caller's grant ends (absent when permanent).
  */
 export interface Vault {
   id: string;
@@ -8,10 +18,31 @@ export interface Vault {
   name: string;
   description: string;
   color: string;
-  secretCount: number;
+  secretCount?: number;
+  access: VaultAccessLevel;
+  accessExpiresAt?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One live grant to a vault (GET /vaults/{id}/access). */
+export interface VaultGrant {
+  userId: string;
+  email: string;
+  fullName: string;
+  avatarUrl: string | null;
+  role: "member" | "viewer";
+  expiresAt: string | null;
+  grantedBy: string;
+  grantedByEmail: string;
+  grantedAt: string;
+}
+
+/** Who can open a vault: the owner and admins, and the live grants. */
+export interface VaultAccessList {
+  fullAccess: Member[];
+  grants: VaultGrant[];
 }
 
 /** Offset-pagination meta (API_SPEC §1). */

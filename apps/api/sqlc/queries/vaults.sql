@@ -10,10 +10,16 @@ RETURNING *;
 -- name: ListVaultsByWorkspace :many
 -- One page of live vaults, alphabetical, optionally filtered by a
 -- case-insensitive substring of the name or description. total_count is the
--- whole filtered set's size, for pagination meta.
+-- whole filtered set's size, for pagination meta. Every vault is listed;
+-- can_open and the user's grant expiry say what they may do with it, and the
+-- service hides a locked vault's secret count (ADR-044).
 SELECT v.*,
        (SELECT count(*) FROM secrets s
         WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       can_open_vault(v.id, @user_id)::bool AS can_open,
+       (SELECT g.expires_at FROM vault_memberships g
+        WHERE g.vault_id = v.id AND g.user_id = @user_id AND g.revoked_at IS NULL
+          AND (g.expires_at IS NULL OR g.expires_at > now()))::timestamptz AS access_expires_at,
        count(*) OVER () AS total_count
 FROM vaults v
 WHERE v.workspace_id = @workspace_id
@@ -38,7 +44,11 @@ WHERE v.workspace_id = @workspace_id
 -- name: GetVaultByID :one
 SELECT v.*,
        (SELECT count(*) FROM secrets s
-        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       can_open_vault(v.id, @user_id)::bool AS can_open,
+       (SELECT g.expires_at FROM vault_memberships g
+        WHERE g.vault_id = v.id AND g.user_id = @user_id AND g.revoked_at IS NULL
+          AND (g.expires_at IS NULL OR g.expires_at > now()))::timestamptz AS access_expires_at
 FROM vaults v
 WHERE v.id = @id
   AND v.workspace_id = @workspace_id

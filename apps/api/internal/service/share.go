@@ -157,16 +157,17 @@ type ShareLinkStore interface {
 	// ConsumeView atomically spends one view of a usable link and returns
 	// the new count, or ErrShareLinkUnusable.
 	ConsumeView(ctx context.Context, id uuid.UUID) (int, error)
-	// List pages a workspace's links; secretID and createdBy, when set,
-	// narrow it to one secret's or one person's.
-	List(ctx context.Context, workspaceID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error)
+	// List pages a workspace's links into vaults viewerID can open;
+	// secretID and createdBy, when set, narrow it to one secret's or one
+	// person's.
+	List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error)
 	// Get returns a workspace's link, or ErrShareLinkNotFound.
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (ShareLink, error)
 	// Revoke marks an unrevoked link revoked, or ErrShareLinkNotFound.
 	Revoke(ctx context.Context, workspaceID, id uuid.UUID) error
-	// RevokeAllBy revokes every still-usable link createdBy made in the
-	// workspace and returns them (Slice 2.6).
-	RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID) ([]ShareLink, error)
+	// RevokeAllBy revokes the still-usable links createdBy made in the
+	// workspace that f selects, and returns them (Slices 2.6, 3.1).
+	RevokeAllBy(ctx context.Context, workspaceID, createdBy uuid.UUID, f ShareRevokeFilter) ([]ShareLink, error)
 }
 
 // ShareUnlockStore remembers who unlocked which link, briefly. Grants are
@@ -180,7 +181,8 @@ type ShareUnlockStore interface {
 type ShareService struct {
 	links      ShareLinkStore
 	secrets    SecretStore
-	vaults     VaultLookup
+	vaults     VaultGate
+	grants     GrantHolder
 	cipher     SecretCipher
 	unlocks    ShareUnlockStore
 	throttle   LoginThrottle
@@ -194,7 +196,8 @@ type ShareService struct {
 type ShareDeps struct {
 	Links    ShareLinkStore
 	Secrets  SecretStore
-	Vaults   VaultLookup
+	Vaults   VaultGate
+	Grants   GrantHolder
 	Cipher   SecretCipher
 	Unlocks  ShareUnlockStore
 	Throttle LoginThrottle
@@ -211,7 +214,7 @@ func NewShareService(d *ShareDeps) *ShareService {
 		cost = shareDefaultBcryptCost
 	}
 	return &ShareService{
-		links: d.Links, secrets: d.Secrets, vaults: d.Vaults, cipher: d.Cipher, unlocks: d.Unlocks,
+		links: d.Links, secrets: d.Secrets, vaults: d.Vaults, grants: d.Grants, cipher: d.Cipher, unlocks: d.Unlocks,
 		throttle: d.Throttle, audit: d.Audit, tx: d.Tx, bcryptCost: cost, now: time.Now,
 	}
 }
@@ -233,23 +236,13 @@ type CreatedShareLink struct {
 // Create shares a secret's current version (a snapshot: later edits don't
 // change what the link shows).
 func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
-	if _, err := requirePermission(ctx, ref.WorkspaceID, PermShareSecrets); err != nil {
-		return CreatedShareLink{}, err
-	}
-	if _, err := s.vaults.Get(ctx, ref.WorkspaceID, ref.VaultID); err != nil {
-		return CreatedShareLink{}, err
-	}
-	secret, err := s.secrets.Get(ctx, ref)
+	a, err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermShareSecrets)
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
-	switch secret.Status {
-	case SecretStatusTrashed:
-		return CreatedShareLink{}, ErrSecretNotFound
-	case SecretStatusExpired:
-		return CreatedShareLink{}, ErrSecretExpired
-	case SecretStatusActive:
-		// shareable
+	secret, err := s.shareable(ctx, ref)
+	if err != nil {
+		return CreatedShareLink{}, err
 	}
 	ttl, passwordHash, err := s.prepareShare(in)
 	if err != nil {
@@ -266,6 +259,14 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 
 	var link ShareLink
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		// A grant-holder's grant is held steady until commit, so a revoke
+		// racing this either sees the new link and revokes it, or ran first
+		// and this fails (ADR-044).
+		if !opensEveryVault(a.Role) {
+			if holdErr := s.grants.HoldLive(ctx, ref.VaultID, a.UserID); holdErr != nil {
+				return holdErr
+			}
+		}
 		var createErr error
 		link, createErr = s.links.Create(ctx, &NewShareLinkRecord{
 			WorkspaceID: ref.WorkspaceID, SecretID: ref.SecretID, SecretVersionID: version.ID,
@@ -285,6 +286,24 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 		return CreatedShareLink{}, err
 	}
 	return CreatedShareLink{Link: link, Token: token.Plain}, nil
+}
+
+// shareable returns the secret if it can be shared: not trashed (as if it
+// didn't exist) and not expired.
+func (s *ShareService) shareable(ctx context.Context, ref SecretRef) (Secret, error) {
+	secret, err := s.secrets.Get(ctx, ref)
+	if err != nil {
+		return Secret{}, err
+	}
+	switch secret.Status {
+	case SecretStatusTrashed:
+		return Secret{}, ErrSecretNotFound
+	case SecretStatusExpired:
+		return Secret{}, ErrSecretExpired
+	case SecretStatusActive:
+		// shareable
+	}
+	return secret, nil
 }
 
 // prepareShare validates a new link's options and hashes its password.
@@ -485,7 +504,7 @@ func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID
 	if !a.Role.Can(PermManageShareLinks) {
 		createdBy = &a.UserID
 	}
-	return s.links.List(ctx, workspaceID, secretID, createdBy, activeOnly, limit, offset)
+	return s.links.List(ctx, workspaceID, a.UserID, secretID, createdBy, activeOnly, limit, offset)
 }
 
 // Revoke ends a link immediately. A member may revoke only links they

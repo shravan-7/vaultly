@@ -241,8 +241,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// Real Redis for unlock grants and the per-link unlock throttle; minimum
 	// bcrypt cost keeps link passwords fast in tests.
 	shareLinks := postgres.NewShareLinkStore(dbPool)
+	grants := postgres.NewVaultGrantStore(dbPool)
 	shareSvc := service.NewShareService(&service.ShareDeps{
-		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore,
+		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore, Grants: grants,
 		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
 		Throttle: ratelimit.NewRedisLoginThrottle(rdb), Audit: auditStore, Tx: transactor, BcryptCost: 4,
 	})
@@ -252,13 +253,16 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		User:      userHandler,
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
 		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
-		Secret:    secretHandler,
-		Version:   handler.NewSecretVersionHandler(secretSvc, secretHandler),
-		Audit:     handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
-		Share:     handler.NewShareHandler(shareSvc, logger),
-		Invite:    handler.NewInviteHandler(inviteSvc),
+		Access: handler.NewVaultAccessHandler(service.NewVaultAccessService(&service.VaultAccessDeps{
+			Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
+		})),
+		Secret:  secretHandler,
+		Version: handler.NewSecretVersionHandler(secretSvc, secretHandler),
+		Audit:   handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
+		Share:   handler.NewShareHandler(shareSvc, logger),
+		Invite:  handler.NewInviteHandler(inviteSvc),
 		Member: handler.NewMemberHandler(service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Passwords: userSvc, Audit: auditStore, Tx: transactor,
+			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
 		})),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}
@@ -418,7 +422,7 @@ func (a *testApp) resetTables(t *testing.T) {
 		// deliberate door, vaultly.audit_purge, set for this transaction only.
 		_, err := a.pool.Exec(ctx, `BEGIN;
 SET LOCAL vaultly.audit_purge = 'on';
-TRUNCATE audit_logs, share_links, secret_versions, secrets, vaults, workspace_invites, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
+TRUNCATE audit_logs, share_links, secret_versions, secrets, vault_memberships, vaults, workspace_invites, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
 COMMIT;`)
 		require.NoError(t, err)
 	})

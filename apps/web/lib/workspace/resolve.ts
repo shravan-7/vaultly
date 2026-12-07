@@ -16,6 +16,9 @@ export const workspaceScopedKey = (workspaceId: string | null | undefined, ...pa
 /** The API's code for "not (or no longer) a member of this workspace". */
 export const WORKSPACE_ACCESS_DENIED = "workspace_access_denied";
 
+/** The API's code for "a vault in this workspace you can't open" (Slice 3.1). */
+export const VAULT_ACCESS_DENIED = "vault_access_denied";
+
 /**
  * The workspace API calls target: the explicit choice if it still names
  * a membership, otherwise the first membership. Read synchronously —
@@ -81,7 +84,10 @@ export function requestWorkspaceId(config: { url?: string; headers?: unknown }):
  * ignore it. Registered once alongside the auth interceptors.
  *
  * A 403 workspace_access_denied means the user was removed from (or left)
- * that workspace since the list was loaded (Slice 2.6): forget it.
+ * that workspace since the list was loaded (Slice 2.6): forget it. A 403
+ * vault_access_denied means their access to a vault ended (Slice 3.1):
+ * refresh the vaults, so an open vault page re-reads its access and says
+ * so instead of failing piecemeal.
  */
 export function registerWorkspaceInterceptor(client: AxiosInstance) {
   client.interceptors.request.use((config) => {
@@ -95,6 +101,10 @@ export function registerWorkspaceInterceptor(client: AxiosInstance) {
       if (code === WORKSPACE_ACCESS_DENIED) {
         const workspaceId = requestWorkspaceId(error.config);
         if (workspaceId) forgetWorkspace(workspaceId);
+      } else if (code === VAULT_ACCESS_DENIED) {
+        const workspaceId = requestWorkspaceId(error.config);
+        void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, "vaults") });
+        void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
       } else if (code === "forbidden") {
         // Still a member, but the role can't do this: it may have just been
         // changed, so refresh the roles the UI decides what to show from.

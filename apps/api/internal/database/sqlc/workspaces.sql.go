@@ -49,11 +49,17 @@ SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_a
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
        (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
+          AND can_open_vault(v.id, $1))::int AS secret_count
 FROM workspaces w
-WHERE w.id = $1
+WHERE w.id = $2
   AND w.deleted_at IS NULL
 `
+
+type GetWorkspaceByIDParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	ID     pgtype.UUID `json:"id"`
+}
 
 type GetWorkspaceByIDRow struct {
 	ID          pgtype.UUID        `json:"id"`
@@ -71,9 +77,10 @@ type GetWorkspaceByIDRow struct {
 }
 
 // Not membership-filtered on purpose: the service must tell "no such
-// workspace" (404) from "not yours" (403).
-func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (GetWorkspaceByIDRow, error) {
-	row := q.db.QueryRow(ctx, getWorkspaceByID, id)
+// workspace" (404) from "not yours" (403). secret_count counts only the
+// vaults user_id can open (ADR-044).
+func (q *Queries) GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDParams) (GetWorkspaceByIDRow, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceByID, arg.UserID, arg.ID)
 	var i GetWorkspaceByIDRow
 	err := row.Scan(
 		&i.ID,
@@ -98,7 +105,8 @@ SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_a
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
        (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL)::int AS secret_count
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
+          AND can_open_vault(v.id, $1))::int AS secret_count
 FROM workspaces w
 JOIN workspace_memberships m
   ON m.workspace_id = w.id
