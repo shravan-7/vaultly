@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 // Vault access (Slice 3.1, ADR-044). Owners and admins open every vault in
@@ -17,6 +18,11 @@ import (
 const (
 	AuditVaultAccessGranted = "vault.access_granted"
 	AuditVaultAccessRevoked = "vault.access_revoked"
+	// AuditVaultAccessChanged: an owner or admin extended or shortened a
+	// grant (Slice 3.3).
+	AuditVaultAccessChanged = "vault.access_changed"
+	// AuditVaultAccessExpired: a grant ran out (system, Slice 3.3).
+	AuditVaultAccessExpired = "vault.access_expired"
 
 	// ShareRevokedVaultAccess is the "reason" on a share_link.revoked event
 	// when the link's creator lost access to its vault.
@@ -150,6 +156,22 @@ type VaultGrantStore interface {
 	ListLive(ctx context.Context, workspaceID, vaultID uuid.UUID) ([]VaultGrantView, error)
 	// ListFullAccess returns the workspace's live owner and admins.
 	ListFullAccess(ctx context.Context, workspaceID uuid.UUID) ([]Member, error)
+
+	// SetExpiry changes an unrevoked grant's expiry (nil: permanent) and
+	// re-arms its warning, or ErrVaultGrantNotFound.
+	SetExpiry(ctx context.Context, id uuid.UUID, expiresAt *time.Time) (VaultGrant, error)
+	// LockDue locks up to limit unrevoked grants past their expiry,
+	// skipping any another transaction holds (Slice 3.3).
+	LockDue(ctx context.Context, limit int) ([]EndingGrant, error)
+	// ClaimWarnings marks up to limit live grants ending within the hour
+	// as warned and returns them; each grant is returned once.
+	ClaimWarnings(ctx context.Context, limit int) ([]EndingGrant, error)
+	// ExpireRequest moves an approved access request to expired, reporting
+	// whether it did.
+	ExpireRequest(ctx context.Context, requestID uuid.UUID) (bool, error)
+	// SetRequestExpiry records a changed grant expiry on the approved
+	// request that made the grant.
+	SetRequestExpiry(ctx context.Context, requestID uuid.UUID, expiresAt *time.Time) error
 }
 
 // ShareRevokeFilter narrows which of a person's still-usable share links
@@ -171,6 +193,10 @@ type VaultAccessDeps struct {
 	Audit   AuditRecorder
 	Tx      Transactor
 	Now     func() time.Time
+	// Mailer and Log serve the expiry job (Slice 3.3); the API leaves
+	// Mailer nil.
+	Mailer VaultAccessMailer
+	Log    *zap.Logger
 }
 
 // VaultAccessService grants and revokes vault access (Slice 3.1). Owners and
@@ -190,6 +216,9 @@ func NewVaultAccessService(d *VaultAccessDeps) *VaultAccessService {
 	deps := *d
 	if deps.Now == nil {
 		deps.Now = time.Now
+	}
+	if deps.Log == nil {
+		deps.Log = zap.NewNop()
 	}
 	return &VaultAccessService{d: deps}
 }
@@ -265,14 +294,14 @@ func (s *VaultAccessService) checkExpiry(expiresAt *time.Time) error {
 // made by approving an access request (Slice 3.2). A live grant is
 // ErrVaultGrantExists.
 func (s *VaultAccessService) grantTo(ctx context.Context, v *Vault, m *Member, grantedBy uuid.UUID, expiresAt *time.Time, requestID *uuid.UUID) (VaultGrant, error) {
-	if err := s.freeSlot(ctx, v.ID, m.UserID, s.d.Now()); err != nil {
+	if err := s.freeSlot(ctx, v, m); err != nil {
 		return VaultGrant{}, err
 	}
 	// With no live grant, any usable links they hold into the vault are
 	// dormant ones from an expired grant. A new grant must not wake them:
 	// sharing again is a new act (ADR-044 §5).
 	vaultID := v.ID
-	if _, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, v.WorkspaceID, grantedBy, m.UserID,
+	if _, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, v.WorkspaceID, actor(grantedBy), m.UserID,
 		ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccessExpired); err != nil {
 		return VaultGrant{}, err
 	}
@@ -287,24 +316,30 @@ func (s *VaultAccessService) grantTo(ctx context.Context, v *Vault, m *Member, g
 	if requestID != nil {
 		meta[metaAccessRequestID] = requestID.String()
 	}
-	return g, s.record(ctx, v, grantedBy, AuditVaultAccessGranted, meta)
+	return g, s.record(ctx, v, actor(grantedBy), AuditVaultAccessGranted, meta)
 }
 
-// freeSlot makes room for a new grant: none unrevoked is fine, a live one
-// is ErrVaultGrantExists, and one past its expiry that the cleanup job
-// hasn't reached yet (it still holds the one-grant slot) is revoked.
-func (s *VaultAccessService) freeSlot(ctx context.Context, vaultID, userID uuid.UUID, now time.Time) error {
-	existing, err := s.d.Grants.LockUnrevoked(ctx, vaultID, userID)
+// freeSlot makes room for m's new grant to v: none unrevoked is fine, a
+// live one is ErrVaultGrantExists, and one past its expiry that the expiry
+// job hasn't reached yet (it still holds the one-grant slot) is expired
+// here, exactly as the job would, minus the email.
+func (s *VaultAccessService) freeSlot(ctx context.Context, v *Vault, m *Member) error {
+	existing, err := s.d.Grants.LockUnrevoked(ctx, v.ID, m.UserID)
 	switch {
 	case errors.Is(err, ErrVaultGrantNotFound):
 		return nil
 	case err != nil:
 		return err
-	case existing.ExpiresAt == nil || existing.ExpiresAt.After(now):
+	case grantLive(&existing, s.d.Now()):
 		return ErrVaultGrantExists
 	default:
-		return s.d.Grants.Revoke(ctx, existing.ID)
+		return s.expire(ctx, &EndingGrant{VaultGrant: existing, VaultName: v.Name, Email: m.Email})
 	}
+}
+
+// grantLive reports whether g still opens its vault at now.
+func grantLive(g *VaultGrant, now time.Time) bool {
+	return g.ExpiresAt == nil || g.ExpiresAt.After(now)
 }
 
 // Revoke ends the person's grant to the vault, and the share links they made
@@ -334,12 +369,12 @@ func (s *VaultAccessService) Revoke(ctx context.Context, workspaceID, vaultID, u
 		if revokeErr := s.d.Grants.Revoke(ctx, g.ID); revokeErr != nil {
 			return revokeErr
 		}
-		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, a.UserID, userID,
+		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(a.UserID), userID,
 			ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccess)
 		if err != nil {
 			return err
 		}
-		return s.record(ctx, &v, a.UserID, AuditVaultAccessRevoked, map[string]any{
+		return s.record(ctx, &v, actor(a.UserID), AuditVaultAccessRevoked, map[string]any{
 			metaUserID: userID.String(), metaEmail: m.Email, metaRevokedShareLinks: links,
 		})
 	})
@@ -354,9 +389,11 @@ func (s *VaultAccessService) lockMember(ctx context.Context, workspaceID, userID
 	return m, err
 }
 
-func (s *VaultAccessService) record(ctx context.Context, v *Vault, actorID uuid.UUID, action string, meta map[string]any) error {
+// record records an event on vault v. A nil actorID is the system (the
+// expiry job).
+func (s *VaultAccessService) record(ctx context.Context, v *Vault, actorID *uuid.UUID, action string, meta map[string]any) error {
 	return s.d.Audit.Record(ctx, &AuditEvent{
-		WorkspaceID: v.WorkspaceID, ActorID: actor(actorID), Action: action,
+		WorkspaceID: v.WorkspaceID, ActorID: actorID, Action: action,
 		ResourceType: ResourceVault, ResourceID: actor(v.ID), ResourceLabel: v.Name, Metadata: meta,
 	})
 }
@@ -371,15 +408,16 @@ func formatExpiry(at *time.Time) any {
 }
 
 // revokeShareLinks ends createdBy's still-usable links that f selects and
-// records a share_link.revoked event for each, with reason. It returns how
-// many it revoked. Run it inside the change's transaction.
-func revokeShareLinks(ctx context.Context, links ShareLinkRevoker, audit AuditRecorder, workspaceID, actorID, createdBy uuid.UUID, f ShareRevokeFilter, reason string) (int, error) {
+// records a share_link.revoked event for each, with reason and actorID (nil:
+// the system). It returns how many it revoked. Run it inside the change's
+// transaction.
+func revokeShareLinks(ctx context.Context, links ShareLinkRevoker, audit AuditRecorder, workspaceID uuid.UUID, actorID *uuid.UUID, createdBy uuid.UUID, f ShareRevokeFilter, reason string) (int, error) {
 	revoked, err := links.RevokeAllBy(ctx, workspaceID, createdBy, f)
 	if err != nil {
 		return 0, err
 	}
 	for i := range revoked {
-		if err := audit.Record(ctx, shareLinkEvent(&revoked[i], actor(actorID), "", AuditShareLinkRevoked, map[string]any{
+		if err := audit.Record(ctx, shareLinkEvent(&revoked[i], actorID, "", AuditShareLinkRevoked, map[string]any{
 			metaViewCount: revoked[i].ViewCount, "reason": reason, "createdBy": createdBy.String(),
 		})); err != nil {
 			return 0, err

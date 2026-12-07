@@ -235,11 +235,12 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`.
 | `WORKER_QUEUE_LOW_PRIORITY`      | `int`    | No       | `1`           | Priority weight for the `low` asynq queue (used for weekly digests, CSV exports).                          |
 | `WORKER_TASK_RETENTION_HOURS`    | `int`    | No       | `24`          | How long asynq retains completed/failed task records in Redis for inspection.                              |
 | `CRON_EXPIRY_CHECK_SCHEDULE`     | `string` | No       | `0 0 * * *`   | Cron expression for the daily secret expiry check (00:00 UTC by default).                                  |
+| `CRON_VAULT_ACCESS_SCHEDULE`     | `string` | No       | `* * * * *`   | Cron expression for the grant expiry job (every minute by default): warns of grants ending within the hour, expires the ones that ran out (ADR-046). |
 | `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) and share links that ended over 30 days ago (ADR-036). The soft-delete purge will join it. |
 | `CRON_DIGEST_SCHEDULE`           | `string` | No       | `0 8 * * 1`   | Cron expression for the weekly team digest email (Monday 08:00 UTC by default).                            |
 | `CRON_USAGE_REFRESH_SCHEDULE`    | `string` | No       | `*/5 * * * *` | Cron expression for refreshing the `workspace_usage` materialized view (every 5 minutes).                  |
 
-> **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE` and `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job). The other `CRON_*` schedules are read when their jobs exist.
+> **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE`, `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job) and `CRON_VAULT_ACCESS_SCHEDULE` (the grant expiry job, ADR-046). The other `CRON_*` schedules are read when their jobs exist.
 
 > **Queue names used in code:** `critical`, `default`, `low`. All three must exist in the asynq server config or tasks will not be processed.
 
@@ -389,6 +390,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `WORKER_QUEUE_LOW_PRIORITY`          | worker      | ❌       |
 | `WORKER_TASK_RETENTION_HOURS`        | worker      | ❌       |
 | `CRON_EXPIRY_CHECK_SCHEDULE`         | worker      | ❌       |
+| `CRON_VAULT_ACCESS_SCHEDULE`         | worker      | ❌       |
 | `CRON_PURGE_SCHEDULE`                | worker      | ❌       |
 | `CRON_DIGEST_SCHEDULE`               | worker      | ❌       |
 | `CRON_USAGE_REFRESH_SCHEDULE`        | worker      | ❌       |

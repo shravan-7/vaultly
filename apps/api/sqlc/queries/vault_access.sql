@@ -81,3 +81,67 @@ WHERE m.workspace_id = @workspace_id
   AND m.removed_at IS NULL
   AND m.role IN ('owner', 'admin')
 ORDER BY (m.role = 'owner') DESC, lower(u.full_name), u.email;
+
+-- name: SetVaultGrantExpiry :one
+-- Extends or shortens a live grant (Slice 3.3). The warning is re-armed, so
+-- the new end is warned of too.
+UPDATE vault_memberships
+SET expires_at = sqlc.narg(expires_at),
+    warned_at = NULL
+WHERE id = @id
+  AND revoked_at IS NULL
+RETURNING *;
+
+-- name: LockDueVaultGrants :many
+-- The expiry job (Slice 3.3): a batch of unrevoked grants past their expiry,
+-- locked. SKIP LOCKED lets two workers split the work, never share a grant,
+-- and steps around a grant an admin is changing right now (the next run
+-- sees the outcome). notify is false when the vault or workspace is gone:
+-- the grant still ends, but there is nothing to tell anyone about.
+SELECT g.id, g.workspace_id, g.vault_id, g.user_id, g.granted_by, g.expires_at,
+       g.access_request_id, g.created_at,
+       v.name AS vault_name, w.name AS workspace_name, u.email,
+       (v.deleted_at IS NULL AND w.deleted_at IS NULL)::bool AS notify
+FROM vault_memberships g
+JOIN vaults v ON v.id = g.vault_id
+JOIN workspaces w ON w.id = g.workspace_id
+JOIN users u ON u.id = g.user_id
+WHERE g.revoked_at IS NULL
+  AND g.expires_at <= now()
+ORDER BY g.expires_at, g.id
+LIMIT @batch_size
+FOR UPDATE OF g SKIP LOCKED;
+
+-- name: ClaimVaultGrantWarnings :many
+-- The expiry job's warning (Slice 3.3): live grants ending within the hour,
+-- not yet warned of, are marked warned and returned, so each is warned of
+-- once. A grant that never ran longer than an hour isn't warned of: it was
+-- short on purpose. Only live members of live vaults and workspaces.
+WITH due AS (
+    SELECT g.id
+    FROM vault_memberships g
+    JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
+    JOIN workspaces w ON w.id = g.workspace_id AND w.deleted_at IS NULL
+    JOIN workspace_memberships m
+      ON m.workspace_id = g.workspace_id
+     AND m.user_id = g.user_id
+     AND m.removed_at IS NULL
+    WHERE g.revoked_at IS NULL
+      AND g.warned_at IS NULL
+      AND g.expires_at > now()
+      AND g.expires_at <= now() + interval '1 hour'
+      AND g.expires_at - g.created_at > interval '1 hour'
+    ORDER BY g.expires_at, g.id
+    LIMIT @batch_size
+    FOR UPDATE OF g SKIP LOCKED
+)
+UPDATE vault_memberships g
+SET warned_at = now()
+FROM due, vaults v, workspaces w, users u
+WHERE g.id = due.id
+  AND v.id = g.vault_id
+  AND w.id = g.workspace_id
+  AND u.id = g.user_id
+RETURNING g.id, g.workspace_id, g.vault_id, g.user_id, g.granted_by, g.expires_at,
+          g.access_request_id, g.created_at,
+          v.name AS vault_name, w.name AS workspace_name, u.email;

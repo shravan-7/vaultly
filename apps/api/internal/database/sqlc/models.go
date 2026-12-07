@@ -553,6 +553,7 @@ type VaultMembership struct {
 	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	AccessRequestID pgtype.UUID        `json:"access_request_id"`
+	WarnedAt        pgtype.Timestamptz `json:"warned_at"`
 }
 
 type Workspace struct {

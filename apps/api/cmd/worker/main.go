@@ -65,19 +65,22 @@ func run() int {
 		return 1
 	}
 
-	cleanup := service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), zapLog)
-
-	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
-	expiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(db), postgres.NewTransactor(db),
-		postgres.NewAuditStore(db), zapLog)
-	sharePurge := service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), zapLog)
-	email, err := newEmailDispatcher(cfg, zapLog)
+	// The grant expiry job queues its emails through the same sealed outbox
+	// as the API (ADR-040).
+	queue := asynq.NewClient(redisOpt)
+	defer func() {
+		if closeErr := queue.Close(); closeErr != nil {
+			zapLog.Warn("close task queue", zap.Error(closeErr))
+		}
+	}()
+	handlers, err := newHandlers(db, queue, cfg, zapLog)
 	if err != nil {
-		zapLog.Error("failed to set up email delivery", zap.Error(err))
+		zapLog.Error("failed to set up task handlers", zap.Error(err))
 		return 1
 	}
-	handlers := jobs.Handlers{Tokens: cleanup, Secrets: expiry, ShareLinks: sharePurge, Email: email}
-	if err = srv.Start(jobs.NewMux(handlers)); err != nil {
+
+	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
+	if err = srv.Start(jobs.NewMux(&handlers)); err != nil {
 		zapLog.Error("failed to start task server", zap.Error(err))
 		return 1
 	}
@@ -98,6 +101,7 @@ func run() int {
 		zap.Int("concurrency", cfg.WorkerConcurrency),
 		zap.String("purge_schedule", cfg.CronPurgeSchedule),
 		zap.String("expiry_schedule", cfg.CronExpiryCheckSchedule),
+		zap.String("vault_access_schedule", cfg.CronVaultAccessSchedule),
 		zap.String("mail_driver", cfg.MailDriver),
 	)
 
@@ -107,6 +111,41 @@ func run() int {
 
 	zapLog.Info("worker shutting down...")
 	return 0
+}
+
+// newHandlers builds the services behind every task type.
+func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (jobs.Handlers, error) {
+	email, err := newEmailDispatcher(cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, fmt.Errorf("email delivery: %w", err)
+	}
+	vaultAccess, err := newVaultAccessExpiry(db, queue, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, fmt.Errorf("vault access expiry: %w", err)
+	}
+	return jobs.Handlers{
+		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
+		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(db), postgres.NewTransactor(db),
+			postgres.NewAuditStore(db), log),
+		ShareLinks:  service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
+		Email:       email,
+		VaultAccess: vaultAccess,
+	}, nil
+}
+
+// newVaultAccessExpiry builds the vault_access:expire handler (Slice 3.3):
+// the vault access service, mailing through a sealing outbox.
+func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.VaultAccessService, error) {
+	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	if err != nil {
+		return nil, fmt.Errorf("master key: %w", err)
+	}
+	return service.NewVaultAccessService(&service.VaultAccessDeps{
+		Vaults: postgres.NewVaultStore(db), Members: postgres.NewMembershipStore(db),
+		Grants: postgres.NewVaultGrantStore(db), Links: postgres.NewShareLinkStore(db),
+		Audit: postgres.NewAuditStore(db), Tx: postgres.NewTransactor(db),
+		Mailer: mail.NewOutbox(queue, cipher, cfg.AppWebURL), Log: log,
+	}), nil
 }
 
 // newEmailDispatcher builds the email:send handler: Resend in deployed
@@ -165,6 +204,11 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	}
 	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)
+	}
+	// Every minute by default: the run is cheap when nothing is due, so it
+	// keeps no retention (a day of runs would fill Redis with records).
+	if _, err := scheduler.Register(cfg.CronVaultAccessSchedule, jobs.NewExpireVaultAccessTask()); err != nil {
+		return nil, fmt.Errorf("register vault access expiry (%q): %w", cfg.CronVaultAccessSchedule, err)
 	}
 	return scheduler, nil
 }

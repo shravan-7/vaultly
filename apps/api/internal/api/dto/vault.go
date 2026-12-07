@@ -43,6 +43,13 @@ type GrantVaultAccessRequest struct {
 	ExpiresAt *time.Time `json:"expiresAt"`
 }
 
+// ChangeVaultAccessRequest is the PATCH /vaults/{id}/access/{userId} body
+// (Slice 3.3). ExpiresAt is required: a time extends or shortens the grant,
+// null makes it permanent.
+type ChangeVaultAccessRequest struct {
+	ExpiresAt OptionalTime `json:"expiresAt"`
+}
+
 // VaultGrantResponse is one live grant to a vault.
 type VaultGrantResponse struct {
 	UserID         string  `json:"userId"`

@@ -75,6 +75,9 @@ export default defineConfig({
         APP_WEB_URL: WEB_ORIGIN,
         MAIL_DRIVER: "smtp",
         SMTP_ADDR: MAILPIT_SMTP,
+        // The grant expiry job (Slice 3.3) every few seconds instead of every
+        // minute, so a spec sees a short grant cleaned up and emailed about.
+        CRON_VAULT_ACCESS_SCHEDULE: "@every 3s",
       },
     },
     {

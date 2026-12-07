@@ -52,17 +52,28 @@ func (e *emailStub) SendEmail(_ context.Context, payload []byte) error {
 	return e.err
 }
 
+type vaultAccessStub struct {
+	calls int
+	err   error
+}
+
+func (v *vaultAccessStub) ExpireGrants(context.Context) error {
+	v.calls++
+	return v.err
+}
+
 func TestPurgeTask_HasPurgeType(t *testing.T) {
 	task := jobs.NewPurgeExpiredTokensTask()
 	assert.Equal(t, jobs.TypePurgeExpiredTokens, task.Type())
 	assert.Equal(t, jobs.TypeExpireSecrets, jobs.NewExpireSecretsTask().Type())
 	assert.Equal(t, jobs.TypePurgeEndedShareLinks, jobs.NewPurgeEndedShareLinksTask().Type())
 	assert.Equal(t, jobs.TypeSendEmail, jobs.NewSendEmailTask([]byte("x")).Type())
+	assert.Equal(t, jobs.TypeExpireVaultAccess, jobs.NewExpireVaultAccessTask().Type())
 }
 
 func TestMux_RoutesEachTaskToItsHandler(t *testing.T) {
-	purger, expirer, shares, email := &purgerStub{}, &expirerStub{}, &sharePurgerStub{}, &emailStub{}
-	mux := jobs.NewMux(jobs.Handlers{Tokens: purger, Secrets: expirer, ShareLinks: shares, Email: email})
+	purger, expirer, shares, email, access := &purgerStub{}, &expirerStub{}, &sharePurgerStub{}, &emailStub{}, &vaultAccessStub{}
+	mux := jobs.NewMux(&jobs.Handlers{Tokens: purger, Secrets: expirer, ShareLinks: shares, Email: email, VaultAccess: access})
 
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask()))
 	assert.Equal(t, 1, purger.calls)
@@ -78,16 +89,21 @@ func TestMux_RoutesEachTaskToItsHandler(t *testing.T) {
 
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewSendEmailTask([]byte("sealed"))))
 	assert.Equal(t, [][]byte{[]byte("sealed")}, email.payloads, "the handler gets the task's payload untouched")
+
+	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewExpireVaultAccessTask()))
+	assert.Equal(t, 1, access.calls)
+	assert.Equal(t, 1, expirer.calls)
 }
 
 // A failed task returns an error so asynq retries it with backoff, and a
 // SkipRetry from the handler survives the wrapping so asynq archives instead.
 func TestMux_FailuresAreReturnedForRetry(t *testing.T) {
-	mux := jobs.NewMux(jobs.Handlers{
-		Tokens:     &purgerStub{err: errors.New("db down")},
-		Secrets:    &expirerStub{err: errors.New("db gone")},
-		ShareLinks: &sharePurgerStub{err: errors.New("db away")},
-		Email:      &emailStub{err: errors.Join(errors.New("rejected"), asynq.SkipRetry)},
+	mux := jobs.NewMux(&jobs.Handlers{
+		Tokens:      &purgerStub{err: errors.New("db down")},
+		Secrets:     &expirerStub{err: errors.New("db gone")},
+		ShareLinks:  &sharePurgerStub{err: errors.New("db away")},
+		Email:       &emailStub{err: errors.Join(errors.New("rejected"), asynq.SkipRetry)},
+		VaultAccess: &vaultAccessStub{err: errors.New("db out")},
 	})
 	err := mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask())
 	require.ErrorContains(t, err, "db down")
@@ -97,4 +113,6 @@ func TestMux_FailuresAreReturnedForRetry(t *testing.T) {
 	require.ErrorContains(t, err, "db away")
 	err = mux.ProcessTask(context.Background(), jobs.NewSendEmailTask(nil))
 	require.ErrorIs(t, err, asynq.SkipRetry)
+	err = mux.ProcessTask(context.Background(), jobs.NewExpireVaultAccessTask())
+	require.ErrorContains(t, err, "db out")
 }

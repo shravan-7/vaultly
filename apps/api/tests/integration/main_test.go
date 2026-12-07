@@ -90,7 +90,11 @@ type testApp struct {
 	invites *mock.InviteMailer
 	// accessMail records the access request emails (Slice 3.2).
 	accessMail *mock.AccessRequestMailer
-	client     *http.Client // no cookie jar: refresh token is ferried explicitly
+	// vaultAccess runs the grant expiry job (Slice 3.3); expiryMail records
+	// its emails.
+	vaultAccess *service.VaultAccessService
+	expiryMail  *mock.VaultAccessMailer
+	client      *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -252,8 +256,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Throttle: ratelimit.NewRedisLoginThrottle(rdb), Audit: auditStore, Tx: transactor, BcryptCost: 4,
 	})
 	secretHandler := handler.NewSecretHandler(secretSvc, logger)
+	expiryMail := mock.NewVaultAccessMailer()
 	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
+		Mailer: expiryMail,
 	})
 	accessMail := mock.NewAccessRequestMailer()
 	handlers := router.Handlers{
@@ -310,6 +316,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		cooldown:    cooldown,
 		invites:     inviteMailer,
 		accessMail:  accessMail,
+		vaultAccess: vaultAccess,
+		expiryMail:  expiryMail,
 		client:      &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:     privB64,
 		jwtPub:      pubB64,

@@ -69,6 +69,26 @@ type ShareLinkPurger interface {
 	PurgeEndedShareLinks(ctx context.Context) error
 }
 
+// TypeExpireVaultAccess is the grant expiry job (Slice 3.3, ADR-046): it
+// warns of grants ending within the hour and expires the ones that ran
+// out. Scheduled by CRON_VAULT_ACCESS_SCHEDULE (every minute).
+const TypeExpireVaultAccess = "vault_access:expire"
+
+// expireVaultAccessTimeout keeps a slow run from overlapping many others.
+const expireVaultAccessTimeout = 2 * time.Minute
+
+// NewExpireVaultAccessTask builds the grant expiry task. Runs that overlap
+// are safe: each grant is handled once (ADR-046).
+func NewExpireVaultAccessTask() *asynq.Task {
+	return asynq.NewTask(TypeExpireVaultAccess, nil, asynq.Queue(QueueDefault), asynq.Timeout(expireVaultAccessTimeout))
+}
+
+// VaultAccessExpirer runs the grant expiry job. *service.VaultAccessService
+// satisfies it.
+type VaultAccessExpirer interface {
+	ExpireGrants(ctx context.Context) error
+}
+
 // TypeSendEmail delivers one email (Slice 2.1, ADR-040). The payload is the
 // mail package's sealed envelope: the worker opens, renders and sends it.
 const TypeSendEmail = "email:send"
@@ -96,14 +116,15 @@ type EmailSender interface {
 
 // Handlers are the services the worker's tasks call.
 type Handlers struct {
-	Tokens     TokenPurger
-	Secrets    SecretExpirer
-	ShareLinks ShareLinkPurger
-	Email      EmailSender
+	Tokens      TokenPurger
+	Secrets     SecretExpirer
+	ShareLinks  ShareLinkPurger
+	Email       EmailSender
+	VaultAccess VaultAccessExpirer
 }
 
 // NewMux routes every task type to its handler.
-func NewMux(h Handlers) *asynq.ServeMux {
+func NewMux(h *Handlers) *asynq.ServeMux {
 	mux := asynq.NewServeMux()
 	mux.HandleFunc(TypePurgeExpiredTokens, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.Tokens.PurgeExpiredTokens(ctx); err != nil {
@@ -121,6 +142,12 @@ func NewMux(h Handlers) *asynq.ServeMux {
 	mux.HandleFunc(TypePurgeEndedShareLinks, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.ShareLinks.PurgeEndedShareLinks(ctx); err != nil {
 			return fmt.Errorf("%s: %w", TypePurgeEndedShareLinks, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypeExpireVaultAccess, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.VaultAccess.ExpireGrants(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypeExpireVaultAccess, err)
 		}
 		return nil
 	})

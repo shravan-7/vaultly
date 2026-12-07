@@ -225,7 +225,7 @@ func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.
 	dormant := 0
 	if !opensEveryVault(t.Role) && opensEveryVault(role) {
 		var err error
-		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
+		if dormant, err = revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(callerID), t.UserID,
 			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedVaultAccessExpired); err != nil {
 			return err
 		}
@@ -272,7 +272,7 @@ func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, worksp
 		meta[metaRevokedVaultGrants] = grants
 	}
 	if opensEveryVault(t.Role) && !opensEveryVault(role) {
-		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, callerID, t.UserID,
+		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(callerID), t.UserID,
 			ShareRevokeFilter{LostAccessOnly: true}, ShareRevokedRoleChanged)
 		if err != nil {
 			return nil, err
@@ -337,7 +337,7 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 	if err != nil {
 		return err
 	}
-	links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actorID, m.UserID, ShareRevokeFilter{}, reason)
+	links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(actorID), m.UserID, ShareRevokeFilter{}, reason)
 	if err != nil {
 		return err
 	}

@@ -25,6 +25,8 @@ func TestRender_Golden(t *testing.T) {
 		// Access requests only.
 		VaultName: "Prod <DB>", RequesterEmail: "sam@example.com", Until: "until 9 Dec 2026, 10:00 UTC",
 		Reason: "Use <staging> instead",
+		// Grant expiry only.
+		EndsAt: "9 Dec 2026, 10:00 UTC",
 	}
 	for tmpl := range subjects {
 		t.Run(string(tmpl), func(t *testing.T) {

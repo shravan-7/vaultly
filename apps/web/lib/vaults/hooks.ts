@@ -98,6 +98,25 @@ export function useGrantVaultAccess(id: string) {
   });
 }
 
+export function useChangeVaultAccess(id: string) {
+  const invalidate = useInvalidateAccess(id);
+  const queryClient = useQueryClient();
+  const { current } = useCurrentWorkspace();
+  return useMutation({
+    mutationFn: ({ userId, expiresAt }: { userId: string; expiresAt: string | null }) =>
+      vaultService.changeAccess(id, userId, expiresAt),
+    onSuccess: async () => {
+      await Promise.all([
+        invalidate(),
+        // The approved request that made the grant shows the new end.
+        queryClient.invalidateQueries({
+          queryKey: workspaceScopedKey(current?.id, "access-requests"),
+        }),
+      ]);
+    },
+  });
+}
+
 export function useRevokeVaultAccess(id: string) {
   const invalidate = useInvalidateAccess(id);
   return useMutation({

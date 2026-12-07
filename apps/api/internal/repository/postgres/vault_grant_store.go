@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -151,4 +152,69 @@ func (s *vaultGrantStore) ListFullAccess(ctx context.Context, workspaceID uuid.U
 		}
 	}
 	return out, nil
+}
+
+func (s *vaultGrantStore) SetExpiry(ctx context.Context, id uuid.UUID, expiresAt *time.Time) (service.VaultGrant, error) {
+	g, err := s.queries(ctx).SetVaultGrantExpiry(ctx, sqlc.SetVaultGrantExpiryParams{
+		ID: toPgUUID(id), ExpiresAt: optTimestamptz(&service.VaultGrant{ExpiresAt: expiresAt}),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.VaultGrant{}, service.ErrVaultGrantNotFound
+	}
+	if err != nil {
+		return service.VaultGrant{}, err
+	}
+	return toVaultGrant(&g), nil
+}
+
+func (s *vaultGrantStore) LockDue(ctx context.Context, limit int) ([]service.EndingGrant, error) {
+	rows, err := s.queries(ctx).LockDueVaultGrants(ctx, int32(limit)) //nolint:gosec // a small constant batch size
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.EndingGrant, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = endingGrant(&sqlc.VaultMembership{
+			ID: r.ID, WorkspaceID: r.WorkspaceID, VaultID: r.VaultID, UserID: r.UserID, GrantedBy: r.GrantedBy,
+			ExpiresAt: r.ExpiresAt, AccessRequestID: r.AccessRequestID, CreatedAt: r.CreatedAt,
+		}, r.VaultName, r.WorkspaceName, r.Email)
+		out[i].Notify = r.Notify
+	}
+	return out, nil
+}
+
+func (s *vaultGrantStore) ClaimWarnings(ctx context.Context, limit int) ([]service.EndingGrant, error) {
+	rows, err := s.queries(ctx).ClaimVaultGrantWarnings(ctx, int32(limit)) //nolint:gosec // a small constant batch size
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.EndingGrant, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = endingGrant(&sqlc.VaultMembership{
+			ID: r.ID, WorkspaceID: r.WorkspaceID, VaultID: r.VaultID, UserID: r.UserID, GrantedBy: r.GrantedBy,
+			ExpiresAt: r.ExpiresAt, AccessRequestID: r.AccessRequestID, CreatedAt: r.CreatedAt,
+		}, r.VaultName, r.WorkspaceName, r.Email)
+		out[i].Notify = true
+	}
+	return out, nil
+}
+
+func endingGrant(g *sqlc.VaultMembership, vaultName, workspaceName, email string) service.EndingGrant {
+	return service.EndingGrant{
+		VaultGrant: toVaultGrant(g), VaultName: vaultName, WorkspaceName: workspaceName, Email: email,
+	}
+}
+
+func (s *vaultGrantStore) ExpireRequest(ctx context.Context, requestID uuid.UUID) (bool, error) {
+	n, err := s.queries(ctx).ExpireApprovedAccessRequest(ctx, toPgUUID(requestID))
+	return n > 0, err
+}
+
+func (s *vaultGrantStore) SetRequestExpiry(ctx context.Context, requestID uuid.UUID, expiresAt *time.Time) error {
+	_, err := s.queries(ctx).SetAccessRequestGrantExpiry(ctx, sqlc.SetAccessRequestGrantExpiryParams{
+		ID: toPgUUID(requestID), GrantExpiresAt: optTimestamptz(&service.VaultGrant{ExpiresAt: expiresAt}),
+	})
+	return err
 }

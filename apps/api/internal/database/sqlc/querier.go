@@ -18,6 +18,11 @@ type Querier interface {
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
+	// The expiry job's warning (Slice 3.3): live grants ending within the hour,
+	// not yet warned of, are marked warned and returned, so each is warned of
+	// once. A grant that never ran longer than an hour isn't warned of: it was
+	// short on purpose. Only live members of live vaults and workspaces.
+	ClaimVaultGrantWarnings(ctx context.Context, batchSize int32) ([]ClaimVaultGrantWarningsRow, error)
 	// Atomically spends one view of a usable link and returns the new count.
 	// No row means the link isn't usable (revoked, expired or exhausted, or its
 	// secret stopped being servable since the lookup), so concurrent viewers can
@@ -62,6 +67,8 @@ type Querier interface {
 	// Approve or reject a pending request. No row: it isn't pending (or isn't
 	// in this workspace).
 	DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (AccessRequest, error)
+	// The grant an approval made has run out (Slice 3.3).
+	ExpireApprovedAccessRequest(ctx context.Context, id pgtype.UUID) (int64, error)
 	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
 	// become 'expired'. updated_at is left alone: nobody edited them. Returns
 	// them so the job can record a system event for each (ADR-035).
@@ -165,6 +172,12 @@ type Querier interface {
 	// Every live workspace the user is a live member of, with their role there
 	// (ADR-041).
 	ListWorkspacesForMember(ctx context.Context, userID pgtype.UUID) ([]ListWorkspacesForMemberRow, error)
+	// The expiry job (Slice 3.3): a batch of unrevoked grants past their expiry,
+	// locked. SKIP LOCKED lets two workers split the work, never share a grant,
+	// and steps around a grant an admin is changing right now (the next run
+	// sees the outcome). notify is false when the vault or workspace is gone:
+	// the grant still ends, but there is nothing to tell anyone about.
+	LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error)
 	// A live membership with its person's details, locked until the transaction
 	// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 	// roles nobody else is changing at the same time.
@@ -238,12 +251,18 @@ type Querier interface {
 	// Revokes a token because it was just rotated. rotated_at opens the short
 	// reuse grace window for concurrent refreshes (ADR-037).
 	RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	// An admin extended or shortened the grant an approval made (Slice 3.3):
+	// grant_expires_at follows it, so the requester sees when access ends.
+	SetAccessRequestGrantExpiry(ctx context.Context, arg SetAccessRequestGrantExpiryParams) (int64, error)
 	// The label is a version's only mutable attribute; its values never change.
 	SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error)
 	// Revoke every access token issued to the user at or before the cutoff.
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
+	// Extends or shortens a live grant (Slice 3.3). The warning is re-armed, so
+	// the new end is warned of too.
+	SetVaultGrantExpiry(ctx context.Context, arg SetVaultGrantExpiryParams) (VaultMembership, error)
 	SetWorkspaceMembershipRole(ctx context.Context, arg SetWorkspaceMembershipRoleParams) (int64, error)
 	// Ownership transfer (Slice 2.7): only from the current owner, of a live
 	// workspace. Names are unique per owner, so this can hit

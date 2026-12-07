@@ -445,6 +445,19 @@ $$;
 
 **Guard trigger:** a grant's identity (workspace, vault, user, granter, creation time) never changes. Only `expires_at` and `revoked_at` move, and a revoked grant is final.
 
+**Expiry job (Slice 3.3, ADR-046):** migration 000022 adds `warned_at TIMESTAMPTZ`, when the "access ends soon" email was claimed (at most one per grant; changing the expiry clears it), and an index for the job:
+
+```sql
+-- 000022_vault_access_expiry.up.sql
+ALTER TABLE vault_memberships ADD COLUMN warned_at TIMESTAMPTZ;
+
+CREATE INDEX vault_memberships_expiry_idx
+    ON vault_memberships (expires_at)
+    WHERE revoked_at IS NULL AND expires_at IS NOT NULL;
+```
+
+The job locks due grants with `FOR UPDATE SKIP LOCKED`, so overlapping runs never handle a grant twice. It sets `revoked_at` and moves the request named by `access_request_id` to `expired`.
+
 **Backfill:** the migration gives every live member and viewer a permanent grant to every live vault, with the workspace owner as `granted_by`. Until then every member could open every vault, so nobody loses access on deploy.
 
 ---

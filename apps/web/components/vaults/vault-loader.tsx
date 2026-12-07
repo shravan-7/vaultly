@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { KeyRound, Lock } from "lucide-react";
 import { RequestAccess } from "@/components/access/request-access";
 import { EmptyState, LoadError, buttonStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { useAtExpiry } from "@/lib/access/expiry";
 import { getErrorCode } from "@/lib/api-errors";
 import { useVault } from "@/lib/vaults/hooks";
 import type { Vault } from "@/types";
@@ -42,6 +43,10 @@ function LoadVault({
   const [openedId, setOpenedId] = useState<string | null>(null);
   if (vault && vault.access !== "none" && openedId !== vault.id) setOpenedId(vault.id);
   const hadAccess = openedId === vaultId;
+  // A time-limited grant (Slice 3.3): re-check just after it ends, so the
+  // page locks itself instead of waiting for the next click.
+  const recheck = useCallback(() => void refetch(), [refetch]);
+  useAtExpiry(vault?.access === "granted" ? vault.accessExpiresAt : null, recheck);
   if (isPending) {
     return <div className="bg-env-cream-faint h-28 animate-pulse rounded-sm" aria-busy="true" />;
   }
@@ -67,9 +72,7 @@ function LoadVault({
       <EmptyState
         icon={Lock}
         title={
-          hadAccess
-            ? "You no longer have access to this vault"
-            : `You don't have access to ${vault.name}`
+          hadAccess ? "Your access to this vault ended" : `You don't have access to ${vault.name}`
         }
         description="Vault access is granted by the workspace's owners and admins. Ask for it here."
         action={

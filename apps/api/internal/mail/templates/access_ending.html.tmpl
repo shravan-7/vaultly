@@ -1,0 +1,5 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your access to the vault <strong>{{.VaultName}}</strong> in the workspace <strong>{{.WorkspaceName}}</strong> ends at {{.EndsAt}}. If you still need it after that, ask an owner or admin of the workspace to extend it.</p>
+{{template "button" (button .Link "Open the vault")}}
+{{template "footer" .}}
