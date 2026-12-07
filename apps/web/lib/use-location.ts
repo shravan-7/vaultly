@@ -25,11 +25,20 @@ export function fragmentParam(location: Location, key: string): string {
 
 /**
  * The `?next=` path to return to after signing in, if it is a same-site
- * path ("/invite"), else null. Anything that could leave the site
- * ("//evil.test", "https://…", "/\\evil.test") is refused: no open redirect.
+ * path ("/invite"), else null: no open redirect. Rather than pattern-match
+ * the tricks ("//evil.test", "/\\evil.test", "/\t/evil.test", which URL
+ * parsing turns into "//evil.test"), the value is resolved the way the
+ * browser would resolve it, and kept only if it stays on this origin. Control
+ * characters are refused outright.
  */
 export function safeNextPath(location: Location): string | null {
   const next = new URLSearchParams(location.search).get("next");
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return null;
-  return next;
+  if (!next || !next.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(next)) return null;
+  try {
+    const url = new URL(next, location.origin);
+    if (url.origin !== location.origin) return null;
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return null;
+  }
 }

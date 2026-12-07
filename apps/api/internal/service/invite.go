@@ -21,6 +21,9 @@ const (
 	// InvitesPerHour caps invite and resend emails per workspace, so a
 	// workspace can't be used to spray email through our sender.
 	InvitesPerHour = 20
+	// InvitesPerInviterHour caps them per person across all their
+	// workspaces, so creating more workspaces doesn't buy more email.
+	InvitesPerInviterHour = 30
 )
 
 // Invite audit actions and resources.
@@ -56,6 +59,9 @@ var (
 	ErrInvalidInviteEmail = errors.New("invalid invite email")
 	// ErrInvalidInviteRole: invites are for admin, member or viewer.
 	ErrInvalidInviteRole = errors.New("invalid invite role")
+	// ErrInviteEmailNotQueued: the invite was saved (or its link replaced)
+	// but its email couldn't be queued; resending it is safe.
+	ErrInviteEmailNotQueued = errors.New("invite saved but its email could not be queued")
 )
 
 // Invite is an invitation to a workspace.
@@ -74,6 +80,9 @@ type Invite struct {
 	// From GetByTokenHash only.
 	WorkspaceName    string
 	WorkspaceDeleted bool
+	// tokenHash is the hash the invite was looked up by (openByToken), so
+	// Accept can insist the token wasn't replaced in the meantime.
+	tokenHash string
 }
 
 // Open reports whether the invite can still be accepted at now.
@@ -109,9 +118,10 @@ type InviteStore interface {
 	// GetByTokenHash returns the invite in any state, with workspace and
 	// inviter details, or ErrInviteNotFound.
 	GetByTokenHash(ctx context.Context, tokenHash string) (Invite, error)
-	// Accept marks an open, unexpired invite accepted by userID; a lost race
-	// is ErrInviteNotFound.
-	Accept(ctx context.Context, id, userID uuid.UUID) error
+	// Accept marks an open, unexpired invite accepted by userID, if its token
+	// is still tokenHash (a resend replaces it); a lost race or a replaced
+	// token is ErrInviteNotFound.
+	Accept(ctx context.Context, id, userID uuid.UUID, tokenHash string) error
 	IsLiveMemberByEmail(ctx context.Context, workspaceID uuid.UUID, email string) (bool, error)
 }
 
@@ -183,25 +193,21 @@ type InviteView struct {
 // The inviter must be allowed to manage members and to grant role, and must
 // have a verified email.
 func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.UUID, email string, role WorkspaceRole) (Invite, error) {
-	email, err := normalizeInviteEmail(email)
+	email, err := validateInvite(email, role)
 	if err != nil {
 		return Invite{}, err
-	}
-	if !role.Valid() || role == RoleOwner {
-		return Invite{}, ErrInvalidInviteRole
 	}
 	ws, inviter, err := s.authorizeInviter(ctx, inviterID, workspaceID, role)
 	if err != nil {
 		return Invite{}, err
 	}
-	member, err := s.d.Invites.IsLiveMemberByEmail(ctx, workspaceID, email)
-	if err != nil {
-		return Invite{}, err
+	// Refuse members and duplicates before spending the email budget on
+	// them. The transaction repeats the open-invite check (and the unique
+	// index backs it).
+	if invitableErr := s.checkInvitable(ctx, workspaceID, email); invitableErr != nil {
+		return Invite{}, invitableErr
 	}
-	if member {
-		return Invite{}, ErrAlreadyMember
-	}
-	if budgetErr := s.spendInviteBudget(ctx, workspaceID); budgetErr != nil {
+	if budgetErr := s.spendInviteBudget(ctx, workspaceID, inviterID); budgetErr != nil {
 		return Invite{}, budgetErr
 	}
 	token, err := opaquetoken.Generate(s.d.TTL)
@@ -229,11 +235,41 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 		}); auditErr != nil {
 			return auditErr
 		}
-		// Queued last, inside the transaction: if queueing fails, no invite
-		// exists that nobody was told about.
-		return s.d.Mailer.SendInviteEmail(ctx, inviteEmail(&inv, token, &ws, &inviter))
+		return nil
 	})
-	return inv, err
+	if err != nil {
+		return Invite{}, err
+	}
+	// Queued after the commit, so no email ever carries a link to an invite
+	// that was rolled back. If queueing fails the invite exists without an
+	// email; the caller is told, and resending is safe.
+	if err := s.d.Mailer.SendInviteEmail(ctx, inviteEmail(&inv, token, &ws, &inviter)); err != nil {
+		return inv, fmt.Errorf("%w: %w", ErrInviteEmailNotQueued, err)
+	}
+	return inv, nil
+}
+
+// checkInvitable is ErrAlreadyMember if the address belongs to a live
+// member, and ErrInviteAlreadyOpen if it has an open, unexpired invite.
+func (s *InviteService) checkInvitable(ctx context.Context, workspaceID uuid.UUID, email string) error {
+	member, err := s.d.Invites.IsLiveMemberByEmail(ctx, workspaceID, email)
+	if err != nil {
+		return err
+	}
+	if member {
+		return ErrAlreadyMember
+	}
+	open, err := s.d.Invites.GetOpenByEmail(ctx, workspaceID, email)
+	switch {
+	case errors.Is(err, ErrInviteNotFound):
+		return nil
+	case err != nil:
+		return err
+	case s.now().Before(open.ExpiresAt):
+		return ErrInviteAlreadyOpen
+	default:
+		return nil
+	}
 }
 
 // clearExpiredInvite makes room for a new invite: an open invite that has
@@ -275,7 +311,7 @@ func (s *InviteService) Resend(ctx context.Context, userID, workspaceID, inviteI
 	if err != nil {
 		return Invite{}, err
 	}
-	if budgetErr := s.spendInviteBudget(ctx, workspaceID); budgetErr != nil {
+	if budgetErr := s.spendInviteBudget(ctx, workspaceID, userID); budgetErr != nil {
 		return Invite{}, budgetErr
 	}
 	token, err := opaquetoken.Generate(s.d.TTL)
@@ -295,9 +331,16 @@ func (s *InviteService) Resend(ctx context.Context, userID, workspaceID, inviteI
 		}); auditErr != nil {
 			return auditErr
 		}
-		return s.d.Mailer.SendInviteEmail(ctx, inviteEmail(&inv, token, &ws, &inviter))
+		return nil
 	})
-	return inv, err
+	if err != nil {
+		return Invite{}, err
+	}
+	// After the commit, as in Create.
+	if err := s.d.Mailer.SendInviteEmail(ctx, inviteEmail(&inv, token, &ws, &inviter)); err != nil {
+		return inv, fmt.Errorf("%w: %w", ErrInviteEmailNotQueued, err)
+	}
+	return inv, nil
 }
 
 // Cancel ends an open invite; its link stops working.
@@ -371,7 +414,7 @@ func (s *InviteService) Accept(ctx context.Context, userID uuid.UUID, token stri
 
 	var m Membership
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		if acceptErr := s.d.Invites.Accept(ctx, inv.ID, userID); acceptErr != nil {
+		if acceptErr := s.d.Invites.Accept(ctx, inv.ID, userID, inv.tokenHash); acceptErr != nil {
 			return acceptErr
 		}
 		var addErr error
@@ -408,13 +451,23 @@ func (s *InviteService) authorizeInviter(ctx context.Context, userID, workspaceI
 	return ws, inviter, nil
 }
 
-// spendInviteBudget counts one invite email against the workspace's hourly
-// budget. If the counter is unreachable the email goes out: the other checks
-// already limit who can send.
-func (s *InviteService) spendInviteBudget(ctx context.Context, workspaceID uuid.UUID) error {
-	n, _, err := s.d.Limiter.Hit(ctx, "invites:"+workspaceID.String(), time.Hour)
-	if err == nil && n > InvitesPerHour {
-		return ErrInviteRateLimited
+// spendInviteBudget counts one invite email against the workspace's and the
+// inviter's hourly budgets; either one spent is ErrInviteRateLimited. It is
+// called only once every other check has passed, so refused invites cost
+// nothing. If the counter is unreachable the email goes out: the per-user
+// API rate limit still bounds it, and only verified members can send.
+func (s *InviteService) spendInviteBudget(ctx context.Context, workspaceID, inviterID uuid.UUID) error {
+	for _, b := range []struct {
+		key   string
+		limit int64
+	}{
+		{"invites:ws:" + workspaceID.String(), InvitesPerHour},
+		{"invites:user:" + inviterID.String(), InvitesPerInviterHour},
+	} {
+		n, _, err := s.d.Limiter.Hit(ctx, b.key, time.Hour)
+		if err == nil && n > b.limit {
+			return ErrInviteRateLimited
+		}
 	}
 	return nil
 }
@@ -432,6 +485,7 @@ func (s *InviteService) openByToken(ctx context.Context, token string) (Invite, 
 	if !inv.Open(s.now()) {
 		return Invite{}, ErrInviteNotFound
 	}
+	inv.tokenHash = hash
 	return inv, nil
 }
 
@@ -448,6 +502,15 @@ func inviterName(inv *Invite) string {
 		return inv.InviterName
 	}
 	return inv.InviterEmail
+}
+
+// validateInvite checks an invite's address (returned normalized) and role:
+// invites are for admin, member or viewer, never owner.
+func validateInvite(email string, role WorkspaceRole) (string, error) {
+	if !role.Valid() || role == RoleOwner {
+		return "", ErrInvalidInviteRole
+	}
+	return normalizeInviteEmail(email)
 }
 
 // normalizeInviteEmail trims and checks a bare address ("a@b.co", no

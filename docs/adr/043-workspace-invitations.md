@@ -52,9 +52,12 @@ delivery (ADR-040) were in place; Slice 2.5 connects them.
      - that address is verified;
      - the caller isn't already a member;
      - the invite is open and unexpired.
-   - A conditional UPDATE marks the invite accepted, so of two racing
-     accepts one wins. The membership row (with `invited_by`) and the
-     `member.joined` audit record are written in the same transaction.
+   - A conditional UPDATE marks the invite accepted, matching the token's
+     *current* hash, so of two racing accepts one wins. A link read just
+     before a resend can't win either.
+   - The membership row (with `invited_by`) and the `member.joined` audit
+     record are written in the same transaction. A concurrent add of the
+     same person answers 409, not 500.
 
 6. **A dead link says only that.** A link that was used, canceled,
    replaced, expired, made up, or points at a deleted workspace is one 404.
@@ -67,17 +70,23 @@ delivery (ADR-040) were in place; Slice 2.5 connects them.
      verified member.
    - Names are capped at 64 characters and flattened to one line. The HTML
      is escaped, and the subject is fixed.
-   - Each workspace may send 20 invite emails an hour (resends count). The
-     21st is 429.
+   - Each workspace may send 20 invite emails an hour, and each person 30
+     across all their workspaces, so a second workspace doesn't buy more
+     email. Resends count; the next one is 429.
+   - The budget is spent only after every other check passes, so refused
+     duplicates cost nothing.
+   - If the counter is unreachable, emails go out: the per-user API rate
+     limit still bounds them, and only verified members can send.
 
 8. **Audit.**
    - `member.invited`, `member.invite_resent` and `member.invite_canceled`
      record the address and role (resource `invite`).
    - `member.joined` records the role and who invited them (resource
      `member`).
-   - Each is written in the same transaction as the change. The email is
-     queued inside the transaction too, so a failure to queue rolls the
-     invite back.
+   - Each is written in the same transaction as the change.
+   - The email is queued *after* the commit, so no email ever links to a
+     rolled-back invite. If queueing fails, the caller gets an error saying
+     the invite was saved, and resending it is safe.
 
 9. **Web.**
    - Settings → Members gets an invite form. Its role picker offers only the

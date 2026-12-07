@@ -1,24 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { safeNextPath } from "./use-location";
 
-const at = (search: string) => ({ search }) as Location;
+const ORIGIN = "https://app.vaultly.test";
+const at = (search: string) => ({ search, origin: ORIGIN }) as Location;
+const next = (value: string) => safeNextPath(at(`?next=${encodeURIComponent(value)}`));
 
 // ?next= only ever leads back into Vaultly: no open redirect (Slice 2.5).
 describe("safeNextPath", () => {
   it("accepts a same-site path", () => {
-    expect(safeNextPath(at("?next=/invite"))).toBe("/invite");
-    expect(safeNextPath(at("?next=%2Fvaults%2Fabc"))).toBe("/vaults/abc");
+    expect(next("/invite")).toBe("/invite");
+    expect(next("/vaults/abc?x=1")).toBe("/vaults/abc?x=1");
   });
 
   it("refuses anything that could leave the site", () => {
-    for (const next of [
+    for (const value of [
       "//evil.test",
       "https://evil.test",
       "/\\evil.test",
+      "/\t/evil.test",
+      "/\n/evil.test",
+      "/\r/evil.test",
       "evil",
       "javascript:alert(1)",
     ]) {
-      expect(safeNextPath(at(`?next=${encodeURIComponent(next)}`)), next).toBeNull();
+      expect(next(value), JSON.stringify(value)).toBeNull();
     }
     expect(safeNextPath(at(""))).toBeNull();
   });

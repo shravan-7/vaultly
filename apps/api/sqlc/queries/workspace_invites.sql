@@ -66,11 +66,13 @@ WHERE i.token_hash = @token_hash;
 
 -- name: AcceptInvite :execrows
 -- Single-use under concurrency: only one request can match an open,
--- unexpired invite.
+-- unexpired invite, and only with its current token (a resend replaces it,
+-- so a link read just before the resend can't still win).
 UPDATE workspace_invites
 SET accepted_at = now(),
     accepted_by = @accepted_by
 WHERE id = @id
+  AND token_hash = @token_hash
   AND accepted_at IS NULL
   AND revoked_at IS NULL
   AND expires_at > now();

@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -252,4 +253,54 @@ func TestInvites_RateLimited(t *testing.T) {
 	res := app.invite(t, owner, ws.ID, uniqueEmail(), "viewer")
 	assert.Equal(t, http.StatusTooManyRequests, res.statusCode)
 	requireErrorCode(t, res.body, "rate_limit_exceeded")
+}
+
+// Refused invites (duplicates, members) cost nothing from the budget, and
+// the per-person budget holds across workspaces: a second workspace doesn't
+// buy more email.
+func TestInvites_BudgetIsSpentOnlyOnSentInvitesAndPerPerson(t *testing.T) {
+	app.resetTables(t)
+	owner := app.verifiedPerson(t)
+	first := app.createWorkspace(t, owner.token, "First "+uniqueEmail())
+	second := app.createWorkspace(t, owner.token, "Second "+uniqueEmail())
+
+	dup := uniqueEmail()
+	require.Equal(t, http.StatusCreated, app.invite(t, owner, first.ID, dup, "viewer").statusCode)
+	for range 25 {
+		require.Equal(t, http.StatusConflict, app.invite(t, owner, first.ID, dup, "viewer").statusCode)
+	}
+	for i := range 19 {
+		res := app.invite(t, owner, first.ID, fmt.Sprintf("a-%d-%s", i, uniqueEmail()), "viewer")
+		require.Equalf(t, http.StatusCreated, res.statusCode, "refused duplicates must not have spent the budget (%d): %s", i, res.body)
+	}
+	// 20 sent from this person so far; 10 more are theirs to send anywhere.
+	for i := range 10 {
+		res := app.invite(t, owner, second.ID, fmt.Sprintf("b-%d-%s", i, uniqueEmail()), "viewer")
+		require.Equalf(t, http.StatusCreated, res.statusCode, "invite %d: %s", i, res.body)
+	}
+	res := app.invite(t, owner, second.ID, uniqueEmail(), "viewer")
+	assert.Equal(t, http.StatusTooManyRequests, res.statusCode, "the person's hourly budget is spent")
+}
+
+// The email is queued after the invite commits. If queueing fails, the
+// caller is told, and the saved invite can be resent.
+func TestInvites_EmailQueueFailureLeavesAResendableInvite(t *testing.T) {
+	app.resetTables(t)
+	owner := app.verifiedPerson(t)
+	ws := app.createWorkspace(t, owner.token, "Acme")
+	invitee := uniqueEmail()
+
+	app.invites.Err = errors.New("redis down")
+	res := app.invite(t, owner, ws.ID, invitee, "viewer")
+	app.invites.Err = nil
+	require.Equal(t, http.StatusInternalServerError, res.statusCode)
+	assert.Contains(t, string(res.body), "Resend it")
+
+	res = app.do(t, http.MethodGet, "/api/v1/workspaces/"+ws.ID+"/invites", nil, withBearer(owner.token))
+	var open []dto.InviteResponse
+	decodeData(t, res.body, &open)
+	require.Len(t, open, 1)
+	res = app.do(t, http.MethodPost, "/api/v1/workspaces/"+ws.ID+"/invites/"+open[0].ID+"/resend", nil, withBearer(owner.token))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Equal(t, 1, app.invites.Count(invitee))
 }

@@ -13,6 +13,9 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
+// membershipLiveIdx keeps one live membership per person per workspace.
+const membershipLiveIdx = "workspace_memberships_live_idx"
+
 type membershipStore struct {
 	pool *database.Pool
 }
@@ -60,6 +63,10 @@ func (s *membershipStore) Add(ctx context.Context, workspaceID, userID uuid.UUID
 		InvitedBy:   by,
 	})
 	if err != nil {
+		// A concurrent add of the same person won the live-membership index.
+		if idx, ok := uniqueViolation(err); ok && idx == membershipLiveIdx {
+			return service.Membership{}, service.ErrAlreadyMember
+		}
 		return service.Membership{}, err
 	}
 	return toMembership(&m), nil

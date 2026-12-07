@@ -16,6 +16,7 @@ UPDATE workspace_invites
 SET accepted_at = now(),
     accepted_by = $1
 WHERE id = $2
+  AND token_hash = $3
   AND accepted_at IS NULL
   AND revoked_at IS NULL
   AND expires_at > now()
@@ -24,12 +25,14 @@ WHERE id = $2
 type AcceptInviteParams struct {
 	AcceptedBy pgtype.UUID `json:"accepted_by"`
 	ID         pgtype.UUID `json:"id"`
+	TokenHash  string      `json:"token_hash"`
 }
 
 // Single-use under concurrency: only one request can match an open,
-// unexpired invite.
+// unexpired invite, and only with its current token (a resend replaces it,
+// so a link read just before the resend can't still win).
 func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, acceptInvite, arg.AcceptedBy, arg.ID)
+	result, err := q.db.Exec(ctx, acceptInvite, arg.AcceptedBy, arg.ID, arg.TokenHash)
 	if err != nil {
 		return 0, err
 	}

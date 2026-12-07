@@ -362,15 +362,15 @@ Each slice is a vertical cut (migration → service → API → web → tests) t
 The email pipeline: an `email:send` worker task, a Resend adapter and an SMTP adapter for local Mailpit, and templates. It's proven end to end with email verification: registration sends the email, `/verify-email` verifies it, and a banner and Settings → Profile offer resend.
 
 **Acceptance Criteria:**
-- [ ] Registering sends a verification email; locally it appears in Mailpit
-- [ ] The emailed link verifies the account (`emailVerified: true`)
-- [ ] Expired, used or malformed tokens show an invalid state with Resend
-- [ ] Resend works from the banner and from Profile, with a 60s cooldown (429)
-- [ ] The public request endpoint stays enumeration-safe
-- [ ] Email jobs retry and log type, task ID and outcome, never tokens or links
-- [ ] No token appears in API or worker logs in any environment
-- [ ] Resend adapter unit tests, template golden tests, and an integration test of register → verify
-- [ ] E2E test of sign-up → Mailpit → verify
+- [x] Registering sends a verification email; locally it appears in Mailpit
+- [x] The emailed link verifies the account (`emailVerified: true`)
+- [x] Expired, used or malformed tokens show an invalid state with Resend
+- [x] Resend works from the banner and from Profile, with a 60s cooldown (429)
+- [x] The public request endpoint stays enumeration-safe
+- [x] Email jobs retry and log type, task ID and outcome, never tokens or links
+- [x] No token appears in API or worker logs in any environment
+- [x] Resend adapter unit tests, template golden tests, and an integration test of register → verify
+- [x] E2E test of sign-up → Mailpit → verify
 
 ---
 
@@ -381,13 +381,13 @@ The email pipeline: an `email:send` worker task, a Resend adapter and an SMTP ad
 Wire the existing reset API to email, add `/forgot-password` and `/reset-password`, and send a "password changed" notice.
 
 **Acceptance Criteria:**
-- [ ] Requesting a reset sends an email (Mailpit locally)
-- [ ] The confirmation is the same whether or not the email has an account
-- [ ] The link sets a new password; the old one stops working
-- [ ] Existing sessions are signed out after the reset
-- [ ] Used, expired or malformed tokens show the invalid state
-- [ ] A "password changed" notice is emailed after every reset
-- [ ] E2E test of request → Mailpit → reset → sign in
+- [x] Requesting a reset sends an email (Mailpit locally)
+- [x] The confirmation is the same whether or not the email has an account
+- [x] The link sets a new password; the old one stops working
+- [x] Existing sessions are signed out after the reset
+- [x] Used, expired or malformed tokens show the invalid state
+- [x] A "password changed" notice is emailed after every reset
+- [x] E2E test of request → Mailpit → reset → sign in
 
 ---
 
@@ -398,14 +398,14 @@ Wire the existing reset API to email, add `/forgot-password` and `/reset-passwor
 A `workspace_memberships` table with the owner as its first row (backfilled). Access is decided by membership instead of `owner_id` (supersedes ADR-030 §1–2), and Settings → Members shows a read-only member list.
 
 **Acceptance Criteria:**
-- [ ] Every existing workspace has exactly one owner membership after the migration; the down migration restores the old state
-- [ ] Creating a workspace adds its owner membership atomically
-- [ ] Workspace access is decided by membership; non-members and removed members get 403
-- [ ] `GET /workspaces` returns only the caller's live memberships, with their real role
-- [ ] `GET /workspaces/:id/members` works for any member and returns 403 to non-members
-- [ ] The database refuses two live owners or a mismatched `owner_id`
-- [ ] All M1 tests pass unchanged
-- [ ] The Members page shows the member list
+- [x] Every existing workspace has exactly one owner membership after the migration; the down migration restores the old state
+- [x] Creating a workspace adds its owner membership atomically
+- [x] Workspace access is decided by membership; non-members and removed members get 403
+- [x] `GET /workspaces` returns only the caller's live memberships, with their real role
+- [x] `GET /workspaces/:id/members` works for any member and returns 403 to non-members
+- [x] The database refuses two live owners or a mismatched `owner_id`
+- [x] All M1 tests pass unchanged
+- [x] The Members page shows the member list
 
 ---
 
@@ -428,14 +428,14 @@ One permission matrix, enforced in the service layer and mirrored in the web app
 | Rename or delete workspace | ✓ | ✗ | ✗ | ✗ |
 
 **Acceptance Criteria:**
-- [ ] Every matrix row is enforced by the API, with a table-driven integration test per role
-- [ ] A viewer gets 403 on reveal and no `secret.viewed` row is written
-- [ ] A member gets 403 on trash, vault management and the audit log
-- [ ] A member sees and revokes only their own share links
-- [ ] An admin can do everything except rename or delete the workspace
-- [ ] Owner behaviour is unchanged
-- [ ] The web app hides actions the role can't take; viewers see no reveal or copy control
-- [ ] The web permission table is tested against the API matrix
+- [x] Every matrix row is enforced by the API, with a table-driven integration test per role
+- [x] A viewer gets 403 on reveal and no `secret.viewed` row is written
+- [x] A member gets 403 on trash, vault management and the audit log
+- [x] A member sees and revokes only their own share links
+- [x] An admin can do everything except rename or delete the workspace
+- [x] Owner behaviour is unchanged
+- [x] The web app hides actions the role can't take; viewers see no reveal or copy control
+- [x] The web permission table is tested against the API matrix
 
 ---
 
@@ -443,19 +443,19 @@ One permission matrix, enforced in the service layer and mirrored in the web app
 
 **Type:** AFK · **Blocked by:** 2.1, 2.4 · **Issue:** [#91](https://github.com/shravan-7/vaultly/issues/91)
 
-Owners and admins invite by email with a role. The invitee signs in with that address, verifies it and accepts at `/invite/[token]`. Pending invites can be resent and cancelled. Tokens are SHA-256 hashed (ADR-011) and travel only in request bodies.
+Owners and admins invite by email with a role. The invitee signs in with that address, verifies it and accepts at `/invite` (the link carries the token in its fragment, `/invite#token=…`). Pending invites can be resent and cancelled. Tokens are SHA-256 hashed (ADR-011) and travel only in request bodies.
 
 **Acceptance Criteria:**
-- [ ] An owner or admin can invite an email with a role, and the email is sent
-- [ ] Admins can't invite as admin; nobody invites as owner
-- [ ] Unverified users can't send or accept invites
-- [ ] Only the invited email can accept
-- [ ] Accepting creates exactly one membership and marks the invite accepted (single-use)
-- [ ] Invites expire after 48 hours; cancelled and resent-over links stop working
-- [ ] Pending invites can be listed, resent and cancelled
-- [ ] `member.invited`, `member.invite_cancelled` and `member.joined` are audited
-- [ ] The invite token never appears in API paths or logs
-- [ ] E2E test of invite → Mailpit → sign up → verify → accept as viewer
+- [x] An owner or admin can invite an email with a role, and the email is sent
+- [x] Admins can't invite as admin; nobody invites as owner
+- [x] Unverified users can't send or accept invites
+- [x] Only the invited email can accept
+- [x] Accepting creates exactly one membership and marks the invite accepted (single-use)
+- [x] Invites expire after 48 hours; cancelled and resent-over links stop working
+- [x] Pending invites can be listed, resent and cancelled
+- [x] `member.invited`, `member.invite_canceled` and `member.joined` are audited
+- [x] The invite token never appears in API paths or logs
+- [x] E2E test of invite → Mailpit → sign up → verify → accept as viewer
 
 ---
 

@@ -137,8 +137,10 @@ func (s *inviteStore) GetByTokenHash(ctx context.Context, tokenHash string) (ser
 	}, nil
 }
 
-func (s *inviteStore) Accept(ctx context.Context, id, userID uuid.UUID) error {
-	n, err := s.queries(ctx).AcceptInvite(ctx, sqlc.AcceptInviteParams{ID: toPgUUID(id), AcceptedBy: toPgUUID(userID)})
+func (s *inviteStore) Accept(ctx context.Context, id, userID uuid.UUID, tokenHash string) error {
+	n, err := s.queries(ctx).AcceptInvite(ctx, sqlc.AcceptInviteParams{
+		ID: toPgUUID(id), AcceptedBy: toPgUUID(userID), TokenHash: tokenHash,
+	})
 	if err != nil {
 		return err
 	}

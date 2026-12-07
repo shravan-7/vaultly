@@ -188,6 +188,8 @@ function Invitation({ token }: { token: string }) {
     } catch (err) {
       const code = getErrorCode(err);
       if (code === "email_not_verified") void refetchMe();
+      // Already in: the invite is of no further use in this tab.
+      if (code === "conflict") sessionStorage.removeItem(PENDING_INVITE_KEY);
       setProblem(getErrorMessage(err));
       setAccepting(false);
     }

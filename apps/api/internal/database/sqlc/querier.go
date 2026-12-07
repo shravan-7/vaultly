@@ -12,7 +12,8 @@ import (
 
 type Querier interface {
 	// Single-use under concurrency: only one request can match an open,
-	// unexpired invite.
+	// unexpired invite, and only with its current token (a resend replaces it,
+	// so a link read just before the resend can't still win).
 	AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
