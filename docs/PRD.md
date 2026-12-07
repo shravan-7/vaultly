@@ -984,11 +984,10 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 **Goal:** Members can request access to specific vaults; admins approve with optional time-limited grants.
 
 **Vertical Slices:**
-- Vault Memberships Backend (per-vault access tracking)
-- Access Request Flow (request/approve/reject state machine)
-- TTL Grants (time-limited access with auto-revoke)
-- Access Request UI (member request flow, admin approval)
-- Audit Log Enhancements (access control events)
+- Vault Access Grants (per-vault access, direct grant and revoke)
+- Access Requests (request, approve with optional expiry, reject, withdraw)
+- Grant Expiry (auto-revoke, warning and expiry emails, extension)
+- Access Review & Audit (access overview, my access, audit filters)
 
 **Capabilities:** Per-vault access control, time-limited grants, access request workflow.
 
