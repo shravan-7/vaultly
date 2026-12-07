@@ -20,6 +20,9 @@ describe("safeNextPath", () => {
       "/\t/evil.test",
       "/\n/evil.test",
       "/\r/evil.test",
+      "/..//evil.test",
+      "/.//evil.test",
+      "/a/../..//evil.test",
       "evil",
       "javascript:alert(1)",
     ]) {

@@ -36,7 +36,10 @@ export function safeNextPath(location: Location): string | null {
   if (!next || !next.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(next)) return null;
   try {
     const url = new URL(next, location.origin);
-    if (url.origin !== location.origin) return null;
+    // Same origin, and still a single-slash path after normalization:
+    // "/..//evil.test" stays on this origin but normalizes to
+    // "//evil.test", which a navigation would read as another host.
+    if (url.origin !== location.origin || url.pathname.startsWith("//")) return null;
     return `${url.pathname}${url.search}`;
   } catch {
     return null;
