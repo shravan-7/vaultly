@@ -132,6 +132,9 @@ function Overview({ workspace }: { workspace: Workspace }) {
   const total = overview.data?.meta.total ?? 0;
   const perPage = overview.data?.meta.perPage ?? 50;
   const pages = Math.max(1, Math.ceil(total / perPage));
+  // Revoking the last grant on the last page leaves that page empty: step
+  // back to the new last page.
+  if (overview.data && page > pages) setPage(pages);
 
   return (
     <section aria-labelledby="access-overview" className="mt-6">
