@@ -189,6 +189,8 @@ func mountWorkspaces(r chi.Router, h *Handlers) {
 	r.Patch("/{id}/members/{uid}/role", h.Member.ChangeRole)
 	r.Delete("/{id}/members/{uid}", h.Member.Remove)
 	r.Post("/{id}/leave", h.Member.Leave)
+	// Hand the workspace to an admin (Slice 2.7): owner only, with password.
+	r.Post("/{id}/transfer", h.Member.Transfer)
 	// Invitations, for those who manage members (Slice 2.5).
 	r.Get("/{id}/invites", h.Invite.List)
 	r.Post("/{id}/invites", h.Invite.Create)

@@ -13,8 +13,11 @@ const (
 	ErrBadRequest ErrorCode = "bad_request"
 	ErrNotFound   ErrorCode = "not_found"
 	ErrConflict   ErrorCode = "conflict"
-	ErrInternal   ErrorCode = "internal_error"
-	ErrValidation ErrorCode = "validation_error"
+	// ErrNameConflict: an ownership transfer would give the new owner two
+	// workspaces with one name (Slice 2.7).
+	ErrNameConflict ErrorCode = "name_conflict"
+	ErrInternal     ErrorCode = "internal_error"
+	ErrValidation   ErrorCode = "validation_error"
 
 	// Auth errors
 	ErrUnauthorized     ErrorCode = "unauthorized"

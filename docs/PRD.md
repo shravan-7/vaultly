@@ -536,6 +536,7 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 | `member.removed`            | Member removed from workspace               |
 | `member.role_changed`       | Role updated; old + new role in metadata    |
 | `member.left`               | Member left; share links revoked            |
+| `workspace.ownership_transferred` | Owner handed the workspace to an admin; from + to in metadata |
 
 ### 12.4 Querying & Export
 

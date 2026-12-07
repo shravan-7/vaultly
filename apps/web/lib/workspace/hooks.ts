@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { workspaceService, type CreateWorkspaceInput } from "@/services/workspaces";
-import type { Workspace, WorkspaceRole } from "@/types";
+import type { ApiResponse, Workspace, WorkspaceRole } from "@/types";
 import { WORKSPACES_QUERY_KEY, forgetWorkspace, workspaceScopedKey } from "./resolve";
 import { useWorkspaceStore } from "./store";
 
@@ -111,6 +111,46 @@ export function useMemberActions(workspaceId: string) {
 export function useLeaveWorkspace() {
   const mutation = useMutation({ mutationFn: (id: string) => workspaceService.leave(id) });
   return { ...mutation, forget: (id: string) => forgetWorkspace(id, { notify: false }) };
+}
+
+/** The workspace's admins: who ownership can go to (Slice 2.7). */
+export function useAdmins(workspaceId: string | null | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: workspaceScopedKey(workspaceId, "members", "admins"),
+    queryFn: () => workspaceService.members(workspaceId as string, 100, "admin"),
+    enabled: !!workspaceId && enabled,
+    select: (page) => page.members,
+  });
+}
+
+/**
+ * Transfer ownership. The caller's role in the cached list becomes admin at
+ * once, so the page re-renders as an admin before the refetch lands.
+ */
+export function useTransferOwnership(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, password }: { userId: string; password: string }) =>
+      workspaceService.transfer(workspaceId, userId, password),
+    onSuccess: async (updated) => {
+      queryClient.setQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY, (list) =>
+        list?.data
+          ? {
+              ...list,
+              data: list.data.map((ws) =>
+                ws.id === workspaceId
+                  ? { ...ws, role: updated.role, ownerId: updated.ownerId }
+                  : ws,
+              ),
+            }
+          : list,
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, "members") }),
+      ]);
+    },
+  });
 }
 
 export function useCreateWorkspace() {

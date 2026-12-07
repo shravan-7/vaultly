@@ -258,7 +258,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Share:     handler.NewShareHandler(shareSvc, logger),
 		Invite:    handler.NewInviteHandler(inviteSvc),
 		Member: handler.NewMemberHandler(service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Audit: auditStore, Tx: transactor,
+			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Passwords: userSvc, Audit: auditStore, Tx: transactor,
 		})),
 	}
 	mw := router.Middleware{Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop())}

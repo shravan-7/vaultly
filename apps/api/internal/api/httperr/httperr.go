@@ -105,6 +105,15 @@ func fromMemberError(err error) *apperrors.AppError {
 		return apperrors.ValidationError("Ownership moves only by transfer. Role must be admin, member or viewer.", "role")
 	case errors.Is(err, service.ErrInvalidMemberRole):
 		return apperrors.ValidationError("Role must be admin, member or viewer.", "role")
+	case errors.Is(err, service.ErrTransferTarget):
+		return apperrors.New(apperrors.ErrValidation, "Ownership can only go to an admin of this workspace. Make them an admin first.", http.StatusUnprocessableEntity).WithField("userId")
+	case errors.Is(err, service.ErrTransferNameConflict):
+		return apperrors.New(apperrors.ErrNameConflict,
+			"The new owner already has a workspace with this name. Rename this workspace first, then transfer it.", http.StatusConflict)
+	case errors.Is(err, service.ErrPasswordIncorrect):
+		return apperrors.ValidationError("That password isn't right.", "password")
+	case errors.Is(err, service.ErrPasswordAttemptsLocked):
+		return apperrors.New(apperrors.ErrRateLimitExceeded, "Too many wrong passwords. Try again later, or reset your password.", http.StatusTooManyRequests)
 	case errors.Is(err, service.ErrOwnerCannotLeave):
 		return apperrors.Conflict("The owner can't leave. Transfer ownership to an admin first.")
 	default:

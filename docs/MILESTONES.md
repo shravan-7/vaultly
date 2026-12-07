@@ -485,14 +485,14 @@ Change roles, remove members and leave a workspace. Removal or leaving revokes t
 The owner transfers the workspace to an admin, re-entering their password and typing the workspace name. The old owner becomes an admin, in one transaction.
 
 **Acceptance Criteria:**
-- [ ] Only the owner can transfer, and only to a current admin
-- [ ] Explicit confirmation in the UI and the owner's password in the API; a wrong password is refused and counted
-- [ ] Afterwards the old owner is an admin and the new owner is the owner (memberships and `owner_id`)
-- [ ] The database refuses two owners or a mismatched `owner_id`, even under concurrency
-- [ ] A name clash for the new owner returns 409 with a clear message
-- [ ] `workspace.ownership_transferred` is audited
-- [ ] The former owner can then leave
-- [ ] An E2E test covers the full transfer
+- [x] Only the owner can transfer, and only to a current admin
+- [x] Explicit confirmation in the UI and the owner's password in the API; a wrong password is refused and counted
+- [x] Afterwards the old owner is an admin and the new owner is the owner (memberships and `owner_id`)
+- [x] The database refuses two owners or a mismatched `owner_id`, even under concurrency
+- [x] A name clash for the new owner returns 409 with a clear message
+- [x] `workspace.ownership_transferred` is audited
+- [x] The former owner can then leave
+- [x] An E2E test covers the full transfer
 
 ---
 

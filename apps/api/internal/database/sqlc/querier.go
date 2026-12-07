@@ -200,6 +200,10 @@ type Querier interface {
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
 	SetWorkspaceMembershipRole(ctx context.Context, arg SetWorkspaceMembershipRoleParams) (int64, error)
+	// Ownership transfer (Slice 2.7): only from the current owner, of a live
+	// workspace. Names are unique per owner, so this can hit
+	// workspaces_owner_name_unique_idx when the new owner has one of that name.
+	SetWorkspaceOwner(ctx context.Context, arg SetWorkspaceOwnerParams) (int64, error)
 	// Holds a live membership in place (a share lock) for the rest of the
 	// transaction: removing it waits until then. Creating a share link takes it,
 	// so a link is never made by someone whose removal has committed, and one

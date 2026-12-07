@@ -778,6 +778,52 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/workspaces/{id}/transfer:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Workspaces]
+      operationId: transferOwnership
+      summary: Transfer ownership to an admin
+      description: |
+        Slice 2.7, ADR-042 §9. Owner only. The target admin becomes the owner
+        and the caller an admin, atomically (memberships and owner_id). The
+        caller's password is re-checked; wrong passwords count toward the
+        login lockout (400 validation_error; 429 once locked). 422 if the
+        target isn't a live admin; 409 name_conflict if the new owner already
+        owns a workspace with this name. Audited as
+        workspace.ownership_transferred.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, password]
+              properties:
+                userId: { type: string, format: uuid }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: The workspace, with the caller's new role (admin).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Workspace" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/BadRequest" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/workspaces/{id}/invites:
     parameters:
       - name: id

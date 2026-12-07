@@ -155,6 +155,7 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 403         | `vault_access_denied`  | Not a member of this vault                   |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
 | 409         | `conflict`             | Duplicate resource (e.g. slug already taken) |
+| 409         | `name_conflict`        | Ownership transfer would give the new owner two workspaces with one name |
 | 410         | `share_link_expired`   | Share link has expired or been revoked       |
 | 410         | `share_link_exhausted` | Share link view limit reached                |
 | 422         | `secret_expired`       | Secret status is expired; action blocked     |
@@ -966,6 +967,44 @@ first.
 
 **Errors:** `conflict` (the owner), `workspace_access_denied` (not a
 member), `not_found`
+
+---
+
+### POST /workspaces/:id/transfer
+
+**Auth required:** Yes · **Role:** owner
+
+Hands the workspace to one of its admins (Slice 2.7). In one transaction the
+admin's membership becomes `owner`, the caller's becomes `admin`, and
+`workspaces.owner_id` moves; the database's one-owner index and deferred
+owner trigger hold at commit. The caller's password is re-checked first, and
+wrong passwords count toward the login lockout (ADR-027). The former owner's
+open invites as `admin` are canceled, since an admin can't grant admin.
+Audited as `workspace.ownership_transferred` with `from` and `to` user ids.
+
+**Request:**
+
+```json
+{ "userId": "uuid", "password": "current password" }
+```
+
+**Response `200`:** the workspace, with the caller's new `role` (`admin`)
+and the new `ownerId`.
+
+**Errors:**
+
+- `validation_error` (400): no `userId`, or a missing or wrong `password`
+  (field `password`). Not 401, since the caller is signed in.
+- `rate_limit_exceeded` (429): too many wrong passwords; the account is
+  locked, for sign-in too.
+- `forbidden` (403): the caller isn't the owner, for example the loser of
+  two transfers started at once.
+- `workspace_access_denied` (403): not a member.
+- `validation_error` (422, field `userId`): the target isn't a live admin of
+  the workspace.
+- `name_conflict` (409): the new owner already owns a workspace with this
+  name. Rename it first.
+- `not_found`: no such workspace.
 
 ---
 

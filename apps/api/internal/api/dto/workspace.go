@@ -38,6 +38,13 @@ type UpdateMemberRoleRequest struct {
 	Role string `json:"role"`
 }
 
+// TransferOwnershipRequest is the POST /workspaces/{id}/transfer body
+// (Slice 2.7): the admin to hand the workspace to, and the owner's password.
+type TransferOwnershipRequest struct {
+	UserID   string `json:"userId"`
+	Password string `json:"password"`
+}
+
 // MemberResponse is one live member of a workspace (GET
 // /workspaces/{id}/members).
 type MemberResponse struct {

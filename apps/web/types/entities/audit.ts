@@ -53,7 +53,12 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
   { group: "Vaults", actions: ["vault.created", "vault.updated", "vault.deleted"] },
   {
     group: "Workspace",
-    actions: ["workspace.created", "workspace.renamed", "workspace.deleted"],
+    actions: [
+      "workspace.created",
+      "workspace.renamed",
+      "workspace.deleted",
+      "workspace.ownership_transferred",
+    ],
   },
   {
     group: "Members",
