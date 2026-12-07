@@ -8,7 +8,6 @@ import {
   seedVault,
   seedWorkspace,
   signInForFeatureTest,
-  verifyByEmail,
 } from "./support";
 
 /**
@@ -22,7 +21,6 @@ test("a short grant expires, the member is locked out and requests again", async
   request,
 }) => {
   const owner = await registerUser(request);
-  await verifyByEmail(request, owner);
   const ws = await seedWorkspace(request, owner, "Expiry Co");
   const vault = await seedVault(request, owner, ws, "Production");
   const ownerHeaders = {

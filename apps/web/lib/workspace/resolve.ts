@@ -18,6 +18,7 @@ export const WORKSPACE_ACCESS_DENIED = "workspace_access_denied";
 
 /** The API's code for "a vault in this workspace you can't open" (Slice 3.1). */
 export const VAULT_ACCESS_DENIED = "vault_access_denied";
+export const EMAIL_NOT_VERIFIED = "email_not_verified";
 
 /**
  * The workspace API calls target: the explicit choice if it still names
@@ -107,6 +108,10 @@ export function registerWorkspaceInterceptor(client: AxiosInstance) {
           void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, part) });
         }
         void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+      } else if (code === EMAIL_NOT_VERIFIED) {
+        // Workspaces need a verified email (Slice 4.1): re-read the account
+        // so the app shows the verification wall.
+        void queryClient.invalidateQueries({ queryKey: ["me"] });
       } else if (code === "forbidden") {
         // Still a member, but the role can't do this: it may have just been
         // changed, so refresh the roles the UI decides what to show from.

@@ -6,7 +6,6 @@ import {
   seedVault,
   seedWorkspace,
   signInForFeatureTest,
-  verifyByEmail,
 } from "./support";
 
 /**
@@ -20,7 +19,6 @@ test("an admin finds a member's grant in the overview by filtering, and revokes 
   request,
 }) => {
   const owner = await registerUser(request);
-  await verifyByEmail(request, owner);
   const ws = await seedWorkspace(request, owner, "Review Co");
   const production = await seedVault(request, owner, ws, "Production");
   const staging = await seedVault(request, owner, ws, "Staging");

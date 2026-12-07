@@ -593,223 +593,128 @@ Governance views: an access overview for owners and admins (every live grant, fi
 
 ## Milestone 4: Security Hardening
 
-**Goal:** Strong authentication, email verification required, OAuth options.
+**Goal:** Strong authentication: a verified email to use workspaces, two-factor authentication (required for owners and admins), re-verification before sensitive actions, and Google and GitHub sign-in.
 
 **Target:** 2 weeks
 
 **Prerequisites:** Milestone 3 complete
 
+Each slice is a vertical cut (migration → service → API → web → tests) tracked as a GitHub issue under the "M4: Security Hardening" milestone. The issue holds the full backend and frontend breakdown; the acceptance criteria are repeated here.
+
+**Order:** 4.1 → 4.2 → 4.3 → 4.4 → 4.5 → 4.6 → 4.7.
+
+**Changes from the original plan:**
+- The UI-only "2FA UI" slice is folded into the slices that need it:
+  - setup and the sign-in step go with TOTP (4.2) and email codes (4.3);
+  - the "re-verify before sensitive actions" prompt becomes its own slice (4.4).
+- OAuth never links to an existing account by email alone, and it stores no provider tokens: only the identity is needed.
+
 ### Slice 4.1: Email Verification Required
 
-**Type:** AFK
-**Blocked by:** Milestone 3
+**Type:** AFK · **Blocked by:** Milestone 3 · **Issue:** [#111](https://github.com/shravan-7/vaultly/issues/111)
 
-Make email verification mandatory for all users.
-
-**Backend (Go):**
-- Middleware: check email_verified_at on all authenticated routes
-- Block unverified users from most features (allow only verify-email endpoint)
-- Enqueue verification email on signup
-- Unit tests
-
-**Frontend (Next.js):**
-- Verification wall: overlay/block for unverified users
-- "Resend verification email" button
-- Verification success state
-- Settings: show verified status
+Workspaces need a verified email; an unverified account sees a verification wall (ADR-048).
 
 **Acceptance Criteria:**
-- [ ] Unverified users are blocked from most features
-- [ ] Verification email sent automatically on signup
-- [ ] Users can resend verification email
-- [ ] Verification wall shows clear call-to-action
-- [ ] Verified status shown in settings
+- [x] Unverified users get 403 `email_not_verified` on workspace features, and the app shows the verification wall
+- [x] Unverified users can still verify, resend, edit their profile, reset their password and sign out
+- [x] A verification email is sent on signup, and it can be resent from the wall, subject to the cooldown
+- [x] Verifying lifts the wall without signing in again
+- [x] Verified status is shown in settings
+- [x] Integration tests cover the gated and allowed routes for verified and unverified users
+- [x] E2E: sign up, see the wall, verify from Mailpit, land in the app
 
 ---
 
 ### Slice 4.2: TOTP 2FA
 
-**Type:** AFK
-**Blocked by:** Slice 4.1
+**Type:** AFK · **Blocked by:** 4.1 · **Issue:** [#112](https://github.com/shravan-7/vaultly/issues/112)
 
-Time-based one-time password (TOTP) two-factor authentication.
-
-**Backend (Go):**
-- Migration: users table already has totp_secret_enc, totp_enabled columns
-- TOTP service: generate secret, generate QR code URI, verify code
-- pquerna/otp integration
-- Backup codes generation (8 codes, bcrypt hashed)
-- HTTP handlers: POST /auth/2fa/totp/setup, POST /auth/2fa/totp/verify, POST /auth/2fa/totp/disable
-- Unit tests
-
-**Frontend (Next.js):**
-- 2FA setup flow: QR code display, backup codes (show once), verify code
-- 2FA login step: enter TOTP code
-- 2FA settings page: enable/disable, regenerate backup codes
-- Backup codes display (after setup only)
+Authenticator-app two-factor: setup with a QR code, a second sign-in step, single-use backup codes, and turning it off.
 
 **Acceptance Criteria:**
-- [ ] User can enable TOTP 2FA
-- [ ] QR code rendered correctly
-- [ ] 8 backup codes generated and shown once
-- [ ] Login requires TOTP code after password
-- [ ] TOTP codes are validated correctly
-- [ ] User can disable TOTP 2FA
-- [ ] Backup codes work for login
-
-**Technical Notes:** TOTP secret encrypted at rest. Backup codes single-use, deleted on use.
+- [ ] A user can set up TOTP by scanning a QR code and confirming a code; it isn't on until confirmed
+- [ ] 10 backup codes are shown once, and each works once
+- [ ] Sign-in requires the code after the password; no session exists until it's given
+- [ ] Wrong codes are limited, and a code can't be reused
+- [ ] A user can disable TOTP with their password and a code, and regenerate backup codes
+- [ ] The TOTP secret is encrypted at rest, and backup codes are hashed
+- [ ] Integration tests cover setup, sign-in, backup codes, limits and replay
+- [ ] E2E: set up TOTP, sign out, sign in with a generated code, then with a backup code
 
 ---
 
 ### Slice 4.3: Email OTP 2FA
 
-**Type:** AFK
-**Blocked by:** Slice 4.2
+**Type:** AFK · **Blocked by:** 4.2 · **Issue:** [#113](https://github.com/shravan-7/vaultly/issues/113)
 
-Email-based one-time password as 2FA fallback.
-
-**Backend (Go):**
-- Migration: users table already has email_otp_enabled, email_otp_attempts, email_otp_locked_until columns
-- Email OTP service: generate 6-digit code, store in Redis with bcrypt hash
-- Lockout protection: max 5 attempts, 15-minute lockout
-- HTTP handlers: POST /auth/2fa/email/send, POST /auth/2fa/email/verify, POST /auth/2fa/email/enable, POST /auth/2fa/email/disable
-- Email job: enqueue OTP email to worker
-- Unit tests
-
-**Frontend (Next.js):**
-- "Send me a code" button on login (if email OTP enabled)
-- OTP input: 6-digit code entry
-- Lockout message: "Too many attempts. Try again in 15 minutes."
-- 2FA settings: enable/disable email OTP
+An emailed one-time code as a second factor.
 
 **Acceptance Criteria:**
-- [ ] User can enable email OTP as 2FA method
-- [ ] Email OTP sent when requested
-- [ ] 6-digit code validated correctly
-- [ ] Lockout enforced after 5 failed attempts
-- [ ] Locked for 15 minutes after lockout
-- [ ] Email OTP can be disabled
-
-**Technical Notes:** Code stored in Redis with 10-minute TTL. Lockout stored in users table.
+- [ ] A user can enable email codes (confirmed by a code) and disable them
+- [ ] At sign-in, a code is emailed on request and validated
+- [ ] Codes expire after 10 minutes and are replaced by a new send
+- [ ] 5 wrong codes lock email codes for 15 minutes, with a clear message
+- [ ] Sends are rate-limited
+- [ ] Integration tests cover enable, send, verify, expiry, lockout and limits
+- [ ] E2E: enable email codes, sign in with a code read from Mailpit
 
 ---
 
-### Slice 4.4: 2FA Mandatory for Admins/Owners
+### Slice 4.4: Re-verification for Sensitive Actions
 
-**Type:** AFK
-**Blocked by:** Slice 4.2, Slice 4.3
+**Type:** AFK · **Blocked by:** 4.3 · **Issue:** [#114](https://github.com/shravan-7/vaultly/issues/114)
 
-Enforce 2FA requirement for workspace administrators.
-
-**Backend (Go):**
-- Workspace middleware: check role, check 2FA status
-- Block admins/owners without 2FA from workspace actions
-- Allow them to access 2FA setup page
-- HTTP handlers: additional checks on workspace-scoped routes
-- Unit tests
-
-**Frontend (Next.js):**
-- "Enable 2FA required" prompt for admins/owners
-- Block access to workspace features until 2FA enabled
-- Clear messaging: "As an admin, you must enable 2FA to continue"
-- Setup flow引导
+Password or code again, within 10 minutes, before account and workspace takeover-grade actions.
 
 **Acceptance Criteria:**
-- [ ] Admins/Owners are prompted to enable 2FA
-- [ ] Workspace features blocked until 2FA enabled
-- [ ] Members and Viewers not affected
-- [ ] Clear messaging explains requirement
-- [ ] Can still access account settings and 2FA setup
+- [ ] The listed sensitive actions require recent verification (403 `reverification_required` otherwise)
+- [ ] Verifying lasts 10 minutes, for that session only
+- [ ] The app prompts once and retries the action
+- [ ] Integration tests cover the gate, the window and session scoping
+- [ ] E2E: deleting a workspace prompts for re-verification, then succeeds
 
 ---
 
-### Slice 4.5: 2FA UI
+### Slice 4.5: 2FA Mandatory for Owners and Admins
 
-**Type:** AFK
-**Blocked by:** Slice 4.2, Slice 4.3
-
-Complete 2FA user interface.
-
-**Frontend (Next.js):**
-- 2FA settings page: status, enable/disable toggles
-- TOTP setup: QR code, verify code, backup codes display
-- Email OTP setup: enable toggle, test send
-- Recovery codes management: show, regenerate, download
-- 2FA login flow: code input after password
-- Reauth prompt: verify 2FA before sensitive actions
+**Type:** AFK · **Blocked by:** 4.4 · **Issue:** [#115](https://github.com/shravan-7/vaultly/issues/115)
 
 **Acceptance Criteria:**
-- [ ] 2FA settings page shows current status
-- [ ] TOTP setup flow is intuitive
-- [ ] Backup codes displayed prominently and only once
-- [ ] Email OTP can be enabled/disabled
-- [ ] Login flow handles 2FA step correctly
-- [ ] Sensitive actions require 2FA re-verification
+- [ ] Owners and admins without 2FA are blocked from workspace features, with a clear message
+- [ ] They can still reach their account settings and set up 2FA, then continue
+- [ ] Members and viewers are not affected
+- [ ] The last second factor can't be turned off while you're an owner or admin
+- [ ] Integration tests cover the gate per role and the refusal
+- [ ] E2E: an admin without 2FA hits the gate, sets up TOTP, and gets in
 
 ---
 
 ### Slice 4.6: Google OAuth
 
-**Type:** AFK
-**Blocked by:** Slice 4.1
-
-Google OAuth2 integration.
-
-**Backend (Go):**
-- Migration: oauth_accounts table (id, user_id, provider, provider_user_id, access_token_enc, refresh_token_enc)
-- Google OAuth: golang.org/x/oauth2
-- HTTP handlers: GET /auth/oauth/google, GET /auth/oauth/google/callback
-- Account linking: link to existing user or create new
-- Token encryption: store OAuth tokens encrypted
-- Unit tests
-
-**Frontend (Next.js):**
-- "Continue with Google" button on login/signup
-- OAuth callback route: /api/auth/oauth/google/callback
-- Account linking flow: if user exists, link account; if not, create new
-- Settings: show linked Google account
+**Type:** AFK · **Blocked by:** 4.5 · **Issue:** [#116](https://github.com/shravan-7/vaultly/issues/116)
 
 **Acceptance Criteria:**
-- [ ] "Continue with Google" button works
-- [ ] OAuth flow redirects to Google and back
-- [ ] Existing users can link Google account
-- [ ] New users can sign up with Google
-- [ ] Linked accounts shown in settings
-- [ ] Can unlink Google account (if password set)
-
-**Technical Notes:** Support multiple OAuth providers per user. Tokens encrypted at rest.
+- [ ] "Continue with Google" signs in a linked user, and signs up a new one
+- [ ] An existing account isn't linked by email alone; the user links from Settings after signing in
+- [ ] Users can link and unlink Google; unlinking the last way in is refused
+- [ ] The flow checks state, PKCE and the ID token, and 2FA still applies
+- [ ] Linked accounts are shown in settings
+- [ ] Integration tests run against a fake OIDC provider
+- [ ] E2E: sign up with Google (fake provider), sign out, sign back in
 
 ---
 
 ### Slice 4.7: GitHub OAuth
 
-**Type:** AFK
-**Blocked by:** Slice 4.1
-
-GitHub OAuth2 integration.
-
-**Backend (Go):**
-- GitHub OAuth: golang.org/x/oauth2
-- HTTP handlers: GET /auth/oauth/github, GET /auth/oauth/github/callback
-- Account linking: same logic as Google
-- Token encryption
-- Unit tests
-
-**Frontend (Next.js):**
-- "Continue with GitHub" button on login/signup
-- OAuth callback route: /api/auth/oauth/github/callback
-- Account linking flow
-- Settings: show linked GitHub account
+**Type:** AFK · **Blocked by:** 4.6 · **Issue:** [#117](https://github.com/shravan-7/vaultly/issues/117)
 
 **Acceptance Criteria:**
-- [ ] "Continue with GitHub" button works
-- [ ] OAuth flow redirects to GitHub and back
-- [ ] Existing users can link GitHub account
-- [ ] New users can sign up with GitHub
-- [ ] Linked accounts shown in settings
-- [ ] Can unlink GitHub account (if password set)
-
-**Technical Notes:** User can have both Google AND GitHub linked. Tokens encrypted at rest.
+- [ ] "Continue with GitHub" signs in a linked user, and signs up a new one with a verified primary email
+- [ ] An account can have both Google and GitHub linked
+- [ ] Link and unlink work, and unlinking the last way in is refused
+- [ ] Integration tests run against a fake GitHub API
+- [ ] E2E: sign up with GitHub (fake), then link Google too
 
 ---
 

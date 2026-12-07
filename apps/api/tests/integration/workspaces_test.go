@@ -18,6 +18,7 @@ func (a *testApp) signedInUser(t *testing.T) string {
 	t.Helper()
 	email := uniqueEmail()
 	a.register(t, email)
+	a.markVerified(t, email)
 	token, _ := a.login(t, email, testPassword)
 	return token
 }

@@ -78,6 +78,8 @@ Access tokens expire in 15 minutes. Use `POST /auth/refresh` (with the refresh t
 
 The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie named `vaultly_refresh`. It is attached automatically by the browser and by Next.js middleware — it does not appear in response bodies.
 
+**Verified email required (Slice 4.1, ADR-048).** An unverified account can sign in, but every route that creates, reads or acts in a workspace answers 403 `email_not_verified`. This covers `/workspaces/*` except the list, and every workspace-scoped route. Still open: `/auth/*` (including verification and resend), `GET /users/me`, `GET /workspaces` (an empty list until they join one), and inspecting an invitation. The check reads the account on each request, so verifying takes effect without a new token.
+
 ---
 
 ## 3. Standard Response Envelope
@@ -145,7 +147,7 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 401         | `unauthorized`         | Missing or invalid access token              |
 | 401         | `token_expired`        | Access token has expired — refresh it        |
 | 401         | `invalid_credentials`  | Wrong email or password                      |
-| 401         | `email_not_verified`   | Account exists but email not verified        |
+| 403         | `email_not_verified`   | Workspaces need a verified email (Slice 4.1, ADR-048) |
 | 401         | `2fa_required`         | Password valid but 2FA code required         |
 | 401         | `invalid_2fa_code`     | Submitted 2FA code is wrong or expired       |
 | 401         | `account_locked`       | Too many failed attempts; locked for 15 min  |

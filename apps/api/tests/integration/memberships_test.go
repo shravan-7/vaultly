@@ -24,6 +24,15 @@ type person struct {
 
 func (a *testApp) newPerson(t *testing.T) person {
 	t.Helper()
+	p := a.newUnverifiedPerson(t)
+	a.markVerified(t, p.email)
+	return p
+}
+
+// newUnverifiedPerson is a signed-in person who hasn't verified their
+// email: they can't act in workspaces (Slice 4.1).
+func (a *testApp) newUnverifiedPerson(t *testing.T) person {
+	t.Helper()
 	email := uniqueEmail()
 	u := a.register(t, email)
 	token, _ := a.login(t, email, testPassword)
