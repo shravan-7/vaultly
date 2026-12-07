@@ -3,6 +3,8 @@
 package integration
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strings"
 	"testing"
@@ -60,6 +62,13 @@ func (a *testApp) passwordStep(t *testing.T, email string) string {
 	require.NotEmpty(t, ch.MFAToken)
 	assert.Nil(t, res.refreshCookie(), "no session before the second step")
 	return ch.MFAToken
+}
+
+// clearLoginFailures resets the account's sign-in lockout count (ADR-027).
+func (a *testApp) clearLoginFailures(t *testing.T, email string) {
+	t.Helper()
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(email))))
+	require.NoError(t, a.redis.Del(t.Context(), "loginfail:"+hex.EncodeToString(sum[:])).Err())
 }
 
 func (a *testApp) secondStep(t *testing.T, token, code string) response {
@@ -141,9 +150,13 @@ func TestTwoFactor_ChallengeLimits(t *testing.T) {
 	secret, _ := app.enableTOTP(t, &p)
 	challenge := app.passwordStep(t, p.email)
 	for i := range service.MFAChallengeAttempts {
+		// The account lockout counts these too and would trip first; clear
+		// it to test the challenge's own cap.
+		app.clearLoginFailures(t, p.email)
 		res := app.secondStep(t, challenge, "000000")
 		require.Equal(t, http.StatusBadRequest, res.statusCode, "attempt %d: %s", i+1, res.body)
 	}
+	app.clearLoginFailures(t, p.email)
 	res := app.secondStep(t, challenge, totpCode(t, secret, 30*time.Second))
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode, "out of attempts, even with the right code")
 	res = app.secondStep(t, "not-a-challenge", totpCode(t, secret, 30*time.Second))
@@ -186,4 +199,50 @@ func TestTwoFactor_RegenerateAndDisable(t *testing.T) {
 	var codes int
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT count(*) FROM user_backup_codes WHERE user_id = $1`, p.id).Scan(&codes))
 	assert.Zero(t, codes)
+}
+
+// Wrong codes lock the account like wrong passwords, even across fresh
+// challenges: a correct password doesn't clear the count while the second
+// step is still owed.
+func TestTwoFactor_WrongCodesLockTheAccount(t *testing.T) {
+	p := app.newPerson(t)
+	app.enableTOTP(t, &p)
+	locked := false
+	for range testLoginMaxAttempts * 2 {
+		res := app.do(t, http.MethodPost, "/api/v1/auth/login", map[string]string{"email": p.email, "password": testPassword})
+		if res.statusCode == http.StatusUnauthorized {
+			requireErrorCode(t, res.body, "account_locked")
+			locked = true
+			break
+		}
+		var ch dto.MFAChallengeResponse
+		decodeData(t, res.body, &ch)
+		res = app.secondStep(t, ch.MFAToken, "000000")
+		if res.statusCode == http.StatusUnauthorized {
+			requireErrorCode(t, res.body, "account_locked")
+			locked = true
+			break
+		}
+	}
+	require.True(t, locked, "repeated sign-ins with wrong codes lock the account")
+	// Locked means locked: the password doesn't get through either.
+	res := app.do(t, http.MethodPost, "/api/v1/auth/login", map[string]string{"email": p.email, "password": testPassword})
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode, string(res.body))
+}
+
+// Turning it off, or making new codes, counts each wrong password-and-code
+// attempt too.
+func TestTwoFactor_WrongCodesWhenTurningOffAreLimited(t *testing.T) {
+	p := app.newPerson(t)
+	app.enableTOTP(t, &p)
+	var last response
+	for range testLoginMaxAttempts + 1 {
+		last = app.authed(t, p.token, http.MethodPost, "/auth/2fa/totp/disable",
+			map[string]string{"password": testPassword, "code": "000000"})
+		if last.statusCode == http.StatusTooManyRequests {
+			break
+		}
+		require.Equal(t, http.StatusBadRequest, last.statusCode, string(last.body))
+	}
+	assert.Equal(t, http.StatusTooManyRequests, last.statusCode, "locked after repeated wrong codes: %s", last.body)
 }

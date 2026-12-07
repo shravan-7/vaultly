@@ -110,11 +110,20 @@ type SecretSealer interface {
 	Open(encoded string, associatedData []byte) ([]byte, error)
 }
 
+// TwoFactorPasswords checks the password for two-factor changes.
+// *UserService satisfies it. Begin/End leave the lockout count standing
+// until the code has passed too, so wrong codes count (ADR-027, ADR-049).
+type TwoFactorPasswords interface {
+	PasswordVerifier
+	BeginPasswordAttempt(ctx context.Context, userID uuid.UUID, plainPassword string) (string, error)
+	EndPasswordAttempt(ctx context.Context, email string)
+}
+
 // TwoFactorDeps are TwoFactorService's collaborators.
 type TwoFactorDeps struct {
 	Store      TwoFactorStore
 	Users      UserStore
-	Passwords  PasswordVerifier
+	Passwords  TwoFactorPasswords
 	Sealer     SecretSealer
 	Challenges MFAChallenges
 	Guard      *LoginGuard
@@ -255,27 +264,29 @@ func (s *TwoFactorService) EnableTOTP(ctx context.Context, userID uuid.UUID, cod
 // backup code). Backup codes are deleted, every session ends, and the
 // account is emailed.
 func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, password, code string) error {
-	if err := s.d.Passwords.VerifyPassword(ctx, userID, password); err != nil {
+	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
+	if err != nil {
 		return err
 	}
 	var user User
-	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.checkSecondFactor(ctx, userID, code); err != nil {
-			return err
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if txErr := s.checkSecondFactor(ctx, userID, code); txErr != nil {
+			return txErr
 		}
-		if err := s.d.Store.Disable(ctx, userID); err != nil {
-			return err
+		if txErr := s.d.Store.Disable(ctx, userID); txErr != nil {
+			return txErr
 		}
-		if err := s.d.Store.DeleteBackupCodes(ctx, userID); err != nil {
-			return err
+		if txErr := s.d.Store.DeleteBackupCodes(ctx, userID); txErr != nil {
+			return txErr
 		}
-		var err error
-		user, err = s.d.Users.GetUserByID(ctx, userID)
-		return err
+		var txErr error
+		user, txErr = s.d.Users.GetUserByID(ctx, userID)
+		return txErr
 	})
 	if err != nil {
 		return err
 	}
+	s.d.Passwords.EndPasswordAttempt(ctx, email)
 	s.afterChange(ctx, &user, AccountEmailTwoFactorDisabled)
 	return nil
 }
@@ -283,19 +294,24 @@ func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, pa
 // RegenerateBackupCodes replaces the backup codes, after the password and a
 // code. The old codes stop working.
 func (s *TwoFactorService) RegenerateBackupCodes(ctx context.Context, userID uuid.UUID, password, code string) ([]string, error) {
-	if err := s.d.Passwords.VerifyPassword(ctx, userID, password); err != nil {
+	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
+	if err != nil {
 		return nil, err
 	}
 	var codes []string
-	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.checkSecondFactor(ctx, userID, code); err != nil {
-			return err
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if checkErr := s.checkSecondFactor(ctx, userID, code); checkErr != nil {
+			return checkErr
 		}
-		var err error
-		codes, err = s.newBackupCodes(ctx, userID)
-		return err
+		var genErr error
+		codes, genErr = s.newBackupCodes(ctx, userID)
+		return genErr
 	})
-	return codes, err
+	if err != nil {
+		return nil, err
+	}
+	s.d.Passwords.EndPasswordAttempt(ctx, email)
+	return codes, nil
 }
 
 // Challenge starts the second step of a sign-in for a user with two-factor
@@ -306,8 +322,10 @@ func (s *TwoFactorService) Challenge(ctx context.Context, userID uuid.UUID) (str
 
 // Verify completes a sign-in challenge with an authenticator code or a
 // backup code and returns the user to sign in. A challenge allows
-// MFAChallengeAttempts codes and works once; wrong codes also count toward
-// the account's sign-in lockout (ADR-027).
+// MFAChallengeAttempts codes and works once. Wrong codes count toward the
+// account's sign-in lockout (ADR-027), which the password step leaves
+// standing for two-factor accounts (UserService.Login): only a whole
+// sign-in clears it, so fetching fresh challenges doesn't buy more guesses.
 func (s *TwoFactorService) Verify(ctx context.Context, token, code string) (User, error) {
 	userID, attempt, err := s.d.Challenges.Attempt(ctx, token)
 	if err != nil {

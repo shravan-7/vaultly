@@ -35,6 +35,16 @@ Slice 4.2 adds an authenticator app as a second sign-in step.
      the session.
    - Wrong codes also count toward the account's sign-in lockout (ADR-027),
      so the second step can't be guessed faster than the password.
+   - For a two-factor account, the password step does not clear the lockout
+     count; only a completed sign-in does. Otherwise, someone with the
+     password could fetch fresh challenges forever and never lock the
+     account.
+   - Turning two-factor off and regenerating codes count each wrong
+     password-and-code attempt the same way.
+   - With the default limit of 5, a sign-in gets 4 wrong codes before the
+     account locks (the password step counts as one attempt). The
+     5-per-challenge cap still bounds a challenge where the lockout limit is
+     set higher.
 
 5. **Backup codes:** 10 per account, single-use.
    - Each is 80 random bits (16 Crockford base32 characters, typed as

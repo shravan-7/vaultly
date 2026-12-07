@@ -124,7 +124,13 @@ func (s *UserService) Login(ctx context.Context, email, plainPassword string) (U
 		return User{}, ErrInvalidCredentials
 	}
 
-	s.guard.Succeeded(ctx, email)
+	// With two-factor on, the password is only half a sign-in: the counter
+	// is cleared when the second step succeeds (TwoFactorService.Verify).
+	// Clearing it here would let someone with the password fetch fresh
+	// challenges forever and guess codes without ever locking the account.
+	if !user.TOTPEnabled {
+		s.guard.Succeeded(ctx, email)
+	}
 	return user, nil
 }
 
@@ -160,6 +166,33 @@ func (s *UserService) VerifyPassword(ctx context.Context, userID uuid.UUID, plai
 	}
 	s.guard.Succeeded(ctx, user.Email)
 	return nil
+}
+
+// BeginPasswordAttempt checks the signed-in user's password like
+// VerifyPassword, counting the attempt toward the lockout, but leaves the
+// count standing: the caller clears it (EndPasswordAttempt) only once the
+// rest of the check, a two-factor code, has passed too (Slice 4.2). Every
+// failed password-and-code attempt therefore counts.
+func (s *UserService) BeginPasswordAttempt(ctx context.Context, userID uuid.UUID, plainPassword string) (string, error) {
+	user, err := s.users.GetUserByID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.guard.Begin(ctx, user.Email); err != nil {
+		if errors.Is(err, ErrAccountLocked) {
+			return "", ErrPasswordAttemptsLocked
+		}
+		return "", err
+	}
+	if !s.hasher.Check(plainPassword, user.PasswordHash) {
+		return "", ErrPasswordIncorrect
+	}
+	return user.Email, nil
+}
+
+// EndPasswordAttempt clears the lockout count after a whole check passed.
+func (s *UserService) EndPasswordAttempt(ctx context.Context, email string) {
+	s.guard.Succeeded(ctx, email)
 }
 
 // GetUser retrieves a user by email.
