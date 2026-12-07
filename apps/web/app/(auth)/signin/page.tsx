@@ -10,7 +10,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { Logo } from "@/components/logo";
-import { useLocationValue } from "@/lib/use-location";
+import { safeNextPath, useLocationValue } from "@/lib/use-location";
 
 const loginSchema = z.object({
   email: z.string().min(1, "Email is required").email("Invalid email address"),
@@ -26,6 +26,9 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   // Arriving from a password reset (Slice 2.2): every session was signed out.
+  // Where to go after signing in: a same-site ?next= (an invite), else the
+  // dashboard.
+  const next = useLocationValue(safeNextPath);
   const justReset = useLocationValue(
     (location) => new URLSearchParams(location.search).get("reset") === "1",
   );
@@ -52,7 +55,7 @@ export default function LoginPage() {
       // HttpOnly cookie. Throws on failure so we can inspect the error code.
       await login(data);
 
-      router.push("/dashboard");
+      router.push(next ?? "/dashboard");
     } catch (err) {
       const errorCode = getErrorCode(err);
       if (errorCode === "email_not_verified") {

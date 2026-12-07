@@ -35,6 +35,7 @@ var (
 	errInvalidMailDriver      = errors.New("MAIL_DRIVER must be one of: resend, smtp")
 	errSMTPInProduction       = errors.New("MAIL_DRIVER=smtp is for local development (Mailpit); production sends with resend")
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
+	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
 	errDefaultEmailFrom       = errors.New("MAIL_DRIVER=resend needs EMAIL_FROM_ADDRESS set to a sender verified in your Resend account")
 )
 
@@ -108,6 +109,9 @@ type Config struct {
 	EmailFromAddress string `env:"EMAIL_FROM_ADDRESS" envDefault:"no-reply@vaultly.localhost"` // DefaultEmailFromAddress
 	EmailFromName    string `env:"EMAIL_FROM_NAME" envDefault:"Vaultly"`
 	SMTPAddr         string `env:"SMTP_ADDR" envDefault:"localhost:1025"`
+	// EmailInviteTTLHours is how long a workspace invite link stays valid
+	// (Slice 2.5).
+	EmailInviteTTLHours int `env:"EMAIL_INVITE_TTL_HOURS" envDefault:"48"`
 
 	// Database
 	DatabaseURL             string `env:"DATABASE_URL"`
@@ -316,6 +320,9 @@ func validateAbuseLimits(cfg *Config) error {
 	}
 	if cfg.LoginMaxFailedAttempts < 1 || cfg.LoginLockoutMinutes < 1 {
 		return errInvalidLoginLockout
+	}
+	if cfg.EmailInviteTTLHours < 1 || cfg.EmailInviteTTLHours > 24*30 {
+		return errInvalidInviteTTL
 	}
 	return nil
 }

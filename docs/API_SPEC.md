@@ -767,15 +767,19 @@ workspace), `validation_error` (`400`: unknown `role`)
 
 ### POST /workspaces/:id/invites
 
-**Auth required:** Yes · **Role:** admin, owner
+**Auth required:** Yes · **Role:** owner, admin (`manage_members`; the role
+granted must be one the caller may assign: the owner grants admin, member or
+viewer, an admin grants member or viewer) · the caller's email must be
+verified
+
+Invites an address and emails it a link (`APP_WEB_URL/invite#token=…`, valid
+`EMAIL_INVITE_TTL_HOURS`, default 48). The token is never returned. At most 20
+invite emails per workspace per hour, resends included (ADR-043).
 
 **Request:**
 
 ```json
-{
-  "email": "newmember@example.com",
-  "role": "member"
-}
+{ "email": "newmember@example.com", "role": "member" }
 ```
 
 **Response `201`:**
@@ -786,25 +790,83 @@ workspace), `validation_error` (`400`: unknown `role`)
     "id": "uuid",
     "email": "newmember@example.com",
     "role": "member",
+    "invitedBy": "uuid",
+    "inviterName": "Jane Doe",
     "expiresAt": "2026-05-18T10:00:00Z",
+    "expired": false,
     "createdAt": "2026-05-16T10:00:00Z"
   }
 }
 ```
 
-Invite email dispatched asynchronously.
+**Errors:** `validation_error` (bad address; role not admin, member or
+viewer), `forbidden` (role can't invite, or can't grant that role),
+`email_not_verified`, `conflict` (already a member, or an open invite
+exists: resend it), `rate_limit_exceeded` (`429`)
 
 ---
 
-### POST /workspaces/:id/invites/accept
+### GET /workspaces/:id/invites
 
-**Auth required:** Yes (must be logged in as the invited email address)
+**Auth required:** Yes · **Role:** owner, admin
 
-**Request:**
+The open invites (neither accepted nor canceled), newest first, including
+expired ones (`expired: true`) so they can be resent.
+
+---
+
+### POST /workspaces/:id/invites/:invite_id/resend
+
+**Auth required:** Yes · **Role:** as for inviting with that invite's role
+
+Emails a new link with a new expiry; the old link stops working. Counts
+against the hourly invite budget. **Response `200`:** the invite.
+
+---
+
+### DELETE /workspaces/:id/invites/:invite_id
+
+**Auth required:** Yes · **Role:** as for inviting with that invite's role
+
+Cancels an open invite; its link stops working. **Response `200`.**
+
+---
+
+### POST /invites/inspect
+
+**Auth required:** Yes (any account)
+
+What an invite link offers the signed-in user. The token goes in the body,
+never the path.
+
+**Request:** `{ "token": "<invite-token-from-email>" }`
+
+**Response `200`:**
 
 ```json
-{ "token": "<invite-token-from-email>" }
+{
+  "data": {
+    "workspaceId": "uuid",
+    "workspaceName": "Acme",
+    "inviterName": "Jane Doe",
+    "role": "member",
+    "expiresAt": "2026-05-18T10:00:00Z",
+    "maskedEmail": "n***@example.com",
+    "forYou": true
+  }
+}
 ```
+
+**Errors:** `not_found` (the link was used, canceled, replaced, expired or
+made up, or the workspace is gone; one answer for all)
+
+---
+
+### POST /invites/accept
+
+**Auth required:** Yes: as the invited address, verified
+
+**Request:** `{ "token": "<invite-token-from-email>" }`
 
 **Response `200`:**
 
@@ -812,7 +874,9 @@ Invite email dispatched asynchronously.
 { "data": { "workspaceId": "uuid", "role": "member" } }
 ```
 
-**Errors:** `bad_request` (expired, used, or wrong email)
+**Errors:** `not_found` (as for inspect; also the loser of two racing
+accepts), `forbidden` (signed in as a different address),
+`email_not_verified`, `conflict` (already a member)
 
 ---
 

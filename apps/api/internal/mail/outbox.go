@@ -79,6 +79,40 @@ func (o *Outbox) SendAccountEmail(ctx context.Context, e *service.AccountEmail) 
 	return o.enqueue(ctx, &envelope{Template: spec.template, To: e.To, Data: data})
 }
 
+// inviteTextMax caps the user-written names an invitation shows.
+const inviteTextMax = 64
+
+// SendInviteEmail queues a workspace invitation (Slice 2.5). Like account
+// emails, the token rides in the link's fragment: /invite#token=….
+func (o *Outbox) SendInviteEmail(ctx context.Context, e *service.InviteEmail) error {
+	inviter := e.InviterName
+	if strings.TrimSpace(inviter) == "" {
+		inviter = e.InviterEmail
+	}
+	return o.enqueue(ctx, &envelope{
+		Template: TemplateWorkspaceInvite,
+		To:       e.To,
+		Data: Data{
+			Link:          o.webURL + "/invite#token=" + url.QueryEscape(e.Token),
+			ExpiresIn:     humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute)),
+			InviterName:   clip(inviter, inviteTextMax),
+			InviterEmail:  e.InviterEmail,
+			WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
+			Role:          string(e.Role),
+		},
+	})
+}
+
+// clip shortens s to at most n runes, marking the cut, and flattens line
+// breaks so a name can't lay out a paragraph of its own.
+func clip(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
 func (o *Outbox) enqueue(ctx context.Context, env *envelope) error {
 	plain, err := json.Marshal(env)
 	if err != nil {

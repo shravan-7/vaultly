@@ -55,6 +55,17 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
     group: "Workspace",
     actions: ["workspace.created", "workspace.renamed", "workspace.deleted"],
   },
+  {
+    group: "Members",
+    actions: ["member.invited", "member.invite_resent", "member.invite_canceled", "member.joined"],
+  },
 ];
 
-export const AUDIT_RESOURCE_TYPES = ["secret", "share_link", "vault", "workspace"] as const;
+export const AUDIT_RESOURCE_TYPES = [
+  "secret",
+  "share_link",
+  "vault",
+  "workspace",
+  "invite",
+  "member",
+] as const;

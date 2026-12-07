@@ -1,0 +1,7 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;"><strong>{{.InviterName}}</strong> ({{.InviterEmail}}) invited you to join the workspace <strong>{{.WorkspaceName}}</strong> on Vaultly as {{.RoleArticle}} <strong>{{.Role}}</strong>.</p>
+{{template "button" (button .Link "Accept invitation")}}
+<p style="margin:0 0 16px;">Sign in, or create an account, with this email address to accept. The link works once and expires in {{.ExpiresIn}}.</p>
+<p style="margin:0;">Not expecting this? You can ignore it; nothing happens unless you accept.</p>
+{{template "footer" .}}

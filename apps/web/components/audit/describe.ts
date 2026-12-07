@@ -64,6 +64,12 @@ export function describeEntry(e: AuditEntry): string {
       return `after ${num("viewCount") ?? 0} views`;
     case "workspace.renamed":
       return `“${str("from")}” → “${str("to")}”`;
+    case "member.invited":
+    case "member.invite_resent":
+    case "member.invite_canceled":
+      return `${str("email") ?? ""} as ${str("role") ?? "member"}`;
+    case "member.joined":
+      return `as ${str("role") ?? "member"}`;
     default:
       return "";
   }

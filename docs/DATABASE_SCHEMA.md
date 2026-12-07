@@ -318,28 +318,36 @@ Triggers:
 
 ### 4.6 workspace_invites
 
-Stores pending invite links. Single-use, tied to a specific email address.
+Invitations to a workspace (Slice 2.5, ADR-043). Single-use, tied to an email
+address; never deleted (accepting sets `accepted_at`, cancelling `revoked_at`).
 
 ```sql
--- 000008_workspace_invites.up.sql
+-- 000019_workspace_invites.up.sql
 
 CREATE TABLE workspace_invites (
-    id              UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+    id            UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  UUID            NOT NULL REFERENCES workspaces (id),
+    email         CITEXT          NOT NULL,
+    role          workspace_role  NOT NULL,
+    token_hash    TEXT            NOT NULL,                -- SHA-256 of the emailed token (ADR-011)
+    invited_by    UUID            NOT NULL REFERENCES users (id),
+    expires_at    TIMESTAMPTZ     NOT NULL,
+    accepted_at   TIMESTAMPTZ,
+    accepted_by   UUID            REFERENCES users (id),
+    revoked_at    TIMESTAMPTZ,
+    created_at    TIMESTAMPTZ     NOT NULL DEFAULT now(),
 
-    workspace_id    UUID            NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
-    email           CITEXT          NOT NULL,
-    role            workspace_role  NOT NULL DEFAULT 'member',
-    token_hash      TEXT            NOT NULL,           -- bcrypt hash of the invite token
-    invited_by      UUID            NOT NULL REFERENCES users (id),
-
-    expires_at      TIMESTAMPTZ     NOT NULL,
-    accepted_at     TIMESTAMPTZ,                        -- NULL = not yet accepted
-    created_at      TIMESTAMPTZ     NOT NULL DEFAULT now()
+    CONSTRAINT workspace_invites_role_chk CHECK (role <> 'owner'),
+    CONSTRAINT workspace_invites_one_ending_chk CHECK (accepted_at IS NULL OR revoked_at IS NULL),
+    CONSTRAINT workspace_invites_accepted_by_chk CHECK ((accepted_at IS NULL) = (accepted_by IS NULL))
 );
 
 CREATE UNIQUE INDEX workspace_invites_token_hash_idx ON workspace_invites (token_hash);
-CREATE INDEX workspace_invites_workspace_id_idx      ON workspace_invites (workspace_id);
-CREATE INDEX workspace_invites_email_idx             ON workspace_invites (email);
+-- One open (neither accepted nor revoked) invite per address per workspace.
+CREATE UNIQUE INDEX workspace_invites_open_idx
+    ON workspace_invites (workspace_id, email)
+    WHERE accepted_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX workspace_invites_workspace_idx ON workspace_invites (workspace_id, created_at DESC);
 ```
 
 ---

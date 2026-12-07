@@ -1,0 +1,157 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+// inviteOpenIdx is the one-open-invite-per-address index; a violation means
+// a concurrent invite to the same address won.
+const inviteOpenIdx = "workspace_invites_open_idx"
+
+type inviteStore struct {
+	pool *database.Pool
+}
+
+// NewInviteStore returns a service.InviteStore backed by postgres/sqlc.
+func NewInviteStore(pool *database.Pool) service.InviteStore {
+	return &inviteStore{pool: pool}
+}
+
+func (s *inviteStore) queries(ctx context.Context) *sqlc.Queries {
+	if tx, ok := txFromContext(ctx); ok {
+		return sqlc.New(tx)
+	}
+	return sqlc.New(s.pool)
+}
+
+func toInvite(r *sqlc.WorkspaceInvite) service.Invite {
+	return service.Invite{
+		ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), Email: r.Email,
+		Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
+		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
+		CreatedAt: r.CreatedAt.Time,
+	}
+}
+
+func inviteNotFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.ErrInviteNotFound
+	}
+	return err
+}
+
+func (s *inviteStore) Create(ctx context.Context, rec *service.NewInvite) (service.Invite, error) {
+	r, err := s.queries(ctx).CreateInvite(ctx, sqlc.CreateInviteParams{
+		WorkspaceID: toPgUUID(rec.WorkspaceID), Email: rec.Email, Role: sqlc.WorkspaceRole(rec.Role),
+		TokenHash: rec.TokenHash, InvitedBy: toPgUUID(rec.InvitedBy),
+		ExpiresAt: pgtype.Timestamptz{Time: rec.ExpiresAt, Valid: true},
+	})
+	if err != nil {
+		if idx, ok := uniqueViolation(err); ok && idx == inviteOpenIdx {
+			return service.Invite{}, service.ErrInviteAlreadyOpen
+		}
+		return service.Invite{}, err
+	}
+	return toInvite(&r), nil
+}
+
+func (s *inviteStore) GetOpenByEmail(ctx context.Context, workspaceID uuid.UUID, email string) (service.Invite, error) {
+	r, err := s.queries(ctx).GetOpenInviteByEmail(ctx, sqlc.GetOpenInviteByEmailParams{
+		WorkspaceID: toPgUUID(workspaceID), Email: email,
+	})
+	if err != nil {
+		return service.Invite{}, inviteNotFound(err)
+	}
+	return toInvite(&r), nil
+}
+
+func (s *inviteStore) GetOpen(ctx context.Context, workspaceID, id uuid.UUID) (service.Invite, error) {
+	r, err := s.queries(ctx).GetOpenInvite(ctx, sqlc.GetOpenInviteParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
+	if err != nil {
+		return service.Invite{}, inviteNotFound(err)
+	}
+	return toInvite(&r), nil
+}
+
+func (s *inviteStore) ListOpen(ctx context.Context, workspaceID uuid.UUID) ([]service.Invite, error) {
+	rows, err := s.queries(ctx).ListOpenInvites(ctx, toPgUUID(workspaceID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.Invite, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = service.Invite{
+			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), Email: r.Email,
+			Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
+			InviterName: r.InviterName, InviterEmail: r.InviterEmail,
+			ExpiresAt: r.ExpiresAt.Time, CreatedAt: r.CreatedAt.Time,
+		}
+	}
+	return out, nil
+}
+
+func (s *inviteStore) Revoke(ctx context.Context, workspaceID, id uuid.UUID) error {
+	n, err := s.queries(ctx).RevokeInvite(ctx, sqlc.RevokeInviteParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrInviteNotFound
+	}
+	return nil
+}
+
+func (s *inviteStore) RotateToken(ctx context.Context, workspaceID, id uuid.UUID, tokenHash string, expiresAt time.Time) (service.Invite, error) {
+	r, err := s.queries(ctx).RotateInviteToken(ctx, sqlc.RotateInviteTokenParams{
+		ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID), TokenHash: tokenHash,
+		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
+	})
+	if err != nil {
+		return service.Invite{}, inviteNotFound(err)
+	}
+	return toInvite(&r), nil
+}
+
+func (s *inviteStore) GetByTokenHash(ctx context.Context, tokenHash string) (service.Invite, error) {
+	r, err := s.queries(ctx).GetInviteByTokenHash(ctx, tokenHash)
+	if err != nil {
+		return service.Invite{}, inviteNotFound(err)
+	}
+	return service.Invite{
+		ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), Email: r.Email,
+		Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
+		InviterName: r.InviterName, InviterEmail: r.InviterEmail,
+		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
+		CreatedAt: r.CreatedAt.Time, WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
+	}, nil
+}
+
+func (s *inviteStore) Accept(ctx context.Context, id, userID uuid.UUID, tokenHash string) error {
+	n, err := s.queries(ctx).AcceptInvite(ctx, sqlc.AcceptInviteParams{
+		ID: toPgUUID(id), AcceptedBy: toPgUUID(userID), TokenHash: tokenHash,
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return service.ErrInviteNotFound
+	}
+	return nil
+}
+
+func (s *inviteStore) IsLiveMemberByEmail(ctx context.Context, workspaceID uuid.UUID, email string) (bool, error) {
+	return s.queries(ctx).IsLiveMemberByEmail(ctx, sqlc.IsLiveMemberByEmailParams{
+		WorkspaceID: toPgUUID(workspaceID), Email: email,
+	})
+}

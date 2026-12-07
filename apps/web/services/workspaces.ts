@@ -1,5 +1,13 @@
 import { apiClient } from "./api-client";
-import type { ApiResponse, Member, PageMeta, Workspace } from "@/types";
+import type {
+  ApiResponse,
+  Invite,
+  InviteView,
+  Member,
+  PageMeta,
+  Workspace,
+  WorkspaceRole,
+} from "@/types";
 
 export interface CreateWorkspaceInput {
   name: string;
@@ -36,6 +44,48 @@ export const workspaceService = {
 
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/workspaces/${id}`);
+  },
+
+  /** The workspace's open invitations, newest first (owner and admins). */
+  async invites(id: string): Promise<Invite[]> {
+    const response = await apiClient.get<ApiResponse<Invite[]>>(`/workspaces/${id}/invites`);
+    return response.data.data ?? [];
+  },
+
+  /** Invite an address with a role; the API emails the link. */
+  async invite(id: string, email: string, role: WorkspaceRole): Promise<Invite> {
+    const response = await apiClient.post<ApiResponse<Invite>>(`/workspaces/${id}/invites`, {
+      email,
+      role,
+    });
+    return response.data.data as Invite;
+  },
+
+  /** Email a fresh link; the old one stops working. */
+  async resendInvite(id: string, inviteId: string): Promise<Invite> {
+    const response = await apiClient.post<ApiResponse<Invite>>(
+      `/workspaces/${id}/invites/${inviteId}/resend`,
+      {},
+    );
+    return response.data.data as Invite;
+  },
+
+  async cancelInvite(id: string, inviteId: string): Promise<void> {
+    await apiClient.delete(`/workspaces/${id}/invites/${inviteId}`);
+  },
+
+  /** What an invite link offers the signed-in user. The token goes in the body. */
+  async inspectInvite(token: string): Promise<InviteView> {
+    const response = await apiClient.post<ApiResponse<InviteView>>("/invites/inspect", { token });
+    return response.data.data as InviteView;
+  },
+
+  /** Join the workspace an invite is for. */
+  async acceptInvite(token: string): Promise<{ workspaceId: string; role: WorkspaceRole }> {
+    const response = await apiClient.post<
+      ApiResponse<{ workspaceId: string; role: WorkspaceRole }>
+    >("/invites/accept", { token });
+    return response.data.data as { workspaceId: string; role: WorkspaceRole };
   },
 
   /** A page of the workspace's live members, owner first. */

@@ -11,6 +11,10 @@ import (
 )
 
 type Querier interface {
+	// Single-use under concurrency: only one request can match an open,
+	// unexpired invite, and only with its current token (a resend replaces it,
+	// so a link read just before the resend can't still win).
+	AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
@@ -27,6 +31,9 @@ type Querier interface {
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
 	CountWorkspaceMembers(ctx context.Context, arg CountWorkspaceMembersParams) (int32, error)
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
+	// Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
+	// nor revoked; an open invite may still have expired.
+	CreateInvite(ctx context.Context, arg CreateInviteParams) (WorkspaceInvite, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	// Secret queries (Slice 1.4). Every query is scoped by vault_id AND
@@ -50,7 +57,12 @@ type Querier interface {
 	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
+	// The invite a link names, with what the invitee is shown: the workspace
+	// and who invited them. Any state; the service decides what it allows.
+	GetInviteByTokenHash(ctx context.Context, tokenHash string) (GetInviteByTokenHashRow, error)
 	GetLiveWorkspaceMembership(ctx context.Context, arg GetLiveWorkspaceMembershipParams) (WorkspaceMembership, error)
+	GetOpenInvite(ctx context.Context, arg GetOpenInviteParams) (WorkspaceInvite, error)
+	GetOpenInviteByEmail(ctx context.Context, arg GetOpenInviteByEmailParams) (WorkspaceInvite, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)
 	// Returns the row for a hash REGARDLESS of revoked/expired state. The
 	// active-vs-revoked-vs-expired judgement is policy that belongs to
@@ -86,11 +98,14 @@ type Querier interface {
 	// which JWTs carry at second precision, so a token minted in the same second as
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
+	IsLiveMemberByEmail(ctx context.Context, arg IsLiveMemberByEmailParams) (bool, error)
 	// Who appears in a workspace's log, for the actor filter.
 	ListAuditActors(ctx context.Context, workspaceID pgtype.UUID) ([]ListAuditActorsRow, error)
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	// The workspace's open invites, newest first, with who sent each.
+	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
 	ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error)
@@ -157,8 +172,11 @@ type Querier interface {
 	// password reset or a theft response, no old token is treated as a
 	// concurrent refresh.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
+	RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int64, error)
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	RevokeShareLink(ctx context.Context, arg RevokeShareLinkParams) (int64, error)
+	// Resending: a new token and expiry; the old link stops working.
+	RotateInviteToken(ctx context.Context, arg RotateInviteTokenParams) (WorkspaceInvite, error)
 	// Revokes a token because it was just rotated. rotated_at opens the short
 	// reuse grace window for concurrent refreshes (ADR-037).
 	RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)

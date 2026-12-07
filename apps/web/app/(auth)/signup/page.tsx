@@ -14,6 +14,7 @@ import {
   newPasswordSchema,
 } from "@/lib/auth/password-policy";
 import { Logo } from "@/components/logo";
+import { safeNextPath, useLocationValue } from "@/lib/use-location";
 
 const registerSchema = z
   .object({
@@ -46,6 +47,9 @@ export default function SignupPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  // Carried on to sign-in, so an invitee lands back on their invite.
+  const next = useLocationValue(safeNextPath);
+  const signinHref = next ? `/signin?next=${encodeURIComponent(next)}` : "/signin";
 
   const methods = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
@@ -112,7 +116,7 @@ export default function SignupPage() {
               expires while you do.
             </p>
             <Link
-              href="/signin"
+              href={signinHref}
               className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-6 inline-flex h-11 items-center justify-center rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors"
             >
               Continue to sign in
@@ -390,7 +394,7 @@ export default function SignupPage() {
           <div className="env-num text-env-ink-mid border-env-cream-line mt-6 border-t pt-5 text-center text-[12.5px]">
             Already sealed in?{" "}
             <Link
-              href="/signin"
+              href={signinHref}
               className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
             >
               Sign in

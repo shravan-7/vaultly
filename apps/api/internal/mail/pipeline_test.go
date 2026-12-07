@@ -138,3 +138,23 @@ func TestOutbox_UnknownKind(t *testing.T) {
 		&service.AccountEmail{Kind: "nope"})
 	assert.Error(t, err)
 }
+
+// An invitation links to /invite with the token in the fragment, and clips
+// the user-written names it shows.
+func TestOutbox_InviteEmail(t *testing.T) {
+	q := &queueStub{}
+	cipher := testCipher(t)
+	long := strings.Repeat("x", 200)
+	require.NoError(t, NewOutbox(q, cipher, "https://app.vaultly.test").SendInviteEmail(context.Background(), &service.InviteEmail{
+		To: "ada@example.com", Token: plainToken, ExpiresAt: time.Now().Add(48 * time.Hour),
+		InviterName: "Grace\nHopper", InviterEmail: "grace@example.com", WorkspaceName: long, Role: service.RoleViewer,
+	}))
+	env, err := openEnvelope(cipher, q.tasks[0].Payload())
+	require.NoError(t, err)
+	assert.Equal(t, TemplateWorkspaceInvite, env.Template)
+	assert.Equal(t, "https://app.vaultly.test/invite#token="+plainToken, env.Data.Link)
+	assert.Equal(t, "2 days", env.Data.ExpiresIn)
+	assert.Equal(t, "Grace Hopper", env.Data.InviterName, "line breaks are flattened")
+	assert.Len(t, []rune(env.Data.WorkspaceName), inviteTextMax, "long names are clipped")
+	assert.Equal(t, "viewer", env.Data.Role)
+}

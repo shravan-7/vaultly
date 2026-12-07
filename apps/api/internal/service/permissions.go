@@ -30,6 +30,9 @@ const (
 	PermManageShareLinks Permission = "manage_share_links"
 	// PermViewAudit: read and export the audit log.
 	PermViewAudit Permission = "view_audit"
+	// PermManageMembers: invite people and manage invitations (Slice 2.5);
+	// which roles someone may grant is WorkspaceRole.CanAssign.
+	PermManageMembers Permission = "manage_members"
 	// PermManageWorkspace: rename and delete the workspace.
 	PermManageWorkspace Permission = "manage_workspace"
 )
@@ -37,7 +40,7 @@ const (
 // Permissions lists every permission, in the order the matrix shows them.
 var Permissions = []Permission{
 	PermView, PermRevealSecrets, PermEditSecrets, PermTrashSecrets, PermManageVaults,
-	PermShareSecrets, PermManageShareLinks, PermViewAudit, PermManageWorkspace,
+	PermShareSecrets, PermManageShareLinks, PermViewAudit, PermManageMembers, PermManageWorkspace,
 }
 
 // rolePermissions is the permission matrix: the single place that decides
@@ -47,7 +50,7 @@ var rolePermissions = map[WorkspaceRole][]Permission{
 	RoleOwner: Permissions,
 	RoleAdmin: {
 		PermView, PermRevealSecrets, PermEditSecrets, PermTrashSecrets, PermManageVaults,
-		PermShareSecrets, PermManageShareLinks, PermViewAudit,
+		PermShareSecrets, PermManageShareLinks, PermViewAudit, PermManageMembers,
 	},
 	RoleMember: {PermView, PermRevealSecrets, PermEditSecrets, PermShareSecrets},
 	RoleViewer: {PermView},
@@ -56,6 +59,24 @@ var rolePermissions = map[WorkspaceRole][]Permission{
 // Can reports whether role r may do p. An unknown role may do nothing.
 func (r WorkspaceRole) Can(p Permission) bool {
 	return slices.Contains(rolePermissions[r], p)
+}
+
+// assignable lists the roles each role may grant (invite as, Slice 2.5;
+// change to, Slice 2.6). Nobody grants owner: ownership moves only by
+// transfer (Slice 2.7).
+var assignable = map[WorkspaceRole][]WorkspaceRole{
+	RoleOwner: {RoleAdmin, RoleMember, RoleViewer},
+	RoleAdmin: {RoleMember, RoleViewer},
+}
+
+// CanAssign reports whether role r may grant target.
+func (r WorkspaceRole) CanAssign(target WorkspaceRole) bool {
+	return slices.Contains(assignable[r], target)
+}
+
+// AssignableRoles returns the roles r may grant.
+func AssignableRoles(r WorkspaceRole) []WorkspaceRole {
+	return slices.Clone(assignable[r])
 }
 
 // RolePermissions returns the matrix row for r, for the parity test and

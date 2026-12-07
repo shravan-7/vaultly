@@ -192,9 +192,12 @@ The same AES-256-GCM function is reused:
 | ---------- | --------------------------------------------------------------------------------------- |
 | Format     | `crypto/rand` 32 bytes, hex-encoded                                                     |
 | TTL        | 48 hours (`EMAIL_INVITE_TTL_HOURS`)                                                     |
-| Single-use | Yes — `accepted_at` set on acceptance                                                   |
-| Tied to    | Specific email address — validated against the authenticated user's email on acceptance |
-| Storage    | bcrypt hash in `workspace_invites.token_hash`                                           |
+| Single-use | Yes: a conditional UPDATE sets `accepted_at`, so of two racing accepts one wins; resending replaces the token, cancelling revokes it |
+| Tied to    | Specific email address: it must equal the signed-in user's (case-insensitive), and that address must be verified |
+| Storage    | SHA-256 hash in `workspace_invites.token_hash` (a high-entropy token gains nothing from bcrypt; ADR-043) |
+| Transport  | In the email link's URL fragment (`/invite#token=…`), then only in request bodies (`POST /invites/inspect`, `/invites/accept`) |
+| Disclosure | Inspect (signed in, with the token) shows the invited address masked (`n***@example.com`) and whether it's the caller's; a dead or unknown link is one 404 |
+| Pacing     | 20 invite emails per workspace and 30 per inviter per hour; refused invites don't count |
 
 ### 3.5 Token Revocation
 
@@ -468,7 +471,7 @@ Every access to a share link is recorded in `audit_logs` with:
 | -------------------- | --------- | ---------- | ------------------------------------------------------------- |
 | User passwords       | Argon2id  | m=19456 KiB, t=2, p=1 | OWASP defaults; see ADR-018                                  |
 | Refresh tokens       | bcrypt    | cost = 12  | Token is opaque random bytes — bcrypt used for storage safety |
-| Invite tokens        | bcrypt    | cost = 12  | Single-use; short TTL                                         |
+| Invite tokens        | SHA-256   | —          | 32-byte random token, single-use, 48h (ADR-043)               |
 | Share link passwords | bcrypt    | cost = 12  | Optional; set by link creator                                 |
 | TOTP backup codes    | bcrypt    | cost = 10  | Slightly lower cost; codes are already high-entropy           |
 | Email OTP codes      | bcrypt    | cost = 10  | Short-lived in Redis; lower cost for lookup speed             |

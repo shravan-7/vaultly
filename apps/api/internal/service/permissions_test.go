@@ -6,6 +6,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -39,6 +40,7 @@ func TestPermissionMatrix(t *testing.T) {
 		service.RoleAdmin: {
 			service.PermView, service.PermRevealSecrets, service.PermEditSecrets, service.PermTrashSecrets,
 			service.PermManageVaults, service.PermShareSecrets, service.PermManageShareLinks, service.PermViewAudit,
+			service.PermManageMembers,
 		},
 		service.RoleMember: {service.PermView, service.PermRevealSecrets, service.PermEditSecrets, service.PermShareSecrets},
 		service.RoleViewer: {service.PermView},
@@ -142,6 +144,21 @@ func TestPermissions_EnforcedByServices(t *testing.T) {
 			}
 			require.ErrorIsf(t, err, service.ErrForbidden, "%s may not %s", role, c.name)
 			assert.Lenf(t, f.audit.Actions(), before, "a refused %s by %s leaves no audit record", c.name, role)
+		}
+	}
+}
+
+// Who may grant which role (Slice 2.5): the owner grants anything but owner,
+// an admin grants member and viewer, nobody else grants anything.
+func TestCanAssign(t *testing.T) {
+	want := map[service.WorkspaceRole][]service.WorkspaceRole{
+		service.RoleOwner: {service.RoleAdmin, service.RoleMember, service.RoleViewer},
+		service.RoleAdmin: {service.RoleMember, service.RoleViewer},
+	}
+	for _, by := range service.WorkspaceRoles {
+		assert.ElementsMatchf(t, want[by], service.AssignableRoles(by), "%s grants", by)
+		for _, target := range service.WorkspaceRoles {
+			assert.Equalf(t, slices.Contains(want[by], target), by.CanAssign(target), "%s grants %s", by, target)
 		}
 	}
 }

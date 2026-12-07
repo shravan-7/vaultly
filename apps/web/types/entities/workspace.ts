@@ -51,3 +51,26 @@ export interface Member {
   role: WorkspaceRole;
   joinedAt: string;
 }
+
+/** An open invitation (GET /workspaces/:id/invites). The token never leaves the email. */
+export interface Invite {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  invitedBy: string;
+  inviterName: string;
+  expiresAt: string;
+  expired: boolean;
+  createdAt: string;
+}
+
+/** What an invite link offers the signed-in user (POST /invites/inspect). */
+export interface InviteView {
+  workspaceId: string;
+  workspaceName: string;
+  inviterName: string;
+  role: WorkspaceRole;
+  expiresAt: string;
+  maskedEmail: string;
+  forYou: boolean;
+}
