@@ -22,6 +22,8 @@ type person struct {
 	token string
 }
 
+// newPerson is a verified, signed-in person with a second factor (email
+// codes), so they can own or administer a workspace (Slice 4.5).
 func (a *testApp) newPerson(t *testing.T) person {
 	t.Helper()
 	p := a.newUnverifiedPerson(t)
@@ -29,14 +31,52 @@ func (a *testApp) newPerson(t *testing.T) person {
 	return p
 }
 
+// newPlainPerson is a verified, signed-in person without a second factor:
+// for the two-factor tests themselves, and to test the Slice 4.5 gate.
+func (a *testApp) newPlainPerson(t *testing.T) person {
+	t.Helper()
+	p := a.newPlainUnverifiedPerson(t)
+	a.markVerified(t, p.email)
+	return p
+}
+
 // newUnverifiedPerson is a signed-in person who hasn't verified their
-// email: they can't act in workspaces (Slice 4.1).
+// email: they can't act in workspaces (Slice 4.1). They have a second
+// factor, like newPerson.
 func (a *testApp) newUnverifiedPerson(t *testing.T) person {
+	t.Helper()
+	p := a.newPlainUnverifiedPerson(t)
+	a.giveSecondFactor(t, p.id)
+	return p
+}
+
+func (a *testApp) newPlainUnverifiedPerson(t *testing.T) person {
 	t.Helper()
 	email := uniqueEmail()
 	u := a.register(t, email)
 	token, _ := a.login(t, email, testPassword)
 	return person{id: u.ID, email: email, token: token}
+}
+
+// giveSecondFactor turns email codes on directly, keeping the person's
+// session: owners and admins need a second factor (Slice 4.5), and most
+// tests aren't about setting one up. Signing in again, or re-verifying,
+// then takes an emailed code (login and reverify handle it).
+func (a *testApp) giveSecondFactor(t *testing.T, userID string) {
+	t.Helper()
+	_, err := a.pool.Exec(t.Context(), `UPDATE users SET email_otp_enabled = true WHERE id = $1`, userID)
+	require.NoError(t, err)
+}
+
+// emailCodeFor has a code emailed for purpose (via send) and returns it,
+// with the send pacing cleared so tests can ask as often as they like.
+func (a *testApp) emailCodeFor(t *testing.T, userID, email string, send func() response) string {
+	t.Helper()
+	a.cooldown.Clear()
+	require.NoError(t, a.redis.Del(t.Context(), "mfa:emailsends:"+userID).Err())
+	res := send()
+	require.Equal(t, http.StatusAccepted, res.statusCode, string(res.body))
+	return a.lastCode(t, email)
 }
 
 // addMember seeds a live membership directly: invitations arrive in

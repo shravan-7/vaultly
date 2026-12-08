@@ -144,6 +144,9 @@ func (s *TwoFactorService) EnableEmailOTP(ctx context.Context, userID uuid.UUID,
 // factor, the backup codes go too. Every session ends, and the account is
 // emailed.
 func (s *TwoFactorService) DisableEmailOTP(ctx context.Context, userID uuid.UUID, password, code string) error {
+	if err := s.keepsAFactor(ctx, userID, func(u *User) bool { return u.TOTPEnabled }); err != nil {
+		return err
+	}
 	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
 	if err != nil {
 		return err
@@ -156,6 +159,10 @@ func (s *TwoFactorService) DisableEmailOTP(ctx context.Context, userID uuid.UUID
 		}
 		if !st.EmailOTPEnabled {
 			return ErrEmailOTPNotEnabled
+		}
+		// Again under the row lock (see DisableTOTP).
+		if keepErr := s.managerKeepsAFactor(ctx, userID, st.TOTPEnabled); keepErr != nil {
+			return keepErr
 		}
 		if setErr := s.d.Store.SetEmailOTP(ctx, userID, false); setErr != nil {
 			return setErr

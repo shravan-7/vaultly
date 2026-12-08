@@ -683,12 +683,14 @@ Gated: deleting and transferring a workspace, and the audit and vault-access CSV
 **Type:** AFK · **Blocked by:** 4.4 · **Issue:** [#115](https://github.com/shravan-7/vaultly/issues/115)
 
 **Acceptance Criteria:**
-- [ ] Owners and admins without 2FA are blocked from workspace features, with a clear message
-- [ ] They can still reach their account settings and set up 2FA, then continue
-- [ ] Members and viewers are not affected
-- [ ] The last second factor can't be turned off while you're an owner or admin
-- [ ] Integration tests cover the gate per role and the refusal
-- [ ] E2E: an admin without 2FA hits the gate, sets up TOTP, and gets in
+- [x] Owners and admins without 2FA are blocked from workspace features, with a clear message
+- [x] They can still reach their account settings and set up 2FA, then continue
+- [x] Members and viewers are not affected
+- [x] The last second factor can't be turned off while you're an owner or admin
+- [x] Integration tests cover the gate per role and the refusal
+- [x] E2E: an admin without 2FA hits the gate, sets up TOTP, and gets in
+
+Gated: header-scoped and `/workspaces/{id}` routes; leaving, account and 2FA settings stay open. Turning 2FA on or off now swaps the web session without a sign-out race (ADR-052).
 
 ---
 

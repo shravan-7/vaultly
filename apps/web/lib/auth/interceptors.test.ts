@@ -7,8 +7,9 @@ vi.mock("./refresh", () => ({
 }));
 
 import { __resetInterceptorRegistration, registerAuthInterceptors } from "./interceptors";
-import { refreshAccessToken } from "./refresh";
+import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
 import { authStore } from "./store";
+import { swapSession } from "./swap";
 
 const mockRefresh = vi.mocked(refreshAccessToken);
 
@@ -96,5 +97,104 @@ describe("auth interceptors: 401 recovery", () => {
   it("does not start a refresh once the session has been cleared", async () => {
     await expect(clientWithInterceptors().get("/workspaces")).rejects.toBeInstanceOf(AxiosError);
     expect(mockRefresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("auth interceptors: session swaps (two-factor on or off)", () => {
+  beforeEach(() => {
+    mockRefresh.mockReset();
+    authStore.getState().clearSession();
+  });
+
+  // Turning two-factor on ends every session; a request in flight then gets
+  // a 401. It must wait for the new session, not refresh the revoked one
+  // (which signed the user out).
+  it("retries a 401 with the session the swap hands back, without refreshing", async () => {
+    const user = { id: "u1", email: "u@example.com", fullName: "U", emailVerified: true };
+    authStore.getState().setSession("old-token", user);
+    const seen: string[] = [];
+    const adapter: AxiosAdapter = (config) => {
+      const auth = String(config.headers.Authorization ?? "");
+      seen.push(auth);
+      if (auth === "Bearer new-token") {
+        return Promise.resolve({ status: 200, statusText: "OK", data: "ok", headers: {}, config });
+      }
+      return unauthorized(config);
+    };
+    const client = axios.create({ adapter });
+    __resetInterceptorRegistration();
+    registerAuthInterceptors(client);
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    // As in the app: requests carry the store's current token.
+    vi.mocked(ensureValidAccessToken).mockImplementation(
+      async () => authStore.getState().accessToken ?? "",
+    );
+
+    let finish = () => {};
+    const swapped = swapSession(
+      () =>
+        new Promise<{ session: { accessToken: string; user: typeof user } }>((resolve) => {
+          finish = () => resolve({ session: { accessToken: "new-token", user } as never });
+        }),
+    );
+    const inFlight = client.get("/workspaces");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finish();
+    await swapped;
+
+    await expect(inFlight).resolves.toMatchObject({ data: "ok" });
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(authStore.getState().accessToken).toBe("new-token");
+    assign.mockRestore();
+  });
+
+  // A 401 on the swap's own request (its token expired, or the session was
+  // ended elsewhere) takes the normal refresh path; waiting on the swap
+  // would wait on itself forever.
+  it("doesn't make the swap's own request wait on itself", async () => {
+    const user = { id: "u1", email: "u@example.com", fullName: "U", emailVerified: true };
+    authStore.getState().setSession("old-token", user);
+    vi.mocked(ensureValidAccessToken).mockImplementation(
+      async () => authStore.getState().accessToken ?? "",
+    );
+    mockRefresh.mockRejectedValue(new Error("refresh failed"));
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const client = clientWithInterceptors();
+
+    await expect(
+      swapSession(async (config) => {
+        await client.post("/auth/2fa/totp/enable", {}, config);
+        return undefined;
+      }),
+    ).rejects.toBeInstanceOf(AxiosError);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    assign.mockRestore();
+  });
+
+  // A refresh that fails during a swap rejects at once (it may be the swap's
+  // own refresh, which the swap is waiting on), and signs out only if the
+  // swap brings no new session.
+  it("doesn't wait on a swap when the refresh itself is refused", async () => {
+    const user = { id: "u1", email: "u@example.com", fullName: "U", emailVerified: true };
+    authStore.getState().setSession("old-token", user);
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const client = clientWithInterceptors();
+
+    let fail = () => {};
+    const swapped = swapSession(
+      () =>
+        new Promise<undefined>((_, reject) => {
+          fail = () => reject(new Error("swap failed"));
+        }),
+    );
+    await expect(client.post("/auth/refresh")).rejects.toBeInstanceOf(AxiosError);
+    expect(assign).not.toHaveBeenCalled();
+
+    fail();
+    await expect(swapped).rejects.toThrow("swap failed");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(assign).toHaveBeenCalledWith("/signin");
+    assign.mockRestore();
   });
 });

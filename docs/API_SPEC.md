@@ -587,6 +587,15 @@ Rules:
 
 **Auth required:** Yes. Emails a code to confirm a change (turning a method off, new backup codes). **202**.
 
+### Two-factor for owners and admins (Slice 4.5, ADR-052)
+
+Owners and admins must have a second factor (an authenticator app or email codes). Without one, their workspace's routes (`X-Workspace-ID` routes and `/workspaces/{id}/…`) answer **403** `two_factor_required`: "As an owner or admin of this workspace, you must turn on two-factor authentication to continue." Account routes, `/auth/2fa/*`, `GET /workspaces`, accepting invites and `POST /workspaces/{id}/leave` stay open. Members and viewers aren't affected.
+
+- `GET /users/me` includes `twoFactorEnabled`.
+- Members (`GET /workspaces/{id}/members`) include `twoFactorEnabled`.
+- `PATCH /workspaces/{id}/members/{uid}/role` returns the member plus `twoFactorRequired`: true when they were made an admin without a second factor.
+- Turning off your last second factor (`/auth/2fa/totp/disable`, `/auth/2fa/email/disable`) is **409** while you're an owner or admin of any workspace.
+
 ### Re-verification (Slice 4.4, ADR-051)
 
 Before a sensitive action, the session must have confirmed it's the account's owner in the last 10 minutes. Otherwise the action answers **403** `reverification_required` ("Confirm it's you to continue."); re-verify and retry.

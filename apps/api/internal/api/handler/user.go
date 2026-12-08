@@ -149,6 +149,8 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
 		CreatedAt:     formatTime(user.CreatedAt),
+
+		TwoFactorEnabled: user.TwoFactorEnabled(),
 	}
 
 	response.Success(w, http.StatusCreated, dto.RegisterResponse{
@@ -228,6 +230,7 @@ func (h *UserHandler) newSession(w http.ResponseWriter, r *http.Request, user *s
 		User: dto.UserResponse{
 			ID: user.ID.String(), Email: user.Email, FullName: user.FullName,
 			EmailVerified: user.EmailVerified, CreatedAt: formatTime(user.CreatedAt),
+			TwoFactorEnabled: user.TwoFactorEnabled(),
 		},
 	}, nil
 }
@@ -304,6 +307,8 @@ func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
 		CreatedAt:     formatTime(user.CreatedAt),
+
+		TwoFactorEnabled: user.TwoFactorEnabled(),
 	}
 
 	response.Success(w, http.StatusOK, userResp)
@@ -514,6 +519,8 @@ func (h *UserHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 		FullName:      user.FullName,
 		EmailVerified: user.EmailVerified,
 		CreatedAt:     formatTime(user.CreatedAt),
+
+		TwoFactorEnabled: user.TwoFactorEnabled(),
 	}
 
 	response.Success(w, http.StatusOK, map[string]any{

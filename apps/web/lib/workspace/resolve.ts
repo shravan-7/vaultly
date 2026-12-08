@@ -19,6 +19,8 @@ export const WORKSPACE_ACCESS_DENIED = "workspace_access_denied";
 /** The API's code for "a vault in this workspace you can't open" (Slice 3.1). */
 export const VAULT_ACCESS_DENIED = "vault_access_denied";
 export const EMAIL_NOT_VERIFIED = "email_not_verified";
+/** Owners and admins must turn on two-factor first (Slice 4.5). */
+export const TWO_FACTOR_REQUIRED = "two_factor_required";
 
 /**
  * The workspace API calls target: the explicit choice if it still names
@@ -107,6 +109,11 @@ export function registerWorkspaceInterceptor(client: AxiosInstance) {
         for (const part of ["vaults", "tags", "share-links"]) {
           void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, part) });
         }
+        void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+      } else if (code === TWO_FACTOR_REQUIRED) {
+        // Re-read the account and roles, so the app shows the two-factor
+        // gate (Slice 4.5).
+        void queryClient.invalidateQueries({ queryKey: ["me"] });
         void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
       } else if (code === EMAIL_NOT_VERIFIED) {
         // Workspaces need a verified email (Slice 4.1): re-read the account

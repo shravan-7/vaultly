@@ -99,8 +99,13 @@ function MembersTable({
 
   const changeRole = async (member: Member, role: WorkspaceRole) => {
     try {
-      await actions.changeRole.mutateAsync({ userId: member.userId, role });
-      toast.success(`${memberName(member)} is now ${ROLE_LABEL[role].toLowerCase()}`);
+      const changed = await actions.changeRole.mutateAsync({ userId: member.userId, role });
+      toast.success(
+        `${memberName(member)} is now ${ROLE_LABEL[role].toLowerCase()}`,
+        changed.twoFactorRequired
+          ? "They must turn on two-factor authentication before they can work as one."
+          : undefined,
+      );
     } catch (err) {
       toast.error("Role not changed", getErrorMessage(err));
     }
@@ -206,6 +211,16 @@ function MemberRow({
           {isYou && (
             <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase">
               you
+            </span>
+          )}
+          {/* Who has two-factor on, for those who manage members (Slice 4.5). */}
+          {can(callerRole, "manage_members") && member.twoFactorEnabled && (
+            <span
+              title="Two-factor authentication is on"
+              aria-label="Two-factor authentication on"
+              className="env-num border-env-line text-env-cream-strong rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase"
+            >
+              2FA
             </span>
           )}
         </div>

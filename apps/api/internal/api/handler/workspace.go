@@ -204,5 +204,7 @@ func toMemberResponse(m *service.Member) dto.MemberResponse {
 		AvatarURL: m.AvatarURL,
 		Role:      string(m.Role),
 		JoinedAt:  formatTime(m.JoinedAt),
+
+		TwoFactorEnabled: m.TwoFactorEnabled,
 	}
 }

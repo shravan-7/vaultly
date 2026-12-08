@@ -27,7 +27,7 @@ test("set up TOTP, then sign in with an app code and with a backup code", async 
   browser,
   request,
 }) => {
-  const email = await registerUser(request);
+  const email = await registerUser(request, { twoFactor: false });
   await signInForFeatureTest(page, email);
 
   await page.goto("/settings/security");

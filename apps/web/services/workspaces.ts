@@ -5,6 +5,7 @@ import type {
   Invite,
   InviteView,
   Member,
+  MemberRoleChanged,
   PageMeta,
   Workspace,
   WorkspaceRole,
@@ -90,12 +91,16 @@ export const workspaceService = {
   },
 
   /** Change a member's role (Slice 2.6). Owner is never a target role. */
-  async changeMemberRole(id: string, userId: string, role: WorkspaceRole): Promise<Member> {
-    const response = await apiClient.patch<ApiResponse<Member>>(
+  async changeMemberRole(
+    id: string,
+    userId: string,
+    role: WorkspaceRole,
+  ): Promise<MemberRoleChanged> {
+    const response = await apiClient.patch<ApiResponse<MemberRoleChanged>>(
       `/workspaces/${id}/members/${userId}/role`,
       { role },
     );
-    return response.data.data as Member;
+    return response.data.data as MemberRoleChanged;
   },
 
   /** Remove someone; their share links in the workspace are revoked. */

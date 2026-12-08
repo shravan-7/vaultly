@@ -120,6 +120,8 @@ func toMember(r *sqlc.LockLiveWorkspaceMemberRow) service.Member {
 		FullName: r.FullName,
 		Role:     service.WorkspaceRole(r.Role),
 		JoinedAt: r.JoinedAt.Time,
+
+		TwoFactorEnabled: r.TwoFactorEnabled.Bool,
 	}
 	if r.AvatarUrl.Valid {
 		avatar := r.AvatarUrl.String
@@ -169,4 +171,10 @@ func (s *membershipStore) Remove(ctx context.Context, workspaceID, userID uuid.U
 		return service.ErrMembershipNotFound
 	}
 	return nil
+}
+
+// HoldsManagerRole reports whether userID is an owner or admin of any live
+// workspace (Slice 4.5).
+func (s *membershipStore) HoldsManagerRole(ctx context.Context, userID uuid.UUID) (bool, error) {
+	return s.queries(ctx).HoldsManagerRole(ctx, toPgUUID(userID))
 }

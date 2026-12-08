@@ -2,6 +2,7 @@ import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axio
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
 import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
 import { onReverifyError } from "./reverify";
+import { isSwapRequest, pendingSessionSwap } from "./swap";
 import { authStore } from "./store";
 
 /**
@@ -42,6 +43,44 @@ async function onRequest(config: InternalAxiosRequestConfig): Promise<InternalAx
   return config;
 }
 
+/**
+ * If a session swap is under way, wait for it: true if it handed this
+ * client a new session.
+ */
+async function swappedIn(config: unknown): Promise<boolean> {
+  const swap = pendingSessionSwap();
+  // The swap's own request fails like any other: never wait on itself.
+  if (!swap || isSwapRequest(config)) return false;
+  const before = authStore.getState().accessToken;
+  try {
+    await swap;
+  } catch {
+    return false;
+  }
+  const after = authStore.getState().accessToken;
+  return after !== null && after !== before;
+}
+
+/**
+ * The refresh failed: the session is over, unless a session swap is
+ * replacing it. Never waits: the refresh may be the swap's own (its request
+ * got a 401 and is refreshing), and the swap would then wait on this. So
+ * reject at once, and decide on the redirect when the swap settles.
+ */
+function redirectUnlessSwappedIn(): void {
+  const swap = pendingSessionSwap();
+  if (!swap) {
+    clearSessionAndRedirect();
+    return;
+  }
+  const before = authStore.getState().accessToken;
+  const settle = () => {
+    const after = authStore.getState().accessToken;
+    if (after === null || after === before) clearSessionAndRedirect();
+  };
+  swap.then(settle, settle);
+}
+
 /** Clear the session and hard-navigate to signin (used on unrecoverable 401s). */
 function clearSessionAndRedirect(): void {
   if (typeof window === "undefined") return;
@@ -61,9 +100,10 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
     return Promise.reject(error);
   }
 
-  // The refresh endpoint itself 401'd → the refresh token is gone; session is over.
+  // The refresh endpoint itself 401'd → the refresh token is gone; session is
+  // over, unless a session swap is replacing it (see swap.ts).
   if (config.url === REFRESH_PATH) {
-    clearSessionAndRedirect();
+    redirectUnlessSwappedIn();
     return Promise.reject(error);
   }
 
@@ -86,6 +126,12 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
   }
 
   config[RETRIED] = true;
+  // The session is being replaced (two-factor turned on or off): wait for
+  // the new one rather than refresh the old.
+  if (await swappedIn(config)) {
+    config.headers.Authorization = `Bearer ${authStore.getState().accessToken}`;
+    return client.request(config);
+  }
   try {
     const token = await refreshAccessToken();
     config.headers.Authorization = `Bearer ${token}`;

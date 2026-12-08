@@ -30,6 +30,9 @@ const (
 	// ErrReverificationRequired: a sensitive action needs the password or a
 	// code again (Slice 4.4, ADR-051).
 	ErrReverificationRequired ErrorCode = "reverification_required"
+	// ErrTwoFactorRequired: owners and admins must turn on two-factor
+	// authentication first (Slice 4.5, ADR-052).
+	ErrTwoFactorRequired ErrorCode = "two_factor_required"
 	// ErrRefreshSuperseded: another request just rotated this refresh token;
 	// retry with the cookie it set (ADR-037).
 	ErrRefreshSuperseded ErrorCode = "refresh_superseded"

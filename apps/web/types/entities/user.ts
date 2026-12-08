@@ -8,6 +8,8 @@ export interface User {
   email: string;
   fullName: string;
   emailVerified: boolean;
+  /** A second factor is on; owners and admins need one (Slice 4.5). */
+  twoFactorEnabled?: boolean;
 }
 
 /**

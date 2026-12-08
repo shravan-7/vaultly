@@ -127,6 +127,9 @@ type Querier interface {
 	// workspace" (404) from "not yours" (403). secret_count counts only the
 	// vaults user_id can open (ADR-044).
 	GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDParams) (GetWorkspaceByIDRow, error)
+	// Whether the user is an owner or admin of any live workspace: they must
+	// keep a second factor (Slice 4.5, ADR-052).
+	HoldsManagerRole(ctx context.Context, userID pgtype.UUID) (bool, error)
 	// Audit log queries (Slice 1.7). Insert and read only: there is no update or
 	// delete query, and the table's triggers refuse them anyway (ADR-035).
 	// actor_email is snapshotted from users at insert time, so the record

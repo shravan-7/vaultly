@@ -79,7 +79,7 @@ func (a *testApp) secondStep(t *testing.T, token, code string) response {
 // Setting up asks for the password and isn't on until a code confirms it;
 // then sign-in takes a code, a code works once, and so does a backup code.
 func TestTwoFactor_SetupAndSignIn(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	oldToken := p.token
 
 	res := app.authed(t, p.token, http.MethodPost, "/auth/2fa/totp/setup", map[string]string{"password": "wrong-password-1"})
@@ -146,7 +146,7 @@ func TestTwoFactor_SetupAndSignIn(t *testing.T) {
 // A challenge takes a handful of codes, then is spent; an unknown one is
 // refused.
 func TestTwoFactor_ChallengeLimits(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	secret, _ := app.enableTOTP(t, &p)
 	challenge := app.passwordStep(t, p.email)
 	for i := range service.MFAChallengeAttempts {
@@ -166,7 +166,7 @@ func TestTwoFactor_ChallengeLimits(t *testing.T) {
 // Regenerating replaces the backup codes; turning it off needs the
 // password and a code, ends the sessions, and sign-in is one step again.
 func TestTwoFactor_RegenerateAndDisable(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	secret, first := app.enableTOTP(t, &p)
 
 	res := app.authed(t, p.token, http.MethodPost, "/auth/2fa/backup-codes",
@@ -205,7 +205,7 @@ func TestTwoFactor_RegenerateAndDisable(t *testing.T) {
 // challenges: a correct password doesn't clear the count while the second
 // step is still owed.
 func TestTwoFactor_WrongCodesLockTheAccount(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	app.enableTOTP(t, &p)
 	locked := false
 	for range testLoginMaxAttempts * 2 {
@@ -233,7 +233,7 @@ func TestTwoFactor_WrongCodesLockTheAccount(t *testing.T) {
 // Turning it off, or making new codes, counts each wrong password-and-code
 // attempt too.
 func TestTwoFactor_WrongCodesWhenTurningOffAreLimited(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	app.enableTOTP(t, &p)
 	var last response
 	for range testLoginMaxAttempts + 1 {

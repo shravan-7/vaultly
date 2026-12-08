@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { API_BASE } from "./env";
 import {
-  PASSWORD,
   apiToken,
+  confirmItsYou,
   registerUser,
   seedVault,
   seedWorkspace,
@@ -66,9 +66,7 @@ test("audit log records openings and changes, filters and exports", async ({ pag
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   // Exports ask to confirm it's you first (Slice 4.4).
-  const reverify = page.getByRole("dialog", { name: "Confirm it's you" });
-  await reverify.getByLabel("Your password").fill(PASSWORD);
-  await reverify.getByRole("button", { name: "Confirm" }).click();
+  await confirmItsYou(page, email);
   const download = await downloading;
   expect(download.suggestedFilename()).toMatch(/^audit-log-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await download.path()) ?? "", "utf8");

@@ -36,7 +36,7 @@ async function emailedCode(
 }
 
 test("turn on email codes, then sign in with one", async ({ page, browser, request }) => {
-  const email = await registerUser(request);
+  const email = await registerUser(request, { twoFactor: false });
   await signInForFeatureTest(page, email);
 
   await page.goto("/settings/security");

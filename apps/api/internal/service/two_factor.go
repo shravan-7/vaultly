@@ -136,6 +136,16 @@ type TwoFactorPasswords interface {
 	EndPasswordAttempt(ctx context.Context, email string)
 }
 
+// ManagerRoles reports whether a user is an owner or admin of any live
+// workspace. The membership store satisfies it.
+type ManagerRoles interface {
+	HoldsManagerRole(ctx context.Context, userID uuid.UUID) (bool, error)
+}
+
+// ErrTwoFactorRequiredForRole: owners and admins must keep a second factor
+// (Slice 4.5, ADR-052).
+var ErrTwoFactorRequiredForRole = errors.New("owners and admins must keep two-factor authentication on")
+
 // TwoFactorDeps are TwoFactorService's collaborators.
 type TwoFactorDeps struct {
 	Store      TwoFactorStore
@@ -147,9 +157,12 @@ type TwoFactorDeps struct {
 	Guard      *LoginGuard
 	Sessions   *SessionRevoker
 	Emails     *AccountEmails
-	Tx         Transactor
-	Log        *zap.Logger
-	Now        func() time.Time
+	// Managers says whether someone is an owner or admin anywhere: they
+	// can't turn off their last second factor (Slice 4.5).
+	Managers ManagerRoles
+	Tx       Transactor
+	Log      *zap.Logger
+	Now      func() time.Time
 }
 
 // TwoFactorService manages the second factor and checks it at sign-in.
@@ -286,6 +299,9 @@ func (s *TwoFactorService) EnableTOTP(ctx context.Context, userID uuid.UUID, cod
 // (or a backup code). If it was the last second factor, the backup codes
 // are deleted. Every session ends, and the account is emailed.
 func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, password, code string) error {
+	if err := s.keepsAFactor(ctx, userID, func(u *User) bool { return u.EmailOTPEnabled }); err != nil {
+		return err
+	}
 	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
 	if err != nil {
 		return err
@@ -298,6 +314,11 @@ func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, pa
 		}
 		if !st.TOTPEnabled {
 			return ErrTOTPNotEnabled
+		}
+		// Again under the row lock checkSecondFactor took: a concurrent
+		// disable of the other factor can't slip past the early check.
+		if keepErr := s.managerKeepsAFactor(ctx, userID, st.EmailOTPEnabled); keepErr != nil {
+			return keepErr
 		}
 		if disableErr := s.d.Store.Disable(ctx, userID); disableErr != nil {
 			return disableErr
@@ -315,6 +336,34 @@ func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, pa
 	}
 	s.d.Passwords.EndPasswordAttempt(ctx, email)
 	s.afterChange(ctx, &user, AccountEmailTwoFactorDisabled)
+	return nil
+}
+
+// keepsAFactor refuses to turn off the last second factor of someone who
+// owns or administers a workspace (Slice 4.5, ADR-052). remaining says
+// whether another factor stays on. It runs before the password and code,
+// so a refusal spends neither.
+func (s *TwoFactorService) keepsAFactor(ctx context.Context, userID uuid.UUID, remaining func(*User) bool) error {
+	user, err := s.d.Users.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	return s.managerKeepsAFactor(ctx, userID, remaining(&user))
+}
+
+// managerKeepsAFactor refuses when no other factor stays on and the user
+// owns or administers a workspace.
+func (s *TwoFactorService) managerKeepsAFactor(ctx context.Context, userID uuid.UUID, otherStaysOn bool) error {
+	if otherStaysOn || s.d.Managers == nil {
+		return nil
+	}
+	manager, err := s.d.Managers.HoldsManagerRole(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if manager {
+		return ErrTwoFactorRequiredForRole
+	}
 	return nil
 }
 
