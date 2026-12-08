@@ -716,11 +716,13 @@ The flow is bound to the browser that started it, and the callback hands a singl
 **Type:** AFK · **Blocked by:** 4.6 · **Issue:** [#117](https://github.com/shravan-7/vaultly/issues/117)
 
 **Acceptance Criteria:**
-- [ ] "Continue with GitHub" signs in a linked user, and signs up a new one with a verified primary email
-- [ ] An account can have both Google and GitHub linked
-- [ ] Link and unlink work, and unlinking the last way in is refused
-- [ ] Integration tests run against a fake GitHub API
-- [ ] E2E: sign up with GitHub (fake), then link Google too
+- [x] "Continue with GitHub" signs in a linked user, and signs up a new one with a verified primary email
+- [x] An account can have both Google and GitHub linked
+- [x] Link and unlink work, and unlinking the last way in is refused
+- [x] Integration tests run against a fake GitHub API
+- [x] E2E: sign up with GitHub (fake), then link Google too
+
+Routes now take the provider from the path. An account without a password confirms it's you with an emailed code, which is how a GitHub-only account links Google (ADR-054).
 
 ---
 

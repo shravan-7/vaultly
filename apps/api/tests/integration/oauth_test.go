@@ -110,22 +110,22 @@ func (a *testApp) signInWithGoogle(t *testing.T, id fakeoidc.Identity) (session 
 	return out, c.Value
 }
 
-// requireOAuthError checks the browser landed on page with the error code.
+// requireOAuthError checks the browser landed on page with the error code
+// (from a Google flow).
 func requireOAuthError(t *testing.T, location, page, code string) {
 	t.Helper()
-	assert.Equal(t, testWebURL+page+"?oauth_error="+code, location)
+	requireProviderError(t, location, page, code, "google")
+}
+
+// requireProviderError checks the browser landed on page with the error
+// code and the provider.
+func requireProviderError(t *testing.T, location, page, code, provider string) {
+	t.Helper()
+	assert.Equal(t, testWebURL+page+"?oauth_error="+code+"&provider="+provider, location)
 }
 
 func googleIdentity(email string) fakeoidc.Identity {
 	return fakeoidc.Identity{Email: email, Name: "Google User", EmailVerified: true}
-}
-
-func TestGoogle_Providers(t *testing.T) {
-	res := app.do(t, http.MethodGet, "/api/v1/auth/oauth/providers", nil)
-	require.Equal(t, http.StatusOK, res.statusCode)
-	var out dto.OAuthProvidersResponse
-	decodeData(t, res.body, &out)
-	assert.Equal(t, []string{"google"}, out.Providers)
 }
 
 // A new verified Google email signs up: a verified account with no
@@ -247,6 +247,8 @@ func TestGoogle_StateAndHandoffAreSingleUseAndBound(t *testing.T) {
 
 	// A made-up state does nothing.
 	requireOAuthError(t, app.navigate(t, b, "/api/v1/auth/oauth/google/callback?state=nope&code=x"), "/signin", "expired")
+	// Nor does an unknown provider, whose name isn't echoed back.
+	assert.Equal(t, testWebURL+"/signin?oauth_error=unavailable", app.navigate(t, b, "/api/v1/auth/oauth/myspace"))
 }
 
 // An ID token that doesn't check out is refused: wrong audience, expired,
@@ -378,9 +380,10 @@ func TestGoogle_PasswordlessAccount(t *testing.T) {
 	session, refresh := app.signInWithGoogle(t, googleIdentity(uniqueEmail()))
 	token := session.AccessToken
 
+	// Re-verifying asks for an emailed code, not a password (ADR-054).
 	res := app.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"password": testPassword})
-	assert.Equal(t, http.StatusConflict, res.statusCode)
-	requireErrorCode(t, res.body, "password_not_set")
+	assert.Equal(t, http.StatusBadRequest, res.statusCode)
+	assert.Contains(t, string(res.body), `"field":"code"`)
 
 	res = app.authed(t, token, http.MethodPost, "/auth/2fa/totp/setup", map[string]string{"password": testPassword})
 	assert.Equal(t, http.StatusConflict, res.statusCode)

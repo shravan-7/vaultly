@@ -43,8 +43,8 @@ type Handlers struct {
 	TwoFactor *handler.TwoFactorHandler
 	// Reverify serves POST /auth/reverify (Slice 4.4).
 	Reverify *handler.ReverifyHandler
-	// OAuth serves /auth/oauth: Google sign-in, linking and unlinking
-	// (Slice 4.6). Nil mounts none of it.
+	// OAuth serves /auth/oauth: provider sign-in, linking, unlinking and
+	// re-verification (Slices 4.6, 4.7). Nil mounts none of it.
 	OAuth     *handler.OAuthHandler
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
@@ -273,15 +273,15 @@ func mountOAuth(r chi.Router, h *handler.OAuthHandler, limits RateLimits, signed
 	r.Get("/oauth/providers", h.Providers)
 	r.Group(func(r chi.Router) {
 		r.Use(limits.Auth)
-		r.Get("/oauth/google", h.Start)
-		r.Get("/oauth/google/callback", h.Callback)
+		r.Get("/oauth/{provider}", h.Start)
+		r.Get("/oauth/{provider}/callback", h.Callback)
 		r.Post("/oauth/complete", h.Complete)
 	})
 	r.Group(func(r chi.Router) {
 		r.Use(signedIn...)
 		r.Get("/oauth/accounts", h.SignInMethods)
-		r.With(reverified).Post("/oauth/google/link", h.Link)
-		r.With(reverified).Delete("/oauth/google", h.Unlink)
+		r.With(reverified).Post("/oauth/{provider}/link", h.Link)
+		r.With(reverified).Delete("/oauth/{provider}", h.Unlink)
 	})
 }
 

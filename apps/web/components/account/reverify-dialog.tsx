@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
-import Link from "next/link";
 import { useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { setReverifyPrompter } from "@/lib/auth/reverify";
@@ -22,6 +21,9 @@ interface Pending {
  * reverification_required, the API client asks here: the password, or with
  * two-factor on, a code from the authenticator, by email, or a backup code.
  * Confirming lasts ten minutes for this session, and the action is retried.
+ *
+ * An account without a password (made with Google or GitHub, Slice 4.7)
+ * confirms with a code emailed to it instead.
  */
 export function ReverifyDialog() {
   const [pending, setPending] = useState<Pending | null>(null);
@@ -58,12 +60,17 @@ export function ReverifyDialog() {
   });
   // Until the account is known (or if that failed), nothing can be entered.
   const unknown = status.isPending || status.isError;
-  const usesCode = Boolean(status.data && (status.data.totpEnabled || status.data.emailEnabled));
-  const hasEmail = Boolean(status.data?.emailEnabled);
-  // Signed up with Google and no password yet (Slice 4.6): nothing to ask
-  // for until one is set.
+  // Signed up with Google or GitHub and no password yet (Slices 4.6,
+  // 4.7): a code emailed to the account's address (API ADR-054).
   const me = useMe();
-  const noPassword = !unknown && !usesCode && me.data?.hasPassword === false;
+  const noPassword =
+    !unknown &&
+    !status.data?.totpEnabled &&
+    !status.data?.emailEnabled &&
+    me.data?.hasPassword === false;
+  const usesCode =
+    noPassword || Boolean(status.data && (status.data.totpEnabled || status.data.emailEnabled));
+  const hasEmail = noPassword || Boolean(status.data?.emailEnabled);
 
   const finish = (ok: boolean) => {
     const p = pendingRef.current;
@@ -113,10 +120,10 @@ export function ReverifyDialog() {
           ? "Couldn't check your account. Close this and try again."
           : status.isPending
             ? "Checking your account…"
-            : usesCode
-              ? "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
-              : noPassword
-                ? "Your account has no password yet: you sign in with Google. Set a password first, then try again."
+            : noPassword
+              ? "We'll email you a code: you sign in with Google or GitHub, so there's no password to ask for. You won't be asked again for 10 minutes."
+              : usesCode
+                ? "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
                 : "Enter your password. You won't be asked again for 10 minutes."
       }
       width="sm"
@@ -128,36 +135,26 @@ export function ReverifyDialog() {
         }}
         className="space-y-4"
       >
-        {noPassword ? (
-          <Link
-            href="/settings/security"
-            className={buttonStyles.outline}
-            onClick={() => finish(false)}
-          >
-            Go to Settings → Security
-          </Link>
-        ) : (
-          <div>
-            <label htmlFor="reverify-secret" className={labelStyles}>
-              {usesCode ? "Code" : "Your password"}
-            </label>
-            <input
-              id="reverify-secret"
-              key={usesCode ? "code" : "password"}
-              type={usesCode ? "text" : "password"}
-              autoComplete={usesCode ? "one-time-code" : "current-password"}
-              inputMode={usesCode ? "text" : undefined}
-              maxLength={usesCode ? 24 : 256}
-              autoFocus
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
-              disabled={busy || unknown}
-              aria-invalid={error ? true : undefined}
-              aria-describedby={error ? "reverify-error" : undefined}
-              className={`${fieldStyles} mt-2`}
-            />
-          </div>
-        )}
+        <div>
+          <label htmlFor="reverify-secret" className={labelStyles}>
+            {usesCode ? "Code" : "Your password"}
+          </label>
+          <input
+            id="reverify-secret"
+            key={usesCode ? "code" : "password"}
+            type={usesCode ? "text" : "password"}
+            autoComplete={usesCode ? "one-time-code" : "current-password"}
+            inputMode={usesCode ? "text" : undefined}
+            maxLength={usesCode ? 24 : 256}
+            autoFocus
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            disabled={busy || unknown}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "reverify-error" : undefined}
+            className={`${fieldStyles} mt-2`}
+          />
+        </div>
         {sent && (
           <p className="text-env-cream-mid text-[13px]">
             We emailed you a code. It works for 10 minutes.
@@ -190,7 +187,7 @@ export function ReverifyDialog() {
           <button
             type="submit"
             className={buttonStyles.primary}
-            disabled={busy || unknown || noPassword || secret.trim() === ""}
+            disabled={busy || unknown || secret.trim() === ""}
           >
             {busy ? "Checking…" : "Confirm"}
           </button>

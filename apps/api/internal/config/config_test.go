@@ -429,3 +429,43 @@ func TestValidate_GoogleSettings(t *testing.T) {
 	}
 	assert.False(t, validConfig().GoogleEnabled())
 }
+
+// GitHub sign-in (Slice 4.7) follows the same rules as Google.
+func TestValidate_GitHubSettings(t *testing.T) {
+	prod := func(c *Config) {
+		c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
+		c.EmailFromAddress = "no-reply@vaultly.com"
+	}
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+		want   error
+	}{
+		{"off", func(*Config) {}, nil},
+		{"on with the local defaults", func(c *Config) { c.GitHubClientID, c.GitHubClientSecret = "id", "secret" }, nil},
+		{"client id alone", func(c *Config) { c.GitHubClientID = "id" }, errGitHubHalfConfigured},
+		{"production over https", func(c *Config) {
+			prod(c)
+			c.GitHubClientID, c.GitHubClientSecret = "id", "secret"
+			c.GitHubRedirectURL = "https://api.vaultly.com" + GitHubCallbackPath
+		}, nil},
+		{"google's callback", func(c *Config) {
+			c.GitHubClientID, c.GitHubClientSecret, c.GitHubRedirectURL = "id", "secret", DefaultGoogleRedirectURL
+		}, errInvalidGitHubRedirect},
+		{"url override outside development", func(c *Config) { prod(c); c.GitHubAPIURL = "http://localhost:18091/api" }, errGitHubURLNotDev},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			tc.mutate(cfg)
+			err := validate(cfg)
+			if tc.want == nil {
+				require.NoError(t, err)
+				assert.NotEmpty(t, cfg.GitHubURL)
+				assert.NotEmpty(t, cfg.GitHubAPIURL)
+				return
+			}
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}

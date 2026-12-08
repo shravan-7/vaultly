@@ -40,6 +40,9 @@ var (
 	errGoogleHalfConfigured   = errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together")
 	errInvalidGoogleRedirect  = errors.New("GOOGLE_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/google/callback (https outside development)")
 	errGoogleIssuerNotDev     = errors.New("GOOGLE_ISSUER_URL is a development-only override (APP_ENV=development)")
+	errGitHubHalfConfigured   = errors.New("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set together")
+	errInvalidGitHubRedirect  = errors.New("GITHUB_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/github/callback (https outside development)")
+	errGitHubURLNotDev        = errors.New("GITHUB_URL and GITHUB_API_URL are development-only overrides (APP_ENV=development)")
 )
 
 // Mail drivers (ADR-040): Resend in deployed environments, plain SMTP to
@@ -113,6 +116,16 @@ type Config struct {
 	GoogleClientSecret string `env:"GOOGLE_CLIENT_SECRET"`
 	GoogleRedirectURL  string `env:"GOOGLE_REDIRECT_URL"`
 	GoogleIssuerURL    string `env:"GOOGLE_ISSUER_URL"`
+
+	// Sign in with GitHub (Slice 4.7, ADR-054): an OAuth app, on when both
+	// the client id and secret are set. GitHubURL and GitHubAPIURL are
+	// GitHub's; tests and the E2E suite point them at a fake (development
+	// only).
+	GitHubClientID     string `env:"GITHUB_CLIENT_ID"`
+	GitHubClientSecret string `env:"GITHUB_CLIENT_SECRET"`
+	GitHubRedirectURL  string `env:"GITHUB_REDIRECT_URL"`
+	GitHubURL          string `env:"GITHUB_URL"`
+	GitHubAPIURL       string `env:"GITHUB_API_URL"`
 
 	// Email (ADR-040). The API only queues emails; the worker sends them with
 	// MailDriver. RESEND_API_KEY is checked when the worker builds its sender,
@@ -306,7 +319,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateArgon2Params, validateGoogle} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateArgon2Params, validateGoogle, validateGitHub} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -418,17 +431,59 @@ func validateGoogle(cfg *Config) error {
 	if cfg.GoogleRedirectURL == "" {
 		cfg.GoogleRedirectURL = DefaultGoogleRedirectURL
 	}
-	if cfg.GoogleEnabled() && !validGoogleRedirect(cfg.GoogleRedirectURL, dev) {
+	if cfg.GoogleEnabled() && !validCallbackURL(cfg.GoogleRedirectURL, GoogleCallbackPath, dev) {
 		return errInvalidGoogleRedirect
 	}
 	return nil
 }
 
-// validGoogleRedirect reports whether raw is the API's callback URL:
-// https (http in development), with the callback path and nothing else.
-func validGoogleRedirect(raw string, dev bool) bool {
+// GitHub sign-in defaults (Slice 4.7).
+const (
+	// GitHubCallbackPath is the API's callback path.
+	GitHubCallbackPath = "/api/v1/auth/oauth/github/callback"
+	// DefaultGitHubRedirectURL is the callback in local development.
+	DefaultGitHubRedirectURL = "http://localhost:8080" + GitHubCallbackPath
+	// DefaultGitHubURL and DefaultGitHubAPIURL are GitHub's.
+	DefaultGitHubURL    = "https://github.com"
+	DefaultGitHubAPIURL = "https://api.github.com"
+)
+
+// GitHubEnabled reports whether GitHub sign-in is configured.
+func (c *Config) GitHubEnabled() bool {
+	return c.GitHubClientID != "" && c.GitHubClientSecret != ""
+}
+
+// validateGitHub checks the GitHub sign-in settings when they're used,
+// filling in the defaults.
+func validateGitHub(cfg *Config) error {
+	if (cfg.GitHubClientID == "") != (cfg.GitHubClientSecret == "") {
+		return errGitHubHalfConfigured
+	}
+	dev := cfg.AppEnv == AppEnvDevelopment
+	if (cfg.GitHubURL != "" || cfg.GitHubAPIURL != "") && !dev {
+		return errGitHubURLNotDev
+	}
+	cfg.GitHubURL = orDefault(cfg.GitHubURL, DefaultGitHubURL)
+	cfg.GitHubAPIURL = orDefault(cfg.GitHubAPIURL, DefaultGitHubAPIURL)
+	cfg.GitHubRedirectURL = orDefault(cfg.GitHubRedirectURL, DefaultGitHubRedirectURL)
+	if cfg.GitHubEnabled() && !validCallbackURL(cfg.GitHubRedirectURL, GitHubCallbackPath, dev) {
+		return errInvalidGitHubRedirect
+	}
+	return nil
+}
+
+func orDefault(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
+}
+
+// validCallbackURL reports whether raw is the API's callback URL at path:
+// https (http in development), with nothing else.
+func validCallbackURL(raw, path string, dev bool) bool {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != GoogleCallbackPath {
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != path {
 		return false
 	}
 	return u.Scheme == "https" || (u.Scheme == "http" && dev)

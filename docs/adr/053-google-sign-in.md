@@ -66,8 +66,9 @@ taking over an account through an email address someone controls elsewhere.
    - An account made with Google sets its first password through the reset link, which is
      proof of the mailbox and signs out every session. Re-verification would otherwise
      need a password the account doesn't have.
-   - Until then, anything that checks a password answers 409 `password_not_set`.
-     Re-verification and setting up two-factor tell the user to set a password first.
+   - Until then, anything that checks a password answers 409 `password_not_set`, and
+     setting up two-factor tells the user to set a password first. Re-verification uses
+     an emailed code instead (ADR-054).
      `GET /users/me` carries `hasPassword`.
 
 7. **Configuration.**

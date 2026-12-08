@@ -210,7 +210,10 @@ func (s *TwoFactorService) SendConfirmCode(ctx context.Context, userID uuid.UUID
 	if err != nil {
 		return err
 	}
-	if !user.EmailOTPEnabled {
+	// Email codes on, or no password and no second factor (an account made
+	// with Google or GitHub, ADR-054): then this is how it confirms it's
+	// you.
+	if !user.EmailOTPEnabled && (user.HasPassword() || user.TwoFactorEnabled()) {
 		return ErrEmailOTPNotEnabled
 	}
 	return s.sendCode(ctx, &user, emailCodeConfirm)

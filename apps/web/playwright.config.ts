@@ -4,8 +4,12 @@ import {
   API_BASE,
   API_ORIGIN,
   API_PORT,
+  FAKE_GITHUB_ORIGIN,
+  FAKE_GITHUB_PORT,
   FAKE_OIDC_ORIGIN,
   FAKE_OIDC_PORT,
+  GITHUB_CLIENT_ID,
+  GITHUB_CLIENT_SECRET,
   GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET,
   MAILPIT_SMTP,
@@ -30,6 +34,8 @@ import {
  *   the same shell, so Playwright's process-group kill stops it with the API.
  * - Fake Google (:18090): `cmd/fakeoidc`, an OpenID provider for "Continue
  *   with Google" (Slice 4.6), started in the API's shell like the worker.
+ * - Fake GitHub (:18091): `cmd/fakegithub`, for "Continue with GitHub"
+ *   (Slice 4.7), started the same way.
  * - Web (:13000): a production build (`next build && next start`) into
  *   `.next-e2e`, pointed at the E2E API.
  *
@@ -63,6 +69,8 @@ export default defineConfig({
         " && go build -o ./bin/e2e-worker ./cmd/worker && { ./bin/e2e-worker > ./bin/e2e-worker.log 2>&1 & }" +
         // The fake Google (Slice 4.6), in the background like the worker.
         " && go build -o ./bin/e2e-fakeoidc ./cmd/fakeoidc && { ./bin/e2e-fakeoidc > ./bin/e2e-fakeoidc.log 2>&1 & }" +
+        // And the fake GitHub (Slice 4.7).
+        " && go build -o ./bin/e2e-fakegithub ./cmd/fakegithub && { ./bin/e2e-fakegithub > ./bin/e2e-fakegithub.log 2>&1 & }" +
         " && exec go run ./cmd/api",
       url: `${API_ORIGIN}/readyz`,
       reuseExistingServer: false,
@@ -94,6 +102,14 @@ export default defineConfig({
         GOOGLE_REDIRECT_URL: `${API_BASE}/auth/oauth/google/callback`,
         FAKE_OIDC_ADDR: `127.0.0.1:${FAKE_OIDC_PORT}`,
         FAKE_OIDC_ISSUER: FAKE_OIDC_ORIGIN,
+        // Sign in with GitHub against the fake (Slice 4.7).
+        GITHUB_CLIENT_ID,
+        GITHUB_CLIENT_SECRET,
+        GITHUB_URL: FAKE_GITHUB_ORIGIN,
+        GITHUB_API_URL: `${FAKE_GITHUB_ORIGIN}/api`,
+        GITHUB_REDIRECT_URL: `${API_BASE}/auth/oauth/github/callback`,
+        FAKE_GITHUB_ADDR: `127.0.0.1:${FAKE_GITHUB_PORT}`,
+        FAKE_GITHUB_URL: FAKE_GITHUB_ORIGIN,
       },
     },
     {

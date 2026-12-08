@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
@@ -18,12 +19,12 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
-// OAuthService is the consumer-owned port for Google sign-in.
+// OAuthService is the consumer-owned port for provider sign-in.
 // *service.OAuthService satisfies it.
 type OAuthService interface {
-	Enabled() bool
-	StartSignIn(ctx context.Context, binding, next string) (string, error)
-	StartLink(ctx context.Context, userID uuid.UUID, binding string) (string, error)
+	Providers() []string
+	StartSignIn(ctx context.Context, provider, binding, next string) (string, error)
+	StartLink(ctx context.Context, userID uuid.UUID, provider, binding string) (string, error)
 	Callback(ctx context.Context, cb *service.OAuthCallback) (service.OAuthOutcome, error)
 	Complete(ctx context.Context, code, binding string) (service.User, error)
 	SignInMethods(ctx context.Context, userID uuid.UUID) (service.SignInMethods, error)
@@ -33,14 +34,15 @@ type OAuthService interface {
 // Web app pages the browser lands on after the provider.
 const (
 	oauthSignInPage   = "/signin"
-	oauthCompletePage = "/oauth/google"
+	oauthCompletePage = "/oauth/"
 	oauthSettingsPage = "/settings/security"
+	providerParam     = "provider"
 )
 
-// OAuthHandler serves Google sign-in, linking and unlinking (Slice 4.6,
-// ADR-053). The start and callback are browser navigations, so they answer
-// with redirects (errors included, as ?oauth_error= on a web page); the
-// rest are API calls.
+// OAuthHandler serves provider sign-in, linking and unlinking (Slices
+// 4.6, 4.7; ADR-053, ADR-054). The start and
+// callback are browser navigations, so they answer with redirects (errors
+// included, as ?oauth_error= on a web page); the rest are API calls.
 type OAuthHandler struct {
 	svc     OAuthService
 	users   *UserHandler
@@ -63,54 +65,54 @@ func NewOAuthHandler(svc OAuthService, users *UserHandler, cfg *config.Config, l
 
 // Providers handles GET /auth/oauth/providers: the providers that are on.
 func (h *OAuthHandler) Providers(w http.ResponseWriter, _ *http.Request) {
-	providers := []string{}
-	if h.svc.Enabled() {
-		providers = append(providers, service.ProviderGoogle)
-	}
-	response.Success(w, http.StatusOK, dto.OAuthProvidersResponse{Providers: providers})
+	response.Success(w, http.StatusOK, dto.OAuthProvidersResponse{Providers: h.svc.Providers()})
 }
 
-// Start handles GET /auth/oauth/google: sends the browser to Google to
-// sign in or sign up. ?next= is where the web app goes afterwards.
+// Start handles GET /auth/oauth/{provider}: sends the browser to the
+// provider to sign in or sign up. ?next= is where the web app goes
+// afterwards.
 func (h *OAuthHandler) Start(w http.ResponseWriter, r *http.Request) {
+	provider := chi.URLParam(r, providerParam)
 	binding, err := h.ensureBinding(w, r)
 	if err != nil {
-		h.redirectError(w, r, service.OAuthModeSignIn, err)
+		h.redirectError(w, r, provider, service.OAuthModeSignIn, err)
 		return
 	}
-	authURL, err := h.svc.StartSignIn(r.Context(), binding, r.URL.Query().Get("next"))
+	authURL, err := h.svc.StartSignIn(r.Context(), provider, binding, r.URL.Query().Get("next"))
 	if err != nil {
-		h.redirectError(w, r, service.OAuthModeSignIn, err)
+		h.redirectError(w, r, provider, service.OAuthModeSignIn, err)
 		return
 	}
 	redirect(w, r, authURL)
 }
 
-// Callback handles GET /auth/oauth/google/callback, where Google sends the
-// browser back. A sign-in goes on to the web app with a single-use
-// hand-off code in the URL fragment, which never reaches a server log or a
-// Referer header; a link lands on the security settings.
+// Callback handles GET /auth/oauth/{provider}/callback, where the provider
+// sends the browser back. A sign-in goes on to the web app with a
+// single-use hand-off code in the URL fragment, which never reaches a
+// server log or a Referer header; a link lands on the security settings.
 func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
+	provider := chi.URLParam(r, providerParam)
 	q := r.URL.Query()
 	out, err := h.svc.Callback(r.Context(), &service.OAuthCallback{
+		Provider:      provider,
 		State:         q.Get("state"),
 		Code:          q.Get("code"),
 		ProviderError: q.Get("error"),
 		Binding:       h.binding.Get(r),
 	})
 	if err != nil {
-		h.redirectError(w, r, out.Mode, err)
+		h.redirectError(w, r, provider, out.Mode, err)
 		return
 	}
 	if out.Mode == service.OAuthModeLink {
-		redirect(w, r, h.webURL+oauthSettingsPage+"?linked=google")
+		redirect(w, r, h.webURL+oauthSettingsPage+"?linked="+url.QueryEscape(provider))
 		return
 	}
 	fragment := url.Values{"code": {out.Handoff}}
 	if out.Next != "" {
 		fragment.Set("next", out.Next)
 	}
-	redirect(w, r, h.webURL+oauthCompletePage+"#"+fragment.Encode())
+	redirect(w, r, h.webURL+oauthCompletePage+url.PathEscape(provider)+"#"+fragment.Encode())
 }
 
 // Complete handles POST /auth/oauth/complete: the web app redeems the
@@ -123,7 +125,7 @@ func (h *OAuthHandler) Complete(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := h.svc.Complete(r.Context(), req.Code, h.binding.Get(r))
 	if err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to sign in with Google."))
+		response.Error(w, httperr.FromService(err, "Failed to sign in."))
 		return
 	}
 	h.users.signIn(w, r, &user)
@@ -149,8 +151,8 @@ func (h *OAuthHandler) SignInMethods(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusOK, dto.SignInMethodsResponse{HasPassword: methods.HasPassword, Accounts: accounts})
 }
 
-// Link handles POST /auth/oauth/google/link: the signed-in user links
-// Google. It answers with the URL to send the browser to; the callback
+// Link handles POST /auth/oauth/{provider}/link: the signed-in user links
+// a provider. It answers with the URL to send the browser to; the callback
 // makes the link. Needs recent re-verification (Slice 4.4).
 func (h *OAuthHandler) Link(w http.ResponseWriter, r *http.Request) {
 	userID, ok := signedInUser(w, r)
@@ -159,29 +161,29 @@ func (h *OAuthHandler) Link(w http.ResponseWriter, r *http.Request) {
 	}
 	binding, err := h.ensureBinding(w, r)
 	if err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to start linking Google."))
+		response.Error(w, httperr.FromService(err, "Failed to start linking."))
 		return
 	}
-	authURL, err := h.svc.StartLink(r.Context(), userID, binding)
+	authURL, err := h.svc.StartLink(r.Context(), userID, chi.URLParam(r, providerParam), binding)
 	if err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to start linking Google."))
+		response.Error(w, httperr.FromService(err, "Failed to start linking."))
 		return
 	}
 	response.Success(w, http.StatusOK, dto.OAuthLinkResponse{URL: authURL})
 }
 
-// Unlink handles DELETE /auth/oauth/google. Refused while Google is the
-// only way in. Needs recent re-verification (Slice 4.4).
+// Unlink handles DELETE /auth/oauth/{provider}. Refused when it would
+// leave no way in. Needs recent re-verification (Slice 4.4).
 func (h *OAuthHandler) Unlink(w http.ResponseWriter, r *http.Request) {
 	userID, ok := signedInUser(w, r)
 	if !ok {
 		return
 	}
-	if err := h.svc.Unlink(r.Context(), userID, service.ProviderGoogle); err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to unlink Google."))
+	if err := h.svc.Unlink(r.Context(), userID, chi.URLParam(r, providerParam)); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to unlink."))
 		return
 	}
-	response.Success(w, http.StatusOK, map[string]any{messageKey: "Google was unlinked."})
+	response.Success(w, http.StatusOK, map[string]any{messageKey: "Unlinked."})
 }
 
 // ensureBinding returns this browser's binding, setting a new one if it
@@ -222,6 +224,7 @@ var oauthErrorCodes = []struct {
 	code string
 }{
 	{service.ErrOAuthUnavailable, "unavailable"},
+	{service.ErrOAuthUnknownProvider, "unavailable"},
 	{service.ErrOAuthFlowInvalid, "expired"},
 	{service.ErrOAuthCanceled, "canceled"},
 	{service.ErrOAuthEmailUnverified, "email_unverified"},
@@ -232,8 +235,9 @@ var oauthErrorCodes = []struct {
 }
 
 // redirectError sends the browser to the page for mode with the error's
-// code: sign-in errors to the sign-in page, link errors to the settings.
-func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, mode service.OAuthMode, err error) {
+// code and the provider: sign-in errors to the sign-in page, link errors
+// to the settings.
+func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, provider string, mode service.OAuthMode, err error) {
 	code := "failed"
 	known := false
 	for i := range oauthErrorCodes {
@@ -243,13 +247,30 @@ func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, mod
 		}
 	}
 	if !known {
-		h.log.Error("google sign-in failed", zap.Error(err))
+		h.log.Error("oauth sign-in failed", zap.String("provider", provider), zap.Error(err))
 	}
 	page := oauthSignInPage
 	if mode == service.OAuthModeLink {
 		page = oauthSettingsPage
 	}
-	redirect(w, r, h.webURL+page+"?oauth_error="+code)
+	target := withQuery(page, "oauth_error", code)
+	if _, known := knownProviders[provider]; known {
+		target = withQuery(target, providerParam, provider)
+	}
+	redirect(w, r, h.webURL+target)
+}
+
+// knownProviders are the provider names echoed back to the web app; any
+// other path segment isn't.
+var knownProviders = map[string]struct{}{service.ProviderGoogle: {}, service.ProviderGitHub: {}}
+
+// withQuery adds key=value to path's query.
+func withQuery(path, key, value string) string {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + url.QueryEscape(key) + "=" + url.QueryEscape(value)
 }
 
 // redirect answers 302 to target, uncached. Targets are the configured

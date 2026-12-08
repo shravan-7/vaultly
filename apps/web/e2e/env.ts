@@ -25,3 +25,10 @@ export const FAKE_OIDC_ORIGIN = `http://localhost:${FAKE_OIDC_PORT}`;
 export const GOOGLE_CLIENT_ID = "vaultly-e2e";
 // Not a secret: it only works with the fake provider above.
 export const GOOGLE_CLIENT_SECRET = "e2e-client-secret";
+
+/** The fake GitHub (Slice 4.7): cmd/fakegithub. GITHUB_URL points here. */
+export const FAKE_GITHUB_PORT = 18091;
+export const FAKE_GITHUB_ORIGIN = `http://localhost:${FAKE_GITHUB_PORT}`;
+export const GITHUB_CLIENT_ID = "vaultly-e2e-github";
+// Not a secret: it only works with the fake GitHub above.
+export const GITHUB_CLIENT_SECRET = "e2e-github-secret";

@@ -700,7 +700,9 @@ paths:
       summary: Confirm it's you before a sensitive action
       description: |
         Slice 4.4, ADR-051. The password for an account without two-factor,
-        or a code (authenticator, email or backup) with it. Marks this
+        or a code (authenticator, email or backup) with it; an account with
+        no password (made with Google or GitHub) uses a code emailed by
+        `POST /auth/2fa/email/code` (ADR-054). Marks this
         session re-verified for 10 minutes. Deleting a workspace, transferring
         it and the CSV exports answer 403 `reverification_required` without it.
       security:
@@ -738,7 +740,7 @@ paths:
       tags: [Auth]
       operationId: oauthProviders
       summary: The sign-in providers that are on
-      description: Slice 4.6, ADR-053. Empty when Google isn't configured.
+      description: Slices 4.6, 4.7. Empty when none is configured.
       responses:
         "200":
           description: Providers.
@@ -752,34 +754,45 @@ paths:
                     type: object
                     required: [providers]
                     properties:
-                      providers: { type: array, items: { type: string, enum: [google] } }
-  /api/v1/auth/oauth/google:
+                      providers: { type: array, items: { type: string, enum: [github, google] } }
+  /api/v1/auth/oauth/{provider}:
     get:
       tags: [Auth]
-      operationId: googleStart
-      summary: Sign in (or sign up) with Google
+      operationId: oauthStart
+      summary: Sign in (or sign up) with Google or GitHub
       description: |
-        Slice 4.6, ADR-053. A browser navigation: sets the `vaultly_oauth`
-        binding cookie and redirects to Google with PKCE (S256), a state and
-        a nonce. Errors redirect to `/signin?oauth_error=…` on the web app.
+        Slices 4.6, 4.7 (ADR-053, ADR-054). A browser navigation: sets the
+        `vaultly_oauth` binding cookie and redirects to the provider with
+        PKCE (S256) and a state (and a nonce for Google). Errors redirect to
+        `/signin?oauth_error=…&provider=…` on the web app.
       parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [google, github] }
         - name: next
           in: query
           required: false
           description: A same-site path to land on after signing in; anything else is dropped.
           schema: { type: string, maxLength: 512 }
       responses:
-        "302": { description: To Google, or to the web app with `oauth_error`. }
+        "302": { description: To the provider, or to the web app with `oauth_error`. }
         "429": { $ref: "#/components/responses/RateLimited" }
     delete:
       tags: [Auth]
-      operationId: googleUnlink
-      summary: Unlink Google
+      operationId: oauthUnlink
+      summary: Unlink a provider
       description: |
         Needs recent re-verification (ADR-051). Refused with 409
-        `last_sign_in_method` while the account has no password.
+        `last_sign_in_method` when the account has no password and this is
+        its only connected account.
       security:
         - bearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [google, github] }
       responses:
         "200": { description: Unlinked; a notice is emailed. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -787,20 +800,23 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
-  /api/v1/auth/oauth/google/callback:
+  /api/v1/auth/oauth/{provider}/callback:
     get:
       tags: [Auth]
-      operationId: googleCallback
-      summary: Where Google sends the browser back
+      operationId: oauthCallback
+      summary: Where the provider sends the browser back
       description: |
-        Checks the state (single-use, 10 minutes, this browser's), exchanges
-        the code with the PKCE verifier, and checks the ID token (signature,
-        issuer, audience, expiry, nonce, `email_verified`). A sign-in
-        redirects to `{APP_WEB_URL}/oauth/google#code=…` with a single-use
-        hand-off code; a link to `/settings/security?linked=google`. Errors
-        redirect with `oauth_error`: unavailable, expired, canceled, failed,
+        Checks the state (single-use, 10 minutes, this browser's and this
+        provider's), exchanges the code with the PKCE verifier, and checks
+        the identity: Google's ID token (signature, issuer, audience, expiry,
+        nonce, `email_verified`), or GitHub's user and primary verified
+        email. A sign-in redirects to `{APP_WEB_URL}/oauth/{provider}#code=…`
+        with a single-use hand-off code; a link to
+        `/settings/security?linked={provider}`. Errors redirect with
+        `oauth_error` and `provider`: unavailable, expired, canceled, failed,
         email_unverified, account_exists, identity_taken, already_linked.
       parameters:
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github] } }
         - { name: state, in: query, schema: { type: string } }
         - { name: code, in: query, schema: { type: string } }
         - { name: error, in: query, schema: { type: string } }
@@ -810,8 +826,8 @@ paths:
   /api/v1/auth/oauth/complete:
     post:
       tags: [Auth]
-      operationId: googleComplete
-      summary: Collect a Google sign-in
+      operationId: oauthComplete
+      summary: Collect a provider sign-in
       description: |
         Redeems the callback's hand-off code, in the browser that started the
         flow (the binding cookie). Answers as `POST /auth/login`: a session,
@@ -871,21 +887,26 @@ paths:
                           type: object
                           required: [provider, email, linkedAt]
                           properties:
-                            provider: { type: string, enum: [google] }
+                            provider: { type: string, enum: [google, github] }
                             email: { type: string, format: email }
                             linkedAt: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
-  /api/v1/auth/oauth/google/link:
+  /api/v1/auth/oauth/{provider}/link:
     post:
       tags: [Auth]
-      operationId: googleLink
-      summary: Start linking Google
+      operationId: oauthLink
+      summary: Start linking a provider
       description: |
         Needs recent re-verification (ADR-051). Sets the binding cookie and
-        answers Google's authorization URL; the callback makes the link and
-        emails a notice.
+        answers the provider's authorization URL; the callback makes the
+        link and emails a notice.
       security:
         - bearerAuth: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string, enum: [google, github] }
       responses:
         "200":
           description: Where to send the browser.
@@ -903,7 +924,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
-        "503": { description: "`feature_disabled`: not configured, or Google unreachable." }
+        "503": { description: "`feature_disabled`: not configured, or unreachable." }
   /api/v1/auth/verify-email:
     post:
       tags: [Auth]
@@ -2811,7 +2832,7 @@ components:
           description: A second factor is on. Owners and admins need one (ADR-052).
         hasPassword:
           type: boolean
-          description: False for an account made with Google until it sets one (ADR-053).
+          description: False for an account made with Google or GitHub until it sets one (ADR-053).
         createdAt:
           type: string
           format: date-time

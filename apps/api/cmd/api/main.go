@@ -326,13 +326,14 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		Challenges: mfachallenge.NewRedisStore(rdb.Client), EmailCodes: mfachallenge.NewEmailCodes(rdb.Client), Guard: loginGuard, Sessions: sessionRevoker,
 		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: log,
 	})
+	reverifyMarks := mfachallenge.NewReverifyMarks(rdb.Client)
 	return services{
 		oauth: service.NewOAuthService(&service.OAuthDeps{
-			Provider: newGoogleProvider(cfg), Flows: oauth.NewFlows(rdb.Client), Accounts: postgres.NewOAuthStore(db),
+			Providers: newOAuthProviders(cfg), Flows: oauth.NewFlows(rdb.Client), Accounts: postgres.NewOAuthStore(db),
 			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log,
 		}),
 		twoFactor:    twoFactor,
-		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
+		reverify:     service.NewReverifyService(refreshService, reverifyMarks, twoFactor),
 		user:         userService,
 		refresh:      refreshService,
 		accessTokens: accessTokenService,
@@ -373,16 +374,23 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 // the access-token TTL — rather than the whole *config.Config. The signer can
 // therefore never reach unrelated secrets such as the vault master key or the
 // database URL. Mirrors newPasswordHasher as the config→component seam.
-// newGoogleProvider returns the Google OpenID Connect client, or nil when
-// Google sign-in isn't configured (Slice 4.6).
-func newGoogleProvider(cfg *config.Config) service.OAuthProvider {
-	if !cfg.GoogleEnabled() {
-		return nil
+// newOAuthProviders returns the configured sign-in providers: Google
+// (Slice 4.6) and GitHub (Slice 4.7), each when its client is set.
+func newOAuthProviders(cfg *config.Config) map[string]service.OAuthProvider {
+	providers := map[string]service.OAuthProvider{}
+	if cfg.GoogleEnabled() {
+		providers[service.ProviderGoogle] = oauth.NewOIDC(oauth.Config{
+			Issuer: cfg.GoogleIssuerURL, ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
+			RedirectURL: cfg.GoogleRedirectURL,
+		})
 	}
-	return oauth.NewOIDC(oauth.Config{
-		Issuer: cfg.GoogleIssuerURL, ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
-		RedirectURL: cfg.GoogleRedirectURL,
-	})
+	if cfg.GitHubEnabled() {
+		providers[service.ProviderGitHub] = oauth.NewGitHub(&oauth.GitHubConfig{
+			URL: cfg.GitHubURL, APIURL: cfg.GitHubAPIURL, ClientID: cfg.GitHubClientID,
+			ClientSecret: cfg.GitHubClientSecret, RedirectURL: cfg.GitHubRedirectURL,
+		})
+	}
+	return providers
 }
 
 func newJWTManager(cfg *config.Config) (*jwt.Manager, error) {

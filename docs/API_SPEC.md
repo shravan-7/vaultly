@@ -471,31 +471,34 @@ Refresh token set as `HttpOnly` cookie.
 
 ---
 
-### Sign in with Google (Slice 4.6, ADR-053)
+### Sign in with Google and GitHub (Slices 4.6, 4.7; ADR-053, ADR-054)
 
-On when the API has `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The authorization-code flow runs with PKCE (S256), a `state` and a nonce, kept server-side, single-use, for 10 minutes. The flow is bound to the browser that started it by an HttpOnly cookie (`vaultly_oauth`, SameSite=Lax, path `/api/v1/auth/oauth`), so a callback link from someone else's flow does nothing in another browser. The ID token's signature, issuer, audience, expiry, nonce and `email_verified` are checked. Provider tokens aren't kept.
+`{provider}` is `google` or `github`; each is on when the API has its client id and secret (`GOOGLE_*`, `GITHUB_*`). An unknown provider is **404**. The authorization-code flow runs with PKCE (S256), a `state` and a nonce, kept server-side, single-use, for 10 minutes. The flow is bound to the browser that started it by an HttpOnly cookie (`vaultly_oauth`, SameSite=Lax, path `/api/v1/auth/oauth`), so a callback link from someone else's flow does nothing in another browser. A flow belongs to its provider: another provider's callback can't finish it. Provider tokens aren't kept.
+
+- **Google** (OpenID Connect): the ID token's signature, issuer, audience, expiry, nonce and `email_verified` are checked; the subject is the identity.
+- **GitHub** (OAuth app, scopes `read:user user:email`, PKCE too): there's no ID token. The identity is the numeric `id` from `GET /user`, and the email is the **primary** address from `GET /user/emails`, only if GitHub verified it.
 
 Account matching:
 
 - An identity already linked signs in to its account.
-- A verified Google email with no account creates one: email verified, no password.
+- A verified email with no account creates one: email verified, no password.
 - An email that matches an existing account is **not** linked: its owner signs in with their password and links Google from Settings, so control of a mailbox elsewhere can't take an account over.
 
-Two-factor still applies: a Google sign-in for an account with two-factor on gets the same challenge as a password (`POST /auth/2fa/verify`).
+Two-factor still applies: a provider sign-in for an account with two-factor on gets the same challenge as a password (`POST /auth/2fa/verify`).
 
-The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=` on a web page: `unavailable`, `expired` (unknown, spent or expired state, or another browser), `canceled`, `failed` (the exchange or the ID token didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`.
+The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`.
 
 #### GET /auth/oauth/providers
 
-**Auth required:** No. The providers that are on: `{ "providers": ["google"] }` (empty when not configured). The web app shows a button for each.
+**Auth required:** No. The providers that are on: `{ "providers": ["github", "google"] }` (empty when none is configured). The web app shows a button for each.
 
-#### GET /auth/oauth/google
+#### GET /auth/oauth/{provider}
 
-**Auth required:** No · per-IP rate limited. Starts a sign-in (or sign-up): sets the binding cookie and redirects (**302**) to Google. `?next=` is a same-site path to land on afterwards (anything else is dropped).
+**Auth required:** No · per-IP rate limited. Starts a sign-in (or sign-up): sets the binding cookie and redirects (**302**) to the provider. `?next=` is a same-site path to land on afterwards (anything else is dropped).
 
-#### GET /auth/oauth/google/callback
+#### GET /auth/oauth/{provider}/callback
 
-**Auth required:** No · per-IP rate limited. Where Google sends the browser back. A sign-in redirects to `{APP_WEB_URL}/oauth/google#code=…&next=…`: a single-use hand-off code (2 minutes) in the fragment, which never reaches a server log or a `Referer`. A link redirects to `{APP_WEB_URL}/settings/security?linked=google`. Errors go to `/signin?oauth_error=…` (sign-in) or `/settings/security?oauth_error=…` (link).
+**Auth required:** No · per-IP rate limited. Where the provider sends the browser back. A sign-in redirects to `{APP_WEB_URL}/oauth/{provider}#code=…&next=…`: a single-use hand-off code (2 minutes) in the fragment, which never reaches a server log or a `Referer`. A link redirects to `{APP_WEB_URL}/settings/security?linked={provider}`. Errors go to `/signin` (sign-in) or `/settings/security` (link), with `?oauth_error=…&provider=…`.
 
 #### POST /auth/oauth/complete
 
@@ -517,21 +520,21 @@ The start and the callback are browser navigations, so they answer with redirect
 { "hasPassword": false, "accounts": [{ "provider": "google", "email": "jane@gmail.com", "linkedAt": "2026-12-08T10:00:00Z" }] }
 ```
 
-#### POST /auth/oauth/google/link
+#### POST /auth/oauth/{provider}/link
 
-**Auth required:** Yes · recent re-verification (403 `reverification_required`). Starts linking Google to this account: sets the binding cookie and answers `{ "url": "…" }`, Google's authorization URL, for the browser to go to. The callback makes the link and emails a notice.
+**Auth required:** Yes · recent re-verification (403 `reverification_required`). Starts linking the provider to this account: sets the binding cookie and answers `{ "url": "…" }`, the authorization URL, for the browser to go to. The callback makes the link and emails a notice.
 
-**Errors:** `409` already linked · `503 feature_disabled` (not configured, or Google unreachable).
+**Errors:** `409` already linked · `503 feature_disabled` (not configured, or unreachable).
 
-#### DELETE /auth/oauth/google
+#### DELETE /auth/oauth/{provider}
 
-**Auth required:** Yes · recent re-verification. Unlinks Google and emails a notice.
+**Auth required:** Yes · recent re-verification. Unlinks the provider and emails a notice.
 
-**Errors:** `404` not linked · `409 last_sign_in_method`: the account has no password, so Google is the only way in. Set one first.
+**Errors:** `404` not linked · `409 last_sign_in_method`: the account has no password and this is its only connected account. Set a password or link another first.
 
 #### Accounts without a password
 
-`GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with Google sets its first password through the reset link (`POST /auth/password-reset/request`), which signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: re-verification without two-factor, setting up an authenticator, and turning two-factor off or making new backup codes.
+`GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with a provider re-verifies with a code emailed to it (`POST /auth/2fa/email/code`, then `POST /auth/reverify` with `code`; ADR-054), and sets its first password through the reset link (`POST /auth/password-reset/request`), which signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: setting up an authenticator, and turning two-factor off or making new backup codes.
 
 ---
 

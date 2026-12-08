@@ -120,7 +120,7 @@ func fromReverifyError(err error) *apperrors.AppError {
 	}
 }
 
-// fromOAuthError maps the Google sign-in errors that answer API calls
+// fromOAuthError maps the provider sign-in errors that answer API calls
 // (Slice 4.6, ADR-053); the callback's own errors become redirects.
 func fromOAuthError(err error) *apperrors.AppError {
 	switch {
@@ -128,16 +128,18 @@ func fromOAuthError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrPasswordNotSet,
 			"Your account has no password yet. Set one in Settings → Security first.", http.StatusConflict)
 	case errors.Is(err, service.ErrOAuthUnavailable):
-		return apperrors.New(apperrors.ErrFeatureDisabled, "Google sign-in isn't available right now.", http.StatusServiceUnavailable)
+		return apperrors.New(apperrors.ErrFeatureDisabled, "Signing in with this provider isn't available right now.", http.StatusServiceUnavailable)
+	case errors.Is(err, service.ErrOAuthUnknownProvider):
+		return apperrors.NotFound("No such sign-in provider.")
 	case errors.Is(err, service.ErrOAuthFlowInvalid):
-		return apperrors.New(apperrors.ErrOAuthFlowInvalid, "This Google sign-in has expired. Try again.", http.StatusBadRequest)
+		return apperrors.New(apperrors.ErrOAuthFlowInvalid, "This sign-in has expired. Try again.", http.StatusBadRequest)
 	case errors.Is(err, service.ErrOAuthAlreadyLinked):
-		return apperrors.Conflict("Google is already linked to your account.")
+		return apperrors.Conflict("That provider is already linked to your account.")
 	case errors.Is(err, service.ErrOAuthNotLinked):
-		return apperrors.NotFound("Google isn't linked to your account.")
+		return apperrors.NotFound("That provider isn't linked to your account.")
 	case errors.Is(err, service.ErrOAuthLastSignInMethod):
 		return apperrors.New(apperrors.ErrLastSignInMethod,
-			"Google is how you sign in. Set a password first, then unlink it.", http.StatusConflict)
+			"This is your only way to sign in. Set a password or link another account first, then unlink it.", http.StatusConflict)
 	default:
 		return nil
 	}

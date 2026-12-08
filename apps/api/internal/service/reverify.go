@@ -95,7 +95,7 @@ func (s *ReverifyService) Recent(ctx context.Context, userID uuid.UUID, refreshT
 
 // CheckReverify checks the proof for re-verification (ADR-051): a code
 // when two-factor is on (from the app, by email, or a backup code), else
-// the password. Wrong answers count toward the account's lockout, like a
+// the password, or for an account without one an emailed code (ADR-054). Wrong answers count toward the account's lockout, like a
 // sign-in (ADR-027).
 func (s *TwoFactorService) CheckReverify(ctx context.Context, userID uuid.UUID, password, code string) error {
 	user, err := s.d.Users.GetUserByID(ctx, userID)
@@ -103,10 +103,15 @@ func (s *TwoFactorService) CheckReverify(ctx context.Context, userID uuid.UUID, 
 		return err
 	}
 	if !user.TwoFactorEnabled() {
-		// Signed up with Google and no password yet (Slice 4.6): there's
-		// nothing to ask for until one is set.
+		// Signed up with Google or GitHub and no password yet (Slices
+		// 4.6, 4.7): a code emailed to the account's address. Signing in at
+		// the provider again wouldn't do: the browser is usually still
+		// signed in there, so it would ask nothing of whoever sits here.
 		if !user.HasPassword() {
-			return ErrPasswordNotSet
+			if code == "" {
+				return ErrReverifyCodeRequired
+			}
+			return s.checkPasswordlessCode(ctx, &user, code)
 		}
 		if password == "" {
 			return ErrReverifyPasswordRequired
@@ -129,6 +134,27 @@ func (s *TwoFactorService) CheckReverify(ctx context.Context, userID uuid.UUID, 
 		return factorErr
 	}); checkErr != nil {
 		return checkErr
+	}
+	s.d.Guard.Succeeded(ctx, user.Email)
+	return nil
+}
+
+// checkPasswordlessCode checks an emailed confirmation code for an account
+// that has neither a password nor a second factor (ADR-054). Wrong codes
+// count toward the email-code lockout and the sign-in lockout, as they do
+// for two-factor accounts.
+func (s *TwoFactorService) checkPasswordlessCode(ctx context.Context, user *User, code string) error {
+	if err := s.d.Guard.Begin(ctx, user.Email); err != nil {
+		return err
+	}
+	if err := s.withEmailFailures(ctx, user.ID, func(ctx context.Context) error {
+		st, err := s.d.Store.Lock(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		return s.checkEmailCode(ctx, &st, emailCodeConfirm, code)
+	}); err != nil {
+		return err
 	}
 	s.d.Guard.Succeeded(ctx, user.Email)
 	return nil

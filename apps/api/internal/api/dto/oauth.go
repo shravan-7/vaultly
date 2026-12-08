@@ -14,7 +14,7 @@ type OAuthCompleteRequest struct {
 	Code string `json:"code" validate:"required,max=128"`
 }
 
-// OAuthLinkResponse is where to send the browser to link Google.
+// OAuthLinkResponse is where to send the browser to link a provider.
 type OAuthLinkResponse struct {
 	URL string `json:"url"`
 }
