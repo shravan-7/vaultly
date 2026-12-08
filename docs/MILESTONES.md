@@ -757,7 +757,8 @@ A link's view history and last view, a status filter, and an opt-in email to the
 - [ ] The view count, last viewed time and view history agree, including under concurrent views
 - [ ] The creator can opt in to an email on each open, rate-limited per link
 - [ ] The detail view and the list follow the existing visibility rules: a member asking for another member's link gets 404, and nobody sees links into vaults they can't open
-- [ ] Integration tests cover the status filter, view recording, the notification throttle and visibility
+- [ ] The view history pages, and an unlimited link keeps at most its newest 1,000 view rows
+- [ ] Integration tests cover the status filter, view recording (including a link with no view limit), the notification throttle under concurrent views, and visibility
 - [ ] E2E: share with notifications on, open the public link, then see the view in the detail sheet and the email in Mailpit
 
 ---
@@ -791,8 +792,8 @@ An email 7 days before a secret expires, "expiring soon" in the app, and a one-c
 - [ ] Trashed secrets and those in deleted vaults or workspaces aren't warned of
 - [ ] Extending makes an expired secret active again
 - [ ] The list, detail page and dashboard show secrets that expire soon
-- [ ] Integration tests cover claiming (no double sends when runs overlap), recipients including a creator whose grant was revoked, arming rules and extending; the existing daily expiry stays covered
-- [ ] E2E: a secret expiring in 3 days shows the banner, the job sends the warning to Mailpit, and extending clears the banner
+- [ ] Integration tests cover claiming (no double sends when runs overlap), recipients including a creator whose grant was revoked, arming rules on create and update, and extending; the existing daily expiry stays covered
+- [ ] E2E: a secret whose expiry is moved into the 7-day window (by the E2E database helper, since the app marks a date set that close as already warned) shows the banner; the job sends the warning to Mailpit; extending clears the banner
 
 ---
 
@@ -806,9 +807,9 @@ Multi-value filters, Any/All tags, indexed and ranked search, cursor pagination,
 - [ ] Several environments, types and statuses can be selected together
 - [ ] Tags match on Any or All
 - [ ] Search finds substrings of the label, description and tags, with label matches first
-- [ ] Paging through a list never returns a secret twice, and returns every secret that isn't edited meanwhile; one edited meanwhile moves to the top and shows on refresh
+- [ ] Paging through a list never returns a secret twice, and returns every secret that isn't edited meanwhile; one edited meanwhile moves to the top and shows on refresh. During a search, an edited secret's rank can change, so it may repeat; the web app drops repeats by id
 - [ ] Workspace search returns only secrets from vaults the caller can open, never from deleted vaults or the trash
-- [ ] On a seeded vault of 50,000 secrets, `EXPLAIN` shows the trigram and sort indexes in use (recorded in the PR)
+- [ ] On a seeded vault of 50,000 secrets, `EXPLAIN` shows the trigram index for queries of 3 or more characters, and the sort index for the plain list (recorded in the PR)
 - [ ] Integration tests cover each filter, combinations, the cursor (including an edit between pages) and access scoping
 - [ ] E2E: filter by two environments and a tag, remove a chip, then find a secret in another vault with ⌘K
 
@@ -824,7 +825,7 @@ Name a combination of 5.4's filters and get back to it in one click.
 - [ ] A user can save, apply, rename and delete filters
 - [ ] Saved filters are private and kept per workspace
 - [ ] Invalid filter JSON is rejected, and the limit of 25 is enforced
-- [ ] Integration tests cover CRUD, privacy, validation, the limit and removal from the workspace
+- [ ] Integration tests cover CRUD, privacy, validation, the limit, vault scoping (including lost access) and removal from the workspace
 - [ ] E2E: build a filter, save it, clear it, then re-apply it from the menu
 
 ---
@@ -842,7 +843,7 @@ Compare two versions field by field, preview a restore, a timeline, inline label
 - [ ] Restored versions show which version they came from
 - [ ] Labels can be edited inline
 - [ ] Versions can be found by label and date
-- [ ] Integration tests cover comparing (masked and revealed), permissions for compare and preview, the audit event and the filters
+- [ ] Integration tests cover comparing (masked and revealed), permissions for compare and preview, the audit event, the filters, a refused update of `restored_from_version_id`, and deleting a secret with restored versions
 - [ ] E2E: edit a secret twice, compare v1 with v3, then restore v1 after seeing the preview
 
 ---
