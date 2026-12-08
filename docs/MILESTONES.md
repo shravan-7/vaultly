@@ -843,7 +843,7 @@ Compare two versions field by field, preview a restore, a timeline, inline label
 - [ ] Restored versions show which version they came from
 - [ ] Labels can be edited inline
 - [ ] Versions can be found by label and date
-- [ ] Integration tests cover comparing (masked and revealed), permissions for compare and preview, the audit event, the filters, a refused update of `restored_from_version_id`, and deleting a secret with restored versions
+- [ ] Integration tests cover comparing (masked and revealed), permissions for compare and preview, the audit event, the filters, a refused update of `restored_from_version_id`, a refused restore source from another secret, and deleting a secret with restored versions
 - [ ] E2E: edit a secret twice, compare v1 with v3, then restore v1 after seeing the preview
 
 ---
