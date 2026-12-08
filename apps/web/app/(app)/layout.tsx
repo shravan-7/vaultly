@@ -31,6 +31,12 @@ import { TopBar } from "@/components/app/top-bar";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="env-surface bg-env-ink font-grotesk text-env-cream min-h-dvh">
+      {/* First, so its provider is listening before anything below raises
+          a toast as it mounts (a page saying how a return from Google or
+          GitHub went): effects run in tree order, and a toast raised
+          before then is lost. It portals, so its place here is otherwise
+          free. */}
+      <Toaster />
       <div className="flex">
         <Sidebar />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -47,7 +53,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <CommandPalette />
       {/* "Confirm it's you" before sensitive actions (Slice 4.4). */}
       <ReverifyDialog />
-      <Toaster />
     </div>
   );
 }

@@ -186,13 +186,17 @@ Sign in with Google (Slice 4.6, ADR-053). On when `GOOGLE_CLIENT_ID` and `GOOGLE
 
 ### 3.7 GitHub OAuth
 
-| Variable               | Type     | Required | Default | Description                                                                                                                     |
-| ---------------------- | -------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GITHUB_CLIENT_ID`     | `string` | Yes\*    | —       | GitHub OAuth App client ID from GitHub Developer Settings.                                                                      |
-| `GITHUB_CLIENT_SECRET` | `string` | Yes\*    | —       | GitHub OAuth App client secret.                                                                                                 |
-| `GITHUB_REDIRECT_URL`  | `string` | Yes\*    | —       | Authorised callback URL registered on the GitHub OAuth App. Example: `http://localhost:8080/api/v1/auth/oauth/github/callback`. |
+Sign in with GitHub (Slice 4.7, ADR-054), an OAuth App. On when `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are both set; as for Google, the web app asks the API whether to show the button.
 
-> \*Required only if GitHub OAuth is enabled via `FEATURE_GITHUB_OAUTH=true`.
+| Variable               | Type     | Required | Default                                                   | Description                                                                                                                                  |
+| ---------------------- | -------- | -------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`     | `string` | No\*     | —                                                         | GitHub OAuth App client ID from GitHub Developer Settings.                                                                                   |
+| `GITHUB_CLIENT_SECRET` | `string` | No\*     | —                                                         | GitHub OAuth App client secret.                                                                                                              |
+| `GITHUB_REDIRECT_URL`  | `string` | No       | `http://localhost:8080/api/v1/auth/oauth/github/callback` | The API's callback, registered on the OAuth App exactly. Must end in `/api/v1/auth/oauth/github/callback`; https outside development.        |
+| `GITHUB_URL`           | `string` | No       | `https://github.com`                                      | Development only: GitHub's web origin (authorization and token exchange), pointed at the E2E suite's `cmd/fakegithub`.                       |
+| `GITHUB_API_URL`       | `string` | No       | `https://api.github.com`                                  | Development only: GitHub's REST API, likewise.                                                                                               |
+
+> \*Set both, or neither: one without the other fails startup.
 
 ---
 
@@ -278,7 +282,6 @@ Feature flags allow individual auth methods and non-critical features to be togg
 
 | Variable                  | Type   | Required | Default | Description                                                                                                                                                      |
 | ------------------------- | ------ | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FEATURE_GITHUB_OAUTH`    | `bool` | No       | `true`  | Enable GitHub OAuth login. When `false`, the GitHub OAuth endpoints return `501 Not Implemented` and the config loader skips validation of `GITHUB_*` variables. |
 | `FEATURE_MAGIC_LINK`      | `bool` | No       | `true`  | Enable magic link (passwordless email) auth.                                                                                                                     |
 | `FEATURE_2FA_TOTP`        | `bool` | No       | `true`  | Enable TOTP 2FA setup and verification.                                                                                                                          |
 | `FEATURE_2FA_EMAIL_OTP`   | `bool` | No       | `true`  | Enable email OTP as a 2FA method and TOTP fallback.                                                                                                              |
@@ -317,7 +320,6 @@ None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which
 | --------------------------------- | -------- | -------- | --------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_APP_NAME`            | `string` | No       | `Vaultly` | **Yes**            | Application name used in page titles, email previews, and UI copy.                                                                      |
 | `NEXT_PUBLIC_APP_URL`             | `string` | Yes      | —         | **Yes**            | Publicly reachable URL of the Next.js app. Used for constructing share link preview URLs and OG tags. Example: `http://localhost:3000`. |
-| `NEXT_PUBLIC_ENABLE_GITHUB_OAUTH` | `bool`   | No       | `true`    | **Yes**            | Controls whether the GitHub OAuth button is rendered. Must match `FEATURE_GITHUB_OAUTH` in the API.                                     |
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`   | `bool`   | No       | `true`    | **Yes**            | Controls whether the magic link tab is shown on the login page.                                                                         |
 
 ---
@@ -358,9 +360,11 @@ Quick reference — all variables, their service, and whether they are required.
 | `GOOGLE_CLIENT_SECRET`               | api         | ❌       |
 | `GOOGLE_REDIRECT_URL`                | api         | ❌       |
 | `GOOGLE_ISSUER_URL`                  | api         | ❌       |
-| `GITHUB_CLIENT_ID`                   | api         | ✅\*     |
-| `GITHUB_CLIENT_SECRET`               | api         | ✅\*     |
-| `GITHUB_REDIRECT_URL`                | api         | ✅\*     |
+| `GITHUB_CLIENT_ID`                   | api         | ❌       |
+| `GITHUB_CLIENT_SECRET`               | api         | ❌       |
+| `GITHUB_REDIRECT_URL`                | api         | ❌       |
+| `GITHUB_URL`                         | api         | ❌       |
+| `GITHUB_API_URL`                     | api         | ❌       |
 | `APP_WEB_URL`                        | api         | ❌       |
 | `MAIL_DRIVER`                        | worker      | ❌       |
 | `SMTP_ADDR`                          | worker      | ❌       |
@@ -396,19 +400,15 @@ Quick reference — all variables, their service, and whether they are required.
 | `RATE_LIMIT_WS_PRO`                  | api         | ❌       |
 | `TOTP_ISSUER`                        | api         | ❌       |
 | `TOTP_BACKUP_CODE_COUNT`             | api         | ❌       |
-| `FEATURE_GITHUB_OAUTH`               | api         | ❌       |
 | `FEATURE_MAGIC_LINK`                 | api         | ❌       |
 | `FEATURE_2FA_TOTP`                   | api         | ❌       |
 | `FEATURE_2FA_EMAIL_OTP`              | api         | ❌       |
 | `FEATURE_CROSS_ORG_SHARE`            | api         | ❌       |
 | `NEXT_PUBLIC_API_URL`                | web         | ✅       |
 | `API_URL_INTERNAL`                   | web         | ❌       |
-| `GITHUB_CLIENT_ID`                   | web         | ✅\*     |
-| `GITHUB_REDIRECT_URL`                | web         | ✅\*     |
 | `NEXT_PUBLIC_WS_URL`                 | web         | ✅       |
 | `NEXT_PUBLIC_APP_NAME`               | web         | ❌       |
 | `NEXT_PUBLIC_APP_URL`                | web         | ✅       |
-| `NEXT_PUBLIC_ENABLE_GITHUB_OAUTH`    | web         | ❌       |
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`      | web         | ❌       |
 
 \*Required only when the corresponding feature flag is enabled.

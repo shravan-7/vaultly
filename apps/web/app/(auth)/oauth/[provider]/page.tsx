@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { completeGoogleSignIn } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/api-errors";
 import { sameSitePath } from "@/lib/use-location";
 import { Logo } from "@/components/logo";
 import { TwoFactorStep } from "@/components/auth/two-factor-step";
+import { providerName } from "@/services/oauth";
 
 type Phase =
   | { kind: "working" }
@@ -15,15 +16,16 @@ type Phase =
   | { kind: "failed"; message: string };
 
 /**
- * Back from Google (Slice 4.6, API ADR-053)
+ * Back from a provider (Slices 4.6, 4.7; API ADR-053, ADR-054)
  *
- * The API checked Google's answer and sent the browser here with a
+ * The API checked the provider's answer and sent the browser here with a
  * single-use hand-off code in the URL fragment, which no server ever sees.
  * This page drops it from the address bar and history, and spends it once:
  * signed in, or (two-factor on) the second step, as after a password.
  */
-export default function GoogleSignInPage() {
+export default function ProviderSignInPage() {
   const router = useRouter();
+  const { provider } = useParams<{ provider: string }>();
   const [phase, setPhase] = useState<Phase>({ kind: "working" });
   const [next, setNext] = useState<string | null>(null);
   // Strict Mode runs effects twice; the code works once.
@@ -64,7 +66,7 @@ export default function GoogleSignInPage() {
           </Link>
           <p className="env-label text-env-ink-mid mt-8">Sign in</p>
           <h1 className="text-env-ink mt-2 text-2xl font-semibold tracking-[-0.02em]">
-            Continue with Google
+            Continue with {providerName(provider)}
           </h1>
         </div>
 

@@ -1,18 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { oauthErrorMessage, oauthService } from "./oauth";
+import { oauthErrorMessage, oauthService, providerName } from "./oauth";
 import { API_BASE_URL } from "./api-client";
 
-describe("oauthService (Slice 4.6)", () => {
-  it("builds the sign-in link, carrying next", () => {
-    expect(oauthService.googleSignInUrl()).toBe(`${API_BASE_URL}/auth/oauth/google`);
-    expect(oauthService.googleSignInUrl("/invite?token=a b")).toBe(
-      `${API_BASE_URL}/auth/oauth/google?next=%2Finvite%3Ftoken%3Da%20b`,
+describe("oauthService (Slices 4.6, 4.7)", () => {
+  it("builds each provider's sign-in link, carrying next", () => {
+    expect(oauthService.signInUrl("google")).toBe(`${API_BASE_URL}/auth/oauth/google`);
+    expect(oauthService.signInUrl("github", "/invite?token=a b")).toBe(
+      `${API_BASE_URL}/auth/oauth/github?next=%2Finvite%3Ftoken%3Da%20b`,
     );
   });
 
-  it("explains each error, and anything unknown generically", () => {
-    expect(oauthErrorMessage("account_exists")).toMatch(/link Google in Settings/);
-    expect(oauthErrorMessage("canceled")).toBe("Google sign-in was canceled.");
-    expect(oauthErrorMessage("<script>")).toBe("Google sign-in didn't work. Try again.");
+  it("explains each error for its provider, and anything unknown generically", () => {
+    expect(oauthErrorMessage("account_exists", "github")).toMatch(/link GitHub in Settings/);
+    expect(oauthErrorMessage("canceled", "google")).toBe("Google sign-in was canceled.");
+    expect(oauthErrorMessage("canceled")).toBe("The provider sign-in was canceled.");
+    expect(oauthErrorMessage("<script>", "github")).toBe("Signing in didn't work. Try again.");
+  });
+
+  it("names providers, and nothing else", () => {
+    expect(providerName("github")).toBe("GitHub");
+    expect(providerName("<b>")).toBe("the provider");
   });
 });

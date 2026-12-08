@@ -55,6 +55,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
 	"github.com/shravan-7/vaultly/internal/testutil"
+	"github.com/shravan-7/vaultly/internal/testutil/fakegithub"
 	"github.com/shravan-7/vaultly/internal/testutil/fakeoidc"
 )
 
@@ -75,6 +76,9 @@ const (
 	testGoogleClientID     = "vaultly-test-client"
 	testGoogleClientSecret = "test-client-secret"
 	testGoogleRedirectURL  = "http://api.test/api/v1/auth/oauth/google/callback"
+	testGitHubClientID     = "vaultly-test-github"
+	testGitHubClientSecret = "test-github-secret"
+	testGitHubRedirectURL  = "http://api.test/api/v1/auth/oauth/github/callback"
 )
 
 // testApp is the shared, package-wide stack: a real router behind an
@@ -121,6 +125,9 @@ type testApp struct {
 	// (Slice 4.6), served by googleSrv.
 	google    *fakeoidc.Provider
 	googleSrv *httptest.Server
+	// github is the fake GitHub (Slice 4.7), served by githubSrv.
+	github    *fakegithub.Server
+	githubSrv *httptest.Server
 }
 
 // app holds the stack built in TestMain. It is nil if setup was skipped
@@ -176,6 +183,7 @@ func TestMain(m *testing.M) {
 
 	app.server.Close()
 	app.googleSrv.Close()
+	app.githubSrv.Close()
 	_ = rdb.Close()
 	if err := redisContainer.Terminate(ctx); err != nil {
 		log.Printf("terminate redis container: %v", err)
@@ -270,7 +278,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: logger,
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
-	reverifySvc := service.NewReverifyService(refreshSvc, mfachallenge.NewReverifyMarks(rdb), twoFactorSvc)
+	reverifyMarks := mfachallenge.NewReverifyMarks(rdb)
+	reverifySvc := service.NewReverifyService(refreshSvc, reverifyMarks, twoFactorSvc)
 	secretStore := postgres.NewSecretStore(dbPool)
 	secretSvc := service.NewSecretService(secretStore, vaultStore, secretCipher, transactor, auditStore)
 	// Real Redis for unlock grants and the per-link unlock throttle; minimum
@@ -302,13 +311,27 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 	oidcServer := &httptest.Server{Listener: oidcListener, Config: &http.Server{Handler: fakeGoogle, ReadHeaderTimeout: 5 * time.Second}}
 	oidcServer.Start()
+	// GitHub (Slice 4.7) against a fake of its OAuth app flow and API.
+	githubListener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Fatalf("integration harness: fake github listener: %v", err)
+	}
+	fakeGitHub := fakegithub.New("http://"+githubListener.Addr().String(), testGitHubClientID, testGitHubClientSecret)
+	githubServer := &httptest.Server{Listener: githubListener, Config: &http.Server{Handler: fakeGitHub, ReadHeaderTimeout: 5 * time.Second}}
+	githubServer.Start()
 	oauthSvc := service.NewOAuthService(&service.OAuthDeps{
-		Provider: oauth.NewOIDC(oauth.Config{
-			Issuer: oidcServer.URL, ClientID: testGoogleClientID, ClientSecret: testGoogleClientSecret,
-			RedirectURL: testGoogleRedirectURL,
-		}),
+		Providers: map[string]service.OAuthProvider{
+			service.ProviderGoogle: oauth.NewOIDC(oauth.Config{
+				Issuer: oidcServer.URL, ClientID: testGoogleClientID, ClientSecret: testGoogleClientSecret,
+				RedirectURL: testGoogleRedirectURL,
+			}),
+			service.ProviderGitHub: oauth.NewGitHub(&oauth.GitHubConfig{
+				URL: githubServer.URL, APIURL: fakeGitHub.APIURL(), ClientID: testGitHubClientID,
+				ClientSecret: testGitHubClientSecret, RedirectURL: testGitHubRedirectURL,
+			}),
+		},
 		Flows: oauth.NewFlows(rdb), Accounts: postgres.NewOAuthStore(dbPool), Users: userStore,
-		Tx: transactor, Emails: accountEmails, Log: logger,
+		Tx: transactor, Emails: accountEmails, Sessions: refreshSvc, Marks: reverifyMarks, Log: logger,
 	})
 	handlers := router.Handlers{
 		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
@@ -382,6 +405,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		cipher:      secretCipher,
 		google:      fakeGoogle,
 		googleSrv:   oidcServer,
+		github:      fakeGitHub,
+		githubSrv:   githubServer,
 	}
 }
 

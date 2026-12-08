@@ -26,21 +26,32 @@ func TestSafeNextPath(t *testing.T) {
 
 func TestCheckCallback(t *testing.T) {
 	binding := "browser-binding"
-	flow := &OAuthFlow{Binding: bindingHash(binding)}
-	require.NoError(t, checkCallback(flow, &OAuthCallback{Binding: binding, Code: "c"}))
-	require.ErrorIs(t, checkCallback(flow, &OAuthCallback{Binding: "another", Code: "c"}), ErrOAuthFlowInvalid)
-	require.ErrorIs(t, checkCallback(flow, &OAuthCallback{Code: "c"}), ErrOAuthFlowInvalid)
-	require.ErrorIs(t, checkCallback(&OAuthFlow{}, &OAuthCallback{Code: "c"}), ErrOAuthFlowInvalid)
-	require.ErrorIs(t, checkCallback(flow, &OAuthCallback{Binding: binding, ProviderError: "access_denied"}), ErrOAuthCanceled)
-	require.ErrorIs(t, checkCallback(flow, &OAuthCallback{Binding: binding, ProviderError: "server_error"}), ErrOAuthFailed)
-	require.ErrorIs(t, checkCallback(flow, &OAuthCallback{Binding: binding}), ErrOAuthFailed)
+	flow := &OAuthFlow{Provider: ProviderGoogle, Binding: bindingHash(binding)}
+	cb := func(c OAuthCallback) *OAuthCallback {
+		if c.Provider == "" {
+			c.Provider = ProviderGoogle
+		}
+		return &c
+	}
+	require.NoError(t, checkCallback(flow, cb(OAuthCallback{Binding: binding, Code: "c"})))
+	require.ErrorIs(t, checkCallback(flow, cb(OAuthCallback{Provider: ProviderGitHub, Binding: binding, Code: "c"})), ErrOAuthFlowInvalid,
+		"another provider's callback")
+	require.ErrorIs(t, checkCallback(flow, cb(OAuthCallback{Binding: "another", Code: "c"})), ErrOAuthFlowInvalid)
+	require.ErrorIs(t, checkCallback(flow, cb(OAuthCallback{Code: "c"})), ErrOAuthFlowInvalid)
+	require.ErrorIs(t, checkCallback(&OAuthFlow{Provider: ProviderGoogle}, cb(OAuthCallback{Code: "c"})), ErrOAuthFlowInvalid)
+	require.ErrorIs(t, checkCallback(flow, cb(OAuthCallback{Binding: binding, ProviderError: "access_denied"})), ErrOAuthCanceled)
+	require.ErrorIs(t, checkCallback(flow, cb(OAuthCallback{Binding: binding, ProviderError: "server_error"})), ErrOAuthFailed)
+	require.ErrorIs(t, checkCallback(flow, cb(OAuthCallback{Binding: binding})), ErrOAuthFailed)
 }
 
-func TestOAuthService_Disabled(t *testing.T) {
+func TestOAuthService_ProvidersOff(t *testing.T) {
 	s := NewOAuthService(&OAuthDeps{})
-	assert.False(t, s.Enabled())
-	_, err := s.StartSignIn(t.Context(), "b", "")
+	assert.Empty(t, s.Providers())
+	_, err := s.StartSignIn(t.Context(), ProviderGoogle, "b", "")
 	require.ErrorIs(t, err, ErrOAuthUnavailable)
-	_, err = s.Callback(t.Context(), &OAuthCallback{State: "s"})
+	_, err = s.StartSignIn(t.Context(), "myspace", "b", "")
+	require.ErrorIs(t, err, ErrOAuthUnknownProvider)
+	_, err = s.Callback(t.Context(), &OAuthCallback{Provider: ProviderGitHub, State: "s"})
 	require.ErrorIs(t, err, ErrOAuthUnavailable)
+	require.ErrorIs(t, s.Unlink(t.Context(), [16]byte{}, "myspace"), ErrOAuthUnknownProvider)
 }

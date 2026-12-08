@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -15,15 +16,18 @@ import (
 	"go.uber.org/zap"
 )
 
-// Sign in with Google (Slice 4.6, ADR-053). The authorization-code flow
-// runs with PKCE, a state and a nonce, all kept server-side, single-use and
-// short-lived; the flow is also bound to the browser that started it, so a
-// callback link can't be replayed in someone else's browser (login CSRF).
-// The ID token is the only thing taken from the provider: its subject is
-// the identity, and nothing the provider issues is stored.
+// Sign in with a provider: Google (Slice 4.6, ADR-053) and GitHub (Slice
+// 4.7, ADR-054). The authorization-code flow runs with PKCE, a state and a
+// nonce, all kept server-side, single-use and short-lived; the flow is also
+// bound to the browser that started it, so a callback link can't be
+// replayed in someone else's browser (login CSRF). Only the identity is
+// taken from the provider: nothing it issues is stored.
 
-// ProviderGoogle names Google as a sign-in provider.
-const ProviderGoogle = "google"
+// Sign-in providers.
+const (
+	ProviderGoogle = "google"
+	ProviderGitHub = "github"
+)
 
 const (
 	// OAuthFlowTTL is how long a started flow can be finished.
@@ -31,27 +35,38 @@ const (
 	// OAuthHandoffTTL is how long the web app has to collect a sign-in
 	// once the callback has checked it.
 	OAuthHandoffTTL = 2 * time.Minute
-	// maxNextLen bounds the path a sign-in returns to.
+	// maxNextLen bounds the path a flow returns to.
 	maxNextLen = 512
 )
 
-// Account notices for linking and unlinking Google.
+// Account notices for linking and unlinking a provider.
 const (
 	AccountEmailGoogleLinked   AccountEmailKind = "google_linked"
 	AccountEmailGoogleUnlinked AccountEmailKind = "google_unlinked"
+	AccountEmailGitHubLinked   AccountEmailKind = "github_linked"
+	AccountEmailGitHubUnlinked AccountEmailKind = "github_unlinked"
 )
 
+// linkNotices are each provider's linked and unlinked notices. It also
+// names the providers there are.
+var linkNotices = map[string][2]AccountEmailKind{
+	ProviderGoogle: {AccountEmailGoogleLinked, AccountEmailGoogleUnlinked},
+	ProviderGitHub: {AccountEmailGitHubLinked, AccountEmailGitHubUnlinked},
+}
+
 var (
-	// ErrOAuthUnavailable: Google sign-in isn't configured, or the provider
-	// couldn't be reached.
-	ErrOAuthUnavailable = errors.New("google sign-in is unavailable")
+	// ErrOAuthUnavailable: the provider isn't configured, or couldn't be
+	// reached.
+	ErrOAuthUnavailable = errors.New("sign-in with this provider is unavailable")
+	// ErrOAuthUnknownProvider: no such provider.
+	ErrOAuthUnknownProvider = errors.New("unknown sign-in provider")
 	// ErrOAuthFlowInvalid: the state (or hand-off code) is unknown, spent
 	// or expired, or the flow was started in another browser.
 	ErrOAuthFlowInvalid = errors.New("sign-in flow expired or invalid")
 	// ErrOAuthCanceled: the user said no at the provider.
 	ErrOAuthCanceled = errors.New("sign-in was canceled")
 	// ErrOAuthFailed: the provider's answer didn't check out (the code
-	// exchange or the ID token).
+	// exchange, the ID token, or the user lookup).
 	ErrOAuthFailed = errors.New("the provider's answer didn't check out")
 	// ErrOAuthEmailUnverified: the provider hasn't verified the email.
 	ErrOAuthEmailUnverified = errors.New("the provider hasn't verified this email")
@@ -67,10 +82,15 @@ var (
 	ErrOAuthNotLinked = errors.New("not linked")
 	// ErrOAuthLastSignInMethod: unlinking would leave no way to sign in.
 	ErrOAuthLastSignInMethod = errors.New("this is the account's only way to sign in")
+	// ErrOAuthWrongAccount: re-verifying with a provider account that isn't
+	// the one linked to this account.
+	ErrOAuthWrongAccount = errors.New("that isn't the account linked here")
+	// ErrOAuthReverifyNotAllowed: re-verifying with a provider is for
+	// accounts without a password; others use their password or a code.
+	ErrOAuthReverifyNotAllowed = errors.New("confirm with your password or a code instead")
 )
 
-// OAuthIdentity is who the provider says signed in, from a checked ID
-// token.
+// OAuthIdentity is who the provider says signed in.
 type OAuthIdentity struct {
 	Subject       string
 	Email         string
@@ -78,10 +98,10 @@ type OAuthIdentity struct {
 	Name          string
 }
 
-// OAuthProvider runs the provider's side of the flow. AuthCodeURL builds
-// the authorization URL (PKCE S256 from verifier); Exchange redeems the code
-// with the verifier and returns the ID token's identity once its signature,
-// issuer, audience, expiry and nonce check out.
+// OAuthProvider runs a provider's side of the flow. AuthCodeURL builds the
+// authorization URL (PKCE S256 from verifier, and the nonce where the
+// provider has ID tokens); Exchange redeems the code with the verifier and
+// returns the identity once it checks out.
 type OAuthProvider interface {
 	AuthCodeURL(ctx context.Context, state, nonce, verifier string) (string, error)
 	Exchange(ctx context.Context, code, verifier, nonce string) (OAuthIdentity, error)
@@ -94,18 +114,24 @@ type OAuthMode string
 const (
 	OAuthModeSignIn OAuthMode = "signin"
 	OAuthModeLink   OAuthMode = "link"
+	// OAuthModeReverify confirms it's the account's owner (ADR-051) with a
+	// linked provider, for an account without a password.
+	OAuthModeReverify OAuthMode = "reverify"
 )
 
 // OAuthFlow is a started flow, kept server-side under its state.
 type OAuthFlow struct {
-	Mode OAuthMode `json:"m"`
-	// UserID is who's linking (link mode).
-	UserID   uuid.UUID `json:"u,omitempty"`
+	Mode     OAuthMode `json:"m"`
+	Provider string    `json:"p"`
+	// UserID is who's linking or re-verifying.
+	UserID uuid.UUID `json:"u,omitempty"`
+	// Session is the session (refresh-token family) re-verifying.
+	Session  uuid.UUID `json:"s,omitempty"`
 	Verifier string    `json:"v"`
 	Nonce    string    `json:"n"`
 	// Binding is the hash of the browser's binding cookie.
 	Binding string `json:"b"`
-	// Next is where the web app goes after signing in (sign-in mode).
+	// Next is where the web app goes afterwards (sign-in and re-verify).
 	Next string `json:"x,omitempty"`
 }
 
@@ -153,19 +179,23 @@ type OAuthAccountStore interface {
 	LockUserSignIn(ctx context.Context, userID uuid.UUID) (bool, error)
 }
 
-// OAuthDeps are an OAuthService's collaborators. A nil Provider means
-// Google sign-in isn't configured.
+// OAuthDeps are an OAuthService's collaborators. Providers holds the
+// configured providers by name; one that isn't there is off.
 type OAuthDeps struct {
-	Provider OAuthProvider
-	Flows    OAuthFlows
-	Accounts OAuthAccountStore
-	Users    UserStore
-	Tx       Transactor
-	Emails   *AccountEmails
+	Providers map[string]OAuthProvider
+	Flows     OAuthFlows
+	Accounts  OAuthAccountStore
+	Users     UserStore
+	Tx        Transactor
+	Emails    *AccountEmails
+	// Sessions and Marks re-verify a session with a provider (ADR-051).
+	Sessions SessionFamilies
+	Marks    ReverifyMarks
 	Log      *zap.Logger
 }
 
-// OAuthService runs Google sign-in, linking and unlinking.
+// OAuthService runs provider sign-in, linking, unlinking and
+// re-verification.
 type OAuthService struct {
 	d OAuthDeps
 }
@@ -175,36 +205,105 @@ func NewOAuthService(d *OAuthDeps) *OAuthService {
 	return &OAuthService{d: *d}
 }
 
-// Enabled reports whether Google sign-in is configured.
-func (s *OAuthService) Enabled() bool { return s.d.Provider != nil }
-
-// StartSignIn starts a sign-in (or sign-up) for the browser holding
-// binding, returning the provider's authorization URL. next is where the
-// web app goes afterwards; anything but a same-site path is dropped.
-func (s *OAuthService) StartSignIn(ctx context.Context, binding, next string) (string, error) {
-	return s.start(ctx, &OAuthFlow{Mode: OAuthModeSignIn, Next: SafeNextPath(next)}, binding)
+// Providers lists the configured providers, sorted.
+func (s *OAuthService) Providers() []string {
+	out := make([]string, 0, len(s.d.Providers))
+	for name, p := range s.d.Providers {
+		if p != nil {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
-// StartLink starts linking Google to a signed-in account.
-func (s *OAuthService) StartLink(ctx context.Context, userID uuid.UUID, binding string) (string, error) {
-	if !s.Enabled() {
-		return "", ErrOAuthUnavailable
+// provider returns the named provider: ErrOAuthUnknownProvider for a name
+// that isn't one, ErrOAuthUnavailable for one that's off.
+func (s *OAuthService) provider(name string) (OAuthProvider, error) {
+	if _, known := linkNotices[name]; !known {
+		return nil, ErrOAuthUnknownProvider
 	}
-	accounts, err := s.d.Accounts.ListOAuthAccounts(ctx, userID)
+	p := s.d.Providers[name]
+	if p == nil {
+		return nil, ErrOAuthUnavailable
+	}
+	return p, nil
+}
+
+// StartSignIn starts a sign-in (or sign-up) with provider for the browser
+// holding binding, returning the authorization URL. next is where the web
+// app goes afterwards; anything but a same-site path is dropped.
+func (s *OAuthService) StartSignIn(ctx context.Context, provider, binding, next string) (string, error) {
+	return s.start(ctx, &OAuthFlow{Mode: OAuthModeSignIn, Provider: provider, Next: SafeNextPath(next)}, binding)
+}
+
+// StartLink starts linking provider to a signed-in account.
+func (s *OAuthService) StartLink(ctx context.Context, userID uuid.UUID, provider, binding string) (string, error) {
+	if _, err := s.provider(provider); err != nil {
+		return "", err
+	}
+	_, linked, err := s.linked(ctx, userID, provider)
 	if err != nil {
 		return "", err
 	}
+	if linked {
+		return "", ErrOAuthAlreadyLinked
+	}
+	return s.start(ctx, &OAuthFlow{Mode: OAuthModeLink, Provider: provider, UserID: userID}, binding)
+}
+
+// StartReverify starts confirming it's the account's owner with a linked
+// provider, for the session refreshTokenID belongs to. Only an account
+// without a password does this; it has no second factor either (setting
+// one up needs a password), so the provider is its strongest proof.
+func (s *OAuthService) StartReverify(ctx context.Context, userID uuid.UUID, refreshTokenID *uuid.UUID, provider, binding, next string) (string, error) {
+	if _, err := s.provider(provider); err != nil {
+		return "", err
+	}
+	if refreshTokenID == nil {
+		return "", ErrSessionUnknown
+	}
+	session, err := s.d.Sessions.SessionFamily(ctx, userID, *refreshTokenID)
+	if err != nil {
+		return "", err
+	}
+	user, err := s.d.Users.GetUserByID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if user.HasPassword() {
+		return "", ErrOAuthReverifyNotAllowed
+	}
+	_, linked, err := s.linked(ctx, userID, provider)
+	if err != nil {
+		return "", err
+	}
+	if !linked {
+		return "", ErrOAuthNotLinked
+	}
+	return s.start(ctx, &OAuthFlow{
+		Mode: OAuthModeReverify, Provider: provider, UserID: userID, Session: session, Next: SafeNextPath(next),
+	}, binding)
+}
+
+// linked returns the account's links and whether one is provider's.
+func (s *OAuthService) linked(ctx context.Context, userID uuid.UUID, provider string) ([]OAuthAccount, bool, error) {
+	accounts, err := s.d.Accounts.ListOAuthAccounts(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
 	for i := range accounts {
-		if accounts[i].Provider == ProviderGoogle {
-			return "", ErrOAuthAlreadyLinked
+		if accounts[i].Provider == provider {
+			return accounts, true, nil
 		}
 	}
-	return s.start(ctx, &OAuthFlow{Mode: OAuthModeLink, UserID: userID}, binding)
+	return accounts, false, nil
 }
 
 func (s *OAuthService) start(ctx context.Context, flow *OAuthFlow, binding string) (string, error) {
-	if !s.Enabled() {
-		return "", ErrOAuthUnavailable
+	p, err := s.provider(flow.Provider)
+	if err != nil {
+		return "", err
 	}
 	if binding == "" {
 		return "", ErrOAuthFlowInvalid
@@ -220,9 +319,9 @@ func (s *OAuthService) start(ctx context.Context, flow *OAuthFlow, binding strin
 		return "", err
 	}
 	flow.Binding = bindingHash(binding)
-	authURL, err := s.d.Provider.AuthCodeURL(ctx, state, flow.Nonce, flow.Verifier)
+	authURL, err := p.AuthCodeURL(ctx, state, flow.Nonce, flow.Verifier)
 	if err != nil {
-		s.d.Log.Warn("google sign-in: provider unavailable", zap.Error(err))
+		s.d.Log.Warn("oauth: provider unavailable", zap.String("provider", flow.Provider), zap.Error(err))
 		return "", ErrOAuthUnavailable
 	}
 	if err := s.d.Flows.Begin(ctx, state, flow, OAuthFlowTTL); err != nil {
@@ -233,8 +332,10 @@ func (s *OAuthService) start(ctx context.Context, flow *OAuthFlow, binding strin
 
 // OAuthCallback is what the provider sent back to the callback.
 type OAuthCallback struct {
-	State string
-	Code  string
+	// Provider is whose callback this is (from the path).
+	Provider string
+	State    string
+	Code     string
 	// ProviderError is the provider's error parameter ("access_denied" when
 	// the user said no).
 	ProviderError string
@@ -250,15 +351,18 @@ type OAuthOutcome struct {
 	// Handoff is the single-use code the web app redeems for the sign-in
 	// (sign-in mode).
 	Handoff string
-	Next    string
+	// Next is where the web app goes (sign-in and re-verify).
+	Next string
 }
 
-// Callback finishes a flow: the state must be live and started in this
-// browser; the code is exchanged and the ID token checked. A sign-in hands
-// off to the web app (Complete); a link is made here.
+// Callback finishes a flow: the state must be live, the provider's, and
+// started in this browser; the code is exchanged and the identity checked.
+// A sign-in hands off to the web app (Complete); a link or re-verification
+// is made here.
 func (s *OAuthService) Callback(ctx context.Context, cb *OAuthCallback) (OAuthOutcome, error) {
-	if !s.Enabled() {
-		return OAuthOutcome{}, ErrOAuthUnavailable
+	p, err := s.provider(cb.Provider)
+	if err != nil {
+		return OAuthOutcome{}, err
 	}
 	if cb.State == "" {
 		return OAuthOutcome{}, ErrOAuthFlowInvalid
@@ -267,42 +371,57 @@ func (s *OAuthService) Callback(ctx context.Context, cb *OAuthCallback) (OAuthOu
 	if err != nil {
 		return OAuthOutcome{}, err
 	}
-	out := OAuthOutcome{Mode: flow.Mode}
+	out := OAuthOutcome{Mode: flow.Mode, Next: flow.Next}
 	if cbErr := checkCallback(&flow, cb); cbErr != nil {
 		return out, cbErr
 	}
-	identity, err := s.d.Provider.Exchange(ctx, cb.Code, flow.Verifier, flow.Nonce)
+	identity, err := p.Exchange(ctx, cb.Code, flow.Verifier, flow.Nonce)
 	if err != nil {
-		s.d.Log.Warn("google sign-in: exchange or ID token rejected", zap.Error(err))
+		s.d.Log.Warn("oauth: exchange or identity rejected", zap.String("provider", flow.Provider), zap.Error(err))
 		return out, ErrOAuthFailed
 	}
-	if !identity.EmailVerified || identity.Email == "" {
-		return out, ErrOAuthEmailUnverified
+	if identity.Subject == "" {
+		return out, ErrOAuthFailed
 	}
 
-	if flow.Mode == OAuthModeLink {
-		return out, s.link(ctx, flow.UserID, &identity)
+	switch flow.Mode {
+	case OAuthModeLink:
+		return out, s.link(ctx, &flow, &identity)
+	case OAuthModeReverify:
+		return out, s.reverify(ctx, &flow, &identity)
+	case OAuthModeSignIn:
 	}
-	user, err := s.signInUser(ctx, &identity)
+	code, err := s.handOff(ctx, &flow, &identity)
+	out.Handoff = code
+	return out, err
+}
+
+// handOff signs the identity in (or up) and keeps a hand-off code for the
+// web app to collect.
+func (s *OAuthService) handOff(ctx context.Context, flow *OAuthFlow, identity *OAuthIdentity) (string, error) {
+	if !identity.EmailVerified || identity.Email == "" {
+		return "", ErrOAuthEmailUnverified
+	}
+	user, err := s.signInUser(ctx, flow.Provider, identity)
 	if err != nil {
-		return out, err
+		return "", err
 	}
 	code, err := RandomToken()
 	if err != nil {
-		return out, err
+		return "", err
 	}
 	if err := s.d.Flows.Hand(ctx, code, OAuthHandoff{UserID: user.ID, Binding: flow.Binding}, OAuthHandoffTTL); err != nil {
-		return out, err
+		return "", err
 	}
-	out.Handoff = code
-	out.Next = flow.Next
-	return out, nil
+	return code, nil
 }
 
-// checkCallback checks the callback belongs to flow's browser and carries
-// a code.
+// checkCallback checks the callback is the flow's provider's, belongs to
+// the flow's browser, and carries a code.
 func checkCallback(flow *OAuthFlow, cb *OAuthCallback) error {
 	switch {
+	case flow.Provider != cb.Provider:
+		return ErrOAuthFlowInvalid
 	case !sameBinding(flow.Binding, cb.Binding):
 		return ErrOAuthFlowInvalid
 	case cb.ProviderError == "access_denied":
@@ -316,8 +435,8 @@ func checkCallback(flow *OAuthFlow, cb *OAuthCallback) error {
 
 // signInUser finds (or, for a new email, creates) the account an identity
 // signs in to. An existing account is never linked by email alone.
-func (s *OAuthService) signInUser(ctx context.Context, identity *OAuthIdentity) (User, error) {
-	linked, err := s.d.Accounts.GetOAuthAccount(ctx, ProviderGoogle, identity.Subject)
+func (s *OAuthService) signInUser(ctx context.Context, provider string, identity *OAuthIdentity) (User, error) {
+	linked, err := s.d.Accounts.GetOAuthAccount(ctx, provider, identity.Subject)
 	if err == nil {
 		return s.d.Users.GetUserByID(ctx, linked.UserID)
 	}
@@ -338,7 +457,7 @@ func (s *OAuthService) signInUser(ctx context.Context, identity *OAuthIdentity) 
 			return createErr
 		}
 		user = created
-		return s.d.Accounts.CreateOAuthAccount(ctx, created.ID, ProviderGoogle, identity.Subject, identity.Email)
+		return s.d.Accounts.CreateOAuthAccount(ctx, created.ID, provider, identity.Subject, identity.Email)
 	})
 	switch {
 	case errors.Is(err, ErrUserAlreadyExists):
@@ -355,25 +474,43 @@ func (s *OAuthService) signInUser(ctx context.Context, identity *OAuthIdentity) 
 	return user, nil
 }
 
-// link links identity to userID's account, and tells its owner.
-func (s *OAuthService) link(ctx context.Context, userID uuid.UUID, identity *OAuthIdentity) error {
-	switch existing, err := s.d.Accounts.GetOAuthAccount(ctx, ProviderGoogle, identity.Subject); {
-	case err == nil && existing.UserID == userID:
+// link links identity to the flow's account, and tells its owner. The
+// identity's email doesn't have to match the account's, but it must be
+// verified, as for signing in.
+func (s *OAuthService) link(ctx context.Context, flow *OAuthFlow, identity *OAuthIdentity) error {
+	if !identity.EmailVerified || identity.Email == "" {
+		return ErrOAuthEmailUnverified
+	}
+	switch existing, err := s.d.Accounts.GetOAuthAccount(ctx, flow.Provider, identity.Subject); {
+	case err == nil && existing.UserID == flow.UserID:
 		return ErrOAuthAlreadyLinked
 	case err == nil:
 		return ErrOAuthIdentityTaken
 	case !errors.Is(err, ErrUserNotFound):
 		return err
 	}
-	user, err := s.d.Users.GetUserByID(ctx, userID)
+	user, err := s.d.Users.GetUserByID(ctx, flow.UserID)
 	if err != nil {
 		return err
 	}
-	if err := s.d.Accounts.CreateOAuthAccount(ctx, userID, ProviderGoogle, identity.Subject, identity.Email); err != nil {
+	if err := s.d.Accounts.CreateOAuthAccount(ctx, flow.UserID, flow.Provider, identity.Subject, identity.Email); err != nil {
 		return err
 	}
-	s.notify(ctx, AccountEmailGoogleLinked, &user)
+	s.notify(ctx, linkNotices[flow.Provider][0], &user)
 	return nil
+}
+
+// reverify marks the flow's session re-verified (ADR-051) once the
+// provider confirms the identity linked to the account signed in.
+func (s *OAuthService) reverify(ctx context.Context, flow *OAuthFlow, identity *OAuthIdentity) error {
+	linked, err := s.d.Accounts.GetOAuthAccount(ctx, flow.Provider, identity.Subject)
+	if errors.Is(err, ErrUserNotFound) || (err == nil && linked.UserID != flow.UserID) {
+		return ErrOAuthWrongAccount
+	}
+	if err != nil {
+		return err
+	}
+	return s.d.Marks.Mark(ctx, flow.Session, ReverifyWindow)
 }
 
 // Complete redeems a hand-off from the callback, in the browser that
@@ -418,35 +555,36 @@ func (s *OAuthService) SignInMethods(ctx context.Context, userID uuid.UUID) (Sig
 }
 
 // Unlink removes the account's link to provider. It's refused when it
-// would leave no way in: an account without a password keeps its link
-// until it sets one. The account's row is locked, so two unlinks (or an
-// unlink and a future password removal) can't race past the check.
+// would leave no way in: an account without a password keeps its last
+// link. The account's row is locked first, so two unlinks can't each see
+// the other's link and both go through.
 func (s *OAuthService) Unlink(ctx context.Context, userID uuid.UUID, provider string) error {
-	if provider != ProviderGoogle {
-		return ErrOAuthNotLinked
+	if _, known := linkNotices[provider]; !known {
+		return ErrOAuthUnknownProvider
 	}
 	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		hasPassword, err := s.d.Accounts.LockUserSignIn(ctx, userID)
 		if err != nil {
 			return err
 		}
-		if !hasPassword {
-			return ErrOAuthLastSignInMethod
-		}
-		removed, err := s.d.Accounts.DeleteOAuthAccount(ctx, userID, provider)
+		accounts, linked, err := s.linked(ctx, userID, provider)
 		if err != nil {
 			return err
 		}
-		if !removed {
+		if !linked {
 			return ErrOAuthNotLinked
 		}
-		return nil
+		if !hasPassword && len(accounts) == 1 {
+			return ErrOAuthLastSignInMethod
+		}
+		_, err = s.d.Accounts.DeleteOAuthAccount(ctx, userID, provider)
+		return err
 	})
 	if err != nil {
 		return err
 	}
 	if user, getErr := s.d.Users.GetUserByID(ctx, userID); getErr == nil {
-		s.notify(ctx, AccountEmailGoogleUnlinked, &user)
+		s.notify(ctx, linkNotices[provider][1], &user)
 	}
 	return nil
 }

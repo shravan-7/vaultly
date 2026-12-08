@@ -8,18 +8,27 @@ import { buttonStyles } from "@/components/app/styles";
 import { useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { authService } from "@/services/auth";
-import { oauthErrorMessage, oauthService, type LinkedAccount } from "@/services/oauth";
+import {
+  PROVIDERS,
+  PROVIDER_NAMES,
+  oauthErrorMessage,
+  oauthService,
+  providerName,
+  type LinkedAccount,
+  type Provider,
+} from "@/services/oauth";
 
 const METHODS_KEY = ["sign-in-methods"] as const;
 
 /**
  * SignInMethods - how you get in: a password, and connected accounts
- * (Slice 4.6)
+ * (Slices 4.6, 4.7)
  *
- * Google can be linked (it's how a "Continue with Google" lands in this
+ * Google and GitHub can be linked (it's how "Continue with …" lands in this
  * account) and unlinked, both after "Confirm it's you". An account made
- * with Google has no password until it sets one, by an emailed link; until
- * then Google can't be unlinked, since it's the only way in.
+ * with a provider has no password until it sets one, by an emailed link;
+ * until then its last connected account can't be unlinked, since it's the
+ * only way in.
  */
 export function SignInMethods() {
   const queryClient = useQueryClient();
@@ -32,17 +41,19 @@ export function SignInMethods() {
   });
   const [linkSent, setLinkSent] = useState(false);
 
-  // Back from Google after linking: say how it went, once.
+  // Back from a provider after linking: say how it went, once.
   const announced = useRef(false);
   useEffect(() => {
     if (announced.current) return;
     announced.current = true;
     const params = new URLSearchParams(window.location.search);
+    const linked = params.get("linked");
     const error = params.get("oauth_error");
-    if (params.get("linked") === "google") {
-      toast.success("Google linked", "You can now sign in with Google.");
+    if (linked) {
+      const name = providerName(linked);
+      toast.success(`${name} linked`, `You can now sign in with ${name}.`);
     } else if (error) {
-      toast.error("Google wasn't linked", oauthErrorMessage(error));
+      toast.error("That didn't work", oauthErrorMessage(error, params.get("provider")));
     } else {
       return;
     }
@@ -50,17 +61,19 @@ export function SignInMethods() {
   }, []);
 
   const link = useMutation({
-    mutationFn: () => oauthService.linkGoogle(),
+    mutationFn: (provider: Provider) => oauthService.link(provider),
     onSuccess: (url) => window.location.assign(url),
-    onError: (err) => toast.error("Couldn't link Google", getErrorMessage(err)),
+    onError: (err, provider) =>
+      toast.error(`Couldn't link ${PROVIDER_NAMES[provider]}`, getErrorMessage(err)),
   });
   const unlink = useMutation({
-    mutationFn: () => oauthService.unlinkGoogle(),
-    onSuccess: () => {
-      toast.success("Google unlinked");
+    mutationFn: (provider: Provider) => oauthService.unlink(provider),
+    onSuccess: (_, provider) => {
+      toast.success(`${PROVIDER_NAMES[provider]} unlinked`);
       void queryClient.invalidateQueries({ queryKey: METHODS_KEY });
     },
-    onError: (err) => toast.error("Couldn't unlink Google", getErrorMessage(err)),
+    onError: (err, provider) =>
+      toast.error(`Couldn't unlink ${PROVIDER_NAMES[provider]}`, getErrorMessage(err)),
   });
   const setPassword = useMutation({
     mutationFn: (email: string) => authService.requestPasswordReset(email),
@@ -75,9 +88,12 @@ export function SignInMethods() {
     return <LoadError what="your sign-in methods" onRetry={() => void methods.refetch()} />;
   }
   const { hasPassword, accounts } = methods.data;
-  const google: LinkedAccount | undefined = accounts.find((a) => a.provider === "google");
-  const googleOn = providers.data?.includes("google") ?? false;
   const email = me.data?.email;
+  // The last way in: no password, and a single connected account.
+  const onlyWayIn = !hasPassword && accounts.length === 1;
+  const rows = PROVIDERS.filter(
+    (p) => providers.data?.includes(p) || accounts.some((a) => a.provider === p),
+  );
 
   return (
     <section aria-labelledby="sign-in-methods" className="border-env-line rounded-sm border">
@@ -103,7 +119,7 @@ export function SignInMethods() {
                 ? "Sign in with your email and password."
                 : linkSent
                   ? `We emailed ${email ?? "you"} a link to set your password. Setting it signs you out everywhere.`
-                  : "You sign in with Google. A password is needed for two-factor authentication and to unlink Google."}
+                  : "You sign in with a connected account. A password is needed for two-factor authentication."}
             </span>
           </span>
           {!hasPassword && !linkSent && (
@@ -117,48 +133,73 @@ export function SignInMethods() {
             </button>
           )}
         </li>
-        {(google || googleOn) && (
-          <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
-            <span className="min-w-0 flex-1">
-              <span className="text-env-cream block text-[14px]">
-                Google{" "}
-                <span className="text-env-cream-dim text-[12.5px]">
-                  · {google ? "linked" : "not linked"}
-                </span>
-              </span>
-              <span className="text-env-cream-mid block text-[12.5px]">
-                {google ? (
-                  <>
-                    Signs in as <span className="env-num text-env-cream">{google.email}</span>.
-                    {!hasPassword && " Set a password before unlinking it."}
-                  </>
-                ) : (
-                  "Sign in with “Continue with Google”."
-                )}
-              </span>
-            </span>
-            {google ? (
-              <button
-                type="button"
-                className={buttonStyles.ghost}
-                disabled={!hasPassword || unlink.isPending}
-                onClick={() => unlink.mutate()}
-              >
-                Unlink Google
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={buttonStyles.outline}
-                disabled={link.isPending}
-                onClick={() => link.mutate()}
-              >
-                Link Google
-              </button>
-            )}
-          </li>
-        )}
+        {rows.map((provider) => (
+          <ProviderRow
+            key={provider}
+            provider={provider}
+            account={accounts.find((a) => a.provider === provider)}
+            onlyWayIn={onlyWayIn}
+            busy={link.isPending || unlink.isPending}
+            onLink={() => link.mutate(provider)}
+            onUnlink={() => unlink.mutate(provider)}
+          />
+        ))}
       </ul>
     </section>
+  );
+}
+
+function ProviderRow({
+  provider,
+  account,
+  onlyWayIn,
+  busy,
+  onLink,
+  onUnlink,
+}: {
+  provider: Provider;
+  account: LinkedAccount | undefined;
+  onlyWayIn: boolean;
+  busy: boolean;
+  onLink: () => void;
+  onUnlink: () => void;
+}) {
+  const name = PROVIDER_NAMES[provider];
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+      <span className="min-w-0 flex-1">
+        <span className="text-env-cream block text-[14px]">
+          {name}{" "}
+          <span className="text-env-cream-dim text-[12.5px]">
+            · {account ? "linked" : "not linked"}
+          </span>
+        </span>
+        <span className="text-env-cream-mid block text-[12.5px]">
+          {account ? (
+            <>
+              Signs in as <span className="env-num text-env-cream">{account.email}</span>.
+              {onlyWayIn &&
+                ` It's your only way in: set a password or link another account before unlinking it.`}
+            </>
+          ) : (
+            `Sign in with “Continue with ${name}”.`
+          )}
+        </span>
+      </span>
+      {account ? (
+        <button
+          type="button"
+          className={buttonStyles.ghost}
+          disabled={onlyWayIn || busy}
+          onClick={onUnlink}
+        >
+          Unlink {name}
+        </button>
+      ) : (
+        <button type="button" className={buttonStyles.outline} disabled={busy} onClick={onLink}>
+          Link {name}
+        </button>
+      )}
+    </li>
   );
 }

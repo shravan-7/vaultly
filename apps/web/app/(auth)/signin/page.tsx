@@ -11,7 +11,7 @@ import { useSession } from "@/lib/auth";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { Logo } from "@/components/logo";
 import { TwoFactorStep } from "@/components/auth/two-factor-step";
-import { GoogleButton } from "@/components/auth/google-button";
+import { ProviderButtons } from "@/components/auth/provider-buttons";
 import { oauthErrorMessage } from "@/services/oauth";
 import { safeNextPath, useLocationValue } from "@/lib/use-location";
 
@@ -37,10 +37,12 @@ export default function LoginPage() {
   const justReset = useLocationValue(
     (location) => new URLSearchParams(location.search).get("reset") === "1",
   );
-  // Back from Google without signing in (Slice 4.6): why.
-  const oauthError = useLocationValue(
-    (location) => new URLSearchParams(location.search).get("oauth_error") ?? "",
-  );
+  // Back from a provider without signing in (Slices 4.6, 4.7): why.
+  const oauthError = useLocationValue((location) => {
+    const params = new URLSearchParams(location.search);
+    const code = params.get("oauth_error");
+    return code ? oauthErrorMessage(code, params.get("provider")) : "";
+  });
 
   const {
     register,
@@ -125,7 +127,7 @@ export default function LoginPage() {
           )}
           {oauthError && !error && (
             <p role="alert" className="env-num text-env-red-print mb-6 text-[12px] leading-relaxed">
-              {oauthErrorMessage(oauthError)}
+              {oauthError}
             </p>
           )}
 
@@ -246,7 +248,7 @@ export default function LoginPage() {
               </button>
             </form>
           )}
-          {!challenge && <GoogleButton next={next} disabled={isLoading} />}
+          {!challenge && <ProviderButtons next={next} disabled={isLoading} />}
 
           <div className="env-num text-env-ink-mid border-env-cream-line mt-6 border-t pt-5 text-center text-[12.5px]">
             No vault yet?{" "}
