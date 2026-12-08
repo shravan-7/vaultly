@@ -99,6 +99,8 @@ func main() {
 		Workspace: middleware.RequireWorkspace(svcs.workspaces, zapLog),
 		// Workspaces need a verified email (Slice 4.1, ADR-048).
 		Verified: middleware.RequireVerifiedEmail(postgres.NewUserStore(db), zapLog),
+		// Sensitive actions need recent re-verification (Slice 4.4, ADR-051).
+		Reverified: middleware.RequireRecentVerification(svcs.reverify, zapLog),
 	}
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
@@ -155,6 +157,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Health:    handler.NewHealthHandler(db, rdb),
 		User:      userHandler,
 		TwoFactor: handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
+		Reverify:  handler.NewReverifyHandler(svcs.reverify),
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:     handler.NewVaultHandler(svcs.vaults),
 		Access:    handler.NewVaultAccessHandler(svcs.vaultAccess),
@@ -284,6 +287,7 @@ type services struct {
 	vaultAccess  *service.VaultAccessService
 	requests     *service.AccessRequestService
 	twoFactor    *service.TwoFactorService
+	reverify     *service.ReverifyService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -332,6 +336,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	})
 	return services{
 		twoFactor:    twoFactor,
+		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,
 		refresh:      refreshService,
 		accessTokens: accessTokenService,

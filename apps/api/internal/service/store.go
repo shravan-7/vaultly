@@ -80,6 +80,9 @@ type StoredRefreshToken struct {
 	// RotatedAt is set when the token was revoked by rotation (not by a
 	// sign-out); it opens the reuse grace window (ADR-037).
 	RotatedAt *time.Time
+	// FamilyID is the session the token belongs to: every token rotated
+	// from one sign-in shares it (ADR-051).
+	FamilyID uuid.UUID
 }
 
 // RefreshTokenStore is the persistence port for refresh tokens.
@@ -90,7 +93,9 @@ type StoredRefreshToken struct {
 // replay (a reused token triggers mass-revocation per SECURITY.md). It returns
 // ErrUserNotFound only when no row matches the hash at all.
 type RefreshTokenStore interface {
-	CreateRefreshToken(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (StoredRefreshToken, error)
+	CreateRefreshToken(ctx context.Context, userID, familyID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (StoredRefreshToken, error)
+	// GetRefreshTokenByID returns the raw row, or ErrUserNotFound.
+	GetRefreshTokenByID(ctx context.Context, id uuid.UUID) (StoredRefreshToken, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (StoredRefreshToken, error)
 	RevokeRefreshToken(ctx context.Context, id uuid.UUID) (StoredRefreshToken, error)
 	// RotateOutRefreshToken revokes a token because it was rotated, marking

@@ -71,6 +71,7 @@ func TestWorkspaces_Lifecycle(t *testing.T) {
 	assert.Equal(t, "Acme Renamed", renamed.Name)
 	assert.Equal(t, "acme-corp", renamed.Slug, "the address survives a rename")
 
+	app.reverify(t, token)
 	res = app.do(t, http.MethodDelete, "/api/v1/workspaces/"+globex.ID, nil, withBearer(token))
 	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
 
@@ -94,6 +95,7 @@ func TestWorkspaces_NonOwnerIsForbidden(t *testing.T) {
 	app.resetTables(t)
 	owner := app.signedInUser(t)
 	stranger := app.signedInUser(t)
+	app.reverify(t, stranger) // past the Slice 4.4 gate, to the membership check
 	ws := app.createWorkspace(t, owner, "Private")
 
 	for _, tc := range []struct {

@@ -52,18 +52,32 @@ func toStoredRefreshToken(t *sqlc.RefreshToken) service.StoredRefreshToken {
 		ExpiresAt: t.ExpiresAt.Time,
 		RevokedAt: revokedAt,
 		RotatedAt: optTime(t.RotatedAt),
+		FamilyID:  uuid.UUID(t.FamilyID.Bytes),
 	}
 }
 
-func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (service.StoredRefreshToken, error) {
+func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, userID, familyID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (service.StoredRefreshToken, error) {
 	t, err := s.queries(ctx).CreateRefreshToken(ctx, sqlc.CreateRefreshTokenParams{
 		UserID:    pgtype.UUID{Bytes: userID, Valid: true},
 		TokenHash: tokenHash,
 		ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
 		IpAddress: ipAddress,
 		UserAgent: pgtype.Text{String: userAgent, Valid: userAgent != ""},
+		FamilyID:  toPgUUID(familyID),
 	})
 	if err != nil {
+		return service.StoredRefreshToken{}, err
+	}
+	return toStoredRefreshToken(&t), nil
+}
+
+// GetRefreshTokenByID returns the raw row, or ErrUserNotFound.
+func (s *refreshTokenStore) GetRefreshTokenByID(ctx context.Context, id uuid.UUID) (service.StoredRefreshToken, error) {
+	t, err := s.queries(ctx).GetRefreshTokenByID(ctx, toPgUUID(id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.StoredRefreshToken{}, service.ErrUserNotFound
+		}
 		return service.StoredRefreshToken{}, err
 	}
 	return toStoredRefreshToken(&t), nil

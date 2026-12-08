@@ -65,9 +65,9 @@ func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswo
 }
 
 const createRefreshToken = `-- name: CreateRefreshToken :one
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id
 `
 
 type CreateRefreshTokenParams struct {
@@ -76,8 +76,11 @@ type CreateRefreshTokenParams struct {
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 	IpAddress *netip.Addr        `json:"ip_address"`
 	UserAgent pgtype.Text        `json:"user_agent"`
+	FamilyID  pgtype.UUID        `json:"family_id"`
 }
 
+// family_id is the session (ADR-051): new for a sign-in, carried over on
+// rotation.
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, createRefreshToken,
 		arg.UserID,
@@ -85,6 +88,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		arg.ExpiresAt,
 		arg.IpAddress,
 		arg.UserAgent,
+		arg.FamilyID,
 	)
 	var i RefreshToken
 	err := row.Scan(
@@ -97,6 +101,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		&i.UserAgent,
 		&i.CreatedAt,
 		&i.RotatedAt,
+		&i.FamilyID,
 	)
 	return i, err
 }
@@ -183,7 +188,7 @@ func (q *Queries) GetPasswordResetTokenByHash(ctx context.Context, tokenHash str
 }
 
 const getRefreshTokenByHash = `-- name: GetRefreshTokenByHash :one
-SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at FROM refresh_tokens
+SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id FROM refresh_tokens
 WHERE token_hash = $1
 LIMIT 1
 `
@@ -207,12 +212,13 @@ func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (
 		&i.UserAgent,
 		&i.CreatedAt,
 		&i.RotatedAt,
+		&i.FamilyID,
 	)
 	return i, err
 }
 
 const getRefreshTokenByID = `-- name: GetRefreshTokenByID :one
-SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at FROM refresh_tokens
+SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id FROM refresh_tokens
 WHERE id = $1
 LIMIT 1
 `
@@ -230,6 +236,7 @@ func (q *Queries) GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (Refr
 		&i.UserAgent,
 		&i.CreatedAt,
 		&i.RotatedAt,
+		&i.FamilyID,
 	)
 	return i, err
 }
@@ -392,7 +399,7 @@ const revokeRefreshToken = `-- name: RevokeRefreshToken :one
 UPDATE refresh_tokens
 SET revoked_at = now()
 WHERE id = $1
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id
 `
 
 func (q *Queries) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error) {
@@ -408,6 +415,7 @@ func (q *Queries) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (Refre
 		&i.UserAgent,
 		&i.CreatedAt,
 		&i.RotatedAt,
+		&i.FamilyID,
 	)
 	return i, err
 }
@@ -416,7 +424,7 @@ const rotateOutRefreshToken = `-- name: RotateOutRefreshToken :one
 UPDATE refresh_tokens
 SET revoked_at = now(), rotated_at = now()
 WHERE id = $1
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id
 `
 
 // Revokes a token because it was just rotated. rotated_at opens the short
@@ -434,6 +442,7 @@ func (q *Queries) RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (Re
 		&i.UserAgent,
 		&i.CreatedAt,
 		&i.RotatedAt,
+		&i.FamilyID,
 	)
 	return i, err
 }

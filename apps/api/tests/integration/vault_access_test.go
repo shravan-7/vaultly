@@ -44,6 +44,7 @@ func newAccessEnv(t *testing.T) accessEnv {
 	e := accessEnv{permEnv: permEnv{people: map[string]person{}}}
 	for _, role := range []string{"owner", "admin", "member", "viewer"} {
 		e.people[role] = app.newPerson(t)
+		app.reverify(t, e.people[role].token) // about roles, not Slice 4.4
 	}
 	owner := e.people["owner"]
 	e.ws = app.createWorkspace(t, owner.token, "Acme").ID

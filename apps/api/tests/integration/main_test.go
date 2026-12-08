@@ -251,6 +251,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Emails: accountEmails, Tx: transactor, Log: logger,
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
+	reverifySvc := service.NewReverifyService(refreshSvc, mfachallenge.NewReverifyMarks(rdb), twoFactorSvc)
 	secretStore := postgres.NewSecretStore(dbPool)
 	secretSvc := service.NewSecretService(secretStore, vaultStore, secretCipher, transactor, auditStore)
 	// Real Redis for unlock grants and the per-link unlock throttle; minimum
@@ -273,6 +274,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Health:    healthHandler,
 		User:      userHandler,
 		TwoFactor: handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
+		Reverify:  handler.NewReverifyHandler(reverifySvc),
 		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
 		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
 		Access:    handler.NewVaultAccessHandler(vaultAccess),
@@ -291,7 +293,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 	mw := router.Middleware{
 		Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
-		Verified: middleware.RequireVerifiedEmail(userStore, zap.NewNop()),
+		Verified:   middleware.RequireVerifiedEmail(userStore, zap.NewNop()),
+		Reverified: middleware.RequireRecentVerification(reverifySvc, zap.NewNop()),
 	}
 
 	// buildRouter assembles the real router over this stack with a real

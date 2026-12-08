@@ -1,3 +1,4 @@
+import { ReverifyDialog } from "@/components/account/reverify-dialog";
 import { VerificationGate } from "@/components/account/verification-gate";
 import { CommandPalette } from "@/components/app/command-palette";
 import { Sidebar } from "@/components/app/sidebar";
@@ -40,6 +41,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <CommandPalette />
+      {/* "Confirm it's you" before sensitive actions (Slice 4.4). */}
+      <ReverifyDialog />
       <Toaster />
     </div>
   );

@@ -218,6 +218,7 @@ func TestAudit_ExportCSV(t *testing.T) {
 	e := newSecretEnv(t)
 	e.create(t, map[string]any{"type": "password", "label": "=HYPERLINK(\"http://evil\")", "fields": map[string]string{"password": "p"}})
 
+	app.reverify(t, e.token)
 	res := app.do(t, http.MethodGet, "/api/v1/audit-logs/export?action=secret.created", nil, withBearer(e.token), withWorkspace(e.ws))
 	require.Equal(t, http.StatusOK, res.statusCode)
 	assert.Equal(t, "text/csv; charset=utf-8", res.header.Get("Content-Type"))

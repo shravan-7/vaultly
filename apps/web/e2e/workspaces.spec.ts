@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { registerUser, signInForFeatureTest } from "./support";
+import { PASSWORD, registerUser, signInForFeatureTest } from "./support";
 
 /**
  * Slice 1.2 against the live API: a new user creates workspaces, switches
@@ -80,6 +80,15 @@ test("workspace lifecycle: create, switch, rename, delete", async ({ page, reque
   await expect(confirmButton).toBeDisabled();
   await confirm.getByRole("textbox").fill("Acme Renamed");
   await confirmButton.click();
+
+  // A sensitive action: confirm it's you first (Slice 4.4), then it goes on.
+  const reverify = page.getByRole("dialog", { name: "Confirm it's you" });
+  await expect(reverify).toBeVisible();
+  await reverify.getByLabel("Your password").fill("not-my-password");
+  await reverify.getByRole("button", { name: "Confirm" }).click();
+  await expect(reverify.getByRole("alert")).toContainText("That password isn't right.");
+  await reverify.getByLabel("Your password").fill(PASSWORD);
+  await reverify.getByRole("button", { name: "Confirm" }).click();
 
   await page.waitForURL("**/workspaces");
   await expect(row(page, "Acme Renamed")).toHaveCount(0);

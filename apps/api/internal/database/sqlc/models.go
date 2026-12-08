@@ -460,6 +460,7 @@ type RefreshToken struct {
 	UserAgent pgtype.Text        `json:"user_agent"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	RotatedAt pgtype.Timestamptz `json:"rotated_at"`
+	FamilyID  pgtype.UUID        `json:"family_id"`
 }
 
 type RevokedAccessToken struct {

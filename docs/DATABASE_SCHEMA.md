@@ -184,6 +184,7 @@ CREATE TABLE refresh_tokens (
     expires_at  TIMESTAMPTZ NOT NULL,
     revoked_at  TIMESTAMPTZ,                            -- NULL = still valid
     rotated_at  TIMESTAMPTZ,                            -- set when revoked by rotation (000015, ADR-037)
+    family_id   UUID        NOT NULL DEFAULT gen_random_uuid(), -- the session: new at sign-in, kept on rotation (000024, ADR-051)
     ip_address  INET,
     user_agent  TEXT,
 

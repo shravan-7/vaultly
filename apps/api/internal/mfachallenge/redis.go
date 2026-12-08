@@ -159,3 +159,27 @@ func (e *EmailCodes) CountSend(ctx context.Context, userID uuid.UUID, window tim
 	n, err := countScript.Run(ctx, e.rdb, []string{"mfa:emailsends:" + userID.String()}, window.Milliseconds()).Int()
 	return n, err
 }
+
+// ReverifyMarks satisfies service.ReverifyMarks: one key per re-verified
+// session, expiring with the window (Slice 4.4, ADR-051).
+type ReverifyMarks struct {
+	rdb redis.UniversalClient
+}
+
+// NewReverifyMarks returns a ReverifyMarks.
+func NewReverifyMarks(rdb redis.UniversalClient) *ReverifyMarks {
+	return &ReverifyMarks{rdb: rdb}
+}
+
+func reverifyKey(sessionID uuid.UUID) string { return "reverify:" + sessionID.String() }
+
+// Mark records that the session re-verified, for ttl.
+func (m *ReverifyMarks) Mark(ctx context.Context, sessionID uuid.UUID, ttl time.Duration) error {
+	return m.rdb.Set(ctx, reverifyKey(sessionID), 1, ttl).Err()
+}
+
+// IsMarked reports whether the session's mark is still there.
+func (m *ReverifyMarks) IsMarked(ctx context.Context, sessionID uuid.UUID) (bool, error) {
+	n, err := m.rdb.Exists(ctx, reverifyKey(sessionID)).Result()
+	return n == 1, err
+}

@@ -157,6 +157,7 @@ func TestVaults_WorkspaceHeaderAndValidation(t *testing.T) {
 
 	// A deleted workspace takes its vaults with it.
 	app.createVault(t, token, ws.ID, map[string]string{"name": "Production"})
+	app.reverify(t, token)
 	res = app.do(t, http.MethodDelete, "/api/v1/workspaces/"+ws.ID, nil, withBearer(token))
 	require.Equal(t, http.StatusOK, res.statusCode)
 	res = app.do(t, http.MethodGet, "/api/v1/vaults", nil, withBearer(token), withWorkspace(ws.ID))

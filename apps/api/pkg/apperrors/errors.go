@@ -27,6 +27,9 @@ const (
 	Err2FARequired      ErrorCode = "2fa_required"
 	ErrInvalid2FACode   ErrorCode = "invalid_2fa_code"
 	ErrAccountLocked    ErrorCode = "account_locked"
+	// ErrReverificationRequired: a sensitive action needs the password or a
+	// code again (Slice 4.4, ADR-051).
+	ErrReverificationRequired ErrorCode = "reverification_required"
 	// ErrRefreshSuperseded: another request just rotated this refresh token;
 	// retry with the cookie it set (ADR-037).
 	ErrRefreshSuperseded ErrorCode = "refresh_superseded"

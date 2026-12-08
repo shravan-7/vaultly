@@ -28,6 +28,7 @@ func newMgmtEnv(t *testing.T) mgmtEnv {
 	e := mgmtEnv{newPermEnv(t)}
 	for _, name := range mgmtPeople {
 		e.people[name] = app.newPerson(t)
+		app.reverify(t, e.people[name].token) // about roles, not Slice 4.4
 		app.addMember(t, e.ws, e.people[name].id, name[:len(name)-1])
 	}
 	return e

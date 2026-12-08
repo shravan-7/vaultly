@@ -1,4 +1,5 @@
 import { apiClient } from "./api-client";
+import { reverifyWith } from "@/lib/auth/reverify";
 import type {
   ApiResponse,
   Invite,
@@ -112,10 +113,13 @@ export const workspaceService = {
    * password; returns the workspace as the caller now sees it (as admin).
    */
   async transfer(id: string, userId: string, password: string): Promise<Workspace> {
-    const response = await apiClient.post<ApiResponse<Workspace>>(`/workspaces/${id}/transfer`, {
-      userId,
-      password,
-    });
+    // It needs recent re-verification too (Slice 4.4): the password already
+    // typed does that, so there's no second prompt.
+    const response = await apiClient.post<ApiResponse<Workspace>>(
+      `/workspaces/${id}/transfer`,
+      { userId, password },
+      reverifyWith(password),
+    );
     return response.data.data as Workspace;
   },
 
