@@ -171,4 +171,30 @@ describe("auth interceptors: session swaps (two-factor on or off)", () => {
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     assign.mockRestore();
   });
+
+  // A refresh that fails during a swap rejects at once (it may be the swap's
+  // own refresh, which the swap is waiting on), and signs out only if the
+  // swap brings no new session.
+  it("doesn't wait on a swap when the refresh itself is refused", async () => {
+    const user = { id: "u1", email: "u@example.com", fullName: "U", emailVerified: true };
+    authStore.getState().setSession("old-token", user);
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const client = clientWithInterceptors();
+
+    let fail = () => {};
+    const swapped = swapSession(
+      () =>
+        new Promise<undefined>((_, reject) => {
+          fail = () => reject(new Error("swap failed"));
+        }),
+    );
+    await expect(client.post("/auth/refresh")).rejects.toBeInstanceOf(AxiosError);
+    expect(assign).not.toHaveBeenCalled();
+
+    fail();
+    await expect(swapped).rejects.toThrow("swap failed");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(assign).toHaveBeenCalledWith("/signin");
+    assign.mockRestore();
+  });
 });
