@@ -101,7 +101,12 @@ func (m *AuthMiddleware) RequireAuth() func(http.Handler) http.Handler {
 				return
 			}
 
-			next.ServeHTTP(w, r.WithContext(WithUserID(r.Context(), userID)))
+			ctx := WithUserID(r.Context(), userID)
+			if claims.RefreshTokenID != nil {
+				// The session, for re-verification (ADR-051).
+				ctx = WithRefreshTokenID(ctx, *claims.RefreshTokenID)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

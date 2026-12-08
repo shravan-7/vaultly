@@ -29,7 +29,7 @@ func NewRefreshTokenStore() *RefreshTokenStore {
 	}
 }
 
-func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, userID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, _ string) (service.StoredRefreshToken, error) {
+func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, userID, familyID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, _ string) (service.StoredRefreshToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -37,6 +37,7 @@ func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, userID uuid.UU
 		ID:        uuid.New(),
 		UserID:    userID,
 		ExpiresAt: expiresAt,
+		FamilyID:  familyID,
 	}
 	s.byHash[tokenHash] = &token
 	s.lastCreateIP = ipAddress
@@ -106,6 +107,18 @@ func (s *RefreshTokenStore) RotateOutRefreshToken(ctx context.Context, id uuid.U
 	for _, token := range s.byHash {
 		if token.ID == id {
 			token.RotatedAt = token.RevokedAt
+			return *token, nil
+		}
+	}
+	return service.StoredRefreshToken{}, service.ErrUserNotFound
+}
+
+// GetRefreshTokenByID returns the raw row, or ErrUserNotFound.
+func (s *RefreshTokenStore) GetRefreshTokenByID(_ context.Context, id uuid.UUID) (service.StoredRefreshToken, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, token := range s.byHash {
+		if token.ID == id {
 			return *token, nil
 		}
 	}

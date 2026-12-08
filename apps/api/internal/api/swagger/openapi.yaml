@@ -693,6 +693,46 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/reverify:
+    post:
+      tags: [Auth]
+      operationId: reverify
+      summary: Confirm it's you before a sensitive action
+      description: |
+        Slice 4.4, ADR-051. The password for an account without two-factor,
+        or a code (authenticator, email or backup) with it. Marks this
+        session re-verified for 10 minutes. Deleting a workspace, transferring
+        it and the CSV exports answer 403 `reverification_required` without it.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string, maxLength: 256 }
+                code: { type: string, maxLength: 64 }
+            example: { password: "correct horse battery staple" }
+      responses:
+        "200":
+          description: Re-verified.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [verifiedUntil]
+                    properties:
+                      verifiedUntil: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/auth/verify-email:
     post:
       tags: [Auth]
@@ -2520,6 +2560,9 @@ components:
         member of the workspace. `forbidden`: the caller's role doesn't allow
         the action (ADR-042). `vault_access_denied`: the vault is in the
         caller's workspace, but they hold no live grant for it (ADR-044).
+        `reverification_required`: a sensitive action (deleting or
+        transferring a workspace, the CSV exports) needs `POST
+        /auth/reverify` first (ADR-051).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }

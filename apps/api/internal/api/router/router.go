@@ -1,6 +1,7 @@
 package router
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -16,6 +17,9 @@ import (
 	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
+
+// errReverifyUnwired: Setup was given no re-verification gate or handler.
+var errReverifyUnwired = errors.New("router: the re-verification gate and handler are required")
 
 // RateLimits holds the rate-limiting middleware for each route group.
 type RateLimits struct {
@@ -33,6 +37,8 @@ type Handlers struct {
 	User   *handler.UserHandler
 	// TwoFactor serves /auth/2fa (Slice 4.2).
 	TwoFactor *handler.TwoFactorHandler
+	// Reverify serves POST /auth/reverify (Slice 4.4).
+	Reverify  *handler.ReverifyHandler
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
 	Access    *handler.VaultAccessHandler
@@ -55,6 +61,10 @@ type Middleware struct {
 	// Verified lets only users with a verified email through
 	// (middleware.RequireVerifiedEmail; Slice 4.1). Nil passes everyone.
 	Verified func(http.Handler) http.Handler
+	// Reverified guards sensitive actions: the session must have
+	// re-verified recently (middleware.RequireRecentVerification; Slice
+	// 4.4, ADR-051). Required: Setup fails without it.
+	Reverified func(http.Handler) http.Handler
 }
 
 // Setup configures all routes for the API server and returns the assembled
@@ -70,6 +80,11 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
 	// startup error (returned to main, which fatals), preserving the fail-fast
 	// posture ADR-020 established for Gin's SetTrustedProxies.
+	// The re-verification gate fails closed: a missing one would let every
+	// sensitive action through unasked (Slice 4.4).
+	if mw.Reverified == nil || h.Reverify == nil {
+		return nil, errReverifyUnwired
+	}
 	trusted, err := middleware.ParseTrustedProxies(trustedProxies)
 	if err != nil {
 		return nil, fmt.Errorf("configure trusted proxies: %w", err)
@@ -106,10 +121,8 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 		r.Get("/docs/openapi.yaml", docs.Spec)
 	}
 
-	verified := mw.Verified
-	if verified == nil {
-		verified = func(next http.Handler) http.Handler { return next }
-	}
+	verified := orPass(mw.Verified)
+	reverified := mw.Reverified
 
 	// API v1 routes
 	r.Route("/api/v1", func(r chi.Router) {
@@ -149,6 +162,8 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			r.Post("/auth/2fa/email/enable", h.TwoFactor.EnableEmailOTP)
 			r.Post("/auth/2fa/email/disable", h.TwoFactor.DisableEmailOTP)
 			r.Post("/auth/2fa/email/code", h.TwoFactor.SendConfirmCode)
+			// Re-verification before sensitive actions (Slice 4.4, ADR-051).
+			r.Post("/auth/reverify", h.Reverify.Reverify)
 			// The invitee's side (Slice 2.5): the token is in the body.
 			r.Post("/invites/inspect", h.Invite.Inspect)
 			r.Post("/invites/accept", h.Invite.Accept)
@@ -156,7 +171,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			// Workspace management (Slice 1.2). The workspace comes from the
 			// path: these routes manage workspaces rather than act in one.
 			// All but the list need a verified email (Slice 4.1, ADR-048).
-			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, verified) })
+			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, verified, reverified) })
 
 			// Workspace-scoped routes: a verified email (Slice 4.1), then
 			// X-Workspace-ID is verified once here, and handlers read the
@@ -164,7 +179,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			r.Group(func(r chi.Router) {
 				r.Use(verified)
 				r.Use(mw.Workspace)
-				mountWorkspaceScoped(r, h)
+				mountWorkspaceScoped(r, h, reverified)
 			})
 		})
 
@@ -212,23 +227,24 @@ func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
 
 // mountWorkspaces mounts /workspaces: managing workspaces, their members and
 // their invitations. The workspace comes from the path.
-func mountWorkspaces(r chi.Router, h *Handlers, verified func(http.Handler) http.Handler) {
+func mountWorkspaces(r chi.Router, h *Handlers, verified, reverified func(http.Handler) http.Handler) {
 	// Listing your workspaces stays open while unverified: it's how the app
 	// learns there's nothing to show yet.
 	r.Get("/", h.Workspace.List)
 	r.Group(func(r chi.Router) {
 		r.Use(verified)
-		mountWorkspaceManagement(r, h)
+		mountWorkspaceManagement(r, h, reverified)
 	})
 }
 
 // mountWorkspaceManagement mounts the /workspaces routes that create or act
-// on a workspace.
-func mountWorkspaceManagement(r chi.Router, h *Handlers) {
+// on a workspace. Deleting a workspace and handing it over need recent re-verification
+// (Slice 4.4).
+func mountWorkspaceManagement(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	r.Post("/", h.Workspace.Create)
 	r.Get("/{id}", h.Workspace.Get)
 	r.Patch("/{id}", h.Workspace.Update)
-	r.Delete("/{id}", h.Workspace.Delete)
+	r.With(reverified).Delete("/{id}", h.Workspace.Delete)
 	// Any member sees who else is in the workspace (Slice 2.3).
 	r.Get("/{id}/members", h.Workspace.Members)
 	// Managing them (Slice 2.6): change a role, remove someone, or leave.
@@ -236,7 +252,7 @@ func mountWorkspaceManagement(r chi.Router, h *Handlers) {
 	r.Delete("/{id}/members/{uid}", h.Member.Remove)
 	r.Post("/{id}/leave", h.Member.Leave)
 	// Hand the workspace to an admin (Slice 2.7): owner only, with password.
-	r.Post("/{id}/transfer", h.Member.Transfer)
+	r.With(reverified).Post("/{id}/transfer", h.Member.Transfer)
 	// Invitations, for those who manage members (Slice 2.5).
 	r.Get("/{id}/invites", h.Invite.List)
 	r.Post("/{id}/invites", h.Invite.Create)
@@ -246,21 +262,21 @@ func mountWorkspaceManagement(r chi.Router, h *Handlers) {
 
 // mountWorkspaceScoped mounts the routes that act inside the verified
 // workspace: vaults, and the secrets inside them (values only on
-// ?reveal=true).
-func mountWorkspaceScoped(r chi.Router, h *Handlers) {
+// ?reveal=true). The CSV exports need recent re-verification (Slice 4.4).
+func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	// Tags in use across the workspace, for autocomplete (Slice 1.6).
 	r.Get("/tags", h.Secret.Tags)
 
 	// The append-only audit log (Slice 1.7).
 	r.Get("/audit-logs", h.Audit.List)
 	r.Get("/audit-logs/actors", h.Audit.Actors)
-	r.Get("/audit-logs/export", h.Audit.Export)
+	r.With(reverified).Get("/audit-logs/export", h.Audit.Export)
 
 	// Access review (Slice 3.4): the workspace's grants (owners and admins)
 	// and your own.
 	r.Get("/vault-access", h.Access.Overview)
 	r.Get("/vault-access/mine", h.Access.Mine)
-	r.Get("/vault-access/export", h.Access.Export)
+	r.With(reverified).Get("/vault-access/export", h.Access.Export)
 
 	// Access requests (Slice 3.2, ADR-045).
 	r.Get("/access-requests", h.Requests.List)
@@ -345,3 +361,11 @@ func loggedPath(path string) string {
 }
 
 const redactedSegment = "[redacted]"
+
+// orPass returns mw, or a middleware that passes everything if it's nil.
+func orPass(mw func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	if mw == nil {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return mw
+}

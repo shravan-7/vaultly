@@ -29,6 +29,8 @@ func newPermEnv(t *testing.T) permEnv {
 	e := permEnv{people: map[string]person{}}
 	for _, role := range []string{"owner", "admin", "member", "viewer"} {
 		e.people[role] = app.newPerson(t)
+		// These tests are about roles: everyone has re-verified (Slice 4.4).
+		app.reverify(t, e.people[role].token)
 	}
 	owner := e.people["owner"]
 	e.ws = app.createWorkspace(t, owner.token, "Acme").ID

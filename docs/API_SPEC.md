@@ -587,6 +587,29 @@ Rules:
 
 **Auth required:** Yes. Emails a code to confirm a change (turning a method off, new backup codes). **202**.
 
+### Re-verification (Slice 4.4, ADR-051)
+
+Before a sensitive action, the session must have confirmed it's the account's owner in the last 10 minutes. Otherwise the action answers **403** `reverification_required` ("Confirm it's you to continue."); re-verify and retry.
+
+Gated actions:
+- `DELETE /workspaces/{id}`
+- `POST /workspaces/{id}/transfer`
+- `GET /audit-logs/export`
+- `GET /vault-access/export`
+
+Turning a second factor off and new backup codes already take the password and a code, so they aren't gated again.
+
+#### POST /auth/reverify
+
+**Auth required:** Yes. `{ "password": "…" }` for an account without two-factor, or `{ "code": "<app, email or backup code>" }` with it. Codes by email come from `POST /auth/2fa/email/code`.
+
+**200:** `{ "verifiedUntil": "2026-12-08T10:10:00Z" }`. This session only (it lasts across token refreshes; other devices re-verify on their own).
+
+Errors:
+- **400** for a wrong password or code. The `field` is `password` or `code`; asking for the wrong one (a password when two-factor is on) also names the field that's needed.
+- **429** when email codes are locked (ADR-050).
+- **401** `account_locked` after too many wrong answers (ADR-027).
+
 ---
 
 ## 6. Workspace Endpoints

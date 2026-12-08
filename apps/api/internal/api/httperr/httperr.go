@@ -65,7 +65,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromTwoFactorError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromTwoFactorError, fromReverifyError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -96,6 +96,23 @@ func fromTwoFactorError(err error) *apperrors.AppError {
 			return apperrors.New(apperrors.ErrRateLimitExceeded,
 				fmt.Sprintf("Too many wrong codes. Try again in %d minutes.", max(minutes, 1)), http.StatusTooManyRequests).WithField("code")
 		}
+		return nil
+	}
+}
+
+// fromReverifyError maps the re-verification errors (Slice 4.4, ADR-051).
+// A token that names no session is 401: refreshing gets one that does.
+func fromReverifyError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrReverifyCodeRequired):
+		return apperrors.ValidationError("Enter a code from your authenticator app or email, or a backup code.", "code")
+	case errors.Is(err, service.ErrReverifyPasswordRequired):
+		return apperrors.ValidationError("Enter your password.", "password")
+	case errors.Is(err, service.ErrReverificationRequired):
+		return apperrors.New(apperrors.ErrReverificationRequired, "Confirm it's you to continue.", http.StatusForbidden)
+	case errors.Is(err, service.ErrSessionUnknown):
+		return apperrors.Unauthorized("Sign in again to continue.")
+	default:
 		return nil
 	}
 }

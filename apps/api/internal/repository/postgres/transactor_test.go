@@ -93,6 +93,7 @@ func seedRefreshToken(t *testing.T, q *sqlc.Queries, hash string) sqlc.RefreshTo
 		ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(24 * time.Hour), Valid: true},
 		IpAddress: nil,
 		UserAgent: pgtype.Text{String: "TestAgent", Valid: true},
+		FamilyID:  pgtype.UUID{Bytes: uuid.New(), Valid: true},
 	})
 	require.NoError(t, err)
 	return token

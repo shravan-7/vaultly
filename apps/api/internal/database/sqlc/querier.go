@@ -52,6 +52,8 @@ type Querier interface {
 	// nor revoked; an open invite may still have expired.
 	CreateInvite(ctx context.Context, arg CreateInviteParams) (WorkspaceInvite, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
+	// family_id is the session (ADR-051): new for a sign-in, carried over on
+	// rotation.
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	// Secret queries (Slice 1.4). Every query is scoped by vault_id AND
 	// workspace_id (SECURITY.md §8, layer 1). fields_enc is selected only by the

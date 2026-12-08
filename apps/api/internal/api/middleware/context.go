@@ -51,3 +51,23 @@ func UserIDFromContext(ctx context.Context) (uuid.UUID, error) {
 	}
 	return id, nil
 }
+
+// refreshTokenIDKey carries the access token's rti claim: the refresh token
+// it was issued with, which names its session (ADR-051).
+type refreshTokenIDKey struct{}
+
+// WithRefreshTokenID returns a copy of ctx carrying the access token's
+// refresh token id.
+func WithRefreshTokenID(ctx context.Context, id uuid.UUID) context.Context {
+	return context.WithValue(ctx, refreshTokenIDKey{}, id)
+}
+
+// RefreshTokenIDFromContext returns the access token's refresh token id,
+// or nil if it had none.
+func RefreshTokenIDFromContext(ctx context.Context) *uuid.UUID {
+	id, ok := ctx.Value(refreshTokenIDKey{}).(uuid.UUID)
+	if !ok {
+		return nil
+	}
+	return &id
+}

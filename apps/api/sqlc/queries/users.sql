@@ -16,8 +16,10 @@ VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: CreateRefreshToken :one
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent)
-VALUES ($1, $2, $3, $4, $5)
+-- family_id is the session (ADR-051): new for a sign-in, carried over on
+-- rotation.
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- Returns the row for a hash REGARDLESS of revoked/expired state. The

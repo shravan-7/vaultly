@@ -1,5 +1,7 @@
 package dto
 
+import "time"
+
 // Two-factor authentication (Slice 4.2, ADR-049).
 
 // MFAChallengeResponse answers a correct password for an account with
@@ -59,4 +61,16 @@ type TwoFactorConfirmRequest struct {
 type TwoFactorChangedResponse struct {
 	BackupCodes []string       `json:"backupCodes,omitempty"`
 	Session     *LoginResponse `json:"session,omitempty"`
+}
+
+// ReverifyRequest proves it's the account's owner before a sensitive action
+// (Slice 4.4): the password, or a code when two-factor is on.
+type ReverifyRequest struct {
+	Password string `json:"password,omitempty" validate:"max=256"`
+	Code     string `json:"code,omitempty" validate:"max=64"`
+}
+
+// ReverifyResponse says until when this session counts as re-verified.
+type ReverifyResponse struct {
+	VerifiedUntil time.Time `json:"verifiedUntil"`
 }

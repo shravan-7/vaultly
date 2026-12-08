@@ -1,7 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { API_BASE } from "./env";
-import { apiToken, registerUser, seedVault, seedWorkspace, signInForFeatureTest } from "./support";
+import {
+  PASSWORD,
+  apiToken,
+  registerUser,
+  seedVault,
+  seedWorkspace,
+  signInForFeatureTest,
+} from "./support";
 
 /**
  * Slice 1.7 against the live API: opening a secret in the UI is recorded;
@@ -58,6 +65,10 @@ test("audit log records openings and changes, filters and exports", async ({ pag
   await page.getByLabel("Resource").selectOption("secret");
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
+  // Exports ask to confirm it's you first (Slice 4.4).
+  const reverify = page.getByRole("dialog", { name: "Confirm it's you" });
+  await reverify.getByLabel("Your password").fill(PASSWORD);
+  await reverify.getByRole("button", { name: "Confirm" }).click();
   const download = await downloading;
   expect(download.suggestedFilename()).toMatch(/^audit-log-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await download.path()) ?? "", "utf8");

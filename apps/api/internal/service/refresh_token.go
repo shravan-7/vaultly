@@ -27,6 +27,9 @@ var (
 	// as theft: nothing is revoked, nothing is issued, and the client retries
 	// with the cookie the winning request set (ADR-037).
 	ErrRefreshTokenSuperseded = errors.New("refresh token was just rotated")
+
+	// ErrSessionUnknown: the access token names no session of its user.
+	ErrSessionUnknown = errors.New("session not found")
 )
 
 // RefreshReuseGrace is how long after a refresh token is revoked a reuse
@@ -77,12 +80,18 @@ func NewRefreshTokenService(store RefreshTokenStore, tx Transactor, sessions Ses
 // stored as NULL rather than failing the request — the IP is for audit, not
 // auth.
 func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
+	return s.issue(ctx, userID, uuid.New(), ttl, ipAddress, userAgent)
+}
+
+// issue stores a new refresh token in the session familyID: a new family
+// for a sign-in, the same one on rotation (ADR-051).
+func (s *RefreshTokenService) issue(ctx context.Context, userID, familyID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
 	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return nil, err
 	}
 
-	created, err := s.store.CreateRefreshToken(ctx, userID, token.Hash, token.ExpiresAt, parseIP(ipAddress), userAgent)
+	created, err := s.store.CreateRefreshToken(ctx, userID, familyID, token.Hash, token.ExpiresAt, parseIP(ipAddress), userAgent)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +158,7 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 		if _, revokeErr := s.store.RotateOutRefreshToken(ctx, stored.ID); revokeErr != nil {
 			return revokeErr
 		}
-		issued, issueErr := s.Issue(ctx, userID, ttl, ipAddress, userAgent)
+		issued, issueErr := s.issue(ctx, userID, stored.FamilyID, ttl, ipAddress, userAgent)
 		if issueErr != nil {
 			return issueErr
 		}
@@ -221,6 +230,20 @@ func (s *RefreshTokenService) reissue(ctx context.Context, oldPlain, oldHash str
 		return nil
 	}
 	return next
+}
+
+// SessionFamily returns the session (family) of the refresh token an access
+// token was issued with, if that token is userID's (ADR-051). Revoked
+// tokens still name their session: an access token outlives a rotation.
+func (s *RefreshTokenService) SessionFamily(ctx context.Context, userID, refreshTokenID uuid.UUID) (uuid.UUID, error) {
+	t, err := s.store.GetRefreshTokenByID(ctx, refreshTokenID)
+	if errors.Is(err, ErrUserNotFound) || (err == nil && t.UserID != userID) {
+		return uuid.Nil, ErrSessionUnknown
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return t.FamilyID, nil
 }
 
 // Revoke revokes a specific refresh token by ID.

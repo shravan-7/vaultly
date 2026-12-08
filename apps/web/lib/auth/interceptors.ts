@@ -1,6 +1,7 @@
 import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
 import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
+import { onReverifyError } from "./reverify";
 import { authStore } from "./store";
 
 /**
@@ -104,6 +105,11 @@ export function registerAuthInterceptors(client: AxiosInstance): void {
   client.interceptors.request.use(onRequest);
   client.interceptors.response.use(undefined, (error: AxiosError) =>
     onResponseError(client, error),
+  );
+  // After 401 recovery: a sensitive action asks to re-verify, then retries
+  // (Slice 4.4).
+  client.interceptors.response.use(undefined, (error: AxiosError) =>
+    onReverifyError(client, error),
   );
 }
 

@@ -81,6 +81,7 @@ func TestTransfer_Refusals(t *testing.T) {
 	res := e.transfer(t, "owner", "member", "not-my-password")
 	assert.Equal(t, http.StatusUnprocessableEntity, res.statusCode, string(res.body))
 	e.people["outsider"] = app.newPerson(t)
+	app.reverify(t, e.people["outsider"].token)
 	res = e.transfer(t, "owner", "outsider", testPassword)
 	assert.Equal(t, http.StatusUnprocessableEntity, res.statusCode, string(res.body))
 	res = e.transfer(t, "outsider", "admin", testPassword)

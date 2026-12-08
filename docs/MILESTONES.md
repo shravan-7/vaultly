@@ -668,11 +668,13 @@ An emailed one-time code as a second factor.
 Password or code again, within 10 minutes, before account and workspace takeover-grade actions.
 
 **Acceptance Criteria:**
-- [ ] The listed sensitive actions require recent verification (403 `reverification_required` otherwise)
-- [ ] Verifying lasts 10 minutes, for that session only
-- [ ] The app prompts once and retries the action
-- [ ] Integration tests cover the gate, the window and session scoping
-- [ ] E2E: deleting a workspace prompts for re-verification, then succeeds
+- [x] The listed sensitive actions require recent verification (403 `reverification_required` otherwise)
+- [x] Verifying lasts 10 minutes, for that session only
+- [x] The app prompts once and retries the action
+- [x] Integration tests cover the gate, the window and session scoping
+- [x] E2E: deleting a workspace prompts for re-verification, then succeeds
+
+Gated: deleting and transferring a workspace, and the audit and vault-access CSV exports. Turning 2FA off and new backup codes already take the password and a code. Password and email changes have no endpoints yet; they go behind the gate when added (ADR-051).
 
 ---
 
