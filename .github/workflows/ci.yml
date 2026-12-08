@@ -25,9 +25,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # A newer push to a PR supersedes the run in progress. Runs on main are
-  # never cancelled: each merge gets its own complete result.
+  # A newer push to a PR supersedes the run in progress. Every other run
+  # (each merge to main, scheduled, manual) gets a group of its own, so none
+  # is cancelled, not even while waiting: a shared group keeps only the
+  # newest pending run.
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -62,6 +64,7 @@ jobs:
               - '.nvmrc'
             ci:
               - '.github/workflows/**'
+              - '.github/actions/**'
 
   web:
     name: Web · lint, format, types, unit tests, build
