@@ -255,11 +255,12 @@ func TestGoogle_IDTokenChecks(t *testing.T) {
 	app.resetTables(t)
 	t.Cleanup(func() { app.google.Tamper(nil) })
 	cases := map[string]func(jwt.MapClaims){
-		"audience": func(c jwt.MapClaims) { c["aud"] = "someone-else" },
-		"expired":  func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Hour).Unix() },
-		"issuer":   func(c jwt.MapClaims) { c["iss"] = "https://evil.example" },
-		"nonce":    func(c jwt.MapClaims) { c["nonce"] = "another-flow" },
-		"no nonce": func(c jwt.MapClaims) { delete(c, "nonce") },
+		"audience":   func(c jwt.MapClaims) { c["aud"] = "someone-else" },
+		"expired":    func(c jwt.MapClaims) { c["exp"] = time.Now().Add(-time.Hour).Unix() },
+		"issuer":     func(c jwt.MapClaims) { c["iss"] = "https://evil.example" },
+		"nonce":      func(c jwt.MapClaims) { c["nonce"] = "another-flow" },
+		"no nonce":   func(c jwt.MapClaims) { delete(c, "nonce") },
+		"no subject": func(c jwt.MapClaims) { delete(c, "sub") },
 	}
 	for name, tamper := range cases {
 		t.Run(name, func(t *testing.T) {

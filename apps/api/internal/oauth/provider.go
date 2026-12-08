@@ -27,6 +27,7 @@ const providerTimeout = 10 * time.Second
 var (
 	errNonceMismatch = errors.New("oauth: ID token nonce mismatch")
 	errNoIDToken     = errors.New("oauth: no id_token in token response")
+	errNoSubject     = errors.New("oauth: ID token has no subject")
 )
 
 // Config configures an OIDC client.
@@ -133,6 +134,10 @@ func (o *OIDC) Exchange(ctx context.Context, code, verifier, nonce string) (serv
 	}
 	if idToken.Nonce == "" || idToken.Nonce != nonce {
 		return service.OAuthIdentity{}, errNonceMismatch
+	}
+	// The subject is the identity: without one there's nothing to match.
+	if idToken.Subject == "" {
+		return service.OAuthIdentity{}, errNoSubject
 	}
 	var claims idClaims
 	if err := idToken.Claims(&claims); err != nil {

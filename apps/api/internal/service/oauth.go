@@ -342,7 +342,9 @@ func (s *OAuthService) signInUser(ctx context.Context, identity *OAuthIdentity) 
 	})
 	switch {
 	case errors.Is(err, ErrUserAlreadyExists):
-		// Someone registered the address a moment ago.
+		// Someone registered the address a moment ago (or the same identity
+		// signed up twice at once, and the other attempt made the account:
+		// signing in again finds the link).
 		return User{}, ErrOAuthAccountExists
 	case errors.Is(err, ErrOAuthIdentityTaken):
 		// The same identity signed up twice at once: the other won.
