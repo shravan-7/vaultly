@@ -1017,11 +1017,12 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 **Goal:** Enhanced secret management features.
 
 **Vertical Slices:**
-- Share Links (enhanced analytics, TTL options)
-- Share Links UI (enhanced creation form, analytics dashboard)
-- Secret Expiry Cron & Email (daily expiry check, warning emails)
-- Advanced Filtering (multi-tag, full-text search, saved filters)
-- Version History UI (timeline view, side-by-side comparison)
+- Share Link Activity (view history, status filter, opt-in email when a link is opened)
+- Share Link Options (custom expiry, sharing older versions, the sharer named on the public page)
+- Secret Expiry Warnings (warning emails, "expiring soon", extend)
+- Advanced Filtering & Search (multi-value filters, ranked search, cursor paging, workspace search)
+- Saved Filters
+- Version Comparison (timeline, field-by-field comparison, restore preview)
 
 **Features:** Enhanced share links, expiry warnings, advanced filtering, version comparison.
 

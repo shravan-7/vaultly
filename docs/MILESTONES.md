@@ -742,6 +742,7 @@ Each slice is a vertical cut (migration → service → API → web → tests) t
 - The backend-only and UI-only share slices are recut into two vertical ones: activity (5.1) and creation options (5.2).
 - "Admins notified of every share link" becomes the creator's opt-in email on each open. Admins already have the audit log, and in-app notifications are M7.
 - Branded public share pages are dropped: they need uploads (6.5). The public page names the sharer and the workspace instead.
+- Links can last up to 30 days, so wrong passwords get a lifetime cap per link; 5.2 amends ADR-036 in a new ADR.
 - Expiry itself (the daily job, the date editor, the expired banner) shipped in 1.6, so 5.3 adds only the warnings, "expiring soon" and extending.
 - Saved filters are their own slice (5.5), after filtering and search (5.4).
 
@@ -755,7 +756,7 @@ A link's view history and last view, a status filter, and an opt-in email to the
 - [ ] Share links can be filtered by status, and the status shown matches what the public page does
 - [ ] The view count, last viewed time and view history agree, including under concurrent views
 - [ ] The creator can opt in to an email on each open, rate-limited per link
-- [ ] The detail view and the list follow the existing visibility rules
+- [ ] The detail view and the list follow the existing visibility rules: a member asking for another member's link gets 404, and nobody sees links into vaults they can't open
 - [ ] Integration tests cover the status filter, view recording, the notification throttle and visibility
 - [ ] E2E: share with notifications on, open the public link, then see the view in the detail sheet and the email in Mailpit
 
@@ -769,9 +770,10 @@ A custom expiry of up to 30 days, sharing an older version, and a public page th
 
 **Acceptance Criteria:**
 - [ ] A link can expire at any time from 5 minutes to 30 days ahead, and the server rejects anything outside that range
+- [ ] A link accepts at most 700 wrong passwords over its life, then refuses unlocks
 - [ ] A link can share an older version, and the public page shows that version's values
-- [ ] The public page names the sharer and the workspace, and nothing else about the workspace
-- [ ] Integration tests cover the expiry bounds, version ownership (a version of another secret is rejected) and the public metadata
+- [ ] The public page names the sharer (display name) and the workspace, and nothing else about either; on a password link, only after unlocking
+- [ ] Integration tests cover the expiry bounds, the lifetime cap, version ownership (a version of another secret is rejected), and the public metadata with and without a password
 - [ ] E2E: share version 1 of a two-version secret with a custom expiry, open the link, and see version 1's values
 
 ---
@@ -783,12 +785,13 @@ A custom expiry of up to 30 days, sharing an older version, and a public page th
 An email 7 days before a secret expires, "expiring soon" in the app, and a one-click extend.
 
 **Acceptance Criteria:**
-- [ ] A secret expiring within 7 days produces one warning email per recipient per expiry date
-- [ ] The creator and the workspace's owners and admins receive it, and people without access don't
-- [ ] Changing the expiry date re-arms the warning
-- [ ] Expired secrets still change status daily, and extending one makes it active again
+- [ ] A secret expiring within 7 days is warned of once per expiry date, by email to each recipient
+- [ ] The creator (while they can still open the vault) and the workspace's owners and admins receive it; a creator who lost access doesn't
+- [ ] Changing or clearing the expiry date re-arms the warning; setting one less than 7 days away doesn't send one
+- [ ] Trashed secrets and those in deleted vaults or workspaces aren't warned of
+- [ ] Extending makes an expired secret active again
 - [ ] The list, detail page and dashboard show secrets that expire soon
-- [ ] Integration tests cover claiming (no double sends when runs overlap), recipients, re-arming and extending
+- [ ] Integration tests cover claiming (no double sends when runs overlap), recipients including a creator whose grant was revoked, arming rules and extending; the existing daily expiry stays covered
 - [ ] E2E: a secret expiring in 3 days shows the banner, the job sends the warning to Mailpit, and extending clears the banner
 
 ---
@@ -802,11 +805,11 @@ Multi-value filters, Any/All tags, indexed and ranked search, cursor pagination,
 **Acceptance Criteria:**
 - [ ] Several environments, types and statuses can be selected together
 - [ ] Tags match on Any or All
-- [ ] Search finds substrings of the label, description and tags, ranked by where they match
-- [ ] Cursor pagination returns every secret exactly once, even while secrets are being edited
-- [ ] Workspace search returns only secrets from vaults the caller can open
-- [ ] On a seeded vault of 50,000 secrets, `EXPLAIN` shows the new indexes in use (recorded in the PR)
-- [ ] Integration tests cover each filter, combinations, the cursor and access scoping
+- [ ] Search finds substrings of the label, description and tags, with label matches first
+- [ ] Paging through a list never returns a secret twice, and returns every secret that isn't edited meanwhile; one edited meanwhile moves to the top and shows on refresh
+- [ ] Workspace search returns only secrets from vaults the caller can open, never from deleted vaults or the trash
+- [ ] On a seeded vault of 50,000 secrets, `EXPLAIN` shows the trigram and sort indexes in use (recorded in the PR)
+- [ ] Integration tests cover each filter, combinations, the cursor (including an edit between pages) and access scoping
 - [ ] E2E: filter by two environments and a tag, remove a chip, then find a secret in another vault with ⌘K
 
 ---
@@ -814,6 +817,8 @@ Multi-value filters, Any/All tags, indexed and ranked search, cursor pagination,
 ### Slice 5.5: Saved Filters
 
 **Type:** AFK · **Blocked by:** 5.4 · **Issue:** [#141](https://github.com/shravan-7/vaultly/issues/141)
+
+Name a combination of 5.4's filters and get back to it in one click.
 
 **Acceptance Criteria:**
 - [ ] A user can save, apply, rename and delete filters
@@ -831,12 +836,13 @@ Multi-value filters, Any/All tags, indexed and ranked search, cursor pagination,
 Compare two versions field by field, preview a restore, a timeline, inline labels and finding versions.
 
 **Acceptance Criteria:**
-- [ ] Two versions can be compared, with changed fields highlighted and no values revealed
-- [ ] Revealing a comparison needs permission and is audited once
-- [ ] Restoring shows which fields will change before it's confirmed
+- [ ] Two versions can be compared, with changed fields highlighted and no values in the response until revealed
+- [ ] Comparing needs `reveal_secrets`, and each comparison is audited once
+- [ ] Restoring shows which fields will change before it's confirmed, and the preview needs `edit_secrets`
+- [ ] Restored versions show which version they came from
 - [ ] Labels can be edited inline
 - [ ] Versions can be found by label and date
-- [ ] Integration tests cover comparing (masked and revealed), permissions, the audit event and the filters
+- [ ] Integration tests cover comparing (masked and revealed), permissions for compare and preview, the audit event and the filters
 - [ ] E2E: edit a secret twice, compare v1 with v3, then restore v1 after seeing the preview
 
 ---
