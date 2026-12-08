@@ -486,7 +486,7 @@ Account matching:
 
 Two-factor still applies: a provider sign-in for an account with two-factor on gets the same challenge as a password (`POST /auth/2fa/verify`).
 
-The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`, `wrong_account` (re-verifying with a different account).
+The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`.
 
 #### GET /auth/oauth/providers
 
@@ -498,7 +498,7 @@ The start and the callback are browser navigations, so they answer with redirect
 
 #### GET /auth/oauth/{provider}/callback
 
-**Auth required:** No · per-IP rate limited. Where the provider sends the browser back. A sign-in redirects to `{APP_WEB_URL}/oauth/{provider}#code=…&next=…`: a single-use hand-off code (2 minutes) in the fragment, which never reaches a server log or a `Referer`. A link redirects to `{APP_WEB_URL}/settings/security?linked={provider}`; a re-verification back to the page it started on with `?reverified={provider}`. Errors go to `/signin` (sign-in), `/settings/security` (link) or the starting page (re-verification), with `?oauth_error=…&provider=…`.
+**Auth required:** No · per-IP rate limited. Where the provider sends the browser back. A sign-in redirects to `{APP_WEB_URL}/oauth/{provider}#code=…&next=…`: a single-use hand-off code (2 minutes) in the fragment, which never reaches a server log or a `Referer`. A link redirects to `{APP_WEB_URL}/settings/security?linked={provider}`. Errors go to `/signin` (sign-in) or `/settings/security` (link), with `?oauth_error=…&provider=…`.
 
 #### POST /auth/oauth/complete
 
@@ -532,21 +532,9 @@ The start and the callback are browser navigations, so they answer with redirect
 
 **Errors:** `404` not linked · `409 last_sign_in_method`: the account has no password and this is its only connected account. Set a password or link another first.
 
-#### POST /auth/oauth/{provider}/reverify
-
-**Auth required:** Yes. Re-verification (ADR-051) for an account **without a password**: confirms it's the owner by signing in at a linked provider.
-
-```json
-{ "next": "/workspaces" }
-```
-
-Sets the binding cookie and answers `{ "url": "…" }`. The callback marks this session re-verified for 10 minutes if the provider signed in the identity linked to this account (else `wrong_account`), and returns to `next` (a same-site path; default `/settings/security`) with `?reverified={provider}`.
-
-**Errors:** `409` the account has a password (use `POST /auth/reverify`) · `404` the provider isn't linked.
-
 #### Accounts without a password
 
-`GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with a provider re-verifies with it (above), and sets its first password through the reset link (`POST /auth/password-reset/request`), which signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: `POST /auth/reverify`, setting up an authenticator, and turning two-factor off or making new backup codes.
+`GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with a provider re-verifies with a code emailed to it (`POST /auth/2fa/email/code`, then `POST /auth/reverify` with `code`; ADR-054), and sets its first password through the reset link (`POST /auth/password-reset/request`), which signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: setting up an authenticator, and turning two-factor off or making new backup codes.
 
 ---
 

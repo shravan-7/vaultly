@@ -280,9 +280,6 @@ func mountOAuth(r chi.Router, h *handler.OAuthHandler, limits RateLimits, signed
 	r.Group(func(r chi.Router) {
 		r.Use(signedIn...)
 		r.Get("/oauth/accounts", h.SignInMethods)
-		// Re-verifying with a provider is itself how an account without a
-		// password gets past the re-verification gate (Slice 4.7).
-		r.Post("/oauth/{provider}/reverify", h.Reverify)
 		r.With(reverified).Post("/oauth/{provider}/link", h.Link)
 		r.With(reverified).Delete("/oauth/{provider}", h.Unlink)
 	})

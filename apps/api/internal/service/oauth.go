@@ -82,12 +82,6 @@ var (
 	ErrOAuthNotLinked = errors.New("not linked")
 	// ErrOAuthLastSignInMethod: unlinking would leave no way to sign in.
 	ErrOAuthLastSignInMethod = errors.New("this is the account's only way to sign in")
-	// ErrOAuthWrongAccount: re-verifying with a provider account that isn't
-	// the one linked to this account.
-	ErrOAuthWrongAccount = errors.New("that isn't the account linked here")
-	// ErrOAuthReverifyNotAllowed: re-verifying with a provider is for
-	// accounts without a password; others use their password or a code.
-	ErrOAuthReverifyNotAllowed = errors.New("confirm with your password or a code instead")
 )
 
 // OAuthIdentity is who the provider says signed in.
@@ -114,24 +108,19 @@ type OAuthMode string
 const (
 	OAuthModeSignIn OAuthMode = "signin"
 	OAuthModeLink   OAuthMode = "link"
-	// OAuthModeReverify confirms it's the account's owner (ADR-051) with a
-	// linked provider, for an account without a password.
-	OAuthModeReverify OAuthMode = "reverify"
 )
 
 // OAuthFlow is a started flow, kept server-side under its state.
 type OAuthFlow struct {
 	Mode     OAuthMode `json:"m"`
 	Provider string    `json:"p"`
-	// UserID is who's linking or re-verifying.
-	UserID uuid.UUID `json:"u,omitempty"`
-	// Session is the session (refresh-token family) re-verifying.
-	Session  uuid.UUID `json:"s,omitempty"`
+	// UserID is who's linking.
+	UserID   uuid.UUID `json:"u,omitempty"`
 	Verifier string    `json:"v"`
 	Nonce    string    `json:"n"`
 	// Binding is the hash of the browser's binding cookie.
 	Binding string `json:"b"`
-	// Next is where the web app goes afterwards (sign-in and re-verify).
+	// Next is where the web app goes afterwards (sign-in mode).
 	Next string `json:"x,omitempty"`
 }
 
@@ -188,14 +177,10 @@ type OAuthDeps struct {
 	Users     UserStore
 	Tx        Transactor
 	Emails    *AccountEmails
-	// Sessions and Marks re-verify a session with a provider (ADR-051).
-	Sessions SessionFamilies
-	Marks    ReverifyMarks
-	Log      *zap.Logger
+	Log       *zap.Logger
 }
 
-// OAuthService runs provider sign-in, linking, unlinking and
-// re-verification.
+// OAuthService runs provider sign-in, linking and unlinking.
 type OAuthService struct {
 	d OAuthDeps
 }
@@ -250,40 +235,6 @@ func (s *OAuthService) StartLink(ctx context.Context, userID uuid.UUID, provider
 		return "", ErrOAuthAlreadyLinked
 	}
 	return s.start(ctx, &OAuthFlow{Mode: OAuthModeLink, Provider: provider, UserID: userID}, binding)
-}
-
-// StartReverify starts confirming it's the account's owner with a linked
-// provider, for the session refreshTokenID belongs to. Only an account
-// without a password does this; it has no second factor either (setting
-// one up needs a password), so the provider is its strongest proof.
-func (s *OAuthService) StartReverify(ctx context.Context, userID uuid.UUID, refreshTokenID *uuid.UUID, provider, binding, next string) (string, error) {
-	if _, err := s.provider(provider); err != nil {
-		return "", err
-	}
-	if refreshTokenID == nil {
-		return "", ErrSessionUnknown
-	}
-	session, err := s.d.Sessions.SessionFamily(ctx, userID, *refreshTokenID)
-	if err != nil {
-		return "", err
-	}
-	user, err := s.d.Users.GetUserByID(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	if user.HasPassword() {
-		return "", ErrOAuthReverifyNotAllowed
-	}
-	_, linked, err := s.linked(ctx, userID, provider)
-	if err != nil {
-		return "", err
-	}
-	if !linked {
-		return "", ErrOAuthNotLinked
-	}
-	return s.start(ctx, &OAuthFlow{
-		Mode: OAuthModeReverify, Provider: provider, UserID: userID, Session: session, Next: SafeNextPath(next),
-	}, binding)
 }
 
 // linked returns the account's links and whether one is provider's.
@@ -351,14 +302,13 @@ type OAuthOutcome struct {
 	// Handoff is the single-use code the web app redeems for the sign-in
 	// (sign-in mode).
 	Handoff string
-	// Next is where the web app goes (sign-in and re-verify).
+	// Next is where the web app goes (sign-in mode).
 	Next string
 }
 
 // Callback finishes a flow: the state must be live, the provider's, and
 // started in this browser; the code is exchanged and the identity checked.
-// A sign-in hands off to the web app (Complete); a link or re-verification
-// is made here.
+// A sign-in hands off to the web app (Complete); a link is made here.
 func (s *OAuthService) Callback(ctx context.Context, cb *OAuthCallback) (OAuthOutcome, error) {
 	p, err := s.provider(cb.Provider)
 	if err != nil {
@@ -384,12 +334,8 @@ func (s *OAuthService) Callback(ctx context.Context, cb *OAuthCallback) (OAuthOu
 		return out, ErrOAuthFailed
 	}
 
-	switch flow.Mode {
-	case OAuthModeLink:
+	if flow.Mode == OAuthModeLink {
 		return out, s.link(ctx, &flow, &identity)
-	case OAuthModeReverify:
-		return out, s.reverify(ctx, &flow, &identity)
-	case OAuthModeSignIn:
 	}
 	code, err := s.handOff(ctx, &flow, &identity)
 	out.Handoff = code
@@ -498,19 +444,6 @@ func (s *OAuthService) link(ctx context.Context, flow *OAuthFlow, identity *OAut
 	}
 	s.notify(ctx, linkNotices[flow.Provider][0], &user)
 	return nil
-}
-
-// reverify marks the flow's session re-verified (ADR-051) once the
-// provider confirms the identity linked to the account signed in.
-func (s *OAuthService) reverify(ctx context.Context, flow *OAuthFlow, identity *OAuthIdentity) error {
-	linked, err := s.d.Accounts.GetOAuthAccount(ctx, flow.Provider, identity.Subject)
-	if errors.Is(err, ErrUserNotFound) || (err == nil && linked.UserID != flow.UserID) {
-		return ErrOAuthWrongAccount
-	}
-	if err != nil {
-		return err
-	}
-	return s.d.Marks.Mark(ctx, flow.Session, ReverifyWindow)
 }
 
 // Complete redeems a hand-off from the callback, in the browser that

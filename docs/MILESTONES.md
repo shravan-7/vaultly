@@ -722,7 +722,7 @@ The flow is bound to the browser that started it, and the callback hands a singl
 - [x] Integration tests run against a fake GitHub API
 - [x] E2E: sign up with GitHub (fake), then link Google too
 
-Routes now take the provider from the path. An account without a password confirms it's you with a linked provider, which is how a GitHub-only account links Google (ADR-054).
+Routes now take the provider from the path. An account without a password confirms it's you with an emailed code, which is how a GitHub-only account links Google (ADR-054).
 
 ---
 

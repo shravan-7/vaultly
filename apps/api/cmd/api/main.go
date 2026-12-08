@@ -330,7 +330,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	return services{
 		oauth: service.NewOAuthService(&service.OAuthDeps{
 			Providers: newOAuthProviders(cfg), Flows: oauth.NewFlows(rdb.Client), Accounts: postgres.NewOAuthStore(db),
-			Users: userStore, Tx: transactor, Emails: accountEmails, Sessions: refreshService, Marks: reverifyMarks, Log: log,
+			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log,
 		}),
 		twoFactor:    twoFactor,
 		reverify:     service.NewReverifyService(refreshService, reverifyMarks, twoFactor),

@@ -380,9 +380,10 @@ func TestGoogle_PasswordlessAccount(t *testing.T) {
 	session, refresh := app.signInWithGoogle(t, googleIdentity(uniqueEmail()))
 	token := session.AccessToken
 
+	// Re-verifying asks for an emailed code, not a password (ADR-054).
 	res := app.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"password": testPassword})
-	assert.Equal(t, http.StatusConflict, res.statusCode)
-	requireErrorCode(t, res.body, "password_not_set")
+	assert.Equal(t, http.StatusBadRequest, res.statusCode)
+	assert.Contains(t, string(res.body), `"field":"code"`)
 
 	res = app.authed(t, token, http.MethodPost, "/auth/2fa/totp/setup", map[string]string{"password": testPassword})
 	assert.Equal(t, http.StatusConflict, res.statusCode)

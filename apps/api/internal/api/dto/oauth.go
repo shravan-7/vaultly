@@ -14,8 +14,7 @@ type OAuthCompleteRequest struct {
 	Code string `json:"code" validate:"required,max=128"`
 }
 
-// OAuthLinkResponse is where to send the browser to link a provider (or
-// re-verify with one).
+// OAuthLinkResponse is where to send the browser to link a provider.
 type OAuthLinkResponse struct {
 	URL string `json:"url"`
 }
@@ -31,10 +30,4 @@ type LinkedAccountResponse struct {
 type SignInMethodsResponse struct {
 	HasPassword bool                    `json:"hasPassword"`
 	Accounts    []LinkedAccountResponse `json:"accounts"`
-}
-
-// OAuthReverifyRequest starts re-verifying with a linked provider (Slice
-// 4.7): next is the same-site page to come back to.
-type OAuthReverifyRequest struct {
-	Next string `json:"next,omitempty" validate:"max=512"`
 }

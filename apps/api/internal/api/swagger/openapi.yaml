@@ -700,7 +700,9 @@ paths:
       summary: Confirm it's you before a sensitive action
       description: |
         Slice 4.4, ADR-051. The password for an account without two-factor,
-        or a code (authenticator, email or backup) with it. Marks this
+        or a code (authenticator, email or backup) with it; an account with
+        no password (made with Google or GitHub) uses a code emailed by
+        `POST /auth/2fa/email/code` (ADR-054). Marks this
         session re-verified for 10 minutes. Deleting a workspace, transferring
         it and the CSV exports answer 403 `reverification_required` without it.
       security:
@@ -810,11 +812,9 @@ paths:
         nonce, `email_verified`), or GitHub's user and primary verified
         email. A sign-in redirects to `{APP_WEB_URL}/oauth/{provider}#code=…`
         with a single-use hand-off code; a link to
-        `/settings/security?linked={provider}`; a re-verification to its
-        starting page with `?reverified={provider}`. Errors redirect with
+        `/settings/security?linked={provider}`. Errors redirect with
         `oauth_error` and `provider`: unavailable, expired, canceled, failed,
-        email_unverified, account_exists, identity_taken, already_linked,
-        wrong_account.
+        email_unverified, account_exists, identity_taken, already_linked.
       parameters:
         - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github] } }
         - { name: state, in: query, schema: { type: string } }
@@ -891,47 +891,6 @@ paths:
                             email: { type: string, format: email }
                             linkedAt: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
-  /api/v1/auth/oauth/{provider}/reverify:
-    post:
-      tags: [Auth]
-      operationId: oauthReverify
-      summary: Confirm it's you with a linked provider
-      description: |
-        Slice 4.7, ADR-054. For an account without a password: answers the
-        authorization URL; the callback marks this session re-verified for
-        10 minutes (ADR-051) if the provider signed in the identity linked
-        here, and returns to `next`.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: provider
-          in: path
-          required: true
-          schema: { type: string, enum: [google, github] }
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                next: { type: string, maxLength: 512, description: "A same-site path to return to." }
-      responses:
-        "200":
-          description: Where to send the browser.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: object
-                    required: [url]
-                    properties:
-                      url: { type: string, format: uri }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/auth/oauth/{provider}/link:
     post:
       tags: [Auth]

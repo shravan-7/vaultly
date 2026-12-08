@@ -150,9 +150,10 @@ func TestGitHub_StateIsTheProvidersOwn(t *testing.T) {
 	requireProviderError(t, location, "/signin", "expired", "github")
 }
 
-// An account without a password confirms it's you with a linked provider,
-// then links another; with two links it can drop one, but never the last.
-func TestGitHub_ReverifyWithProviderThenLinkBoth(t *testing.T) {
+// An account without a password confirms it's you with an emailed code,
+// then links another provider; with two links it can drop one, but never
+// the last.
+func TestGitHub_PasswordlessReverifiesByEmailThenLinksBoth(t *testing.T) {
 	app.resetTables(t)
 	email := uniqueEmail()
 	session := app.signInWithGitHub(t, githubIdentity(email))
@@ -161,16 +162,20 @@ func TestGitHub_ReverifyWithProviderThenLinkBoth(t *testing.T) {
 	gated := app.authed(t, token, http.MethodPost, "/auth/oauth/google/link", nil)
 	requireErrorCode(t, gated.body, "reverification_required")
 
-	// Someone else's GitHub doesn't count.
-	b, authURL := app.startProviderFlow(t, token, "/auth/oauth/github/reverify", map[string]string{"next": "/settings/security"})
-	assert.Equal(t, testWebURL+"/settings/security?oauth_error=wrong_account&provider=github",
-		app.githubCallback(t, b, authURL, githubIdentity(uniqueEmail())))
-
-	b, authURL = app.startProviderFlow(t, token, "/auth/oauth/github/reverify", map[string]string{"next": "/workspaces?x=1"})
-	assert.Equal(t, testWebURL+"/workspaces?x=1&reverified=github", app.githubCallback(t, b, authURL, githubIdentity(email)))
+	// No password to give: it asks for a code, and emails one on request.
+	res := app.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"password": testPassword})
+	assert.Equal(t, http.StatusBadRequest, res.statusCode)
+	assert.Contains(t, string(res.body), `"field":"code"`)
+	wrong := app.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"code": "000000"})
+	assert.Equal(t, http.StatusBadRequest, wrong.statusCode, "a wrong code fails")
+	code := app.emailCodeFor(t, session.User.ID, email, func() response {
+		return app.authed(t, token, http.MethodPost, "/auth/2fa/email/code", nil)
+	})
+	res = app.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"code": code})
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 
 	// Re-verified: Google links too.
-	b, authURL = app.startProviderFlow(t, token, "/auth/oauth/google/link", nil)
+	b, authURL := app.startProviderFlow(t, token, "/auth/oauth/google/link", nil)
 	assert.Equal(t, testWebURL+"/settings/security?linked=google", app.googleCallback(t, b, authURL, googleIdentity(uniqueEmail())))
 	_, notified := app.mail.Last(service.AccountEmailGoogleLinked, email)
 	assert.True(t, notified)
@@ -180,24 +185,21 @@ func TestGitHub_ReverifyWithProviderThenLinkBoth(t *testing.T) {
 	require.Len(t, methods.Accounts, 2, "both providers linked")
 
 	// One of two can go; the last can't.
-	res := app.authed(t, token, http.MethodDelete, "/auth/oauth/github", nil)
+	res = app.authed(t, token, http.MethodDelete, "/auth/oauth/github", nil)
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 	_, notified = app.mail.Last(service.AccountEmailGitHubUnlinked, email)
 	assert.True(t, notified)
 	res = app.authed(t, token, http.MethodDelete, "/auth/oauth/google", nil)
 	assert.Equal(t, http.StatusConflict, res.statusCode)
 	requireErrorCode(t, res.body, "last_sign_in_method")
-
-	// Re-verifying with an unlinked provider is refused.
-	res = app.authed(t, token, http.MethodPost, "/auth/oauth/github/reverify", map[string]string{})
-	assert.Equal(t, http.StatusNotFound, res.statusCode)
 }
 
-// Accounts with a password re-verify with it (or a code), not a provider.
-func TestGitHub_ReverifyWithProviderNeedsNoPassword(t *testing.T) {
+// Accounts with a password can't ask for a confirmation code without
+// two-factor: they confirm with the password.
+func TestGitHub_ConfirmCodesNeedNoPassword(t *testing.T) {
 	app.resetTables(t)
 	p := app.newPlainPerson(t)
-	res := app.authed(t, p.token, http.MethodPost, "/auth/oauth/github/reverify", map[string]string{})
+	res := app.authed(t, p.token, http.MethodPost, "/auth/2fa/email/code", nil)
 	assert.Equal(t, http.StatusConflict, res.statusCode, string(res.body))
 }
 

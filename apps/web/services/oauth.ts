@@ -30,7 +30,7 @@ export interface SignInMethods {
 /**
  * Sign in with a provider (API ADR-053, ADR-054). Signing in is a browser
  * navigation to the API, which sends the browser on to the provider and
- * back; linking and re-verifying ask the API for the URL to go to.
+ * back; linking asks the API for the URL to go to.
  */
 export const oauthService = {
   /** The sign-in providers that are on: the buttons to show. */
@@ -67,19 +67,6 @@ export const oauthService = {
   async unlink(provider: Provider): Promise<void> {
     await apiClient.delete(`/auth/oauth/${provider}`);
   },
-
-  /**
-   * Confirm it's you with a linked provider, for an account without a
-   * password: resolves with the URL to send the browser to. It comes back
-   * to `next` with `?reverified=<provider>`.
-   */
-  async reverify(provider: Provider, next: string): Promise<string> {
-    const response = await apiClient.post<{ data: { url: string } }>(
-      `/auth/oauth/${provider}/reverify`,
-      { next },
-    );
-    return response.data.data.url;
-  },
 };
 
 /** What each `?oauth_error=` the API redirects with means. */
@@ -92,7 +79,6 @@ function messages(name: string): Record<string, string> {
     account_exists: `An account with this email already exists. Sign in with your password, then link ${name} in Settings → Security.`,
     identity_taken: `That ${name} account is already linked to another Vaultly account.`,
     already_linked: `${name} is already linked to your account.`,
-    wrong_account: `That isn't the ${name} account linked to yours. Use the one you sign in with.`,
   };
 }
 

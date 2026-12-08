@@ -131,8 +131,6 @@ func fromOAuthError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrFeatureDisabled, "Signing in with this provider isn't available right now.", http.StatusServiceUnavailable)
 	case errors.Is(err, service.ErrOAuthUnknownProvider):
 		return apperrors.NotFound("No such sign-in provider.")
-	case errors.Is(err, service.ErrOAuthReverifyNotAllowed):
-		return apperrors.Conflict("Confirm with your password, or a code if two-factor is on.")
 	case errors.Is(err, service.ErrOAuthFlowInvalid):
 		return apperrors.New(apperrors.ErrOAuthFlowInvalid, "This sign-in has expired. Try again.", http.StatusBadRequest)
 	case errors.Is(err, service.ErrOAuthAlreadyLinked):

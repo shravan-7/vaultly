@@ -14,7 +14,6 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/httperr"
-	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -26,7 +25,6 @@ type OAuthService interface {
 	Providers() []string
 	StartSignIn(ctx context.Context, provider, binding, next string) (string, error)
 	StartLink(ctx context.Context, userID uuid.UUID, provider, binding string) (string, error)
-	StartReverify(ctx context.Context, userID uuid.UUID, refreshTokenID *uuid.UUID, provider, binding, next string) (string, error)
 	Callback(ctx context.Context, cb *service.OAuthCallback) (service.OAuthOutcome, error)
 	Complete(ctx context.Context, code, binding string) (service.User, error)
 	SignInMethods(ctx context.Context, userID uuid.UUID) (service.SignInMethods, error)
@@ -41,8 +39,8 @@ const (
 	providerParam     = "provider"
 )
 
-// OAuthHandler serves provider sign-in, linking, unlinking and
-// re-verification (Slices 4.6, 4.7; ADR-053, ADR-054). The start and
+// OAuthHandler serves provider sign-in, linking and unlinking (Slices
+// 4.6, 4.7; ADR-053, ADR-054). The start and
 // callback are browser navigations, so they answer with redirects (errors
 // included, as ?oauth_error= on a web page); the rest are API calls.
 type OAuthHandler struct {
@@ -77,12 +75,12 @@ func (h *OAuthHandler) Start(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, providerParam)
 	binding, err := h.ensureBinding(w, r)
 	if err != nil {
-		h.redirectError(w, r, provider, service.OAuthModeSignIn, "", err)
+		h.redirectError(w, r, provider, service.OAuthModeSignIn, err)
 		return
 	}
 	authURL, err := h.svc.StartSignIn(r.Context(), provider, binding, r.URL.Query().Get("next"))
 	if err != nil {
-		h.redirectError(w, r, provider, service.OAuthModeSignIn, "", err)
+		h.redirectError(w, r, provider, service.OAuthModeSignIn, err)
 		return
 	}
 	redirect(w, r, authURL)
@@ -91,8 +89,7 @@ func (h *OAuthHandler) Start(w http.ResponseWriter, r *http.Request) {
 // Callback handles GET /auth/oauth/{provider}/callback, where the provider
 // sends the browser back. A sign-in goes on to the web app with a
 // single-use hand-off code in the URL fragment, which never reaches a
-// server log or a Referer header; a link lands on the security settings,
-// and a re-verification back where it started.
+// server log or a Referer header; a link lands on the security settings.
 func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	provider := chi.URLParam(r, providerParam)
 	q := r.URL.Query()
@@ -104,21 +101,18 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		Binding:       h.binding.Get(r),
 	})
 	if err != nil {
-		h.redirectError(w, r, provider, out.Mode, out.Next, err)
+		h.redirectError(w, r, provider, out.Mode, err)
 		return
 	}
-	switch out.Mode {
-	case service.OAuthModeLink:
+	if out.Mode == service.OAuthModeLink {
 		redirect(w, r, h.webURL+oauthSettingsPage+"?linked="+url.QueryEscape(provider))
-	case service.OAuthModeReverify:
-		redirect(w, r, h.webURL+withQuery(reverifyLanding(out.Next), "reverified", provider))
-	default:
-		fragment := url.Values{"code": {out.Handoff}}
-		if out.Next != "" {
-			fragment.Set("next", out.Next)
-		}
-		redirect(w, r, h.webURL+oauthCompletePage+url.PathEscape(provider)+"#"+fragment.Encode())
+		return
 	}
+	fragment := url.Values{"code": {out.Handoff}}
+	if out.Next != "" {
+		fragment.Set("next", out.Next)
+	}
+	redirect(w, r, h.webURL+oauthCompletePage+url.PathEscape(provider)+"#"+fragment.Encode())
 }
 
 // Complete handles POST /auth/oauth/complete: the web app redeems the
@@ -173,33 +167,6 @@ func (h *OAuthHandler) Link(w http.ResponseWriter, r *http.Request) {
 	authURL, err := h.svc.StartLink(r.Context(), userID, chi.URLParam(r, providerParam), binding)
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to start linking."))
-		return
-	}
-	response.Success(w, http.StatusOK, dto.OAuthLinkResponse{URL: authURL})
-}
-
-// Reverify handles POST /auth/oauth/{provider}/reverify: an account
-// without a password confirms it's its owner (ADR-051) by signing in at a
-// linked provider. It answers with the URL to send the browser to; the
-// callback marks this session and returns to next.
-func (h *OAuthHandler) Reverify(w http.ResponseWriter, r *http.Request) {
-	userID, ok := signedInUser(w, r)
-	if !ok {
-		return
-	}
-	var req dto.OAuthReverifyRequest
-	if !bindJSON(w, r, &req) {
-		return
-	}
-	binding, err := h.ensureBinding(w, r)
-	if err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to start confirming it's you."))
-		return
-	}
-	authURL, err := h.svc.StartReverify(r.Context(), userID, middleware.RefreshTokenIDFromContext(r.Context()),
-		chi.URLParam(r, providerParam), binding, req.Next)
-	if err != nil {
-		response.Error(w, httperr.FromService(err, "Failed to start confirming it's you."))
 		return
 	}
 	response.Success(w, http.StatusOK, dto.OAuthLinkResponse{URL: authURL})
@@ -264,14 +231,13 @@ var oauthErrorCodes = []struct {
 	{service.ErrOAuthAccountExists, "account_exists"},
 	{service.ErrOAuthIdentityTaken, "identity_taken"},
 	{service.ErrOAuthAlreadyLinked, "already_linked"},
-	{service.ErrOAuthWrongAccount, "wrong_account"},
 	{service.ErrOAuthFailed, "failed"},
 }
 
 // redirectError sends the browser to the page for mode with the error's
 // code and the provider: sign-in errors to the sign-in page, link errors
-// to the settings, re-verification errors back where it started.
-func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, provider string, mode service.OAuthMode, next string, err error) {
+// to the settings.
+func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, provider string, mode service.OAuthMode, err error) {
 	code := "failed"
 	known := false
 	for i := range oauthErrorCodes {
@@ -284,12 +250,8 @@ func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, pro
 		h.log.Error("oauth sign-in failed", zap.String("provider", provider), zap.Error(err))
 	}
 	page := oauthSignInPage
-	switch mode {
-	case service.OAuthModeLink:
+	if mode == service.OAuthModeLink {
 		page = oauthSettingsPage
-	case service.OAuthModeReverify:
-		page = reverifyLanding(next)
-	case service.OAuthModeSignIn:
 	}
 	target := withQuery(page, "oauth_error", code)
 	if _, known := knownProviders[provider]; known {
@@ -301,15 +263,6 @@ func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, pro
 // knownProviders are the provider names echoed back to the web app; any
 // other path segment isn't.
 var knownProviders = map[string]struct{}{service.ProviderGoogle: {}, service.ProviderGitHub: {}}
-
-// reverifyLanding is where a re-verification returns: the page it started
-// on (a same-site path the service checked), else the security settings.
-func reverifyLanding(next string) string {
-	if next == "" {
-		return oauthSettingsPage
-	}
-	return next
-}
 
 // withQuery adds key=value to path's query.
 func withQuery(path, key, value string) string {

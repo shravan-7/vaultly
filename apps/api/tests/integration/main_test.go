@@ -331,7 +331,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			}),
 		},
 		Flows: oauth.NewFlows(rdb), Accounts: postgres.NewOAuthStore(dbPool), Users: userStore,
-		Tx: transactor, Emails: accountEmails, Sessions: refreshSvc, Marks: reverifyMarks, Log: logger,
+		Tx: transactor, Emails: accountEmails, Log: logger,
 	})
 	handlers := router.Handlers{
 		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
