@@ -131,6 +131,17 @@ describe("onReverifyError", () => {
     expect(prompt).toHaveBeenCalledTimes(1);
   });
 
+  it("a new dialog asks again after the old one went away mid-prompt", async () => {
+    const { client, verify } = makeClient();
+    setReverifyPrompter(() => new Promise<void>(() => {})); // never answered
+    void client.get("/action").catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const prompt = vi.fn(async () => verify());
+    setReverifyPrompter(prompt);
+    await client.get("/action");
+    expect(prompt).toHaveBeenCalledTimes(1);
+  });
+
   it("leaves other 403s alone", async () => {
     const adapter: AxiosAdapter = async (config) => {
       throw new AxiosError("fail", "403", config, null, {

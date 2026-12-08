@@ -45,6 +45,8 @@ let pending: Promise<void> | null = null;
 /** Registers the dialog that asks (null to unregister). */
 export function setReverifyPrompter(next: ReverifyPrompter | null): void {
   prompter = next;
+  // A prompt from the old dialog can't be answered any more.
+  pending = null;
 }
 
 /** One prompt at a time: requests that need it together share it. */

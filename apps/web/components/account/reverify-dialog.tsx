@@ -38,7 +38,14 @@ export function ReverifyDialog() {
           setPending(next);
         }),
     );
-    return () => setReverifyPrompter(null);
+    return () => {
+      // Unmounted while asking (signed out, left the app): the action fails
+      // rather than waiting forever.
+      const p = pendingRef.current;
+      pendingRef.current = null;
+      p?.reject(new Error("Cancelled"));
+      setReverifyPrompter(null);
+    };
   }, []);
 
   const open = pending !== null;
@@ -47,6 +54,8 @@ export function ReverifyDialog() {
     queryFn: () => twoFactorService.status(),
     enabled: open,
   });
+  // Until the account is known (or if that failed), nothing can be entered.
+  const unknown = status.isPending || status.isError;
   const usesCode = Boolean(status.data && (status.data.totpEnabled || status.data.emailEnabled));
   const hasEmail = Boolean(status.data?.emailEnabled);
 
@@ -94,11 +103,13 @@ export function ReverifyDialog() {
       }}
       title="Confirm it's you"
       description={
-        status.isPending
-          ? "Checking your account…"
-          : usesCode
-            ? "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
-            : "Enter your password. You won't be asked again for 10 minutes."
+        status.isError
+          ? "Couldn't check your account. Close this and try again."
+          : status.isPending
+            ? "Checking your account…"
+            : usesCode
+              ? "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
+              : "Enter your password. You won't be asked again for 10 minutes."
       }
       width="sm"
     >
@@ -123,7 +134,7 @@ export function ReverifyDialog() {
             autoFocus
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
-            disabled={busy || status.isPending}
+            disabled={busy || unknown}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? "reverify-error" : undefined}
             className={`${fieldStyles} mt-2`}
@@ -161,7 +172,7 @@ export function ReverifyDialog() {
           <button
             type="submit"
             className={buttonStyles.primary}
-            disabled={busy || status.isPending || secret.trim() === ""}
+            disabled={busy || unknown || secret.trim() === ""}
           >
             {busy ? "Checking…" : "Confirm"}
           </button>
