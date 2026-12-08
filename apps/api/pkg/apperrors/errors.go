@@ -36,6 +36,14 @@ const (
 	// ErrRefreshSuperseded: another request just rotated this refresh token;
 	// retry with the cookie it set (ADR-037).
 	ErrRefreshSuperseded ErrorCode = "refresh_superseded"
+	// ErrPasswordNotSet: the account signed up with Google and has no
+	// password to check yet (Slice 4.6, ADR-053).
+	ErrPasswordNotSet ErrorCode = "password_not_set"
+	// ErrOAuthFlowInvalid: a Google sign-in's hand-off is spent, expired, or
+	// from another browser (Slice 4.6).
+	ErrOAuthFlowInvalid ErrorCode = "oauth_flow_invalid"
+	// ErrLastSignInMethod: unlinking would leave no way to sign in.
+	ErrLastSignInMethod ErrorCode = "last_sign_in_method"
 
 	// Permission errors
 	ErrForbidden         ErrorCode = "forbidden"

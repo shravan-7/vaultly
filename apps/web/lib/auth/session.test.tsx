@@ -11,14 +11,15 @@ vi.mock("@/services/api-client", () => ({
 }));
 
 vi.mock("./service", () => ({
+  completeGoogleRequest: vi.fn(),
   loginRequest: vi.fn(),
   logoutRequest: vi.fn(),
   logoutAllRequest: vi.fn(),
   refreshRequest: vi.fn(),
 }));
 
-import { loginRequest, logoutAllRequest, logoutRequest } from "./service";
-import { SessionProvider, logoutEverywhere, useSession } from "./session";
+import { completeGoogleRequest, loginRequest, logoutAllRequest, logoutRequest } from "./service";
+import { SessionProvider, completeGoogleSignIn, logoutEverywhere, useSession } from "./session";
 import { authStore } from "./store";
 import type { User } from "@/types";
 
@@ -114,5 +115,31 @@ describe("useSession / SessionProvider", () => {
 
     expect(authStore.getState().isAuthenticated).toBe(true);
     expect(window.location.assign).not.toHaveBeenCalled();
+  });
+});
+
+// Google sign-in (Slice 4.6) ends like a password: a session, or a
+// two-factor challenge with no session yet.
+describe("completeGoogleSignIn", () => {
+  beforeEach(() => authStore.getState().clearSession());
+
+  it("adopts the session", async () => {
+    vi.mocked(completeGoogleRequest).mockResolvedValueOnce({
+      data: { accessToken: "at", user: USER },
+    });
+    await expect(completeGoogleSignIn("code")).resolves.toEqual({ signedIn: true });
+    expect(completeGoogleRequest).toHaveBeenCalledWith("code");
+    expect(authStore.getState().user).toEqual(USER);
+  });
+
+  it("hands back a two-factor challenge without a session", async () => {
+    vi.mocked(completeGoogleRequest).mockResolvedValueOnce({
+      data: { mfaRequired: true, mfaToken: "mfa", methods: ["email"] },
+    });
+    await expect(completeGoogleSignIn("code")).resolves.toEqual({
+      mfaToken: "mfa",
+      methods: ["email"],
+    });
+    expect(authStore.getState().isAuthenticated).toBe(false);
   });
 });

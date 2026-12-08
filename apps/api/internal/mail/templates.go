@@ -20,9 +20,12 @@ const (
 	TemplateTwoFactorEnabled  Template = "two_factor_enabled"
 	TemplateTwoFactorDisabled Template = "two_factor_disabled"
 	TemplateTwoFactorCode     Template = "two_factor_code"
-	TemplatePasswordReset     Template = "password_reset"
-	TemplatePasswordChanged   Template = "password_changed"
-	TemplateWorkspaceInvite   Template = "workspace_invite"
+	// Sign-in method notices (Slice 4.6).
+	TemplateGoogleLinked    Template = "google_linked"
+	TemplateGoogleUnlinked  Template = "google_unlinked"
+	TemplatePasswordReset   Template = "password_reset"
+	TemplatePasswordChanged Template = "password_changed"
+	TemplateWorkspaceInvite Template = "workspace_invite"
 	// Access requests (Slice 3.2, ADR-045).
 	TemplateAccessRequested Template = "access_requested"
 	TemplateAccessApproved  Template = "access_approved"
@@ -41,6 +44,8 @@ var subjects = map[Template]string{
 	TemplatePasswordChanged:   "Your Vaultly password was changed",
 	TemplateTwoFactorEnabled:  "Two-factor authentication was turned on",
 	TemplateTwoFactorDisabled: "Two-factor authentication was turned off",
+	TemplateGoogleLinked:      "Google was linked to your Vaultly account",
+	TemplateGoogleUnlinked:    "Google was unlinked from your Vaultly account",
 	// No code in the subject: it would show on a locked phone screen.
 	TemplateTwoFactorCode: "Your Vaultly verification code",
 	// Fixed, like every subject: no user-written text goes in a header.

@@ -38,6 +38,21 @@ export async function verifyTwoFactorRequest(
   return response.data;
 }
 
+/**
+ * Collect a Google sign-in (Slice 4.6): the hand-off code the API's callback
+ * passed in the URL fragment. Answers like a password sign-in: a session, or
+ * a two-factor challenge.
+ */
+export async function completeGoogleRequest(
+  code: string,
+): Promise<LoginResponse | LoginResponse2FARequired> {
+  const response = await apiClient.post<LoginResponse | LoginResponse2FARequired>(
+    "/auth/oauth/complete",
+    { code },
+  );
+  return response.data;
+}
+
 export async function logoutRequest(): Promise<void> {
   await apiClient.post("/auth/logout");
 }

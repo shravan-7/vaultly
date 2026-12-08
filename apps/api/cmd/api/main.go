@@ -21,6 +21,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
+	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
 	"github.com/shravan-7/vaultly/internal/ratelimit"
@@ -147,6 +148,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		User:      userHandler,
 		TwoFactor: handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
 		Reverify:  handler.NewReverifyHandler(svcs.reverify),
+		OAuth:     handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log),
 		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:     handler.NewVaultHandler(svcs.vaults),
 		Access:    handler.NewVaultAccessHandler(svcs.vaultAccess),
@@ -277,6 +279,7 @@ type services struct {
 	requests     *service.AccessRequestService
 	twoFactor    *service.TwoFactorService
 	reverify     *service.ReverifyService
+	oauth        *service.OAuthService
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -324,6 +327,10 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: log,
 	})
 	return services{
+		oauth: service.NewOAuthService(&service.OAuthDeps{
+			Provider: newGoogleProvider(cfg), Flows: oauth.NewFlows(rdb.Client), Accounts: postgres.NewOAuthStore(db),
+			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log,
+		}),
 		twoFactor:    twoFactor,
 		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,
@@ -366,6 +373,18 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 // the access-token TTL — rather than the whole *config.Config. The signer can
 // therefore never reach unrelated secrets such as the vault master key or the
 // database URL. Mirrors newPasswordHasher as the config→component seam.
+// newGoogleProvider returns the Google OpenID Connect client, or nil when
+// Google sign-in isn't configured (Slice 4.6).
+func newGoogleProvider(cfg *config.Config) service.OAuthProvider {
+	if !cfg.GoogleEnabled() {
+		return nil
+	}
+	return oauth.NewOIDC(oauth.Config{
+		Issuer: cfg.GoogleIssuerURL, ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
+		RedirectURL: cfg.GoogleRedirectURL,
+	})
+}
+
 func newJWTManager(cfg *config.Config) (*jwt.Manager, error) {
 	return jwt.NewManager(jwt.ManagerConfig{
 		PrivateKey: cfg.JWTPrivateKey,

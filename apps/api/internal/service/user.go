@@ -143,6 +143,9 @@ var (
 	// ErrPasswordAttemptsLocked: too many wrong passwords (the login
 	// lockout, ADR-027).
 	ErrPasswordAttemptsLocked = errors.New("too many wrong passwords")
+	// ErrPasswordNotSet: the account has no password to check (it signed
+	// up with Google, Slice 4.6). Its owner sets one first.
+	ErrPasswordNotSet = errors.New("the account has no password")
 )
 
 // VerifyPassword re-checks the signed-in user's password before a sensitive
@@ -154,6 +157,9 @@ func (s *UserService) VerifyPassword(ctx context.Context, userID uuid.UUID, plai
 	user, err := s.users.GetUserByID(ctx, userID)
 	if err != nil {
 		return err
+	}
+	if !user.HasPassword() {
+		return ErrPasswordNotSet
 	}
 	if err := s.guard.Begin(ctx, user.Email); err != nil {
 		if errors.Is(err, ErrAccountLocked) {
@@ -177,6 +183,9 @@ func (s *UserService) BeginPasswordAttempt(ctx context.Context, userID uuid.UUID
 	user, err := s.users.GetUserByID(ctx, userID)
 	if err != nil {
 		return "", err
+	}
+	if !user.HasPassword() {
+		return "", ErrPasswordNotSet
 	}
 	if err := s.guard.Begin(ctx, user.Email); err != nil {
 		if errors.Is(err, ErrAccountLocked) {

@@ -14,6 +14,7 @@ import {
   newPasswordSchema,
 } from "@/lib/auth/password-policy";
 import { Logo } from "@/components/logo";
+import { GoogleButton } from "@/components/auth/google-button";
 import { safeNextPath, useLocationValue } from "@/lib/use-location";
 
 const registerSchema = z
@@ -390,6 +391,7 @@ export default function SignupPage() {
               )}
             </button>
           </form>
+          <GoogleButton next={next} disabled={isLoading} />
 
           <div className="env-num text-env-ink-mid border-env-cream-line mt-6 border-t pt-5 text-center text-[12.5px]">
             Already sealed in?{" "}

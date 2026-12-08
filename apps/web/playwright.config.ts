@@ -4,6 +4,10 @@ import {
   API_BASE,
   API_ORIGIN,
   API_PORT,
+  FAKE_OIDC_ORIGIN,
+  FAKE_OIDC_PORT,
+  GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET,
   MAILPIT_SMTP,
   WEB_ORIGIN,
   WEB_PORT,
@@ -24,6 +28,8 @@ import {
  *   it on the same database and Redis, sending email over SMTP to Mailpit,
  *   where specs read the links (ADR-040). It's started in the background of
  *   the same shell, so Playwright's process-group kill stops it with the API.
+ * - Fake Google (:18090): `cmd/fakeoidc`, an OpenID provider for "Continue
+ *   with Google" (Slice 4.6), started in the API's shell like the worker.
  * - Web (:13000): a production build (`next build && next start`) into
  *   `.next-e2e`, pointed at the E2E API.
  *
@@ -55,6 +61,8 @@ export default defineConfig({
         // The worker's log goes to apps/api/bin/e2e-worker.log: a spec waiting
         // on an email that never comes should be one look away from why.
         " && go build -o ./bin/e2e-worker ./cmd/worker && { ./bin/e2e-worker > ./bin/e2e-worker.log 2>&1 & }" +
+        // The fake Google (Slice 4.6), in the background like the worker.
+        " && go build -o ./bin/e2e-fakeoidc ./cmd/fakeoidc && { ./bin/e2e-fakeoidc > ./bin/e2e-fakeoidc.log 2>&1 & }" +
         " && exec go run ./cmd/api",
       url: `${API_ORIGIN}/readyz`,
       reuseExistingServer: false,
@@ -78,6 +86,14 @@ export default defineConfig({
         // The grant expiry job (Slice 3.3) every few seconds instead of every
         // minute, so a spec sees a short grant cleaned up and emailed about.
         CRON_VAULT_ACCESS_SCHEDULE: "@every 3s",
+        // Sign in with Google against the fake provider (Slice 4.6). The
+        // API reaches it lazily, on the first sign-in.
+        GOOGLE_CLIENT_ID,
+        GOOGLE_CLIENT_SECRET,
+        GOOGLE_ISSUER_URL: FAKE_OIDC_ORIGIN,
+        GOOGLE_REDIRECT_URL: `${API_BASE}/auth/oauth/google/callback`,
+        FAKE_OIDC_ADDR: `127.0.0.1:${FAKE_OIDC_PORT}`,
+        FAKE_OIDC_ISSUER: FAKE_OIDC_ORIGIN,
       },
     },
     {

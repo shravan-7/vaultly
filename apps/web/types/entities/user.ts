@@ -10,6 +10,8 @@ export interface User {
   emailVerified: boolean;
   /** A second factor is on; owners and admins need one (Slice 4.5). */
   twoFactorEnabled?: boolean;
+  /** False for an account made with Google until it sets one (Slice 4.6). */
+  hasPassword?: boolean;
 }
 
 /**

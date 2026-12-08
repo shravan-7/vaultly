@@ -733,6 +733,177 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/oauth/providers:
+    get:
+      tags: [Auth]
+      operationId: oauthProviders
+      summary: The sign-in providers that are on
+      description: Slice 4.6, ADR-053. Empty when Google isn't configured.
+      responses:
+        "200":
+          description: Providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [providers]
+                    properties:
+                      providers: { type: array, items: { type: string, enum: [google] } }
+  /api/v1/auth/oauth/google:
+    get:
+      tags: [Auth]
+      operationId: googleStart
+      summary: Sign in (or sign up) with Google
+      description: |
+        Slice 4.6, ADR-053. A browser navigation: sets the `vaultly_oauth`
+        binding cookie and redirects to Google with PKCE (S256), a state and
+        a nonce. Errors redirect to `/signin?oauth_error=…` on the web app.
+      parameters:
+        - name: next
+          in: query
+          required: false
+          description: A same-site path to land on after signing in; anything else is dropped.
+          schema: { type: string, maxLength: 512 }
+      responses:
+        "302": { description: To Google, or to the web app with `oauth_error`. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    delete:
+      tags: [Auth]
+      operationId: googleUnlink
+      summary: Unlink Google
+      description: |
+        Needs recent re-verification (ADR-051). Refused with 409
+        `last_sign_in_method` while the account has no password.
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: Unlinked; a notice is emailed. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/oauth/google/callback:
+    get:
+      tags: [Auth]
+      operationId: googleCallback
+      summary: Where Google sends the browser back
+      description: |
+        Checks the state (single-use, 10 minutes, this browser's), exchanges
+        the code with the PKCE verifier, and checks the ID token (signature,
+        issuer, audience, expiry, nonce, `email_verified`). A sign-in
+        redirects to `{APP_WEB_URL}/oauth/google#code=…` with a single-use
+        hand-off code; a link to `/settings/security?linked=google`. Errors
+        redirect with `oauth_error`: unavailable, expired, canceled, failed,
+        email_unverified, account_exists, identity_taken, already_linked.
+      parameters:
+        - { name: state, in: query, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "302": { description: To the web app. }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/oauth/complete:
+    post:
+      tags: [Auth]
+      operationId: googleComplete
+      summary: Collect a Google sign-in
+      description: |
+        Redeems the callback's hand-off code, in the browser that started the
+        flow (the binding cookie). Answers as `POST /auth/login`: a session,
+        or a two-factor challenge.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: Signed in, or the second step is needed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    oneOf:
+                      - $ref: "#/components/schemas/LoginOK"
+                      - $ref: "#/components/schemas/MFAChallenge"
+        "400":
+          description: "`oauth_flow_invalid`: spent, expired, or another browser."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/oauth/accounts:
+    get:
+      tags: [Auth]
+      operationId: signInMethods
+      summary: How the account signs in
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Whether it has a password, and its linked identities.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [hasPassword, accounts]
+                    properties:
+                      hasPassword: { type: boolean }
+                      accounts:
+                        type: array
+                        items:
+                          type: object
+                          required: [provider, email, linkedAt]
+                          properties:
+                            provider: { type: string, enum: [google] }
+                            email: { type: string, format: email }
+                            linkedAt: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/auth/oauth/google/link:
+    post:
+      tags: [Auth]
+      operationId: googleLink
+      summary: Start linking Google
+      description: |
+        Needs recent re-verification (ADR-051). Sets the binding cookie and
+        answers Google's authorization URL; the callback makes the link and
+        emails a notice.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [url]
+                    properties:
+                      url: { type: string, format: uri }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { description: "`feature_disabled`: not configured, or Google unreachable." }
   /api/v1/auth/verify-email:
     post:
       tags: [Auth]
@@ -2638,6 +2809,9 @@ components:
         twoFactorEnabled:
           type: boolean
           description: A second factor is on. Owners and admins need one (ADR-052).
+        hasPassword:
+          type: boolean
+          description: False for an account made with Google until it sets one (ADR-053).
         createdAt:
           type: string
           format: date-time

@@ -37,6 +37,9 @@ var (
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
 	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
 	errDefaultEmailFrom       = errors.New("MAIL_DRIVER=resend needs EMAIL_FROM_ADDRESS set to a sender verified in your Resend account")
+	errGoogleHalfConfigured   = errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together")
+	errInvalidGoogleRedirect  = errors.New("GOOGLE_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/google/callback (https outside development)")
+	errGoogleIssuerNotDev     = errors.New("GOOGLE_ISSUER_URL is a development-only override (APP_ENV=development)")
 )
 
 // Mail drivers (ADR-040): Resend in deployed environments, plain SMTP to
@@ -100,6 +103,16 @@ type Config struct {
 	// AppWebURL is the web app's origin. Links in emails open pages there
 	// (ADR-040).
 	AppWebURL string `env:"APP_WEB_URL" envDefault:"http://localhost:3000"`
+
+	// Sign in with Google (Slice 4.6, ADR-053). On when both the client id
+	// and secret are set; the web app hides its Google buttons otherwise.
+	// GoogleRedirectURL is the API's callback as registered with Google.
+	// GoogleIssuerURL is Google's; tests and the E2E suite point it at a
+	// fake provider (development only).
+	GoogleClientID     string `env:"GOOGLE_CLIENT_ID"`
+	GoogleClientSecret string `env:"GOOGLE_CLIENT_SECRET"`
+	GoogleRedirectURL  string `env:"GOOGLE_REDIRECT_URL"`
+	GoogleIssuerURL    string `env:"GOOGLE_ISSUER_URL"`
 
 	// Email (ADR-040). The API only queues emails; the worker sends them with
 	// MailDriver. RESEND_API_KEY is checked when the worker builds its sender,
@@ -293,7 +306,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateArgon2Params} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateArgon2Params, validateGoogle} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -372,4 +385,51 @@ func validateArgon2Params(cfg *Config) error {
 		return errInvalidArgon2Params
 	}
 	return nil
+}
+
+// Google sign-in defaults (Slice 4.6).
+const (
+	// GoogleCallbackPath is the API's callback path.
+	GoogleCallbackPath = "/api/v1/auth/oauth/google/callback"
+	// DefaultGoogleRedirectURL is the callback in local development.
+	DefaultGoogleRedirectURL = "http://localhost:8080" + GoogleCallbackPath
+	// DefaultGoogleIssuerURL is Google's OpenID Connect issuer.
+	DefaultGoogleIssuerURL = "https://accounts.google.com"
+)
+
+// GoogleEnabled reports whether Google sign-in is configured.
+func (c *Config) GoogleEnabled() bool {
+	return c.GoogleClientID != "" && c.GoogleClientSecret != ""
+}
+
+// validateGoogle checks the Google sign-in settings when they're used,
+// filling in the defaults.
+func validateGoogle(cfg *Config) error {
+	if (cfg.GoogleClientID == "") != (cfg.GoogleClientSecret == "") {
+		return errGoogleHalfConfigured
+	}
+	dev := cfg.AppEnv == AppEnvDevelopment
+	if cfg.GoogleIssuerURL != "" && !dev {
+		return errGoogleIssuerNotDev
+	}
+	if cfg.GoogleIssuerURL == "" {
+		cfg.GoogleIssuerURL = DefaultGoogleIssuerURL
+	}
+	if cfg.GoogleRedirectURL == "" {
+		cfg.GoogleRedirectURL = DefaultGoogleRedirectURL
+	}
+	if cfg.GoogleEnabled() && !validGoogleRedirect(cfg.GoogleRedirectURL, dev) {
+		return errInvalidGoogleRedirect
+	}
+	return nil
+}
+
+// validGoogleRedirect reports whether raw is the API's callback URL:
+// https (http in development), with the callback path and nothing else.
+func validGoogleRedirect(raw string, dev bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != GoogleCallbackPath {
+		return false
+	}
+	return u.Scheme == "https" || (u.Scheme == "http" && dev)
 }

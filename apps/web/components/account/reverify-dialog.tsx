@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
+import Link from "next/link";
+import { useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { setReverifyPrompter } from "@/lib/auth/reverify";
 import { reverifyService } from "@/services/reverify";
@@ -58,6 +60,10 @@ export function ReverifyDialog() {
   const unknown = status.isPending || status.isError;
   const usesCode = Boolean(status.data && (status.data.totpEnabled || status.data.emailEnabled));
   const hasEmail = Boolean(status.data?.emailEnabled);
+  // Signed up with Google and no password yet (Slice 4.6): nothing to ask
+  // for until one is set.
+  const me = useMe();
+  const noPassword = !unknown && !usesCode && me.data?.hasPassword === false;
 
   const finish = (ok: boolean) => {
     const p = pendingRef.current;
@@ -109,7 +115,9 @@ export function ReverifyDialog() {
             ? "Checking your account…"
             : usesCode
               ? "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
-              : "Enter your password. You won't be asked again for 10 minutes."
+              : noPassword
+                ? "Your account has no password yet: you sign in with Google. Set a password first, then try again."
+                : "Enter your password. You won't be asked again for 10 minutes."
       }
       width="sm"
     >
@@ -120,26 +128,36 @@ export function ReverifyDialog() {
         }}
         className="space-y-4"
       >
-        <div>
-          <label htmlFor="reverify-secret" className={labelStyles}>
-            {usesCode ? "Code" : "Your password"}
-          </label>
-          <input
-            id="reverify-secret"
-            key={usesCode ? "code" : "password"}
-            type={usesCode ? "text" : "password"}
-            autoComplete={usesCode ? "one-time-code" : "current-password"}
-            inputMode={usesCode ? "text" : undefined}
-            maxLength={usesCode ? 24 : 256}
-            autoFocus
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            disabled={busy || unknown}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "reverify-error" : undefined}
-            className={`${fieldStyles} mt-2`}
-          />
-        </div>
+        {noPassword ? (
+          <Link
+            href="/settings/security"
+            className={buttonStyles.outline}
+            onClick={() => finish(false)}
+          >
+            Go to Settings → Security
+          </Link>
+        ) : (
+          <div>
+            <label htmlFor="reverify-secret" className={labelStyles}>
+              {usesCode ? "Code" : "Your password"}
+            </label>
+            <input
+              id="reverify-secret"
+              key={usesCode ? "code" : "password"}
+              type={usesCode ? "text" : "password"}
+              autoComplete={usesCode ? "one-time-code" : "current-password"}
+              inputMode={usesCode ? "text" : undefined}
+              maxLength={usesCode ? 24 : 256}
+              autoFocus
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              disabled={busy || unknown}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? "reverify-error" : undefined}
+              className={`${fieldStyles} mt-2`}
+            />
+          </div>
+        )}
         {sent && (
           <p className="text-env-cream-mid text-[13px]">
             We emailed you a code. It works for 10 minutes.
@@ -172,7 +190,7 @@ export function ReverifyDialog() {
           <button
             type="submit"
             className={buttonStyles.primary}
-            disabled={busy || unknown || secret.trim() === ""}
+            disabled={busy || unknown || noPassword || secret.trim() === ""}
           >
             {busy ? "Checking…" : "Confirm"}
           </button>

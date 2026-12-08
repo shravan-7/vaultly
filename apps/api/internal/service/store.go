@@ -48,6 +48,10 @@ type User struct {
 // TwoFactorEnabled reports whether signing in needs a second step.
 func (u *User) TwoFactorEnabled() bool { return u.TOTPEnabled || u.EmailOTPEnabled }
 
+// HasPassword reports whether the account has a password. One created by
+// signing up with Google has none until its owner sets one (Slice 4.6).
+func (u *User) HasPassword() bool { return u.PasswordHash != "" }
+
 // UserStore is the persistence port for user records.
 type UserStore interface {
 	// CreateUser creates a new user with the given email, password hash, and full name.

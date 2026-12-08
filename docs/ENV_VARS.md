@@ -171,13 +171,16 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 
 ### 3.6 Google OAuth
 
-| Variable               | Type     | Required | Default | Description                                                                                                                                         |
-| ---------------------- | -------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOOGLE_CLIENT_ID`     | `string` | Yes\*    | —       | Google OAuth 2.0 client ID from Google Cloud Console.                                                                                               |
-| `GOOGLE_CLIENT_SECRET` | `string` | Yes\*    | —       | Google OAuth 2.0 client secret.                                                                                                                     |
-| `GOOGLE_REDIRECT_URL`  | `string` | Yes\*    | —       | Authorised redirect URI registered in Google Cloud Console. Must exactly match. Example: `http://localhost:8080/api/v1/auth/oauth/google/callback`. |
+Sign in with Google (Slice 4.6, ADR-053). On when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are both set; the web app asks the API (`GET /auth/oauth/providers`) whether to show the button, so there's nothing to set on the web side.
 
-> \*Required only if Google OAuth is enabled. The config loader skips validation of these if `FEATURE_GOOGLE_OAUTH=false` (see Section 3.13).
+| Variable               | Type     | Required | Default                                                   | Description                                                                                                                                  |
+| ---------------------- | -------- | -------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GOOGLE_CLIENT_ID`     | `string` | No\*     | —                                                         | Google OAuth 2.0 client ID from Google Cloud Console.                                                                                        |
+| `GOOGLE_CLIENT_SECRET` | `string` | No\*     | —                                                         | Google OAuth 2.0 client secret.                                                                                                              |
+| `GOOGLE_REDIRECT_URL`  | `string` | No       | `http://localhost:8080/api/v1/auth/oauth/google/callback` | The API's callback, registered in Google Cloud Console exactly. Must end in `/api/v1/auth/oauth/google/callback`; https outside development. |
+| `GOOGLE_ISSUER_URL`    | `string` | No       | `https://accounts.google.com`                             | Development only: points sign-in at another OpenID provider (the E2E suite's `cmd/fakeoidc`). Refused outside `APP_ENV=development`.        |
+
+> \*Set both, or neither: one without the other fails startup.
 
 ---
 
@@ -275,7 +278,6 @@ Feature flags allow individual auth methods and non-critical features to be togg
 
 | Variable                  | Type   | Required | Default | Description                                                                                                                                                      |
 | ------------------------- | ------ | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FEATURE_GOOGLE_OAUTH`    | `bool` | No       | `true`  | Enable Google OAuth login. When `false`, the Google OAuth endpoints return `501 Not Implemented` and the config loader skips validation of `GOOGLE_*` variables. |
 | `FEATURE_GITHUB_OAUTH`    | `bool` | No       | `true`  | Enable GitHub OAuth login. When `false`, the GitHub OAuth endpoints return `501 Not Implemented` and the config loader skips validation of `GITHUB_*` variables. |
 | `FEATURE_MAGIC_LINK`      | `bool` | No       | `true`  | Enable magic link (passwordless email) auth.                                                                                                                     |
 | `FEATURE_2FA_TOTP`        | `bool` | No       | `true`  | Enable TOTP 2FA setup and verification.                                                                                                                          |
@@ -297,16 +299,7 @@ Feature flags allow individual auth methods and non-critical features to be togg
 
 ### 4.2 OAuth (Client-side)
 
-These are only needed by the Next.js API route that acts as the OAuth redirect proxy.
-
-| Variable              | Type     | Required | Default | Visible in browser | Description                                                                                                                                                                                                   |
-| --------------------- | -------- | -------- | ------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GOOGLE_CLIENT_ID`    | `string` | Yes\*    | —       | No                 | Google OAuth client ID — same value as in `apps/api/.env`. Needed by the Next.js OAuth proxy route to initiate the redirect.                                                                                  |
-| `GOOGLE_REDIRECT_URL` | `string` | Yes\*    | —       | No                 | Google OAuth redirect URL — must point to the **Next.js** proxy route, not directly to Go. Example: `http://localhost:3000/api/auth/google/callback`. The Next.js route then forwards the code to the Go API. |
-| `GITHUB_CLIENT_ID`    | `string` | Yes\*    | —       | No                 | GitHub OAuth App client ID.                                                                                                                                                                                   |
-| `GITHUB_REDIRECT_URL` | `string` | Yes\*    | —       | No                 | GitHub OAuth redirect URL pointing to the Next.js proxy route. Example: `http://localhost:3000/api/auth/github/callback`.                                                                                     |
-
-> \*Required only when the corresponding feature flag is enabled.
+None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which runs the whole flow and redirects back to the web app (`APP_WEB_URL`); the button shows when the API says Google is on (ADR-053).
 
 ---
 
@@ -324,7 +317,6 @@ These are only needed by the Next.js API route that acts as the OAuth redirect p
 | --------------------------------- | -------- | -------- | --------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_APP_NAME`            | `string` | No       | `Vaultly` | **Yes**            | Application name used in page titles, email previews, and UI copy.                                                                      |
 | `NEXT_PUBLIC_APP_URL`             | `string` | Yes      | —         | **Yes**            | Publicly reachable URL of the Next.js app. Used for constructing share link preview URLs and OG tags. Example: `http://localhost:3000`. |
-| `NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH` | `bool`   | No       | `true`    | **Yes**            | Controls whether the Google OAuth button is rendered on the login/register pages. Must match `FEATURE_GOOGLE_OAUTH` in the API.         |
 | `NEXT_PUBLIC_ENABLE_GITHUB_OAUTH` | `bool`   | No       | `true`    | **Yes**            | Controls whether the GitHub OAuth button is rendered. Must match `FEATURE_GITHUB_OAUTH` in the API.                                     |
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`   | `bool`   | No       | `true`    | **Yes**            | Controls whether the magic link tab is shown on the login page.                                                                         |
 
@@ -362,9 +354,10 @@ Quick reference — all variables, their service, and whether they are required.
 | `ARGON2_MEMORY_KIB`                  | api         | ❌       |
 | `ARGON2_ITERATIONS`                  | api         | ❌       |
 | `ARGON2_PARALLELISM`                 | api         | ❌       |
-| `GOOGLE_CLIENT_ID`                   | api         | ✅\*     |
-| `GOOGLE_CLIENT_SECRET`               | api         | ✅\*     |
-| `GOOGLE_REDIRECT_URL`                | api         | ✅\*     |
+| `GOOGLE_CLIENT_ID`                   | api         | ❌       |
+| `GOOGLE_CLIENT_SECRET`               | api         | ❌       |
+| `GOOGLE_REDIRECT_URL`                | api         | ❌       |
+| `GOOGLE_ISSUER_URL`                  | api         | ❌       |
 | `GITHUB_CLIENT_ID`                   | api         | ✅\*     |
 | `GITHUB_CLIENT_SECRET`               | api         | ✅\*     |
 | `GITHUB_REDIRECT_URL`                | api         | ✅\*     |
@@ -403,7 +396,6 @@ Quick reference — all variables, their service, and whether they are required.
 | `RATE_LIMIT_WS_PRO`                  | api         | ❌       |
 | `TOTP_ISSUER`                        | api         | ❌       |
 | `TOTP_BACKUP_CODE_COUNT`             | api         | ❌       |
-| `FEATURE_GOOGLE_OAUTH`               | api         | ❌       |
 | `FEATURE_GITHUB_OAUTH`               | api         | ❌       |
 | `FEATURE_MAGIC_LINK`                 | api         | ❌       |
 | `FEATURE_2FA_TOTP`                   | api         | ❌       |
@@ -411,14 +403,11 @@ Quick reference — all variables, their service, and whether they are required.
 | `FEATURE_CROSS_ORG_SHARE`            | api         | ❌       |
 | `NEXT_PUBLIC_API_URL`                | web         | ✅       |
 | `API_URL_INTERNAL`                   | web         | ❌       |
-| `GOOGLE_CLIENT_ID`                   | web         | ✅\*     |
-| `GOOGLE_REDIRECT_URL`                | web         | ✅\*     |
 | `GITHUB_CLIENT_ID`                   | web         | ✅\*     |
 | `GITHUB_REDIRECT_URL`                | web         | ✅\*     |
 | `NEXT_PUBLIC_WS_URL`                 | web         | ✅       |
 | `NEXT_PUBLIC_APP_NAME`               | web         | ❌       |
 | `NEXT_PUBLIC_APP_URL`                | web         | ✅       |
-| `NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH`    | web         | ❌       |
 | `NEXT_PUBLIC_ENABLE_GITHUB_OAUTH`    | web         | ❌       |
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`      | web         | ❌       |
 
@@ -455,7 +444,7 @@ Treat it like a database root password. In any non-local environment, load it fr
 Anything prefixed with `NEXT_PUBLIC_` is embedded in the JavaScript bundle served to browsers. Never put API keys, secrets, or private URLs in `NEXT_PUBLIC_` variables.
 
 **OAuth client secrets never go in the web app.**
-`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_SECRET` belong only in `apps/api/.env`. The Next.js app only needs the client ID (to initiate the redirect) — never the secret.
+`GOOGLE_CLIENT_SECRET` and `GITHUB_CLIENT_SECRET` belong only in `apps/api/.env`. The Next.js app needs neither the secret nor the client ID: the API runs the OAuth flow (ADR-053).
 
 **JWT private key is API-only.**
 `JWT_PRIVATE_KEY` is only needed by the API server to sign tokens. The worker only verifies tokens and only needs `JWT_PUBLIC_KEY`. Do not put the private key in `apps/web`.
