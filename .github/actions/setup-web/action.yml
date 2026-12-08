@@ -1,0 +1,25 @@
+name: Set up the web app
+description: >
+  Node from .nvmrc and apps/web's dependencies. node_modules is cached on the
+  lockfile and the Node version, so npm ci runs only when either changes.
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      id: node
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: apps/web/package-lock.json
+    - name: node_modules cache
+      id: modules
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: apps/web/node_modules
+        key: node-modules-${{ runner.os }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('apps/web/package-lock.json') }}
+    - name: Install dependencies
+      if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: apps/web
+      run: npm ci

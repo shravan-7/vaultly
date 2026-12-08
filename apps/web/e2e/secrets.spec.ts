@@ -75,7 +75,12 @@ test("all five secret types: store, list without values, reveal", async ({ page,
     const secretValue = Object.values(c.fields).find((v) => v.includes("plain")) ?? "";
     expect(secretValue).not.toBe("");
     await expect(page.getByText(secretValue)).toHaveCount(0);
-    const reveal = page.waitForResponse((res) => res.url().includes("reveal=true"));
+    // The successful GET: not its CORS preflight (an OPTIONS to the same
+    // URL), and not a 401 when the short-lived E2E access token expired just
+    // then, which the app answers by refreshing and retrying.
+    const reveal = page.waitForResponse(
+      (res) => res.url().includes("reveal=true") && res.request().method() === "GET" && res.ok(),
+    );
     await page.getByRole("button", { name: "Reveal" }).click();
     expect((await reveal).headers()["cache-control"]).toBe("no-store");
     for (const value of Object.values(c.fields)) {
