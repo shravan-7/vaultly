@@ -40,8 +40,13 @@ type User struct {
 	EmailVerified bool // derived from the sqlc email_verified_at column's nullability
 	// TOTPEnabled: signing in needs a second step (Slice 4.2).
 	TOTPEnabled bool
-	CreatedAt   time.Time
+	// EmailOTPEnabled: a code by email works as the second step (4.3).
+	EmailOTPEnabled bool
+	CreatedAt       time.Time
 }
+
+// TwoFactorEnabled reports whether signing in needs a second step.
+func (u *User) TwoFactorEnabled() bool { return u.TOTPEnabled || u.EmailOTPEnabled }
 
 // UserStore is the persistence port for user records.
 type UserStore interface {

@@ -24,6 +24,11 @@ export async function loginRequest(
   return response.data;
 }
 
+/** Email a code for a sign-in challenge (Slice 4.3). */
+export async function sendTwoFactorCodeRequest(mfaToken: string): Promise<void> {
+  await apiClient.post("/auth/2fa/email/send", { mfaToken });
+}
+
 /** The second sign-in step: a challenge and an authenticator or backup code. */
 export async function verifyTwoFactorRequest(
   mfaToken: string,

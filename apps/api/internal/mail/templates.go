@@ -19,6 +19,7 @@ const (
 	// Two-factor notices (Slice 4.2).
 	TemplateTwoFactorEnabled  Template = "two_factor_enabled"
 	TemplateTwoFactorDisabled Template = "two_factor_disabled"
+	TemplateTwoFactorCode     Template = "two_factor_code"
 	TemplatePasswordReset     Template = "password_reset"
 	TemplatePasswordChanged   Template = "password_changed"
 	TemplateWorkspaceInvite   Template = "workspace_invite"
@@ -40,6 +41,8 @@ var subjects = map[Template]string{
 	TemplatePasswordChanged:   "Your Vaultly password was changed",
 	TemplateTwoFactorEnabled:  "Two-factor authentication was turned on",
 	TemplateTwoFactorDisabled: "Two-factor authentication was turned off",
+	// No code in the subject: it would show on a locked phone screen.
+	TemplateTwoFactorCode: "Your Vaultly verification code",
 	// Fixed, like every subject: no user-written text goes in a header.
 	TemplateWorkspaceInvite: "You're invited to a Vaultly workspace",
 	TemplateAccessRequested: "Someone asked for access to a Vaultly vault",
@@ -86,6 +89,9 @@ type Data struct {
 	RequesterEmail string `json:"requesterEmail,omitempty"`
 	Until          string `json:"until,omitempty"`
 	Reason         string `json:"reason,omitempty"`
+
+	// Two-factor codes (Slice 4.3): the code itself.
+	Code string `json:"code,omitempty"`
 
 	// Grant expiry: when access to VaultName ends, or ended.
 	EndsAt string `json:"endsAt,omitempty"`

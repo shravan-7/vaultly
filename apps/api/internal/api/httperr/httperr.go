@@ -12,7 +12,9 @@ package httperr
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"time"
 
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
@@ -81,7 +83,19 @@ func fromTwoFactorError(err error) *apperrors.AppError {
 		return apperrors.Conflict("Two-factor authentication is already on.")
 	case errors.Is(err, service.ErrTOTPNotEnabled):
 		return apperrors.Conflict("Two-factor authentication is off.")
+	case errors.Is(err, service.ErrEmailOTPAlreadyEnabled):
+		return apperrors.Conflict("Email codes are already on.")
+	case errors.Is(err, service.ErrEmailOTPNotEnabled):
+		return apperrors.Conflict("Email codes are off for this account.")
+	case errors.Is(err, service.ErrEmailCodeBudget):
+		return apperrors.New(apperrors.ErrRateLimitExceeded, "Too many codes sent. Try again in an hour.", http.StatusTooManyRequests)
 	default:
+		var locked *service.EmailCodesLockedError
+		if errors.As(err, &locked) {
+			minutes := int(math.Ceil(time.Until(locked.Until).Minutes()))
+			return apperrors.New(apperrors.ErrRateLimitExceeded,
+				fmt.Sprintf("Too many wrong codes. Try again in %d minutes.", max(minutes, 1)), http.StatusTooManyRequests).WithField("code")
+		}
 		return nil
 	}
 }

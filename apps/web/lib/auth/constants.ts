@@ -44,4 +44,6 @@ export const AUTH_PATHS = [
   "/auth/password-reset/confirm",
   // The second sign-in step (Slice 4.2): a 401 means the challenge expired.
   "/auth/2fa/verify",
+  // A code by email for that step (Slice 4.3).
+  "/auth/2fa/email/send",
 ] as const;

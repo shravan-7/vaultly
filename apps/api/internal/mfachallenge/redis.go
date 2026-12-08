@@ -85,3 +85,77 @@ func (s *RedisStore) Consume(ctx context.Context, token string) (bool, error) {
 	n, err := s.rdb.Del(ctx, key(token)).Result()
 	return n == 1, err
 }
+
+// Peek returns the challenge's user without counting an attempt.
+func (s *RedisStore) Peek(ctx context.Context, token string) (uuid.UUID, error) {
+	raw, err := s.rdb.HGet(ctx, key(token), "uid").Result()
+	if errors.Is(err, redis.Nil) || token == "" {
+		return uuid.Nil, service.ErrMFAChallengeInvalid
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	userID, err := uuid.Parse(raw)
+	if err != nil {
+		return uuid.Nil, service.ErrMFAChallengeInvalid
+	}
+	return userID, nil
+}
+
+// EmailCodes satisfies service.EmailCodeStore (Slice 4.3): one code per user
+// and purpose, kept as a SHA-256 hash bound to both, so a Redis dump shows
+// no codes.
+type EmailCodes struct {
+	rdb redis.UniversalClient
+}
+
+// NewEmailCodes returns an EmailCodes store.
+func NewEmailCodes(rdb redis.UniversalClient) *EmailCodes {
+	return &EmailCodes{rdb: rdb}
+}
+
+func codeKey(userID uuid.UUID, purpose string) string {
+	return "mfa:emailcode:" + purpose + ":" + userID.String()
+}
+
+func codeHash(userID uuid.UUID, purpose, code string) string {
+	sum := sha256.Sum256([]byte("vaultly/email-code/v1:" + purpose + ":" + userID.String() + ":" + code))
+	return hex.EncodeToString(sum[:])
+}
+
+// Put stores code, replacing any earlier one for userID and purpose.
+func (e *EmailCodes) Put(ctx context.Context, userID uuid.UUID, purpose, code string, ttl time.Duration) error {
+	return e.rdb.Set(ctx, codeKey(userID, purpose), codeHash(userID, purpose, code), ttl).Err()
+}
+
+// takeScript deletes the code only if it matches, atomically: a code
+// works once, even if two requests race.
+var takeScript = redis.NewScript(`
+if redis.call("GET", KEYS[1]) == ARGV[1] then
+  redis.call("DEL", KEYS[1])
+  return 1
+end
+return 0
+`)
+
+// Take spends the code if it matches.
+func (e *EmailCodes) Take(ctx context.Context, userID uuid.UUID, purpose, code string) (bool, error) {
+	n, err := takeScript.Run(ctx, e.rdb, []string{codeKey(userID, purpose)}, codeHash(userID, purpose, code)).Int()
+	return n == 1, err
+}
+
+// countScript counts and sets the window's expiry in one step, so a key
+// can never be left counting forever.
+var countScript = redis.NewScript(`
+local n = redis.call("INCR", KEYS[1])
+if redis.call("PTTL", KEYS[1]) < 0 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+end
+return n
+`)
+
+// CountSend counts a send in the window that starts with the first one.
+func (e *EmailCodes) CountSend(ctx context.Context, userID uuid.UUID, window time.Duration) (int, error) {
+	n, err := countScript.Run(ctx, e.rdb, []string{"mfa:emailsends:" + userID.String()}, window.Milliseconds()).Int()
+	return n, err
+}

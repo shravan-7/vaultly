@@ -20,7 +20,14 @@ type MFAVerifyRequest struct {
 // TwoFactorStatusResponse is GET /auth/2fa.
 type TwoFactorStatusResponse struct {
 	TOTPEnabled     bool `json:"totpEnabled"`
+	EmailEnabled    bool `json:"emailEnabled"`
 	BackupCodesLeft int  `json:"backupCodesLeft"`
+}
+
+// MFASendCodeRequest is POST /auth/2fa/email/send: email a code for this
+// sign-in challenge (Slice 4.3).
+type MFASendCodeRequest struct {
+	MFAToken string `json:"mfaToken" validate:"required"`
 }
 
 // PasswordConfirmRequest carries the account password for a sensitive

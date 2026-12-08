@@ -59,6 +59,8 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	// Two-factor notices (Slice 4.2): if it wasn't you, reset the password.
 	service.AccountEmailTwoFactorEnabled:  {TemplateTwoFactorEnabled, forgotPasswordPath},
 	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},
+	// A two-factor code (Slice 4.3); its link is the way out if it wasn't you.
+	service.AccountEmailTwoFactorCode: {TemplateTwoFactorCode, forgotPasswordPath},
 }
 
 // Outbox is the API side of email: it satisfies service.AccountMailer by
@@ -87,6 +89,10 @@ func (o *Outbox) SendAccountEmail(ctx context.Context, e *service.AccountEmail) 
 	data := Data{Link: o.webURL + spec.path}
 	if e.Token != "" {
 		data.Link += "#token=" + url.QueryEscape(e.Token)
+		data.ExpiresIn = humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute))
+	}
+	if e.Code != "" {
+		data.Code = e.Code
 		data.ExpiresIn = humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute))
 	}
 	return o.enqueue(ctx, &envelope{Template: spec.template, To: e.To, Data: data})

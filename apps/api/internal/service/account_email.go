@@ -45,6 +45,8 @@ type AccountEmail struct {
 	To        string
 	Token     string
 	ExpiresAt time.Time
+	// Code is a one-time code the email shows (Slice 4.3, two-factor).
+	Code string
 }
 
 // AccountMailer hands an account email to the delivery pipeline. It returns
@@ -166,6 +168,39 @@ func (a *AccountEmails) Notify(ctx context.Context, kind AccountEmailKind, user 
 		return fmt.Errorf("%w: %q carries a token; use Send", errUnknownAccountEmail, kind)
 	}
 	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: kind, To: user.Email})
+}
+
+// SendCode emails user a one-time code of kind, paced like Send, with a
+// cooldown per scope (what the code is for): a running cooldown is
+// *EmailCooldownError and nothing happens. prepare makes and stores the
+// code once the cooldown has started; if it or the email fails, the
+// cooldown is released.
+func (a *AccountEmails) SendCode(ctx context.Context, kind AccountEmailKind, scope string, user *User, prepare func(ctx context.Context) (string, error)) error {
+	key := cooldownKey(kind, user.ID) + ":" + scope
+	started, retryAfter, err := a.cooldown.Start(ctx, key, AccountEmailCooldown)
+	switch {
+	case err != nil:
+		a.log.Warn("email cooldown unavailable; sending without it", zap.String("kind", string(kind)), zap.Error(err))
+	case !started:
+		return &EmailCooldownError{RetryAfter: retryAfter}
+	}
+	release := func() {
+		if started {
+			if relErr := a.cooldown.Release(ctx, key); relErr != nil {
+				a.log.Warn("failed to release email cooldown", zap.String("kind", string(kind)), zap.Error(relErr))
+			}
+		}
+	}
+	code, err := prepare(ctx)
+	if err != nil {
+		release()
+		return err
+	}
+	if err := a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: kind, To: user.Email, Code: code, ExpiresAt: time.Now().Add(EmailCodeTTL)}); err != nil {
+		release()
+		return err
+	}
+	return nil
 }
 
 // cooldownKey is per account and kind; it holds no email address.

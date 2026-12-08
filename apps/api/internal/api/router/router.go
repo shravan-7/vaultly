@@ -144,6 +144,11 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			r.Post("/auth/2fa/totp/enable", h.TwoFactor.EnableTOTP)
 			r.Post("/auth/2fa/totp/disable", h.TwoFactor.DisableTOTP)
 			r.Post("/auth/2fa/backup-codes", h.TwoFactor.RegenerateBackupCodes)
+			// Email codes (Slice 4.3, ADR-050).
+			r.Post("/auth/2fa/email/setup", h.TwoFactor.StartEmailOTP)
+			r.Post("/auth/2fa/email/enable", h.TwoFactor.EnableEmailOTP)
+			r.Post("/auth/2fa/email/disable", h.TwoFactor.DisableEmailOTP)
+			r.Post("/auth/2fa/email/code", h.TwoFactor.SendConfirmCode)
 			// The invitee's side (Slice 2.5): the token is in the body.
 			r.Post("/invites/inspect", h.Invite.Inspect)
 			r.Post("/invites/accept", h.Invite.Accept)
@@ -200,6 +205,8 @@ func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
 		// The second sign-in step (Slice 4.2): a challenge from a
 		// correct password, plus a code.
 		r.Post("/2fa/verify", h.TwoFactor.Verify)
+		// A code by email for that step (Slice 4.3).
+		r.Post("/2fa/email/send", h.TwoFactor.SendSignInCode)
 	})
 }
 

@@ -16,7 +16,7 @@ import { authStore } from "./store";
 export async function login(credentials: LoginRequest): Promise<LoginOutcome> {
   const response = await loginRequest(credentials);
   if ("mfaRequired" in response.data) {
-    return { mfaToken: response.data.mfaToken };
+    return { mfaToken: response.data.mfaToken, methods: response.data.methods };
   }
   authStore.getState().setSession(response.data.accessToken, response.data.user);
   return { signedIn: true };
@@ -26,7 +26,7 @@ export async function login(credentials: LoginRequest): Promise<LoginOutcome> {
  * How a password sign-in ended: signed in, or (two-factor on, Slice 4.2)
  * waiting for a code with {@link verifyTwoFactor}.
  */
-export type LoginOutcome = { signedIn: true } | { mfaToken: string };
+export type LoginOutcome = { signedIn: true } | { mfaToken: string; methods: string[] };
 
 /** Complete a sign-in challenge with an authenticator or backup code. */
 export async function verifyTwoFactor(mfaToken: string, code: string): Promise<void> {

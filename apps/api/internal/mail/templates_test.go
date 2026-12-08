@@ -25,6 +25,8 @@ func TestRender_Golden(t *testing.T) {
 		// Access requests only.
 		VaultName: "Prod <DB>", RequesterEmail: "sam@example.com", Until: "until 9 Dec 2026, 10:00 UTC",
 		Reason: "Use <staging> instead",
+		// Two-factor codes only.
+		Code: "123456",
 		// Grant expiry only.
 		EndsAt: "9 Dec 2026, 10:00 UTC",
 	}

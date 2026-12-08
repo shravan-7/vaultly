@@ -23,6 +23,7 @@ type Querier interface {
 	// once. A grant that never ran longer than an hour isn't warned of: it was
 	// short on purpose. Only live members of live vaults and workspaces.
 	ClaimVaultGrantWarnings(ctx context.Context, batchSize int32) ([]ClaimVaultGrantWarningsRow, error)
+	ClearEmailCodeFailures(ctx context.Context, id pgtype.UUID) error
 	// Atomically spends one view of a usable link and returns the new count.
 	// No row means the link isn't usable (revoked, expired or exhausted, or its
 	// secret stopped being servable since the lookup), so concurrent viewers can
@@ -239,6 +240,9 @@ type Querier interface {
 	// Denylist rows whose access token has expired anyway (ADR-024). The worker's
 	// scheduled purge replaces the old per-logout purge.
 	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
+	// A wrong email code (Slice 4.3). The fifth in a row locks email codes for
+	// 15 minutes and starts the count again.
+	RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) (pgtype.Timestamptz, error)
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
@@ -274,6 +278,9 @@ type Querier interface {
 	// An admin extended or shortened the grant an approval made (Slice 3.3):
 	// grant_expires_at follows it, so the requester sees when access ends.
 	SetAccessRequestGrantExpiry(ctx context.Context, arg SetAccessRequestGrantExpiryParams) (int64, error)
+	// Email codes on or off (Slice 4.3). Either way the failure count starts
+	// afresh.
+	SetEmailOTPEnabled(ctx context.Context, arg SetEmailOTPEnabledParams) error
 	SetPendingTOTPSecret(ctx context.Context, arg SetPendingTOTPSecretParams) error
 	// The label is a version's only mutable attribute; its values never change.
 	SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error)
