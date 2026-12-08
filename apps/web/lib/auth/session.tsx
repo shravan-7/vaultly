@@ -102,6 +102,8 @@ export function forgetLocalSession(): void {
 function clearLocalSessionAndRedirect(): void {
   forgetLocalSession();
   if (typeof window !== "undefined") {
+    // A full page load on purpose (see above), from outside any component.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/signin");
   }
 }

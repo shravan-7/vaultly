@@ -47,6 +47,11 @@ export default defineConfig({
   // Each test registers its own user in its own browser context, so tests are
   // isolated. Real-time waits for token expiry dominate, so parallelism helps.
   fullyParallel: true,
+  // E2E_WORKERS sets how many specs run at once. CI sets it: Playwright's
+  // default is half the CPUs, one worker on a 2-vCPU runner, and the specs
+  // mostly wait (on token expiry, emails, background jobs), so several
+  // overlap well. Locally the default stands.
+  ...(process.env.E2E_WORKERS ? { workers: Number(process.env.E2E_WORKERS) } : {}),
   forbidOnly: !!process.env.CI,
   // No retries: these specs exist to catch nondeterministic auth breakage, so a
   // flake should fail loudly rather than be retried away.
