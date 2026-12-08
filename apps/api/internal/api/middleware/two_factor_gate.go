@@ -71,7 +71,8 @@ func RequireManagerTwoFactor(users UserLookup, log *zap.Logger) func(http.Handle
 
 // RequireManagerTwoFactorForPath gates the /workspaces/{id} routes, which
 // take the workspace from the path. A caller who isn't a member (or a bad
-// id) is passed through: the handler answers that as it always has.
+// id) is passed through: the handler answers that as it always has. Any
+// other failure is a 500, so the gate is never skipped.
 func RequireManagerTwoFactorForPath(authz WorkspaceAuthorizer, users UserLookup, log *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -86,8 +87,15 @@ func RequireManagerTwoFactorForPath(authz WorkspaceAuthorizer, users UserLookup,
 				return
 			}
 			ws, err := authz.Authorize(r.Context(), userID, workspaceID)
-			if err != nil {
+			switch {
+			case errors.Is(err, service.ErrWorkspaceNotFound), errors.Is(err, service.ErrWorkspaceForbidden):
+				// Not theirs to manage: the handler answers as it always has.
 				next.ServeHTTP(w, r)
+				return
+			case err != nil:
+				// Fail closed: a failed check must not skip the gate.
+				log.Error("two-factor requirement check", zap.Error(err))
+				response.Error(w, apperrors.Internal(err, "Something went wrong."))
 				return
 			}
 			if checkManagerTwoFactor(w, r, users, log, userID, ws.Role) {

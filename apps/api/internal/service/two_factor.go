@@ -315,6 +315,11 @@ func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, pa
 		if !st.TOTPEnabled {
 			return ErrTOTPNotEnabled
 		}
+		// Again under the row lock checkSecondFactor took: a concurrent
+		// disable of the other factor can't slip past the early check.
+		if keepErr := s.managerKeepsAFactor(ctx, userID, st.EmailOTPEnabled); keepErr != nil {
+			return keepErr
+		}
 		if disableErr := s.d.Store.Disable(ctx, userID); disableErr != nil {
 			return disableErr
 		}
@@ -343,7 +348,13 @@ func (s *TwoFactorService) keepsAFactor(ctx context.Context, userID uuid.UUID, r
 	if err != nil {
 		return err
 	}
-	if remaining(&user) || s.d.Managers == nil {
+	return s.managerKeepsAFactor(ctx, userID, remaining(&user))
+}
+
+// managerKeepsAFactor refuses when no other factor stays on and the user
+// owns or administers a workspace.
+func (s *TwoFactorService) managerKeepsAFactor(ctx context.Context, userID uuid.UUID, otherStaysOn bool) error {
+	if otherStaysOn || s.d.Managers == nil {
 		return nil
 	}
 	manager, err := s.d.Managers.HoldsManagerRole(ctx, userID)

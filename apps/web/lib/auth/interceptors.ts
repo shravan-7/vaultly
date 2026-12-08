@@ -2,7 +2,7 @@ import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axio
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
 import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
 import { onReverifyError } from "./reverify";
-import { pendingSessionSwap } from "./swap";
+import { isSwapRequest, pendingSessionSwap } from "./swap";
 import { authStore } from "./store";
 
 /**
@@ -47,9 +47,10 @@ async function onRequest(config: InternalAxiosRequestConfig): Promise<InternalAx
  * If a session swap is under way, wait for it: true if it handed this
  * client a new session.
  */
-async function swappedIn(): Promise<boolean> {
+async function swappedIn(config: unknown): Promise<boolean> {
   const swap = pendingSessionSwap();
-  if (!swap) return false;
+  // The swap's own request fails like any other: never wait on itself.
+  if (!swap || isSwapRequest(config)) return false;
   const before = authStore.getState().accessToken;
   try {
     await swap;
@@ -82,7 +83,7 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
   // The refresh endpoint itself 401'd → the refresh token is gone; session is
   // over, unless a session swap is replacing it (see swap.ts).
   if (config.url === REFRESH_PATH) {
-    if (!(await swappedIn())) clearSessionAndRedirect();
+    if (!(await swappedIn(config))) clearSessionAndRedirect();
     return Promise.reject(error);
   }
 
@@ -107,7 +108,7 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
   config[RETRIED] = true;
   // The session is being replaced (two-factor turned on or off): wait for
   // the new one rather than refresh the old.
-  if (await swappedIn()) {
+  if (await swappedIn(config)) {
     config.headers.Authorization = `Bearer ${authStore.getState().accessToken}`;
     return client.request(config);
   }

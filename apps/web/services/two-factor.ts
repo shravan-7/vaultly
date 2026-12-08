@@ -41,12 +41,13 @@ export const twoFactorService = {
 
   async enable(code: string): Promise<TwoFactorChanged> {
     // It ends every session and hands back this client's new one (swap.ts).
-    return swapSession(async () => {
+    return swapSession(async (config) => {
       const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
         "/auth/2fa/totp/enable",
         {
           code,
         },
+        config,
       );
       return response.data.data as TwoFactorChanged;
     });
@@ -54,13 +55,14 @@ export const twoFactorService = {
 
   async disable(password: string, code: string): Promise<TwoFactorChanged> {
     // It ends every session and hands back this client's new one (swap.ts).
-    return swapSession(async () => {
+    return swapSession(async (config) => {
       const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
         "/auth/2fa/totp/disable",
         {
           password,
           code,
         },
+        config,
       );
       return response.data.data as TwoFactorChanged;
     });
@@ -73,12 +75,13 @@ export const twoFactorService = {
 
   async enableEmail(code: string): Promise<TwoFactorChanged> {
     // It ends every session and hands back this client's new one (swap.ts).
-    return swapSession(async () => {
+    return swapSession(async (config) => {
       const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
         "/auth/2fa/email/enable",
         {
           code,
         },
+        config,
       );
       return response.data.data as TwoFactorChanged;
     });
@@ -86,10 +89,11 @@ export const twoFactorService = {
 
   async disableEmail(password: string, code: string): Promise<TwoFactorChanged> {
     // It ends every session and hands back this client's new one (swap.ts).
-    return swapSession(async () => {
+    return swapSession(async (config) => {
       const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
         "/auth/2fa/email/disable",
         { password, code },
+        config,
       );
       return response.data.data as TwoFactorChanged;
     });

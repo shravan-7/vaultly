@@ -3,7 +3,10 @@
 package integration
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -145,4 +148,58 @@ func TestMandatoryTwoFactor_LastFactorStays(t *testing.T) {
 	})
 	res = app.authed(t, admin.token, http.MethodPost, "/auth/2fa/email/disable", map[string]string{"password": testPassword, "code": code})
 	assert.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+}
+
+// Turning off both factors at once, each with a good code, leaves one on:
+// the rule is checked again under the user's row lock.
+func TestMandatoryTwoFactor_ConcurrentDisablesKeepOne(t *testing.T) {
+	app.resetTables(t)
+	owner := app.newPerson(t)
+	ws := app.createWorkspace(t, owner.token, "Acme").ID
+	admin := app.newPlainPerson(t)
+	app.addMember(t, ws, admin.id, "admin")
+	secret, _ := app.enableTOTP(t, &admin)
+	app.enableEmailCodes(t, &admin)
+	emailCode := app.emailCodeFor(t, admin.id, admin.email, func() response {
+		return app.authed(t, admin.token, http.MethodPost, "/auth/2fa/email/code", nil)
+	})
+	bodies := map[string]map[string]string{
+		"/auth/2fa/totp/disable":  {"password": testPassword, "code": totpCode(t, secret, 30*time.Second)},
+		"/auth/2fa/email/disable": {"password": testPassword, "code": emailCode},
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	ok := 0
+	for path, body := range bodies {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// Raw requests: require must stay in the test's own goroutine.
+			raw, err := json.Marshal(body)
+			if err != nil {
+				return
+			}
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+				app.server.URL+"/api/v1"+path, bytes.NewReader(raw))
+			if err != nil {
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			withBearer(admin.token)(req)
+			if resp, doErr := app.client.Do(req); doErr == nil {
+				_ = resp.Body.Close()
+				if resp.StatusCode == http.StatusOK {
+					mu.Lock()
+					ok++
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	assert.LessOrEqual(t, ok, 1, "at most one factor goes")
+	var totp, email bool
+	require.NoError(t, app.pool.QueryRow(t.Context(),
+		`SELECT totp_enabled, email_otp_enabled FROM users WHERE id = $1`, admin.id).Scan(&totp, &email))
+	assert.True(t, totp || email, "a second factor is still on")
 }

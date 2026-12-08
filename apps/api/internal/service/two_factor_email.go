@@ -160,6 +160,10 @@ func (s *TwoFactorService) DisableEmailOTP(ctx context.Context, userID uuid.UUID
 		if !st.EmailOTPEnabled {
 			return ErrEmailOTPNotEnabled
 		}
+		// Again under the row lock (see DisableTOTP).
+		if keepErr := s.managerKeepsAFactor(ctx, userID, st.TOTPEnabled); keepErr != nil {
+			return keepErr
+		}
 		if setErr := s.d.Store.SetEmailOTP(ctx, userID, false); setErr != nil {
 			return setErr
 		}

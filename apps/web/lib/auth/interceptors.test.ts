@@ -148,4 +148,27 @@ describe("auth interceptors: session swaps (two-factor on or off)", () => {
     expect(authStore.getState().accessToken).toBe("new-token");
     assign.mockRestore();
   });
+
+  // A 401 on the swap's own request (its token expired, or the session was
+  // ended elsewhere) takes the normal refresh path; waiting on the swap
+  // would wait on itself forever.
+  it("doesn't make the swap's own request wait on itself", async () => {
+    const user = { id: "u1", email: "u@example.com", fullName: "U", emailVerified: true };
+    authStore.getState().setSession("old-token", user);
+    vi.mocked(ensureValidAccessToken).mockImplementation(
+      async () => authStore.getState().accessToken ?? "",
+    );
+    mockRefresh.mockRejectedValue(new Error("refresh failed"));
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    const client = clientWithInterceptors();
+
+    await expect(
+      swapSession(async (config) => {
+        await client.post("/auth/2fa/totp/enable", {}, config);
+        return undefined;
+      }),
+    ).rejects.toBeInstanceOf(AxiosError);
+    expect(mockRefresh).toHaveBeenCalledTimes(1);
+    assign.mockRestore();
+  });
 });
