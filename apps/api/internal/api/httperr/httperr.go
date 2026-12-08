@@ -63,7 +63,27 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromTwoFactorError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+}
+
+// fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
+// spent or expired sign-in challenge is 401 like a wrong password: the way
+// on is to sign in again.
+func fromTwoFactorError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrInvalidTwoFactorCode):
+		return apperrors.ValidationError("That code isn't right, or it was already used.", "code")
+	case errors.Is(err, service.ErrMFAChallengeInvalid):
+		return apperrors.InvalidAuth("This sign-in has expired. Sign in again.")
+	case errors.Is(err, service.ErrTOTPNotPending):
+		return apperrors.Conflict("Start the authenticator setup again.")
+	case errors.Is(err, service.ErrTOTPAlreadyEnabled):
+		return apperrors.Conflict("Two-factor authentication is already on.")
+	case errors.Is(err, service.ErrTOTPNotEnabled):
+		return apperrors.Conflict("Two-factor authentication is off.")
+	default:
+		return nil
+	}
 }
 
 // fromInviteError maps the invitation errors (Slice 2.5). A link that can't

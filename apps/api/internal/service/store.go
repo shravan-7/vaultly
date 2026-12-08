@@ -38,7 +38,9 @@ type User struct {
 	PasswordHash  string
 	FullName      string
 	EmailVerified bool // derived from the sqlc email_verified_at column's nullability
-	CreatedAt     time.Time
+	// TOTPEnabled: signing in needs a second step (Slice 4.2).
+	TOTPEnabled bool
+	CreatedAt   time.Time
 }
 
 // UserStore is the persistence port for user records.

@@ -1,5 +1,10 @@
 import { apiClient } from "@/services/api-client";
-import type { LoginRequest, LoginResponse, RefreshResponse } from "@/types";
+import type {
+  LoginRequest,
+  LoginResponse,
+  LoginResponse2FARequired,
+  RefreshResponse,
+} from "@/types";
 import { REFRESH_PATH } from "./constants";
 
 /**
@@ -9,8 +14,22 @@ import { REFRESH_PATH } from "./constants";
  * `withCredentials`, so the refresh call needs no body.
  */
 
-export async function loginRequest(credentials: LoginRequest): Promise<LoginResponse> {
-  const response = await apiClient.post<LoginResponse>("/auth/login", credentials);
+export async function loginRequest(
+  credentials: LoginRequest,
+): Promise<LoginResponse | LoginResponse2FARequired> {
+  const response = await apiClient.post<LoginResponse | LoginResponse2FARequired>(
+    "/auth/login",
+    credentials,
+  );
+  return response.data;
+}
+
+/** The second sign-in step: a challenge and an authenticator or backup code. */
+export async function verifyTwoFactorRequest(
+  mfaToken: string,
+  code: string,
+): Promise<LoginResponse> {
+  const response = await apiClient.post<LoginResponse>("/auth/2fa/verify", { mfaToken, code });
   return response.data;
 }
 

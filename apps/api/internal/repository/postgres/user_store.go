@@ -49,6 +49,7 @@ func toUser(u *sqlc.User) service.User {
 		PasswordHash:  u.PasswordHash.String,
 		FullName:      u.FullName,
 		EmailVerified: u.EmailVerifiedAt.Valid,
+		TOTPEnabled:   u.TotpEnabled,
 		CreatedAt:     u.CreatedAt.Time,
 	}
 }

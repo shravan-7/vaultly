@@ -1,0 +1,494 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/pquerna/otp"
+	"github.com/pquerna/otp/totp"
+	"go.uber.org/zap"
+)
+
+// Two-factor authentication (Slice 4.2, ADR-049): an authenticator app
+// (TOTP) as a second step at sign-in, with single-use backup codes.
+
+// TOTP parameters: the authenticator defaults every app supports.
+const (
+	totpIssuer = "Vaultly"
+	totpPeriod = 30 // seconds
+	totpDigits = otp.DigitsSix
+	// totpSkew accepts the step before and after the current one, for
+	// clocks that drift.
+	totpSkew = 1
+)
+
+// Backup codes and sign-in challenges.
+const (
+	BackupCodeCount = 10
+	// MFAChallengeTTL is how long the second step can wait after the
+	// password.
+	MFAChallengeTTL = 5 * time.Minute
+	// MFAChallengeAttempts is how many codes one challenge accepts.
+	MFAChallengeAttempts = 5
+)
+
+var (
+	// ErrInvalidTwoFactorCode: the code (or backup code) is wrong, or was
+	// already used.
+	ErrInvalidTwoFactorCode = errors.New("invalid two-factor code")
+	// ErrMFAChallengeInvalid: the sign-in challenge is unknown, expired,
+	// spent, or out of attempts. Sign in again.
+	ErrMFAChallengeInvalid = errors.New("sign-in challenge expired")
+	// ErrTOTPNotPending: enable was called with no setup in progress.
+	ErrTOTPNotPending = errors.New("no authenticator setup in progress")
+	// ErrTOTPAlreadyEnabled: setup or enable on an account that has it on.
+	ErrTOTPAlreadyEnabled = errors.New("two-factor authentication is already on")
+	// ErrTOTPNotEnabled: disable or regenerate on an account without it.
+	ErrTOTPNotEnabled = errors.New("two-factor authentication is off")
+)
+
+// Account notices for turning two-factor on and off.
+const (
+	AccountEmailTwoFactorEnabled  AccountEmailKind = "two_factor_enabled"
+	AccountEmailTwoFactorDisabled AccountEmailKind = "two_factor_disabled"
+)
+
+// TwoFactorState is a user's second-factor state, as stored.
+type TwoFactorState struct {
+	UserID         uuid.UUID
+	Email          string
+	TOTPEnabled    bool
+	TOTPSecretEnc  string // "" when none
+	TOTPPendingEnc string // "" when no setup is in progress
+	TOTPLastStep   *int64
+}
+
+// TwoFactorStore persists second-factor state. Every method enlists in the
+// caller's transaction.
+type TwoFactorStore interface {
+	// Lock returns the user's state, locked, or ErrUserNotFound.
+	Lock(ctx context.Context, userID uuid.UUID) (TwoFactorState, error)
+	SetPending(ctx context.Context, userID uuid.UUID, secretEnc string) error
+	// Enable promotes the pending secret, spending step; false if there was
+	// no pending secret or TOTP was already on.
+	Enable(ctx context.Context, userID uuid.UUID, step int64) (bool, error)
+	Disable(ctx context.Context, userID uuid.UUID) error
+	// SpendStep accepts step only if it's later than every step accepted
+	// before; false otherwise.
+	SpendStep(ctx context.Context, userID uuid.UUID, step int64) (bool, error)
+	// ReplaceBackupCodes deletes the user's codes and stores these hashes.
+	ReplaceBackupCodes(ctx context.Context, userID uuid.UUID, hashes []string) error
+	DeleteBackupCodes(ctx context.Context, userID uuid.UUID) error
+	CountBackupCodes(ctx context.Context, userID uuid.UUID) (int, error)
+	// SpendBackupCode deletes the user's code with this hash; false if none.
+	SpendBackupCode(ctx context.Context, userID uuid.UUID, hash string) (bool, error)
+}
+
+// MFAChallenges holds the sign-in challenges between the password and the
+// second step. Tokens are stored hashed.
+type MFAChallenges interface {
+	// Create starts a challenge for userID and returns its token.
+	Create(ctx context.Context, userID uuid.UUID, ttl time.Duration) (string, error)
+	// Attempt counts one attempt on the challenge and returns its user and
+	// the attempt number, or ErrMFAChallengeInvalid.
+	Attempt(ctx context.Context, token string) (uuid.UUID, int, error)
+	// Consume ends the challenge; true only for the call that ended it.
+	Consume(ctx context.Context, token string) (bool, error)
+}
+
+// SecretSealer encrypts small secrets under the master key, bound to their
+// purpose. *crypto.Cipher satisfies it.
+type SecretSealer interface {
+	Seal(plaintext, associatedData []byte) (string, error)
+	Open(encoded string, associatedData []byte) ([]byte, error)
+}
+
+// TwoFactorPasswords checks the password for two-factor changes.
+// *UserService satisfies it. Begin/End leave the lockout count standing
+// until the code has passed too, so wrong codes count (ADR-027, ADR-049).
+type TwoFactorPasswords interface {
+	PasswordVerifier
+	BeginPasswordAttempt(ctx context.Context, userID uuid.UUID, plainPassword string) (string, error)
+	EndPasswordAttempt(ctx context.Context, email string)
+}
+
+// TwoFactorDeps are TwoFactorService's collaborators.
+type TwoFactorDeps struct {
+	Store      TwoFactorStore
+	Users      UserStore
+	Passwords  TwoFactorPasswords
+	Sealer     SecretSealer
+	Challenges MFAChallenges
+	Guard      *LoginGuard
+	Sessions   *SessionRevoker
+	Emails     *AccountEmails
+	Tx         Transactor
+	Log        *zap.Logger
+	Now        func() time.Time
+}
+
+// TwoFactorService manages the second factor and checks it at sign-in.
+type TwoFactorService struct {
+	d TwoFactorDeps
+}
+
+// NewTwoFactorService returns a TwoFactorService.
+func NewTwoFactorService(d *TwoFactorDeps) *TwoFactorService {
+	deps := *d
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	if deps.Log == nil {
+		deps.Log = zap.NewNop()
+	}
+	return &TwoFactorService{d: deps}
+}
+
+// TwoFactorStatus is what Settings shows.
+type TwoFactorStatus struct {
+	TOTPEnabled     bool
+	BackupCodesLeft int
+}
+
+// TOTPSetup is a secret waiting to be confirmed.
+type TOTPSetup struct {
+	Secret string // base32, for typing in
+	URI    string // otpauth://, for the QR code
+}
+
+// totpAAD binds a sealed TOTP secret to its purpose and owner.
+func totpAAD(userID uuid.UUID) []byte { return []byte("vaultly/totp/v1/" + userID.String()) }
+
+// Status reports the user's second-factor state.
+func (s *TwoFactorService) Status(ctx context.Context, userID uuid.UUID) (TwoFactorStatus, error) {
+	var out TwoFactorStatus
+	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		st, err := s.d.Store.Lock(ctx, userID)
+		if err != nil {
+			return err
+		}
+		out.TOTPEnabled = st.TOTPEnabled
+		if st.TOTPEnabled {
+			out.BackupCodesLeft, err = s.d.Store.CountBackupCodes(ctx, userID)
+		}
+		return err
+	})
+	return out, err
+}
+
+// SetupTOTP starts setting up an authenticator: after the password, a new
+// secret is kept pending (replacing any earlier pending one) until a code
+// confirms it. A working authenticator is never disturbed.
+func (s *TwoFactorService) SetupTOTP(ctx context.Context, userID uuid.UUID, password string) (TOTPSetup, error) {
+	if err := s.d.Passwords.VerifyPassword(ctx, userID, password); err != nil {
+		return TOTPSetup{}, err
+	}
+	var setup TOTPSetup
+	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		st, err := s.d.Store.Lock(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if st.TOTPEnabled {
+			return ErrTOTPAlreadyEnabled
+		}
+		key, err := totp.Generate(totp.GenerateOpts{
+			Issuer: totpIssuer, AccountName: st.Email, Period: totpPeriod, Digits: totpDigits, Algorithm: otp.AlgorithmSHA1,
+		})
+		if err != nil {
+			return err
+		}
+		sealed, err := s.d.Sealer.Seal([]byte(key.Secret()), totpAAD(userID))
+		if err != nil {
+			return err
+		}
+		setup = TOTPSetup{Secret: key.Secret(), URI: key.URL()}
+		return s.d.Store.SetPending(ctx, userID, sealed)
+	})
+	return setup, err
+}
+
+// EnableTOTP confirms the pending secret with a code from the authenticator
+// and turns two-factor on. It returns the backup codes, shown once. Every
+// session ends (the caller issues a fresh one for this client), and the
+// account is emailed.
+func (s *TwoFactorService) EnableTOTP(ctx context.Context, userID uuid.UUID, code string) ([]string, error) {
+	var codes []string
+	var user User
+	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		st, err := s.d.Store.Lock(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if st.TOTPEnabled {
+			return ErrTOTPAlreadyEnabled
+		}
+		if st.TOTPPendingEnc == "" {
+			return ErrTOTPNotPending
+		}
+		step, ok, err := s.matchTOTP(userID, st.TOTPPendingEnc, code)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrInvalidTwoFactorCode
+		}
+		enabled, err := s.d.Store.Enable(ctx, userID, step)
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			return ErrTOTPNotPending
+		}
+		if codes, err = s.newBackupCodes(ctx, userID); err != nil {
+			return err
+		}
+		user, err = s.d.Users.GetUserByID(ctx, userID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.afterChange(ctx, &user, AccountEmailTwoFactorEnabled)
+	return codes, nil
+}
+
+// DisableTOTP turns two-factor off, after the password and a code (or a
+// backup code). Backup codes are deleted, every session ends, and the
+// account is emailed.
+func (s *TwoFactorService) DisableTOTP(ctx context.Context, userID uuid.UUID, password, code string) error {
+	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
+	if err != nil {
+		return err
+	}
+	var user User
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if txErr := s.checkSecondFactor(ctx, userID, code); txErr != nil {
+			return txErr
+		}
+		if txErr := s.d.Store.Disable(ctx, userID); txErr != nil {
+			return txErr
+		}
+		if txErr := s.d.Store.DeleteBackupCodes(ctx, userID); txErr != nil {
+			return txErr
+		}
+		var txErr error
+		user, txErr = s.d.Users.GetUserByID(ctx, userID)
+		return txErr
+	})
+	if err != nil {
+		return err
+	}
+	s.d.Passwords.EndPasswordAttempt(ctx, email)
+	s.afterChange(ctx, &user, AccountEmailTwoFactorDisabled)
+	return nil
+}
+
+// RegenerateBackupCodes replaces the backup codes, after the password and a
+// code. The old codes stop working.
+func (s *TwoFactorService) RegenerateBackupCodes(ctx context.Context, userID uuid.UUID, password, code string) ([]string, error) {
+	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
+	if err != nil {
+		return nil, err
+	}
+	var codes []string
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if checkErr := s.checkSecondFactor(ctx, userID, code); checkErr != nil {
+			return checkErr
+		}
+		var genErr error
+		codes, genErr = s.newBackupCodes(ctx, userID)
+		return genErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.d.Passwords.EndPasswordAttempt(ctx, email)
+	return codes, nil
+}
+
+// Challenge starts the second step of a sign-in for a user with two-factor
+// on, after their password checked out.
+func (s *TwoFactorService) Challenge(ctx context.Context, userID uuid.UUID) (string, error) {
+	return s.d.Challenges.Create(ctx, userID, MFAChallengeTTL)
+}
+
+// Verify completes a sign-in challenge with an authenticator code or a
+// backup code and returns the user to sign in. A challenge allows
+// MFAChallengeAttempts codes and works once. Wrong codes count toward the
+// account's sign-in lockout (ADR-027), which the password step leaves
+// standing for two-factor accounts (UserService.Login): only a whole
+// sign-in clears it, so fetching fresh challenges doesn't buy more guesses.
+func (s *TwoFactorService) Verify(ctx context.Context, token, code string) (User, error) {
+	userID, attempt, err := s.d.Challenges.Attempt(ctx, token)
+	if err != nil {
+		return User{}, err
+	}
+	if attempt > MFAChallengeAttempts {
+		if _, consumeErr := s.d.Challenges.Consume(ctx, token); consumeErr != nil {
+			s.d.Log.Warn("two-factor: end spent challenge", zap.Error(consumeErr))
+		}
+		return User{}, ErrMFAChallengeInvalid
+	}
+	user, err := s.d.Users.GetUserByID(ctx, userID)
+	if errors.Is(err, ErrUserNotFound) {
+		return User{}, ErrMFAChallengeInvalid
+	}
+	if err != nil {
+		return User{}, err
+	}
+	if guardErr := s.d.Guard.Begin(ctx, user.Email); guardErr != nil {
+		return User{}, guardErr
+	}
+	if checkErr := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		return s.checkSecondFactor(ctx, userID, code)
+	}); checkErr != nil {
+		return User{}, checkErr
+	}
+	// The challenge works once, even if two correct codes race.
+	consumed, err := s.d.Challenges.Consume(ctx, token)
+	if err != nil {
+		return User{}, err
+	}
+	if !consumed {
+		return User{}, ErrMFAChallengeInvalid
+	}
+	s.d.Guard.Succeeded(ctx, user.Email)
+	return user, nil
+}
+
+// checkSecondFactor accepts an authenticator code (spending its step) or a
+// backup code (spending the code), inside the caller's transaction. It
+// requires two-factor to be on.
+func (s *TwoFactorService) checkSecondFactor(ctx context.Context, userID uuid.UUID, code string) error {
+	st, err := s.d.Store.Lock(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !st.TOTPEnabled {
+		return ErrTOTPNotEnabled
+	}
+	if normalized := normalizeBackupCode(code); len(normalized) == backupCodeLen {
+		spent, spendErr := s.d.Store.SpendBackupCode(ctx, userID, hashBackupCode(normalized))
+		if spendErr != nil {
+			return spendErr
+		}
+		if !spent {
+			return ErrInvalidTwoFactorCode
+		}
+		return nil
+	}
+	step, ok, err := s.matchTOTP(userID, st.TOTPSecretEnc, code)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrInvalidTwoFactorCode
+	}
+	spent, err := s.d.Store.SpendStep(ctx, userID, step)
+	if err != nil {
+		return err
+	}
+	if !spent {
+		return ErrInvalidTwoFactorCode // a replay of an accepted code
+	}
+	return nil
+}
+
+// matchTOTP checks code against the sealed secret at the current step and
+// its neighbors, returning the matching step.
+func (s *TwoFactorService) matchTOTP(userID uuid.UUID, sealed, code string) (step int64, ok bool, err error) {
+	code = strings.ReplaceAll(strings.TrimSpace(code), " ", "")
+	if len(code) != int(totpDigits) {
+		return 0, false, nil
+	}
+	secret, err := s.d.Sealer.Open(sealed, totpAAD(userID))
+	if err != nil {
+		return 0, false, err
+	}
+	now := s.d.Now()
+	current := now.Unix() / totpPeriod
+	for skew := int64(-totpSkew); skew <= totpSkew; skew++ {
+		candidate := current + skew
+		want, genErr := totp.GenerateCodeCustom(string(secret), time.Unix(candidate*totpPeriod, 0), totp.ValidateOpts{
+			Period: totpPeriod, Digits: totpDigits, Algorithm: otp.AlgorithmSHA1,
+		})
+		if genErr != nil {
+			return 0, false, genErr
+		}
+		if subtle.ConstantTimeCompare([]byte(want), []byte(code)) == 1 {
+			return candidate, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
+// afterChange ends every session and emails the account, after two-factor
+// was turned on or off. Failures are logged: the change itself stands.
+func (s *TwoFactorService) afterChange(ctx context.Context, user *User, notice AccountEmailKind) {
+	if err := s.d.Sessions.RevokeAllForUser(ctx, user.ID); err != nil {
+		s.d.Log.Error("two-factor: end sessions", zap.Error(err))
+	}
+	if err := s.d.Emails.Notify(ctx, notice, user); err != nil {
+		s.d.Log.Warn("two-factor: queue notice", zap.String("kind", string(notice)), zap.Error(err))
+	}
+}
+
+// Backup codes: 16 characters from a 32-letter alphabet (80 bits), shown as
+// four groups of four.
+const (
+	backupCodeLen      = 16
+	backupCodeAlphabet = "0123456789abcdefghjkmnpqrstvwxyz" // Crockford: no i, l, o, u
+)
+
+// newBackupCodes replaces the user's backup codes with fresh ones and
+// returns them for showing once.
+func (s *TwoFactorService) newBackupCodes(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	codes := make([]string, BackupCodeCount)
+	hashes := make([]string, BackupCodeCount)
+	for i := range codes {
+		raw, err := randomBackupCode()
+		if err != nil {
+			return nil, err
+		}
+		hashes[i] = hashBackupCode(raw)
+		codes[i] = raw[0:4] + "-" + raw[4:8] + "-" + raw[8:12] + "-" + raw[12:16]
+	}
+	return codes, s.d.Store.ReplaceBackupCodes(ctx, userID, hashes)
+}
+
+func randomBackupCode() (string, error) {
+	buf := make([]byte, backupCodeLen)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	out := make([]byte, backupCodeLen)
+	for i, b := range buf {
+		// 256 is a multiple of 32: no modulo bias.
+		out[i] = backupCodeAlphabet[int(b)%32]
+	}
+	return string(out), nil
+}
+
+// normalizeBackupCode drops separators and case, so "ABCD-efgh ..." works.
+func normalizeBackupCode(code string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(code) {
+		if r != '-' && r != ' ' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func hashBackupCode(normalized string) string {
+	sum := sha256.Sum256([]byte("vaultly/backup-code/v1:" + normalized))
+	return hex.EncodeToString(sum[:])
+}

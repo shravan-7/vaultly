@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect } from "react";
-import type { LoginRequest } from "@/types";
+import type { LoginRequest, LoginResponse } from "@/types";
 import { apiClient } from "@/services/api-client";
 import { queryClient } from "@/lib/query-client";
 import { useWorkspaceStore } from "@/lib/workspace/store";
-import { loginRequest, logoutAllRequest, logoutRequest } from "./service";
+import { loginRequest, logoutAllRequest, logoutRequest, verifyTwoFactorRequest } from "./service";
 import { registerAuthInterceptors } from "./interceptors";
 import { authStore } from "./store";
 
@@ -13,9 +13,30 @@ import { authStore } from "./store";
  * Establish a session: call the login endpoint, then store the access token
  * (in memory) and user. Throws on failure so the page can inspect the error.
  */
-export async function login(credentials: LoginRequest): Promise<void> {
+export async function login(credentials: LoginRequest): Promise<LoginOutcome> {
   const response = await loginRequest(credentials);
+  if ("mfaRequired" in response.data) {
+    return { mfaToken: response.data.mfaToken };
+  }
   authStore.getState().setSession(response.data.accessToken, response.data.user);
+  return { signedIn: true };
+}
+
+/**
+ * How a password sign-in ended: signed in, or (two-factor on, Slice 4.2)
+ * waiting for a code with {@link verifyTwoFactor}.
+ */
+export type LoginOutcome = { signedIn: true } | { mfaToken: string };
+
+/** Complete a sign-in challenge with an authenticator or backup code. */
+export async function verifyTwoFactor(mfaToken: string, code: string): Promise<void> {
+  const response = await verifyTwoFactorRequest(mfaToken, code);
+  authStore.getState().setSession(response.data.accessToken, response.data.user);
+}
+
+/** Adopt a session the API issued outside sign-in (after a 2FA change). */
+export function adoptSession(accessToken: string, user: LoginResponse["data"]["user"]): void {
+  authStore.getState().setSession(accessToken, user);
 }
 
 /**
@@ -72,7 +93,7 @@ function clearLocalSessionAndRedirect(): void {
 export function useSession() {
   const user = authStore((state) => state.user);
   const isAuthenticated = authStore((state) => state.isAuthenticated);
-  return { user, isAuthenticated, login, logout, logoutEverywhere };
+  return { user, isAuthenticated, login, verifyTwoFactor, logout, logoutEverywhere };
 }
 
 /**

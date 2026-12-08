@@ -29,6 +29,7 @@ type Querier interface {
 	// never exceed max_views. Trashing a secret revokes its links in one
 	// statement, which this row lock serialises against.
 	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (int32, error)
+	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.
 	CountRecentAccessRequests(ctx context.Context, arg CountRecentAccessRequestsParams) (int32, error)
@@ -44,6 +45,7 @@ type Querier interface {
 	// UPDATE (WHERE status = 'pending'), so two reviewers acting at once can't
 	// both win.
 	CreateAccessRequest(ctx context.Context, arg CreateAccessRequestParams) (AccessRequest, error)
+	CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
 	// Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
 	// nor revoked; an open invite may still have expired.
@@ -69,6 +71,11 @@ type Querier interface {
 	// Approve or reject a pending request. No row: it isn't pending (or isn't
 	// in this workspace).
 	DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (AccessRequest, error)
+	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
+	DisableTOTP(ctx context.Context, id pgtype.UUID) error
+	// The confirmed pending secret becomes the secret; the confirming code's
+	// step is spent.
+	EnableTOTP(ctx context.Context, arg EnableTOTPParams) (int64, error)
 	// The grant an approval made has run out (Slice 3.3).
 	ExpireApprovedAccessRequest(ctx context.Context, id pgtype.UUID) (int64, error)
 	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
@@ -194,6 +201,9 @@ type Querier interface {
 	// joined version row would still be the pre-wait one, so the re-check would
 	// drop the secret. The current version is read by the next statement.
 	LockSecretForUpdate(ctx context.Context, arg LockSecretForUpdateParams) (LockSecretForUpdateRow, error)
+	// Two-factor authentication (Slice 4.2, ADR-049).
+	// A user's second-factor state, locked for a change or a check.
+	LockTwoFactor(ctx context.Context, id pgtype.UUID) (LockTwoFactorRow, error)
 	// The person's unrevoked grant for the vault (live or past its expiry),
 	// locked for a grant or revoke.
 	LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevokedVaultGrantParams) (VaultMembership, error)
@@ -264,6 +274,7 @@ type Querier interface {
 	// An admin extended or shortened the grant an approval made (Slice 3.3):
 	// grant_expires_at follows it, so the requester sees when access ends.
 	SetAccessRequestGrantExpiry(ctx context.Context, arg SetAccessRequestGrantExpiryParams) (int64, error)
+	SetPendingTOTPSecret(ctx context.Context, arg SetPendingTOTPSecretParams) error
 	// The label is a version's only mutable attribute; its values never change.
 	SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error)
 	// Revoke every access token issued to the user at or before the cutoff.
@@ -288,6 +299,12 @@ type Querier interface {
 	ShareLockLiveWorkspaceMembership(ctx context.Context, arg ShareLockLiveWorkspaceMembershipParams) (pgtype.UUID, error)
 	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
+	// A backup code works once: spending it deletes it. Codes are 80-bit random
+	// values, so a SHA-256 hash looked up directly is enough (ADR-049).
+	SpendBackupCode(ctx context.Context, arg SpendBackupCodeParams) (int64, error)
+	// Accepts a code's step only if it is later than any accepted before, so
+	// a code (or an earlier one) can't be replayed, even by two requests at once.
+	SpendTOTPStep(ctx context.Context, arg SpendTOTPStepParams) (int64, error)
 	// Into the trash. Its share links are revoked in the same statement, so they
 	// stay dead if the secret is restored (ADR-036). trashed is 0 when there was
 	// no such untrashed secret.

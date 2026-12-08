@@ -529,6 +529,15 @@ type User struct {
 	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt             pgtype.Timestamptz `json:"deleted_at"`
 	AccessTokensRevokedAt pgtype.Timestamptz `json:"access_tokens_revoked_at"`
+	TotpPendingSecretEnc  pgtype.Text        `json:"totp_pending_secret_enc"`
+	TotpLastStep          pgtype.Int8        `json:"totp_last_step"`
+}
+
+type UserBackupCode struct {
+	ID        pgtype.UUID        `json:"id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	CodeHash  string             `json:"code_hash"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type Vault struct {

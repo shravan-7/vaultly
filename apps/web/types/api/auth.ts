@@ -20,13 +20,14 @@ export interface LoginResponse {
 }
 
 /**
- * 2FA required response during login flow.
+ * A correct password for an account with two-factor on (Slice 4.2): no
+ * session yet, a challenge the second step completes.
  */
 export interface LoginResponse2FARequired {
   data: {
-    requires2fa: true;
-    method: "totp" | "email";
-    sessionToken: string;
+    mfaRequired: true;
+    mfaToken: string;
+    methods: string[];
   };
 }
 

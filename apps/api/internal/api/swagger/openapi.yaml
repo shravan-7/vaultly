@@ -199,7 +199,10 @@ paths:
                 type: object
                 required: [data]
                 properties:
-                  data: { $ref: "#/components/schemas/LoginOK" }
+                  data:
+                    oneOf:
+                      - $ref: "#/components/schemas/LoginOK"
+                      - $ref: "#/components/schemas/MFAChallenge"
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
@@ -425,6 +428,158 @@ paths:
         "400": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /api/v1/auth/2fa/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyTwoFactor
+      summary: Complete a two-factor sign-in
+      description: The second sign-in step (Slice 4.2, ADR-049). The challenge allows 5 codes and works once; 401 when it is spent or expired.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MFAVerifyRequest" }
+      responses:
+        "200":
+          description: Signed in; the refresh cookie is set.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/LoginOK" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa:
+    get:
+      tags: [Auth]
+      operationId: twoFactorStatus
+      summary: Two-factor status
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/auth/2fa/totp/setup:
+    post:
+      tags: [Auth]
+      operationId: setupTOTP
+      summary: Start authenticator setup
+      description: A pending secret, confirmed by enable. Needs the password.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordConfirm" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TOTPSetup" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/totp/enable:
+    post:
+      tags: [Auth]
+      operationId: enableTOTP
+      summary: Turn on two-factor
+      description: Confirms the pending secret with a code. Ends every session; returns 10 backup codes (once) and a new session for this client.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TwoFactorCode" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorChanged" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/totp/disable:
+    post:
+      tags: [Auth]
+      operationId: disableTOTP
+      summary: Turn off two-factor
+      description: Needs the password and a code or backup code. Ends every session; returns a new session for this client.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TwoFactorConfirm" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorChanged" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/backup-codes:
+    post:
+      tags: [Auth]
+      operationId: regenerateBackupCodes
+      summary: Make new backup codes
+      description: Needs the password and a code; the old codes stop working.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TwoFactorConfirm" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorChanged" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/auth/verify-email:
     post:
       tags: [Auth]
@@ -2353,6 +2508,52 @@ components:
         expiresAt:
           type: string
           format: date-time
+    MFAChallenge:
+      type: object
+      required: [mfaRequired, mfaToken, methods]
+      properties:
+        mfaRequired: { type: boolean, const: true }
+        mfaToken: { type: string, description: Valid 5 minutes and 5 codes. }
+        methods: { type: array, items: { type: string, enum: [totp] } }
+    MFAVerifyRequest:
+      type: object
+      required: [mfaToken, code]
+      properties:
+        mfaToken: { type: string }
+        code: { type: string, description: The app's 6-digit code, or a backup code. }
+    TwoFactorStatus:
+      type: object
+      required: [totpEnabled, backupCodesLeft]
+      properties:
+        totpEnabled: { type: boolean }
+        backupCodesLeft: { type: integer }
+    PasswordConfirm:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string }
+    TOTPSetup:
+      type: object
+      required: [secret, uri]
+      properties:
+        secret: { type: string }
+        uri: { type: string }
+    TwoFactorCode:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+    TwoFactorConfirm:
+      type: object
+      required: [password, code]
+      properties:
+        password: { type: string }
+        code: { type: string }
+    TwoFactorChanged:
+      type: object
+      properties:
+        backupCodes: { type: array, items: { type: string } }
+        session: { $ref: "#/components/schemas/LoginOK" }
     MessageOK:
       type: object
       description: A status message. The text varies per operation; the shape is constant.

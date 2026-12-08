@@ -29,8 +29,10 @@ type RateLimits struct {
 
 // Handlers bundles the HTTP handlers the router mounts.
 type Handlers struct {
-	Health    *handler.HealthHandler
-	User      *handler.UserHandler
+	Health *handler.HealthHandler
+	User   *handler.UserHandler
+	// TwoFactor serves /auth/2fa (Slice 4.2).
+	TwoFactor *handler.TwoFactorHandler
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
 	Access    *handler.VaultAccessHandler
@@ -112,30 +114,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	// API v1 routes
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth routes (no auth required for login/register/refresh)
-		r.Route("/auth", func(r chi.Router) {
-			// Session maintenance: not rate limited. Each needs a 256-bit
-			// refresh token or a valid access token, so there is nothing to
-			// guess, and the web client refreshes on every page load.
-			r.Post("/refresh", h.User.Refresh)
-			r.Post("/logout", h.User.Logout)
-
-			// Unauthenticated entry points: credential guessing, account
-			// probing, and email bombing all go through these, so they share
-			// one per-client-IP budget (RATE_LIMIT_AUTH_RPM; ADR-026).
-			r.Group(func(r chi.Router) {
-				r.Use(limits.Auth)
-				r.Post("/register", h.User.Register)
-				r.Post("/login", h.User.Login)
-
-				// Password reset routes (no auth required)
-				r.Post("/password-reset/request", h.User.RequestPasswordReset)
-				r.Post("/password-reset/confirm", h.User.ResetPassword)
-
-				// Email verification routes (no auth required)
-				r.Post("/email-verification/request", h.User.RequestEmailVerification)
-				r.Post("/verify-email", h.User.VerifyEmail)
-			})
-		})
+		r.Route("/auth", func(r chi.Router) { mountPublicAuth(r, h, limits) })
 
 		// Public share links (Slice 1.8, ADR-006): no account. Under the
 		// per-IP budget, like the other unauthenticated endpoints; unlock
@@ -159,6 +138,12 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			// A fresh verification link for the signed-in user, paced to one a
 			// minute (Slice 2.1, ADR-040).
 			r.Post("/auth/email-verification/resend", h.User.ResendEmailVerification)
+			// Two-factor settings (Slice 4.2, ADR-049).
+			r.Get("/auth/2fa", h.TwoFactor.Status)
+			r.Post("/auth/2fa/totp/setup", h.TwoFactor.SetupTOTP)
+			r.Post("/auth/2fa/totp/enable", h.TwoFactor.EnableTOTP)
+			r.Post("/auth/2fa/totp/disable", h.TwoFactor.DisableTOTP)
+			r.Post("/auth/2fa/backup-codes", h.TwoFactor.RegenerateBackupCodes)
 			// The invitee's side (Slice 2.5): the token is in the body.
 			r.Post("/invites/inspect", h.Invite.Inspect)
 			r.Post("/invites/accept", h.Invite.Accept)
@@ -185,6 +170,37 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	})
 
 	return r, nil
+}
+
+// mountPublicAuth mounts the /auth routes that need no session: signing in
+// (with its two-factor step), refreshing, and the emailed-token flows.
+func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
+	// Session maintenance: not rate limited. Each needs a 256-bit
+	// refresh token or a valid access token, so there is nothing to
+	// guess, and the web client refreshes on every page load.
+	r.Post("/refresh", h.User.Refresh)
+	r.Post("/logout", h.User.Logout)
+
+	// Unauthenticated entry points: credential guessing, account
+	// probing, and email bombing all go through these, so they share
+	// one per-client-IP budget (RATE_LIMIT_AUTH_RPM; ADR-026).
+	r.Group(func(r chi.Router) {
+		r.Use(limits.Auth)
+		r.Post("/register", h.User.Register)
+		r.Post("/login", h.User.Login)
+
+		// Password reset routes (no auth required)
+		r.Post("/password-reset/request", h.User.RequestPasswordReset)
+		r.Post("/password-reset/confirm", h.User.ResetPassword)
+
+		// Email verification routes (no auth required)
+		r.Post("/email-verification/request", h.User.RequestEmailVerification)
+		r.Post("/verify-email", h.User.VerifyEmail)
+
+		// The second sign-in step (Slice 4.2): a challenge from a
+		// correct password, plus a code.
+		r.Post("/2fa/verify", h.TwoFactor.Verify)
+	})
 }
 
 // mountWorkspaces mounts /workspaces: managing workspaces, their members and

@@ -633,14 +633,14 @@ Workspaces need a verified email; an unverified account sees a verification wall
 Authenticator-app two-factor: setup with a QR code, a second sign-in step, single-use backup codes, and turning it off.
 
 **Acceptance Criteria:**
-- [ ] A user can set up TOTP by scanning a QR code and confirming a code; it isn't on until confirmed
-- [ ] 10 backup codes are shown once, and each works once
-- [ ] Sign-in requires the code after the password; no session exists until it's given
-- [ ] Wrong codes are limited, and a code can't be reused
-- [ ] A user can disable TOTP with their password and a code, and regenerate backup codes
-- [ ] The TOTP secret is encrypted at rest, and backup codes are hashed
-- [ ] Integration tests cover setup, sign-in, backup codes, limits and replay
-- [ ] E2E: set up TOTP, sign out, sign in with a generated code, then with a backup code
+- [x] A user can set up TOTP by scanning a QR code and confirming a code; it isn't on until confirmed
+- [x] 10 backup codes are shown once, and each works once
+- [x] Sign-in requires the code after the password; no session exists until it's given
+- [x] Wrong codes are limited, and a code can't be reused
+- [x] A user can disable TOTP with their password and a code, and regenerate backup codes
+- [x] The TOTP secret is encrypted at rest, and backup codes are hashed
+- [x] Integration tests cover setup, sign-in, backup codes, limits and replay
+- [x] E2E: set up TOTP, sign out, sign in with a generated code, then with a backup code
 
 ---
 
