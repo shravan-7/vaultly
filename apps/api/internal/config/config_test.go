@@ -377,3 +377,55 @@ func TestLoad_WorkerDefaults(t *testing.T) {
 	assert.Equal(t, "0 2 * * *", cfg.CronPurgeSchedule)
 	assert.Equal(t, "0 0 * * *", cfg.CronExpiryCheckSchedule)
 }
+
+// Google sign-in (Slice 4.6): off unless both client settings are set,
+// with the defaults filled in and the callback URL checked.
+func TestValidate_GoogleSettings(t *testing.T) {
+	const prodCallback = "https://api.vaultly.com" + GoogleCallbackPath
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+		want   error
+	}{
+		{"off", func(*Config) {}, nil},
+		{"on with the local defaults", func(c *Config) { c.GoogleClientID, c.GoogleClientSecret = "id", "secret" }, nil},
+		{"client id alone", func(c *Config) { c.GoogleClientID = "id" }, errGoogleHalfConfigured},
+		{"secret alone", func(c *Config) { c.GoogleClientSecret = "secret" }, errGoogleHalfConfigured},
+		{"production over https", func(c *Config) {
+			c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
+			c.EmailFromAddress = "no-reply@vaultly.com"
+			c.GoogleClientID, c.GoogleClientSecret, c.GoogleRedirectURL = "id", "secret", prodCallback
+		}, nil},
+		{"production over http", func(c *Config) {
+			c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
+			c.EmailFromAddress = "no-reply@vaultly.com"
+			c.GoogleClientID, c.GoogleClientSecret, c.GoogleRedirectURL = "id", "secret", "http://api.vaultly.com"+GoogleCallbackPath
+		}, errInvalidGoogleRedirect},
+		{"another path", func(c *Config) {
+			c.GoogleClientID, c.GoogleClientSecret, c.GoogleRedirectURL = "id", "secret", "http://localhost:8080/callback"
+		}, errInvalidGoogleRedirect},
+		{"a query", func(c *Config) {
+			c.GoogleClientID, c.GoogleClientSecret, c.GoogleRedirectURL = "id", "secret", DefaultGoogleRedirectURL+"?x=1"
+		}, errInvalidGoogleRedirect},
+		{"issuer override outside development", func(c *Config) {
+			c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvStaging, MailDriverResend, "https://app.vaultly.com"
+			c.EmailFromAddress = "no-reply@vaultly.com"
+			c.GoogleIssuerURL = "http://localhost:18090"
+		}, errGoogleIssuerNotDev},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			tc.mutate(cfg)
+			err := validate(cfg)
+			if tc.want == nil {
+				require.NoError(t, err)
+				assert.NotEmpty(t, cfg.GoogleIssuerURL)
+				assert.NotEmpty(t, cfg.GoogleRedirectURL)
+				return
+			}
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+	assert.False(t, validConfig().GoogleEnabled())
+}

@@ -32,6 +32,9 @@ type UserResponse struct {
 	// TwoFactorEnabled: a second factor is on. Owners and admins need one
 	// (Slice 4.5).
 	TwoFactorEnabled bool `json:"twoFactorEnabled"`
+	// HasPassword: false for an account made with Google until its owner
+	// sets one (Slice 4.6).
+	HasPassword bool `json:"hasPassword"`
 }
 
 // RegisterResponse represents the successful registration response

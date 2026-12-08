@@ -471,28 +471,67 @@ Refresh token set as `HttpOnly` cookie.
 
 ---
 
-### GET /auth/oauth/:provider
+### Sign in with Google (Slice 4.6, ADR-053)
 
-**Auth required:** No  
-**Providers:** `google`, `github`
+On when the API has `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The authorization-code flow runs with PKCE (S256), a `state` and a nonce, kept server-side, single-use, for 10 minutes. The flow is bound to the browser that started it by an HttpOnly cookie (`vaultly_oauth`, SameSite=Lax, path `/api/v1/auth/oauth`), so a callback link from someone else's flow does nothing in another browser. The ID token's signature, issuer, audience, expiry, nonce and `email_verified` are checked. Provider tokens aren't kept.
 
-Redirects the browser to the OAuth provider's authorization page.
+Account matching:
 
-**Response:** `302 Redirect`
+- An identity already linked signs in to its account.
+- A verified Google email with no account creates one: email verified, no password.
+- An email that matches an existing account is **not** linked: its owner signs in with their password and links Google from Settings, so control of a mailbox elsewhere can't take an account over.
 
-**Errors:** `feature_disabled`
+Two-factor still applies: a Google sign-in for an account with two-factor on gets the same challenge as a password (`POST /auth/2fa/verify`).
 
----
+The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=` on a web page: `unavailable`, `expired` (unknown, spent or expired state, or another browser), `canceled`, `failed` (the exchange or the ID token didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`.
 
-### GET /auth/oauth/:provider/callback
+#### GET /auth/oauth/providers
 
-**Auth required:** No
+**Auth required:** No. The providers that are on: `{ "providers": ["google"] }` (empty when not configured). The web app shows a button for each.
 
-OAuth callback — handled server-side. On success, issues tokens and redirects to the frontend.
+#### GET /auth/oauth/google
 
-**Response:** `302 Redirect` to `NEXT_PUBLIC_APP_URL/dashboard` with access token in query param (frontend stores in memory immediately and removes from URL).
+**Auth required:** No · per-IP rate limited. Starts a sign-in (or sign-up): sets the binding cookie and redirects (**302**) to Google. `?next=` is a same-site path to land on afterwards (anything else is dropped).
 
-**Errors:** `bad_request` (state mismatch, denied by user)
+#### GET /auth/oauth/google/callback
+
+**Auth required:** No · per-IP rate limited. Where Google sends the browser back. A sign-in redirects to `{APP_WEB_URL}/oauth/google#code=…&next=…`: a single-use hand-off code (2 minutes) in the fragment, which never reaches a server log or a `Referer`. A link redirects to `{APP_WEB_URL}/settings/security?linked=google`. Errors go to `/signin?oauth_error=…` (sign-in) or `/settings/security?oauth_error=…` (link).
+
+#### POST /auth/oauth/complete
+
+**Auth required:** No · per-IP rate limited · the binding cookie.
+
+```json
+{ "code": "the hand-off code" }
+```
+
+**Response 200:** as `POST /auth/login`: a session (with the refresh cookie), or `{ "mfaRequired": true, "mfaToken": "…", "methods": [...] }`.
+
+**Errors:** `400 oauth_flow_invalid` (spent, expired, or another browser).
+
+#### GET /auth/oauth/accounts
+
+**Auth required:** Yes. How the account signs in.
+
+```json
+{ "hasPassword": false, "accounts": [{ "provider": "google", "email": "jane@gmail.com", "linkedAt": "2026-12-08T10:00:00Z" }] }
+```
+
+#### POST /auth/oauth/google/link
+
+**Auth required:** Yes · recent re-verification (403 `reverification_required`). Starts linking Google to this account: sets the binding cookie and answers `{ "url": "…" }`, Google's authorization URL, for the browser to go to. The callback makes the link and emails a notice.
+
+**Errors:** `409` already linked · `503 feature_disabled` (not configured, or Google unreachable).
+
+#### DELETE /auth/oauth/google
+
+**Auth required:** Yes · recent re-verification. Unlinks Google and emails a notice.
+
+**Errors:** `404` not linked · `409 last_sign_in_method`: the account has no password, so Google is the only way in. Set one first.
+
+#### Accounts without a password
+
+`GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with Google sets its first password through the reset link (`POST /auth/password-reset/request`), which signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: re-verification without two-factor, setting up an authenticator, and turning two-factor off or making new backup codes.
 
 ---
 

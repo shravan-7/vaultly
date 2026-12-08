@@ -11,7 +11,7 @@ import { authStore } from "./store";
  * way, the 401 handler waits for it and retries with the new session.
  */
 
-let swap: Promise<unknown> | null = null;
+let swap: Promise<void> | null = null;
 
 // Marks the swap's own request: a 401 on it must not wait for the swap it
 // is part of (it would wait on itself forever). String key: axios keeps only
@@ -24,7 +24,7 @@ export function isSwapRequest(config: unknown): boolean {
 }
 
 /** The swap under way, if any. */
-export function pendingSessionSwap(): Promise<unknown> | null {
+export function pendingSessionSwap(): Promise<void> | null {
   return swap;
 }
 
@@ -44,9 +44,14 @@ export function swapSession<T extends Swappable>(
     }
     return result;
   });
-  const current = run.finally(() => {
+  // What waiters see: it settles when the swap does, and never rejects. A
+  // failed swap is told apart by its session not changing (the waiters
+  // compare tokens), and a rejection here would go unhandled whenever no
+  // request happened to be waiting. The caller still gets run's error.
+  const ended = () => {
     if (swap === current) swap = null;
-  });
+  };
+  const current: Promise<void> = run.then(ended, ended);
   swap = current;
   return run;
 }

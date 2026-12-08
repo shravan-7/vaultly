@@ -5,7 +5,13 @@ import type { LoginRequest, LoginResponse } from "@/types";
 import { apiClient } from "@/services/api-client";
 import { queryClient } from "@/lib/query-client";
 import { useWorkspaceStore } from "@/lib/workspace/store";
-import { loginRequest, logoutAllRequest, logoutRequest, verifyTwoFactorRequest } from "./service";
+import {
+  completeGoogleRequest,
+  loginRequest,
+  logoutAllRequest,
+  logoutRequest,
+  verifyTwoFactorRequest,
+} from "./service";
 import { registerAuthInterceptors } from "./interceptors";
 import { authStore } from "./store";
 
@@ -14,7 +20,18 @@ import { authStore } from "./store";
  * (in memory) and user. Throws on failure so the page can inspect the error.
  */
 export async function login(credentials: LoginRequest): Promise<LoginOutcome> {
-  const response = await loginRequest(credentials);
+  return adoptOutcome(await loginRequest(credentials));
+}
+
+/**
+ * Finish a Google sign-in (Slice 4.6) with the callback's hand-off code.
+ * Two-factor still applies, as after a password.
+ */
+export async function completeGoogleSignIn(code: string): Promise<LoginOutcome> {
+  return adoptOutcome(await completeGoogleRequest(code));
+}
+
+function adoptOutcome(response: Awaited<ReturnType<typeof loginRequest>>): LoginOutcome {
   if ("mfaRequired" in response.data) {
     return { mfaToken: response.data.mfaToken, methods: response.data.methods };
   }

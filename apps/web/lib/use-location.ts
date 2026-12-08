@@ -32,14 +32,18 @@ export function fragmentParam(location: Location, key: string): string {
  * characters are refused outright.
  */
 export function safeNextPath(location: Location): string | null {
-  const next = new URLSearchParams(location.search).get("next");
+  return sameSitePath(new URLSearchParams(location.search).get("next"), location.origin);
+}
+
+/** `next` if it is a path on `origin` (see {@link safeNextPath}), else null. */
+export function sameSitePath(next: string | null, origin: string): string | null {
   if (!next || !next.startsWith("/") || /[\u0000-\u001f\u007f\\]/.test(next)) return null;
   try {
-    const url = new URL(next, location.origin);
+    const url = new URL(next, origin);
     // Same origin, and still a single-slash path after normalization:
     // "/..//evil.test" stays on this origin but normalizes to
     // "//evil.test", which a navigation would read as another host.
-    if (url.origin !== location.origin || url.pathname.startsWith("//")) return null;
+    if (url.origin !== origin || url.pathname.startsWith("//")) return null;
     return `${url.pathname}${url.search}`;
   } catch {
     return null;

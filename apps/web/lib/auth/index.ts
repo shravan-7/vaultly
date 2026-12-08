@@ -6,5 +6,11 @@
  * Everything else — the store, token decode, the refresh strategy,
  * single-flight, and the interceptors — is an internal detail.
  */
-export { SessionProvider, adoptSession, forgetLocalSession, useSession } from "./session";
+export {
+  SessionProvider,
+  adoptSession,
+  completeGoogleSignIn,
+  forgetLocalSession,
+  useSession,
+} from "./session";
 export type { LoginOutcome } from "./session";

@@ -42,7 +42,10 @@ type Handlers struct {
 	// TwoFactor serves /auth/2fa (Slice 4.2).
 	TwoFactor *handler.TwoFactorHandler
 	// Reverify serves POST /auth/reverify (Slice 4.4).
-	Reverify  *handler.ReverifyHandler
+	Reverify *handler.ReverifyHandler
+	// OAuth serves /auth/oauth: Google sign-in, linking and unlinking
+	// (Slice 4.6). Nil mounts none of it.
+	OAuth     *handler.OAuthHandler
 	Workspace *handler.WorkspaceHandler
 	Vault     *handler.VaultHandler
 	Access    *handler.VaultAccessHandler
@@ -151,7 +154,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	// API v1 routes
 	r.Route("/api/v1", func(r chi.Router) {
 		// Auth routes (no auth required for login/register/refresh)
-		r.Route("/auth", func(r chi.Router) { mountPublicAuth(r, h, limits) })
+		r.Route("/auth", func(r chi.Router) { mountAuth(r, h, mw, limits, g) })
 
 		// Public share links (Slice 1.8, ADR-006): no account. Under the
 		// per-IP budget, like the other unauthenticated endpoints; unlock
@@ -218,6 +221,15 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	return r, nil
 }
 
+// mountAuth mounts /auth: the routes that need no session, and Google
+// sign-in.
+func mountAuth(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g gates) {
+	mountPublicAuth(r, h, limits)
+	if h.OAuth != nil {
+		mountOAuth(r, h.OAuth, limits, chi.Chain(mw.Auth.RequireAuth(), limits.User), g.reverified)
+	}
+}
+
 // mountPublicAuth mounts the /auth routes that need no session: signing in
 // (with its two-factor step), refreshing, and the emailed-token flows.
 func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
@@ -248,6 +260,28 @@ func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
 		r.Post("/2fa/verify", h.TwoFactor.Verify)
 		// A code by email for that step (Slice 4.3).
 		r.Post("/2fa/email/send", h.TwoFactor.SendSignInCode)
+	})
+}
+
+// mountOAuth mounts /auth/oauth (Slice 4.6, ADR-053). Signing in with
+// Google shares the per-IP budget of the other unauthenticated entry
+// points; listing providers doesn't, since every sign-in page asks.
+// Linking and unlinking are for a signed-in user, and need recent
+// re-verification (Slice 4.4). They're mounted here rather than with the
+// other signed-in routes so each path lives in one router.
+func mountOAuth(r chi.Router, h *handler.OAuthHandler, limits RateLimits, signedIn chi.Middlewares, reverified func(http.Handler) http.Handler) {
+	r.Get("/oauth/providers", h.Providers)
+	r.Group(func(r chi.Router) {
+		r.Use(limits.Auth)
+		r.Get("/oauth/google", h.Start)
+		r.Get("/oauth/google/callback", h.Callback)
+		r.Post("/oauth/complete", h.Complete)
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(signedIn...)
+		r.Get("/oauth/accounts", h.SignInMethods)
+		r.With(reverified).Post("/oauth/google/link", h.Link)
+		r.With(reverified).Delete("/oauth/google", h.Unlink)
 	})
 }
 

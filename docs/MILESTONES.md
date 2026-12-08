@@ -699,13 +699,15 @@ Gated: header-scoped and `/workspaces/{id}` routes; leaving, account and 2FA set
 **Type:** AFK · **Blocked by:** 4.5 · **Issue:** [#116](https://github.com/shravan-7/vaultly/issues/116)
 
 **Acceptance Criteria:**
-- [ ] "Continue with Google" signs in a linked user, and signs up a new one
-- [ ] An existing account isn't linked by email alone; the user links from Settings after signing in
-- [ ] Users can link and unlink Google; unlinking the last way in is refused
-- [ ] The flow checks state, PKCE and the ID token, and 2FA still applies
-- [ ] Linked accounts are shown in settings
-- [ ] Integration tests run against a fake OIDC provider
-- [ ] E2E: sign up with Google (fake provider), sign out, sign back in
+- [x] "Continue with Google" signs in a linked user, and signs up a new one
+- [x] An existing account isn't linked by email alone; the user links from Settings after signing in
+- [x] Users can link and unlink Google; unlinking the last way in is refused
+- [x] The flow checks state, PKCE and the ID token, and 2FA still applies
+- [x] Linked accounts are shown in settings
+- [x] Integration tests run against a fake OIDC provider
+- [x] E2E: sign up with Google (fake provider), sign out, sign back in
+
+The flow is bound to the browser that started it, and the callback hands a single-use code to the web app, which signs in like a password would. An account made with Google sets its first password by the reset link (ADR-053).
 
 ---
 

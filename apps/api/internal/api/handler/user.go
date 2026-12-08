@@ -143,15 +143,7 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userResp := dto.UserResponse{
-		ID:            user.ID.String(),
-		Email:         user.Email,
-		FullName:      user.FullName,
-		EmailVerified: user.EmailVerified,
-		CreatedAt:     formatTime(user.CreatedAt),
-
-		TwoFactorEnabled: user.TwoFactorEnabled(),
-	}
+	userResp := userResponse(&user)
 
 	response.Success(w, http.StatusCreated, dto.RegisterResponse{
 		User:    userResp,
@@ -171,9 +163,13 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, httperr.FromService(err, "Failed to authenticate user."))
 		return
 	}
+	h.signIn(w, r, &user)
+}
 
-	// Two-factor on (Slice 4.2): no session yet, only a short-lived
-	// challenge the second step completes.
+// signIn finishes a first sign-in step (the password, or Google): a
+// session, or with two-factor on (Slice 4.2) no session yet, only a
+// short-lived challenge the second step completes.
+func (h *UserHandler) signIn(w http.ResponseWriter, r *http.Request, user *service.User) {
 	if user.TwoFactorEnabled() && h.twoFactor != nil {
 		token, chErr := h.twoFactor.Challenge(r.Context(), user.ID)
 		if chErr != nil {
@@ -190,7 +186,16 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		response.Success(w, http.StatusOK, dto.MFAChallengeResponse{MFARequired: true, MFAToken: token, Methods: methods})
 		return
 	}
-	h.issueSession(w, r, &user)
+	h.issueSession(w, r, user)
+}
+
+// userResponse is a user as the API shows them.
+func userResponse(u *service.User) dto.UserResponse {
+	return dto.UserResponse{
+		ID: u.ID.String(), Email: u.Email, FullName: u.FullName,
+		EmailVerified: u.EmailVerified, CreatedAt: formatTime(u.CreatedAt),
+		TwoFactorEnabled: u.TwoFactorEnabled(), HasPassword: u.HasPassword(),
+	}
 }
 
 // issueSession signs user in and answers with the LoginResponse. Password
@@ -227,11 +232,7 @@ func (h *UserHandler) newSession(w http.ResponseWriter, r *http.Request, user *s
 	return dto.LoginResponse{
 		AccessToken: accessToken,
 		ExpiresAt:   formatTime(refreshToken.ExpiresAt),
-		User: dto.UserResponse{
-			ID: user.ID.String(), Email: user.Email, FullName: user.FullName,
-			EmailVerified: user.EmailVerified, CreatedAt: formatTime(user.CreatedAt),
-			TwoFactorEnabled: user.TwoFactorEnabled(),
-		},
+		User:        userResponse(user),
 	}, nil
 }
 
@@ -301,15 +302,7 @@ func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userResp := dto.UserResponse{
-		ID:            userID.String(),
-		Email:         user.Email,
-		FullName:      user.FullName,
-		EmailVerified: user.EmailVerified,
-		CreatedAt:     formatTime(user.CreatedAt),
-
-		TwoFactorEnabled: user.TwoFactorEnabled(),
-	}
+	userResp := userResponse(&user)
 
 	response.Success(w, http.StatusOK, userResp)
 }
@@ -513,15 +506,7 @@ func (h *UserHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userResp := dto.UserResponse{
-		ID:            user.ID.String(),
-		Email:         user.Email,
-		FullName:      user.FullName,
-		EmailVerified: user.EmailVerified,
-		CreatedAt:     formatTime(user.CreatedAt),
-
-		TwoFactorEnabled: user.TwoFactorEnabled(),
-	}
+	userResp := userResponse(&user)
 
 	response.Success(w, http.StatusOK, map[string]any{
 		messageKey: "Email verified successfully.",

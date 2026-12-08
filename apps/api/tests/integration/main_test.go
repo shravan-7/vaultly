@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,6 +44,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
+	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
 	"github.com/shravan-7/vaultly/internal/pkg/password"
@@ -53,6 +55,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
 	"github.com/shravan-7/vaultly/internal/testutil"
+	"github.com/shravan-7/vaultly/internal/testutil/fakeoidc"
 )
 
 // Credentials used across the suite. Both meet the register/reset password
@@ -64,6 +67,14 @@ const (
 	newPassword   = "NewPassword123!" // 15 chars — password-reset confirm body
 	testFullName  = "Integration User"
 	testJWTIssuer = "vaultly-test" // matches the issuer newTestApp binds into the server's jwt.Manager
+
+	// Google sign-in (Slice 4.6): the web app the API redirects to, and the
+	// client registered with the fake provider. The redirect URL is only
+	// compared, never fetched: tests carry the callback to the server.
+	testWebURL             = "http://web.test"
+	testGoogleClientID     = "vaultly-test-client"
+	testGoogleClientSecret = "test-client-secret"
+	testGoogleRedirectURL  = "http://api.test/api/v1/auth/oauth/google/callback"
 )
 
 // testApp is the shared, package-wide stack: a real router behind an
@@ -105,6 +116,11 @@ type testApp struct {
 	// cipher is the master-key cipher the stack seals secrets with, for tests
 	// that craft or inspect ciphertext directly.
 	cipher *crypto.Cipher
+
+	// google is the fake OpenID provider Google sign-in runs against
+	// (Slice 4.6), served by googleSrv.
+	google    *fakeoidc.Provider
+	googleSrv *httptest.Server
 }
 
 // app holds the stack built in TestMain. It is nil if setup was skipped
@@ -159,6 +175,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 
 	app.server.Close()
+	app.googleSrv.Close()
 	_ = rdb.Close()
 	if err := redisContainer.Terminate(ctx); err != nil {
 		log.Printf("terminate redis container: %v", err)
@@ -198,6 +215,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	cfg := &config.Config{
 		AppEnv:        config.AppEnvDevelopment,
 		JWTRefreshTTL: 24 * time.Hour,
+		// Where Google sign-in redirects the browser (Slice 4.6).
+		AppWebURL: testWebURL,
 	}
 
 	userStore := postgres.NewUserStore(dbPool)
@@ -270,7 +289,29 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Mailer: expiryMail,
 	})
 	accessMail := mock.NewAccessRequestMailer()
+	// Google sign-in (Slice 4.6) against a fake OpenID provider.
+	// The listener comes first: the provider needs its own URL (its
+	// issuer) before it serves anything.
+	oidcListener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Fatalf("integration harness: fake oidc listener: %v", err)
+	}
+	fakeGoogle, err := fakeoidc.New("http://"+oidcListener.Addr().String(), testGoogleClientID, testGoogleClientSecret)
+	if err != nil {
+		log.Fatalf("integration harness: fake oidc: %v", err)
+	}
+	oidcServer := &httptest.Server{Listener: oidcListener, Config: &http.Server{Handler: fakeGoogle, ReadHeaderTimeout: 5 * time.Second}}
+	oidcServer.Start()
+	oauthSvc := service.NewOAuthService(&service.OAuthDeps{
+		Provider: oauth.NewOIDC(oauth.Config{
+			Issuer: oidcServer.URL, ClientID: testGoogleClientID, ClientSecret: testGoogleClientSecret,
+			RedirectURL: testGoogleRedirectURL,
+		}),
+		Flows: oauth.NewFlows(rdb), Accounts: postgres.NewOAuthStore(dbPool), Users: userStore,
+		Tx: transactor, Emails: accountEmails, Log: logger,
+	})
 	handlers := router.Handlers{
+		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
 		Health:    healthHandler,
 		User:      userHandler,
 		TwoFactor: handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
@@ -339,6 +380,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		jwtPriv:     privB64,
 		jwtPub:      pubB64,
 		cipher:      secretCipher,
+		google:      fakeGoogle,
+		googleSrv:   oidcServer,
 	}
 }
 

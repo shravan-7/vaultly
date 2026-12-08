@@ -142,30 +142,27 @@ CREATE INDEX users_deleted_at_idx ON users (deleted_at);
 
 ### 4.2 oauth_accounts
 
-Links a user to one or more OAuth provider identities.
+Links a user to a sign-in identity at a provider (Slice 4.6, ADR-053). Matching is by the provider's stable subject id, never by email. Provider tokens aren't stored: only the identity is needed, so there's nothing to encrypt or leak. An account made by signing up with Google has `users.password_hash` NULL until its owner sets a password.
 
 ```sql
--- 000004_oauth_accounts.up.sql
+-- 000025_oauth_accounts.up.sql
 
 CREATE TABLE oauth_accounts (
-    id                  UUID            PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id           UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    provider          oauth_provider NOT NULL,          -- enum from 000002: google, github
+    provider_user_id  TEXT        NOT NULL,             -- the provider's subject (stable)
+    email             CITEXT      NOT NULL,             -- the identity's email when linked (display only)
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
 
-    user_id             UUID            NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    provider            oauth_provider  NOT NULL,
-    provider_user_id    TEXT            NOT NULL,       -- provider's user ID (stable)
-    provider_email      TEXT,                           -- email returned by provider (informational)
-    access_token_enc    TEXT,                           -- AES-256-GCM encrypted; may be NULL if not stored
-    refresh_token_enc   TEXT,                           -- AES-256-GCM encrypted; may be NULL
-
-    created_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
-    updated_at          TIMESTAMPTZ     NOT NULL DEFAULT now()
+    -- An identity belongs to one account, and an account links one identity
+    -- per provider.
+    CONSTRAINT oauth_accounts_identity_key UNIQUE (provider, provider_user_id),
+    CONSTRAINT oauth_accounts_user_provider_key UNIQUE (user_id, provider)
 );
-
-CREATE UNIQUE INDEX oauth_accounts_provider_user_idx
-    ON oauth_accounts (provider, provider_user_id);
-
-CREATE INDEX oauth_accounts_user_id_idx ON oauth_accounts (user_id);
 ```
+
+Sign-in flows in progress (state, nonce, PKCE verifier, browser binding) and the callback's hand-off live in Redis for 10 and 2 minutes, keyed by hashes (`oauth:state:*`, `oauth:handoff:*`), not in Postgres.
 
 ---
 
@@ -786,8 +783,8 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage;
 | --------------------- | ---------------------------------------- | ---------------------------------------------------- | ------ | ---------------------- |
 | users                 | `users_email_unique_idx`                 | `email` WHERE `deleted_at IS NULL`                   | Unique | Login lookup           |
 | users                 | `users_deleted_at_idx`                   | `deleted_at`                                         | B-tree | Soft-delete filtering  |
-| oauth_accounts        | `oauth_accounts_provider_user_idx`       | `provider, provider_user_id`                         | Unique | OAuth login lookup     |
-| oauth_accounts        | `oauth_accounts_user_id_idx`             | `user_id`                                            | B-tree | User → accounts        |
+| oauth_accounts        | `oauth_accounts_identity_key`            | `provider, provider_user_id`                         | Unique | OAuth login lookup     |
+| oauth_accounts        | `oauth_accounts_user_provider_key`       | `user_id, provider`                                  | Unique | User → accounts        |
 | refresh_tokens        | `refresh_tokens_token_hash_idx`          | `token_hash`                                         | Unique | Token rotation lookup  |
 | refresh_tokens        | `refresh_tokens_user_id_idx`             | `user_id`                                            | B-tree | Revoke all user tokens |
 | refresh_tokens        | `refresh_tokens_expires_at_idx`          | `expires_at`                                         | B-tree | Cleanup job            |
@@ -891,11 +888,8 @@ erDiagram
         uuid user_id FK
         oauth_provider provider
         text provider_user_id
-        text provider_email
-        text access_token_enc
-        text refresh_token_enc
+        citext email
         timestamptz created_at
-        timestamptz updated_at
     }
 
     refresh_tokens {

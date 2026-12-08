@@ -51,6 +51,10 @@ type Querier interface {
 	// Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
 	// nor revoked; an open invite may still have expired.
 	CreateInvite(ctx context.Context, arg CreateInviteParams) (WorkspaceInvite, error)
+	CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccountParams) (OauthAccount, error)
+	// An account made by signing up with a provider: its email is verified
+	// (the provider vouched for it) and it has no password.
+	CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	// family_id is the session (ADR-051): new for a sign-in, carried over on
 	// rotation.
@@ -75,6 +79,7 @@ type Querier interface {
 	// in this workspace).
 	DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (AccessRequest, error)
 	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
+	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
 	DisableTOTP(ctx context.Context, id pgtype.UUID) error
 	// The confirmed pending secret becomes the secret; the confirming code's
 	// step is spent.
@@ -92,6 +97,9 @@ type Querier interface {
 	// and who invited them. Any state; the service decides what it allows.
 	GetInviteByTokenHash(ctx context.Context, tokenHash string) (GetInviteByTokenHashRow, error)
 	GetLiveWorkspaceMembership(ctx context.Context, arg GetLiveWorkspaceMembershipParams) (WorkspaceMembership, error)
+	// Linked sign-in identities (Slice 4.6, ADR-053).
+	// The account an identity signs in to, if its owner is still active.
+	GetOAuthAccount(ctx context.Context, arg GetOAuthAccountParams) (OauthAccount, error)
 	GetOpenInvite(ctx context.Context, arg GetOpenInviteParams) (WorkspaceInvite, error)
 	GetOpenInviteByEmail(ctx context.Context, arg GetOpenInviteByEmailParams) (WorkspaceInvite, error)
 	GetPasswordResetTokenByHash(ctx context.Context, tokenHash string) (PasswordReset, error)
@@ -157,6 +165,7 @@ type Querier interface {
 	// Who holds a live grant for a vault, with who granted it, soonest expiry
 	// last (permanent grants first), then by name.
 	ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGrantsParams) ([]ListLiveVaultGrantsRow, error)
+	ListOAuthAccounts(ctx context.Context, userID pgtype.UUID) ([]OauthAccount, error)
 	// The workspace's open invites, newest first, with who sent each.
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
 	// A secret's history, newest first, with each creator's email. Scoped
@@ -219,6 +228,9 @@ type Querier interface {
 	// (Slice 3.1, ADR-044). With lost_access_only, only links into vaults the
 	// creator can no longer open (a role change earlier in the transaction).
 	LockUsableShareLinksByCreator(ctx context.Context, arg LockUsableShareLinksByCreatorParams) ([]LockUsableShareLinksByCreatorRow, error)
+	// Whether the account has a password, with the row locked so a concurrent
+	// unlink can't leave it with no way in.
+	LockUserSignIn(ctx context.Context, id pgtype.UUID) (bool, error)
 	// Every unrevoked grant a person holds in a workspace, locked before their
 	// share links are touched (removal, leaving, a role change), so those paths
 	// take grants before links, like the expiry job (ADR-046 §3).

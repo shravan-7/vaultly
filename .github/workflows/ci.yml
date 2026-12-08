@@ -43,6 +43,9 @@ jobs:
       - name: Format check (Prettier)
         run: npm run format:check
 
+      - name: Unit tests (Vitest)
+        run: npm test
+
       - name: Build (Next.js)
         run: npm run build
 

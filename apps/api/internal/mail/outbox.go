@@ -61,6 +61,9 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},
 	// A two-factor code (Slice 4.3); its link is the way out if it wasn't you.
 	service.AccountEmailTwoFactorCode: {TemplateTwoFactorCode, forgotPasswordPath},
+	// Google linked or unlinked (Slice 4.6).
+	service.AccountEmailGoogleLinked:   {TemplateGoogleLinked, forgotPasswordPath},
+	service.AccountEmailGoogleUnlinked: {TemplateGoogleUnlinked, forgotPasswordPath},
 }
 
 // Outbox is the API side of email: it satisfies service.AccountMailer by

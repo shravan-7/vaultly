@@ -65,7 +65,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromTwoFactorError, fromReverifyError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -115,6 +115,29 @@ func fromReverifyError(err error) *apperrors.AppError {
 		return apperrors.Unauthorized("Sign in again to continue.")
 	case errors.Is(err, service.ErrTwoFactorRequiredForRole):
 		return apperrors.Conflict("You own or administer a workspace, so you must keep two-factor authentication on. Hand those roles over first, or turn on another method.")
+	default:
+		return nil
+	}
+}
+
+// fromOAuthError maps the Google sign-in errors that answer API calls
+// (Slice 4.6, ADR-053); the callback's own errors become redirects.
+func fromOAuthError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrPasswordNotSet):
+		return apperrors.New(apperrors.ErrPasswordNotSet,
+			"Your account has no password yet. Set one in Settings → Security first.", http.StatusConflict)
+	case errors.Is(err, service.ErrOAuthUnavailable):
+		return apperrors.New(apperrors.ErrFeatureDisabled, "Google sign-in isn't available right now.", http.StatusServiceUnavailable)
+	case errors.Is(err, service.ErrOAuthFlowInvalid):
+		return apperrors.New(apperrors.ErrOAuthFlowInvalid, "This Google sign-in has expired. Try again.", http.StatusBadRequest)
+	case errors.Is(err, service.ErrOAuthAlreadyLinked):
+		return apperrors.Conflict("Google is already linked to your account.")
+	case errors.Is(err, service.ErrOAuthNotLinked):
+		return apperrors.NotFound("Google isn't linked to your account.")
+	case errors.Is(err, service.ErrOAuthLastSignInMethod):
+		return apperrors.New(apperrors.ErrLastSignInMethod,
+			"Google is how you sign in. Set a password first, then unlink it.", http.StatusConflict)
 	default:
 		return nil
 	}

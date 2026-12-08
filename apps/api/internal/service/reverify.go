@@ -103,6 +103,11 @@ func (s *TwoFactorService) CheckReverify(ctx context.Context, userID uuid.UUID, 
 		return err
 	}
 	if !user.TwoFactorEnabled() {
+		// Signed up with Google and no password yet (Slice 4.6): there's
+		// nothing to ask for until one is set.
+		if !user.HasPassword() {
+			return ErrPasswordNotSet
+		}
 		if password == "" {
 			return ErrReverifyPasswordRequired
 		}
