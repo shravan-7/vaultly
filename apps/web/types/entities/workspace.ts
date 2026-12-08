@@ -50,6 +50,13 @@ export interface Member {
   avatarUrl: string | null;
   role: WorkspaceRole;
   joinedAt: string;
+  /** They have a second factor on (Slice 4.5). */
+  twoFactorEnabled: boolean;
+}
+
+/** A member after a role change: made admin without a second factor, they must turn one on first. */
+export interface MemberRoleChanged extends Member {
+  twoFactorRequired: boolean;
 }
 
 /** An open invitation (GET /workspaces/:id/invites). The token never leaves the email. */

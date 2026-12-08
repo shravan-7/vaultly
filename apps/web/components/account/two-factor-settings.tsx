@@ -8,6 +8,7 @@ import { LoadError } from "@/components/app/load-error";
 import { Modal } from "@/components/app/modal";
 import { toast } from "@/components/app/toast";
 import { buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app/styles";
+import { ME_QUERY_KEY } from "@/lib/account/hooks";
 import { adoptSession } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/api-errors";
 import { twoFactorService, type TOTPSetup, type TwoFactorChanged } from "@/services/two-factor";
@@ -183,6 +184,9 @@ function useAfterChange() {
   return (changed: TwoFactorChanged) => {
     if (changed.session) adoptSession(changed.session.accessToken, changed.session.user);
     void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+    // The account's two-factor flag lifts (or brings) the owner and admin
+    // gate (Slice 4.5).
+    void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
   };
 }
 

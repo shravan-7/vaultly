@@ -4,6 +4,7 @@ package integration
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,11 +16,20 @@ import (
 
 // Re-verification for sensitive actions (Slice 4.4, ADR-051).
 
-// reverify confirms it's p's owner on the session token belongs to, with
-// the password.
+// reverify confirms it's the account's owner on the session token belongs
+// to: with the password, or for a person with a second factor, with an
+// emailed code.
 func (a *testApp) reverify(t *testing.T, token string) {
 	t.Helper()
 	res := a.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"password": testPassword})
+	if res.statusCode == http.StatusBadRequest && strings.Contains(string(res.body), `"field":"code"`) {
+		var me dto.UserResponse
+		decodeData(t, a.authed(t, token, http.MethodGet, "/users/me", nil).body, &me)
+		code := a.emailCodeFor(t, me.ID, me.Email, func() response {
+			return a.authed(t, token, http.MethodPost, "/auth/2fa/email/code", nil)
+		})
+		res = a.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"code": code})
+	}
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 }
 
@@ -57,13 +67,17 @@ func TestReverify_GateAndWindow(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, res.statusCode, string(res.body))
 	requireErrorCode(t, res.body, "reverification_required")
 
-	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"password": "wrong-password-1"})
-	assert.Equal(t, http.StatusBadRequest, res.statusCode, string(res.body))
-	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"code": "123456"})
-	assert.Equal(t, http.StatusBadRequest, res.statusCode, "no second factor, so the password: %s", res.body)
-
-	before := time.Now()
+	// The owner has a second factor (Slice 4.5), so it takes a code.
 	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"password": testPassword})
+	assert.Equal(t, http.StatusBadRequest, res.statusCode, "a code, not the password: %s", res.body)
+	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"code": "123456"})
+	assert.Equal(t, http.StatusBadRequest, res.statusCode, string(res.body))
+
+	code := app.emailCodeFor(t, p.id, p.email, func() response {
+		return app.authed(t, p.token, http.MethodPost, "/auth/2fa/email/code", nil)
+	})
+	before := time.Now()
+	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"code": code})
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 	var out dto.ReverifyResponse
 	decodeData(t, res.body, &out)
@@ -107,7 +121,7 @@ func TestReverify_SessionScoped(t *testing.T) {
 // With two-factor on, re-verifying takes a code (from the app, or a backup
 // code), not the password.
 func TestReverify_TwoFactorAccountsUseACode(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	secret, backup := app.enableTOTP(t, &p)
 	ws := app.createWorkspace(t, p.token, "Acme").ID
 
@@ -125,4 +139,17 @@ func TestReverify_TwoFactorAccountsUseACode(t *testing.T) {
 	app.expireReverification(t, p.id)
 	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"code": backup[0]})
 	require.Equal(t, http.StatusOK, res.statusCode, "a backup code works too: %s", res.body)
+}
+
+// Without a second factor, re-verifying takes the password. (Such a person
+// owns no workspace, Slice 4.5; the gate is the same everywhere.)
+func TestReverify_PasswordWithoutASecondFactor(t *testing.T) {
+	p := app.newPlainPerson(t)
+	res := app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"password": "wrong-password-1"})
+	assert.Equal(t, http.StatusBadRequest, res.statusCode, string(res.body))
+	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"code": "123456"})
+	assert.Equal(t, http.StatusBadRequest, res.statusCode, "the password, not a code: %s", res.body)
+	assert.Contains(t, string(res.body), `"field":"password"`)
+	res = app.authed(t, p.token, http.MethodPost, "/auth/reverify", map[string]string{"password": testPassword})
+	assert.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 }

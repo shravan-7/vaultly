@@ -248,7 +248,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	twoFactorSvc := service.NewTwoFactorService(&service.TwoFactorDeps{
 		Store: postgres.NewTwoFactorStore(dbPool), Users: userStore, Passwords: userSvc, Sealer: secretCipher,
 		Challenges: mfachallenge.NewRedisStore(rdb), EmailCodes: mfachallenge.NewEmailCodes(rdb), Guard: loginGuard, Sessions: sessions,
-		Emails: accountEmails, Tx: transactor, Log: logger,
+		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: logger,
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
 	reverifySvc := service.NewReverifyService(refreshSvc, mfachallenge.NewReverifyMarks(rdb), twoFactorSvc)
@@ -295,6 +295,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
 		Verified:   middleware.RequireVerifiedEmail(userStore, zap.NewNop()),
 		Reverified: middleware.RequireRecentVerification(reverifySvc, zap.NewNop()),
+
+		ManagerTwoFactor:     middleware.RequireManagerTwoFactor(userStore, zap.NewNop()),
+		ManagerTwoFactorPath: middleware.RequireManagerTwoFactorForPath(workspaceSvc, userStore, zap.NewNop()),
 	}
 
 	// buildRouter assembles the real router over this stack with a real
@@ -549,6 +552,19 @@ func (a *testApp) login(t *testing.T, email, pw string) (accessToken, refreshTok
 		"password": pw,
 	})
 	require.Equalf(t, http.StatusOK, res.statusCode, "login: %s", res.body)
+	var ch dto.MFAChallengeResponse
+	decodeData(t, res.body, &ch)
+	if ch.MFARequired {
+		// A person with a second factor (giveSecondFactor): finish with an
+		// emailed code.
+		var userID string
+		require.NoError(t, a.pool.QueryRow(t.Context(), `SELECT id::text FROM users WHERE email = $1`, email).Scan(&userID))
+		code := a.emailCodeFor(t, userID, email, func() response {
+			return a.do(t, http.MethodPost, "/api/v1/auth/2fa/email/send", map[string]string{"mfaToken": ch.MFAToken})
+		})
+		res = a.secondStep(t, ch.MFAToken, code)
+		require.Equalf(t, http.StatusOK, res.statusCode, "second step: %s", res.body)
+	}
 	var out dto.LoginResponse
 	decodeData(t, res.body, &out)
 

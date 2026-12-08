@@ -16,11 +16,7 @@ import (
 // signedInUser registers a fresh user and returns its access token.
 func (a *testApp) signedInUser(t *testing.T) string {
 	t.Helper()
-	email := uniqueEmail()
-	a.register(t, email)
-	a.markVerified(t, email)
-	token, _ := a.login(t, email, testPassword)
-	return token
+	return a.newPerson(t).token
 }
 
 func (a *testApp) createWorkspace(t *testing.T, token, name string) dto.WorkspaceResponse {

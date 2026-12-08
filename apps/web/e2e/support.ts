@@ -1,5 +1,10 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import {
+  expect,
+  request as playwrightRequest,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 import { ACCESS_TTL_SECONDS, API_BASE, MAILPIT_API, WEB_ORIGIN } from "./env";
 
 export const PASSWORD = "E2ePassword123!";
@@ -73,13 +78,82 @@ export async function verifyByEmail(request: APIRequestContext, email: string): 
 }
 
 /**
+ * A user with an authenticator app (Slice 4.5: owners and admins need a
+ * second factor). `api` is their own API session, so seeding data refreshes
+ * it instead of signing in again; `lastStep` is the newest TOTP step they've
+ * spent, since the API accepts each step once.
+ */
+interface Authenticator {
+  secret: string;
+  lastStep: number;
+  api: APIRequestContext;
+}
+
+const authenticators = new Map<string, Authenticator>();
+
+/** Whether `email` was registered with an authenticator app. */
+export function hasAuthenticator(email: string): boolean {
+  return authenticators.has(email);
+}
+
+/**
+ * The next authenticator code for `email` the API will accept: a step it
+ * hasn't spent, within the API's window (the current step, or the next).
+ * Waits for the clock when both are spent.
+ */
+export async function nextTotpCode(email: string): Promise<string> {
+  const account = authenticators.get(email);
+  if (!account) throw new Error(`${email} has no authenticator app`);
+  for (;;) {
+    const now = Math.floor(Date.now() / 30_000);
+    const step = Math.max(now, account.lastStep + 1);
+    if (step <= now + 1) {
+      account.lastStep = step;
+      return totpCode(account.secret, step * 30_000 + 1_000);
+    }
+    await new Promise((resolve) => setTimeout(resolve, (step - 1) * 30_000 - Date.now() + 250));
+  }
+}
+
+/**
  * Register a fresh user through the real API, verify their email from
  * Mailpit (workspaces need it, Slice 4.1), and return the email.
+ *
+ * They get an authenticator app too, since owners and admins must use
+ * two-factor (Slice 4.5); signIn and apiToken answer its codes. Pass
+ * `{ twoFactor: false }` for a user without one.
  */
-export async function registerUser(request: APIRequestContext): Promise<string> {
+export async function registerUser(
+  request: APIRequestContext,
+  { twoFactor = true }: { twoFactor?: boolean } = {},
+): Promise<string> {
   const email = await registerUnverifiedUser(request);
   await verifyByEmail(request, email);
+  if (twoFactor) await enableAuthenticator(email);
   return email;
+}
+
+/** Turn on an authenticator app for `email` through the API, as Settings would. */
+async function enableAuthenticator(email: string): Promise<void> {
+  const api = await playwrightRequest.newContext();
+  const login = await api.post(`${API_BASE}/auth/login`, { data: { email, password: PASSWORD } });
+  expect(login.status(), await login.text()).toBe(200);
+  const token = ((await login.json()) as { data: { accessToken: string } }).data.accessToken;
+  const headers = { Authorization: `Bearer ${token}` };
+  const setup = await api.post(`${API_BASE}/auth/2fa/totp/setup`, {
+    data: { password: PASSWORD },
+    headers,
+  });
+  expect(setup.status(), await setup.text()).toBe(200);
+  const { secret } = ((await setup.json()) as { data: { secret: string } }).data;
+  authenticators.set(email, { secret, lastStep: 0, api });
+  // Turning it on ends every session and hands back a new one (its
+  // refresh cookie stays in `api`).
+  const enable = await api.post(`${API_BASE}/auth/2fa/totp/enable`, {
+    data: { code: await nextTotpCode(email) },
+    headers,
+  });
+  expect(enable.status(), await enable.text()).toBe(200);
 }
 
 /** Register a fresh user who hasn't verified their email yet. */
@@ -97,11 +171,34 @@ export async function registerUnverifiedUser(request: APIRequestContext): Promis
  * seeding data. E2E tokens live ACCESS_TTL_SECONDS, so use it right away.
  */
 export async function apiToken(request: APIRequestContext, email: string): Promise<string> {
+  const account = authenticators.get(email);
+  if (account) return authenticatorToken(email, account);
   const res = await request.post(`${API_BASE}/auth/login`, {
     data: { email, password: PASSWORD },
   });
   expect(res.status(), await res.text()).toBe(200);
   return ((await res.json()) as { data: { accessToken: string } }).data.accessToken;
+}
+
+/**
+ * An access token for a user with an authenticator: refresh their API
+ * session, or if it ended, sign in again with a code.
+ */
+async function authenticatorToken(email: string, account: Authenticator): Promise<string> {
+  const refreshed = await account.api.post(`${API_BASE}/auth/refresh`);
+  if (refreshed.ok()) {
+    return ((await refreshed.json()) as { data: { accessToken: string } }).data.accessToken;
+  }
+  const login = await account.api.post(`${API_BASE}/auth/login`, {
+    data: { email, password: PASSWORD },
+  });
+  expect(login.status(), await login.text()).toBe(200);
+  const { mfaToken } = ((await login.json()) as { data: { mfaToken: string } }).data;
+  const verify = await account.api.post(`${API_BASE}/auth/2fa/verify`, {
+    data: { mfaToken, code: await nextTotpCode(email) },
+  });
+  expect(verify.status(), await verify.text()).toBe(200);
+  return ((await verify.json()) as { data: { accessToken: string } }).data.accessToken;
 }
 
 /** Create a workspace through the API and return its id. */
@@ -129,8 +226,9 @@ export async function joinWorkspace(
   ownerEmail: string,
   ws: string,
   role: "admin" | "member" | "viewer",
+  { twoFactor = true }: { twoFactor?: boolean } = {},
 ): Promise<string> {
-  const email = await registerUser(request);
+  const email = await registerUser(request, { twoFactor });
   const invite = await request.post(`${API_BASE}/workspaces/${ws}/invites`, {
     data: { email, role },
     headers: { Authorization: `Bearer ${await apiToken(request, ownerEmail)}` },
@@ -210,7 +308,18 @@ export async function signIn(page: Page, email: string): Promise<void> {
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  if (hasAuthenticator(email)) {
+    await page.getByLabel("Authentication code").fill(await nextTotpCode(email));
+    await page.getByRole("button", { name: "Verify" }).click();
+  }
   await page.waitForURL("**/dashboard");
+}
+
+/** Answer the "Confirm it's you" dialog (Slice 4.4) with an authenticator code. */
+export async function confirmItsYou(page: Page, email: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Confirm it's you" });
+  await dialog.getByLabel("Code").fill(await nextTotpCode(email));
+  await dialog.getByRole("button", { name: "Confirm" }).click();
 }
 
 /**

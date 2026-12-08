@@ -95,8 +95,30 @@ func (q *Queries) GetLiveWorkspaceMembership(ctx context.Context, arg GetLiveWor
 	return i, err
 }
 
+const holdsManagerRole = `-- name: HoldsManagerRole :one
+SELECT EXISTS (
+    SELECT 1
+    FROM workspace_memberships m
+    JOIN workspaces w ON w.id = m.workspace_id
+    WHERE m.user_id = $1
+      AND m.removed_at IS NULL
+      AND w.deleted_at IS NULL
+      AND m.role IN ('owner', 'admin')
+)::bool
+`
+
+// Whether the user is an owner or admin of any live workspace: they must
+// keep a second factor (Slice 4.5, ADR-052).
+func (q *Queries) HoldsManagerRole(ctx context.Context, userID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, holdsManagerRole, userID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listWorkspaceMembers = `-- name: ListWorkspaceMembers :many
-SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url
+SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
+       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1
@@ -114,12 +136,13 @@ type ListWorkspaceMembersParams struct {
 }
 
 type ListWorkspaceMembersRow struct {
-	UserID    pgtype.UUID        `json:"user_id"`
-	Role      WorkspaceRole      `json:"role"`
-	JoinedAt  pgtype.Timestamptz `json:"joined_at"`
-	Email     string             `json:"email"`
-	FullName  string             `json:"full_name"`
-	AvatarUrl pgtype.Text        `json:"avatar_url"`
+	UserID           pgtype.UUID        `json:"user_id"`
+	Role             WorkspaceRole      `json:"role"`
+	JoinedAt         pgtype.Timestamptz `json:"joined_at"`
+	Email            string             `json:"email"`
+	FullName         string             `json:"full_name"`
+	AvatarUrl        pgtype.Text        `json:"avatar_url"`
+	TwoFactorEnabled pgtype.Bool        `json:"two_factor_enabled"`
 }
 
 // The owner first, then by when they joined.
@@ -144,6 +167,7 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMem
 			&i.Email,
 			&i.FullName,
 			&i.AvatarUrl,
+			&i.TwoFactorEnabled,
 		); err != nil {
 			return nil, err
 		}
@@ -156,7 +180,8 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMem
 }
 
 const lockLiveWorkspaceMember = `-- name: LockLiveWorkspaceMember :one
-SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url
+SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
+       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1
@@ -171,12 +196,13 @@ type LockLiveWorkspaceMemberParams struct {
 }
 
 type LockLiveWorkspaceMemberRow struct {
-	UserID    pgtype.UUID        `json:"user_id"`
-	Role      WorkspaceRole      `json:"role"`
-	JoinedAt  pgtype.Timestamptz `json:"joined_at"`
-	Email     string             `json:"email"`
-	FullName  string             `json:"full_name"`
-	AvatarUrl pgtype.Text        `json:"avatar_url"`
+	UserID           pgtype.UUID        `json:"user_id"`
+	Role             WorkspaceRole      `json:"role"`
+	JoinedAt         pgtype.Timestamptz `json:"joined_at"`
+	Email            string             `json:"email"`
+	FullName         string             `json:"full_name"`
+	AvatarUrl        pgtype.Text        `json:"avatar_url"`
+	TwoFactorEnabled pgtype.Bool        `json:"two_factor_enabled"`
 }
 
 // A live membership with its person's details, locked until the transaction
@@ -192,6 +218,7 @@ func (q *Queries) LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorks
 		&i.Email,
 		&i.FullName,
 		&i.AvatarUrl,
+		&i.TwoFactorEnabled,
 	)
 	return i, err
 }

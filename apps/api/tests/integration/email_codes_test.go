@@ -53,7 +53,7 @@ func (a *testApp) emailChallenge(t *testing.T, email string) (token, code string
 // takes a code sent on request, each code works once, and the challenge
 // says which methods the account has.
 func TestEmailCodes_EnableAndSignIn(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	res := app.authed(t, p.token, http.MethodPost, "/auth/2fa/email/setup", map[string]string{"password": "wrong-password-1"})
 	assert.Equal(t, http.StatusBadRequest, res.statusCode, string(res.body))
 
@@ -94,7 +94,7 @@ func TestEmailCodes_EnableAndSignIn(t *testing.T) {
 
 // A new code replaces the last; codes expire; sends are paced.
 func TestEmailCodes_ReplacementExpiryAndPacing(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	app.enableEmailCodes(t, &p)
 
 	token, first := app.emailChallenge(t, p.email)
@@ -130,7 +130,7 @@ func TestEmailCodes_ReplacementExpiryAndPacing(t *testing.T) {
 // Five wrong email codes lock email codes for 15 minutes; then even the
 // right one is refused, with a clear message.
 func TestEmailCodes_Lockout(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	app.enableEmailCodes(t, &p)
 	var last response
 	for range service.EmailCodeMaxFailures {
@@ -152,7 +152,7 @@ func TestEmailCodes_Lockout(t *testing.T) {
 // Turning email codes off takes the password and a code (here an emailed
 // confirmation code); the backup codes go only with the last factor.
 func TestEmailCodes_DisableAlongsideTOTP(t *testing.T) {
-	p := app.newPerson(t)
+	p := app.newPlainPerson(t)
 	app.enableEmailCodes(t, &p)
 	secret, extra := app.enableTOTP(t, &p)
 	assert.Empty(t, extra, "the existing backup codes stay")

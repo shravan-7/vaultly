@@ -15,7 +15,8 @@ WHERE workspace_id = @workspace_id
 
 -- name: ListWorkspaceMembers :many
 -- The owner first, then by when they joined.
-SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url
+SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
+       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = @workspace_id
@@ -35,7 +36,8 @@ WHERE m.workspace_id = @workspace_id
 -- A live membership with its person's details, locked until the transaction
 -- ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 -- roles nobody else is changing at the same time.
-SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url
+SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
+       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = @workspace_id
@@ -69,3 +71,16 @@ SET removed_at = now()
 WHERE workspace_id = @workspace_id
   AND user_id = @user_id
   AND removed_at IS NULL;
+
+-- name: HoldsManagerRole :one
+-- Whether the user is an owner or admin of any live workspace: they must
+-- keep a second factor (Slice 4.5, ADR-052).
+SELECT EXISTS (
+    SELECT 1
+    FROM workspace_memberships m
+    JOIN workspaces w ON w.id = m.workspace_id
+    WHERE m.user_id = @user_id
+      AND m.removed_at IS NULL
+      AND w.deleted_at IS NULL
+      AND m.role IN ('owner', 'admin')
+)::bool;

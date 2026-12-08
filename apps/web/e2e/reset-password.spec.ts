@@ -14,7 +14,7 @@ test("forgot password, reset by email, sign in with the new password", async ({
   page,
   request,
 }) => {
-  const email = await registerUser(request);
+  const email = await registerUser(request, { twoFactor: false });
 
   await page.goto("/signin");
   await page.getByRole("link", { name: "Forgot password?" }).click();

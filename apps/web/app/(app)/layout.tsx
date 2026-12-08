@@ -1,4 +1,5 @@
 import { ReverifyDialog } from "@/components/account/reverify-dialog";
+import { TwoFactorGate } from "@/components/account/two-factor-gate";
 import { VerificationGate } from "@/components/account/verification-gate";
 import { CommandPalette } from "@/components/app/command-palette";
 import { Sidebar } from "@/components/app/sidebar";
@@ -35,8 +36,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
           <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-            {/* Workspaces need a verified email (Slice 4.1). */}
-            <VerificationGate>{children}</VerificationGate>
+            {/* Workspaces need a verified email (Slice 4.1), and owners and
+                admins a second factor (Slice 4.5). */}
+            <VerificationGate>
+              <TwoFactorGate>{children}</TwoFactorGate>
+            </VerificationGate>
           </main>
         </div>
       </div>

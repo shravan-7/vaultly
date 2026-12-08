@@ -90,18 +90,7 @@ func main() {
 	}
 
 	handlers := newHandlers(&svcs, db, rdb, jwtManager, cfg, zapLog)
-	mw := router.Middleware{
-		// The auth middleware checks every signature-valid token against the
-		// revocation store, so logout and password change take effect
-		// immediately (ADR-024).
-		Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens),
-		// Workspace-scoped routes are authorized against the owner (ADR-030).
-		Workspace: middleware.RequireWorkspace(svcs.workspaces, zapLog),
-		// Workspaces need a verified email (Slice 4.1, ADR-048).
-		Verified: middleware.RequireVerifiedEmail(postgres.NewUserStore(db), zapLog),
-		// Sensitive actions need recent re-verification (Slice 4.4, ADR-051).
-		Reverified: middleware.RequireRecentVerification(svcs.reverify, zapLog),
-	}
+	mw := newMiddleware(&svcs, db, jwtManager, zapLog)
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a
@@ -332,7 +321,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	twoFactor := service.NewTwoFactorService(&service.TwoFactorDeps{
 		Store: postgres.NewTwoFactorStore(db), Users: userStore, Passwords: userService, Sealer: cipher,
 		Challenges: mfachallenge.NewRedisStore(rdb.Client), EmailCodes: mfachallenge.NewEmailCodes(rdb.Client), Guard: loginGuard, Sessions: sessionRevoker,
-		Emails: accountEmails, Tx: transactor, Log: log,
+		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: log,
 	})
 	return services{
 		twoFactor:    twoFactor,
@@ -400,4 +389,26 @@ func newPasswordHasher(cfg *config.Config) *password.Hasher {
 		SaltLength:  defaults.SaltLength,
 		KeyLength:   defaults.KeyLength,
 	})
+}
+
+// newMiddleware builds the request-scoped checks the router mounts: the
+// token, the workspace, a verified email, two-factor for owners and admins,
+// and recent re-verification.
+func newMiddleware(svcs *services, db *database.Pool, jwtManager *jwt.Manager, zapLog *zap.Logger) router.Middleware {
+	users := postgres.NewUserStore(db)
+	return router.Middleware{
+		// The auth middleware checks every signature-valid token against the
+		// revocation store, so logout and password change take effect
+		// immediately (ADR-024).
+		Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens),
+		// Workspace-scoped routes are authorized against the owner (ADR-030).
+		Workspace: middleware.RequireWorkspace(svcs.workspaces, zapLog),
+		// Workspaces need a verified email (Slice 4.1, ADR-048).
+		Verified: middleware.RequireVerifiedEmail(users, zapLog),
+		// Sensitive actions need recent re-verification (Slice 4.4, ADR-051).
+		Reverified: middleware.RequireRecentVerification(svcs.reverify, zapLog),
+		// Owners and admins need a second factor (Slice 4.5, ADR-052).
+		ManagerTwoFactor:     middleware.RequireManagerTwoFactor(users, zapLog),
+		ManagerTwoFactorPath: middleware.RequireManagerTwoFactorForPath(svcs.workspaces, users, zapLog),
+	}
 }

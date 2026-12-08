@@ -2,6 +2,7 @@ import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axio
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
 import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
 import { onReverifyError } from "./reverify";
+import { pendingSessionSwap } from "./swap";
 import { authStore } from "./store";
 
 /**
@@ -42,6 +43,23 @@ async function onRequest(config: InternalAxiosRequestConfig): Promise<InternalAx
   return config;
 }
 
+/**
+ * If a session swap is under way, wait for it: true if it handed this
+ * client a new session.
+ */
+async function swappedIn(): Promise<boolean> {
+  const swap = pendingSessionSwap();
+  if (!swap) return false;
+  const before = authStore.getState().accessToken;
+  try {
+    await swap;
+  } catch {
+    return false;
+  }
+  const after = authStore.getState().accessToken;
+  return after !== null && after !== before;
+}
+
 /** Clear the session and hard-navigate to signin (used on unrecoverable 401s). */
 function clearSessionAndRedirect(): void {
   if (typeof window === "undefined") return;
@@ -61,9 +79,10 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
     return Promise.reject(error);
   }
 
-  // The refresh endpoint itself 401'd → the refresh token is gone; session is over.
+  // The refresh endpoint itself 401'd → the refresh token is gone; session is
+  // over, unless a session swap is replacing it (see swap.ts).
   if (config.url === REFRESH_PATH) {
-    clearSessionAndRedirect();
+    if (!(await swappedIn())) clearSessionAndRedirect();
     return Promise.reject(error);
   }
 
@@ -86,6 +105,12 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
   }
 
   config[RETRIED] = true;
+  // The session is being replaced (two-factor turned on or off): wait for
+  // the new one rather than refresh the old.
+  if (await swappedIn()) {
+    config.headers.Authorization = `Bearer ${authStore.getState().accessToken}`;
+    return client.request(config);
+  }
   try {
     const token = await refreshAccessToken();
     config.headers.Authorization = `Bearer ${token}`;

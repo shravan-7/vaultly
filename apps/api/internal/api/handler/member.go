@@ -60,7 +60,10 @@ func (h *MemberHandler) ChangeRole(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, httperr.FromService(err, "Failed to change the role."))
 		return
 	}
-	response.Success(w, http.StatusOK, toMemberResponse(&m))
+	response.Success(w, http.StatusOK, dto.MemberRoleChangedResponse{
+		MemberResponse:    toMemberResponse(&m),
+		TwoFactorRequired: m.Role.ManagesWorkspace() && !m.TwoFactorEnabled,
+	})
 }
 
 // Remove handles DELETE /workspaces/{id}/members/{uid}.

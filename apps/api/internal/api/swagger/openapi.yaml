@@ -2562,7 +2562,8 @@ components:
         caller's workspace, but they hold no live grant for it (ADR-044).
         `reverification_required`: a sensitive action (deleting or
         transferring a workspace, the CSV exports) needs `POST
-        /auth/reverify` first (ADR-051).
+        /auth/reverify` first (ADR-051). `two_factor_required`: an owner or
+        admin without a second factor must turn one on first (ADR-052).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -2634,6 +2635,9 @@ components:
           type: string
         emailVerified:
           type: boolean
+        twoFactorEnabled:
+          type: boolean
+          description: A second factor is on. Owners and admins need one (ADR-052).
         createdAt:
           type: string
           format: date-time
@@ -2754,7 +2758,7 @@ components:
 
     Member:
       type: object
-      required: [userId, email, fullName, avatarUrl, role, joinedAt]
+      required: [userId, email, fullName, avatarUrl, role, joinedAt, twoFactorEnabled]
       properties:
         userId: { type: string, format: uuid }
         email: { type: string, format: email }
@@ -2762,6 +2766,7 @@ components:
         avatarUrl: { type: [string, "null"] }
         role: { type: string, enum: [owner, admin, member, viewer] }
         joinedAt: { type: string, format: date-time }
+        twoFactorEnabled: { type: boolean, description: "They have a second factor on (ADR-052)." }
 
     Invite:
       type: object

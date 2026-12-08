@@ -29,6 +29,9 @@ type UserResponse struct {
 	FullName      string `json:"fullName"`
 	EmailVerified bool   `json:"emailVerified"`
 	CreatedAt     string `json:"createdAt"`
+	// TwoFactorEnabled: a second factor is on. Owners and admins need one
+	// (Slice 4.5).
+	TwoFactorEnabled bool `json:"twoFactorEnabled"`
 }
 
 // RegisterResponse represents the successful registration response

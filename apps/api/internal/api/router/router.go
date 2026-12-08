@@ -21,6 +21,10 @@ import (
 // errReverifyUnwired: Setup was given no re-verification gate or handler.
 var errReverifyUnwired = errors.New("router: the re-verification gate and handler are required")
 
+// errManagerTwoFactorUnwired: Setup was given no two-factor gate for owners
+// and admins.
+var errManagerTwoFactorUnwired = errors.New("router: the owner and admin two-factor gates are required")
+
 // RateLimits holds the rate-limiting middleware for each route group.
 type RateLimits struct {
 	// Auth wraps the unauthenticated auth endpoints: a per-client-IP budget
@@ -65,6 +69,19 @@ type Middleware struct {
 	// re-verified recently (middleware.RequireRecentVerification; Slice
 	// 4.4, ADR-051). Required: Setup fails without it.
 	Reverified func(http.Handler) http.Handler
+	// ManagerTwoFactor and ManagerTwoFactorPath stop owners and admins
+	// without a second factor at their workspace's routes, header-scoped
+	// and /workspaces/{id} (middleware.RequireManagerTwoFactor*; Slice
+	// 4.5, ADR-052). Required: Setup fails without them.
+	ManagerTwoFactor     func(http.Handler) http.Handler
+	ManagerTwoFactorPath func(http.Handler) http.Handler
+}
+
+// gates are the per-route checks after sign-in, in the order they run:
+// a verified email, two-factor for owners and admins, then recent
+// re-verification for sensitive actions.
+type gates struct {
+	verified, managerTwoFactor, managerTwoFactorPath, reverified func(http.Handler) http.Handler
 }
 
 // Setup configures all routes for the API server and returns the assembled
@@ -84,6 +101,9 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	// sensitive action through unasked (Slice 4.4).
 	if mw.Reverified == nil || h.Reverify == nil {
 		return nil, errReverifyUnwired
+	}
+	if mw.ManagerTwoFactor == nil || mw.ManagerTwoFactorPath == nil {
+		return nil, errManagerTwoFactorUnwired
 	}
 	trusted, err := middleware.ParseTrustedProxies(trustedProxies)
 	if err != nil {
@@ -121,8 +141,12 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 		r.Get("/docs/openapi.yaml", docs.Spec)
 	}
 
-	verified := orPass(mw.Verified)
-	reverified := mw.Reverified
+	g := gates{
+		verified:             orPass(mw.Verified),
+		managerTwoFactor:     mw.ManagerTwoFactor,
+		managerTwoFactorPath: mw.ManagerTwoFactorPath,
+		reverified:           mw.Reverified,
+	}
 
 	// API v1 routes
 	r.Route("/api/v1", func(r chi.Router) {
@@ -171,15 +195,17 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			// Workspace management (Slice 1.2). The workspace comes from the
 			// path: these routes manage workspaces rather than act in one.
 			// All but the list need a verified email (Slice 4.1, ADR-048).
-			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, verified, reverified) })
+			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, g) })
 
 			// Workspace-scoped routes: a verified email (Slice 4.1), then
 			// X-Workspace-ID is verified once here, and handlers read the
 			// workspace only from the context (SECURITY.md §8, layer 2).
 			r.Group(func(r chi.Router) {
-				r.Use(verified)
+				r.Use(g.verified)
 				r.Use(mw.Workspace)
-				mountWorkspaceScoped(r, h, reverified)
+				// Owners and admins need a second factor (Slice 4.5).
+				r.Use(g.managerTwoFactor)
+				mountWorkspaceScoped(r, h, g.reverified)
 			})
 		})
 
@@ -227,37 +253,43 @@ func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
 
 // mountWorkspaces mounts /workspaces: managing workspaces, their members and
 // their invitations. The workspace comes from the path.
-func mountWorkspaces(r chi.Router, h *Handlers, verified, reverified func(http.Handler) http.Handler) {
+func mountWorkspaces(r chi.Router, h *Handlers, g gates) {
 	// Listing your workspaces stays open while unverified: it's how the app
 	// learns there's nothing to show yet.
 	r.Get("/", h.Workspace.List)
 	r.Group(func(r chi.Router) {
-		r.Use(verified)
-		mountWorkspaceManagement(r, h, reverified)
+		r.Use(g.verified)
+		mountWorkspaceManagement(r, h, g)
 	})
 }
 
 // mountWorkspaceManagement mounts the /workspaces routes that create or act
-// on a workspace. Deleting a workspace and handing it over need recent re-verification
-// (Slice 4.4).
-func mountWorkspaceManagement(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
+// on a workspace. Owners and admins need a second factor to act on theirs
+// (Slice 4.5), though anyone can still leave one; deleting a workspace and
+// handing it over also need recent re-verification (Slice 4.4).
+func mountWorkspaceManagement(r chi.Router, h *Handlers, g gates) {
 	r.Post("/", h.Workspace.Create)
-	r.Get("/{id}", h.Workspace.Get)
-	r.Patch("/{id}", h.Workspace.Update)
-	r.With(reverified).Delete("/{id}", h.Workspace.Delete)
-	// Any member sees who else is in the workspace (Slice 2.3).
-	r.Get("/{id}/members", h.Workspace.Members)
-	// Managing them (Slice 2.6): change a role, remove someone, or leave.
-	r.Patch("/{id}/members/{uid}/role", h.Member.ChangeRole)
-	r.Delete("/{id}/members/{uid}", h.Member.Remove)
-	r.Post("/{id}/leave", h.Member.Leave)
-	// Hand the workspace to an admin (Slice 2.7): owner only, with password.
-	r.With(reverified).Post("/{id}/transfer", h.Member.Transfer)
-	// Invitations, for those who manage members (Slice 2.5).
-	r.Get("/{id}/invites", h.Invite.List)
-	r.Post("/{id}/invites", h.Invite.Create)
-	r.Post("/{id}/invites/{inviteId}/resend", h.Invite.Resend)
-	r.Delete("/{id}/invites/{inviteId}", h.Invite.Cancel)
+	r.Route("/{id}", func(r chi.Router) {
+		r.Post("/leave", h.Member.Leave)
+		r.Group(func(r chi.Router) {
+			r.Use(g.managerTwoFactorPath)
+			r.Get("/", h.Workspace.Get)
+			r.Patch("/", h.Workspace.Update)
+			r.With(g.reverified).Delete("/", h.Workspace.Delete)
+			// Any member sees who else is in the workspace (Slice 2.3).
+			r.Get("/members", h.Workspace.Members)
+			// Managing them (Slice 2.6): change a role or remove someone.
+			r.Patch("/members/{uid}/role", h.Member.ChangeRole)
+			r.Delete("/members/{uid}", h.Member.Remove)
+			// Hand the workspace to an admin (Slice 2.7): owner only, with password.
+			r.With(g.reverified).Post("/transfer", h.Member.Transfer)
+			// Invitations, for those who manage members (Slice 2.5).
+			r.Get("/invites", h.Invite.List)
+			r.Post("/invites", h.Invite.Create)
+			r.Post("/invites/{inviteId}/resend", h.Invite.Resend)
+			r.Delete("/invites/{inviteId}", h.Invite.Cancel)
+		})
+	})
 }
 
 // mountWorkspaceScoped mounts the routes that act inside the verified

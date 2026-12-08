@@ -27,6 +27,10 @@ var WorkspaceRoles = []WorkspaceRole{RoleOwner, RoleAdmin, RoleMember, RoleViewe
 // Valid reports whether r is a known role.
 func (r WorkspaceRole) Valid() bool { return slices.Contains(WorkspaceRoles, r) }
 
+// ManagesWorkspace reports whether r is owner or admin: the roles that
+// must use two-factor authentication (Slice 4.5, ADR-052).
+func (r WorkspaceRole) ManagesWorkspace() bool { return r == RoleOwner || r == RoleAdmin }
+
 var (
 	// ErrMembershipNotFound: the user has no live membership in the
 	// workspace. Stores return it; the service turns it into
@@ -54,6 +58,8 @@ type Member struct {
 	AvatarURL *string
 	Role      WorkspaceRole
 	JoinedAt  time.Time
+	// TwoFactorEnabled: they have a second factor on (Slice 4.5).
+	TwoFactorEnabled bool
 }
 
 // MemberPage is one page of a workspace's live members and their total.
@@ -66,6 +72,7 @@ type MemberPage struct {
 // database keeps one live membership per person per workspace and exactly
 // one live owner, the user workspaces.owner_id names (migration 000018).
 type MembershipStore interface {
+	ManagerRoles
 	// Add creates a live membership.
 	Add(ctx context.Context, workspaceID, userID uuid.UUID, role WorkspaceRole, invitedBy *uuid.UUID) (Membership, error)
 	// GetLive returns the user's live membership, or ErrMembershipNotFound.

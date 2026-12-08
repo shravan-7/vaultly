@@ -54,4 +54,14 @@ type MemberResponse struct {
 	AvatarURL *string `json:"avatarUrl"`
 	Role      string  `json:"role"`
 	JoinedAt  string  `json:"joinedAt"`
+	// TwoFactorEnabled: they have a second factor on (Slice 4.5).
+	TwoFactorEnabled bool `json:"twoFactorEnabled"`
+}
+
+// MemberRoleChangedResponse is the member after a role change. When they
+// were made an admin without a second factor, TwoFactorRequired tells the
+// promoter they can't act as one until they turn it on (Slice 4.5).
+type MemberRoleChangedResponse struct {
+	MemberResponse
+	TwoFactorRequired bool `json:"twoFactorRequired"`
 }

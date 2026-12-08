@@ -7,8 +7,9 @@ vi.mock("./refresh", () => ({
 }));
 
 import { __resetInterceptorRegistration, registerAuthInterceptors } from "./interceptors";
-import { refreshAccessToken } from "./refresh";
+import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
 import { authStore } from "./store";
+import { swapSession } from "./swap";
 
 const mockRefresh = vi.mocked(refreshAccessToken);
 
@@ -96,5 +97,55 @@ describe("auth interceptors: 401 recovery", () => {
   it("does not start a refresh once the session has been cleared", async () => {
     await expect(clientWithInterceptors().get("/workspaces")).rejects.toBeInstanceOf(AxiosError);
     expect(mockRefresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("auth interceptors: session swaps (two-factor on or off)", () => {
+  beforeEach(() => {
+    mockRefresh.mockReset();
+    authStore.getState().clearSession();
+  });
+
+  // Turning two-factor on ends every session; a request in flight then gets
+  // a 401. It must wait for the new session, not refresh the revoked one
+  // (which signed the user out).
+  it("retries a 401 with the session the swap hands back, without refreshing", async () => {
+    const user = { id: "u1", email: "u@example.com", fullName: "U", emailVerified: true };
+    authStore.getState().setSession("old-token", user);
+    const seen: string[] = [];
+    const adapter: AxiosAdapter = (config) => {
+      const auth = String(config.headers.Authorization ?? "");
+      seen.push(auth);
+      if (auth === "Bearer new-token") {
+        return Promise.resolve({ status: 200, statusText: "OK", data: "ok", headers: {}, config });
+      }
+      return unauthorized(config);
+    };
+    const client = axios.create({ adapter });
+    __resetInterceptorRegistration();
+    registerAuthInterceptors(client);
+    const assign = vi.spyOn(window.location, "assign").mockImplementation(() => {});
+    // As in the app: requests carry the store's current token.
+    vi.mocked(ensureValidAccessToken).mockImplementation(
+      async () => authStore.getState().accessToken ?? "",
+    );
+
+    let finish = () => {};
+    const swapped = swapSession(
+      () =>
+        new Promise<{ session: { accessToken: string; user: typeof user } }>((resolve) => {
+          finish = () => resolve({ session: { accessToken: "new-token", user } as never });
+        }),
+    );
+    const inFlight = client.get("/workspaces");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finish();
+    await swapped;
+
+    await expect(inFlight).resolves.toMatchObject({ data: "ok" });
+    expect(mockRefresh).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    expect(authStore.getState().accessToken).toBe("new-token");
+    assign.mockRestore();
   });
 });

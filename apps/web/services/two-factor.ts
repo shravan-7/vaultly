@@ -1,4 +1,5 @@
 import { apiClient } from "./api-client";
+import { swapSession } from "@/lib/auth/swap";
 import type { ApiResponse, LoginResponse } from "@/types";
 
 /** Two-factor settings (Slice 4.2, API ADR-049). Not workspace-scoped. */
@@ -39,18 +40,30 @@ export const twoFactorService = {
   },
 
   async enable(code: string): Promise<TwoFactorChanged> {
-    const response = await apiClient.post<ApiResponse<TwoFactorChanged>>("/auth/2fa/totp/enable", {
-      code,
+    // It ends every session and hands back this client's new one (swap.ts).
+    return swapSession(async () => {
+      const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
+        "/auth/2fa/totp/enable",
+        {
+          code,
+        },
+      );
+      return response.data.data as TwoFactorChanged;
     });
-    return response.data.data as TwoFactorChanged;
   },
 
   async disable(password: string, code: string): Promise<TwoFactorChanged> {
-    const response = await apiClient.post<ApiResponse<TwoFactorChanged>>("/auth/2fa/totp/disable", {
-      password,
-      code,
+    // It ends every session and hands back this client's new one (swap.ts).
+    return swapSession(async () => {
+      const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
+        "/auth/2fa/totp/disable",
+        {
+          password,
+          code,
+        },
+      );
+      return response.data.data as TwoFactorChanged;
     });
-    return response.data.data as TwoFactorChanged;
   },
 
   /** Email codes: after the password, a code to confirm turning them on. */
@@ -59,18 +72,27 @@ export const twoFactorService = {
   },
 
   async enableEmail(code: string): Promise<TwoFactorChanged> {
-    const response = await apiClient.post<ApiResponse<TwoFactorChanged>>("/auth/2fa/email/enable", {
-      code,
+    // It ends every session and hands back this client's new one (swap.ts).
+    return swapSession(async () => {
+      const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
+        "/auth/2fa/email/enable",
+        {
+          code,
+        },
+      );
+      return response.data.data as TwoFactorChanged;
     });
-    return response.data.data as TwoFactorChanged;
   },
 
   async disableEmail(password: string, code: string): Promise<TwoFactorChanged> {
-    const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
-      "/auth/2fa/email/disable",
-      { password, code },
-    );
-    return response.data.data as TwoFactorChanged;
+    // It ends every session and hands back this client's new one (swap.ts).
+    return swapSession(async () => {
+      const response = await apiClient.post<ApiResponse<TwoFactorChanged>>(
+        "/auth/2fa/email/disable",
+        { password, code },
+      );
+      return response.data.data as TwoFactorChanged;
+    });
   },
 
   /** A code by email to confirm a change while signed in. */

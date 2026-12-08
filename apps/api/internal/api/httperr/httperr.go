@@ -100,8 +100,9 @@ func fromTwoFactorError(err error) *apperrors.AppError {
 	}
 }
 
-// fromReverifyError maps the re-verification errors (Slice 4.4, ADR-051).
-// A token that names no session is 401: refreshing gets one that does.
+// fromReverifyError maps the re-verification errors (Slice 4.4, ADR-051)
+// and the owner and admin two-factor rule (Slice 4.5, ADR-052). A token
+// that names no session is 401: refreshing gets one that does.
 func fromReverifyError(err error) *apperrors.AppError {
 	switch {
 	case errors.Is(err, service.ErrReverifyCodeRequired):
@@ -112,6 +113,8 @@ func fromReverifyError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrReverificationRequired, "Confirm it's you to continue.", http.StatusForbidden)
 	case errors.Is(err, service.ErrSessionUnknown):
 		return apperrors.Unauthorized("Sign in again to continue.")
+	case errors.Is(err, service.ErrTwoFactorRequiredForRole):
+		return apperrors.Conflict("You own or administer a workspace, so you must keep two-factor authentication on. Hand those roles over first, or turn on another method.")
 	default:
 		return nil
 	}

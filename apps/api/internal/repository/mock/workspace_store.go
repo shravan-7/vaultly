@@ -229,3 +229,16 @@ func (s *WorkspaceStore) SoftDelete(_ context.Context, id, ownerID uuid.UUID) er
 	s.deleted[id] = true
 	return nil
 }
+
+// HoldsManagerRole reports whether userID is an owner or admin of a live
+// workspace.
+func (s *WorkspaceStore) HoldsManagerRole(_ context.Context, userID uuid.UUID) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.members {
+		if k.user == userID && !s.deleted[k.workspace] && s.members[k].Role.ManagesWorkspace() {
+			return true, nil
+		}
+	}
+	return false, nil
+}

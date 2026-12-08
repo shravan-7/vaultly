@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  confirmItsYou,
   PASSWORD,
   joinWorkspace,
   registerUser,
@@ -37,6 +38,9 @@ test("the owner transfers ownership to an admin, then leaves", async ({
   // A wrong password is refused, and nothing changes.
   await dialog.getByLabel("Your password").fill("not-my-password");
   await confirm.click();
+  // Handing it over needs re-verification (Slice 4.4); with two-factor on,
+  // that's a code, asked once.
+  await confirmItsYou(page, owner);
   await expect(dialog.getByRole("alert")).toContainText("That password isn't right.");
 
   await dialog.getByLabel("Your password").fill(PASSWORD);
