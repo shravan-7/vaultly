@@ -728,135 +728,116 @@ Routes now take the provider from the path. An account without a password confir
 
 ## Milestone 5: Advanced Features
 
-**Goal:** Secret sharing, advanced secret management features.
+**Goal:** Share-link activity and options, warnings before secrets expire, better search and saved filters, and version comparison.
 
 **Target:** 3 weeks
 
 **Prerequisites:** Milestone 4 complete
 
-### Slice 5.1: Share Links (Backend Enhancement)
+Each slice is a vertical cut (migration → service → API → web → tests) tracked as a GitHub issue under the "M5: Advanced Features" milestone. The issue holds the full backend and frontend breakdown; the acceptance criteria are repeated here.
 
-**Type:** AFK
-**Blocked by:** Milestone 4
+**Order:** 5.1 → 5.2, 5.3, 5.4 → 5.5, 5.6. Only 5.2 and 5.5 depend on another slice.
 
-Enhanced share link functionality (basic version was in Milestone 1).
+**Changes from the original plan:**
+- The backend-only and UI-only share slices are recut into two vertical ones: activity (5.1) and creation options (5.2).
+- "Admins notified of every share link" becomes the creator's opt-in email on each open. Admins already have the audit log, and in-app notifications are M7.
+- Branded public share pages are dropped: they need uploads (6.5). The public page names the sharer and the workspace instead.
+- Expiry itself (the daily job, the date editor, the expired banner) shipped in 1.6, so 5.3 adds only the warnings, "expiring soon" and extending.
+- Saved filters are their own slice (5.5), after filtering and search (5.4).
 
-**Backend (Go):**
-- Enhanced queries: filter by active, expired, revoked
-- Share link analytics: view count, last viewed timestamp
-- Admin notifications: when share link is created/viewed
-- Unit tests
+### Slice 5.1: Share Link Activity
+
+**Type:** AFK · **Blocked by:** Milestone 4 · **Issue:** [#137](https://github.com/shravan-7/vaultly/issues/137)
+
+A link's view history and last view, a status filter, and an opt-in email to the creator when it's opened.
 
 **Acceptance Criteria:**
-- [ ] Share links can be filtered by status
-- [ ] View count tracking is accurate
-- [ ] Admin notified of share link activity
-- [ ] Share link analytics available
+- [ ] Share links can be filtered by status, and the status shown matches what the public page does
+- [ ] The view count, last viewed time and view history agree, including under concurrent views
+- [ ] The creator can opt in to an email on each open, rate-limited per link
+- [ ] The detail view and the list follow the existing visibility rules
+- [ ] Integration tests cover the status filter, view recording, the notification throttle and visibility
+- [ ] E2E: share with notifications on, open the public link, then see the view in the detail sheet and the email in Mailpit
 
 ---
 
-### Slice 5.2: Share Links UI (Enhancement)
+### Slice 5.2: Share Link Options
 
-**Type:** AFK
-**Blocked by:** Slice 5.1
+**Type:** AFK · **Blocked by:** 5.1 · **Issue:** [#138](https://github.com/shravan-7/vaultly/issues/138)
 
-Enhanced share link user interface.
-
-**Frontend (Next.js):**
-- Share link creation: enhanced TTL options, advanced settings
-- Share link list: analytics, last viewed, view count
-- Share link detail: full history, views over time
-- Public share page: enhanced design, branding options
+A custom expiry of up to 30 days, sharing an older version, and a public page that says who shared it.
 
 **Acceptance Criteria:**
-- [ ] More granular TTL options (custom hours/days)
-- [ ] Share link analytics dashboard
-- [ ] Share link view history
-- [ ] Branded public share pages
+- [ ] A link can expire at any time from 5 minutes to 30 days ahead, and the server rejects anything outside that range
+- [ ] A link can share an older version, and the public page shows that version's values
+- [ ] The public page names the sharer and the workspace, and nothing else about the workspace
+- [ ] Integration tests cover the expiry bounds, version ownership (a version of another secret is rejected) and the public metadata
+- [ ] E2E: share version 1 of a two-version secret with a custom expiry, open the link, and see version 1's values
 
 ---
 
-### Slice 5.3: Secret Expiry Cron & Email
+### Slice 5.3: Secret Expiry Warnings
 
-**Type:** AFK
-**Blocked by:** Milestone 4
+**Type:** AFK · **Blocked by:** Milestone 4 · **Issue:** [#139](https://github.com/shravan-7/vaultly/issues/139)
 
-Expiry cron job with email warnings.
-
-**Backend (Go):**
-- Cron job: daily check for expiring secrets (7 days before)
-- Email job: enqueue expiry warning emails to worker
-- Expiry check: transition secrets to expired status
-- Worker email template: expiry warning
-- Register cron in worker
-
-**Frontend (Next.js):**
-- Expiry warning banner on secrets expiring soon
-- Expiry date editor
-- "Extend expiry" quick action
+An email 7 days before a secret expires, "expiring soon" in the app, and a one-click extend.
 
 **Acceptance Criteria:**
-- [ ] Daily cron checks for expiring secrets
-- [ ] Warning emails sent 7 days before expiry
-- [ ] Creator and vault admins receive warnings
-- [ ] Expiry status transitions correctly
-- [ ] UI shows expiry warnings
-
-**Technical Notes:** Cron runs daily at 00:00 UTC. Checks for secrets expiring in next 7 days.
+- [ ] A secret expiring within 7 days produces one warning email per recipient per expiry date
+- [ ] The creator and the workspace's owners and admins receive it, and people without access don't
+- [ ] Changing the expiry date re-arms the warning
+- [ ] Expired secrets still change status daily, and extending one makes it active again
+- [ ] The list, detail page and dashboard show secrets that expire soon
+- [ ] Integration tests cover claiming (no double sends when runs overlap), recipients, re-arming and extending
+- [ ] E2E: a secret expiring in 3 days shows the banner, the job sends the warning to Mailpit, and extending clears the banner
 
 ---
 
-### Slice 5.4: Advanced Filtering
+### Slice 5.4: Advanced Filtering & Search
 
-**Type:** AFK
-**Blocked by:** Milestone 4
+**Type:** AFK · **Blocked by:** Milestone 4 · **Issue:** [#140](https://github.com/shravan-7/vaultly/issues/140)
 
-Enhanced filtering and search capabilities.
-
-**Backend (Go):**
-- Enhanced queries: filter by multiple tags, environment combinations
-- Full-text search: across label, description, notes fields
-- Pagination: cursor-based for large result sets
-- Performance: optimize queries with proper indexes
-- Unit tests
-
-**Frontend (Next.js):**
-- Advanced filter panel: multi-select tags, environments, statuses
-- Saved filters: save common filter combinations
-- Search: full-text across secret fields
-- Filter chips: show active filters, remove individually
-- Keyboard shortcuts: quick filter access
+Multi-value filters, Any/All tags, indexed and ranked search, cursor pagination, and search across the workspace.
 
 **Acceptance Criteria:**
-- [ ] Multiple tags can be selected (AND/OR logic)
-- [ ] Environment and status filters work together
-- [ ] Full-text search returns relevant results
-- [ ] Filters can be saved and reused
-- [ ] Cursor pagination works smoothly
+- [ ] Several environments, types and statuses can be selected together
+- [ ] Tags match on Any or All
+- [ ] Search finds substrings of the label, description and tags, ranked by where they match
+- [ ] Cursor pagination returns every secret exactly once, even while secrets are being edited
+- [ ] Workspace search returns only secrets from vaults the caller can open
+- [ ] On a seeded vault of 50,000 secrets, `EXPLAIN` shows the new indexes in use (recorded in the PR)
+- [ ] Integration tests cover each filter, combinations, the cursor and access scoping
+- [ ] E2E: filter by two environments and a tag, remove a chip, then find a secret in another vault with ⌘K
 
 ---
 
-### Slice 5.5: Version History UI
+### Slice 5.5: Saved Filters
 
-**Type:** AFK
-**Blocked by:** Milestone 4
-
-Enhanced version history interface.
-
-**Frontend (Next.js):**
-- Version history timeline: visual representation
-- Version comparison: side-by-side diff of fields
-- Restore confirmation: show what will change
-- Version labels: add/edit inline
-- Bulk actions: compare multiple versions
-- Version search: find version by label/date
+**Type:** AFK · **Blocked by:** 5.4 · **Issue:** [#141](https://github.com/shravan-7/vaultly/issues/141)
 
 **Acceptance Criteria:**
-- [ ] Version history shown as timeline
-- [ ] Versions can be compared side-by-side
-- [ ] Restore shows clear preview of changes
-- [ ] Version labels editable inline
-- [ ] Versions can be searched
+- [ ] A user can save, apply, rename and delete filters
+- [ ] Saved filters are private and kept per workspace
+- [ ] Invalid filter JSON is rejected, and the limit of 25 is enforced
+- [ ] Integration tests cover CRUD, privacy, validation, the limit and removal from the workspace
+- [ ] E2E: build a filter, save it, clear it, then re-apply it from the menu
+
+---
+
+### Slice 5.6: Version Comparison
+
+**Type:** AFK · **Blocked by:** Milestone 4 · **Issue:** [#142](https://github.com/shravan-7/vaultly/issues/142)
+
+Compare two versions field by field, preview a restore, a timeline, inline labels and finding versions.
+
+**Acceptance Criteria:**
+- [ ] Two versions can be compared, with changed fields highlighted and no values revealed
+- [ ] Revealing a comparison needs permission and is audited once
+- [ ] Restoring shows which fields will change before it's confirmed
+- [ ] Labels can be edited inline
+- [ ] Versions can be found by label and date
+- [ ] Integration tests cover comparing (masked and revealed), permissions, the audit event and the filters
+- [ ] E2E: edit a secret twice, compare v1 with v3, then restore v1 after seeing the preview
 
 ---
 
