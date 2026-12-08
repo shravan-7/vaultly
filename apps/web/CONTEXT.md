@@ -198,9 +198,7 @@ const schema = z.object({
 
 const form = useForm<SecretFormData>({
   resolver: zodResolver(schema),
-  defaultValues: {
-    /* ... */
-  },
+  defaultValues: {/* ... */},
 });
 ```
 
