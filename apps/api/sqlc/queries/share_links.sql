@@ -56,7 +56,7 @@ RETURNING failed_unlocks;
 -- name: ConsumeShareLinkView :one
 -- Atomically spends one view of a usable link and returns the new count and
 -- when the view happened (also the history row's time).
--- No row means the link isn't usable (revoked, expired or exhausted, or its
+-- No row means the link isn't usable (revoked, expired, exhausted or locked, or its
 -- secret stopped being servable since the lookup), so concurrent viewers can
 -- never exceed max_views. Trashing a secret revokes its links in one
 -- statement, which this row lock serialises against.

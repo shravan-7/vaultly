@@ -10,10 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/service"
 )
 
 // A custom expiry is accepted from 5 minutes to 30 days ahead, and nothing
@@ -231,8 +236,9 @@ func TestShareOptions_PublicMetadata(t *testing.T) {
 	assert.Equal(t, wsName, *opened.WorkspaceName)
 }
 
-// A link that locks between a recipient's unlock and their reveal serves
-// nothing: spending a view re-checks the cap.
+// A locked link serves nothing, even to a recipient who unlocked just before
+// it locked. The service refuses it at the lookup, and spending a view
+// re-checks the cap itself, for a link that locks between the two.
 func TestShareOptions_LockedLinkRefusesAnUnlockedReveal(t *testing.T) {
 	app.resetTables(t)
 	e := newSecretEnv(t)
@@ -248,6 +254,12 @@ func TestShareOptions_LockedLinkRefusesAnUnlockedReveal(t *testing.T) {
 	res := publicGet(t, link.Token, "?reveal=true", withUnlock(unlocked.UnlockToken))
 	assert.Equal(t, http.StatusGone, res.statusCode)
 	requireErrorCode(t, res.body, "share_link_locked")
+
+	// The spend itself, past the service's lookup: no row, no view.
+	_, err = app.db.ConsumeShareLinkView(t.Context(), sqlc.ConsumeShareLinkViewParams{
+		ID: pgtype.UUID{Bytes: uuid.MustParse(link.ID), Valid: true}, UnlockCap: service.ShareUnlockLifetimeMax,
+	})
+	require.ErrorIs(t, err, pgx.ErrNoRows, "no view is spent on a locked link")
 	var views int
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT view_count FROM share_links WHERE id = $1`, link.ID).Scan(&views))
 	assert.Zero(t, views)
