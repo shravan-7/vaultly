@@ -1,13 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Eye, History, RotateCcw, Tag } from "lucide-react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { Eye, GitCompare, History, RotateCcw } from "lucide-react";
 import {
   ConfirmDialog,
   LoadError,
   Modal,
   buttonStyles,
-  fieldErrorStyles,
   fieldStyles,
   labelStyles,
   toast,
@@ -15,34 +14,67 @@ import {
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import {
+  useCompareVersions,
   useLabelVersion,
+  useRestorePreview,
   useRestoreVersion,
   useRevealVersion,
   useSecretVersions,
 } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { useCan } from "@/lib/workspace/permissions";
-import { VERSION_LABEL_MAX, type Secret, type SecretVersion, type Vault } from "@/types";
+import {
+  VERSION_LABEL_MAX,
+  type FieldStatus,
+  type Secret,
+  type SecretVersion,
+  type VersionComparison,
+  type Vault,
+} from "@/types";
 import { OpenedSheet } from "./opened-sheet";
 
+const NO_VERSION_FILTER = { q: "", from: "", to: "" };
+
+/** A field's display name for a secret's type ("Private key", not "privateKey"). */
+function fieldLabel(secret: Secret, name: string): string {
+  return secretTypeSpec(secret.type).fields.find((f) => f.name === name)?.label ?? name;
+}
+
+const STATUS_STYLE: Record<FieldStatus, string> = {
+  added: "border-env-indigo-line text-env-indigo-bright",
+  removed: "border-env-red text-env-red-ink",
+  changed: "border-amber-500/60 text-env-cream-strong bg-amber-500/10",
+  unchanged: "border-env-line text-env-cream-dim",
+};
+
 /**
- * VersionHistory - every version of a secret, newest first
+ * VersionHistory - every version of a secret, as a timeline, newest first
  *
- * A ledger of number, label, date and author, with the current version
- * marked. Any version can be opened (decrypted) without restoring it, given a
- * label, or restored - which appends a copy as a new version and never
- * rewrites history.
+ * Number, label, date and author, the current version marked and restores
+ * marked "restored from v3". Any version can be opened (decrypted) without
+ * restoring it, labeled in place, compared with another, or restored - which
+ * appends a copy as a new version and never rewrites history. The history can
+ * be searched by label and date.
  */
 export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret }) {
-  // Viewing a version means opening its values; labels and restores edit
-  // the secret (ADR-042).
+  // Viewing or comparing versions means opening their values; labels and
+  // restores edit the secret (ADR-042).
   const allowed = useCan();
-  const { data: versions, isPending, isError, refetch } = useSecretVersions(vault.id, secret.id);
+  const [filter, setFilter] = useState(NO_VERSION_FILTER);
+  const deferredQ = useDeferredValue(filter.q);
+  const {
+    data: versions,
+    isPending,
+    isError,
+    refetch,
+  } = useSecretVersions(vault.id, secret.id, { ...filter, q: deferredQ });
   const [viewing, setViewing] = useState<SecretVersion | null>(null);
-  const [labeling, setLabeling] = useState<SecretVersion | null>(null);
   const [restoring, setRestoring] = useState<SecretVersion | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [comparing, setComparing] = useState<[SecretVersion, SecretVersion] | null>(null);
   const restore = useRestoreVersion(vault.id, secret.id);
   const trashed = secret.status === "trashed";
+  const filtered = filter.q !== "" || filter.from !== "" || filter.to !== "";
 
   const onRestore = async () => {
     if (!restoring) return;
@@ -53,16 +85,99 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
     );
   };
 
+  const toggleSelected = (id: string) =>
+    setSelected((prev) => {
+      // A filter can hide a ticked version: only the shown ones count.
+      const visible = prev.filter((x) => (versions ?? []).some((v) => v.id === x));
+      if (visible.includes(id)) return visible.filter((x) => x !== id);
+      return visible.length >= 2 ? [visible[1] ?? id, id] : [...visible, id];
+    });
+  // Only versions still shown count: a filter can hide a ticked one.
+  const picked = (versions ?? []).filter((v) => selected.includes(v.id));
+
   return (
     <section aria-labelledby="history-heading" className="mt-10">
       <h2 id="history-heading" className={`${labelStyles} mb-3 flex items-center gap-2`}>
         <History size={13} strokeWidth={1.75} aria-hidden="true" />
         Version history
       </h2>
+
+      <div className="mb-3 flex flex-wrap items-end gap-3" role="search" aria-label="Find versions">
+        <div className="min-w-44 flex-1">
+          <label htmlFor="version-q" className={labelStyles}>
+            Label
+          </label>
+          <input
+            id="version-q"
+            type="search"
+            autoComplete="off"
+            placeholder="pre-rotation"
+            value={filter.q}
+            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
+            className={`${fieldStyles} mt-1.5`}
+          />
+        </div>
+        <div>
+          <label htmlFor="version-from" className={labelStyles}>
+            From
+          </label>
+          <input
+            id="version-from"
+            type="date"
+            value={filter.from}
+            max={filter.to || undefined}
+            onChange={(e) => setFilter({ ...filter, from: e.target.value })}
+            className={`${fieldStyles} mt-1.5`}
+          />
+        </div>
+        <div>
+          <label htmlFor="version-to" className={labelStyles}>
+            To
+          </label>
+          <input
+            id="version-to"
+            type="date"
+            value={filter.to}
+            min={filter.from || undefined}
+            onChange={(e) => setFilter({ ...filter, to: e.target.value })}
+            className={`${fieldStyles} mt-1.5`}
+          />
+        </div>
+        {filtered && (
+          <button
+            type="button"
+            className={buttonStyles.ghost}
+            onClick={() => setFilter(NO_VERSION_FILTER)}
+          >
+            Clear
+          </button>
+        )}
+        {allowed("reveal_secrets") && (
+          <button
+            type="button"
+            className={buttonStyles.outline}
+            disabled={picked.length !== 2}
+            onClick={() => {
+              const [a, b] = [...picked].sort((x, y) => x.versionNumber - y.versionNumber);
+              if (a && b) setComparing([a, b]);
+            }}
+          >
+            <GitCompare size={14} strokeWidth={1.75} aria-hidden="true" />
+            {picked.length === 2
+              ? `Compare v${Math.min(...picked.map((p) => p.versionNumber))} and v${Math.max(...picked.map((p) => p.versionNumber))}`
+              : "Compare (pick two)"}
+          </button>
+        )}
+      </div>
+
       {isPending ? (
         <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
       ) : isError ? (
         <LoadError what="the version history" onRetry={() => void refetch()} />
+      ) : versions.length === 0 ? (
+        <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-4 text-[13.5px]">
+          No versions match.
+        </p>
       ) : (
         <ol className="border-env-line divide-env-line-soft divide-y rounded-sm border">
           {versions.map((v) => (
@@ -72,21 +187,37 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
               aria-current={v.isCurrent ? "true" : undefined}
               className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5"
             >
+              {allowed("reveal_secrets") && (
+                <input
+                  type="checkbox"
+                  aria-label={`Select version ${v.versionNumber} to compare`}
+                  checked={selected.includes(v.id)}
+                  onChange={() => toggleSelected(v.id)}
+                />
+              )}
+              <span
+                aria-hidden="true"
+                className={`size-2 shrink-0 rounded-full ${v.isCurrent ? "bg-env-indigo-bright" : "bg-env-cream-dim"}`}
+              />
               <span className="env-num text-env-cream w-10 shrink-0 text-[13px] font-semibold tabular-nums">
                 v{v.versionNumber}
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  {v.versionLabel ? (
-                    <span className="env-num text-env-cream-strong text-[12.5px]">
-                      {v.versionLabel}
-                    </span>
-                  ) : (
-                    <span className="text-env-cream-dim text-[12.5px]">No label</span>
-                  )}
+                  <InlineLabel
+                    vaultId={vault.id}
+                    secretId={secret.id}
+                    version={v}
+                    canEdit={allowed("edit_secrets")}
+                  />
                   {v.isCurrent && (
                     <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase">
                       current
+                    </span>
+                  )}
+                  {v.restoredFromVersionNumber !== null && (
+                    <span className="env-num text-env-cream-mid text-[11.5px]">
+                      restored from v{v.restoredFromVersionNumber}
                     </span>
                   )}
                 </div>
@@ -105,17 +236,6 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                   >
                     <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
                     View
-                  </button>
-                )}
-                {allowed("edit_secrets") && (
-                  <button
-                    type="button"
-                    className={buttonStyles.ghost}
-                    onClick={() => setLabeling(v)}
-                    aria-label={`Label version ${v.versionNumber}`}
-                  >
-                    <Tag size={14} strokeWidth={1.75} aria-hidden="true" />
-                    Label
                   </button>
                 )}
                 {!v.isCurrent && !trashed && allowed("edit_secrets") && (
@@ -143,23 +263,287 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
           onClose={() => setViewing(null)}
         />
       )}
-      {labeling && (
-        <LabelVersionDialog
+      {comparing && (
+        <CompareDialog
           vaultId={vault.id}
-          secretId={secret.id}
-          version={labeling}
-          onClose={() => setLabeling(null)}
+          secret={secret}
+          from={comparing[0]}
+          to={comparing[1]}
+          onClose={() => setComparing(null)}
         />
       )}
       <ConfirmDialog
         open={!!restoring}
         onOpenChange={(open) => !open && setRestoring(null)}
         title={`Restore version ${restoring?.versionNumber ?? ""}?`}
-        description="Its values become a new current version. Every existing version stays in the history."
+        description={
+          restoring && (
+            <RestorePreviewList vaultId={vault.id} secret={secret} versionId={restoring.id} />
+          )
+        }
         confirmLabel="Restore version"
         onConfirm={onRestore}
       />
     </section>
+  );
+}
+
+/** What a restore would change, before it's confirmed: field names only. */
+function RestorePreviewList({
+  vaultId,
+  secret,
+  versionId,
+}: {
+  vaultId: string;
+  secret: Secret;
+  versionId: string;
+}) {
+  const { data, isPending, isError } = useRestorePreview(vaultId, secret.id, versionId);
+  return (
+    <span className="block space-y-2">
+      <span className="block">
+        Its values become a new current version. Every existing version stays in the history.
+      </span>
+      {isPending ? (
+        <span className="block" aria-busy="true">
+          Checking what would change…
+        </span>
+      ) : isError ? (
+        <span className="block">Couldn&apos;t check what would change.</span>
+      ) : data.changes.length === 0 ? (
+        <span className="block">Nothing would change: its values match the current ones.</span>
+      ) : (
+        <span className="block">
+          <span className="block">These fields would change:</span>
+          <ul aria-label="Fields that would change" className="mt-1 space-y-1">
+            {data.changes.map((c) => (
+              <li key={c.name} className="flex items-center gap-2">
+                <span className="env-num text-env-cream-strong">{fieldLabel(secret, c.name)}</span>
+                <span
+                  className={`env-num rounded-sm border px-1.5 text-[10.5px] uppercase ${STATUS_STYLE[c.status]}`}
+                >
+                  {c.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A version's label, edited in place: click, type, Enter to save, Esc to cancel. */
+function InlineLabel({
+  vaultId,
+  secretId,
+  version,
+  canEdit,
+}: {
+  vaultId: string;
+  secretId: string;
+  version: SecretVersion;
+  canEdit: boolean;
+}) {
+  const label = useLabelVersion(vaultId, secretId);
+  const [editing, setEditing] = useState(false);
+  const settled = useRef(false);
+  const [value, setValue] = useState(version.versionLabel ?? "");
+
+  const text = version.versionLabel ? (
+    <span className="env-num text-env-cream-strong text-[12.5px]">{version.versionLabel}</span>
+  ) : (
+    <span className="text-env-cream-dim text-[12.5px]">{canEdit ? "Add label" : "No label"}</span>
+  );
+  if (!editing) {
+    if (!canEdit) return text;
+    return (
+      <button
+        type="button"
+        aria-label={`Edit label of version ${version.versionNumber}`}
+        className="hover:bg-env-cream-faint -mx-1 rounded-sm px-1 text-left"
+        onClick={() => {
+          setValue(version.versionLabel ?? "");
+          settled.current = false;
+          setEditing(true);
+        }}
+      >
+        {text}
+      </button>
+    );
+  }
+
+  const save = async () => {
+    // Enter, Escape and the blur that closing the input causes all end here:
+    // only the first one counts.
+    if (settled.current) return;
+    settled.current = true;
+    setEditing(false);
+    const next = value.trim();
+    if (next === (version.versionLabel ?? "")) return;
+    try {
+      await label.mutateAsync({ versionId: version.id, label: next });
+      toast.success(next ? "Version labeled" : "Label cleared");
+    } catch (err) {
+      toast.error("Couldn't save the label", getErrorMessage(err));
+    }
+  };
+  return (
+    <input
+      autoFocus
+      aria-label={`Label of version ${version.versionNumber}`}
+      autoComplete="off"
+      maxLength={VERSION_LABEL_MAX}
+      value={value}
+      placeholder="pre-rotation"
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => void save()}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          void save();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          settled.current = true;
+          setEditing(false);
+        }
+      }}
+      className={`${fieldStyles} h-7 w-48 py-0 text-[12.5px]`}
+    />
+  );
+}
+
+/**
+ * CompareDialog - two versions side by side, changes highlighted
+ *
+ * Opens masked: which fields changed, not their values. "Reveal values" asks
+ * for them (audited like any comparison); they go when the dialog closes.
+ */
+function CompareDialog({
+  vaultId,
+  secret,
+  from,
+  to,
+  onClose,
+}: {
+  vaultId: string;
+  secret: Secret;
+  from: SecretVersion;
+  to: SecretVersion;
+  onClose: () => void;
+}) {
+  const compare = useCompareVersions(vaultId, secret.id);
+  const [result, setResult] = useState<VersionComparison | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { mutateAsync } = compare;
+
+  // Open masked, once.
+  useEffect(() => {
+    let live = true;
+    mutateAsync({ from: from.id, to: to.id, reveal: false })
+      .then((r) => live && setResult(r))
+      .catch((err: unknown) => live && setError(getErrorMessage(err)));
+    return () => {
+      live = false;
+    };
+  }, [mutateAsync, from.id, to.id]);
+
+  const reveal = async () => {
+    try {
+      setResult(await mutateAsync({ from: from.id, to: to.id, reveal: true }));
+    } catch (err) {
+      toast.error("Couldn't reveal the values", getErrorMessage(err));
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onOpenChange={(next) => !next && onClose()}
+      title={`Compare v${from.versionNumber} and v${to.versionNumber}`}
+      description="Changed fields are highlighted. Values stay masked until you reveal them."
+      width="lg"
+    >
+      {error ? (
+        <p role="alert" className="text-env-red-ink text-[13px]">
+          {error}
+        </p>
+      ) : !result ? (
+        <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
+      ) : (
+        <div className="space-y-4">
+          <table
+            className="w-full border-collapse text-left text-[13px]"
+            aria-label="Field changes"
+          >
+            <thead>
+              <tr className="env-label text-[10px]">
+                <th className="py-2 pr-3 font-normal">Field</th>
+                <th className="py-2 pr-3 font-normal">v{from.versionNumber}</th>
+                <th className="py-2 pr-3 font-normal">v{to.versionNumber}</th>
+                <th className="py-2 font-normal">Change</th>
+              </tr>
+            </thead>
+            <tbody className="divide-env-line-soft divide-y">
+              {result.fields.map((f) => (
+                <tr key={f.name} className={f.status === "unchanged" ? "" : "bg-amber-500/5"}>
+                  <td className="py-2 pr-3 align-top">{fieldLabel(secret, f.name)}</td>
+                  <Cell value={f.from} revealed={result.revealed} present={f.status !== "added"} />
+                  <Cell value={f.to} revealed={result.revealed} present={f.status !== "removed"} />
+                  <td className="py-2 align-top">
+                    <span
+                      className={`env-num rounded-sm border px-1.5 text-[10.5px] uppercase ${STATUS_STYLE[f.status]}`}
+                    >
+                      {f.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result.fields.every((f) => f.status === "unchanged") && (
+            <p className="text-env-cream-mid text-[13px]">These versions hold the same values.</p>
+          )}
+          {!result.revealed && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                className={buttonStyles.outline}
+                onClick={() => void reveal()}
+                disabled={compare.isPending}
+              >
+                <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                Reveal values
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+function Cell({
+  value,
+  revealed,
+  present,
+}: {
+  value: string | null;
+  revealed: boolean;
+  present: boolean;
+}) {
+  return (
+    <td className="env-num py-2 pr-3 align-top break-all">
+      {!present ? (
+        <span className="text-env-cream-dim">—</span>
+      ) : revealed ? (
+        <span className="text-env-cream-strong">{value}</span>
+      ) : (
+        <span className="text-env-cream-dim" aria-label="masked">
+          ••••••
+        </span>
+      )}
+    </td>
   );
 }
 
@@ -215,83 +599,6 @@ function ViewVersionDialog({
           </button>
         </div>
       )}
-    </Modal>
-  );
-}
-
-function LabelVersionDialog({
-  vaultId,
-  secretId,
-  version,
-  onClose,
-}: {
-  vaultId: string;
-  secretId: string;
-  version: SecretVersion;
-  onClose: () => void;
-}) {
-  const label = useLabelVersion(vaultId, secretId);
-  const [value, setValue] = useState(version.versionLabel ?? "");
-  const [error, setError] = useState<string | null>(null);
-
-  const save = async () => {
-    setError(null);
-    try {
-      await label.mutateAsync({ versionId: version.id, label: value.trim() });
-      toast.success(value.trim() ? "Version labeled" : "Label cleared");
-      onClose();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onOpenChange={(next) => !next && !label.isPending && onClose()}
-      title={`Label version ${version.versionNumber}`}
-      description="A short name for this version, like “pre-rotation”. Leave it empty to clear it."
-      width="sm"
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        <label htmlFor="version-label" className={labelStyles}>
-          Label
-        </label>
-        <input
-          id="version-label"
-          autoFocus
-          autoComplete="off"
-          maxLength={VERSION_LABEL_MAX}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          disabled={label.isPending}
-          className={`${fieldStyles} mt-2`}
-          placeholder="pre-rotation"
-        />
-        {error && (
-          <p role="alert" className={fieldErrorStyles}>
-            {error}
-          </p>
-        )}
-        <div className="mt-6 flex justify-end gap-3">
-          <button
-            type="button"
-            className={buttonStyles.outline}
-            onClick={onClose}
-            disabled={label.isPending}
-          >
-            Cancel
-          </button>
-          <button type="submit" className={buttonStyles.primary} disabled={label.isPending}>
-            {label.isPending ? "Saving…" : "Save label"}
-          </button>
-        </div>
-      </form>
     </Modal>
   );
 }

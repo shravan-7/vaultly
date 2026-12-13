@@ -510,14 +510,15 @@ type Secret struct {
 }
 
 type SecretVersion struct {
-	ID            pgtype.UUID        `json:"id"`
-	SecretID      pgtype.UUID        `json:"secret_id"`
-	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
-	VersionNumber int32              `json:"version_number"`
-	VersionLabel  pgtype.Text        `json:"version_label"`
-	FieldsEnc     string             `json:"fields_enc"`
-	CreatedBy     pgtype.UUID        `json:"created_by"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	SecretID              pgtype.UUID        `json:"secret_id"`
+	WorkspaceID           pgtype.UUID        `json:"workspace_id"`
+	VersionNumber         int32              `json:"version_number"`
+	VersionLabel          pgtype.Text        `json:"version_label"`
+	FieldsEnc             string             `json:"fields_enc"`
+	CreatedBy             pgtype.UUID        `json:"created_by"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	RestoredFromVersionID pgtype.UUID        `json:"restored_from_version_id"`
 }
 
 type ShareLink struct {

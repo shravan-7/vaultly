@@ -3,6 +3,8 @@ package handler
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -14,7 +16,9 @@ import (
 // SecretVersionService is the consumer-owned port for version history
 // (Slice 1.5). *service.SecretService satisfies it.
 type SecretVersionService interface {
-	ListVersions(ctx context.Context, ref service.SecretRef) ([]service.SecretVersionView, error)
+	ListVersions(ctx context.Context, ref service.SecretRef, f *service.SecretVersionFilter) ([]service.SecretVersionView, error)
+	CompareVersions(ctx context.Context, ref service.SecretRef, fromID, toID, userID uuid.UUID, reveal bool) (service.VersionComparison, error)
+	PreviewRestore(ctx context.Context, ref service.SecretRef, versionID uuid.UUID) (service.RestorePreview, error)
 	GetVersion(ctx context.Context, ref service.SecretRef, versionID, userID uuid.UUID, reveal bool) (service.SecretVersionView, service.SecretFields, error)
 	RestoreVersion(ctx context.Context, ref service.SecretRef, versionID, userID uuid.UUID) (service.Secret, error)
 	SetVersionLabel(ctx context.Context, ref service.SecretRef, versionID, userID uuid.UUID, label string) (service.SecretVersionView, error)
@@ -33,7 +37,7 @@ func NewSecretVersionHandler(versions SecretVersionService, secrets *SecretHandl
 }
 
 func toVersionResponse(v *service.SecretVersionView, fields service.SecretFields) dto.SecretVersionResponse {
-	return dto.SecretVersionResponse{
+	out := dto.SecretVersionResponse{
 		ID:             v.ID.String(),
 		SecretID:       v.SecretID.String(),
 		VersionNumber:  v.Number,
@@ -44,6 +48,42 @@ func toVersionResponse(v *service.SecretVersionView, fields service.SecretFields
 		CreatedByEmail: v.CreatedByEmail,
 		CreatedAt:      formatTime(v.CreatedAt),
 	}
+	if v.RestoredFromID != nil {
+		id := v.RestoredFromID.String()
+		out.RestoredFromVersionID, out.RestoredFromVersionNumber = &id, v.RestoredFromNumber
+	}
+	return out
+}
+
+// versionFilter reads ?q= (a label), and from= and to= (an RFC 3339 time or a
+// date; a date to= covers that whole day).
+func versionFilter(q url.Values) (service.SecretVersionFilter, error) {
+	f := service.SecretVersionFilter{Q: q.Get("q")}
+	bounds := []struct {
+		name string
+		dst  **time.Time
+		end  bool
+	}{{"from", &f.From, false}, {"to", &f.To, true}}
+	for i := range bounds {
+		p := &bounds[i]
+		raw := q.Get(p.name)
+		if raw == "" {
+			continue
+		}
+		t, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			day, dayErr := time.Parse(time.DateOnly, raw)
+			if dayErr != nil {
+				return f, service.InvalidFieldError(p.name, "must be a date or an RFC 3339 time")
+			}
+			t = day
+			if p.end {
+				t = day.Add(24*time.Hour - time.Nanosecond)
+			}
+		}
+		*p.dst = &t
+	}
+	return f, nil
 }
 
 func versionTarget(w http.ResponseWriter, r *http.Request) (ref service.SecretRef, version uuid.UUID, ok bool) {
@@ -60,7 +100,12 @@ func (h *SecretVersionHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	versions, err := h.versions.ListVersions(r.Context(), ref)
+	filter, err := versionFilter(r.URL.Query())
+	if err != nil {
+		h.errs.fail(w, err, "Failed to list versions.", ref.SecretID)
+		return
+	}
+	versions, err := h.versions.ListVersions(r.Context(), ref, &filter)
 	if err != nil {
 		h.errs.fail(w, err, "Failed to list versions.", ref.SecretID)
 		return
@@ -138,4 +183,64 @@ func (h *SecretVersionHandler) SetLabel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	response.Success(w, http.StatusOK, toVersionResponse(&v, nil))
+}
+
+// Compare handles GET …/versions/compare?from=&to=[&reveal=true]: the two
+// versions field by field. It needs reveal_secrets, and holds no values
+// unless reveal=true.
+func (h *SecretVersionHandler) Compare(w http.ResponseWriter, r *http.Request) {
+	ref, ok := secretTarget(w, r, true)
+	if !ok {
+		return
+	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	from, fromErr := uuid.Parse(q.Get("from"))
+	to, toErr := uuid.Parse(q.Get("to"))
+	if fromErr != nil || toErr != nil {
+		h.errs.fail(w, service.InvalidFieldError("from", "from and to must be version ids"), "Failed to compare versions.", ref.SecretID)
+		return
+	}
+	reveal := wantsReveal(r)
+	cmp, err := h.versions.CompareVersions(r.Context(), ref, from, to, userID, reveal)
+	if err != nil {
+		h.errs.fail(w, err, "Failed to compare versions.", ref.SecretID)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	out := dto.VersionComparisonResponse{
+		From: toVersionResponse(&cmp.From, nil), To: toVersionResponse(&cmp.To, nil), Revealed: cmp.Revealed,
+		Fields: make([]dto.FieldDiffResponse, len(cmp.Fields)),
+	}
+	for i := range cmp.Fields {
+		f := &cmp.Fields[i]
+		out.Fields[i] = dto.FieldDiffResponse{Name: f.Name, Status: string(f.Status), From: f.From, To: f.To}
+	}
+	response.Success(w, http.StatusOK, out)
+}
+
+// RestorePreview handles GET …/versions/{vid}/restore-preview: which fields a
+// restore would change, by name only.
+func (h *SecretVersionHandler) RestorePreview(w http.ResponseWriter, r *http.Request) {
+	ref, version, ok := versionTarget(w, r)
+	if !ok {
+		return
+	}
+	preview, err := h.versions.PreviewRestore(r.Context(), ref, version)
+	if err != nil {
+		h.errs.fail(w, err, "Failed to preview the restore.", ref.SecretID)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	out := dto.RestorePreviewResponse{
+		Source: toVersionResponse(&preview.Source, nil), Current: toVersionResponse(&preview.Current, nil),
+		Changes: make([]dto.RestoreChangeResponse, len(preview.Changes)),
+	}
+	for i := range preview.Changes {
+		out.Changes[i] = dto.RestoreChangeResponse{Name: preview.Changes[i].Name, Status: string(preview.Changes[i].Status)}
+	}
+	response.Success(w, http.StatusOK, out)
 }

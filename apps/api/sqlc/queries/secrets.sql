@@ -14,8 +14,10 @@ VALUES (@id, @vault_id, @workspace_id, @type, @label, @description, @tags::text[
 RETURNING *;
 
 -- name: CreateSecretVersion :one
-INSERT INTO secret_versions (id, secret_id, workspace_id, version_number, fields_enc, created_by)
-VALUES (@id, @secret_id, @workspace_id, @version_number, @fields_enc, @created_by)
+INSERT INTO secret_versions (id, secret_id, workspace_id, version_number, fields_enc, created_by,
+                             restored_from_version_id)
+VALUES (@id, @secret_id, @workspace_id, @version_number, @fields_enc, @created_by,
+        sqlc.narg(restored_from_version_id))
 RETURNING *;
 
 -- name: ListSecrets :many
@@ -185,21 +187,31 @@ WHERE id = @id
 -- name: ListSecretVersions :many
 -- A secret's history, newest first, with each creator's email. Scoped
 -- through the secret, so a version is only reachable via its own vault.
+-- With label_q, only versions whose label contains it (case-insensitive);
+-- created_from / created_to bound the date (Slice 5.6). restored_from_number
+-- is the number of the version a restore copied.
 SELECT v.id, v.secret_id, v.version_number, v.version_label, v.created_by, v.created_at,
+       v.restored_from_version_id, src.version_number AS restored_from_number,
        COALESCE(u.email, '')::text AS created_by_email
 FROM secret_versions v
 JOIN secrets s ON s.id = v.secret_id
 LEFT JOIN users u ON u.id = v.created_by
+LEFT JOIN secret_versions src ON src.id = v.restored_from_version_id
 WHERE v.secret_id = @secret_id
   AND s.vault_id = @vault_id
   AND s.workspace_id = @workspace_id
+  AND (@label_q::text = '' OR v.version_label ILIKE '%' || @label_q::text || '%')
+  AND (sqlc.narg(created_from)::timestamptz IS NULL OR v.created_at >= sqlc.narg(created_from)::timestamptz)
+  AND (sqlc.narg(created_to)::timestamptz IS NULL OR v.created_at <= sqlc.narg(created_to)::timestamptz)
 ORDER BY v.version_number DESC;
 
 -- name: GetSecretVersion :one
-SELECT v.*, COALESCE(u.email, '')::text AS created_by_email
+SELECT v.*, src.version_number AS restored_from_number,
+       COALESCE(u.email, '')::text AS created_by_email
 FROM secret_versions v
 JOIN secrets s ON s.id = v.secret_id
 LEFT JOIN users u ON u.id = v.created_by
+LEFT JOIN secret_versions src ON src.id = v.restored_from_version_id
 WHERE v.id = @id
   AND v.secret_id = @secret_id
   AND s.vault_id = @vault_id

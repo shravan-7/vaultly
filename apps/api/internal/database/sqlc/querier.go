@@ -200,6 +200,9 @@ type Querier interface {
 	ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]string, error)
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
+	// With label_q, only versions whose label contains it (case-insensitive);
+	// created_from / created_to bound the date (Slice 5.6). restored_from_number
+	// is the number of the version a restore copied.
 	ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error)
 	// One page of a vault's secrets, most recently updated first (best search
 	// match first when searching). Without a status filter, trashed secrets are

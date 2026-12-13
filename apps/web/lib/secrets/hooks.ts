@@ -8,6 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { NO_FILTERS, type SecretFilters } from "./filters";
+import type { VersionFilter } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { secretService, type SecretInput, type SecretPatch } from "@/services/secrets";
@@ -126,7 +127,7 @@ export function useRestoreSecret(vaultId: string, id: string) {
   });
 }
 
-export function useSecretVersions(vaultId: string, id: string) {
+export function useSecretVersions(vaultId: string, id: string, filter?: Partial<VersionFilter>) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(
@@ -137,9 +138,36 @@ export function useSecretVersions(vaultId: string, id: string) {
       "secret",
       id,
       "versions",
+      filter ?? {},
     ),
-    queryFn: () => secretService.versions(vaultId, id),
+    queryFn: () => secretService.versions(vaultId, id, filter),
     enabled: !!current,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * Compares two versions. A mutation, like a reveal: every comparison is
+ * audited, and revealed values never go in the query cache.
+ */
+export function useCompareVersions(vaultId: string, id: string) {
+  return useMutation({
+    mutationFn: ({ from, to, reveal }: { from: string; to: string; reveal: boolean }) =>
+      secretService.compareVersions(vaultId, id, from, to, reveal),
+    // Revealed values don't linger in the mutation cache after the dialog.
+    gcTime: 0,
+  });
+}
+
+/** What restoring a version would change (field names only). */
+export function useRestorePreview(vaultId: string, id: string, versionId: string | null) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "restore-preview", id, versionId),
+    queryFn: () => secretService.restorePreview(vaultId, id, versionId as string),
+    enabled: !!current && !!versionId,
+    retry: false,
+    gcTime: 0,
   });
 }
 
@@ -147,6 +175,7 @@ export function useSecretVersions(vaultId: string, id: string) {
 export function useRevealVersion(vaultId: string, id: string) {
   return useMutation({
     mutationFn: (versionId: string) => secretService.revealVersion(vaultId, id, versionId),
+    gcTime: 0,
   });
 }
 

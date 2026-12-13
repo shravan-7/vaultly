@@ -83,7 +83,16 @@ func toSecretVersion(v *sqlc.SecretVersion) service.SecretVersion {
 		label := v.VersionLabel.String
 		out.Label = &label
 	}
+	out.RestoredFromID = fromOptUUID(v.RestoredFromVersionID)
 	return out
+}
+
+func restoredFromNumber(n pgtype.Int4) *int {
+	if !n.Valid {
+		return nil
+	}
+	v := int(n.Int32)
+	return &v
 }
 
 func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) (service.Secret, error) {
@@ -307,14 +316,15 @@ func (s *secretStore) LockForUpdate(ctx context.Context, ref service.SecretRef) 
 	}, nil
 }
 
-func (s *secretStore) AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID) (service.SecretVersion, error) {
+func (s *secretStore) AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID, restoredFrom *uuid.UUID) (service.SecretVersion, error) {
 	v, err := s.queries(ctx).CreateSecretVersion(ctx, sqlc.CreateSecretVersionParams{
-		ID:            toPgUUID(versionID),
-		SecretID:      toPgUUID(secretID),
-		WorkspaceID:   toPgUUID(workspaceID),
-		VersionNumber: int32(number), //nolint:gosec // version counts stay far below 2^31
-		FieldsEnc:     fieldsEnc,
-		CreatedBy:     toPgUUID(createdBy),
+		ID:                    toPgUUID(versionID),
+		SecretID:              toPgUUID(secretID),
+		WorkspaceID:           toPgUUID(workspaceID),
+		VersionNumber:         int32(number), //nolint:gosec // version counts stay far below 2^31
+		FieldsEnc:             fieldsEnc,
+		CreatedBy:             toPgUUID(createdBy),
+		RestoredFromVersionID: optUUID(restoredFrom),
 	})
 	if err != nil {
 		return service.SecretVersion{}, err
@@ -390,10 +400,11 @@ func (s *secretStore) Restore(ctx context.Context, ref service.SecretRef) error 
 	return nil
 }
 
-func (s *secretStore) ListVersions(ctx context.Context, ref service.SecretRef) ([]service.SecretVersion, error) {
+func (s *secretStore) ListVersions(ctx context.Context, ref service.SecretRef, f *service.SecretVersionFilter) ([]service.SecretVersion, error) {
 	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	rows, err := s.queries(ctx).ListSecretVersions(ctx, sqlc.ListSecretVersionsParams{
 		SecretID: toPgUUID(secretID), VaultID: toPgUUID(vaultID), WorkspaceID: toPgUUID(workspaceID),
+		LabelQ: escapeLike(f.Q), CreatedFrom: toPgOptTime(f.From), CreatedTo: toPgOptTime(f.To),
 	})
 	if err != nil {
 		return nil, err
@@ -403,8 +414,9 @@ func (s *secretStore) ListVersions(ctx context.Context, ref service.SecretRef) (
 		r := &rows[i]
 		out[i] = toSecretVersion(&sqlc.SecretVersion{
 			ID: r.ID, SecretID: r.SecretID, VersionNumber: r.VersionNumber, VersionLabel: r.VersionLabel,
-			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, RestoredFromVersionID: r.RestoredFromVersionID,
 		})
+		out[i].RestoredFromNumber = restoredFromNumber(r.RestoredFromNumber)
 		out[i].CreatedByEmail = r.CreatedByEmail
 	}
 	return out, nil
@@ -424,7 +436,9 @@ func (s *secretStore) GetVersion(ctx context.Context, ref service.SecretRef, ver
 	v := toSecretVersion(&sqlc.SecretVersion{
 		ID: r.ID, SecretID: r.SecretID, WorkspaceID: r.WorkspaceID, VersionNumber: r.VersionNumber,
 		VersionLabel: r.VersionLabel, FieldsEnc: r.FieldsEnc, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		RestoredFromVersionID: r.RestoredFromVersionID,
 	})
+	v.RestoredFromNumber = restoredFromNumber(r.RestoredFromNumber)
 	v.CreatedByEmail = r.CreatedByEmail
 	return v, nil
 }
