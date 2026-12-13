@@ -20,6 +20,7 @@ import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
 import { useCan } from "@/lib/workspace/permissions";
 import { ENVIRONMENT_TAGS, type Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
+import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
 
 /**
  * SecretList - a vault's secrets, metadata only
@@ -215,6 +216,15 @@ export function SecretList({ vault }: { vault: Vault }) {
             <span className="env-num text-[11px]">({activeFilters.length})</span>
           )}
         </button>
+        <SavedFiltersMenu
+          vaultId={vault.id}
+          onApply={(applied) => {
+            setTyped(applied.q);
+            setPushed(applied.q.trim());
+            setFilters(applied);
+            setPanelOpen(true);
+          }}
+        />
         {canCreate && (
           <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
             <Plus size={15} strokeWidth={2} aria-hidden="true" />
@@ -247,6 +257,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           >
             Clear all
           </button>
+          <SaveFilterButton vaultId={vault.id} filters={filters} />
         </div>
       )}
 

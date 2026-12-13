@@ -822,11 +822,11 @@ Multi-value filters, Any/All tags, indexed and ranked search, cursor pagination,
 Name a combination of 5.4's filters and get back to it in one click.
 
 **Acceptance Criteria:**
-- [ ] A user can save, apply, rename and delete filters
-- [ ] Saved filters are private and kept per workspace
-- [ ] Invalid filter JSON is rejected, and the limit of 25 is enforced
-- [ ] Integration tests cover CRUD, privacy, validation, the limit, vault scoping (including lost access) and removal from the workspace
-- [ ] E2E: build a filter, save it, clear it, then re-apply it from the menu
+- [x] A user can save, apply, rename and delete filters
+- [x] Saved filters are private and kept per workspace
+- [x] Invalid filter JSON is rejected, and the limit of 25 is enforced
+- [x] Integration tests cover CRUD, privacy, validation, the limit, vault scoping (including lost access) and removal from the workspace
+- [x] E2E: build a filter, save it, clear it, then re-apply it from the menu
 
 ---
 

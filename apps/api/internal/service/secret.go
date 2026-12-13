@@ -198,13 +198,19 @@ func DecodeSecretCursor(s string) (SecretCursor, error) {
 	return SecretCursor{Rank: rank, UpdatedAt: at, ID: id}, nil
 }
 
+// The tag matching modes of a filter.
+const (
+	tagMatchAll = "all"
+	tagMatchAny = "any"
+)
+
 // ParseTagMatch reads ?tagMatch=: "any" (at least one tag), "all" or empty
 // (every tag).
 func ParseTagMatch(raw string) (bool, error) {
 	switch raw {
-	case "", "all":
+	case "", tagMatchAll:
 		return false, nil
-	case "any":
+	case tagMatchAny:
 		return true, nil
 	default:
 		return false, invalidField("tagMatch", "must be all or any")

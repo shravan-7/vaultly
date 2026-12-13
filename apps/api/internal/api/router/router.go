@@ -45,17 +45,18 @@ type Handlers struct {
 	Reverify *handler.ReverifyHandler
 	// OAuth serves /auth/oauth: provider sign-in, linking, unlinking and
 	// re-verification (Slices 4.6, 4.7). Nil mounts none of it.
-	OAuth     *handler.OAuthHandler
-	Workspace *handler.WorkspaceHandler
-	Vault     *handler.VaultHandler
-	Access    *handler.VaultAccessHandler
-	Requests  *handler.AccessRequestHandler
-	Secret    *handler.SecretHandler
-	Version   *handler.SecretVersionHandler
-	Audit     *handler.AuditHandler
-	Share     *handler.ShareHandler
-	Invite    *handler.InviteHandler
-	Member    *handler.MemberHandler
+	OAuth       *handler.OAuthHandler
+	Workspace   *handler.WorkspaceHandler
+	Vault       *handler.VaultHandler
+	Access      *handler.VaultAccessHandler
+	Requests    *handler.AccessRequestHandler
+	Secret      *handler.SecretHandler
+	Version     *handler.SecretVersionHandler
+	Audit       *handler.AuditHandler
+	Share       *handler.ShareHandler
+	SavedFilter *handler.SavedFilterHandler
+	Invite      *handler.InviteHandler
+	Member      *handler.MemberHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -352,6 +353,12 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 	r.Post("/access-requests/{id}/withdraw", h.Requests.Withdraw)
 
 	// Share link management (Slice 1.8).
+	// Saved filters: private to their owner (Slice 5.5).
+	r.Get("/saved-filters", h.SavedFilter.List)
+	r.Post("/saved-filters", h.SavedFilter.Create)
+	r.Patch("/saved-filters/{id}", h.SavedFilter.Update)
+	r.Delete("/saved-filters/{id}", h.SavedFilter.Delete)
+
 	// Secrets about to expire, across the vaults you can open (Slice 5.3).
 	r.Get("/secrets/expiring", h.Secret.Expiring)
 	// Search across every vault you can open (Slice 5.4).

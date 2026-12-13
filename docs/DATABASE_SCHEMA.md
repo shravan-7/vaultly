@@ -623,6 +623,30 @@ CREATE INDEX access_requests_grant_expires_idx  ON access_requests (grant_expire
 
 ---
 
+### 4.11b saved_filters
+
+Slice 5.5. A person's named secret-list filters, private to them and kept per
+workspace; a NULL `vault_id` is a filter for workspace search.
+
+```sql
+-- 000030_saved_filters.up.sql
+CREATE TABLE saved_filters (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    vault_id     UUID        REFERENCES vaults (id) ON DELETE CASCADE,
+    name         TEXT        NOT NULL,                       -- 1-64 characters
+    filters      JSONB       NOT NULL,                       -- q, types, environments, statuses, tags, tagMatch
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT saved_filters_name_key UNIQUE NULLS NOT DISTINCT (workspace_id, user_id, vault_id, name)
+);
+```
+
+At most 25 per person per workspace (enforced by the service under an advisory
+lock). The app role may DELETE from this table: members delete their own, and
+removing a member deletes theirs.
+
 ### 4.12 share_links
 
 Signed, time-limited links for cross-org secret sharing. No Vaultly account required to view.

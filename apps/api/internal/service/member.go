@@ -78,9 +78,12 @@ type MemberDeps struct {
 	Links      ShareLinkRevoker
 	Invites    InviteRevoker
 	Grants     VaultGrantRevoker
-	Passwords  PasswordVerifier
-	Audit      AuditRecorder
-	Tx         Transactor
+	// SavedFilters, when set, has someone's saved filters deleted as they
+	// leave (Slice 5.5).
+	SavedFilters SavedFilterEraser
+	Passwords    PasswordVerifier
+	Audit        AuditRecorder
+	Tx           Transactor
 }
 
 // MemberService manages the people already in a workspace: their roles,
@@ -356,6 +359,12 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 	grants, err := s.d.Grants.RevokeAllFor(ctx, workspaceID, m.UserID)
 	if err != nil {
 		return err
+	}
+	// And what they saved here (Slice 5.5): filters are private to them.
+	if s.d.SavedFilters != nil {
+		if _, err := s.d.SavedFilters.DeleteAllFor(ctx, workspaceID, m.UserID); err != nil {
+			return err
+		}
 	}
 	return s.d.Audit.Record(ctx, &AuditEvent{
 		WorkspaceID: workspaceID, ActorID: actor(actorID), Action: action,

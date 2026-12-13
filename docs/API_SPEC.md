@@ -1441,6 +1441,32 @@ so it can repeat, and clients drop repeats by id. Otherwise `meta` is
 
 ---
 
+### Saved filters (Slice 5.5)
+
+**Role:** any member · requires `X-Workspace-ID`. A saved filter is a named
+combination of the secret list's filters, **private to its owner** and kept per
+workspace: nobody else can list, rename or delete it (another person's is `404`).
+A person keeps at most 25 per workspace.
+
+- `GET /saved-filters?vaultId=` — the caller's filters for a vault; without
+  `vaultId`, those of workspace search. A vault's need the vault to be open to
+  the caller (the usual `403` otherwise).
+- `POST /saved-filters` — `{ "vaultId": "uuid" | null, "name": "Prod billing",
+  "filters": { "q": "", "types": [], "environments": ["production"], "statuses": [],
+  "tags": ["billing"], "tagMatch": "all" } }` → `201`. Names are unique per person
+  per vault (workspace search counts as one place): `409 conflict`. Past the limit:
+  `422`.
+- `PATCH /saved-filters/:id` — `{ "name"?, "filters"? }`.
+- `DELETE /saved-filters/:id`.
+
+`filters` is checked against the list's filter schema: only the keys above
+(unknown keys are `400`), known type, environment and status values (`expiring`
+included), valid tags, `tagMatch` `all` or `any`, `q` up to 100 characters.
+Removing someone from the workspace, or their leaving, deletes their saved filters
+there.
+
+---
+
 ### GET /secrets/search
 
 **Role:** any member (`view`) · requires `X-Workspace-ID`

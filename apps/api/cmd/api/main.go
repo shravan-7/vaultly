@@ -144,21 +144,22 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log).
 		WithTwoFactor(svcs.twoFactor)
 	return router.Handlers{
-		Health:    handler.NewHealthHandler(db, rdb),
-		User:      userHandler,
-		TwoFactor: handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
-		Reverify:  handler.NewReverifyHandler(svcs.reverify),
-		OAuth:     handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log),
-		Workspace: handler.NewWorkspaceHandler(svcs.workspaces),
-		Vault:     handler.NewVaultHandler(svcs.vaults),
-		Access:    handler.NewVaultAccessHandler(svcs.vaultAccess),
-		Requests:  handler.NewAccessRequestHandler(svcs.requests),
-		Secret:    secretHandler,
-		Version:   handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
-		Audit:     handler.NewAuditHandler(svcs.audit, log),
-		Share:     handler.NewShareHandler(svcs.shares, log),
-		Invite:    handler.NewInviteHandler(svcs.invites),
-		Member:    handler.NewMemberHandler(svcs.members),
+		Health:      handler.NewHealthHandler(db, rdb),
+		User:        userHandler,
+		TwoFactor:   handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
+		Reverify:    handler.NewReverifyHandler(svcs.reverify),
+		OAuth:       handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log),
+		Workspace:   handler.NewWorkspaceHandler(svcs.workspaces),
+		Vault:       handler.NewVaultHandler(svcs.vaults),
+		Access:      handler.NewVaultAccessHandler(svcs.vaultAccess),
+		Requests:    handler.NewAccessRequestHandler(svcs.requests),
+		Secret:      secretHandler,
+		Version:     handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
+		Audit:       handler.NewAuditHandler(svcs.audit, log),
+		Share:       handler.NewShareHandler(svcs.shares, log),
+		SavedFilter: handler.NewSavedFilterHandler(svcs.savedFilters),
+		Invite:      handler.NewInviteHandler(svcs.invites),
+		Member:      handler.NewMemberHandler(svcs.members),
 	}
 }
 
@@ -273,6 +274,7 @@ type services struct {
 	secrets      *service.SecretService
 	audit        *service.AuditService
 	shares       *service.ShareService
+	savedFilters *service.SavedFilterService
 	invites      *service.InviteService
 	members      *service.MemberService
 	vaultAccess  *service.VaultAccessService
@@ -346,16 +348,17 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		}),
 		members: service.NewMemberService(&service.MemberDeps{
 			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Grants: grants,
-			Passwords: userService, Audit: auditStore, Tx: transactor,
+			SavedFilters: postgres.NewSavedFilterStore(db), Passwords: userService, Audit: auditStore, Tx: transactor,
 		}),
 		vaultAccess: vaultAccess,
 		requests: service.NewAccessRequestService(&service.AccessRequestDeps{
 			Requests: postgres.NewAccessRequestStore(db), Access: vaultAccess, Workspaces: workspaces,
 			Mailer: outbox, Audit: auditStore, Tx: transactor, Log: log,
 		}),
-		vaults:  service.NewVaultService(vaultStore, auditStore, transactor),
-		secrets: service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
-		audit:   service.NewAuditService(auditStore),
+		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
+		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
+		audit:        service.NewAuditService(auditStore),
+		savedFilters: service.NewSavedFilterService(postgres.NewSavedFilterStore(db), vaultStore, transactor),
 		shares: service.NewShareService(&service.ShareDeps{
 			Links:    shareLinks,
 			Secrets:  secretStore,

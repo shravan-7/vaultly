@@ -39,11 +39,12 @@ GRANT USAGE ON SCHEMA public TO vaultly_app;
 -- log are immutable (ADR-035, ADR-039). So DELETE is granted only where the
 -- worker purges: expired tokens, and share links that ended over 30 days
 -- ago (their history stays in the audit log), and share link views, pruned
--- in the view's transaction (Slice 5.1). A new table that needs it
+-- in the view's transaction (Slice 5.1), and saved filters, which people
+-- delete (Slice 5.5). A new table that needs it
 -- must grant it here explicitly.
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO vaultly_app;
 REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM vaultly_app;
-GRANT DELETE ON refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens, share_links, share_link_views TO vaultly_app;
+GRANT DELETE ON refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens, share_links, share_link_views, saved_filters TO vaultly_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE DELETE ON TABLES FROM vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE ON TABLES TO vaultly_app;

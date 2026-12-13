@@ -45,6 +45,7 @@ type Querier interface {
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.
 	CountRecentAccessRequests(ctx context.Context, arg CountRecentAccessRequestsParams) (int32, error)
+	CountSavedFilters(ctx context.Context, arg CountSavedFiltersParams) (int32, error)
 	// ListSecrets' filtered total, for a page past the end.
 	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
 	// The filtered total when the requested page is past the end (the window
@@ -70,6 +71,7 @@ type Querier interface {
 	// family_id is the session (ADR-051): new for a sign-in, carried over on
 	// rotation.
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
+	CreateSavedFilter(ctx context.Context, arg CreateSavedFilterParams) (SavedFilter, error)
 	// Secret queries (Slice 1.4). Every query is scoped by vault_id AND
 	// workspace_id (SECURITY.md §8, layer 1). fields_enc is selected only by the
 	// queries that need it; list and metadata reads never touch ciphertext.
@@ -91,6 +93,9 @@ type Querier interface {
 	DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (AccessRequest, error)
 	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
+	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
+	// A person leaving or removed from a workspace takes their filters with them.
+	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
 	DisableTOTP(ctx context.Context, id pgtype.UUID) error
 	// The confirmed pending secret becomes the secret; the confirming code's
 	// step is spent.
@@ -122,6 +127,7 @@ type Querier interface {
 	// disables refresh-token reuse detection.
 	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	GetSavedFilter(ctx context.Context, arg GetSavedFilterParams) (SavedFilter, error)
 	// Includes trashed secrets, so the trash can be viewed and restored.
 	GetSecret(ctx context.Context, arg GetSecretParams) (GetSecretRow, error)
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
@@ -186,6 +192,8 @@ type Querier interface {
 	ListOAuthAccounts(ctx context.Context, userID pgtype.UUID) ([]OauthAccount, error)
 	// The workspace's open invites, newest first, with who sent each.
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
+	// One place's filters: a vault's, or (vault_id NULL) workspace search's.
+	ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error)
 	// Who is told that a secret expires: the workspace's current owners and
 	// admins, and the secret's creator if they are still a member who can open
 	// the vault. Resolved when the warning is claimed.
@@ -239,6 +247,11 @@ type Querier interface {
 	// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 	// roles nobody else is changing at the same time.
 	LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorkspaceMemberParams) (LockLiveWorkspaceMemberRow, error)
+	// Saved filter queries (Slice 5.5). Every query is scoped by workspace and
+	// owner: a filter is private to the person who made it.
+	// Serialises a person's writes in a workspace, so the limit holds when two
+	// creates race. Released at commit.
+	LockSavedFilters(ctx context.Context, arg LockSavedFiltersParams) error
 	// Locks a live (untrashed) secret's row for an edit. Concurrent edits
 	// serialize here, so version numbers never collide. Deliberately no join: a
 	// transaction that waited on this lock re-checks only the locked row, and a
@@ -377,6 +390,7 @@ type Querier interface {
 	// stay dead if the secret is restored (ADR-036). trashed is 0 when there was
 	// no such untrashed secret.
 	TrashSecret(ctx context.Context, arg TrashSecretParams) (TrashSecretRow, error)
+	UpdateSavedFilter(ctx context.Context, arg UpdateSavedFilterParams) (SavedFilter, error)
 	// Partial update: a NULL argument keeps the current value. expires_at is
 	// replaced (possibly with NULL, clearing it) only when set_expires_at is true.
 	UpdateSecret(ctx context.Context, arg UpdateSecretParams) error
