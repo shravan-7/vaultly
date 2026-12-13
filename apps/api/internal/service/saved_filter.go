@@ -96,7 +96,8 @@ type savedFilterSpec struct {
 // CanonicalFilters checks a filters JSON against the filter schema and
 // returns it in canonical form: every key present, arrays never null.
 func CanonicalFilters(raw json.RawMessage) (json.RawMessage, error) {
-	if len(bytes.TrimSpace(raw)) == 0 {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil, invalidField("filters", "is required")
 	}
 	var spec savedFilterSpec
@@ -235,7 +236,7 @@ func (s *SavedFilterService) Update(ctx context.Context, workspaceID, id uuid.UU
 		}
 		name = &trimmed
 	}
-	if len(bytes.TrimSpace(filters)) > 0 {
+	if trimmed := bytes.TrimSpace(filters); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
 		if filters, err = CanonicalFilters(filters); err != nil {
 			return SavedFilter{}, err
 		}

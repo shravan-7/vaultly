@@ -52,8 +52,10 @@ func TestSavedFilters_CRUD(t *testing.T) {
 	assert.Equal(t, []any{}, stored["types"], "every key is stored, arrays never null")
 
 	// Empty lists, as the web app sends them, stay lists (never null).
-	empty, res := e.saveFilter(t, "member", map[string]any{"name": "Empty lists", "vaultId": e.vault,
-		"filters": map[string]any{"q": "", "types": []string{}, "environments": []string{}, "statuses": []string{}, "tags": []string{}, "tagMatch": "all"}})
+	empty, res := e.saveFilter(t, "member", map[string]any{
+		"name": "Empty lists", "vaultId": e.vault,
+		"filters": map[string]any{"q": "", "types": []string{}, "environments": []string{}, "statuses": []string{}, "tags": []string{}, "tagMatch": "all"},
+	})
 	require.Equalf(t, http.StatusCreated, res.statusCode, "%s", res.body)
 	assert.NotContains(t, string(empty.Filters), "null")
 	require.Equal(t, http.StatusOK, e.as(t, "member", http.MethodDelete, "/saved-filters/"+empty.ID, nil).statusCode)
@@ -140,6 +142,7 @@ func TestSavedFilters_ValidationAndLimit(t *testing.T) {
 		"wrong shape":          {"name": "a", "filters": []string{"production"}},
 		"q too long":           {"name": "a", "filters": map[string]any{"q": strings.Repeat("q", 101)}},
 		"missing filters":      {"name": "a"},
+		"null filters":         {"name": "a", "filters": nil},
 		"empty name":           {"name": "  ", "filters": map[string]any{}},
 		"name too long":        {"name": strings.Repeat("n", 65), "filters": map[string]any{}},
 		"vault is not an id":   {"name": "a", "vaultId": "nope", "filters": map[string]any{}},
