@@ -69,7 +69,7 @@ test("filter by two environments and a tag, remove a chip, then find a secret wi
   await page.getByRole("button", { name: "#billing", exact: true }).click();
   await page.getByRole("button", { name: "#orders", exact: true }).click();
   await expect(rows).toHaveCount(0);
-  await page.getByRole("radio", { name: "Match any tag" }).check();
+  await page.getByRole("radio", { name: "Match any tag" }).click();
   await expect(rows).toHaveCount(4);
 
   // "/" focuses the search box.
