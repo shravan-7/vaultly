@@ -753,13 +753,13 @@ Each slice is a vertical cut (migration → service → API → web → tests) t
 A link's view history and last view, a status filter, and an opt-in email to the creator when it's opened.
 
 **Acceptance Criteria:**
-- [ ] Share links can be filtered by status, and the status shown matches what the public page does
-- [ ] The view count, last viewed time and view history agree, including under concurrent views (on a link with no view limit, the history holds only the newest 1,000)
-- [ ] The creator can opt in to an email on each open, rate-limited per link
-- [ ] The detail view and the list follow the existing visibility rules: a member asking for another member's link gets 404, and nobody sees links into vaults they can't open
-- [ ] The view history pages, and an unlimited link keeps at most its newest 1,000 view rows
-- [ ] Integration tests cover the status filter, view recording (including the 1,001st view of a link with no view limit, which succeeds and leaves 1,000 rows), the notification throttle under concurrent views, and visibility
-- [ ] E2E: share with notifications on, open the public link, then see the view in the detail sheet and the email in Mailpit
+- [x] Share links can be filtered by status, and the status shown matches what the public page does
+- [x] The view count, last viewed time and view history agree, including under concurrent views (on a link with no view limit, the history holds only the newest 1,000)
+- [x] The creator can opt in to an email on each open, rate-limited per link
+- [x] The detail view and the list follow the existing visibility rules: a member asking for another member's link gets 404, and nobody sees links into vaults they can't open
+- [x] The view history pages, and an unlimited link keeps at most its newest 1,000 view rows
+- [x] Integration tests cover the status filter, view recording (including the 1,001st view of a link with no view limit, which succeeds and leaves 1,000 rows), the notification throttle under concurrent views, and visibility
+- [x] E2E: share with notifications on, open the public link, then see the view in the detail sheet and the email in Mailpit
 
 ---
 

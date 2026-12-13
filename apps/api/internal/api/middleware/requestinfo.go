@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/shravan-7/vaultly/internal/service"
 )
@@ -18,6 +19,9 @@ func RequestInfo(next http.Handler) http.Handler {
 		if len(ua) > maxUserAgentLen {
 			ua = ua[:maxUserAgentLen]
 		}
+		// A cut can split a multi-byte character, and Postgres refuses
+		// invalid UTF-8 in TEXT.
+		ua = strings.ToValidUTF8(ua, "")
 		ctx := service.WithRequestInfo(r.Context(), service.RequestInfo{
 			IP:        ClientIPFromContext(r.Context()),
 			UserAgent: ua,

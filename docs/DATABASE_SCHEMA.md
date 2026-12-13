@@ -640,6 +640,10 @@ CREATE TABLE share_links (
     created_by          UUID        NOT NULL REFERENCES users (id),
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
 
+    last_viewed_at      TIMESTAMPTZ,                    -- 000026: set with view_count
+    notify_on_view      BOOLEAN     NOT NULL DEFAULT false, -- 000026: email the creator on a view
+    last_notified_at    TIMESTAMPTZ,                    -- 000026: claim for the 5-minute email throttle
+
     CONSTRAINT share_links_max_views_chk CHECK (max_views IS NULL OR max_views BETWEEN 1 AND 1000),
     CONSTRAINT share_links_view_count_chk CHECK (view_count >= 0 AND (max_views IS NULL OR view_count <= max_views))
 );
@@ -650,6 +654,24 @@ CREATE INDEX share_links_secret_id_idx              ON share_links (secret_id);
 CREATE INDEX share_links_expires_at_idx             ON share_links (expires_at)
     WHERE revoked_at IS NULL;
 ```
+
+```sql
+-- 000026_share_link_activity.up.sql: what the creator sees of a link's views.
+CREATE TABLE share_link_views (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    share_link_id UUID        NOT NULL REFERENCES share_links (id) ON DELETE CASCADE,
+    viewed_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+    ip_address    INET,
+    user_agent    TEXT
+);
+CREATE INDEX share_link_views_link_time_idx ON share_link_views (share_link_id, viewed_at DESC, id DESC);
+```
+
+A view row is written in the same transaction as the `view_count` increment
+and the `share_link.viewed` audit event, so the three agree. A link without a
+view limit keeps its newest 1,000 rows (older ones are deleted in that
+transaction, so the app role may DELETE from this table); rows go with their
+link when the purge job deletes it (30 days after it ends, ADR-036).
 
 **Access logic (service layer):**
 A share link is valid when: `revoked_at IS NULL AND expires_at > now() AND (max_views IS NULL OR view_count < max_views)`.

@@ -5,13 +5,18 @@ import type {
   PageMeta,
   PublicShare,
   ShareLink,
+  ShareLinkDetail,
+  ShareStatusFilter,
   ShareTTL,
+  ShareView,
 } from "@/types";
 
 export interface ShareInput {
   ttl: ShareTTL;
   maxViews?: number | undefined;
   password?: string | undefined;
+  /** Email the creator when the link is opened. */
+  notifyOnView?: boolean | undefined;
 }
 
 /** Share link management (authenticated, workspace-scoped). */
@@ -26,13 +31,27 @@ export const shareService = {
 
   async list(params: {
     secretId?: string | undefined;
-    status?: "active" | "all";
+    status?: ShareStatusFilter;
   }): Promise<{ links: ShareLink[]; meta: PageMeta }> {
     const response = await apiClient.get<ApiResponse<ShareLink[]> & { meta: PageMeta }>(
       "/share-links",
       { params: { ...params, perPage: 100 } },
     );
     return { links: response.data.data ?? [], meta: response.data.meta };
+  },
+
+  async detail(id: string): Promise<ShareLinkDetail> {
+    const response = await apiClient.get<ApiResponse<ShareLinkDetail>>(`/share-links/${id}`);
+    return response.data.data as ShareLinkDetail;
+  },
+
+  /** Views older than the ones the detail holds. */
+  async views(id: string, cursor: string): Promise<{ views: ShareView[]; nextCursor: string }> {
+    const response = await apiClient.get<ApiResponse<{ views: ShareView[]; nextCursor: string }>>(
+      `/share-links/${id}/views`,
+      { params: { cursor } },
+    );
+    return response.data.data as { views: ShareView[]; nextCursor: string };
   },
 
   async revoke(id: string): Promise<void> {

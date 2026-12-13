@@ -6,7 +6,8 @@ import { LockKeyhole } from "lucide-react";
 import { ConfirmDialog, LoadError, buttonStyles, toast } from "@/components/app";
 import { formatDateTime, relativeDays } from "@/lib/format";
 import { useRevokeShareLink, useShareLinks } from "@/lib/shares/hooks";
-import type { ShareLink, ShareState } from "@/types";
+import type { ShareLink, ShareState, ShareStatusFilter } from "@/types";
+import { ShareLinkSheet } from "./share-link-sheet";
 
 const STATE_STYLE: Record<ShareState, string> = {
   active: "border-env-indigo-line text-env-indigo-bright",
@@ -14,6 +15,12 @@ const STATE_STYLE: Record<ShareState, string> = {
   exhausted: "border-env-line text-env-cream-dim",
   revoked: "border-env-red text-env-red-ink",
 };
+
+/** "3 / 5 views", or "3 views" when the link has no limit. */
+export function viewsLabel(l: Pick<ShareLink, "viewCount" | "maxViews">): string {
+  const unit = l.viewCount === 1 && l.maxViews === null ? "view" : "views";
+  return l.maxViews !== null ? `${l.viewCount} / ${l.maxViews} ${unit}` : `${l.viewCount} ${unit}`;
+}
 
 /**
  * ShareLinkList - links and their use: views spent, expiry, password, and
@@ -26,7 +33,7 @@ export function ShareLinkList({
   emptyText,
 }: {
   secretId?: string;
-  status?: "active" | "all";
+  status?: ShareStatusFilter;
   showSecret?: boolean;
   emptyText: string;
 }) {
@@ -36,6 +43,7 @@ export function ShareLinkList({
   });
   const revoke = useRevokeShareLink();
   const [revoking, setRevoking] = useState<ShareLink | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const links = data?.links ?? [];
 
   if (isPending) {
@@ -75,8 +83,9 @@ export function ShareLinkList({
                 </Link>
               )}
               <p className="env-num text-env-cream-mid text-[12px]">
-                v{l.versionNumber} · {l.viewCount}
-                {l.maxViews !== null ? `/${l.maxViews}` : ""} views ·{" "}
+                v{l.versionNumber} · {viewsLabel(l)} ·{" "}
+                {l.lastViewedAt ? `last viewed ${formatDateTime(l.lastViewedAt)}` : "never viewed"}{" "}
+                ·{" "}
                 {l.state === "active"
                   ? `expires ${relativeDays(l.expiresAt)}`
                   : formatDateTime(l.expiresAt)}
@@ -91,6 +100,14 @@ export function ShareLinkList({
                 created {formatDateTime(l.createdAt)}
               </p>
             </div>
+            <button
+              type="button"
+              className={buttonStyles.ghost}
+              onClick={() => setOpenId(l.id)}
+              aria-label={`Details for link created ${formatDateTime(l.createdAt)}`}
+            >
+              Details
+            </button>
             {l.state === "active" && (
               <button
                 type="button"
@@ -104,6 +121,7 @@ export function ShareLinkList({
           </li>
         ))}
       </ul>
+      <ShareLinkSheet id={openId} onClose={() => setOpenId(null)} />
       <ConfirmDialog
         open={!!revoking}
         onOpenChange={(open) => !open && setRevoking(null)}

@@ -353,6 +353,8 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 
 	// Share link management (Slice 1.8).
 	r.Get("/share-links", h.Share.List)
+	r.Get("/share-links/{id}", h.Share.Detail)
+	r.Get("/share-links/{id}/views", h.Share.Views)
 	r.Delete("/share-links/{id}", h.Share.Revoke)
 
 	r.Route("/vaults", func(r chi.Router) {

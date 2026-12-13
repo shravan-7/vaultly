@@ -7,13 +7,46 @@ package sqlc
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimShareLinkOpenedNotice = `-- name: ClaimShareLinkOpenedNotice :one
+WITH claimed AS (
+    UPDATE share_links
+    SET last_notified_at = now()
+    WHERE share_links.id = $1
+      AND share_links.notify_on_view
+      AND (share_links.last_notified_at IS NULL OR share_links.last_notified_at < now() - interval '5 minutes')
+    RETURNING share_links.id, share_links.created_by, share_links.secret_id
+)
+SELECT u.email AS creator_email, s.label AS secret_label
+FROM claimed c
+JOIN users u ON u.id = c.created_by
+JOIN secrets s ON s.id = c.secret_id
+`
+
+type ClaimShareLinkOpenedNoticeRow struct {
+	CreatorEmail string `json:"creator_email"`
+	SecretLabel  string `json:"secret_label"`
+}
+
+// Claims the right to email the creator that their link was opened: at most
+// one claim per link every 5 minutes, atomically, so two views at the same
+// moment can't both send. No row when notifications are off or one was
+// sent recently.
+func (q *Queries) ClaimShareLinkOpenedNotice(ctx context.Context, id pgtype.UUID) (ClaimShareLinkOpenedNoticeRow, error) {
+	row := q.db.QueryRow(ctx, claimShareLinkOpenedNotice, id)
+	var i ClaimShareLinkOpenedNoticeRow
+	err := row.Scan(&i.CreatorEmail, &i.SecretLabel)
+	return i, err
+}
+
 const consumeShareLinkView = `-- name: ConsumeShareLinkView :one
 UPDATE share_links AS l
-SET view_count = l.view_count + 1
+SET view_count = l.view_count + 1,
+    last_viewed_at = clock_timestamp()
 FROM secrets s
 JOIN vaults v ON v.id = s.vault_id
 JOIN workspaces w ON w.id = s.workspace_id
@@ -25,28 +58,34 @@ WHERE l.id = $1
   AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
   AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
   AND can_open_vault(s.vault_id, l.created_by)
-RETURNING l.view_count
+RETURNING l.view_count, l.last_viewed_at
 `
 
-// Atomically spends one view of a usable link and returns the new count.
+type ConsumeShareLinkViewRow struct {
+	ViewCount    int32              `json:"view_count"`
+	LastViewedAt pgtype.Timestamptz `json:"last_viewed_at"`
+}
+
+// Atomically spends one view of a usable link and returns the new count and
+// when the view happened (also the history row's time).
 // No row means the link isn't usable (revoked, expired or exhausted, or its
 // secret stopped being servable since the lookup), so concurrent viewers can
 // never exceed max_views. Trashing a secret revokes its links in one
 // statement, which this row lock serialises against.
-func (q *Queries) ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (int32, error) {
+func (q *Queries) ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (ConsumeShareLinkViewRow, error) {
 	row := q.db.QueryRow(ctx, consumeShareLinkView, id)
-	var view_count int32
-	err := row.Scan(&view_count)
-	return view_count, err
+	var i ConsumeShareLinkViewRow
+	err := row.Scan(&i.ViewCount, &i.LastViewedAt)
+	return i, err
 }
 
 const createShareLink = `-- name: CreateShareLink :one
 
 INSERT INTO share_links (workspace_id, secret_id, secret_version_id, token_hash, password_hash,
-                         max_views, expires_at, created_by)
+                         max_views, expires_at, created_by, notify_on_view)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8)
-RETURNING id, workspace_id, secret_id, secret_version_id, token_hash, password_hash, max_views, view_count, expires_at, revoked_at, created_by, created_at
+        $6, $7, $8, $9)
+RETURNING id, workspace_id, secret_id, secret_version_id, token_hash, password_hash, max_views, view_count, expires_at, revoked_at, created_by, created_at, last_viewed_at, notify_on_view, last_notified_at
 `
 
 type CreateShareLinkParams struct {
@@ -58,6 +97,7 @@ type CreateShareLinkParams struct {
 	MaxViews        pgtype.Int4        `json:"max_views"`
 	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
 	CreatedBy       pgtype.UUID        `json:"created_by"`
+	NotifyOnView    bool               `json:"notify_on_view"`
 }
 
 // Share link queries (Slice 1.8).
@@ -71,6 +111,7 @@ func (q *Queries) CreateShareLink(ctx context.Context, arg CreateShareLinkParams
 		arg.MaxViews,
 		arg.ExpiresAt,
 		arg.CreatedBy,
+		arg.NotifyOnView,
 	)
 	var i ShareLink
 	err := row.Scan(
@@ -86,12 +127,15 @@ func (q *Queries) CreateShareLink(ctx context.Context, arg CreateShareLinkParams
 		&i.RevokedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.LastViewedAt,
+		&i.NotifyOnView,
+		&i.LastNotifiedAt,
 	)
 	return i, err
 }
 
 const getShareLink = `-- name: GetShareLink :one
-SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, s.label AS secret_label, s.vault_id
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, s.label AS secret_label, s.vault_id
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 WHERE l.id = $1
@@ -116,6 +160,9 @@ type GetShareLinkRow struct {
 	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
 	CreatedBy       pgtype.UUID        `json:"created_by"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastViewedAt    pgtype.Timestamptz `json:"last_viewed_at"`
+	NotifyOnView    bool               `json:"notify_on_view"`
+	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
 	SecretLabel     string             `json:"secret_label"`
 	VaultID         pgtype.UUID        `json:"vault_id"`
 }
@@ -136,6 +183,9 @@ func (q *Queries) GetShareLink(ctx context.Context, arg GetShareLinkParams) (Get
 		&i.RevokedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.LastViewedAt,
+		&i.NotifyOnView,
+		&i.LastNotifiedAt,
 		&i.SecretLabel,
 		&i.VaultID,
 	)
@@ -143,7 +193,7 @@ func (q *Queries) GetShareLink(ctx context.Context, arg GetShareLinkParams) (Get
 }
 
 const getShareLinkByTokenHash = `-- name: GetShareLinkByTokenHash :one
-SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, s.type AS secret_type, s.label AS secret_label, s.vault_id,
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, s.type AS secret_type, s.label AS secret_label, s.vault_id,
        (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
         AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
         AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live
@@ -167,6 +217,9 @@ type GetShareLinkByTokenHashRow struct {
 	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
 	CreatedBy       pgtype.UUID        `json:"created_by"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastViewedAt    pgtype.Timestamptz `json:"last_viewed_at"`
+	NotifyOnView    bool               `json:"notify_on_view"`
+	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
 	SecretType      SecretType         `json:"secret_type"`
 	SecretLabel     string             `json:"secret_label"`
 	VaultID         pgtype.UUID        `json:"vault_id"`
@@ -194,6 +247,9 @@ func (q *Queries) GetShareLinkByTokenHash(ctx context.Context, tokenHash string)
 		&i.RevokedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.LastViewedAt,
+		&i.NotifyOnView,
+		&i.LastNotifiedAt,
 		&i.SecretType,
 		&i.SecretLabel,
 		&i.VaultID,
@@ -202,29 +258,165 @@ func (q *Queries) GetShareLinkByTokenHash(ctx context.Context, tokenHash string)
 	return i, err
 }
 
-const listShareLinks = `-- name: ListShareLinks :many
+const getVisibleShareLink = `-- name: GetVisibleShareLink :one
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
-        AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live,
+        AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live
+FROM share_links l
+JOIN secrets s ON s.id = l.secret_id
+JOIN vaults v ON v.id = s.vault_id
+JOIN secret_versions sv ON sv.id = l.secret_version_id
+WHERE l.id = $1
+  AND l.workspace_id = $2
+  AND v.deleted_at IS NULL
+  AND s.deleted_at IS NULL
+  AND can_open_vault(v.id, $3)
+`
+
+type GetVisibleShareLinkParams struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ViewerID    pgtype.UUID `json:"viewer_id"`
+}
+
+type GetVisibleShareLinkRow struct {
+	ID                pgtype.UUID        `json:"id"`
+	WorkspaceID       pgtype.UUID        `json:"workspace_id"`
+	SecretID          pgtype.UUID        `json:"secret_id"`
+	SecretVersionID   pgtype.UUID        `json:"secret_version_id"`
+	MaxViews          pgtype.Int4        `json:"max_views"`
+	ViewCount         int32              `json:"view_count"`
+	ExpiresAt         pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt         pgtype.Timestamptz `json:"revoked_at"`
+	CreatedBy         pgtype.UUID        `json:"created_by"`
+	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	LastViewedAt      pgtype.Timestamptz `json:"last_viewed_at"`
+	NotifyOnView      bool               `json:"notify_on_view"`
+	PasswordProtected bool               `json:"password_protected"`
+	SecretLabel       string             `json:"secret_label"`
+	VaultID           pgtype.UUID        `json:"vault_id"`
+	VersionNumber     int32              `json:"version_number"`
+	SecretLive        bool               `json:"secret_live"`
+}
+
+// One link under the list's visibility rule: in this workspace, in a vault
+// the viewer can open (ADR-044). The caller still applies "a member sees
+// only their own" (ADR-042).
+func (q *Queries) GetVisibleShareLink(ctx context.Context, arg GetVisibleShareLinkParams) (GetVisibleShareLinkRow, error) {
+	row := q.db.QueryRow(ctx, getVisibleShareLink, arg.ID, arg.WorkspaceID, arg.ViewerID)
+	var i GetVisibleShareLinkRow
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.SecretID,
+		&i.SecretVersionID,
+		&i.MaxViews,
+		&i.ViewCount,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.LastViewedAt,
+		&i.NotifyOnView,
+		&i.PasswordProtected,
+		&i.SecretLabel,
+		&i.VaultID,
+		&i.VersionNumber,
+		&i.SecretLive,
+	)
+	return i, err
+}
+
+const listShareLinkViews = `-- name: ListShareLinkViews :many
+SELECT id, share_link_id, viewed_at, COALESCE(host(ip_address), '')::text AS ip_address, user_agent
+FROM share_link_views
+WHERE share_link_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (viewed_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY viewed_at DESC, id DESC
+LIMIT $4
+`
+
+type ListShareLinkViewsParams struct {
+	ShareLinkID pgtype.UUID        `json:"share_link_id"`
+	AfterAt     pgtype.Timestamptz `json:"after_at"`
+	AfterID     pgtype.UUID        `json:"after_id"`
+	PageLimit   int32              `json:"page_limit"`
+}
+
+type ListShareLinkViewsRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	ShareLinkID pgtype.UUID        `json:"share_link_id"`
+	ViewedAt    pgtype.Timestamptz `json:"viewed_at"`
+	IpAddress   string             `json:"ip_address"`
+	UserAgent   pgtype.Text        `json:"user_agent"`
+}
+
+// A link's views, newest first; the cursor is the last row of the previous
+// page.
+func (q *Queries) ListShareLinkViews(ctx context.Context, arg ListShareLinkViewsParams) ([]ListShareLinkViewsRow, error) {
+	rows, err := q.db.Query(ctx, listShareLinkViews,
+		arg.ShareLinkID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListShareLinkViewsRow{}
+	for rows.Next() {
+		var i ListShareLinkViewsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ShareLinkID,
+			&i.ViewedAt,
+			&i.IpAddress,
+			&i.UserAgent,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listShareLinks = `-- name: ListShareLinks :many
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view,
+       (l.password_hash IS NOT NULL)::bool AS password_protected,
+       s.label AS secret_label, s.vault_id, sv.version_number,
+       st.secret_live, st.state,
        count(*) OVER () AS total_count
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
 JOIN secret_versions sv ON sv.id = l.secret_version_id
+CROSS JOIN LATERAL (
+    SELECT x.secret_live,
+           CASE
+               WHEN l.revoked_at IS NOT NULL THEN 'revoked'
+               WHEN l.expires_at <= now() OR NOT x.secret_live THEN 'expired'
+               WHEN l.max_views IS NOT NULL AND l.view_count >= l.max_views THEN 'exhausted'
+               ELSE 'active'
+           END AS state
+    FROM (SELECT (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
+                  AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live) x
+) st
 WHERE l.workspace_id = $1
   AND v.deleted_at IS NULL
   AND s.deleted_at IS NULL
   AND can_open_vault(v.id, $2)
   AND ($3::uuid IS NULL OR l.secret_id = $3::uuid)
   AND ($4::uuid IS NULL OR l.created_by = $4::uuid)
-  AND (NOT $5::bool
-       OR (l.revoked_at IS NULL AND l.expires_at > now()
-           AND (l.max_views IS NULL OR l.view_count < l.max_views)
-           AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
-           AND can_open_vault(s.vault_id, l.created_by)))
+  AND ($5::text IS NULL OR st.state = $5::text)
 ORDER BY l.created_at DESC, l.id
 LIMIT $7 OFFSET $6
 `
@@ -234,7 +426,7 @@ type ListShareLinksParams struct {
 	ViewerID    pgtype.UUID `json:"viewer_id"`
 	SecretID    pgtype.UUID `json:"secret_id"`
 	CreatedBy   pgtype.UUID `json:"created_by"`
-	ActiveOnly  bool        `json:"active_only"`
+	Status      pgtype.Text `json:"status"`
 	PageOffset  int32       `json:"page_offset"`
 	PageLimit   int32       `json:"page_limit"`
 }
@@ -250,25 +442,30 @@ type ListShareLinksRow struct {
 	RevokedAt         pgtype.Timestamptz `json:"revoked_at"`
 	CreatedBy         pgtype.UUID        `json:"created_by"`
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
+	LastViewedAt      pgtype.Timestamptz `json:"last_viewed_at"`
+	NotifyOnView      bool               `json:"notify_on_view"`
 	PasswordProtected bool               `json:"password_protected"`
 	SecretLabel       string             `json:"secret_label"`
 	VaultID           pgtype.UUID        `json:"vault_id"`
 	VersionNumber     int32              `json:"version_number"`
 	SecretLive        bool               `json:"secret_live"`
+	State             string             `json:"state"`
 	TotalCount        int64              `json:"total_count"`
 }
 
 // A workspace's links, newest first, optionally for one secret or one
 // creator (a member sees only their own, ADR-042), and only into vaults the
-// viewer can open (ADR-044). With active_only, only links that can still be
-// viewed.
+// viewer can open (ADR-044). With status, only links in that state; the
+// CASE is the one definition of a link's state (ShareLink.State follows
+// it): revoked, else expired (past its expiry, its secret expired, or its
+// creator lost access), else exhausted, else active.
 func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error) {
 	rows, err := q.db.Query(ctx, listShareLinks,
 		arg.WorkspaceID,
 		arg.ViewerID,
 		arg.SecretID,
 		arg.CreatedBy,
-		arg.ActiveOnly,
+		arg.Status,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -290,11 +487,14 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 			&i.RevokedAt,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.LastViewedAt,
+			&i.NotifyOnView,
 			&i.PasswordProtected,
 			&i.SecretLabel,
 			&i.VaultID,
 			&i.VersionNumber,
 			&i.SecretLive,
+			&i.State,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err
@@ -373,6 +573,33 @@ func (q *Queries) LockUsableShareLinksByCreator(ctx context.Context, arg LockUsa
 	return items, nil
 }
 
+const pruneShareLinkViews = `-- name: PruneShareLinkViews :execrows
+DELETE FROM share_link_views v
+WHERE v.share_link_id = $1
+  AND v.id NOT IN (
+      SELECT k.id FROM share_link_views k
+      WHERE k.share_link_id = $1
+      ORDER BY k.viewed_at DESC, k.id DESC
+      LIMIT $2::int
+  )
+`
+
+type PruneShareLinkViewsParams struct {
+	ShareLinkID pgtype.UUID `json:"share_link_id"`
+	KeepNewest  int32       `json:"keep_newest"`
+}
+
+// Keeps a link's newest keep_newest history rows. Links without a view
+// limit can be opened any number of times; view_count and the audit log
+// still count every view.
+func (q *Queries) PruneShareLinkViews(ctx context.Context, arg PruneShareLinkViewsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pruneShareLinkViews, arg.ShareLinkID, arg.KeepNewest)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const purgeEndedShareLinks = `-- name: PurgeEndedShareLinks :execrows
 DELETE FROM share_links
 WHERE expires_at < $1
@@ -387,6 +614,30 @@ func (q *Queries) PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.T
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const recordShareLinkView = `-- name: RecordShareLinkView :exec
+INSERT INTO share_link_views (share_link_id, viewed_at, ip_address, user_agent)
+VALUES ($1, $2, $3::inet, $4)
+`
+
+type RecordShareLinkViewParams struct {
+	ShareLinkID pgtype.UUID        `json:"share_link_id"`
+	ViewedAt    pgtype.Timestamptz `json:"viewed_at"`
+	IpAddress   *netip.Addr        `json:"ip_address"`
+	UserAgent   pgtype.Text        `json:"user_agent"`
+}
+
+// The history row for a view just spent, with the time ConsumeShareLinkView
+// returned. Run in the same transaction.
+func (q *Queries) RecordShareLinkView(ctx context.Context, arg RecordShareLinkViewParams) error {
+	_, err := q.db.Exec(ctx, recordShareLinkView,
+		arg.ShareLinkID,
+		arg.ViewedAt,
+		arg.IpAddress,
+		arg.UserAgent,
+	)
+	return err
 }
 
 const revokeShareLink = `-- name: RevokeShareLink :execrows

@@ -521,6 +521,17 @@ type ShareLink struct {
 	RevokedAt       pgtype.Timestamptz `json:"revoked_at"`
 	CreatedBy       pgtype.UUID        `json:"created_by"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	LastViewedAt    pgtype.Timestamptz `json:"last_viewed_at"`
+	NotifyOnView    bool               `json:"notify_on_view"`
+	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
+}
+
+type ShareLinkView struct {
+	ID          pgtype.UUID        `json:"id"`
+	ShareLinkID pgtype.UUID        `json:"share_link_id"`
+	ViewedAt    pgtype.Timestamptz `json:"viewed_at"`
+	IpAddress   *netip.Addr        `json:"ip_address"`
+	UserAgent   pgtype.Text        `json:"user_agent"`
 }
 
 type User struct {

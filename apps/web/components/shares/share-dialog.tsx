@@ -25,6 +25,7 @@ const SHARE_PASSWORD_MAX_BYTES = 72;
 const schema = z.object({
   ttl: z.enum(["1h", "24h", "7d"] as const satisfies readonly ShareTTL[]),
   views: z.string(),
+  notifyOnView: z.boolean(),
   password: z
     .string()
     .refine(
@@ -39,7 +40,7 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
-const DEFAULTS: FormValues = { ttl: "24h", views: "1", password: "" };
+const DEFAULTS: FormValues = { ttl: "24h", views: "1", password: "", notifyOnView: false };
 
 const VIEW_OPTIONS = [
   { value: "", label: "Unlimited" },
@@ -91,13 +92,14 @@ export function ShareDialog({
 
   const url = created ? `${window.location.origin}${created.path}` : "";
 
-  const onSubmit = async ({ ttl, views, password }: FormValues) => {
+  const onSubmit = async ({ ttl, views, password, notifyOnView }: FormValues) => {
     try {
       setCreated(
         await create.mutateAsync({
           ttl,
           maxViews: views ? Number(views) : undefined,
           password: password || undefined,
+          notifyOnView,
         }),
       );
     } catch (err) {
@@ -233,6 +235,20 @@ export function ShareDialog({
               </p>
             )}
           </div>
+          <label className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              {...register("notifyOnView")}
+              className="accent-env-cream mt-0.5 size-4"
+            />
+            <span className="text-env-cream-mid text-[13px] leading-snug">
+              Email me when it&apos;s opened
+              <span className="text-env-cream-dim block text-[12px]">
+                At most one email every 5 minutes per link. It never contains the secret or the
+                link.
+              </span>
+            </span>
+          </label>
           {errors.root?.server && (
             <p role="alert" className={fieldErrorStyles}>
               {errors.root.server.message}

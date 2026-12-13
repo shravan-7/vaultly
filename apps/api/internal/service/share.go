@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/shravan-7/vaultly/internal/pkg/opaquetoken"
@@ -52,6 +53,14 @@ const (
 	SharePasswordMinLen = 8
 	SharePasswordMaxLen = 72 // bcrypt's input limit
 	ShareUnlockTTL      = 5 * time.Minute
+	// ShareViewHistoryMax is how many view rows a link keeps when it has no
+	// view limit (a limited link keeps at most ShareMaxViewsLimit anyway).
+	ShareViewHistoryMax = 1000
+	// ShareViewsPageSize is the views the detail returns; older ones come
+	// by cursor.
+	ShareViewsPageSize = 50
+	// shareViewUserAgentMax bounds a stored browser string.
+	shareViewUserAgentMax = 512
 	// Wrong passwords are counted per visitor (link + client address, IPv6
 	// grouped by /64), so one visitor guessing can't lock the real recipient
 	// out. Per-link caps (15 minutes and a day) bound a guess spread across
@@ -93,6 +102,10 @@ type ShareLink struct {
 	RevokedAt     *time.Time
 	CreatedBy     uuid.UUID
 	CreatedAt     time.Time
+	// LastViewedAt is when the link was last opened; nil if never.
+	LastViewedAt *time.Time
+	// NotifyOnView: the creator is emailed when the link is opened.
+	NotifyOnView bool
 	// SecretLive is false once the secret is trashed or its vault or
 	// workspace deleted: the link then no longer works.
 	SecretLive bool
@@ -124,6 +137,31 @@ func (l *ShareLink) State(now time.Time) ShareState {
 	}
 }
 
+// ShareStatusFilter narrows a listing to links in one state. Empty means
+// ShareStatusActive.
+type ShareStatusFilter string
+
+// Share status filters: the link states, or all of them.
+const (
+	ShareStatusActive    ShareStatusFilter = "active"
+	ShareStatusExpired   ShareStatusFilter = "expired"
+	ShareStatusRevoked   ShareStatusFilter = "revoked"
+	ShareStatusExhausted ShareStatusFilter = "exhausted"
+	ShareStatusAll       ShareStatusFilter = "all"
+)
+
+// ParseShareStatus validates a ?status= value; empty means active.
+func ParseShareStatus(raw string) (ShareStatusFilter, error) {
+	switch f := ShareStatusFilter(raw); f {
+	case "":
+		return ShareStatusActive, nil
+	case ShareStatusActive, ShareStatusExpired, ShareStatusRevoked, ShareStatusExhausted, ShareStatusAll:
+		return f, nil
+	default:
+		return "", invalidField("status", "must be one of: active, expired, revoked, exhausted, all")
+	}
+}
+
 // PasswordProtected reports whether the link needs a password.
 func (l *ShareLink) PasswordProtected() bool { return l.HasPassword }
 
@@ -138,6 +176,53 @@ type NewShareLinkRecord struct {
 	MaxViews        *int
 	ExpiresAt       time.Time
 	CreatedBy       uuid.UUID
+	NotifyOnView    bool
+}
+
+// ShareView is one time a link was opened, as its creator sees it. The
+// address and browser are kept for the creator only; the public page never
+// shows anything about viewers.
+type ShareView struct {
+	ID        uuid.UUID
+	ViewedAt  time.Time
+	IP        string
+	UserAgent string
+}
+
+// Browser is a short description of the viewer's browser.
+func (v *ShareView) Browser() string { return BrowserSummary(v.UserAgent) }
+
+// ShareViewPage is a page of views, newest first. NextCursor is empty on
+// the last page.
+type ShareViewPage struct {
+	Views      []ShareView
+	NextCursor string
+}
+
+// ShareLinkDetail is a link with its newest views.
+type ShareLinkDetail struct {
+	Link  ShareLink
+	Views ShareViewPage
+}
+
+// ShareOpenedNotice is who to email that their link was opened.
+type ShareOpenedNotice struct {
+	CreatorEmail string
+	SecretLabel  string
+}
+
+// ShareOpenedEmail is the "your link was opened" email. It never carries
+// the secret, the link's URL or its token.
+type ShareOpenedEmail struct {
+	To          string
+	SecretLabel string
+	OpenedAt    time.Time
+	Browser     string
+}
+
+// ShareOpenedMailer queues the email (the sealing outbox, ADR-040).
+type ShareOpenedMailer interface {
+	SendShareOpenedEmail(ctx context.Context, e *ShareOpenedEmail) error
 }
 
 // ShareLinkPage is one page of a listing.
@@ -156,12 +241,25 @@ type ShareLinkStore interface {
 	// GetByTokenHash returns the link for a token hash, or ErrShareLinkNotFound.
 	GetByTokenHash(ctx context.Context, tokenHash string) (ShareLink, error)
 	// ConsumeView atomically spends one view of a usable link and returns
-	// the new count, or ErrShareLinkUnusable.
-	ConsumeView(ctx context.Context, id uuid.UUID) (int, error)
+	// the new count and the view's time, or ErrShareLinkUnusable.
+	ConsumeView(ctx context.Context, id uuid.UUID) (count int, viewedAt time.Time, err error)
+	// RecordView adds the view to the link's history, in the transaction
+	// that spent it. With keepNewest > 0, older rows beyond that many are
+	// pruned.
+	RecordView(ctx context.Context, linkID uuid.UUID, v *ShareView, keepNewest int) error
+	// ListViews returns up to limit views, newest first, after the cursor
+	// (nil for the first page).
+	ListViews(ctx context.Context, linkID uuid.UUID, after *AuditCursor, limit int) ([]ShareView, error)
+	// ClaimOpenedNotice claims the right to email the creator about a view
+	// (at most one per link every 5 minutes). Nil: nothing to send.
+	ClaimOpenedNotice(ctx context.Context, linkID uuid.UUID) (*ShareOpenedNotice, error)
 	// List pages a workspace's links into vaults viewerID can open;
 	// secretID and createdBy, when set, narrow it to one secret's or one
 	// person's.
-	List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error)
+	List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, status ShareStatusFilter, limit, offset int) (ShareLinkPage, error)
+	// GetVisible returns a link under the listing's visibility rule (in a
+	// vault viewerID can open), or ErrShareLinkNotFound.
+	GetVisible(ctx context.Context, workspaceID, viewerID, id uuid.UUID) (ShareLink, error)
 	// Get returns a workspace's link, or ErrShareLinkNotFound.
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (ShareLink, error)
 	// Revoke marks an unrevoked link revoked, or ErrShareLinkNotFound.
@@ -188,6 +286,8 @@ type ShareService struct {
 	throttle   LoginThrottle
 	audit      AuditRecorder
 	tx         Transactor
+	mailer     ShareOpenedMailer
+	log        *zap.Logger
 	bcryptCost int
 	now        func() time.Time
 }
@@ -202,6 +302,10 @@ type ShareDeps struct {
 	Throttle LoginThrottle
 	Audit    AuditRecorder
 	Tx       Transactor
+	// Mailer sends the "opened" emails; nil sends none.
+	Mailer ShareOpenedMailer
+	// Log reports emails that couldn't be queued; nil is silent.
+	Log *zap.Logger
 	// BcryptCost for link passwords; 0 means 12 (SECURITY.md §6).
 	BcryptCost int
 }
@@ -212,9 +316,13 @@ func NewShareService(d *ShareDeps) *ShareService {
 	if cost == 0 {
 		cost = shareDefaultBcryptCost
 	}
+	log := d.Log
+	if log == nil {
+		log = zap.NewNop()
+	}
 	return &ShareService{
 		links: d.Links, secrets: d.Secrets, vaults: d.Vaults, cipher: d.Cipher, unlocks: d.Unlocks,
-		throttle: d.Throttle, audit: d.Audit, tx: d.Tx, bcryptCost: cost, now: time.Now,
+		throttle: d.Throttle, audit: d.Audit, tx: d.Tx, mailer: d.Mailer, log: log, bcryptCost: cost, now: time.Now,
 	}
 }
 
@@ -223,6 +331,8 @@ type ShareInput struct {
 	TTL      string
 	MaxViews *int
 	Password string
+	// NotifyOnView emails the creator when the link is opened.
+	NotifyOnView bool
 }
 
 // CreatedShareLink is a new link and its token. The token is returned once;
@@ -262,7 +372,7 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 		link, createErr = s.links.Create(ctx, &NewShareLinkRecord{
 			WorkspaceID: ref.WorkspaceID, VaultID: ref.VaultID, SecretID: ref.SecretID, SecretVersionID: version.ID,
 			TokenHash: token.Hash, PasswordHash: passwordHash, MaxViews: in.MaxViews,
-			ExpiresAt: token.ExpiresAt, CreatedBy: userID,
+			ExpiresAt: token.ExpiresAt, CreatedBy: userID, NotifyOnView: in.NotifyOnView,
 		})
 		if createErr != nil {
 			return createErr
@@ -270,7 +380,7 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 		link.SecretLabel, link.VaultID, link.VersionNumber = secret.Label, ref.VaultID, version.Number
 		return s.record(ctx, &link, actor(userID), "", AuditShareLinkCreated, map[string]any{
 			"ttl": in.TTL, "maxViews": in.MaxViews, "passwordProtected": passwordHash != "",
-			metaVersion: version.Number, "expiresAt": link.ExpiresAt.UTC().Format(time.RFC3339),
+			"notifyOnView": in.NotifyOnView, metaVersion: version.Number, "expiresAt": link.ExpiresAt.UTC().Format(time.RFC3339),
 		})
 	})
 	if err != nil {
@@ -437,39 +547,92 @@ func (s *ShareService) Reveal(ctx context.Context, token, unlockToken string) (S
 	}
 	var fields SecretFields
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		count, consumeErr := s.links.ConsumeView(ctx, link.ID)
-		if errors.Is(consumeErr, ErrShareLinkUnusable) {
-			// Lost a race with expiry, revocation or the last view.
-			current, getErr := s.links.GetByTokenHash(ctx, linkHash)
-			if getErr != nil {
-				return getErr
-			}
-			if linkStateErr := stateErr(current.State(s.now())); linkStateErr != nil {
-				return linkStateErr
-			}
-			return ErrShareLinkExpired
-		}
-		if consumeErr != nil {
-			return consumeErr
-		}
-		link.ViewCount = count
-		version, versionErr := s.secrets.GetVersion(ctx, link.SecretRef(), link.SecretVersionID)
-		if versionErr != nil {
-			return versionErr
-		}
-		var openErr error
-		if fields, openErr = openSecretFields(s.cipher, link.SecretID, version.ID, version.FieldsEnc); openErr != nil {
-			return openErr
-		}
-		return s.record(ctx, &link, nil, shareRecipient, AuditShareLinkViewed, map[string]any{
-			metaViewCount: count, "maxViews": link.MaxViews, "passwordProtected": link.PasswordProtected(),
-			metaVersion: link.VersionNumber,
-		})
+		var spendErr error
+		fields, spendErr = s.spendView(ctx, &link, linkHash)
+		return spendErr
 	})
 	if err != nil {
 		return ShareLink{}, nil, err
 	}
+	// After the commit: an email never goes out for a view that rolled
+	// back, and a slow queue never holds the view's locks.
+	s.notifyOpened(ctx, link.ID)
 	return link, fields, nil
+}
+
+// notifyOpened emails the creator that their link was opened, if they asked
+// to be told and haven't been in the last 5 minutes. The claim is committed
+// before the email is queued, so concurrent views send one; an email that
+// fails to queue is logged and not retried (the view itself succeeded).
+func (s *ShareService) notifyOpened(ctx context.Context, linkID uuid.UUID) {
+	if s.mailer == nil {
+		return
+	}
+	notice, err := s.links.ClaimOpenedNotice(ctx, linkID)
+	if err != nil {
+		s.log.Warn("share link: claim opened notice", zap.Error(err))
+		return
+	}
+	if notice == nil {
+		return
+	}
+	if err := s.mailer.SendShareOpenedEmail(ctx, &ShareOpenedEmail{
+		To: notice.CreatorEmail, SecretLabel: notice.SecretLabel, OpenedAt: s.now(),
+		Browser: BrowserSummary(RequestInfoFrom(ctx).UserAgent),
+	}); err != nil {
+		s.log.Warn("share link: queue opened email", zap.Error(err))
+	}
+}
+
+// spendView spends one view of the link and returns the shared values.
+// Run it in a transaction: the count, the history row, the decryption and
+// the audit record succeed or fail together, so no view is spent without
+// the values and no values leave without the record.
+func (s *ShareService) spendView(ctx context.Context, link *ShareLink, linkHash string) (SecretFields, error) {
+	count, viewedAt, consumeErr := s.links.ConsumeView(ctx, link.ID)
+	if errors.Is(consumeErr, ErrShareLinkUnusable) {
+		// Lost a race with expiry, revocation or the last view.
+		current, getErr := s.links.GetByTokenHash(ctx, linkHash)
+		if getErr != nil {
+			return nil, getErr
+		}
+		if linkStateErr := stateErr(current.State(s.now())); linkStateErr != nil {
+			return nil, linkStateErr
+		}
+		return nil, ErrShareLinkExpired
+	}
+	if consumeErr != nil {
+		return nil, consumeErr
+	}
+	link.ViewCount = count
+	// The history row is written with the count, in this transaction,
+	// so the two always agree. A link with no view limit keeps only
+	// its newest rows.
+	keep := 0
+	if link.MaxViews == nil {
+		keep = ShareViewHistoryMax
+	}
+	origin := RequestInfoFrom(ctx)
+	if recErr := s.links.RecordView(ctx, link.ID, &ShareView{
+		ViewedAt: viewedAt, IP: origin.IP, UserAgent: clipRunes(origin.UserAgent, shareViewUserAgentMax),
+	}, keep); recErr != nil {
+		return nil, recErr
+	}
+	version, versionErr := s.secrets.GetVersion(ctx, link.SecretRef(), link.SecretVersionID)
+	if versionErr != nil {
+		return nil, versionErr
+	}
+	fields, openErr := openSecretFields(s.cipher, link.SecretID, version.ID, version.FieldsEnc)
+	if openErr != nil {
+		return nil, openErr
+	}
+	if recErr := s.record(ctx, link, nil, shareRecipient, AuditShareLinkViewed, map[string]any{
+		metaViewCount: count, "maxViews": link.MaxViews, "passwordProtected": link.PasswordProtected(),
+		metaVersion: link.VersionNumber,
+	}); recErr != nil {
+		return nil, recErr
+	}
+	return fields, nil
 }
 
 func (s *ShareService) checkUnlock(ctx context.Context, linkHash, unlockToken string) (bool, error) {
@@ -486,7 +649,7 @@ func (s *ShareService) checkUnlock(ctx context.Context, linkHash, unlockToken st
 // List returns a workspace's links (or one secret's), newest first. Admins
 // and the owner see everyone's; a member sees only the links they created
 // (ADR-042).
-func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (ShareLinkPage, error) {
+func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status ShareStatusFilter, limit, offset int) (ShareLinkPage, error) {
 	a, err := requirePermission(ctx, workspaceID, PermShareSecrets)
 	if err != nil {
 		return ShareLinkPage{}, err
@@ -495,7 +658,78 @@ func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID
 	if !a.Role.Can(PermManageShareLinks) {
 		createdBy = &a.UserID
 	}
-	return s.links.List(ctx, workspaceID, a.UserID, secretID, createdBy, activeOnly, limit, offset)
+	return s.links.List(ctx, workspaceID, a.UserID, secretID, createdBy, status, limit, offset)
+}
+
+// visible returns a link the caller may see: under the listing's rule, a
+// member only their own. Anything else is not found, so a 404 doesn't
+// confirm another member's link id (ADR-042, ADR-044).
+func (s *ShareService) visible(ctx context.Context, workspaceID, id uuid.UUID) (ShareLink, error) {
+	a, err := requirePermission(ctx, workspaceID, PermShareSecrets)
+	if err != nil {
+		return ShareLink{}, err
+	}
+	link, err := s.links.GetVisible(ctx, workspaceID, a.UserID, id)
+	if err != nil {
+		return ShareLink{}, err
+	}
+	if link.CreatedBy != a.UserID && !a.Role.Can(PermManageShareLinks) {
+		return ShareLink{}, ErrShareLinkNotFound
+	}
+	return link, nil
+}
+
+// Detail returns a link with its newest views.
+func (s *ShareService) Detail(ctx context.Context, workspaceID, id uuid.UUID) (ShareLinkDetail, error) {
+	link, err := s.visible(ctx, workspaceID, id)
+	if err != nil {
+		return ShareLinkDetail{}, err
+	}
+	views, err := s.viewsPage(ctx, link.ID, nil, ShareViewsPageSize)
+	if err != nil {
+		return ShareLinkDetail{}, err
+	}
+	return ShareLinkDetail{Link: link, Views: views}, nil
+}
+
+// Views returns older views of a link, after the cursor a previous page
+// gave.
+func (s *ShareService) Views(ctx context.Context, workspaceID, id uuid.UUID, cursor string, limit int) (ShareViewPage, error) {
+	link, err := s.visible(ctx, workspaceID, id)
+	if err != nil {
+		return ShareViewPage{}, err
+	}
+	var after *AuditCursor
+	if cursor != "" {
+		c, decodeErr := DecodeAuditCursor(cursor)
+		if decodeErr != nil {
+			return ShareViewPage{}, decodeErr
+		}
+		after = &c
+	}
+	return s.viewsPage(ctx, link.ID, after, min(max(limit, 1), ShareViewsPageSize))
+}
+
+func (s *ShareService) viewsPage(ctx context.Context, linkID uuid.UUID, after *AuditCursor, limit int) (ShareViewPage, error) {
+	rows, err := s.links.ListViews(ctx, linkID, after, limit+1)
+	if err != nil {
+		return ShareViewPage{}, err
+	}
+	page := ShareViewPage{Views: rows}
+	if len(rows) > limit {
+		page.Views = rows[:limit]
+		last := page.Views[limit-1]
+		page.NextCursor = EncodeAuditCursor(AuditCursor{CreatedAt: last.ViewedAt, ID: last.ID})
+	}
+	return page, nil
+}
+
+// clipRunes shortens s to at most n runes.
+func clipRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 // Revoke ends a link immediately. A member may revoke only links they

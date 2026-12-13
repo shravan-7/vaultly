@@ -29,6 +29,8 @@ func TestRender_Golden(t *testing.T) {
 		Code: "123456",
 		// Grant expiry only.
 		EndsAt: "9 Dec 2026, 10:00 UTC",
+		// Share link opened only.
+		SecretLabel: "Prod <DB> password", OpenedAt: "9 Dec 2026, 10:00 UTC", Browser: "Firefox on Linux",
 	}
 	for tmpl := range subjects {
 		t.Run(string(tmpl), func(t *testing.T) {
