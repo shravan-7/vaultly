@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { Eye, GitCompare, History, RotateCcw } from "lucide-react";
 import {
   ConfirmDialog,
@@ -86,13 +86,13 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
   };
 
   const toggleSelected = (id: string) =>
-    setSelected((prev) =>
-      prev.includes(id)
-        ? prev.filter((x) => x !== id)
-        : prev.length >= 2
-          ? [prev[1] ?? id, id]
-          : [...prev, id],
-    );
+    setSelected((prev) => {
+      // A filter can hide a ticked version: only the shown ones count.
+      const visible = prev.filter((x) => (versions ?? []).some((v) => v.id === x));
+      if (visible.includes(id)) return visible.filter((x) => x !== id);
+      return visible.length >= 2 ? [visible[1] ?? id, id] : [...visible, id];
+    });
+  // Only versions still shown count: a filter can hide a ticked one.
   const picked = (versions ?? []).filter((v) => selected.includes(v.id));
 
   return (
@@ -347,6 +347,7 @@ function InlineLabel({
 }) {
   const label = useLabelVersion(vaultId, secretId);
   const [editing, setEditing] = useState(false);
+  const settled = useRef(false);
   const [value, setValue] = useState(version.versionLabel ?? "");
 
   const text = version.versionLabel ? (
@@ -363,6 +364,7 @@ function InlineLabel({
         className="hover:bg-env-cream-faint -mx-1 rounded-sm px-1 text-left"
         onClick={() => {
           setValue(version.versionLabel ?? "");
+          settled.current = false;
           setEditing(true);
         }}
       >
@@ -372,6 +374,10 @@ function InlineLabel({
   }
 
   const save = async () => {
+    // Enter, Escape and the blur that closing the input causes all end here:
+    // only the first one counts.
+    if (settled.current) return;
+    settled.current = true;
     setEditing(false);
     const next = value.trim();
     if (next === (version.versionLabel ?? "")) return;
@@ -398,6 +404,7 @@ function InlineLabel({
           void save();
         } else if (e.key === "Escape") {
           e.preventDefault();
+          settled.current = true;
           setEditing(false);
         }
       }}

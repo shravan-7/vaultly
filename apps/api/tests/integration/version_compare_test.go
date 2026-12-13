@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -184,7 +185,8 @@ func TestVersionCompare_PreviewAndRestoreMarkers(t *testing.T) {
 	for _, c := range p.Changes {
 		changes[c.Name] = c.Status
 	}
-	// Current is v3 {password, notes}; v1 is {username?, password}: restoring v1 adds username's ... see below.
+	// Current is v3 {password, notes}; v1 is {password}: restoring v1 changes the
+	// password and drops the notes.
 	assert.Equal(t, map[string]string{"password": "changed", "notes": "removed"}, changes)
 	assert.Equal(t, 1, p.Source.VersionNumber)
 	assert.Equal(t, 3, p.Current.VersionNumber)
@@ -270,7 +272,10 @@ func TestVersionCompare_DatabaseGuards(t *testing.T) {
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT created_by, workspace_id FROM secret_versions WHERE id = $1`, restored.ID).Scan(&ownerOf, &workspaceOf))
 	err := asApp(`INSERT INTO secret_versions (secret_id, workspace_id, version_number, fields_enc, created_by, restored_from_version_id)
 		VALUES ($1, $2, 99, 'x', $3, $4)`, other.ID, workspaceOf, ownerOf, e.v1.ID)
-	require.Error(t, err, "a restore source from another secret is refused")
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr, "a restore source from another secret is refused")
+	assert.Equal(t, "23503", pgErr.Code)
+	assert.Equal(t, "secret_versions_restored_from_fk", pgErr.ConstraintName)
 
 	// Deleting the secret takes its restored versions too (a NO ACTION FK, so
 	// nothing is left referencing a deleted row).

@@ -60,6 +60,12 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   await expect(dialog.getByText("third-password-3", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
 
+  // Escape cancels an edit in place.
+  await page.getByRole("button", { name: "Edit label of version 2" }).click();
+  await page.getByLabel("Label of version 2").fill("never saved");
+  await page.getByLabel("Label of version 2").press("Escape");
+  await expect(page.getByRole("listitem", { name: "Version 2" })).not.toContainText("never saved");
+
   // Find a version by label.
   await page.getByRole("button", { name: "Edit label of version 1" }).click();
   await page.getByLabel("Label of version 1").fill("pre-rotation");

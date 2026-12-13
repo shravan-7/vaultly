@@ -154,6 +154,8 @@ export function useCompareVersions(vaultId: string, id: string) {
   return useMutation({
     mutationFn: ({ from, to, reveal }: { from: string; to: string; reveal: boolean }) =>
       secretService.compareVersions(vaultId, id, from, to, reveal),
+    // Revealed values don't linger in the mutation cache after the dialog.
+    gcTime: 0,
   });
 }
 
@@ -173,6 +175,7 @@ export function useRestorePreview(vaultId: string, id: string, versionId: string
 export function useRevealVersion(vaultId: string, id: string) {
   return useMutation({
     mutationFn: (versionId: string) => secretService.revealVersion(vaultId, id, versionId),
+    gcTime: 0,
   });
 }
 
