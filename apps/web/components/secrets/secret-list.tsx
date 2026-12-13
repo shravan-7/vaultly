@@ -54,15 +54,24 @@ export function SecretList({ vault }: { vault: Vault }) {
 
   // The search box types ahead of the URL, which follows once typing pauses.
   const [typed, setTyped] = useState(filters.q);
+  const [pushed, setPushed] = useState(filters.q.trim());
   const [lastQ, setLastQ] = useState(filters.q);
   if (filters.q !== lastQ) {
-    // The URL changed under us (back button, a chip removed): follow it.
+    // The URL changed. If it's what we just pushed, the box already shows it
+    // (and more, if typing went on meanwhile); otherwise it came from
+    // elsewhere (back button, a chip removed): follow it.
     setLastQ(filters.q);
-    setTyped(filters.q);
+    if (filters.q.trim() !== pushed) {
+      setTyped(filters.q);
+      setPushed(filters.q.trim());
+    }
   }
   useEffect(() => {
     if (typed.trim() === filters.q.trim()) return;
-    const timer = setTimeout(() => setFilters({ ...filters, q: typed }), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => {
+      setPushed(typed.trim());
+      setFilters({ ...filters, q: typed });
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [typed, filters, setFilters]);
 
@@ -110,6 +119,7 @@ export function SecretList({ vault }: { vault: Vault }) {
 
   const clearFilters = () => {
     setTyped("");
+    setPushed("");
     setFilters(NO_FILTERS);
   };
 
@@ -122,6 +132,7 @@ export function SecretList({ vault }: { vault: Vault }) {
             label: `“${filters.q.trim()}”`,
             clear: () => {
               setTyped("");
+              setPushed("");
               setFilters({ ...filters, q: "" });
             },
           },

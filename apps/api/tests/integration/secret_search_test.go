@@ -113,6 +113,14 @@ func TestSecretSearch_Ranking(t *testing.T) {
 	assert.Len(t, p.Data, 3, "the old search parameter still works")
 	p, _ = e.listSecrets(t, "viewer", e.vault, "?q=100%25")
 	assert.Empty(t, p.Data, "wildcards are literal")
+	e.seed(t, "snake_case key", nil)
+	e.seed(t, "snakeXcase key", nil)
+	p, _ = e.listSecrets(t, "viewer", e.vault, "?q=ke_case")
+	assert.Equal(t, []string{"snake_case key"}, labels(p), "an underscore is not a wildcard: snakeXcase doesn't match")
+	p, _ = e.listSecrets(t, "viewer", e.vault, "?q="+strings.Repeat("a", 101))
+	assert.Empty(t, p.Data)
+	_, r = e.listSecrets(t, "viewer", e.vault, "?q="+strings.Repeat("a", 101))
+	assert.Equal(t, http.StatusBadRequest, r.statusCode, "a search has a length limit")
 }
 
 // Paging by cursor returns every secret once. A secret edited between pages

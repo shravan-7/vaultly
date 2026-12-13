@@ -197,7 +197,9 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
   const router = useRouter();
   const secrets = useMemo<CommandItem[]>(
     () =>
-      query.trim().length < 2
+      // Not while the results still belong to an earlier query: Enter would
+      // open a secret that no longer matches what's typed.
+      query.trim().length < 2 || settled !== query
         ? []
         : (secretHits.data?.results ?? []).map((s) => ({
             id: `secret-${s.id}`,
@@ -207,7 +209,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
             icon: KeyRound,
             run: () => router.push(`/vaults/${s.vaultId}/secrets/${s.id}`),
           })),
-    [query, secretHits.data, router],
+    [query, settled, secretHits.data, router],
   );
   const filtered = useMemo(() => [...commands, ...secrets], [commands, secrets]);
 

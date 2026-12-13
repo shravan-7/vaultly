@@ -103,6 +103,10 @@ type Secret struct {
 	SearchRank int
 }
 
+// SecretSearchMaxLen bounds a search: trigram matching a very long pattern is
+// costly.
+const SecretSearchMaxLen = 100
+
 // SecretExpiryWarnWindow is how far ahead a secret counts as expiring soon,
 // and when its warning goes out (Slice 5.3).
 const SecretExpiryWarnWindow = 7 * 24 * time.Hour
@@ -557,6 +561,9 @@ func normalizeFilter(filter *SecretFilter) (SecretFilter, error) {
 	}
 	f.Tags = tags
 	f.Search = strings.TrimSpace(f.Search)
+	if utf8.RuneCountInString(f.Search) > SecretSearchMaxLen {
+		return SecretFilter{}, invalidField("q", "must be at most %d characters", SecretSearchMaxLen)
+	}
 	return f, nil
 }
 
