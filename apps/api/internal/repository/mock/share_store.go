@@ -114,6 +114,17 @@ func (s *ShareLinkStore) GetByTokenHash(_ context.Context, tokenHash string) (se
 	return s.enrich(s.links[id]), nil
 }
 
+func (s *ShareLinkStore) RecordFailedUnlock(_ context.Context, id uuid.UUID) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.links[id]
+	if l == nil || l.FailedUnlocks >= service.ShareUnlockLifetimeMax {
+		return 0, service.ErrShareLinkLifetimeLocked
+	}
+	l.FailedUnlocks++
+	return l.FailedUnlocks, nil
+}
+
 func (s *ShareLinkStore) ConsumeView(_ context.Context, id uuid.UUID) (int, time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

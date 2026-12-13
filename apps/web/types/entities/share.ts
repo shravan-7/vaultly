@@ -1,7 +1,8 @@
 import type { SecretType } from "./secret";
 
 export type ShareTTL = "1h" | "24h" | "7d";
-export type ShareState = "active" | "expired" | "exhausted" | "revoked";
+/** `locked`: too many wrong passwords over the link's life (ADR-055). */
+export type ShareState = "active" | "expired" | "exhausted" | "revoked" | "locked";
 /** What the share links list can be narrowed to (the API's ?status=). */
 export type ShareStatusFilter = ShareState | "all";
 
@@ -54,6 +55,9 @@ export interface CreatedShareLink extends ShareLink {
 export interface PublicShare {
   secretType: SecretType | null;
   secretLabel: string | null;
+  /** The sharer's display name and the workspace's name; null until a protected link is unlocked. */
+  sharedBy: string | null;
+  workspaceName: string | null;
   passwordProtected: boolean;
   expiresAt: string;
   viewsRemaining: number | null;

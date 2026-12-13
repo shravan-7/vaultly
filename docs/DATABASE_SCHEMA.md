@@ -643,6 +643,7 @@ CREATE TABLE share_links (
     last_viewed_at      TIMESTAMPTZ,                    -- 000026: set with view_count
     notify_on_view      BOOLEAN     NOT NULL DEFAULT false, -- 000026: email the creator on a view
     last_notified_at    TIMESTAMPTZ,                    -- 000026: claim for the 5-minute email throttle
+    failed_unlocks      INT         NOT NULL DEFAULT 0, -- 000027: wrong passwords ever; capped at 700 (ADR-055)
 
     CONSTRAINT share_links_max_views_chk CHECK (max_views IS NULL OR max_views BETWEEN 1 AND 1000),
     CONSTRAINT share_links_view_count_chk CHECK (view_count >= 0 AND (max_views IS NULL OR view_count <= max_views))

@@ -12,7 +12,11 @@ import type {
 } from "@/types";
 
 export interface ShareInput {
-  ttl: ShareTTL;
+  /** A preset, or `expiresAt` (ISO) for a custom expiry: one of the two. */
+  ttl?: ShareTTL | undefined;
+  expiresAt?: string | undefined;
+  /** An older version to share; the current one when omitted. */
+  versionId?: string | undefined;
   maxViews?: number | undefined;
   password?: string | undefined;
   /** Email the creator when the link is opened. */

@@ -17,6 +17,7 @@ const TABS: { value: ShareStatusFilter; label: string; empty: string }[] = [
   { value: "expired", label: "Expired", empty: "No expired links." },
   { value: "revoked", label: "Revoked", empty: "No revoked links." },
   { value: "exhausted", label: "Used up", empty: "No links have run out of views." },
+  { value: "locked", label: "Locked", empty: "No links are locked." },
   { value: "all", label: "All", empty: "No share links yet." },
 ];
 

@@ -1563,7 +1563,10 @@ expired ones `422 secret_expired`.
 }
 ```
 
-`ttl`: `"1h"`, `"24h"`, `"7d"`. `maxViews`: 1–1000, omitted = unlimited.
+`ttl`: `"1h"`, `"24h"`, `"7d"`, **or** `expiresAt` (RFC 3339) between 5 minutes
+and 30 days from now; give one, never both (`400` otherwise). `versionId`
+(optional) shares that version of the secret instead of the current one; a
+version of another secret is `404` (Slice 5.2, ADR-055). `maxViews`: 1–1000, omitted = unlimited.
 `password`: 8–72 bytes, omitted = none. `notifyOnView` (default `false`):
 email the creator when the link is opened (Slice 5.1).
 
@@ -1863,14 +1866,15 @@ rows), streamed, with cells defused against spreadsheet formulas. Audited as
 
 Implemented in Slice 1.8 (ADR-006, ADR-036). A link's `state` is `active`,
 `expired` (past its expiry, or its secret/vault/workspace is gone),
-`exhausted` (no views left) or `revoked`.
+`exhausted` (no views left), `locked` (700 wrong passwords over its life,
+ADR-055) or `revoked`.
 
 ### GET /share-links
 
 **Auth required:** Yes · **Role:** owner, admin (every link); member (only their own); ADR-042 · **Header:** `X-Workspace-ID`
 
 **Query params:** `secretId` (one secret's links), `status` (`active` —
-default — `expired`, `revoked`, `exhausted` or `all`; anything else is a 400),
+default — `expired`, `revoked`, `exhausted`, `locked` or `all`; anything else is a 400),
 `page`, `perPage`
 
 Newest first. Items are the share link object from §9 without `token`/`path`
@@ -1953,6 +1957,8 @@ Without `reveal`: metadata only. **Never spends a view or decrypts.**
   "data": {
     "secretType": "api_key",
     "secretLabel": "Stripe Production",
+    "sharedBy": "Ada Lovelace",
+    "workspaceName": "Acme",
     "passwordProtected": false,
     "expiresAt": "2026-05-17T10:00:00Z",
     "viewsRemaining": 1,
@@ -1962,8 +1968,10 @@ Without `reveal`: metadata only. **Never spends a view or decrypts.**
 ```
 
 `viewsRemaining` is `null` for unlimited links. For a password-protected
-link, `secretType` and `secretLabel` are `null` here; they arrive with the
-values on the unlocked reveal.
+link, `secretType`, `secretLabel`, `sharedBy` and `workspaceName` are `null`
+here; they arrive with the values on the unlocked reveal. `sharedBy` is the
+sharer's display name, never their email, and `workspaceName` the only
+workspace field returned.
 
 With `reveal=true`: spends one view (atomically; concurrent recipients can't
 exceed `maxViews`) and returns the snapshot version's `fields`. A
@@ -1972,7 +1980,8 @@ from `/unlock`. Recorded as `share_link.viewed` (actor "share link
 recipient", with IP and user agent).
 
 **Errors:** `not_found`, `410 share_link_expired` (expired, revoked, or the
-secret is gone), `410 share_link_exhausted`, `401 invalid_auth` (protected
+secret is gone), `410 share_link_exhausted`, `410 share_link_locked`
+(too many wrong passwords over the link's life), `401 invalid_auth` (protected
 link without a valid unlock token)
 
 ---

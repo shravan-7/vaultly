@@ -770,12 +770,12 @@ A link's view history and last view, a status filter, and an opt-in email to the
 A custom expiry of up to 30 days, sharing an older version, and a public page that says who shared it.
 
 **Acceptance Criteria:**
-- [ ] A link can expire at any time from 5 minutes to 30 days ahead, and the server rejects anything outside that range
-- [ ] A link accepts at most 700 wrong passwords over its life, then refuses unlocks
-- [ ] A link can share an older version, and the public page shows that version's values
-- [ ] The public page names the sharer (display name) and the workspace, and nothing else about either; on a password link, only after unlocking
-- [ ] Integration tests cover the expiry bounds, the lifetime cap, version ownership (a version of another secret is rejected), and the public metadata with and without a password
-- [ ] E2E: share version 1 of a two-version secret with a custom expiry, open the link, and see version 1's values
+- [x] A link can expire at any time from 5 minutes to 30 days ahead, and the server rejects anything outside that range
+- [x] A link accepts at most 700 wrong passwords over its life, then refuses unlocks
+- [x] A link can share an older version, and the public page shows that version's values
+- [x] The public page names the sharer (display name) and the workspace, and nothing else about either; on a password link, only after unlocking
+- [x] Integration tests cover the expiry bounds, the lifetime cap, version ownership (a version of another secret is rejected), and the public metadata with and without a password
+- [x] E2E: share version 1 of a two-version secret with a custom expiry, open the link, and see version 1's values
 
 ---
 

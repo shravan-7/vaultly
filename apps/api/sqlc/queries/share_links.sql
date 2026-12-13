@@ -33,6 +33,7 @@ FOR UPDATE OF l;
 -- its creator losing access to the vault, including a grant expiring
 -- (ADR-044): a link never serves more than its creator could open.
 SELECT l.*, s.type AS secret_type, s.label AS secret_label, s.vault_id,
+       w.name AS workspace_name, u.full_name AS sharer_name,
        (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
         AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
         AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live
@@ -40,7 +41,17 @@ FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
 JOIN workspaces w ON w.id = l.workspace_id
+JOIN users u ON u.id = l.created_by
 WHERE l.token_hash = @token_hash;
+
+-- name: RecordShareLinkFailedUnlock :one
+-- Counts one wrong password against the link's lifetime cap, atomically. No
+-- row means the cap was already reached: the link takes no more guesses.
+UPDATE share_links
+SET failed_unlocks = failed_unlocks + 1
+WHERE id = @id
+  AND failed_unlocks < @lifetime_max::int
+RETURNING failed_unlocks;
 
 -- name: ConsumeShareLinkView :one
 -- Atomically spends one view of a usable link and returns the new count and
@@ -71,9 +82,10 @@ RETURNING l.view_count, l.last_viewed_at;
 -- viewer can open (ADR-044). With status, only links in that state; the
 -- CASE is the one definition of a link's state (ShareLink.State follows
 -- it): revoked, else expired (past its expiry, its secret expired, or its
--- creator lost access), else exhausted, else active.
+-- creator lost access), else exhausted, else locked (too many wrong
+-- passwords over its life, ADR-055), else active.
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        st.secret_live, st.state,
@@ -88,6 +100,7 @@ CROSS JOIN LATERAL (
                WHEN l.revoked_at IS NOT NULL THEN 'revoked'
                WHEN l.expires_at <= now() OR NOT x.secret_live THEN 'expired'
                WHEN l.max_views IS NOT NULL AND l.view_count >= l.max_views THEN 'exhausted'
+               WHEN l.failed_unlocks >= @unlock_cap::int THEN 'locked'
                ELSE 'active'
            END AS state
     FROM (SELECT (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
@@ -108,7 +121,7 @@ LIMIT @page_limit OFFSET @page_offset;
 -- the viewer can open (ADR-044). The caller still applies "a member sees
 -- only their own" (ADR-042).
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())

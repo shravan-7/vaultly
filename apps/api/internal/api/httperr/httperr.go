@@ -330,6 +330,8 @@ func fromShareError(err error) *apperrors.AppError {
 		return apperrors.NotFound("This share link doesn't exist.")
 	case errors.Is(err, service.ErrShareLinkExpired):
 		return apperrors.New(apperrors.ErrShareLinkExpired, "This share link has expired or been revoked.", http.StatusGone)
+	case errors.Is(err, service.ErrShareLinkLifetimeLocked):
+		return apperrors.New(apperrors.ErrShareLinkLocked, "This share link is locked after too many wrong passwords. Ask the sender for a new one.", http.StatusGone)
 	case errors.Is(err, service.ErrShareLinkExhausted):
 		return apperrors.New(apperrors.ErrShareLinkExhausted, "This share link has no views left.", http.StatusGone)
 	case errors.Is(err, service.ErrShareLinkWrongPassword):

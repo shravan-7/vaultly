@@ -14,6 +14,7 @@ const STATE_LABEL: Record<ShareState, string> = {
   expired: "Expired",
   revoked: "Revoked",
   exhausted: "Used up",
+  locked: "Locked",
 };
 
 function viewsText(l: Pick<ShareLinkDetail, "viewCount" | "maxViews">): string {

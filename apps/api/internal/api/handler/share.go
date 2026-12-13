@@ -98,9 +98,19 @@ func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	created, err := h.shares.Create(r.Context(), ref, userID, service.ShareInput{
-		TTL: req.TTL, MaxViews: req.MaxViews, Password: req.Password, NotifyOnView: req.NotifyOnView,
-	})
+	in := service.ShareInput{
+		TTL: req.TTL, ExpiresAt: req.ExpiresAt, MaxViews: req.MaxViews, Password: req.Password,
+		NotifyOnView: req.NotifyOnView,
+	}
+	if req.VersionID != nil {
+		id, parseErr := uuid.Parse(*req.VersionID)
+		if parseErr != nil {
+			h.fail(w, service.ErrSecretVersionNotFound, "Failed to create share link.")
+			return
+		}
+		in.VersionID = &id
+	}
+	created, err := h.shares.Create(r.Context(), ref, userID, in)
 	if err != nil {
 		h.fail(w, err, "Failed to create share link.")
 		return
@@ -226,6 +236,7 @@ func toPublicShare(l *service.ShareLink, fields service.SecretFields) dto.Public
 	if l.SecretType != "" {
 		secretType := string(l.SecretType)
 		out.SecretType, out.SecretLabel = &secretType, &l.SecretLabel
+		out.SharedBy, out.WorkspaceName = &l.SharerName, &l.WorkspaceName
 	}
 	if l.MaxViews != nil {
 		left := max(*l.MaxViews-l.ViewCount, 0)

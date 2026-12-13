@@ -1,6 +1,6 @@
 # ADR 036 — Share links: bound unlocks, atomic views, snapshot versions
 
-**Status:** Accepted
+**Status:** Accepted (§2, §4 and §9 amended by ADR-055)
 **Date:** 2026-12-05
 **Context:** API Service / Web
 

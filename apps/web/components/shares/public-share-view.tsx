@@ -21,8 +21,15 @@ function goneFrom(err: unknown): Phase {
   if (code === "share_link_exhausted") {
     return {
       kind: "gone",
-      title: "No views left",
-      message: "This link has been opened as many times as it allows.",
+      title: "This link has been used up",
+      message: "It has been opened as many times as it allows. Ask the sender for a new one.",
+    };
+  }
+  if (code === "share_link_locked") {
+    return {
+      kind: "gone",
+      title: "This link is locked",
+      message: "Too many wrong passwords were tried. Ask the sender for a new link.",
     };
   }
   if (code === "share_link_expired") {
@@ -158,7 +165,12 @@ function ShareBody({
 
   return (
     <section aria-labelledby="share-title">
-      <p className="env-num text-env-cream-dim text-[12px]">
+      {share.sharedBy && share.workspaceName && (
+        <p className="text-env-cream-strong text-[13.5px]">
+          Shared by {share.sharedBy} from {share.workspaceName}
+        </p>
+      )}
+      <p className="env-num text-env-cream-dim mt-1 text-[12px]">
         {spec ? spec.label : "Password protected"}
       </p>
       <h1

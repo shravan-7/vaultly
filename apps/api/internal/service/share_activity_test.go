@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -155,11 +156,11 @@ func TestParseShareStatus(t *testing.T) {
 	got, err := service.ParseShareStatus("")
 	require.NoError(t, err)
 	assert.Equal(t, service.ShareStatusActive, got, "active unless asked otherwise")
-	for _, ok := range []string{"active", "expired", "revoked", "exhausted", "all"} {
+	for _, ok := range []string{"active", "expired", "revoked", "exhausted", "locked", "all"} {
 		_, err = service.ParseShareStatus(ok)
 		require.NoError(t, err, ok)
 	}
-	_, err = service.ParseShareStatus("locked")
+	_, err = service.ParseShareStatus("bogus")
 	require.ErrorIs(t, err, service.ErrInvalidSecret)
 }
 
@@ -175,4 +176,54 @@ func TestBrowserSummary(t *testing.T) {
 	} {
 		assert.Equal(t, want, service.BrowserSummary(ua))
 	}
+}
+
+func TestShareOptions_CustomExpiryAndLifetimeState(t *testing.T) {
+	ctx := asOwner(context.Background())
+	f := newShareFixture(t)
+	at := func(d time.Duration) *time.Time { t := time.Now().Add(d); return &t }
+
+	for name, in := range map[string]service.ShareInput{
+		"too soon":      {ExpiresAt: at(4 * time.Minute)},
+		"too far":       {ExpiresAt: at(31 * 24 * time.Hour)},
+		"both":          {TTL: "1h", ExpiresAt: at(time.Hour)},
+		"neither":       {},
+		"bad version":   {TTL: "1h", VersionID: ptr(uuid.New())},
+		"short preset":  {TTL: "5m"},
+		"past":          {ExpiresAt: at(-time.Minute)},
+		"preset passes": {TTL: "1h"},
+	} {
+		_, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, in)
+		if name == "preset passes" {
+			require.NoError(t, err, name)
+			continue
+		}
+		require.Errorf(t, err, name)
+	}
+	created, err := f.shares.Create(ctx, f.ref(f.secret.ID), f.user, service.ShareInput{ExpiresAt: at(29 * 24 * time.Hour)})
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now().Add(29*24*time.Hour), created.Link.ExpiresAt, time.Second)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestShareOptions_LifetimeCapLocksTheLink(t *testing.T) {
+	ctx := asOwner(context.Background())
+	f := newShareFixture(t)
+	created := f.share(t, service.ShareInput{TTL: "7d", Password: "correct horse"})
+	for range service.ShareUnlockLifetimeMax - 1 {
+		_, err := f.links.RecordFailedUnlock(ctx, created.Link.ID)
+		require.NoError(t, err)
+	}
+	_, err := f.shares.Unlock(ctx, created.Token, "wrong password")
+	require.ErrorIs(t, err, service.ErrShareLinkWrongPassword, "the 700th is still a wrong password")
+	_, err = f.shares.Unlock(ctx, created.Token, "correct horse")
+	require.ErrorIs(t, err, service.ErrShareLinkLifetimeLocked, "then nothing unlocks")
+	_, err = f.shares.Inspect(ctx, created.Token)
+	require.ErrorIs(t, err, service.ErrShareLinkLifetimeLocked)
+
+	page, err := f.shares.List(ctx, f.ws, nil, service.ShareStatusLocked, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, page.Links, 1)
+	assert.Equal(t, service.ShareStateLocked, page.Links[0].State(time.Now()))
 }
