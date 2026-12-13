@@ -47,7 +47,8 @@ function useUrlFilters(): [SecretFilters, (next: SecretFilters) => void] {
 
 export function SecretList({ vault }: { vault: Vault }) {
   const [filters, setFilters] = useUrlFilters();
-  const [panelOpen, setPanelOpen] = useState(false);
+  // Open from the start when the URL already carries filters (a reload, a shared link).
+  const [panelOpen, setPanelOpen] = useState(() => hasFilters(filters));
   const canCreate = useCan()("edit_secrets");
   const searchRef = useRef<HTMLInputElement>(null);
 
