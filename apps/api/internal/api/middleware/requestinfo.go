@@ -22,9 +22,6 @@ func RequestInfo(next http.Handler) http.Handler {
 		// A cut can split a multi-byte character, and Postgres refuses
 		// invalid UTF-8 in TEXT.
 		ua = strings.ToValidUTF8(ua, "")
-		// A cut can split a multi-byte character, and Postgres refuses
-		// invalid UTF-8 in TEXT.
-		ua = strings.ToValidUTF8(ua, "")
 		ctx := service.WithRequestInfo(r.Context(), service.RequestInfo{
 			IP:        ClientIPFromContext(r.Context()),
 			UserAgent: ua,
