@@ -89,7 +89,7 @@ test("a one-view link opens once without an account, then is spent", async ({
 
   // The owner sees it spent, and the opening in the audit log.
   await page.goto("/share-links");
-  await page.getByRole("tab", { name: "Used up" }).click();
+  await page.getByRole("button", { name: "Used up", exact: true }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Orders DB" })).toContainText(
     "exhausted",
   );
@@ -188,7 +188,7 @@ test("the creator sees who opened a link, and is emailed when it opens", async (
     .getByRole("button", { name: "Revoke link" })
     .click();
   await expect(sheet).toBeHidden();
-  await page.getByRole("tab", { name: "Revoked" }).click();
+  await page.getByRole("button", { name: "Revoked", exact: true }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Orders DB" })).toContainText(
     "revoked",
   );

@@ -7,7 +7,14 @@ import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import { useRevokeShareLink, useShareLinkDetail } from "@/lib/shares/hooks";
 import { shareService } from "@/services/shares";
-import type { ShareLinkDetail, ShareView } from "@/types";
+import type { ShareLinkDetail, ShareState, ShareView } from "@/types";
+
+const STATE_LABEL: Record<ShareState, string> = {
+  active: "Active",
+  expired: "Expired",
+  revoked: "Revoked",
+  exhausted: "Used up",
+};
 
 function viewsText(l: Pick<ShareLinkDetail, "viewCount" | "maxViews">): string {
   return l.maxViews !== null ? `${l.viewCount} / ${l.maxViews}` : `${l.viewCount}, no limit`;
@@ -48,7 +55,9 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
   const [older, setOlder] = useState<ShareView[]>([]);
   const [cursor, setCursor] = useState(link.nextCursor);
   const [loadingOlder, setLoadingOlder] = useState(false);
-  const views = [...link.views, ...older];
+  // A refetch can move rows from the newest page into the ones loaded
+  // earlier, so merge by id.
+  const views = [...new Map([...link.views, ...older].map((v) => [v.id, v])).values()];
 
   const loadOlder = async () => {
     setLoadingOlder(true);
@@ -66,7 +75,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
   return (
     <div className="mt-5 space-y-6">
       <dl className="env-num grid grid-cols-2 gap-x-4 gap-y-4 text-[12.5px] sm:grid-cols-3">
-        <Item label="Status" value={link.state} />
+        <Item label="Status" value={STATE_LABEL[link.state]} />
         <Item label="Views" value={viewsText(link)} />
         <Item label="Version" value={`v${link.versionNumber}`} />
         <Item label="Expires" value={formatDateTime(link.expiresAt)} />

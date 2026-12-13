@@ -40,13 +40,12 @@ export function ShareLinksView() {
                     : `Links you created for secrets in ${workspace.name}. Create them from a secret's page.`
                 }
               />
-              <div role="tablist" aria-label="Link status" className="mt-6 flex flex-wrap gap-2">
+              <div role="group" aria-label="Link status" className="mt-6 flex flex-wrap gap-2">
                 {TABS.map((t) => (
                   <button
                     key={t.value}
                     type="button"
-                    role="tab"
-                    aria-selected={status === t.value}
+                    aria-pressed={status === t.value}
                     className={status === t.value ? buttonStyles.outline : buttonStyles.ghost}
                     onClick={() => setStatus(t.value)}
                   >
@@ -54,7 +53,7 @@ export function ShareLinksView() {
                   </button>
                 ))}
               </div>
-              <div className="mt-6" role="tabpanel" aria-label={tab?.label}>
+              <div className="mt-6">
                 <ShareLinkList status={status} showSecret emptyText={tab?.empty ?? ""} />
               </div>
             </>
