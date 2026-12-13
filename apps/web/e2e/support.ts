@@ -420,6 +420,12 @@ const WORKSPACE = {
  * the shim once that endpoint exists.
  */
 export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic): Promise<void> {
+  // The dashboard's "expiring soon" card (Slice 5.3) asks about the pinned,
+  // made-up workspace below, which the real API doesn't know. These scenarios
+  // are about auth, so it gets an empty answer and no part in the traffic.
+  await page.route(/\/api\/v1\/secrets\/expiring(\?.*)?$/, (route) =>
+    route.fulfill({ json: { data: [], meta: null, error: null } }),
+  );
   await page.route(/\/api\/v1\/(workspaces|access-requests)(\?.*)?$/, async (route) => {
     const request = route.request();
     const endpoint: DataEndpoint = new URL(request.url()).pathname.endsWith("/workspaces")
