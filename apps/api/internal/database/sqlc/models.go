@@ -524,6 +524,7 @@ type ShareLink struct {
 	LastViewedAt    pgtype.Timestamptz `json:"last_viewed_at"`
 	NotifyOnView    bool               `json:"notify_on_view"`
 	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
+	FailedUnlocks   int32              `json:"failed_unlocks"`
 }
 
 type ShareLinkView struct {

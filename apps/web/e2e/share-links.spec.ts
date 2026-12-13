@@ -31,17 +31,38 @@ async function seedSecret(page: Page, request: Parameters<typeof seedWorkspace>[
   expect(res.status()).toBe(201);
   const secretId = ((await res.json()) as { data: { id: string } }).data.id;
   await signInForFeatureTest(page, email);
-  return { secretUrl: `/vaults/${vaultId}/secrets/${secretId}`, email };
+  return {
+    secretUrl: `/vaults/${vaultId}/secrets/${secretId}`,
+    email,
+    vaultId,
+    secretId,
+    ws,
+    token,
+  };
 }
 
 /** Create a link from the secret page; returns its URL (shown once). */
 async function createLink(
   page: Page,
-  options: { views: string; password?: string; notify?: boolean },
+  options: {
+    views: string;
+    password?: string;
+    notify?: boolean;
+    /** A custom expiry, as yyyy-mm-ddThh:mm local time. */
+    customAt?: string;
+    /** The version to share, as the select's label. */
+    version?: string;
+  },
 ) {
   await page.getByRole("button", { name: "Share", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /^Share / });
-  await dialog.getByRole("radio", { name: "24 hours" }).click();
+  if (options.customAt) {
+    await dialog.getByRole("radio", { name: "Custom" }).click();
+    await dialog.getByLabel("Expires at").fill(options.customAt);
+  } else {
+    await dialog.getByRole("radio", { name: "24 hours" }).click();
+  }
+  if (options.version) await dialog.getByLabel("Version").selectOption({ label: options.version });
   await dialog.getByLabel("View limit").selectOption(options.views);
   if (options.password) {
     // Too short is caught before anything is sent.
@@ -84,7 +105,7 @@ test("a one-view link opens once without an account, then is spent", async ({
   await expect(visitor.getByText("db.example.test", { exact: true })).toBeVisible();
 
   await visitor.reload();
-  await expect(visitor.getByRole("heading", { name: "No views left" })).toBeVisible();
+  await expect(visitor.getByRole("heading", { name: "This link has been used up" })).toBeVisible();
   await recipient.close();
 
   // The owner sees it spent, and the opening in the audit log.
@@ -192,4 +213,48 @@ test("the creator sees who opened a link, and is emailed when it opens", async (
   await expect(page.getByRole("listitem").filter({ hasText: "Orders DB" })).toContainText(
     "revoked",
   );
+});
+
+test("a link shares an older version with a custom expiry, and says who sent it", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const { secretUrl, vaultId, secretId, ws, token } = await seedSecret(page, request);
+  const edit = await request.patch(`${API_BASE}/vaults/${vaultId}/secrets/${secretId}`, {
+    headers: { Authorization: `Bearer ${token}`, "X-Workspace-ID": ws },
+    data: { fields: { host: "db.example.test", password: "rotated-pw-value" } },
+  });
+  expect(edit.status()).toBe(200);
+  await page.goto(secretUrl);
+
+  // Four days ahead, local time.
+  const at = new Date(Date.now() + 4 * 86_400_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const customAt = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /^Share / });
+  await dialog.getByRole("radio", { name: "Custom" }).click();
+  // Past the 30-day limit is refused before anything is sent.
+  await dialog.getByLabel("Expires at").fill("2099-01-01T10:00");
+  await dialog.getByRole("button", { name: "Create link" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText(/at most 30 days/);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  const url = await createLink(page, { views: "", customAt, version: "v1" });
+
+  const recipient = await browser.newContext();
+  const visitor = await recipient.newPage();
+  await visitor.goto(url);
+  await expect(visitor.getByText(/^Shared by .+ from Acme/)).toBeVisible();
+  await visitor.getByRole("button", { name: "Open the secret" }).click();
+  await expect(visitor.getByText("shared-pw-value", { exact: true })).toBeVisible();
+  await expect(visitor.getByText("rotated-pw-value")).toHaveCount(0);
+  await recipient.close();
+
+  // The list shows the version and the expiry days ahead.
+  await page.goto("/share-links");
+  const row = page.getByRole("listitem").filter({ hasText: "Orders DB" });
+  await expect(row).toContainText("v1");
+  await expect(row).toContainText("in 4 days");
 });

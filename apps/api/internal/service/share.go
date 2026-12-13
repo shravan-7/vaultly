@@ -26,6 +26,9 @@ var (
 	ErrShareLinkWrongPassword = errors.New("wrong share link password")
 	// ErrShareLinkLocked: too many wrong passwords for this link.
 	ErrShareLinkLocked = errors.New("share link locked after too many attempts")
+	// ErrShareLinkLifetimeLocked: the link has had too many wrong passwords
+	// over its life (ShareUnlockLifetimeMax) and takes no more guesses.
+	ErrShareLinkLifetimeLocked = errors.New("share link locked for good after too many wrong passwords")
 	// ErrShareLinkNeedsUnlock: a password-protected link was revealed
 	// without a valid unlock token.
 	ErrShareLinkNeedsUnlock = errors.New("share link must be unlocked first")
@@ -53,6 +56,12 @@ const (
 	SharePasswordMinLen = 8
 	SharePasswordMaxLen = 72 // bcrypt's input limit
 	ShareUnlockTTL      = 5 * time.Minute
+	// ShareMinExpiry and ShareMaxExpiry bound a custom expiry (ADR-055).
+	ShareMinExpiry = 5 * time.Minute
+	ShareMaxExpiry = 30 * 24 * time.Hour
+	// ShareUnlockLifetimeMax is the wrong passwords a link accepts in its
+	// whole life, however many addresses they come from (ADR-055).
+	ShareUnlockLifetimeMax = 700
 	// ShareViewHistoryMax is how many view rows a link keeps when it has no
 	// view limit (a limited link keeps at most ShareMaxViewsLimit anyway).
 	ShareViewHistoryMax = 1000
@@ -102,6 +111,13 @@ type ShareLink struct {
 	RevokedAt     *time.Time
 	CreatedBy     uuid.UUID
 	CreatedAt     time.Time
+	// FailedUnlocks is the wrong passwords the link has had, for ever.
+	FailedUnlocks int
+	// WorkspaceName and SharerName say who shared it, for the recipient.
+	// Loaded by the public lookup only; the sharer is named by display name,
+	// never by email.
+	WorkspaceName string
+	SharerName    string
 	// LastViewedAt is when the link was last opened; nil if never.
 	LastViewedAt *time.Time
 	// NotifyOnView: the creator is emailed when the link is opened.
@@ -121,6 +137,7 @@ const (
 	ShareStateExpired   ShareState = "expired"
 	ShareStateExhausted ShareState = "exhausted"
 	ShareStateRevoked   ShareState = "revoked"
+	ShareStateLocked    ShareState = "locked"
 )
 
 // State is the link's state at now.
@@ -132,6 +149,8 @@ func (l *ShareLink) State(now time.Time) ShareState {
 		return ShareStateExpired
 	case l.MaxViews != nil && l.ViewCount >= *l.MaxViews:
 		return ShareStateExhausted
+	case l.FailedUnlocks >= ShareUnlockLifetimeMax:
+		return ShareStateLocked
 	default:
 		return ShareStateActive
 	}
@@ -147,6 +166,7 @@ const (
 	ShareStatusExpired   ShareStatusFilter = "expired"
 	ShareStatusRevoked   ShareStatusFilter = "revoked"
 	ShareStatusExhausted ShareStatusFilter = "exhausted"
+	ShareStatusLocked    ShareStatusFilter = "locked"
 	ShareStatusAll       ShareStatusFilter = "all"
 )
 
@@ -155,10 +175,10 @@ func ParseShareStatus(raw string) (ShareStatusFilter, error) {
 	switch f := ShareStatusFilter(raw); f {
 	case "":
 		return ShareStatusActive, nil
-	case ShareStatusActive, ShareStatusExpired, ShareStatusRevoked, ShareStatusExhausted, ShareStatusAll:
+	case ShareStatusActive, ShareStatusExpired, ShareStatusRevoked, ShareStatusExhausted, ShareStatusLocked, ShareStatusAll:
 		return f, nil
 	default:
-		return "", invalidField("status", "must be one of: active, expired, revoked, exhausted, all")
+		return "", invalidField("status", "must be one of: active, expired, revoked, exhausted, locked, all")
 	}
 }
 
@@ -240,6 +260,10 @@ type ShareLinkStore interface {
 	Create(ctx context.Context, rec *NewShareLinkRecord) (ShareLink, error)
 	// GetByTokenHash returns the link for a token hash, or ErrShareLinkNotFound.
 	GetByTokenHash(ctx context.Context, tokenHash string) (ShareLink, error)
+	// RecordFailedUnlock counts a wrong password against the link's lifetime
+	// cap and returns the new total, or ErrShareLinkLifetimeLocked if the cap
+	// was already reached.
+	RecordFailedUnlock(ctx context.Context, id uuid.UUID) (int, error)
 	// ConsumeView atomically spends one view of a usable link and returns
 	// the new count and the view's time, or ErrShareLinkUnusable.
 	ConsumeView(ctx context.Context, id uuid.UUID) (count int, viewedAt time.Time, err error)
@@ -328,9 +352,15 @@ func NewShareService(d *ShareDeps) *ShareService {
 
 // ShareInput is a new link's options.
 type ShareInput struct {
-	TTL      string
-	MaxViews *int
-	Password string
+	// TTL is a preset ("1h", "24h", "7d"); ExpiresAt a custom expiry between
+	// ShareMinExpiry and ShareMaxExpiry ahead. Exactly one is given.
+	TTL       string
+	ExpiresAt *time.Time
+	// VersionID shares an older version of the secret; nil shares the
+	// current one.
+	VersionID *uuid.UUID
+	MaxViews  *int
+	Password  string
 	// NotifyOnView emails the creator when the link is opened.
 	NotifyOnView bool
 }
@@ -357,13 +387,22 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
-	version, err := s.secrets.CurrentVersion(ctx, ref)
+	var version SecretVersion
+	if in.VersionID != nil {
+		// Must be a version of this very secret (ErrSecretVersionNotFound).
+		version, err = s.secrets.GetVersion(ctx, ref, *in.VersionID)
+	} else {
+		version, err = s.secrets.CurrentVersion(ctx, ref)
+	}
 	if err != nil {
 		return CreatedShareLink{}, err
 	}
 	token, err := opaquetoken.Generate(ttl)
 	if err != nil {
 		return CreatedShareLink{}, fmt.Errorf("generate share token: %w", err)
+	}
+	if in.ExpiresAt != nil {
+		token.ExpiresAt = in.ExpiresAt.UTC() // exactly what was asked for
 	}
 
 	var link ShareLink
@@ -379,7 +418,7 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 		}
 		link.SecretLabel, link.VaultID, link.VersionNumber = secret.Label, ref.VaultID, version.Number
 		return s.record(ctx, &link, actor(userID), "", AuditShareLinkCreated, map[string]any{
-			"ttl": in.TTL, "maxViews": in.MaxViews, "passwordProtected": passwordHash != "",
+			"ttl": ttlLabel(&in), "maxViews": in.MaxViews, "passwordProtected": passwordHash != "",
 			"notifyOnView": in.NotifyOnView, metaVersion: version.Number, "expiresAt": link.ExpiresAt.UTC().Format(time.RFC3339),
 		})
 	})
@@ -407,11 +446,41 @@ func (s *ShareService) shareable(ctx context.Context, ref SecretRef) (Secret, er
 	return secret, nil
 }
 
+// ttlLabel is how the audit log names a link's lifetime: the preset, or
+// "custom".
+func ttlLabel(in *ShareInput) string {
+	if in.ExpiresAt != nil {
+		return "custom"
+	}
+	return in.TTL
+}
+
+// shareLifetime is how long the new link lasts: a preset, or the time until
+// a custom expiry, which must be 5 minutes to 30 days ahead (ADR-055).
+func (s *ShareService) shareLifetime(in *ShareInput) (time.Duration, error) {
+	switch {
+	case in.ExpiresAt != nil && in.TTL != "":
+		return 0, invalidField("expiresAt", "give a ttl or an expiresAt, not both")
+	case in.ExpiresAt != nil:
+		ttl := in.ExpiresAt.Sub(s.now())
+		if ttl < ShareMinExpiry || ttl > ShareMaxExpiry {
+			return 0, invalidField("expiresAt", "must be between 5 minutes and 30 days from now")
+		}
+		return ttl, nil
+	default:
+		ttl, ok := ShareTTLs[in.TTL]
+		if !ok {
+			return 0, invalidField("ttl", "must be one of: 1h, 24h, 7d, or give an expiresAt")
+		}
+		return ttl, nil
+	}
+}
+
 // prepareShare validates a new link's options and hashes its password.
 func (s *ShareService) prepareShare(in ShareInput) (time.Duration, string, error) {
-	ttl, ok := ShareTTLs[in.TTL]
-	if !ok {
-		return 0, "", invalidField("ttl", "must be one of: 1h, 24h, 7d")
+	ttl, err := s.shareLifetime(&in)
+	if err != nil {
+		return 0, "", err
 	}
 	if in.MaxViews != nil && (*in.MaxViews < 1 || *in.MaxViews > ShareMaxViewsLimit) {
 		return 0, "", invalidField("maxViews", "must be between 1 and %d", ShareMaxViewsLimit)
@@ -462,6 +531,8 @@ func (s *ShareService) lookup(ctx context.Context, token string) (ShareLink, str
 
 func stateErr(state ShareState) error {
 	switch state {
+	case ShareStateLocked:
+		return ErrShareLinkLifetimeLocked
 	case ShareStateRevoked, ShareStateExpired:
 		return ErrShareLinkExpired
 	case ShareStateExhausted:
@@ -483,6 +554,7 @@ func (s *ShareService) Inspect(ctx context.Context, token string) (ShareLink, er
 	}
 	if link.PasswordProtected() {
 		link.SecretLabel, link.SecretType = "", ""
+		link.SharerName, link.WorkspaceName = "", ""
 	}
 	return link, nil
 }
@@ -503,7 +575,11 @@ func (s *ShareService) Unlock(ctx context.Context, token, password string) (stri
 		return "", err
 	}
 	if bcrypt.CompareHashAndPassword([]byte(link.PasswordHash), []byte(password)) != nil {
-		if recErr := s.record(ctx, &link, nil, shareRecipient, AuditShareLinkUnlockFailed, map[string]any{"attempt": n}); recErr != nil {
+		failures, countErr := s.links.RecordFailedUnlock(ctx, link.ID)
+		if countErr != nil {
+			return "", countErr
+		}
+		if recErr := s.record(ctx, &link, nil, shareRecipient, AuditShareLinkUnlockFailed, map[string]any{"attempt": n, "linkFailures": failures}); recErr != nil {
 			return "", recErr
 		}
 		return "", ErrShareLinkWrongPassword

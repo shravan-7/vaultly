@@ -58,6 +58,7 @@ const (
 	// Resource errors
 	ErrShareLinkExpired   ErrorCode = "share_link_expired"
 	ErrShareLinkExhausted ErrorCode = "share_link_exhausted"
+	ErrShareLinkLocked    ErrorCode = "share_link_locked"
 	ErrSecretExpired      ErrorCode = "secret_expired"
 
 	// Rate limiting

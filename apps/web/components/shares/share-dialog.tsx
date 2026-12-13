@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, Copy } from "lucide-react";
@@ -15,6 +15,7 @@ import {
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
+import { useSecretVersions } from "@/lib/secrets/hooks";
 import { useCreateShareLink } from "@/lib/shares/hooks";
 import { SHARE_TTLS, type CreatedShareLink, type Secret, type ShareTTL } from "@/types";
 
@@ -22,25 +23,80 @@ import { SHARE_TTLS, type CreatedShareLink, type Secret, type ShareTTL } from "@
 const SHARE_PASSWORD_MIN = 8;
 const SHARE_PASSWORD_MAX_BYTES = 72;
 
-const schema = z.object({
-  ttl: z.enum(["1h", "24h", "7d"] as const satisfies readonly ShareTTL[]),
-  views: z.string(),
-  notifyOnView: z.boolean(),
-  password: z
-    .string()
-    .refine(
-      (p) => p === "" || p.length >= SHARE_PASSWORD_MIN,
-      `Use at least ${SHARE_PASSWORD_MIN} characters, or leave the password empty.`,
-    )
-    .refine(
-      (p) => new TextEncoder().encode(p).length <= SHARE_PASSWORD_MAX_BYTES,
-      "That password is too long.",
-    ),
+/** A custom expiry is 5 minutes to 30 days ahead (ADR-055); the form keeps clear of both edges so a slow clock can't tip it over. */
+const CUSTOM_MIN_MINUTES = 10;
+const CUSTOM_MAX_MINUTES = 30 * 24 * 60 - 10;
+
+/** yyyy-mm-ddThh:mm in local time, for <input type="datetime-local">. */
+function localInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+
+const PRESET_MS: Record<ShareTTL, number> = {
+  "1h": 3_600_000,
+  "24h": 86_400_000,
+  "7d": 604_800_000,
+};
+
+const summaryFormat = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
 });
+
+const schema = z
+  .object({
+    ttl: z.enum(["1h", "24h", "7d", "custom"] as const),
+    customAt: z.string(),
+    versionId: z.string(),
+    views: z.string(),
+    notifyOnView: z.boolean(),
+    password: z
+      .string()
+      .refine(
+        (p) => p === "" || p.length >= SHARE_PASSWORD_MIN,
+        `Use at least ${SHARE_PASSWORD_MIN} characters, or leave the password empty.`,
+      )
+      .refine(
+        (p) => new TextEncoder().encode(p).length <= SHARE_PASSWORD_MAX_BYTES,
+        "That password is too long.",
+      ),
+  })
+  .superRefine((v, ctx) => {
+    if (v.ttl !== "custom") return;
+    const at = new Date(v.customAt).getTime();
+    if (!v.customAt || Number.isNaN(at)) {
+      ctx.addIssue({ code: "custom", path: ["customAt"], message: "Pick a date and time." });
+    } else if (at < inMinutes(CUSTOM_MIN_MINUTES).getTime()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["customAt"],
+        message: "Pick a time at least 10 minutes from now.",
+      });
+    } else if (at > inMinutes(CUSTOM_MAX_MINUTES).getTime()) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["customAt"],
+        message: "Links last at most 30 days.",
+      });
+    }
+  });
 
 type FormValues = z.infer<typeof schema>;
 
-const DEFAULTS: FormValues = { ttl: "24h", views: "1", password: "", notifyOnView: false };
+const DEFAULTS: FormValues = {
+  ttl: "24h",
+  customAt: "",
+  versionId: "",
+  views: "1",
+  password: "",
+  notifyOnView: false,
+};
 
 const VIEW_OPTIONS = [
   { value: "", label: "Unlimited" },
@@ -69,6 +125,7 @@ export function ShareDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const create = useCreateShareLink(vaultId, secret.id);
+  const versions = useSecretVersions(vaultId, secret.id);
   const [created, setCreated] = useState<CreatedShareLink | null>(null);
   const [copied, setCopied] = useState(false);
   const {
@@ -79,6 +136,9 @@ export function ShareDialog({
     setError,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: DEFAULTS });
+
+  const ttl = useWatch({ control, name: "ttl" });
+  const versionId = useWatch({ control, name: "versionId" });
 
   const close = (next: boolean) => {
     if (create.isPending) return;
@@ -92,14 +152,17 @@ export function ShareDialog({
 
   const url = created ? `${window.location.origin}${created.path}` : "";
 
-  const onSubmit = async ({ ttl, views, password, notifyOnView }: FormValues) => {
+  const onSubmit = async (values: FormValues) => {
     try {
       setCreated(
         await create.mutateAsync({
-          ttl,
-          maxViews: views ? Number(views) : undefined,
-          password: password || undefined,
-          notifyOnView,
+          ...(values.ttl === "custom"
+            ? { expiresAt: new Date(values.customAt).toISOString() }
+            : { ttl: values.ttl }),
+          versionId: values.versionId || undefined,
+          maxViews: values.views ? Number(values.views) : undefined,
+          password: values.password || undefined,
+          notifyOnView: values.notifyOnView,
         }),
       );
     } catch (err) {
@@ -124,7 +187,7 @@ export function ShareDialog({
       description={
         created
           ? "Copy it now: it won't be shown again. Send any password separately."
-          : `Anyone with the link can open version ${secret.currentVersionNumber} without an account, within the limits you set. Every opening is logged.`
+          : `Anyone with the link can open ${versionId ? "the version you pick" : `version ${secret.currentVersionNumber}`} without an account, within the limits you set. Every opening is logged.`
       }
     >
       {created ? (
@@ -181,8 +244,8 @@ export function ShareDialog({
               control={control}
               name="ttl"
               render={({ field }) => (
-                <div role="radiogroup" className="mt-2 grid grid-cols-3 gap-2">
-                  {SHARE_TTLS.map((t) => (
+                <div role="radiogroup" className="mt-2 grid grid-cols-4 gap-2">
+                  {[...SHARE_TTLS, { value: "custom" as const, label: "Custom" }].map((t) => (
                     <button
                       key={t.value}
                       type="button"
@@ -202,6 +265,44 @@ export function ShareDialog({
               )}
             />
           </fieldset>
+          {ttl === "custom" && (
+            <div>
+              <label htmlFor="share-custom-at" className={labelStyles}>
+                Expires at
+              </label>
+              <input
+                id="share-custom-at"
+                type="datetime-local"
+                min={localInput(inMinutes(CUSTOM_MIN_MINUTES))}
+                max={localInput(inMinutes(CUSTOM_MAX_MINUTES))}
+                aria-invalid={errors.customAt ? true : undefined}
+                aria-describedby={errors.customAt ? "share-custom-at-error" : undefined}
+                {...register("customAt")}
+                className={`${fieldStyles} mt-2`}
+              />
+              {errors.customAt && (
+                <p id="share-custom-at-error" role="alert" className={fieldErrorStyles}>
+                  {errors.customAt.message}
+                </p>
+              )}
+            </div>
+          )}
+          <div>
+            <label htmlFor="share-version" className={labelStyles}>
+              Version
+            </label>
+            <select id="share-version" {...register("versionId")} className={`${fieldStyles} mt-2`}>
+              <option value="">Current (v{secret.currentVersionNumber})</option>
+              {(versions.data ?? [])
+                .filter((v) => !v.isCurrent)
+                .map((v) => (
+                  <option key={v.id} value={v.id}>
+                    v{v.versionNumber}
+                    {v.versionLabel ? ` · ${v.versionLabel}` : ""}
+                  </option>
+                ))}
+            </select>
+          </div>
           <div>
             <label htmlFor="share-views" className={labelStyles}>
               View limit
@@ -235,6 +336,7 @@ export function ShareDialog({
               </p>
             )}
           </div>
+          <SummaryLine control={control} />
           <label className="flex items-start gap-3">
             <input
               type="checkbox"
@@ -270,5 +372,30 @@ export function ShareDialog({
         </form>
       )}
     </Modal>
+  );
+}
+
+/**
+ * SummaryLine - the link in one line, e.g. "Expires Fri 12 Dec, 14:00 · 1
+ * view · password". It lives inside the form so "now" is taken when the form
+ * opens, not while the page is rendering.
+ */
+function SummaryLine({ control }: { control: Control<FormValues> }) {
+  const [openedAt] = useState(() => Date.now());
+  const [ttl, customAt, views, password, notifyOnView] = useWatch({
+    control,
+    name: ["ttl", "customAt", "views", "password", "notifyOnView"],
+  });
+  const expiry = ttl === "custom" ? new Date(customAt) : new Date(openedAt + PRESET_MS[ttl]);
+  const summary = [
+    Number.isNaN(expiry.getTime()) ? "Pick an expiry" : `Expires ${summaryFormat.format(expiry)}`,
+    views === "" ? "unlimited views" : `${views} ${views === "1" ? "view" : "views"}`,
+    password ? "password" : "no password",
+    ...(notifyOnView ? ["email on open"] : []),
+  ].join(" · ");
+  return (
+    <p className="env-num text-env-cream-mid text-[12px]" aria-live="polite">
+      {summary}
+    </p>
   );
 }

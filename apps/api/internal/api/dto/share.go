@@ -1,9 +1,16 @@
 package dto
 
+import "time"
+
 // CreateShareLinkRequest is the POST /vaults/{id}/secrets/{sid}/share body.
 type CreateShareLinkRequest struct {
-	TTL      string `json:"ttl" validate:"required,oneof=1h 24h 7d"`
-	MaxViews *int   `json:"maxViews" validate:"omitempty,min=1,max=1000"`
+	// TTL is a preset; ExpiresAt a custom expiry 5 minutes to 30 days ahead.
+	// Give one of them.
+	TTL       string     `json:"ttl" validate:"omitempty,oneof=1h 24h 7d"`
+	ExpiresAt *time.Time `json:"expiresAt"`
+	// VersionID shares an older version of the secret (default: current).
+	VersionID *string `json:"versionId" validate:"omitempty,uuid"`
+	MaxViews  *int    `json:"maxViews" validate:"omitempty,min=1,max=1000"`
 	// Password is optional; 8-72 bytes when set (bcrypt's limit).
 	Password string `json:"password" validate:"omitempty,min=8,max=72"`
 	// NotifyOnView emails the creator when the link is opened.
@@ -60,8 +67,13 @@ type CreatedShareLinkResponse struct {
 // reveal; SecretType and SecretLabel are null for a password-protected link
 // until it is unlocked and revealed.
 type PublicShareResponse struct {
-	SecretType        *string           `json:"secretType"`
-	SecretLabel       *string           `json:"secretLabel"`
+	SecretType  *string `json:"secretType"`
+	SecretLabel *string `json:"secretLabel"`
+	// SharedBy is the sharer's display name and WorkspaceName the workspace's
+	// name: nothing else about either. Null on a password-protected link
+	// until it is unlocked.
+	SharedBy          *string           `json:"sharedBy"`
+	WorkspaceName     *string           `json:"workspaceName"`
 	PasswordProtected bool              `json:"passwordProtected"`
 	ExpiresAt         string            `json:"expiresAt"`
 	ViewsRemaining    *int              `json:"viewsRemaining"`

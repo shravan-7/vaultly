@@ -31,11 +31,11 @@ type Querier interface {
 	ClearEmailCodeFailures(ctx context.Context, id pgtype.UUID) error
 	// Atomically spends one view of a usable link and returns the new count and
 	// when the view happened (also the history row's time).
-	// No row means the link isn't usable (revoked, expired or exhausted, or its
+	// No row means the link isn't usable (revoked, expired, exhausted or locked, or its
 	// secret stopped being servable since the lookup), so concurrent viewers can
 	// never exceed max_views. Trashing a secret revokes its links in one
 	// statement, which this row lock serialises against.
-	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (ConsumeShareLinkViewRow, error)
+	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.
@@ -194,7 +194,8 @@ type Querier interface {
 	// viewer can open (ADR-044). With status, only links in that state; the
 	// CASE is the one definition of a link's state (ShareLink.State follows
 	// it): revoked, else expired (past its expiry, its secret expired, or its
-	// creator lost access), else exhausted, else active.
+	// creator lost access), else exhausted, else locked (too many wrong
+	// passwords over its life, ADR-055), else active.
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
@@ -279,6 +280,9 @@ type Querier interface {
 	// A wrong email code (Slice 4.3). The fifth in a row locks email codes for
 	// 15 minutes and starts the count again.
 	RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) (pgtype.Timestamptz, error)
+	// Counts one wrong password against the link's lifetime cap, atomically. No
+	// row means the cap was already reached: the link takes no more guesses.
+	RecordShareLinkFailedUnlock(ctx context.Context, arg RecordShareLinkFailedUnlockParams) (int32, error)
 	// The history row for a view just spent, with the time ConsumeShareLinkView
 	// returned. Run in the same transaction.
 	RecordShareLinkView(ctx context.Context, arg RecordShareLinkViewParams) error

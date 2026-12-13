@@ -99,7 +99,7 @@ func TestShareActivity_StatusFilter(t *testing.T) {
 		assert.Equalf(t, http.StatusGone, publicGet(t, l.Token, "").statusCode, "link in state %s", l.State)
 	}
 
-	res := e.as(t, "owner", http.MethodGet, "/share-links?status=locked", nil)
+	res := e.as(t, "owner", http.MethodGet, "/share-links?status=bogus", nil)
 	assert.Equal(t, http.StatusBadRequest, res.statusCode, "an unknown status is refused")
 }
 

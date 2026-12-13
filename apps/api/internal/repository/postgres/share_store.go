@@ -62,6 +62,7 @@ func toShareLink(l *sqlc.ShareLink) service.ShareLink {
 		CreatedAt:       l.CreatedAt.Time,
 		LastViewedAt:    optTime(l.LastViewedAt),
 		NotifyOnView:    l.NotifyOnView,
+		FailedUnlocks:   int(l.FailedUnlocks),
 		SecretLive:      true,
 	}
 }
@@ -135,8 +136,10 @@ func (s *shareStore) GetByTokenHash(ctx context.Context, tokenHash string) (serv
 		ID: r.ID, WorkspaceID: r.WorkspaceID, SecretID: r.SecretID, SecretVersionID: r.SecretVersionID,
 		TokenHash: r.TokenHash, PasswordHash: r.PasswordHash, MaxViews: r.MaxViews, ViewCount: r.ViewCount,
 		ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
-		LastViewedAt: r.LastViewedAt, NotifyOnView: r.NotifyOnView,
+		LastViewedAt: r.LastViewedAt, NotifyOnView: r.NotifyOnView, FailedUnlocks: r.FailedUnlocks,
 	})
+	link.WorkspaceName = r.WorkspaceName
+	link.SharerName = r.SharerName
 	link.SecretType = service.SecretType(r.SecretType)
 	link.SecretLabel = r.SecretLabel
 	link.VaultID = uuid.UUID(r.VaultID.Bytes)
@@ -149,8 +152,23 @@ func (s *shareStore) GetByTokenHash(ctx context.Context, tokenHash string) (serv
 	return link, nil
 }
 
+func (s *shareStore) RecordFailedUnlock(ctx context.Context, id uuid.UUID) (int, error) {
+	n, err := s.queries(ctx).RecordShareLinkFailedUnlock(ctx, sqlc.RecordShareLinkFailedUnlockParams{
+		ID: toPgUUID(id), LifetimeMax: service.ShareUnlockLifetimeMax,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, service.ErrShareLinkLifetimeLocked
+		}
+		return 0, err
+	}
+	return int(n), nil
+}
+
 func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, time.Time, error) {
-	r, err := s.queries(ctx).ConsumeShareLinkView(ctx, toPgUUID(id))
+	r, err := s.queries(ctx).ConsumeShareLinkView(ctx, sqlc.ConsumeShareLinkViewParams{
+		ID: toPgUUID(id), UnlockCap: service.ShareUnlockLifetimeMax,
+	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, time.Time{}, service.ErrShareLinkUnusable
@@ -229,6 +247,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, 
 		SecretID:    optUUID(secretID),
 		CreatedBy:   optUUID(createdBy),
 		Status:      stateFilter,
+		UnlockCap:   service.ShareUnlockLifetimeMax,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
@@ -244,7 +263,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, 
 			VaultID: uuid.UUID(r.VaultID.Bytes), SecretLabel: r.SecretLabel, VersionNumber: int(r.VersionNumber),
 			MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
 			RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
-			LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView,
+			LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView, FailedUnlocks: int(r.FailedUnlocks),
 			SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
 		}
 		page.Total = int(r.TotalCount)
@@ -268,7 +287,7 @@ func (s *shareStore) GetVisible(ctx context.Context, workspaceID, viewerID, id u
 		VaultID: uuid.UUID(r.VaultID.Bytes), SecretLabel: r.SecretLabel, VersionNumber: int(r.VersionNumber),
 		MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
 		RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
-		LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView,
+		LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView, FailedUnlocks: int(r.FailedUnlocks),
 		SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
 	}, nil
 }

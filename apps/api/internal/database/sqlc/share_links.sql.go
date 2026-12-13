@@ -55,11 +55,17 @@ WHERE l.id = $1
   AND l.revoked_at IS NULL
   AND l.expires_at > now()
   AND (l.max_views IS NULL OR l.view_count < l.max_views)
+  AND l.failed_unlocks < $2::int
   AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
   AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
   AND can_open_vault(s.vault_id, l.created_by)
 RETURNING l.view_count, l.last_viewed_at
 `
+
+type ConsumeShareLinkViewParams struct {
+	ID        pgtype.UUID `json:"id"`
+	UnlockCap int32       `json:"unlock_cap"`
+}
 
 type ConsumeShareLinkViewRow struct {
 	ViewCount    int32              `json:"view_count"`
@@ -68,12 +74,12 @@ type ConsumeShareLinkViewRow struct {
 
 // Atomically spends one view of a usable link and returns the new count and
 // when the view happened (also the history row's time).
-// No row means the link isn't usable (revoked, expired or exhausted, or its
+// No row means the link isn't usable (revoked, expired, exhausted or locked, or its
 // secret stopped being servable since the lookup), so concurrent viewers can
 // never exceed max_views. Trashing a secret revokes its links in one
 // statement, which this row lock serialises against.
-func (q *Queries) ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (ConsumeShareLinkViewRow, error) {
-	row := q.db.QueryRow(ctx, consumeShareLinkView, id)
+func (q *Queries) ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error) {
+	row := q.db.QueryRow(ctx, consumeShareLinkView, arg.ID, arg.UnlockCap)
 	var i ConsumeShareLinkViewRow
 	err := row.Scan(&i.ViewCount, &i.LastViewedAt)
 	return i, err
@@ -85,7 +91,7 @@ INSERT INTO share_links (workspace_id, secret_id, secret_version_id, token_hash,
                          max_views, expires_at, created_by, notify_on_view)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8, $9)
-RETURNING id, workspace_id, secret_id, secret_version_id, token_hash, password_hash, max_views, view_count, expires_at, revoked_at, created_by, created_at, last_viewed_at, notify_on_view, last_notified_at
+RETURNING id, workspace_id, secret_id, secret_version_id, token_hash, password_hash, max_views, view_count, expires_at, revoked_at, created_by, created_at, last_viewed_at, notify_on_view, last_notified_at, failed_unlocks
 `
 
 type CreateShareLinkParams struct {
@@ -130,12 +136,13 @@ func (q *Queries) CreateShareLink(ctx context.Context, arg CreateShareLinkParams
 		&i.LastViewedAt,
 		&i.NotifyOnView,
 		&i.LastNotifiedAt,
+		&i.FailedUnlocks,
 	)
 	return i, err
 }
 
 const getShareLink = `-- name: GetShareLink :one
-SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, s.label AS secret_label, s.vault_id
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, l.failed_unlocks, s.label AS secret_label, s.vault_id
 FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 WHERE l.id = $1
@@ -163,6 +170,7 @@ type GetShareLinkRow struct {
 	LastViewedAt    pgtype.Timestamptz `json:"last_viewed_at"`
 	NotifyOnView    bool               `json:"notify_on_view"`
 	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
+	FailedUnlocks   int32              `json:"failed_unlocks"`
 	SecretLabel     string             `json:"secret_label"`
 	VaultID         pgtype.UUID        `json:"vault_id"`
 }
@@ -186,6 +194,7 @@ func (q *Queries) GetShareLink(ctx context.Context, arg GetShareLinkParams) (Get
 		&i.LastViewedAt,
 		&i.NotifyOnView,
 		&i.LastNotifiedAt,
+		&i.FailedUnlocks,
 		&i.SecretLabel,
 		&i.VaultID,
 	)
@@ -193,7 +202,8 @@ func (q *Queries) GetShareLink(ctx context.Context, arg GetShareLinkParams) (Get
 }
 
 const getShareLinkByTokenHash = `-- name: GetShareLinkByTokenHash :one
-SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, s.type AS secret_type, s.label AS secret_label, s.vault_id,
+SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.token_hash, l.password_hash, l.max_views, l.view_count, l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.last_notified_at, l.failed_unlocks, s.type AS secret_type, s.label AS secret_label, s.vault_id,
+       w.name AS workspace_name, u.full_name AS sharer_name,
        (s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
         AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
         AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live
@@ -201,6 +211,7 @@ FROM share_links l
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
 JOIN workspaces w ON w.id = l.workspace_id
+JOIN users u ON u.id = l.created_by
 WHERE l.token_hash = $1
 `
 
@@ -220,9 +231,12 @@ type GetShareLinkByTokenHashRow struct {
 	LastViewedAt    pgtype.Timestamptz `json:"last_viewed_at"`
 	NotifyOnView    bool               `json:"notify_on_view"`
 	LastNotifiedAt  pgtype.Timestamptz `json:"last_notified_at"`
+	FailedUnlocks   int32              `json:"failed_unlocks"`
 	SecretType      SecretType         `json:"secret_type"`
 	SecretLabel     string             `json:"secret_label"`
 	VaultID         pgtype.UUID        `json:"vault_id"`
+	WorkspaceName   string             `json:"workspace_name"`
+	SharerName      string             `json:"sharer_name"`
 	SecretLive      bool               `json:"secret_live"`
 }
 
@@ -250,9 +264,12 @@ func (q *Queries) GetShareLinkByTokenHash(ctx context.Context, tokenHash string)
 		&i.LastViewedAt,
 		&i.NotifyOnView,
 		&i.LastNotifiedAt,
+		&i.FailedUnlocks,
 		&i.SecretType,
 		&i.SecretLabel,
 		&i.VaultID,
+		&i.WorkspaceName,
+		&i.SharerName,
 		&i.SecretLive,
 	)
 	return i, err
@@ -260,7 +277,7 @@ func (q *Queries) GetShareLinkByTokenHash(ctx context.Context, tokenHash string)
 
 const getVisibleShareLink = `-- name: GetVisibleShareLink :one
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
@@ -295,6 +312,7 @@ type GetVisibleShareLinkRow struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	LastViewedAt      pgtype.Timestamptz `json:"last_viewed_at"`
 	NotifyOnView      bool               `json:"notify_on_view"`
+	FailedUnlocks     int32              `json:"failed_unlocks"`
 	PasswordProtected bool               `json:"password_protected"`
 	SecretLabel       string             `json:"secret_label"`
 	VaultID           pgtype.UUID        `json:"vault_id"`
@@ -321,6 +339,7 @@ func (q *Queries) GetVisibleShareLink(ctx context.Context, arg GetVisibleShareLi
 		&i.CreatedAt,
 		&i.LastViewedAt,
 		&i.NotifyOnView,
+		&i.FailedUnlocks,
 		&i.PasswordProtected,
 		&i.SecretLabel,
 		&i.VaultID,
@@ -390,7 +409,7 @@ func (q *Queries) ListShareLinkViews(ctx context.Context, arg ListShareLinkViews
 
 const listShareLinks = `-- name: ListShareLinks :many
 SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.view_count,
-       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view,
+       l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
        st.secret_live, st.state,
@@ -405,23 +424,25 @@ CROSS JOIN LATERAL (
                WHEN l.revoked_at IS NOT NULL THEN 'revoked'
                WHEN l.expires_at <= now() OR NOT x.secret_live THEN 'expired'
                WHEN l.max_views IS NOT NULL AND l.view_count >= l.max_views THEN 'exhausted'
+               WHEN l.failed_unlocks >= $1::int THEN 'locked'
                ELSE 'active'
            END AS state
     FROM (SELECT (s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
                   AND can_open_vault(s.vault_id, l.created_by))::bool AS secret_live) x
 ) st
-WHERE l.workspace_id = $1
+WHERE l.workspace_id = $2
   AND v.deleted_at IS NULL
   AND s.deleted_at IS NULL
-  AND can_open_vault(v.id, $2)
-  AND ($3::uuid IS NULL OR l.secret_id = $3::uuid)
-  AND ($4::uuid IS NULL OR l.created_by = $4::uuid)
-  AND ($5::text IS NULL OR st.state = $5::text)
+  AND can_open_vault(v.id, $3)
+  AND ($4::uuid IS NULL OR l.secret_id = $4::uuid)
+  AND ($5::uuid IS NULL OR l.created_by = $5::uuid)
+  AND ($6::text IS NULL OR st.state = $6::text)
 ORDER BY l.created_at DESC, l.id
-LIMIT $7 OFFSET $6
+LIMIT $8 OFFSET $7
 `
 
 type ListShareLinksParams struct {
+	UnlockCap   int32       `json:"unlock_cap"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 	ViewerID    pgtype.UUID `json:"viewer_id"`
 	SecretID    pgtype.UUID `json:"secret_id"`
@@ -444,6 +465,7 @@ type ListShareLinksRow struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	LastViewedAt      pgtype.Timestamptz `json:"last_viewed_at"`
 	NotifyOnView      bool               `json:"notify_on_view"`
+	FailedUnlocks     int32              `json:"failed_unlocks"`
 	PasswordProtected bool               `json:"password_protected"`
 	SecretLabel       string             `json:"secret_label"`
 	VaultID           pgtype.UUID        `json:"vault_id"`
@@ -458,9 +480,11 @@ type ListShareLinksRow struct {
 // viewer can open (ADR-044). With status, only links in that state; the
 // CASE is the one definition of a link's state (ShareLink.State follows
 // it): revoked, else expired (past its expiry, its secret expired, or its
-// creator lost access), else exhausted, else active.
+// creator lost access), else exhausted, else locked (too many wrong
+// passwords over its life, ADR-055), else active.
 func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error) {
 	rows, err := q.db.Query(ctx, listShareLinks,
+		arg.UnlockCap,
 		arg.WorkspaceID,
 		arg.ViewerID,
 		arg.SecretID,
@@ -489,6 +513,7 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 			&i.CreatedAt,
 			&i.LastViewedAt,
 			&i.NotifyOnView,
+			&i.FailedUnlocks,
 			&i.PasswordProtected,
 			&i.SecretLabel,
 			&i.VaultID,
@@ -614,6 +639,28 @@ func (q *Queries) PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.T
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const recordShareLinkFailedUnlock = `-- name: RecordShareLinkFailedUnlock :one
+UPDATE share_links
+SET failed_unlocks = failed_unlocks + 1
+WHERE id = $1
+  AND failed_unlocks < $2::int
+RETURNING failed_unlocks
+`
+
+type RecordShareLinkFailedUnlockParams struct {
+	ID          pgtype.UUID `json:"id"`
+	LifetimeMax int32       `json:"lifetime_max"`
+}
+
+// Counts one wrong password against the link's lifetime cap, atomically. No
+// row means the cap was already reached: the link takes no more guesses.
+func (q *Queries) RecordShareLinkFailedUnlock(ctx context.Context, arg RecordShareLinkFailedUnlockParams) (int32, error) {
+	row := q.db.QueryRow(ctx, recordShareLinkFailedUnlock, arg.ID, arg.LifetimeMax)
+	var failed_unlocks int32
+	err := row.Scan(&failed_unlocks)
+	return failed_unlocks, err
 }
 
 const recordShareLinkView = `-- name: RecordShareLinkView :exec

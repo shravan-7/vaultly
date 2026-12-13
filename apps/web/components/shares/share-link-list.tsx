@@ -14,6 +14,7 @@ const STATE_STYLE: Record<ShareState, string> = {
   expired: "border-env-line text-env-cream-dim",
   exhausted: "border-env-line text-env-cream-dim",
   revoked: "border-env-red text-env-red-ink",
+  locked: "border-env-red text-env-red-ink",
 };
 
 /** "3 / 5 views", or "3 views" when the link has no limit. */
