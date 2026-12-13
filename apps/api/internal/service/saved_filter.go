@@ -152,10 +152,8 @@ func (spec *savedFilterSpec) validate() error {
 }
 
 func nonNil(v []string) []string {
-	if v == nil {
-		return []string{}
-	}
-	return slices.Compact(slices.Sorted(slices.Values(v)))
+	// Sorted and de-duplicated; never nil, which would marshal as null.
+	return append([]string{}, slices.Compact(slices.Sorted(slices.Values(v)))...)
 }
 
 func checkValues(field string, values []string, valid func(string) bool) error {

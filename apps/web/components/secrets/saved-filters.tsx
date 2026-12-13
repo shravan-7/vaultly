@@ -24,7 +24,15 @@ import type { SavedFilter } from "@/services/saved-filters";
 
 /** Fills in anything a saved filter lacks, so an older one still applies. */
 function toFilters(saved: SavedFilter): SecretFilters {
-  return { ...NO_FILTERS, ...saved.filters };
+  const f = saved.filters;
+  return {
+    q: f.q ?? "",
+    types: f.types ?? [],
+    environments: f.environments ?? [],
+    statuses: f.statuses ?? [],
+    tags: f.tags ?? [],
+    tagMatch: f.tagMatch === "any" ? "any" : NO_FILTERS.tagMatch,
+  };
 }
 
 /**

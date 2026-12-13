@@ -51,6 +51,13 @@ func TestSavedFilters_CRUD(t *testing.T) {
 	assert.Equal(t, "stripe", stored["q"])
 	assert.Equal(t, []any{}, stored["types"], "every key is stored, arrays never null")
 
+	// Empty lists, as the web app sends them, stay lists (never null).
+	empty, res := e.saveFilter(t, "member", map[string]any{"name": "Empty lists", "vaultId": e.vault,
+		"filters": map[string]any{"q": "", "types": []string{}, "environments": []string{}, "statuses": []string{}, "tags": []string{}, "tagMatch": "all"}})
+	require.Equalf(t, http.StatusCreated, res.statusCode, "%s", res.body)
+	assert.NotContains(t, string(empty.Filters), "null")
+	require.Equal(t, http.StatusOK, e.as(t, "member", http.MethodDelete, "/saved-filters/"+empty.ID, nil).statusCode)
+
 	ws, res := e.saveFilter(t, "member", map[string]any{"name": "Everything prod", "filters": map[string]any{"environments": []string{"production"}}})
 	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
 	assert.Nil(t, ws.VaultID, "no vault: workspace search")

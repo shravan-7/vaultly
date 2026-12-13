@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 import { expect, test } from "@playwright/test";
 import { API_BASE } from "./env";
 import {
@@ -60,14 +59,11 @@ test("save a filter, clear it, re-apply it, rename and delete it", async ({ page
   // Clear it, then bring it back from the menu.
   await page.getByRole("button", { name: "Clear all" }).click();
   await expect(rows).toHaveCount(3);
-  page.on("pageerror", (e) => console.log("PAGEERROR", e.message));
-  page.on("console", (m) => console.log("CONSOLE", m.type(), m.text()));
   await page.getByRole("button", { name: /^Saved/ }).click();
   await page
     .getByRole("list", { name: "Saved filters" })
     .getByRole("button", { name: "Prod billing", exact: true })
     .click();
-  console.log("URL after apply", page.url());
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Billing prod");
   await expect(page).toHaveURL(/environment=production/);
