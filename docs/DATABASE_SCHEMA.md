@@ -500,6 +500,13 @@ CREATE TABLE secrets (
 
 CREATE INDEX secrets_vault_id_idx       ON secrets (vault_id);
 CREATE INDEX secrets_workspace_id_idx   ON secrets (workspace_id);
+-- 000029 (Slice 5.4): search and the list's sort. pg_trgm makes ILIKE '%x%' use
+-- an index for 3 or more characters; secret_tags_text(tags) is an IMMUTABLE
+-- wrapper that joins the tags into one string so they can be indexed too.
+CREATE INDEX secrets_label_trgm_idx       ON secrets USING gin (label gin_trgm_ops);
+CREATE INDEX secrets_description_trgm_idx ON secrets USING gin (description gin_trgm_ops);
+CREATE INDEX secrets_tags_trgm_idx        ON secrets USING gin (secret_tags_text(tags) gin_trgm_ops);
+CREATE INDEX secrets_vault_updated_idx    ON secrets (vault_id, updated_at DESC, id);
 CREATE INDEX secrets_status_idx         ON secrets (status);
 CREATE INDEX secrets_expires_at_idx     ON secrets (expires_at)
     WHERE expires_at IS NOT NULL AND status = 'active';

@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { registerUser, seedVault, seedWorkspace, signInForFeatureTest } from "./support";
+import {
+  registerUser,
+  seedVault,
+  seedWorkspace,
+  signInForFeatureTest,
+  toggleFilter,
+} from "./support";
 
 /**
  * Slice 1.4 against the live API: every secret type is created through the
@@ -102,10 +108,10 @@ test("all five secret types: store, list without values, reveal", async ({ page,
   }
 
   // Filters: type, and clicking a tag chip.
-  await page.getByLabel("Filter by type").selectOption("ssh_key");
+  await toggleFilter(page, "SSH key");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Bastion");
-  await page.getByLabel("Filter by type").selectOption("");
+  await toggleFilter(page, "SSH key");
   await page.getByRole("button", { name: "Filter by tag billing" }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Stripe key");

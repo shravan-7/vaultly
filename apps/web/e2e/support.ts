@@ -482,3 +482,13 @@ export function execE2eSql(sql: string): void {
   const api = resolve(__dirname, "../../api");
   execFileSync(resolve(api, "bin/e2edb"), ["-exec", sql], { cwd: api, stdio: "pipe" });
 }
+
+/**
+ * Ticks (or unticks) a checkbox in a secret list's filter panel, opening the
+ * panel first if it is closed (Slice 5.4).
+ */
+export async function toggleFilter(page: Page, label: string): Promise<void> {
+  const panel = page.getByRole("group", { name: "Filters", exact: true });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: /^Filters/ }).click();
+  await panel.getByRole("checkbox", { name: label, exact: true }).click();
+}

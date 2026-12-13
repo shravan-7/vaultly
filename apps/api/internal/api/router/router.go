@@ -354,6 +354,8 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 	// Share link management (Slice 1.8).
 	// Secrets about to expire, across the vaults you can open (Slice 5.3).
 	r.Get("/secrets/expiring", h.Secret.Expiring)
+	// Search across every vault you can open (Slice 5.4).
+	r.Get("/secrets/search", h.Secret.Search)
 
 	r.Get("/share-links", h.Share.List)
 	r.Get("/share-links/{id}", h.Share.Detail)

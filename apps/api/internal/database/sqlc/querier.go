@@ -193,10 +193,11 @@ type Querier interface {
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
 	ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error)
-	// One page of a vault's secrets, most recently updated first. Without a
-	// status filter, trashed secrets are left out. tags matches secrets carrying
-	// every given tag; search is a case-insensitive substring of the label,
-	// description or any tag.
+	// One page of a vault's secrets, most recently updated first (best search
+	// match first when searching). Without a status filter, trashed secrets are
+	// left out. Several values of a filter are ORed, filters are ANDed. The
+	// cursor (after_*) pages by key, page_offset by position (the legacy page
+	// parameter).
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
 	// A link's views, newest first; the cursor is the last row of the previous
 	// page.
@@ -330,6 +331,11 @@ type Querier interface {
 	// Revokes a token because it was just rotated. rotated_at opens the short
 	// reuse grace window for concurrent refreshes (ADR-037).
 	RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	// Secrets across every vault the viewer can open (Slice 5.4), with the same
+	// filters, ranking and cursor as ListSecrets. Scoping follows
+	// ListWorkspaceTags: can_open_vault, vaults not deleted, secrets not trashed
+	// unless a status filter asks for them.
+	SearchWorkspaceSecrets(ctx context.Context, arg SearchWorkspaceSecretsParams) ([]SearchWorkspaceSecretsRow, error)
 	// An admin extended or shortened the grant an approval made (Slice 3.3):
 	// grant_expires_at follows it, so the requester sees when access ends.
 	SetAccessRequestGrantExpiry(ctx context.Context, arg SetAccessRequestGrantExpiryParams) (int64, error)

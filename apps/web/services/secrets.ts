@@ -1,3 +1,4 @@
+import type { SecretFilters } from "@/lib/secrets/filters";
 import { apiClient } from "./api-client";
 import type {
   ApiResponse,
@@ -33,6 +34,29 @@ export interface SecretInput {
 
 export type SecretPatch = Partial<Omit<SecretInput, "type">>;
 
+/** One page of a cursor listing. */
+export interface SecretsPage {
+  secrets: Secret[];
+  nextCursor: string | null;
+}
+
+/** A secret found across vaults. */
+export type SecretSearchResult = Secret & { vaultName: string };
+
+/** The query for filters (the API takes repeated or comma-separated values). */
+function filterParams(f: SecretFilters, cursor: string | undefined, limit: number) {
+  return {
+    q: f.q.trim() || undefined,
+    type: f.types.join(",") || undefined,
+    environment: f.environments.join(",") || undefined,
+    status: f.statuses.join(",") || undefined,
+    tags: f.tags.join(",") || undefined,
+    tagMatch: f.tags.length > 1 ? f.tagMatch : undefined,
+    cursor,
+    limit,
+  };
+}
+
 const base = (vaultId: string) => `/vaults/${vaultId}/secrets`;
 
 /**
@@ -56,6 +80,37 @@ export const secretService = {
       },
     );
     return { secrets: response.data.data ?? [], meta: response.data.meta };
+  },
+
+  /** One page of a vault's secrets by cursor (Slice 5.4). */
+  async listPage(
+    vaultId: string,
+    filters: SecretFilters,
+    cursor?: string,
+    limit = 50,
+  ): Promise<SecretsPage> {
+    const response = await apiClient.get<
+      ApiResponse<Secret[]> & { meta: { nextCursor: string; hasMore: boolean } }
+    >(base(vaultId), { params: filterParams(filters, cursor, limit) });
+    return {
+      secrets: response.data.data ?? [],
+      nextCursor: response.data.meta?.hasMore ? response.data.meta.nextCursor : null,
+    };
+  },
+
+  /** Secrets across every vault the caller can open. */
+  async search(
+    filters: SecretFilters,
+    cursor?: string,
+    limit = 8,
+  ): Promise<{ results: SecretSearchResult[]; nextCursor: string | null }> {
+    const response = await apiClient.get<
+      ApiResponse<SecretSearchResult[]> & { meta: { nextCursor: string; hasMore: boolean } }
+    >("/secrets/search", { params: filterParams(filters, cursor, limit) });
+    return {
+      results: response.data.data ?? [],
+      nextCursor: response.data.meta?.hasMore ? response.data.meta.nextCursor : null,
+    };
   },
 
   /** Moves the expiry forward by 30, 90 or 365 days. */

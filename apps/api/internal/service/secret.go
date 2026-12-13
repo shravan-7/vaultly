@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -96,7 +98,14 @@ type Secret struct {
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	// SearchRank is how well the secret matched the search: 3 label, 2
+	// description, 1 tag; 0 when not searching. Listings only.
+	SearchRank int
 }
+
+// SecretSearchMaxLen bounds a search: trigram matching a very long pattern is
+// costly.
+const SecretSearchMaxLen = 100
 
 // SecretExpiryWarnWindow is how far ahead a secret counts as expiring soon,
 // and when its warning goes out (Slice 5.3).
@@ -135,14 +144,91 @@ type SecretFilter struct {
 	// ExpiringOnly keeps active secrets that expire within
 	// SecretExpiryWarnWindow (the "expiring soon" filter, Slice 5.3).
 	ExpiringOnly bool
+	// Types, Environments and Statuses take several values each (ORed within
+	// a filter, ANDed across); they add to Type, EnvironmentTag and Status.
+	Types        []SecretType
+	Environments []EnvironmentTag
+	Statuses     []SecretStatus
 	Tags         []string
-	Search       string
+	// TagAny matches secrets carrying at least one of Tags, not all of them.
+	TagAny bool
+	Search string
+	// Keyset pages by After (nil: the first page) instead of by offset; the
+	// page then carries NextCursor (Slice 5.4).
+	Keyset bool
+	After  *SecretCursor
 }
 
-// SecretPage is one page of a listing plus the filtered total.
+// SecretCursor is where the previous page of a listing ended: the sort key
+// of its last secret. Rank is the search rank (0 when not searching).
+type SecretCursor struct {
+	Rank      int
+	UpdatedAt time.Time
+	ID        uuid.UUID
+}
+
+// Encode renders the cursor as an opaque string.
+func (c SecretCursor) Encode() string {
+	raw := strconv.Itoa(c.Rank) + "|" + c.UpdatedAt.UTC().Format(time.RFC3339Nano) + "|" + c.ID.String()
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+// DecodeSecretCursor reverses Encode; anything else is ErrInvalidAuditCursor.
+func DecodeSecretCursor(s string) (SecretCursor, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return SecretCursor{}, ErrInvalidAuditCursor
+	}
+	parts := strings.Split(string(raw), "|")
+	if len(parts) != 3 {
+		return SecretCursor{}, ErrInvalidAuditCursor
+	}
+	rank, err := strconv.Atoi(parts[0])
+	if err != nil || rank < 0 || rank > 3 {
+		return SecretCursor{}, ErrInvalidAuditCursor
+	}
+	at, err := time.Parse(time.RFC3339Nano, parts[1])
+	if err != nil {
+		return SecretCursor{}, ErrInvalidAuditCursor
+	}
+	id, err := uuid.Parse(parts[2])
+	if err != nil {
+		return SecretCursor{}, ErrInvalidAuditCursor
+	}
+	return SecretCursor{Rank: rank, UpdatedAt: at, ID: id}, nil
+}
+
+// ParseTagMatch reads ?tagMatch=: "any" (at least one tag), "all" or empty
+// (every tag).
+func ParseTagMatch(raw string) (bool, error) {
+	switch raw {
+	case "", "all":
+		return false, nil
+	case "any":
+		return true, nil
+	default:
+		return false, invalidField("tagMatch", "must be all or any")
+	}
+}
+
+// SecretPage is one page of a listing plus the filtered total. In keyset
+// mode Total is unknown (0) and NextCursor is empty on the last page.
 type SecretPage struct {
-	Secrets []Secret
-	Total   int
+	Secrets    []Secret
+	Total      int
+	NextCursor string
+}
+
+// SecretSearchResult is a secret found by workspace search, with its vault.
+type SecretSearchResult struct {
+	Secret    Secret
+	VaultName string
+}
+
+// SecretSearchPage is one page of workspace search.
+type SecretSearchPage struct {
+	Results    []SecretSearchResult
+	NextCursor string
 }
 
 // NewSecretRecord is everything the store writes when a secret is created:
@@ -199,6 +285,8 @@ type SecretStore interface {
 	// Create writes the secret and its first version together.
 	Create(ctx context.Context, rec *NewSecretRecord) (Secret, error)
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *SecretFilter, limit, offset int) (SecretPage, error)
+	// Search lists secrets across the vaults viewerID can open, by keyset.
+	Search(ctx context.Context, workspaceID, viewerID uuid.UUID, f *SecretFilter, limit int) ([]SecretSearchResult, error)
 	// Get returns a secret (trashed included), or ErrSecretNotFound.
 	Get(ctx context.Context, ref SecretRef) (Secret, error)
 	// CurrentVersion returns the secret's current version, or ErrSecretNotFound.
@@ -393,23 +481,90 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 	if err := openVault(ctx, s.vaults, workspaceID, vaultID, PermView); err != nil {
 		return SecretPage{}, err
 	}
-	f := *filter
-	if f.Type != "" && !f.Type.Valid() {
-		return SecretPage{}, invalidField("type", "unknown secret type")
-	}
-	if f.EnvironmentTag != "" && !f.EnvironmentTag.Valid() {
-		return SecretPage{}, invalidField("environmentTag", "unknown environment tag")
-	}
-	if f.Status != "" && !f.Status.Valid() {
-		return SecretPage{}, invalidField("status", "must be one of: %s", oneOf(SecretStatuses))
-	}
-	tags, err := NormalizeTags(f.Tags)
+	f, err := normalizeFilter(filter)
 	if err != nil {
 		return SecretPage{}, err
 	}
+	if !f.Keyset {
+		return s.store.List(ctx, workspaceID, vaultID, &f, limit, offset)
+	}
+	page, err := s.store.List(ctx, workspaceID, vaultID, &f, limit+1, 0)
+	if err != nil {
+		return SecretPage{}, err
+	}
+	if len(page.Secrets) > limit {
+		page.Secrets = page.Secrets[:limit]
+		page.NextCursor = cursorAfter(&page.Secrets[limit-1]).Encode()
+	}
+	return page, nil
+}
+
+// Search lists secrets across every vault the caller can open, by keyset
+// (Slice 5.4): metadata only, never values.
+func (s *SecretService) Search(ctx context.Context, workspaceID uuid.UUID, filter *SecretFilter, limit int) (SecretSearchPage, error) {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
+		return SecretSearchPage{}, err
+	}
+	f, err := normalizeFilter(filter)
+	if err != nil {
+		return SecretSearchPage{}, err
+	}
+	rows, err := s.store.Search(ctx, workspaceID, a.UserID, &f, limit+1)
+	if err != nil {
+		return SecretSearchPage{}, err
+	}
+	page := SecretSearchPage{Results: rows}
+	if len(rows) > limit {
+		page.Results = rows[:limit]
+		page.NextCursor = cursorAfter(&rows[limit-1].Secret).Encode()
+	}
+	return page, nil
+}
+
+func cursorAfter(sec *Secret) SecretCursor {
+	return SecretCursor{Rank: sec.SearchRank, UpdatedAt: sec.UpdatedAt, ID: sec.ID}
+}
+
+// normalizeFilter validates a listing filter and returns a copy with single
+// and multiple values merged.
+func normalizeFilter(filter *SecretFilter) (SecretFilter, error) {
+	f := *filter
+	if f.Type != "" {
+		f.Types = append(slices.Clone(f.Types), f.Type)
+	}
+	if f.EnvironmentTag != "" {
+		f.Environments = append(slices.Clone(f.Environments), f.EnvironmentTag)
+	}
+	if f.Status != "" {
+		f.Statuses = append(slices.Clone(f.Statuses), f.Status)
+	}
+	f.Type, f.EnvironmentTag, f.Status = "", "", ""
+	for _, t := range f.Types {
+		if !t.Valid() {
+			return SecretFilter{}, invalidField("type", "unknown secret type")
+		}
+	}
+	for _, e := range f.Environments {
+		if !e.Valid() {
+			return SecretFilter{}, invalidField("environmentTag", "unknown environment tag")
+		}
+	}
+	for _, st := range f.Statuses {
+		if !st.Valid() {
+			return SecretFilter{}, invalidField("status", "must be one of: %s", oneOf(SecretStatuses))
+		}
+	}
+	tags, err := NormalizeTags(f.Tags)
+	if err != nil {
+		return SecretFilter{}, err
+	}
 	f.Tags = tags
 	f.Search = strings.TrimSpace(f.Search)
-	return s.store.List(ctx, workspaceID, vaultID, &f, limit, offset)
+	if utf8.RuneCountInString(f.Search) > SecretSearchMaxLen {
+		return SecretFilter{}, invalidField("q", "must be at most %d characters", SecretSearchMaxLen)
+	}
+	return f, nil
 }
 
 // ExpiringSoon lists the next secrets to expire in the workspace, across the

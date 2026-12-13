@@ -804,14 +804,14 @@ An email 7 days before a secret expires, "expiring soon" in the app, and a one-c
 Multi-value filters, Any/All tags, indexed and ranked search, cursor pagination, and search across the workspace.
 
 **Acceptance Criteria:**
-- [ ] Several environments, types and statuses can be selected together
-- [ ] Tags match on Any or All
-- [ ] Search finds substrings of the label, description and tags, with label matches first
-- [ ] Paging through a list never returns a secret twice, and returns every secret that isn't edited meanwhile; one edited meanwhile moves to the top and shows on refresh. During a search, an edited secret's rank can change, so it may repeat; the web app drops repeats by id
-- [ ] Workspace search returns only secrets from vaults the caller can open, never from deleted vaults or the trash
-- [ ] On a seeded vault of 50,000 secrets, `EXPLAIN` shows the trigram index for queries of 3 or more characters, and the sort index for the plain list (recorded in the PR)
-- [ ] Integration tests cover each filter, combinations, the cursor (including an edit between pages) and access scoping
-- [ ] E2E: filter by two environments and a tag, remove a chip, then find a secret in another vault with ⌘K
+- [x] Several environments, types and statuses can be selected together
+- [x] Tags match on Any or All
+- [x] Search finds substrings of the label, description and tags, with label matches first
+- [x] Paging through a list never returns a secret twice, and returns every secret that isn't edited meanwhile; one edited meanwhile moves to the top and shows on refresh. During a search, an edited secret's rank can change, so it may repeat; the web app drops repeats by id
+- [x] Workspace search returns only secrets from vaults the caller can open, never from deleted vaults or the trash
+- [x] On a seeded vault of 50,000 secrets, `EXPLAIN` shows the trigram index for queries of 3 or more characters, and the sort index for the plain list (recorded in the PR)
+- [x] Integration tests cover each filter, combinations, the cursor (including an edit between pages) and access scoping
+- [x] E2E: filter by two environments and a tag, remove a chip, then find a secret in another vault with ⌘K
 
 ---
 

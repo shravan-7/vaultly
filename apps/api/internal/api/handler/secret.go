@@ -29,6 +29,7 @@ type SecretService interface {
 	Restore(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, error)
 	Extend(ctx context.Context, ref service.SecretRef, userID uuid.UUID, days int) (service.Secret, error)
 	ExpiringSoon(ctx context.Context, workspaceID uuid.UUID, limit int) ([]service.ExpiringSecretSummary, error)
+	Search(ctx context.Context, workspaceID uuid.UUID, f *service.SecretFilter, limit int) (service.SecretSearchPage, error)
 	Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error)
 }
 
@@ -93,33 +94,76 @@ func (h *SecretHandler) fail(w http.ResponseWriter, err error, msg string, secre
 	writeServiceError(w, h.log, err, msg, zap.Stringer("secret_id", secretID))
 }
 
-// listFilter reads the list query: type, environmentTag (or
-// environment_tag), status, tags (comma-separated and/or repeated), search.
-func listFilter(q url.Values) service.SecretFilter {
-	env := q.Get("environmentTag")
-	if env == "" {
-		env = q.Get("environment_tag")
-	}
-	var tags []string
-	for _, raw := range q["tags"] {
-		for _, t := range strings.Split(raw, ",") {
-			if t = strings.TrimSpace(t); t != "" {
-				tags = append(tags, t)
+// multi reads a filter that takes several values: repeated and/or
+// comma-separated, under any of the names.
+func multi(q url.Values, names ...string) []string {
+	var out []string
+	for _, name := range names {
+		for _, raw := range q[name] {
+			for _, v := range strings.Split(raw, ",") {
+				if v = strings.TrimSpace(v); v != "" {
+					out = append(out, v)
+				}
 			}
 		}
 	}
-	filter := service.SecretFilter{
-		Type:           service.SecretType(q.Get("type")),
-		EnvironmentTag: service.EnvironmentTag(env),
-		Status:         service.SecretStatus(q.Get("status")),
-		Tags:           tags,
-		Search:         q.Get("search"),
+	return out
+}
+
+// defaultKeysetLimit is the page size of a cursor listing without a limit.
+const defaultKeysetLimit = 50
+
+// listFilter reads the list query: type, environment (environmentTag,
+// environment_tag), status (each repeatable or comma-separated: OR within a
+// filter, AND across), tags with tagMatch=all|any, q (or search), and the
+// paging: cursor/limit (keyset) or page/perPage (offset, kept for one
+// release).
+func listFilter(q url.Values) (filter service.SecretFilter, limit int, err error) {
+	filter = service.SecretFilter{
+		Tags:   multi(q, "tags", "tag"),
+		Search: q.Get("q"),
 	}
-	// status=expiring is not a stored status: active secrets expiring soon.
-	if q.Get("status") == "expiring" {
-		filter.Status, filter.ExpiringOnly = "", true
+	if filter.Search == "" {
+		filter.Search = q.Get("search")
 	}
-	return filter
+	for _, t := range multi(q, "type") {
+		filter.Types = append(filter.Types, service.SecretType(t))
+	}
+	for _, e := range multi(q, "environment", "environmentTag", "environment_tag") {
+		filter.Environments = append(filter.Environments, service.EnvironmentTag(e))
+	}
+	for _, st := range multi(q, "status") {
+		// expiring is not a stored status: active secrets expiring soon.
+		if st == "expiring" {
+			filter.ExpiringOnly = true
+			continue
+		}
+		filter.Statuses = append(filter.Statuses, service.SecretStatus(st))
+	}
+	if filter.TagAny, err = service.ParseTagMatch(q.Get("tagMatch")); err != nil {
+		return filter, 0, err
+	}
+	filter.Keyset = q.Has("cursor") || q.Has("limit")
+	limit = defaultKeysetLimit
+	if n, convErr := strconv.Atoi(q.Get("limit")); convErr == nil {
+		limit = min(max(n, 1), pagination.MaxPerPage)
+	}
+	if raw := q.Get("cursor"); raw != "" {
+		c, decodeErr := service.DecodeSecretCursor(raw)
+		if decodeErr != nil {
+			return filter, 0, decodeErr
+		}
+		filter.After = &c
+	}
+	return filter, limit, nil
+}
+
+func toSecretResponses(secrets []service.Secret) []dto.SecretResponse {
+	out := make([]dto.SecretResponse, len(secrets))
+	for i := range secrets {
+		out[i] = toSecretResponse(&secrets[i], nil)
+	}
+	return out
 }
 
 // List handles GET /vaults/{id}/secrets: metadata only, never values.
@@ -128,18 +172,57 @@ func (h *SecretHandler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	filter, limit, err := listFilter(r.URL.Query())
+	if err != nil {
+		h.fail(w, err, "Failed to list secrets.", uuid.Nil)
+		return
+	}
+	if filter.Keyset {
+		page, listErr := h.secrets.List(r.Context(), ref.WorkspaceID, ref.VaultID, &filter, limit, 0)
+		if listErr != nil {
+			h.fail(w, listErr, "Failed to list secrets.", uuid.Nil)
+			return
+		}
+		response.SuccessWithMeta(w, http.StatusOK, toSecretResponses(page.Secrets), dto.CursorMeta{
+			NextCursor: page.NextCursor, HasMore: page.NextCursor != "", Limit: limit,
+		})
+		return
+	}
 	p := pagination.FromQuery(r.URL.Query())
-	filter := listFilter(r.URL.Query())
 	page, err := h.secrets.List(r.Context(), ref.WorkspaceID, ref.VaultID, &filter, p.PerPage, p.Offset())
 	if err != nil {
 		h.fail(w, err, "Failed to list secrets.", uuid.Nil)
 		return
 	}
-	out := make([]dto.SecretResponse, len(page.Secrets))
-	for i := range page.Secrets {
-		out[i] = toSecretResponse(&page.Secrets[i], nil)
+	response.SuccessWithMeta(w, http.StatusOK, toSecretResponses(page.Secrets), pagination.NewMeta(p, page.Total))
+}
+
+// Search handles GET /secrets/search: the same filters, ranking and cursor
+// as a vault's list, across every vault the caller can open.
+func (h *SecretHandler) Search(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
 	}
-	response.SuccessWithMeta(w, http.StatusOK, out, pagination.NewMeta(p, page.Total))
+	filter, limit, err := listFilter(r.URL.Query())
+	if err != nil {
+		h.fail(w, err, "Failed to search secrets.", uuid.Nil)
+		return
+	}
+	page, err := h.secrets.Search(r.Context(), scope.ID, &filter, limit)
+	if err != nil {
+		h.fail(w, err, "Failed to search secrets.", uuid.Nil)
+		return
+	}
+	out := make([]dto.SecretSearchResponse, len(page.Results))
+	for i := range page.Results {
+		out[i] = dto.SecretSearchResponse{
+			SecretResponse: toSecretResponse(&page.Results[i].Secret, nil), VaultName: page.Results[i].VaultName,
+		}
+	}
+	response.SuccessWithMeta(w, http.StatusOK, out, dto.CursorMeta{
+		NextCursor: page.NextCursor, HasMore: page.NextCursor != "", Limit: limit,
+	})
 }
 
 // Create handles POST /vaults/{id}/secrets. The response is metadata only.

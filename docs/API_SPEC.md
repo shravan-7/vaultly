@@ -1414,16 +1414,41 @@ days (Slice 5.3). The email names the vault and workspace, never the label.
 Setting an expiry less than 7 days away marks it warned at once; changing or
 clearing the date re-arms the warning. System event: `secret.expiry_warned`.
 
-**Query params:** `page`, `perPage` (max 100), `type`, `environmentTag` (or
-`environment_tag`), `status` (`active`/`expired`/`trashed`, or `expiring`: active secrets
-expiring within 7 days; default: all but trashed; matched on the *effective* status, so an active secret past its
-`expiresAt` counts as `expired` before the daily job runs: ADR-034), `tags`
-(comma-separated or repeated; matches secrets carrying
-**all** of them), `search` (case-insensitive substring of label, description
-or any tag)
+**Query params (Slice 5.4):**
+- `type`, `environment` (or `environmentTag`, `environment_tag`) and `status`
+  each take several values, repeated or comma-separated: OR within a filter, AND
+  across filters. `status` is `active`, `expired`, `trashed` or `expiring`
+  (active secrets expiring within 7 days); it matches the *effective* status, so
+  an active secret past its `expiresAt` counts as `expired` before the daily job
+  runs (ADR-034). Without a status, trashed secrets are left out.
+- `tags` (comma-separated or repeated) with `tagMatch=all` (default: every tag)
+  or `any` (at least one).
+- `q` (or the older `search`): a case-insensitive substring of the label,
+  description or any tag, served by trigram indexes for 3 or more characters.
+  Results are ranked: label matches, then description, then tag. Values are
+  encrypted and never searched.
+- Paging: `cursor` and `limit` (default 50, max 100) page by key;
+  `page` and `perPage` page by offset and stay for one more release.
 
-Most recently updated first. **Response `200`:** `data` is an array of secret
-objects (`fields: null`), `meta` is `{ page, perPage, total }`.
+Most recently updated first (best match first when searching). **Response
+`200`:** `data` is an array of secret objects (`fields: null`). With `cursor` or
+`limit`, `meta` is `{ nextCursor, hasMore, limit }`; the cursor is opaque and keyed
+on the sort (`(updated_at, id)`, or `(rank, updated_at, id)` when searching).
+A secret edited between pages moves to the top: it is never returned twice by
+plain paging, but may be passed by; while searching an edit can change its rank,
+so it can repeat, and clients drop repeats by id. Otherwise `meta` is
+`{ page, perPage, total }`. A bad cursor, `tagMatch` or filter value is a `400`.
+
+---
+
+### GET /secrets/search
+
+**Role:** any member (`view`) · requires `X-Workspace-ID`
+
+Searches every vault the caller can open, with the same filters, ranking and
+cursor paging as the vault list. Each item is a secret object plus `vaultName`.
+Scoping follows `GET /tags`: vaults the caller can open (`can_open_vault`), not
+deleted vaults, and not the trash (unless `status=trashed`).
 
 ---
 
