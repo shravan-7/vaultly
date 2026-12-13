@@ -29,7 +29,7 @@ func TestVersions_ListNewestFirstWithCurrentMarked(t *testing.T) {
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
 
-	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
+	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID), &service.SecretVersionFilter{})
 	require.NoError(t, err)
 	require.Len(t, versions, 3)
 	assert.Equal(t, []int{3, 2, 1}, []int{versions[0].Number, versions[1].Number, versions[2].Number})
@@ -45,7 +45,7 @@ func TestVersions_ViewOldVersion(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
-	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
+	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID), &service.SecretVersionFilter{})
 	require.NoError(t, err)
 	first := versions[2]
 
@@ -68,7 +68,7 @@ func TestVersions_RestoreIsCopyOnWrite(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
-	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
+	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID), &service.SecretVersionFilter{})
 	require.NoError(t, err)
 	before := f.store.Versions(sec.ID)
 
@@ -99,7 +99,7 @@ func TestVersions_Labels(t *testing.T) {
 	ctx := asOwner(context.Background())
 	f := newSecretFixture(t)
 	sec := threeVersions(t, &f)
-	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
+	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID), &service.SecretVersionFilter{})
 	require.NoError(t, err)
 
 	v, err := f.svc.SetVersionLabel(ctx, f.ref(sec.ID), versions[1].ID, f.user, "  pre-rotation ")
@@ -123,13 +123,13 @@ func TestVersions_Scoped(t *testing.T) {
 	f := newSecretFixture(t)
 	a := threeVersions(t, &f)
 	b := f.create(t, passwordSecret("Other"))
-	aVersions, err := f.svc.ListVersions(ctx, f.ref(a.ID))
+	aVersions, err := f.svc.ListVersions(ctx, f.ref(a.ID), &service.SecretVersionFilter{})
 	require.NoError(t, err)
 
 	_, _, err = f.svc.GetVersion(ctx, f.ref(b.ID), aVersions[0].ID, f.user, true)
 	require.ErrorIs(t, err, service.ErrSecretVersionNotFound)
 	_, err = f.svc.RestoreVersion(ctx, f.ref(b.ID), aVersions[2].ID, f.user)
 	require.ErrorIs(t, err, service.ErrSecretVersionNotFound)
-	_, err = f.svc.ListVersions(ctx, service.SecretRef{WorkspaceID: uuid.New(), VaultID: f.vault, SecretID: a.ID})
+	_, err = f.svc.ListVersions(ctx, service.SecretRef{WorkspaceID: uuid.New(), VaultID: f.vault, SecretID: a.ID}, &service.SecretVersionFilter{})
 	require.ErrorIs(t, err, service.ErrVaultNotFound)
 }

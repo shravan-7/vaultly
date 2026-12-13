@@ -7,7 +7,10 @@ import type {
   PageMeta,
   Secret,
   SecretStatus,
+  RestorePreview,
   SecretVersion,
+  VersionComparison,
+  VersionFilter,
   SecretType,
 } from "@/types";
 
@@ -156,11 +159,45 @@ export const secretService = {
     await apiClient.delete(`${base(vaultId)}/${id}`);
   },
 
-  async versions(vaultId: string, id: string): Promise<SecretVersion[]> {
+  async versions(
+    vaultId: string,
+    id: string,
+    filter?: Partial<VersionFilter>,
+  ): Promise<SecretVersion[]> {
     const response = await apiClient.get<ApiResponse<SecretVersion[]>>(
       `${base(vaultId)}/${id}/versions`,
+      {
+        params: {
+          q: filter?.q?.trim() || undefined,
+          from: filter?.from || undefined,
+          to: filter?.to || undefined,
+        },
+      },
     );
     return response.data.data ?? [];
+  },
+
+  /** Two versions field by field; values only with `reveal` (no-store, audited). */
+  async compareVersions(
+    vaultId: string,
+    id: string,
+    from: string,
+    to: string,
+    reveal: boolean,
+  ): Promise<VersionComparison> {
+    const response = await apiClient.get<ApiResponse<VersionComparison>>(
+      `${base(vaultId)}/${id}/versions/compare`,
+      { params: { from, to, reveal: reveal || undefined } },
+    );
+    return response.data.data as VersionComparison;
+  },
+
+  /** The fields a restore would change, by name. */
+  async restorePreview(vaultId: string, id: string, versionId: string): Promise<RestorePreview> {
+    const response = await apiClient.get<ApiResponse<RestorePreview>>(
+      `${base(vaultId)}/${id}/versions/${versionId}/restore-preview`,
+    );
+    return response.data.data as RestorePreview;
   },
 
   /** Decrypts one version (no-store). */

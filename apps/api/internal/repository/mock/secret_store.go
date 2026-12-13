@@ -195,13 +195,28 @@ func (s *SecretStore) LockForUpdate(_ context.Context, ref service.SecretRef) (s
 	return service.LockedSecret{Type: sec.Type, CurrentVersionID: v.ID, CurrentVersion: v.Number, CurrentFieldsEnc: v.FieldsEnc}, nil
 }
 
-func (s *SecretStore) AddVersion(_ context.Context, _, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID) (service.SecretVersion, error) {
+// numberOf is the number of one of a secret's versions, nil for no id.
+func (s *SecretStore) numberOf(secretID uuid.UUID, id *uuid.UUID) *int {
+	if id == nil {
+		return nil
+	}
+	for i := range s.versions[secretID] {
+		if v := &s.versions[secretID][i]; v.ID == *id {
+			n := v.Number
+			return &n
+		}
+	}
+	return nil
+}
+
+func (s *SecretStore) AddVersion(_ context.Context, _, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID, restoredFrom *uuid.UUID) (service.SecretVersion, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := service.SecretVersion{
 		ID: versionID, SecretID: secretID, Number: number, FieldsEnc: fieldsEnc,
-		CreatedBy: createdBy, CreatedAt: time.Now(),
+		CreatedBy: createdBy, CreatedAt: time.Now(), RestoredFromID: restoredFrom,
 	}
+	v.RestoredFromNumber = s.numberOf(secretID, restoredFrom)
 	s.versions[secretID] = append(s.versions[secretID], v)
 	return v, nil
 }
@@ -299,7 +314,7 @@ func (s *SecretStore) ListExpiring(_ context.Context, workspaceID, _ uuid.UUID, 
 	return out[:min(limit, len(out))], nil
 }
 
-func (s *SecretStore) ListVersions(_ context.Context, ref service.SecretRef) ([]service.SecretVersion, error) {
+func (s *SecretStore) ListVersions(_ context.Context, ref service.SecretRef, f *service.SecretVersionFilter) ([]service.SecretVersion, error) {
 	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -308,8 +323,17 @@ func (s *SecretStore) ListVersions(_ context.Context, ref service.SecretRef) ([]
 	}
 	out := slices.Clone(s.versions[secretID])
 	slices.Reverse(out)
+	out = slices.DeleteFunc(out, func(v service.SecretVersion) bool {
+		label := ""
+		if v.Label != nil {
+			label = *v.Label
+		}
+		return (f.Q != "" && !strings.Contains(strings.ToLower(label), strings.ToLower(f.Q))) ||
+			(f.From != nil && v.CreatedAt.Before(*f.From)) || (f.To != nil && v.CreatedAt.After(*f.To))
+	})
 	for i := range out {
 		out[i].FieldsEnc = ""
+		out[i].RestoredFromNumber = s.numberOf(secretID, out[i].RestoredFromID)
 	}
 	return out, nil
 }

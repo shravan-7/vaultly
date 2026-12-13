@@ -114,6 +114,41 @@ type SecretVersionResponse struct {
 	CreatedBy      string            `json:"createdBy"`
 	CreatedByEmail string            `json:"createdByEmail"`
 	CreatedAt      string            `json:"createdAt"`
+	// RestoredFromVersionID and RestoredFromVersionNumber name the version
+	// a restore copied; null for a version made by an edit (Slice 5.6).
+	RestoredFromVersionID     *string `json:"restoredFromVersionId"`
+	RestoredFromVersionNumber *int    `json:"restoredFromVersionNumber"`
+}
+
+// FieldDiffResponse is one field's difference between two versions. From and
+// To are null unless the comparison revealed values.
+type FieldDiffResponse struct {
+	Name   string  `json:"name"`
+	Status string  `json:"status"`
+	From   *string `json:"from"`
+	To     *string `json:"to"`
+}
+
+// VersionComparisonResponse is GET …/versions/compare.
+type VersionComparisonResponse struct {
+	From     SecretVersionResponse `json:"from"`
+	To       SecretVersionResponse `json:"to"`
+	Revealed bool                  `json:"revealed"`
+	Fields   []FieldDiffResponse   `json:"fields"`
+}
+
+// RestoreChangeResponse is a field a restore would change.
+type RestoreChangeResponse struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// RestorePreviewResponse is GET …/versions/{vid}/restore-preview: field
+// names only, never values.
+type RestorePreviewResponse struct {
+	Source  SecretVersionResponse   `json:"source"`
+	Current SecretVersionResponse   `json:"current"`
+	Changes []RestoreChangeResponse `json:"changes"`
 }
 
 // SetVersionLabelRequest is the PATCH …/versions/{vid}/label body; an empty

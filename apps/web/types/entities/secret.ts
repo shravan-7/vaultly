@@ -52,6 +52,9 @@ export const TAG_PATTERN = /^[a-z0-9][a-z0-9._-]{0,31}$/;
 /** One version in a secret's history. `fields` only when revealed. */
 export interface SecretVersion {
   id: string;
+  /** The version a restore copied; null for a version made by an edit. */
+  restoredFromVersionId: string | null;
+  restoredFromVersionNumber: number | null;
   secretId: string;
   versionNumber: number;
   versionLabel: string | null;
@@ -63,3 +66,35 @@ export interface SecretVersion {
 }
 
 export const VERSION_LABEL_MAX = 64;
+
+/** How one field differs between two versions. */
+export type FieldStatus = "added" | "removed" | "changed" | "unchanged";
+
+/** One field of a comparison; `from` and `to` only when values were revealed. */
+export interface FieldDiff {
+  name: string;
+  status: FieldStatus;
+  from: string | null;
+  to: string | null;
+}
+
+export interface VersionComparison {
+  from: SecretVersion;
+  to: SecretVersion;
+  revealed: boolean;
+  fields: FieldDiff[];
+}
+
+/** What restoring a version would change: field names, never values. */
+export interface RestorePreview {
+  source: SecretVersion;
+  current: SecretVersion;
+  changes: { name: string; status: FieldStatus }[];
+}
+
+/** Narrows a version history: a label, and a date range (yyyy-mm-dd). */
+export interface VersionFilter {
+  q: string;
+  from: string;
+  to: string;
+}

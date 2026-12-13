@@ -837,14 +837,14 @@ Name a combination of 5.4's filters and get back to it in one click.
 Compare two versions field by field, preview a restore, a timeline, inline labels and finding versions.
 
 **Acceptance Criteria:**
-- [ ] Two versions can be compared, with changed fields highlighted and no values in the response until revealed
-- [ ] Comparing needs `reveal_secrets`, and each comparison is audited once
-- [ ] Restoring shows which fields will change before it's confirmed, and the preview needs `edit_secrets`
-- [ ] Restored versions show which version they came from
-- [ ] Labels can be edited inline
-- [ ] Versions can be found by label and date
-- [ ] Integration tests cover comparing (masked and revealed), permissions for compare and preview, the audit event, the filters, a refused update of `restored_from_version_id`, a refused restore source from another secret, and deleting a secret with restored versions
-- [ ] E2E: edit a secret twice, compare v1 with v3, then restore v1 after seeing the preview
+- [x] Two versions can be compared, with changed fields highlighted and no values in the response until revealed
+- [x] Comparing needs `reveal_secrets`, and each comparison is audited once
+- [x] Restoring shows which fields will change before it's confirmed, and the preview needs `edit_secrets`
+- [x] Restored versions show which version they came from
+- [x] Labels can be edited inline
+- [x] Versions can be found by label and date
+- [x] Integration tests cover comparing (masked and revealed), permissions for compare and preview, the audit event, the filters, a refused update of `restored_from_version_id`, a refused restore source from another secret, and deleting a secret with restored versions
+- [x] E2E: edit a secret twice, compare v1 with v3, then restore v1 after seeing the preview
 
 ---
 

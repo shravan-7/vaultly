@@ -537,7 +537,12 @@ CREATE TABLE secret_versions (
     fields_enc      TEXT        NOT NULL,
 
     created_by      UUID        NOT NULL REFERENCES users (id),
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- 000031 (Slice 5.6): the version a restore copied; NULL for an edit's.
+    -- The composite FK (with UNIQUE (secret_id, id)) refuses a source from another
+    -- secret; NO ACTION, so deleting a secret removes all its versions together.
+    -- Immutable like the rest: the secret_versions_immutable trigger covers it.
+    restored_from_version_id UUID
     -- No updated_at or deleted_at — versions are immutable and never deleted individually
 );
 

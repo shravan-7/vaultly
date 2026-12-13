@@ -46,11 +46,10 @@ test("version history: view, label, restore", async ({ page, request }) => {
   await viewer.getByRole("button", { name: "Close" }).click();
   await expect(rows).toHaveCount(3);
 
-  // Label v1.
-  await page.getByRole("button", { name: "Label version 1" }).click();
-  const labeler = page.getByRole("dialog", { name: "Label version 1" });
-  await labeler.getByLabel("Label").fill("pre-rotation");
-  await labeler.getByRole("button", { name: "Save label" }).click();
+  // Label v1, in place.
+  await page.getByRole("button", { name: "Edit label of version 1" }).click();
+  await page.getByLabel("Label of version 1").fill("pre-rotation");
+  await page.getByLabel("Label of version 1").press("Enter");
   await expect(page.getByRole("listitem", { name: "Version 1" })).toContainText("pre-rotation");
 
   // Restore v1: becomes v4, current, with v1's values.
@@ -59,6 +58,7 @@ test("version history: view, label, restore", async ({ page, request }) => {
     .getByRole("dialog", { name: "Restore version 1?" })
     .getByRole("button", { name: "Restore version" })
     .click();
+  await expect(rows.first()).toContainText("restored from v1");
   await expect(page.getByText("Its values are now version 4.")).toBeVisible();
   await expect(rows).toHaveCount(4);
   await expect(rows.first()).toContainText("v4");

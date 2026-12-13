@@ -201,18 +201,21 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 }
 
 const createSecretVersion = `-- name: CreateSecretVersion :one
-INSERT INTO secret_versions (id, secret_id, workspace_id, version_number, fields_enc, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at
+INSERT INTO secret_versions (id, secret_id, workspace_id, version_number, fields_enc, created_by,
+                             restored_from_version_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7)
+RETURNING id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at, restored_from_version_id
 `
 
 type CreateSecretVersionParams struct {
-	ID            pgtype.UUID `json:"id"`
-	SecretID      pgtype.UUID `json:"secret_id"`
-	WorkspaceID   pgtype.UUID `json:"workspace_id"`
-	VersionNumber int32       `json:"version_number"`
-	FieldsEnc     string      `json:"fields_enc"`
-	CreatedBy     pgtype.UUID `json:"created_by"`
+	ID                    pgtype.UUID `json:"id"`
+	SecretID              pgtype.UUID `json:"secret_id"`
+	WorkspaceID           pgtype.UUID `json:"workspace_id"`
+	VersionNumber         int32       `json:"version_number"`
+	FieldsEnc             string      `json:"fields_enc"`
+	CreatedBy             pgtype.UUID `json:"created_by"`
+	RestoredFromVersionID pgtype.UUID `json:"restored_from_version_id"`
 }
 
 func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersionParams) (SecretVersion, error) {
@@ -223,6 +226,7 @@ func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersi
 		arg.VersionNumber,
 		arg.FieldsEnc,
 		arg.CreatedBy,
+		arg.RestoredFromVersionID,
 	)
 	var i SecretVersion
 	err := row.Scan(
@@ -234,6 +238,7 @@ func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersi
 		&i.FieldsEnc,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.RestoredFromVersionID,
 	)
 	return i, err
 }
@@ -285,7 +290,7 @@ func (q *Queries) ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, 
 }
 
 const getCurrentSecretVersion = `-- name: GetCurrentSecretVersion :one
-SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at
+SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id
 FROM secret_versions v
 JOIN secrets s ON s.current_version_id = v.id
 WHERE s.id = $1
@@ -311,6 +316,7 @@ func (q *Queries) GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSec
 		&i.FieldsEnc,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.RestoredFromVersionID,
 	)
 	return i, err
 }
@@ -377,10 +383,12 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 }
 
 const getSecretVersion = `-- name: GetSecretVersion :one
-SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, COALESCE(u.email, '')::text AS created_by_email
+SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id, src.version_number AS restored_from_number,
+       COALESCE(u.email, '')::text AS created_by_email
 FROM secret_versions v
 JOIN secrets s ON s.id = v.secret_id
 LEFT JOIN users u ON u.id = v.created_by
+LEFT JOIN secret_versions src ON src.id = v.restored_from_version_id
 WHERE v.id = $1
   AND v.secret_id = $2
   AND s.vault_id = $3
@@ -395,15 +403,17 @@ type GetSecretVersionParams struct {
 }
 
 type GetSecretVersionRow struct {
-	ID             pgtype.UUID        `json:"id"`
-	SecretID       pgtype.UUID        `json:"secret_id"`
-	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
-	VersionNumber  int32              `json:"version_number"`
-	VersionLabel   pgtype.Text        `json:"version_label"`
-	FieldsEnc      string             `json:"fields_enc"`
-	CreatedBy      pgtype.UUID        `json:"created_by"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	CreatedByEmail string             `json:"created_by_email"`
+	ID                    pgtype.UUID        `json:"id"`
+	SecretID              pgtype.UUID        `json:"secret_id"`
+	WorkspaceID           pgtype.UUID        `json:"workspace_id"`
+	VersionNumber         int32              `json:"version_number"`
+	VersionLabel          pgtype.Text        `json:"version_label"`
+	FieldsEnc             string             `json:"fields_enc"`
+	CreatedBy             pgtype.UUID        `json:"created_by"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	RestoredFromVersionID pgtype.UUID        `json:"restored_from_version_id"`
+	RestoredFromNumber    pgtype.Int4        `json:"restored_from_number"`
+	CreatedByEmail        string             `json:"created_by_email"`
 }
 
 func (q *Queries) GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error) {
@@ -423,13 +433,15 @@ func (q *Queries) GetSecretVersion(ctx context.Context, arg GetSecretVersionPara
 		&i.FieldsEnc,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.RestoredFromVersionID,
+		&i.RestoredFromNumber,
 		&i.CreatedByEmail,
 	)
 	return i, err
 }
 
 const getSecretVersionByID = `-- name: GetSecretVersionByID :one
-SELECT id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at
+SELECT id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at, restored_from_version_id
 FROM secret_versions
 WHERE id = $1
   AND workspace_id = $2
@@ -452,6 +464,7 @@ func (q *Queries) GetSecretVersionByID(ctx context.Context, arg GetSecretVersion
 		&i.FieldsEnc,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.RestoredFromVersionID,
 	)
 	return i, err
 }
@@ -556,36 +569,56 @@ func (q *Queries) ListSecretExpiryRecipients(ctx context.Context, arg ListSecret
 
 const listSecretVersions = `-- name: ListSecretVersions :many
 SELECT v.id, v.secret_id, v.version_number, v.version_label, v.created_by, v.created_at,
+       v.restored_from_version_id, src.version_number AS restored_from_number,
        COALESCE(u.email, '')::text AS created_by_email
 FROM secret_versions v
 JOIN secrets s ON s.id = v.secret_id
 LEFT JOIN users u ON u.id = v.created_by
+LEFT JOIN secret_versions src ON src.id = v.restored_from_version_id
 WHERE v.secret_id = $1
   AND s.vault_id = $2
   AND s.workspace_id = $3
+  AND ($4::text = '' OR v.version_label ILIKE '%' || $4::text || '%')
+  AND ($5::timestamptz IS NULL OR v.created_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR v.created_at <= $6::timestamptz)
 ORDER BY v.version_number DESC
 `
 
 type ListSecretVersionsParams struct {
-	SecretID    pgtype.UUID `json:"secret_id"`
-	VaultID     pgtype.UUID `json:"vault_id"`
-	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	SecretID    pgtype.UUID        `json:"secret_id"`
+	VaultID     pgtype.UUID        `json:"vault_id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	LabelQ      string             `json:"label_q"`
+	CreatedFrom pgtype.Timestamptz `json:"created_from"`
+	CreatedTo   pgtype.Timestamptz `json:"created_to"`
 }
 
 type ListSecretVersionsRow struct {
-	ID             pgtype.UUID        `json:"id"`
-	SecretID       pgtype.UUID        `json:"secret_id"`
-	VersionNumber  int32              `json:"version_number"`
-	VersionLabel   pgtype.Text        `json:"version_label"`
-	CreatedBy      pgtype.UUID        `json:"created_by"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	CreatedByEmail string             `json:"created_by_email"`
+	ID                    pgtype.UUID        `json:"id"`
+	SecretID              pgtype.UUID        `json:"secret_id"`
+	VersionNumber         int32              `json:"version_number"`
+	VersionLabel          pgtype.Text        `json:"version_label"`
+	CreatedBy             pgtype.UUID        `json:"created_by"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	RestoredFromVersionID pgtype.UUID        `json:"restored_from_version_id"`
+	RestoredFromNumber    pgtype.Int4        `json:"restored_from_number"`
+	CreatedByEmail        string             `json:"created_by_email"`
 }
 
 // A secret's history, newest first, with each creator's email. Scoped
 // through the secret, so a version is only reachable via its own vault.
+// With label_q, only versions whose label contains it (case-insensitive);
+// created_from / created_to bound the date (Slice 5.6). restored_from_number
+// is the number of the version a restore copied.
 func (q *Queries) ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error) {
-	rows, err := q.db.Query(ctx, listSecretVersions, arg.SecretID, arg.VaultID, arg.WorkspaceID)
+	rows, err := q.db.Query(ctx, listSecretVersions,
+		arg.SecretID,
+		arg.VaultID,
+		arg.WorkspaceID,
+		arg.LabelQ,
+		arg.CreatedFrom,
+		arg.CreatedTo,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -600,6 +633,8 @@ func (q *Queries) ListSecretVersions(ctx context.Context, arg ListSecretVersions
 			&i.VersionLabel,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.RestoredFromVersionID,
+			&i.RestoredFromNumber,
 			&i.CreatedByEmail,
 		); err != nil {
 			return nil, err

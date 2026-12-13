@@ -28,11 +28,13 @@ const (
 	AuditSecretExpired  = "secret.expired" // system: the daily expiry job
 	// AuditSecretExpiryWarned is the system event for the "expires within 7
 	// days" warning (Slice 5.3); AuditSecretExpiryExtended an extend action.
-	AuditSecretExpiryWarned    = "secret.expiry_warned"
-	AuditSecretExpiryExtended  = "secret.expiry_extended"
-	AuditSecretVersionViewed   = "secret.version_viewed"
-	AuditSecretVersionRestored = "secret.version_restored"
-	AuditSecretVersionLabeled  = "secret.version_labeled"
+	AuditSecretExpiryWarned   = "secret.expiry_warned"
+	AuditSecretExpiryExtended = "secret.expiry_extended"
+	AuditSecretVersionViewed  = "secret.version_viewed"
+	// AuditSecretVersionsCompared: two versions were compared (Slice 5.6).
+	AuditSecretVersionsCompared = "secret.versions_compared"
+	AuditSecretVersionRestored  = "secret.version_restored"
+	AuditSecretVersionLabeled   = "secret.version_labeled"
 )
 
 // Audit resource types.
@@ -48,7 +50,7 @@ const (
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
 	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
-	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
+	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,

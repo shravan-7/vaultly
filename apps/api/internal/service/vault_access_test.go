@@ -30,7 +30,7 @@ func TestSecret_LockedVault(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrVaultAccessDenied)
 	_, _, err = f.svc.Reveal(ctx, f.ref(sec.ID), member)
 	require.ErrorIs(t, err, service.ErrVaultAccessDenied)
-	_, err = f.svc.ListVersions(ctx, f.ref(sec.ID))
+	_, err = f.svc.ListVersions(ctx, f.ref(sec.ID), &service.SecretVersionFilter{})
 	require.ErrorIs(t, err, service.ErrVaultAccessDenied)
 	_, err = f.svc.Create(ctx, f.ws, f.vault, member, passwordSecret("New"))
 	require.ErrorIs(t, err, service.ErrVaultAccessDenied)

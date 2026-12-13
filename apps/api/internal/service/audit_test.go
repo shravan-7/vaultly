@@ -27,7 +27,7 @@ func TestAudit_SecretLifecycleIsRecorded(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = f.svc.Reveal(ctx, f.ref(sec.ID), f.user)
 	require.NoError(t, err)
-	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
+	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID), &service.SecretVersionFilter{})
 	require.NoError(t, err)
 	_, _, err = f.svc.GetVersion(ctx, f.ref(sec.ID), versions[1].ID, f.user, true)
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestAudit_RevealFailsWhenRecordingFails(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, fields)
 
-	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID))
+	versions, err := f.svc.ListVersions(ctx, f.ref(sec.ID), &service.SecretVersionFilter{})
 	require.NoError(t, err)
 	_, fields, err = f.svc.GetVersion(ctx, f.ref(sec.ID), versions[0].ID, f.user, true)
 	require.Error(t, err)

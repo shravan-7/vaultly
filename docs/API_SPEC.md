@@ -1710,12 +1710,66 @@ Workspace-scoped like §9; a version is only reachable through its own secret
 
 **Role:** any member (`view`, ADR-042)
 
-The full history, newest first, `fields: null`.
+The full history, newest first, `fields: null`. Each version carries
+`restoredFromVersionId` and `restoredFromVersionNumber`: the version a restore
+copied, `null` for one made by an edit (Slice 5.6).
+
+**Query params (Slice 5.6):** `q` (a label contains it, case-insensitive, up to
+64 characters), `from` and `to` (a date, or an RFC 3339 time; a date `to` covers
+that whole day). A bad date is `400`.
 
 **Response `200`:** `{ "data": [ <version>, ... ] }`
 
 ---
 
+### GET /vaults/:vault_id/secrets/:id/versions/compare
+
+**Role:** owner, admin, member (`reveal_secrets`, ADR-042); not viewers
+
+**Query params:** `from` and `to` (version ids of this secret; another secret's is
+`404`), `reveal=true` to include values.
+
+Two versions field by field. Which fields changed is learned by decrypting both on
+the server, so this needs `reveal_secrets` even though, by default, no value is in
+the response. An empty value counts as an absent field.
+
+```json
+{
+  "data": {
+    "from": { "id": "uuid", "versionNumber": 1 },
+    "to": { "id": "uuid", "versionNumber": 3 },
+    "revealed": false,
+    "fields": [
+      { "name": "password", "status": "changed", "from": null, "to": null },
+      { "name": "notes", "status": "added", "from": null, "to": null }
+    ]
+  }
+}
+```
+
+`status` is `added`, `removed`, `changed` or `unchanged`. With `reveal=true`,
+`from` and `to` hold the values (null on a side that lacks the field) and the
+response is `no-store`. Each comparison is audited once as
+`secret.versions_compared` (both version numbers, whether values were revealed),
+not as two `secret.version_viewed` events.
+
+---
+
+### GET /vaults/:vault_id/secrets/:id/versions/:version_id/restore-preview
+
+**Role:** owner, admin, member (`edit_secrets`, like restore itself)
+
+The fields restoring this version would change against the current one: names and
+`added`/`removed`/`changed` only, never values.
+
+```json
+{ "data": { "source": { }, "current": { }, "changes": [{ "name": "password", "status": "changed" }] } }
+```
+
+**Errors:** `404` (not a version of this secret, or the secret is trashed), `409`
+(it is the current version).
+
+---
 ### GET /vaults/:vault_id/secrets/:id/versions/:version_id
 
 **Role:** any member; `?reveal=true` needs `reveal_secrets` (owner, admin, member; ADR-042)

@@ -42,6 +42,12 @@ func (e *SecretValidationError) Is(target error) bool { return target == ErrInva
 
 // invalidField is a field-level validation error, for secret and share-link
 // input alike (both map to 400 validation_error with the field named).
+// InvalidFieldError is a validation error naming a field, for callers outside
+// the service (a query parameter the handler can't read).
+func InvalidFieldError(field, message string) error {
+	return invalidField(field, "%s", message)
+}
+
 func invalidField(field, format string, args ...any) error {
 	return &SecretValidationError{Field: field, Message: fmt.Sprintf(format, args...)}
 }
@@ -133,6 +139,17 @@ type SecretVersion struct {
 	CreatedBy      uuid.UUID
 	CreatedByEmail string
 	CreatedAt      time.Time
+	// RestoredFromID and RestoredFromNumber name the version a restore
+	// copied; nil for a version made by an edit (Slice 5.6).
+	RestoredFromID     *uuid.UUID
+	RestoredFromNumber *int
+}
+
+// SecretVersionFilter narrows a version history: labels containing Q, and
+// versions created between From and To (either may be nil).
+type SecretVersionFilter struct {
+	Q        string
+	From, To *time.Time
 }
 
 // SecretFilter narrows a vault's secret listing. Empty fields don't filter;
@@ -301,7 +318,8 @@ type SecretStore interface {
 	// ErrSecretNotFound (also when trashed).
 	LockForUpdate(ctx context.Context, ref SecretRef) (LockedSecret, error)
 	// AddVersion appends a version.
-	AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID) (SecretVersion, error)
+	// restoredFrom is the version a restore copied, else nil.
+	AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID, restoredFrom *uuid.UUID) (SecretVersion, error)
 	// Update applies a metadata update to a live secret, or ErrSecretNotFound.
 	Update(ctx context.Context, ref SecretRef, u *SecretMetadataUpdate) error
 	// Trash moves a live secret to the trash and revokes its share links,
@@ -311,7 +329,7 @@ type SecretStore interface {
 	Restore(ctx context.Context, ref SecretRef) error
 	// ListVersions returns a secret's versions newest first, without
 	// ciphertext.
-	ListVersions(ctx context.Context, ref SecretRef) ([]SecretVersion, error)
+	ListVersions(ctx context.Context, ref SecretRef, f *SecretVersionFilter) ([]SecretVersion, error)
 	// GetVersion returns one version with its ciphertext, or
 	// ErrSecretVersionNotFound.
 	GetVersion(ctx context.Context, ref SecretRef, versionID uuid.UUID) (SecretVersion, error)
@@ -722,7 +740,7 @@ func (s *SecretService) versionIfChanged(ctx context.Context, ref SecretRef, use
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.store.AddVersion(ctx, ref.WorkspaceID, ref.SecretID, versionID, locked.CurrentVersion+1, enc, userID)
+	v, err := s.store.AddVersion(ctx, ref.WorkspaceID, ref.SecretID, versionID, locked.CurrentVersion+1, enc, userID, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -394,8 +394,10 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 
 			// Version history (Slice 1.5): copy-on-restore, labels.
 			r.Get("/{sid}/versions", h.Version.List)
+			r.Get("/{sid}/versions/compare", h.Version.Compare)
 			r.Get("/{sid}/versions/{vid}", h.Version.Get)
 			r.Post("/{sid}/versions/{vid}/restore", h.Version.Restore)
+			r.Get("/{sid}/versions/{vid}/restore-preview", h.Version.RestorePreview)
 			r.Patch("/{sid}/versions/{vid}/label", h.Version.SetLabel)
 		})
 	})
