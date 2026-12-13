@@ -52,6 +52,8 @@ function useInvalidateSecrets() {
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "vaults") }),
       queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "tags") }),
+      // The dashboard's "expiring soon" card.
+      queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "secrets") }),
     ]);
   };
 }

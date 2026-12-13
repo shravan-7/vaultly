@@ -44,7 +44,7 @@ export function ExtendSecretDialog({
   const busy = extend.isPending || update.isPending;
 
   const done = (until: string | null) => {
-    toast.success("Expiry extended", until ? `Now expires ${formatDate(until)}.` : undefined);
+    toast.success("Expiry updated", until ? `Now expires ${formatDate(until)}.` : undefined);
     onOpenChange(false);
   };
 
