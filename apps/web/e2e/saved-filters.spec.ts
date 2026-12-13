@@ -62,7 +62,7 @@ test("save a filter, clear it, re-apply it, rename and delete it", async ({ page
   await page.getByRole("button", { name: /^Saved/ }).click();
   await page
     .getByRole("list", { name: "Saved filters" })
-    .getByRole("button", { name: "Prod billing" })
+    .getByRole("button", { name: "Prod billing", exact: true })
     .click();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Billing prod");
@@ -86,7 +86,7 @@ test("save a filter, clear it, re-apply it, rename and delete it", async ({ page
   await expect(
     page
       .getByRole("list", { name: "Saved filters" })
-      .getByRole("button", { name: "Billing, production" }),
+      .getByRole("button", { name: "Billing, production", exact: true }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Delete Billing, production" }).click();
