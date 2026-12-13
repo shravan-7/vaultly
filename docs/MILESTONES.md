@@ -786,14 +786,14 @@ A custom expiry of up to 30 days, sharing an older version, and a public page th
 An email 7 days before a secret expires, "expiring soon" in the app, and a one-click extend.
 
 **Acceptance Criteria:**
-- [ ] A secret expiring within 7 days is warned of once per expiry date, by email to each recipient
-- [ ] The creator (while they can still open the vault) and the workspace's owners and admins receive it; a creator who lost access doesn't
-- [ ] Changing or clearing the expiry date re-arms the warning; setting one less than 7 days away doesn't send one
-- [ ] Trashed secrets and those in deleted vaults or workspaces aren't warned of
-- [ ] Extending makes an expired secret active again
-- [ ] The list, detail page and dashboard show secrets that expire soon
-- [ ] Integration tests cover claiming (no double sends when runs overlap), recipients including a creator whose grant was revoked, arming rules on create and update, and extending; the existing daily expiry stays covered
-- [ ] E2E: a secret whose expiry is moved into the 7-day window (by the E2E database helper, since the app marks a date set that close as already warned) shows the banner; the job sends the warning to Mailpit; extending clears the banner
+- [x] A secret expiring within 7 days is warned of once per expiry date, by email to each recipient
+- [x] The creator (while they can still open the vault) and the workspace's owners and admins receive it; a creator who lost access doesn't
+- [x] Changing or clearing the expiry date re-arms the warning; setting one less than 7 days away doesn't send one
+- [x] Trashed secrets and those in deleted vaults or workspaces aren't warned of
+- [x] Extending makes an expired secret active again
+- [x] The list, detail page and dashboard show secrets that expire soon
+- [x] Integration tests cover claiming (no double sends when runs overlap), recipients including a creator whose grant was revoked, arming rules on create and update, and extending; the existing daily expiry stays covered
+- [x] E2E: a secret whose expiry is moved into the 7-day window (by the E2E database helper, since the app marks a date set that close as already warned) shows the banner; the job sends the warning to Mailpit; extending clears the banner
 
 ---
 

@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
@@ -25,6 +27,8 @@ type SecretService interface {
 	Update(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in *service.SecretUpdate) (service.Secret, error)
 	Trash(ctx context.Context, ref service.SecretRef, userID uuid.UUID) error
 	Restore(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, error)
+	Extend(ctx context.Context, ref service.SecretRef, userID uuid.UUID, days int) (service.Secret, error)
+	ExpiringSoon(ctx context.Context, workspaceID uuid.UUID, limit int) ([]service.ExpiringSecretSummary, error)
 	Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error)
 }
 
@@ -51,6 +55,7 @@ func toSecretResponse(s *service.Secret, fields service.SecretFields) dto.Secret
 		Tags:                 s.Tags,
 		EnvironmentTag:       string(s.EnvironmentTag),
 		Status:               string(s.Status),
+		ExpiringSoon:         s.ExpiringSoon(time.Now()),
 		CurrentVersionNumber: s.CurrentVersion,
 		Fields:               fields,
 		CreatedBy:            s.CreatedBy.String(),
@@ -103,13 +108,18 @@ func listFilter(q url.Values) service.SecretFilter {
 			}
 		}
 	}
-	return service.SecretFilter{
+	filter := service.SecretFilter{
 		Type:           service.SecretType(q.Get("type")),
 		EnvironmentTag: service.EnvironmentTag(env),
 		Status:         service.SecretStatus(q.Get("status")),
 		Tags:           tags,
 		Search:         q.Get("search"),
 	}
+	// status=expiring is not a stored status: active secrets expiring soon.
+	if q.Get("status") == "expiring" {
+		filter.Status, filter.ExpiringOnly = "", true
+	}
+	return filter
 }
 
 // List handles GET /vaults/{id}/secrets: metadata only, never values.
@@ -275,4 +285,54 @@ func (h *SecretHandler) Tags(w http.ResponseWriter, r *http.Request) {
 // wantsReveal reports ?reveal=true: the only way values leave the server.
 func wantsReveal(r *http.Request) bool {
 	return r.URL.Query().Get("reveal") == "true"
+}
+
+// Extend handles POST /vaults/{id}/secrets/{sid}/extend: the expiry moves
+// forward by 30, 90 or 365 days, from now or the current expiry, whichever is
+// later (Slice 5.3).
+func (h *SecretHandler) Extend(w http.ResponseWriter, r *http.Request) {
+	ref, ok := secretTarget(w, r, true)
+	if !ok {
+		return
+	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	var req dto.ExtendSecretRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	sec, err := h.secrets.Extend(r.Context(), ref, userID, req.Days)
+	if err != nil {
+		h.fail(w, err, "Failed to extend the secret's expiry.", ref.SecretID)
+		return
+	}
+	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
+}
+
+// Expiring handles GET /secrets/expiring: the next secrets to expire across
+// the vaults the caller can open (the dashboard's card).
+func (h *SecretHandler) Expiring(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	limit := 5
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil {
+		limit = n
+	}
+	rows, err := h.secrets.ExpiringSoon(r.Context(), scope.ID, limit)
+	if err != nil {
+		h.fail(w, err, "Failed to list expiring secrets.", uuid.Nil)
+		return
+	}
+	out := make([]dto.ExpiringSecretResponse, len(rows))
+	for i := range rows {
+		out[i] = dto.ExpiringSecretResponse{
+			ID: rows[i].ID.String(), VaultID: rows[i].VaultID.String(), VaultName: rows[i].VaultName,
+			Type: string(rows[i].Type), Label: rows[i].Label, ExpiresAt: formatTime(rows[i].ExpiresAt),
+		}
+	}
+	response.Success(w, http.StatusOK, out)
 }

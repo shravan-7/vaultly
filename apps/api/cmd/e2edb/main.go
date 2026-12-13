@@ -62,8 +62,16 @@ func realMain() int {
 	defer cancel()
 
 	redisMode := flag.Bool("redis", false, "prepare and print the E2E Redis URL instead of the database URL")
+	execSQL := flag.String("exec", "", "run this SQL on the existing E2E database (no recreate) and print nothing")
 	flag.Parse()
 
+	if *execSQL != "" {
+		if err := runExec(ctx, *execSQL); err != nil {
+			fmt.Fprintf(os.Stderr, "e2edb: %v\n", err)
+			return 1
+		}
+		return 0
+	}
 	run := runPostgres
 	if *redisMode {
 		run = runRedis
@@ -123,6 +131,35 @@ func runRedis(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("flush e2e redis db %d: %w", e2eRedisDB, err)
 	}
 	return u.String(), nil
+}
+
+// runExec runs one SQL statement on the E2E database, which must already
+// exist. It is how a spec sets up what the app can't: for example a secret
+// whose expiry is inside the 7-day window without the app marking it warned
+// (Slice 5.3). Like the rest of this command it only ever touches "<db>_e2e".
+func runExec(ctx context.Context, sql string) error {
+	if err := loadEnv(); err != nil {
+		return err
+	}
+	base := os.Getenv("DATABASE_URL")
+	if base == "" {
+		return errNoDatabaseURL
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return fmt.Errorf("parse DATABASE_URL: %w", err)
+	}
+	name := strings.TrimSuffix(strings.TrimPrefix(u.Path, "/"), e2eSuffix) + e2eSuffix
+	u.Path = "/" + name
+	conn, err := pgx.Connect(ctx, u.String())
+	if err != nil {
+		return fmt.Errorf("connect %s: %w", name, err)
+	}
+	defer closeConn(ctx, conn)
+	if _, err := conn.Exec(ctx, sql); err != nil {
+		return fmt.Errorf("exec: %w", err)
+	}
+	return nil
 }
 
 func runPostgres(ctx context.Context) (string, error) {

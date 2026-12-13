@@ -196,6 +196,18 @@ func (o *Outbox) SendShareOpenedEmail(ctx context.Context, e *service.ShareOpene
 	}})
 }
 
+// SendSecretExpiryEmail queues the "a secret expires soon" email (Slice 5.3).
+// It names the vault and workspace and the date, and links to the secret; it
+// never carries the secret's label (ADR-046 §6).
+func (o *Outbox) SendSecretExpiryEmail(ctx context.Context, e *service.SecretExpiryEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateSecretExpiring, To: e.To, Data: Data{
+		Link:          o.webURL + "/vaults/" + url.PathEscape(e.VaultID.String()) + "/secrets/" + url.PathEscape(e.SecretID.String()),
+		VaultName:     clip(e.VaultName, inviteTextMax),
+		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
+		EndsAt:        e.ExpiresAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+	}})
+}
+
 // clip shortens s to at most n runes, marking the cut, and flattens line
 // breaks so a name can't lay out a paragraph of its own.
 func clip(s string, n int) string {

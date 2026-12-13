@@ -145,6 +145,7 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 		Type:           nullSecretType(f.Type),
 		EnvironmentTag: nullEnvironmentTag(f.EnvironmentTag),
 		Status:         nullSecretStatus(f.Status),
+		ExpiringOnly:   f.ExpiringOnly,
 		Tags:           tags,
 		Search:         search,
 		PageLimit:      int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
@@ -172,6 +173,7 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 			Type:           nullSecretType(f.Type),
 			EnvironmentTag: nullEnvironmentTag(f.EnvironmentTag),
 			Status:         nullSecretStatus(f.Status),
+			ExpiringOnly:   f.ExpiringOnly,
 			Tags:           tags,
 			Search:         search,
 		})
@@ -273,6 +275,25 @@ func (s *secretStore) Update(ctx context.Context, ref service.SecretRef, u *serv
 		params.CurrentVersionID = toPgUUID(*u.CurrentVersionID)
 	}
 	return s.queries(ctx).UpdateSecret(ctx, params)
+}
+
+func (s *secretStore) ListExpiring(ctx context.Context, workspaceID, viewerID uuid.UUID, limit int) ([]service.ExpiringSecretSummary, error) {
+	rows, err := s.queries(ctx).ListExpiringSecrets(ctx, sqlc.ListExpiringSecretsParams{
+		WorkspaceID: toPgUUID(workspaceID), ViewerID: toPgUUID(viewerID),
+		PageLimit: int32(limit), //nolint:gosec // clamped by the service
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.ExpiringSecretSummary, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = service.ExpiringSecretSummary{
+			ID: uuid.UUID(r.ID.Bytes), VaultID: uuid.UUID(r.VaultID.Bytes), VaultName: r.VaultName,
+			Type: service.SecretType(r.Type), Label: r.Label, ExpiresAt: r.ExpiresAt.Time,
+		}
+	}
+	return out, nil
 }
 
 func (s *secretStore) Trash(ctx context.Context, ref service.SecretRef) (int, error) {
@@ -378,9 +399,46 @@ type secretExpiryStore struct {
 	pool *database.Pool
 }
 
+// SecretExpiryStore is what the daily expiry job needs: expiring secrets and
+// claiming the warnings (Slice 5.3).
+type SecretExpiryStore interface {
+	service.SecretExpiryStore
+	service.SecretExpiryWarningStore
+}
+
 // NewSecretExpiryStore returns the store behind the daily expiry job.
-func NewSecretExpiryStore(pool *database.Pool) service.SecretExpiryStore {
+func NewSecretExpiryStore(pool *database.Pool) SecretExpiryStore {
 	return &secretExpiryStore{pool: pool}
+}
+
+func (s *secretExpiryStore) queries(ctx context.Context) *sqlc.Queries {
+	if tx, ok := txFromContext(ctx); ok {
+		return sqlc.New(tx)
+	}
+	return sqlc.New(s.pool)
+}
+
+func (s *secretExpiryStore) ClaimWarnings(ctx context.Context, limit int) ([]service.ExpiringSecret, error) {
+	rows, err := s.queries(ctx).ClaimSecretExpiryWarnings(ctx, int32(limit)) //nolint:gosec // a small constant batch size
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.ExpiringSecret, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = service.ExpiringSecret{
+			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), VaultID: uuid.UUID(r.VaultID.Bytes),
+			CreatedBy: uuid.UUID(r.CreatedBy.Bytes), ExpiresAt: r.ExpiresAt.Time,
+			VaultName: r.VaultName, WorkspaceName: r.WorkspaceName,
+		}
+	}
+	return out, nil
+}
+
+func (s *secretExpiryStore) Recipients(ctx context.Context, sec *service.ExpiringSecret) ([]string, error) {
+	return s.queries(ctx).ListSecretExpiryRecipients(ctx, sqlc.ListSecretExpiryRecipientsParams{
+		WorkspaceID: toPgUUID(sec.WorkspaceID), VaultID: toPgUUID(sec.VaultID), CreatedBy: toPgUUID(sec.CreatedBy),
+	})
 }
 
 func (s *secretExpiryStore) ExpireDue(ctx context.Context) ([]service.ExpiredSecret, error) {

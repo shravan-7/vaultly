@@ -2,6 +2,7 @@ import { apiClient } from "./api-client";
 import type {
   ApiResponse,
   EnvironmentTag,
+  ExpiringSecret,
   PageMeta,
   Secret,
   SecretStatus,
@@ -12,7 +13,8 @@ import type {
 export interface SecretListParams {
   type?: SecretType | undefined;
   environmentTag?: EnvironmentTag | undefined;
-  status?: SecretStatus | undefined;
+  /** `expiring`: active secrets expiring within 7 days. */
+  status?: SecretStatus | "expiring" | undefined;
   tags?: string[] | undefined;
   search?: string | undefined;
   page?: number;
@@ -54,6 +56,22 @@ export const secretService = {
       },
     );
     return { secrets: response.data.data ?? [], meta: response.data.meta };
+  },
+
+  /** Moves the expiry forward by 30, 90 or 365 days. */
+  async extend(vaultId: string, id: string, days: 30 | 90 | 365): Promise<Secret> {
+    const response = await apiClient.post<ApiResponse<Secret>>(`${base(vaultId)}/${id}/extend`, {
+      days,
+    });
+    return response.data.data as Secret;
+  },
+
+  /** The next secrets to expire across the vaults the caller can open. */
+  async expiring(limit: number): Promise<ExpiringSecret[]> {
+    const response = await apiClient.get<ApiResponse<ExpiringSecret[]>>("/secrets/expiring", {
+      params: { limit },
+    });
+    return response.data.data ?? [];
   },
 
   async get(vaultId: string, id: string): Promise<Secret> {

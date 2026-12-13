@@ -20,12 +20,16 @@ const (
 	AuditVaultUpdated = "vault.updated"
 	AuditVaultDeleted = "vault.deleted"
 
-	AuditSecretCreated         = "secret.created"
-	AuditSecretUpdated         = "secret.updated"
-	AuditSecretViewed          = "secret.viewed"
-	AuditSecretDeleted         = "secret.deleted"
-	AuditSecretRestored        = "secret.restored"
-	AuditSecretExpired         = "secret.expired" // system: the daily expiry job
+	AuditSecretCreated  = "secret.created"
+	AuditSecretUpdated  = "secret.updated"
+	AuditSecretViewed   = "secret.viewed"
+	AuditSecretDeleted  = "secret.deleted"
+	AuditSecretRestored = "secret.restored"
+	AuditSecretExpired  = "secret.expired" // system: the daily expiry job
+	// AuditSecretExpiryWarned is the system event for the "expires within 7
+	// days" warning (Slice 5.3); AuditSecretExpiryExtended an extend action.
+	AuditSecretExpiryWarned    = "secret.expiry_warned"
+	AuditSecretExpiryExtended  = "secret.expiry_extended"
 	AuditSecretVersionViewed   = "secret.version_viewed"
 	AuditSecretVersionRestored = "secret.version_restored"
 	AuditSecretVersionLabeled  = "secret.version_labeled"
@@ -43,7 +47,7 @@ const (
 
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
-	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired,
+	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
 	AuditSecretVersionViewed, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,

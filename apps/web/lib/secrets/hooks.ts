@@ -72,6 +72,24 @@ export function useUpdateSecret(vaultId: string, id: string) {
   });
 }
 
+export function useExtendSecret(vaultId: string, id: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: (days: 30 | 90 | 365) => secretService.extend(vaultId, id, days),
+    onSuccess: invalidate,
+  });
+}
+
+/** The next secrets to expire, across the vaults the user can open. */
+export function useExpiringSecrets(limit: number) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "secrets", "expiring", limit),
+    queryFn: () => secretService.expiring(limit),
+    enabled: !!current,
+  });
+}
+
 export function useTrashSecret(vaultId: string, id: string) {
   const invalidate = useInvalidateSecrets();
   return useMutation({

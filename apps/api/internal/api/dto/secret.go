@@ -62,21 +62,38 @@ func (o *OptionalTime) UnmarshalJSON(data []byte) error {
 // SecretResponse is a secret on the wire. Fields is null unless the request
 // asked to reveal; list responses never carry it.
 type SecretResponse struct {
-	ID                   string            `json:"id"`
-	VaultID              string            `json:"vaultId"`
-	WorkspaceID          string            `json:"workspaceId"`
-	Type                 string            `json:"type"`
-	Label                string            `json:"label"`
-	Description          string            `json:"description"`
-	Tags                 []string          `json:"tags"`
-	EnvironmentTag       string            `json:"environmentTag"`
-	Status               string            `json:"status"`
-	ExpiresAt            *string           `json:"expiresAt"`
+	ID             string   `json:"id"`
+	VaultID        string   `json:"vaultId"`
+	WorkspaceID    string   `json:"workspaceId"`
+	Type           string   `json:"type"`
+	Label          string   `json:"label"`
+	Description    string   `json:"description"`
+	Tags           []string `json:"tags"`
+	EnvironmentTag string   `json:"environmentTag"`
+	Status         string   `json:"status"`
+	ExpiresAt      *string  `json:"expiresAt"`
+	// ExpiringSoon: active and expiring within 7 days (Slice 5.3).
+	ExpiringSoon         bool              `json:"expiringSoon"`
 	CurrentVersionNumber int               `json:"currentVersionNumber"`
 	Fields               map[string]string `json:"fields"`
 	CreatedBy            string            `json:"createdBy"`
 	CreatedAt            string            `json:"createdAt"`
 	UpdatedAt            string            `json:"updatedAt"`
+}
+
+// ExtendSecretRequest is the POST .../secrets/{sid}/extend body.
+type ExtendSecretRequest struct {
+	Days int `json:"days" validate:"required,oneof=30 90 365"`
+}
+
+// ExpiringSecretResponse is a secret about to expire, for the dashboard.
+type ExpiringSecretResponse struct {
+	ID        string `json:"id"`
+	VaultID   string `json:"vaultId"`
+	VaultName string `json:"vaultName"`
+	Type      string `json:"type"`
+	Label     string `json:"label"`
+	ExpiresAt string `json:"expiresAt"`
 }
 
 // SecretVersionResponse is one version in a secret's history. Fields is null

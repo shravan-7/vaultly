@@ -17,11 +17,23 @@ export interface Secret {
   environmentTag: EnvironmentTag;
   status: SecretStatus;
   expiresAt: string | null;
+  /** Active and expiring within 7 days (Slice 5.3). */
+  expiringSoon: boolean;
   currentVersionNumber: number;
   fields: Record<string, string> | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** A secret about to expire, as the dashboard lists it. */
+export interface ExpiringSecret {
+  id: string;
+  vaultId: string;
+  vaultName: string;
+  type: SecretType;
+  label: string;
+  expiresAt: string;
 }
 
 export const ENVIRONMENT_TAGS: { value: EnvironmentTag; label: string }[] = [

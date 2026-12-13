@@ -11,6 +11,73 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const claimSecretExpiryWarnings = `-- name: ClaimSecretExpiryWarnings :many
+WITH due AS (
+    SELECT s.id
+    FROM secrets s
+    JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+    JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
+    WHERE s.status = 'active'
+      AND s.deleted_at IS NULL
+      AND s.expiry_warned_at IS NULL
+      AND s.expires_at > now()
+      AND s.expires_at <= now() + interval '7 days'
+    ORDER BY s.expires_at, s.id
+    LIMIT $1
+    FOR UPDATE OF s SKIP LOCKED
+)
+UPDATE secrets s
+SET expiry_warned_at = now()
+FROM due, vaults v, workspaces w
+WHERE s.id = due.id
+  AND v.id = s.vault_id
+  AND w.id = s.workspace_id
+RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at,
+          v.name AS vault_name, w.name AS workspace_name
+`
+
+type ClaimSecretExpiryWarningsRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	VaultID       pgtype.UUID        `json:"vault_id"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	VaultName     string             `json:"vault_name"`
+	WorkspaceName string             `json:"workspace_name"`
+}
+
+// The expiry job's warning (Slice 5.3): live secrets expiring within 7 days
+// and not yet warned of are marked warned and returned, so each is warned of
+// once per expiry date, even if two workers run at once (SKIP LOCKED).
+// Trashed secrets, and those in deleted vaults or workspaces, are left alone.
+func (q *Queries) ClaimSecretExpiryWarnings(ctx context.Context, batchSize int32) ([]ClaimSecretExpiryWarningsRow, error) {
+	rows, err := q.db.Query(ctx, claimSecretExpiryWarnings, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimSecretExpiryWarningsRow{}
+	for rows.Next() {
+		var i ClaimSecretExpiryWarningsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.VaultID,
+			&i.CreatedBy,
+			&i.ExpiresAt,
+			&i.VaultName,
+			&i.WorkspaceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countSecrets = `-- name: CountSecrets :one
 SELECT count(*)::int
 FROM secrets s
@@ -24,11 +91,14 @@ WHERE s.vault_id = $1
   AND (($5::secret_status IS NULL AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
                 THEN 'expired'::secret_status ELSE s.status END) = $5::secret_status)
-  AND (cardinality($6::text[]) = 0 OR s.tags @> $6::text[])
-  AND ($7::text = ''
-       OR s.label ILIKE '%' || $7::text || '%'
-       OR s.description ILIKE '%' || $7::text || '%'
-       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || $7::text || '%'))
+  -- expiring: active and expiring within 7 days (Slice 5.3).
+  AND (NOT $6::bool
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
+  AND (cardinality($7::text[]) = 0 OR s.tags @> $7::text[])
+  AND ($8::text = ''
+       OR s.label ILIKE '%' || $8::text || '%'
+       OR s.description ILIKE '%' || $8::text || '%'
+       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || $8::text || '%'))
 `
 
 type CountSecretsParams struct {
@@ -37,6 +107,7 @@ type CountSecretsParams struct {
 	Type           NullSecretType     `json:"type"`
 	EnvironmentTag NullEnvironmentTag `json:"environment_tag"`
 	Status         NullSecretStatus   `json:"status"`
+	ExpiringOnly   bool               `json:"expiring_only"`
 	Tags           []string           `json:"tags"`
 	Search         string             `json:"search"`
 }
@@ -49,6 +120,7 @@ func (q *Queries) CountSecrets(ctx context.Context, arg CountSecretsParams) (int
 		arg.Type,
 		arg.EnvironmentTag,
 		arg.Status,
+		arg.ExpiringOnly,
 		arg.Tags,
 		arg.Search,
 	)
@@ -60,10 +132,14 @@ func (q *Queries) CountSecrets(ctx context.Context, arg CountSecretsParams) (int
 const createSecret = `-- name: CreateSecret :one
 
 INSERT INTO secrets (id, vault_id, workspace_id, type, label, description, tags,
-                     environment_tag, current_version_id, expires_at, created_by)
+                     environment_tag, current_version_id, expires_at, created_by,
+                     expiry_warned_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
-        $8, $9, $10, $11)
-RETURNING id, vault_id, workspace_id, type, label, description, tags, environment_tag, current_version_id, expires_at, status, created_by, created_at, updated_at, deleted_at
+        $8, $9, $10, $11,
+        -- An expiry set less than 7 days away is warned of at once: whoever set
+        -- it knows, and nobody is emailed straight away (Slice 5.3).
+        CASE WHEN $10::timestamptz < now() + interval '7 days' THEN now() END)
+RETURNING id, vault_id, workspace_id, type, label, description, tags, environment_tag, current_version_id, expires_at, status, created_by, created_at, updated_at, deleted_at, expiry_warned_at
 `
 
 type CreateSecretParams struct {
@@ -114,6 +190,7 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.ExpiryWarnedAt,
 	)
 	return i, err
 }
@@ -234,7 +311,7 @@ func (q *Queries) GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSec
 }
 
 const getSecret = `-- name: GetSecret :one
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, cv.version_number AS current_version_number
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
 WHERE s.id = $1
@@ -264,6 +341,7 @@ type GetSecretRow struct {
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
+	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 }
 
@@ -287,6 +365,7 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.ExpiryWarnedAt,
 		&i.CurrentVersionNumber,
 	)
 	return i, err
@@ -372,6 +451,104 @@ func (q *Queries) GetSecretVersionByID(ctx context.Context, arg GetSecretVersion
 	return i, err
 }
 
+const listExpiringSecrets = `-- name: ListExpiringSecrets :many
+SELECT s.id, s.vault_id, s.type, s.label, s.expires_at, v.name AS vault_name
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+WHERE s.workspace_id = $1
+  AND s.status = 'active'
+  AND s.deleted_at IS NULL
+  AND s.expires_at > now()
+  AND s.expires_at <= now() + interval '7 days'
+  AND can_open_vault(s.vault_id, $2)
+ORDER BY s.expires_at, s.id
+LIMIT $3
+`
+
+type ListExpiringSecretsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ViewerID    pgtype.UUID `json:"viewer_id"`
+	PageLimit   int32       `json:"page_limit"`
+}
+
+type ListExpiringSecretsRow struct {
+	ID        pgtype.UUID        `json:"id"`
+	VaultID   pgtype.UUID        `json:"vault_id"`
+	Type      SecretType         `json:"type"`
+	Label     string             `json:"label"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	VaultName string             `json:"vault_name"`
+}
+
+// The next secrets to expire in a workspace, in the vaults the viewer can
+// open (the dashboard's card, Slice 5.3).
+func (q *Queries) ListExpiringSecrets(ctx context.Context, arg ListExpiringSecretsParams) ([]ListExpiringSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiringSecrets, arg.WorkspaceID, arg.ViewerID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiringSecretsRow{}
+	for rows.Next() {
+		var i ListExpiringSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.Type,
+			&i.Label,
+			&i.ExpiresAt,
+			&i.VaultName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSecretExpiryRecipients = `-- name: ListSecretExpiryRecipients :many
+SELECT DISTINCT u.email
+FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = $1
+  AND m.removed_at IS NULL
+  AND (m.role IN ('owner', 'admin')
+       OR (m.user_id = $2 AND can_open_vault($3, m.user_id)))
+ORDER BY u.email
+`
+
+type ListSecretExpiryRecipientsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	CreatedBy   pgtype.UUID `json:"created_by"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+}
+
+// Who is told that a secret expires: the workspace's current owners and
+// admins, and the secret's creator if they are still a member who can open
+// the vault. Resolved when the warning is claimed.
+func (q *Queries) ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSecretExpiryRecipients, arg.WorkspaceID, arg.CreatedBy, arg.VaultID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSecretVersions = `-- name: ListSecretVersions :many
 SELECT v.id, v.secret_id, v.version_number, v.version_label, v.created_by, v.created_at,
        COALESCE(u.email, '')::text AS created_by_email
@@ -431,7 +608,7 @@ func (q *Queries) ListSecretVersions(ctx context.Context, arg ListSecretVersions
 }
 
 const listSecrets = `-- name: ListSecrets :many
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, cv.version_number AS current_version_number, count(*) OVER () AS total_count
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number, count(*) OVER () AS total_count
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
 WHERE s.vault_id = $1
@@ -444,13 +621,16 @@ WHERE s.vault_id = $1
   AND (($5::secret_status IS NULL AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
                 THEN 'expired'::secret_status ELSE s.status END) = $5::secret_status)
-  AND (cardinality($6::text[]) = 0 OR s.tags @> $6::text[])
-  AND ($7::text = ''
-       OR s.label ILIKE '%' || $7::text || '%'
-       OR s.description ILIKE '%' || $7::text || '%'
-       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || $7::text || '%'))
+  -- expiring: active and expiring within 7 days (Slice 5.3).
+  AND (NOT $6::bool
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
+  AND (cardinality($7::text[]) = 0 OR s.tags @> $7::text[])
+  AND ($8::text = ''
+       OR s.label ILIKE '%' || $8::text || '%'
+       OR s.description ILIKE '%' || $8::text || '%'
+       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || $8::text || '%'))
 ORDER BY s.updated_at DESC, s.id
-LIMIT $9 OFFSET $8
+LIMIT $10 OFFSET $9
 `
 
 type ListSecretsParams struct {
@@ -459,6 +639,7 @@ type ListSecretsParams struct {
 	Type           NullSecretType     `json:"type"`
 	EnvironmentTag NullEnvironmentTag `json:"environment_tag"`
 	Status         NullSecretStatus   `json:"status"`
+	ExpiringOnly   bool               `json:"expiring_only"`
 	Tags           []string           `json:"tags"`
 	Search         string             `json:"search"`
 	PageOffset     int32              `json:"page_offset"`
@@ -481,6 +662,7 @@ type ListSecretsRow struct {
 	CreatedAt            pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
+	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 	TotalCount           int64              `json:"total_count"`
 }
@@ -496,6 +678,7 @@ func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]Lis
 		arg.Type,
 		arg.EnvironmentTag,
 		arg.Status,
+		arg.ExpiringOnly,
 		arg.Tags,
 		arg.Search,
 		arg.PageOffset,
@@ -524,6 +707,7 @@ func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]Lis
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.ExpiryWarnedAt,
 			&i.CurrentVersionNumber,
 			&i.TotalCount,
 		); err != nil {
@@ -728,6 +912,13 @@ SET label              = COALESCE($1, label),
     environment_tag    = COALESCE($4::environment_tag, environment_tag),
     current_version_id = COALESCE($5, current_version_id),
     expires_at         = CASE WHEN $6::bool THEN $7 ELSE expires_at END,
+    -- A new or cleared expiry date gets its own warning (ADR-046's pattern),
+    -- unless it is already less than 7 days away: then whoever set it knows.
+    expiry_warned_at   = CASE WHEN $6::bool
+                                   AND expires_at IS DISTINCT FROM $7::timestamptz
+                              THEN CASE WHEN $7::timestamptz < now() + interval '7 days'
+                                        THEN now() END
+                              ELSE expiry_warned_at END,
     -- A new or cleared expiry re-opens an expired secret; Slice 1.6's job
     -- re-expires it when its date passes.
     status             = CASE WHEN $6::bool AND status = 'expired'

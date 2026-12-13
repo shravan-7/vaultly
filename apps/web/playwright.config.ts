@@ -99,6 +99,8 @@ export default defineConfig({
         // The grant expiry job (Slice 3.3) every few seconds instead of every
         // minute, so a spec sees a short grant cleaned up and emailed about.
         CRON_VAULT_ACCESS_SCHEDULE: "@every 3s",
+        // The secret expiry job, and its warnings (Slice 5.3), likewise.
+        CRON_EXPIRY_CHECK_SCHEDULE: "@every 3s",
         // Sign in with Google against the fake provider (Slice 4.6). The
         // API reaches it lazily, on the first sign-in.
         GOOGLE_CLIENT_ID,

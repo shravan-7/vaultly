@@ -21,6 +21,7 @@ import { secretTypeSpec } from "@/lib/secrets/types";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
+import { ExtendSecretDialog } from "./extend-secret-dialog";
 import { OpenedSheet } from "./opened-sheet";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
@@ -107,6 +108,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const [values, setValues] = useState<Record<string, string> | null>(null);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [extending, setExtending] = useState(false);
   const trashed = secret.status === "trashed";
   // What this role may do (ADR-042); the API enforces the same.
   const allowed = useCan();
@@ -197,13 +199,42 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       />
 
       {secret.status === "expired" && secret.expiresAt && (
-        <p
+        <div
           role="status"
-          className="border-env-cream-dim text-env-cream-strong mt-6 rounded-sm border border-dashed px-4 py-3 text-[13.5px]"
+          className="border-env-cream-dim text-env-cream-strong mt-6 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-dashed px-4 py-3 text-[13.5px]"
         >
-          This secret expired on {formatDate(secret.expiresAt)}. It&apos;s still readable; rotate it
-          and set a new date to make it active again.
-        </p>
+          <p>
+            This secret expired on {formatDate(secret.expiresAt)}. It&apos;s still readable; rotate
+            it and set a new date to make it active again.
+          </p>
+          {allowed("edit_secrets") && (
+            <button
+              type="button"
+              className={buttonStyles.outline}
+              onClick={() => setExtending(true)}
+            >
+              Extend
+            </button>
+          )}
+        </div>
+      )}
+
+      {secret.expiringSoon && secret.expiresAt && (
+        <div
+          role="status"
+          className="text-env-cream-strong mt-6 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-amber-500/60 bg-amber-500/10 px-4 py-3 text-[13.5px]"
+        >
+          <p>Expires on {formatDate(secret.expiresAt)}. Extend or rotate it before then.</p>
+          {allowed("edit_secrets") && (
+            <button
+              type="button"
+              className={buttonStyles.outline}
+              onClick={() => setExtending(true)}
+            >
+              Extend
+            </button>
+          )}
+        </div>
       )}
 
       {trashed && (
@@ -313,6 +344,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
 
       <VersionHistory vault={vault} secret={secret} />
       <ShareDialog vaultId={vault.id} secret={secret} open={sharing} onOpenChange={setSharing} />
+      <ExtendSecretDialog secret={secret} open={extending} onOpenChange={setExtending} />
 
       <ConfirmDialog
         open={confirmTrash}

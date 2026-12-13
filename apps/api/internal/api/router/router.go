@@ -352,6 +352,9 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 	r.Post("/access-requests/{id}/withdraw", h.Requests.Withdraw)
 
 	// Share link management (Slice 1.8).
+	// Secrets about to expire, across the vaults you can open (Slice 5.3).
+	r.Get("/secrets/expiring", h.Secret.Expiring)
+
 	r.Get("/share-links", h.Share.List)
 	r.Get("/share-links/{id}", h.Share.Detail)
 	r.Get("/share-links/{id}/views", h.Share.Views)
@@ -377,6 +380,7 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 			r.Patch("/{sid}", h.Secret.Update)
 			r.Delete("/{sid}", h.Secret.Delete)
 			r.Post("/{sid}/restore", h.Secret.Restore)
+			r.Post("/{sid}/extend", h.Secret.Extend)
 			r.Post("/{sid}/share", h.Share.Create)
 
 			// Version history (Slice 1.5): copy-on-restore, labels.

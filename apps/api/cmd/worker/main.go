@@ -123,10 +123,15 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	if err != nil {
 		return jobs.Handlers{}, fmt.Errorf("vault access expiry: %w", err)
 	}
+	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	if err != nil {
+		return jobs.Handlers{}, fmt.Errorf("master key: %w", err)
+	}
+	expiryStore := postgres.NewSecretExpiryStore(db)
 	return jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
-		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(db), postgres.NewTransactor(db),
-			postgres.NewAuditStore(db), log),
+		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), postgres.NewAuditStore(db), log).
+			WithWarnings(expiryStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL)),
 		ShareLinks:  service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
 		Email:       email,
 		VaultAccess: vaultAccess,
