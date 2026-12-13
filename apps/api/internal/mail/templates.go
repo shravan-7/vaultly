@@ -39,6 +39,9 @@ const (
 
 	// A share link was opened (Slice 5.1).
 	TemplateShareOpened Template = "share_opened"
+
+	// A secret expires within a week (Slice 5.3).
+	TemplateSecretExpiring Template = "secret_expiring"
 )
 
 // subjects holds each template's subject line. A template without one is
@@ -64,6 +67,8 @@ var subjects = map[Template]string{
 	TemplateAccessEnded:     "Your access to a Vaultly vault has ended",
 	// Fixed, like every subject: the secret's label stays out of headers.
 	TemplateShareOpened: "A Vaultly share link you made was opened",
+	// No label in the subject or body: labels are sensitive (ADR-046 §6).
+	TemplateSecretExpiring: "A secret in Vaultly expires soon",
 }
 
 //go:embed templates/*.tmpl

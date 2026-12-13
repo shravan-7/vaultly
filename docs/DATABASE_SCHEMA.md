@@ -490,6 +490,7 @@ CREATE TABLE secrets (
     created_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ     NOT NULL DEFAULT now(),
     deleted_at          TIMESTAMPTZ,                    -- set when trashed
+    expiry_warned_at    TIMESTAMPTZ,                    -- 000028: the 7-day warning's claim; cleared when expires_at changes
 
     CONSTRAINT secrets_label_length_chk CHECK (char_length(btrim(label)) BETWEEN 1 AND 128),
     CONSTRAINT secrets_description_length_chk CHECK (char_length(description) <= 1000),

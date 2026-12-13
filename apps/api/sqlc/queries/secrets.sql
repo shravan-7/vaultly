@@ -4,9 +4,13 @@
 
 -- name: CreateSecret :one
 INSERT INTO secrets (id, vault_id, workspace_id, type, label, description, tags,
-                     environment_tag, current_version_id, expires_at, created_by)
+                     environment_tag, current_version_id, expires_at, created_by,
+                     expiry_warned_at)
 VALUES (@id, @vault_id, @workspace_id, @type, @label, @description, @tags::text[],
-        @environment_tag, @current_version_id, sqlc.narg(expires_at), @created_by)
+        @environment_tag, @current_version_id, sqlc.narg(expires_at), @created_by,
+        -- An expiry set less than 7 days away is warned of at once: whoever set
+        -- it knows, and nobody is emailed straight away (Slice 5.3).
+        CASE WHEN sqlc.narg(expires_at)::timestamptz < now() + interval '7 days' THEN now() END)
 RETURNING *;
 
 -- name: CreateSecretVersion :one
@@ -32,6 +36,9 @@ WHERE s.vault_id = @vault_id
   AND ((sqlc.narg(status)::secret_status IS NULL AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
                 THEN 'expired'::secret_status ELSE s.status END) = sqlc.narg(status)::secret_status)
+  -- expiring: active and expiring within 7 days (Slice 5.3).
+  AND (NOT @expiring_only::bool
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
   AND (cardinality(@tags::text[]) = 0 OR s.tags @> @tags::text[])
   AND (@search::text = ''
        OR s.label ILIKE '%' || @search::text || '%'
@@ -54,6 +61,9 @@ WHERE s.vault_id = @vault_id
   AND ((sqlc.narg(status)::secret_status IS NULL AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
                 THEN 'expired'::secret_status ELSE s.status END) = sqlc.narg(status)::secret_status)
+  -- expiring: active and expiring within 7 days (Slice 5.3).
+  AND (NOT @expiring_only::bool
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
   AND (cardinality(@tags::text[]) = 0 OR s.tags @> @tags::text[])
   AND (@search::text = ''
        OR s.label ILIKE '%' || @search::text || '%'
@@ -141,6 +151,13 @@ SET label              = COALESCE(sqlc.narg(label), label),
     environment_tag    = COALESCE(sqlc.narg(environment_tag)::environment_tag, environment_tag),
     current_version_id = COALESCE(sqlc.narg(current_version_id), current_version_id),
     expires_at         = CASE WHEN @set_expires_at::bool THEN sqlc.narg(expires_at) ELSE expires_at END,
+    -- A new or cleared expiry date gets its own warning (ADR-046's pattern),
+    -- unless it is already less than 7 days away: then whoever set it knows.
+    expiry_warned_at   = CASE WHEN @set_expires_at::bool
+                                   AND expires_at IS DISTINCT FROM sqlc.narg(expires_at)::timestamptz
+                              THEN CASE WHEN sqlc.narg(expires_at)::timestamptz < now() + interval '7 days'
+                                        THEN now() END
+                              ELSE expiry_warned_at END,
     -- A new or cleared expiry re-opens an expired secret; Slice 1.6's job
     -- re-expires it when its date passes.
     status             = CASE WHEN @set_expires_at::bool AND status = 'expired'
@@ -212,3 +229,59 @@ WHERE s.workspace_id = @workspace_id
 GROUP BY t.tag
 ORDER BY count(*) DESC, t.tag
 LIMIT 200;
+
+-- name: ClaimSecretExpiryWarnings :many
+-- The expiry job's warning (Slice 5.3): live secrets expiring within 7 days
+-- and not yet warned of are marked warned and returned, so each is warned of
+-- once per expiry date, even if two workers run at once (SKIP LOCKED).
+-- Trashed secrets, and those in deleted vaults or workspaces, are left alone.
+WITH due AS (
+    SELECT s.id
+    FROM secrets s
+    JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+    JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
+    WHERE s.status = 'active'
+      AND s.deleted_at IS NULL
+      AND s.expiry_warned_at IS NULL
+      AND s.expires_at > now()
+      AND s.expires_at <= now() + interval '7 days'
+    ORDER BY s.expires_at, s.id
+    LIMIT @batch_size
+    FOR UPDATE OF s SKIP LOCKED
+)
+UPDATE secrets s
+SET expiry_warned_at = now()
+FROM due, vaults v, workspaces w
+WHERE s.id = due.id
+  AND v.id = s.vault_id
+  AND w.id = s.workspace_id
+RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at,
+          v.name AS vault_name, w.name AS workspace_name;
+
+-- name: ListSecretExpiryRecipients :many
+-- Who is told that a secret expires: the workspace's current owners and
+-- admins, and the secret's creator if they are still a member who can open
+-- the vault. Resolved when the warning is claimed.
+SELECT DISTINCT u.email
+FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = @workspace_id
+  AND m.removed_at IS NULL
+  AND (m.role IN ('owner', 'admin')
+       OR (m.user_id = @created_by AND can_open_vault(@vault_id, m.user_id)))
+ORDER BY u.email;
+
+-- name: ListExpiringSecrets :many
+-- The next secrets to expire in a workspace, in the vaults the viewer can
+-- open (the dashboard's card, Slice 5.3).
+SELECT s.id, s.vault_id, s.type, s.label, s.expires_at, v.name AS vault_name
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+WHERE s.workspace_id = @workspace_id
+  AND s.status = 'active'
+  AND s.deleted_at IS NULL
+  AND s.expires_at > now()
+  AND s.expires_at <= now() + interval '7 days'
+  AND can_open_vault(s.vault_id, @viewer_id)
+ORDER BY s.expires_at, s.id
+LIMIT @page_limit;

@@ -112,7 +112,11 @@ type testApp struct {
 	expiryMail  *mock.VaultAccessMailer
 	// shareMail records the "your link was opened" emails (Slice 5.1).
 	shareMail *mock.ShareOpenedMailer
-	client    *http.Client // no cookie jar: refresh token is ferried explicitly
+	// secretExpiry runs the secret expiry job and its warnings (Slice 5.3);
+	// expiryWarnMail records the warning emails.
+	secretExpiry   *service.SecretExpiryService
+	expiryWarnMail *mock.SecretExpiryMailer
+	client         *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -289,6 +293,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	shareLinks := postgres.NewShareLinkStore(dbPool)
 	grants := postgres.NewVaultGrantStore(dbPool)
 	shareMail := mock.NewShareOpenedMailer()
+	expiryWarnMail := mock.NewSecretExpiryMailer()
+	secretExpiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(dbPool), transactor, auditStore, logger).
+		WithWarnings(postgres.NewSecretExpiryStore(dbPool), expiryWarnMail)
 	shareSvc := service.NewShareService(&service.ShareDeps{
 		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore,
 		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
@@ -391,27 +398,29 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		// The suite's server: every auth request still runs through the real
 		// limiter (and gets its headers), with a budget no test reaches.
 		// TestAuthRateLimit_* builds its own tight-limit server via buildRouter.
-		server:      httptest.NewServer(buildRouter("auth", 100_000, 100_000)),
-		buildRouter: buildRouter,
-		pool:        pool,
-		redis:       rdb,
-		db:          sqlc.New(dbPool),
-		logs:        logs,
-		mail:        mailer,
-		cooldown:    cooldown,
-		invites:     inviteMailer,
-		accessMail:  accessMail,
-		vaultAccess: vaultAccess,
-		expiryMail:  expiryMail,
-		shareMail:   shareMail,
-		client:      &http.Client{Timeout: 30 * time.Second},
-		jwtPriv:     privB64,
-		jwtPub:      pubB64,
-		cipher:      secretCipher,
-		google:      fakeGoogle,
-		googleSrv:   oidcServer,
-		github:      fakeGitHub,
-		githubSrv:   githubServer,
+		server:         httptest.NewServer(buildRouter("auth", 100_000, 100_000)),
+		buildRouter:    buildRouter,
+		pool:           pool,
+		redis:          rdb,
+		db:             sqlc.New(dbPool),
+		logs:           logs,
+		mail:           mailer,
+		cooldown:       cooldown,
+		invites:        inviteMailer,
+		accessMail:     accessMail,
+		vaultAccess:    vaultAccess,
+		expiryMail:     expiryMail,
+		shareMail:      shareMail,
+		secretExpiry:   secretExpiry,
+		expiryWarnMail: expiryWarnMail,
+		client:         &http.Client{Timeout: 30 * time.Second},
+		jwtPriv:        privB64,
+		jwtPub:         pubB64,
+		cipher:         secretCipher,
+		google:         fakeGoogle,
+		googleSrv:      oidcServer,
+		github:         fakeGitHub,
+		githubSrv:      githubServer,
 	}
 }
 

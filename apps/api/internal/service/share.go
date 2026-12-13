@@ -419,7 +419,7 @@ func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UU
 		link.SecretLabel, link.VaultID, link.VersionNumber = secret.Label, ref.VaultID, version.Number
 		return s.record(ctx, &link, actor(userID), "", AuditShareLinkCreated, map[string]any{
 			"ttl": ttlLabel(&in), "maxViews": in.MaxViews, "passwordProtected": passwordHash != "",
-			"notifyOnView": in.NotifyOnView, metaVersion: version.Number, "expiresAt": link.ExpiresAt.UTC().Format(time.RFC3339),
+			"notifyOnView": in.NotifyOnView, metaVersion: version.Number, metaExpiresAt: link.ExpiresAt.UTC().Format(time.RFC3339),
 		})
 	})
 	if err != nil {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,18 +35,71 @@ type SecretExpiryStore interface {
 	ExpireDue(ctx context.Context) ([]ExpiredSecret, error)
 }
 
-// SecretExpiryService runs the daily expiry check (Slice 1.6). Expired
-// secrets stay readable; only their status changes.
+// ExpiringSecret is a secret the job just claimed to warn of: it expires
+// within SecretExpiryWarnWindow.
+type ExpiringSecret struct {
+	ID            uuid.UUID
+	WorkspaceID   uuid.UUID
+	VaultID       uuid.UUID
+	CreatedBy     uuid.UUID
+	ExpiresAt     time.Time
+	VaultName     string
+	WorkspaceName string
+}
+
+// SecretExpiryWarningStore claims secrets to warn of, once per expiry date.
+// It must enlist in the caller's transaction (RunInTx).
+type SecretExpiryWarningStore interface {
+	// ClaimWarnings marks up to limit unwarned, live secrets expiring within
+	// the window as warned and returns them. Concurrent runs never claim the
+	// same secret.
+	ClaimWarnings(ctx context.Context, limit int) ([]ExpiringSecret, error)
+	// Recipients are the emails to tell: the workspace's current owners and
+	// admins, and the secret's creator if they can still open the vault.
+	Recipients(ctx context.Context, s *ExpiringSecret) ([]string, error)
+}
+
+// SecretExpiryEmail is the "a secret expires soon" email. It names the vault
+// and workspace, never the secret's label (ADR-046 §6, ADR-036 §4).
+type SecretExpiryEmail struct {
+	To            string
+	VaultID       uuid.UUID
+	SecretID      uuid.UUID
+	VaultName     string
+	WorkspaceName string
+	ExpiresAt     time.Time
+}
+
+// SecretExpiryMailer queues the email (the sealing outbox, ADR-040).
+type SecretExpiryMailer interface {
+	SendSecretExpiryEmail(ctx context.Context, e *SecretExpiryEmail) error
+}
+
+// secretWarningBatch bounds how many secrets one claim takes.
+const secretWarningBatch = 100
+
+// SecretExpiryService runs the daily expiry check (Slice 1.6) and the
+// warning of secrets about to expire (Slice 5.3). Expired secrets stay
+// readable; only their status changes.
 type SecretExpiryService struct {
-	store SecretExpiryStore
-	tx    Transactor
-	audit AuditRecorder
-	log   *zap.Logger
+	store    SecretExpiryStore
+	tx       Transactor
+	audit    AuditRecorder
+	log      *zap.Logger
+	warnings SecretExpiryWarningStore
+	mailer   SecretExpiryMailer
 }
 
 // NewSecretExpiryService returns a SecretExpiryService.
 func NewSecretExpiryService(store SecretExpiryStore, tx Transactor, audit AuditRecorder, log *zap.Logger) *SecretExpiryService {
 	return &SecretExpiryService{store: store, tx: tx, audit: audit, log: log}
+}
+
+// WithWarnings turns on the expiry warnings: the job also claims secrets
+// expiring within a week and emails each recipient once per expiry date.
+func (s *SecretExpiryService) WithWarnings(w SecretExpiryWarningStore, m SecretExpiryMailer) *SecretExpiryService {
+	s.warnings, s.mailer = w, m
+	return s
 }
 
 // ExpireDueSecrets flips every due secret to expired and records a system
@@ -64,7 +118,7 @@ func (s *SecretExpiryService) ExpireDueSecrets(ctx context.Context) error {
 			if err := s.audit.Record(ctx, &AuditEvent{
 				WorkspaceID: sec.WorkspaceID, Action: AuditSecretExpired,
 				ResourceType: ResourceSecret, ResourceID: actor(sec.ID), ResourceLabel: sec.Label,
-				Metadata: map[string]any{"vaultId": sec.VaultID.String(), "expiresAt": sec.ExpiresAt.UTC().Format(time.RFC3339)},
+				Metadata: map[string]any{"vaultId": sec.VaultID.String(), metaExpiresAt: sec.ExpiresAt.UTC().Format(time.RFC3339)},
 			}); err != nil {
 				return err
 			}
@@ -75,6 +129,74 @@ func (s *SecretExpiryService) ExpireDueSecrets(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.log.Info("secret expiry check", zap.Int("expired", n))
-	return nil
+	warned, warnErr := s.warnExpiring(ctx)
+	s.log.Info("secret expiry check", zap.Int("expired", n), zap.Int("warned", warned))
+	return warnErr
+}
+
+// warnExpiring claims secrets expiring within a week, a batch per
+// transaction, and emails their recipients once each batch has committed. A
+// claim is committed before its emails are queued, so a secret is never
+// warned of twice; an email that fails to queue is logged and not retried.
+func (s *SecretExpiryService) warnExpiring(ctx context.Context) (int, error) {
+	if s.warnings == nil {
+		return 0, nil
+	}
+	total := 0
+	for {
+		var batch []ExpiringSecret
+		var recipients [][]string
+		err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+			var claimErr error
+			if batch, claimErr = s.warnings.ClaimWarnings(ctx, secretWarningBatch); claimErr != nil {
+				return claimErr
+			}
+			recipients = make([][]string, len(batch))
+			for i := range batch {
+				sec := &batch[i]
+				to, rcptErr := s.warnings.Recipients(ctx, sec)
+				if rcptErr != nil {
+					return rcptErr
+				}
+				recipients[i] = to
+				if recErr := s.audit.Record(ctx, &AuditEvent{
+					WorkspaceID: sec.WorkspaceID, Action: AuditSecretExpiryWarned,
+					ResourceType: ResourceSecret, ResourceID: actor(sec.ID),
+					Metadata: map[string]any{
+						"vaultId": sec.VaultID.String(), metaExpiresAt: sec.ExpiresAt.UTC().Format(time.RFC3339),
+						"recipients": len(to),
+					},
+				}); recErr != nil {
+					return recErr
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return total, err
+		}
+		for i := range batch {
+			s.notifyExpiring(ctx, &batch[i], recipients[i])
+		}
+		total += len(batch)
+		if len(batch) < secretWarningBatch {
+			return total, nil
+		}
+	}
+}
+
+func (s *SecretExpiryService) notifyExpiring(ctx context.Context, sec *ExpiringSecret, to []string) {
+	if s.mailer == nil {
+		return
+	}
+	var errs error
+	for _, addr := range to {
+		errs = errors.Join(errs, s.mailer.SendSecretExpiryEmail(ctx, &SecretExpiryEmail{
+			To: addr, VaultID: sec.VaultID, SecretID: sec.ID, VaultName: sec.VaultName,
+			WorkspaceName: sec.WorkspaceName, ExpiresAt: sec.ExpiresAt,
+		}))
+	}
+	if errs != nil {
+		s.log.Warn("secret expiry: queue warning email", zap.String("secretId", sec.ID.String()), zap.Error(errs))
+	}
 }

@@ -25,6 +25,7 @@ vi.mock("@/components/shares/share-link-list", () => ({
   ShareLinkList: () => <p>share links</p>,
 }));
 vi.mock("./version-history", () => ({ VersionHistory: () => null }));
+vi.mock("./extend-secret-dialog", () => ({ ExtendSecretDialog: () => null }));
 
 import { SecretView } from "./secret-detail";
 
@@ -52,6 +53,7 @@ const secret = (status: Secret["status"] = "active"): Secret => ({
   environmentTag: "production",
   status,
   expiresAt: null,
+  expiringSoon: false,
   currentVersionNumber: 1,
   fields: null,
   createdBy: "u1",
@@ -115,5 +117,34 @@ describe("secret page controls by role", () => {
   it("only admins and the owner restore from the trash", () => {
     expect(controlsFor("admin", "trashed").restore).toBe(true);
     expect(controlsFor("member", "trashed").restore).toBe(false);
+  });
+});
+
+// Slice 5.3: an amber banner in the last 7 days, the red one after expiry,
+// each with Extend for people who can edit.
+describe("expiry banners", () => {
+  const banner = (as: WorkspaceRole, over: Partial<Secret>) => {
+    role = as;
+    const { unmount } = render(<SecretView vault={vault} secret={{ ...secret(), ...over }} />);
+    const shown = {
+      text: screen.queryByRole("status")?.textContent ?? "",
+      extend: !!screen.queryByRole("button", { name: "Extend" }),
+    };
+    unmount();
+    return shown;
+  };
+
+  it("warns of an expiry within a week, with Extend for editors only", () => {
+    const soon = { expiringSoon: true, expiresAt: "2026-12-20T00:00:00Z" };
+    expect(banner("member", soon)).toMatchObject({ extend: true });
+    expect(banner("member", soon).text).toMatch(/^Expires on .*Extend or rotate it/);
+    expect(banner("viewer", soon).extend).toBe(false);
+  });
+
+  it("says a far-off expiry nothing, and an expired secret that it expired", () => {
+    expect(banner("owner", { expiresAt: "2027-06-01T00:00:00Z" }).text).toBe("");
+    const expired = banner("owner", { status: "expired", expiresAt: "2026-12-01T00:00:00Z" });
+    expect(expired.text).toMatch(/expired on/);
+    expect(expired.extend).toBe(true);
   });
 });

@@ -255,6 +255,25 @@ func (s *SecretStore) Restore(_ context.Context, ref service.SecretRef) error {
 	return nil
 }
 
+// ListExpiring lists the workspace's active secrets expiring within a week.
+// The mock knows no vault access, so every vault counts as open.
+func (s *SecretStore) ListExpiring(_ context.Context, workspaceID, _ uuid.UUID, limit int) ([]service.ExpiringSecretSummary, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	var out []service.ExpiringSecretSummary
+	for _, sec := range s.secrets {
+		snap := s.snapshot(sec)
+		if sec.WorkspaceID == workspaceID && snap.ExpiringSoon(now) {
+			out = append(out, service.ExpiringSecretSummary{
+				ID: sec.ID, VaultID: sec.VaultID, Type: sec.Type, Label: sec.Label, ExpiresAt: *snap.ExpiresAt,
+			})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ExpiresAt.Before(out[j].ExpiresAt) })
+	return out[:min(limit, len(out))], nil
+}
+
 func (s *SecretStore) ListVersions(_ context.Context, ref service.SecretRef) ([]service.SecretVersion, error) {
 	workspaceID, vaultID, secretID := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	s.mu.Lock()

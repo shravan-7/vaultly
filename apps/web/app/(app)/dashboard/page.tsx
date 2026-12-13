@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PageStub } from "@/components/app";
+import { ExpiringSoonCard } from "@/components/dashboard/expiring-soon-card";
 
 /**
  * Dashboard Page
@@ -17,6 +18,15 @@ export const metadata: Metadata = {
 };
 
 export default function DashboardPage() {
+  return (
+    <div className="mx-auto max-w-3xl space-y-8">
+      <ExpiringSoonCard />
+      <DashboardStub />
+    </div>
+  );
+}
+
+function DashboardStub() {
   return (
     <PageStub
       title="Dashboard"

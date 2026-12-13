@@ -98,6 +98,17 @@ type Secret struct {
 	UpdatedAt      time.Time
 }
 
+// SecretExpiryWarnWindow is how far ahead a secret counts as expiring soon,
+// and when its warning goes out (Slice 5.3).
+const SecretExpiryWarnWindow = 7 * 24 * time.Hour
+
+// ExpiringSoon reports whether the secret is active and expires within the
+// next SecretExpiryWarnWindow.
+func (s *Secret) ExpiringSoon(now time.Time) bool {
+	return s.Status == SecretStatusActive && s.ExpiresAt != nil &&
+		s.ExpiresAt.After(now) && !s.ExpiresAt.After(now.Add(SecretExpiryWarnWindow))
+}
+
 // SecretFields are a secret's decrypted values, keyed by field name.
 type SecretFields map[string]string
 
@@ -121,8 +132,11 @@ type SecretFilter struct {
 	Type           SecretType
 	EnvironmentTag EnvironmentTag
 	Status         SecretStatus
-	Tags           []string
-	Search         string
+	// ExpiringOnly keeps active secrets that expire within
+	// SecretExpiryWarnWindow (the "expiring soon" filter, Slice 5.3).
+	ExpiringOnly bool
+	Tags         []string
+	Search       string
 }
 
 // SecretPage is one page of a listing plus the filtered total.
@@ -210,9 +224,23 @@ type SecretStore interface {
 	// SetVersionLabel sets (or, with nil, clears) a version's label, or
 	// ErrSecretVersionNotFound.
 	SetVersionLabel(ctx context.Context, ref SecretRef, versionID uuid.UUID, label *string) error
+	// ListExpiring returns the next secrets to expire in the workspace, in
+	// vaults viewerID can open (Slice 5.3).
+	ListExpiring(ctx context.Context, workspaceID, viewerID uuid.UUID, limit int) ([]ExpiringSecretSummary, error)
 	// Tags returns the workspace's tags in use (untrashed secrets in live
 	// vaults), most used first.
 	Tags(ctx context.Context, workspaceID, userID uuid.UUID) ([]TagCount, error)
+}
+
+// ExpiringSecretSummary is a secret that expires soon, as the dashboard
+// lists it.
+type ExpiringSecretSummary struct {
+	ID        uuid.UUID
+	VaultID   uuid.UUID
+	VaultName string
+	Type      SecretType
+	Label     string
+	ExpiresAt time.Time
 }
 
 // TagCount is a tag and how many secrets carry it.
@@ -382,6 +410,62 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 	f.Tags = tags
 	f.Search = strings.TrimSpace(f.Search)
 	return s.store.List(ctx, workspaceID, vaultID, &f, limit, offset)
+}
+
+// ExpiringSoon lists the next secrets to expire in the workspace, across the
+// vaults the caller can open (the dashboard's card).
+func (s *SecretService) ExpiringSoon(ctx context.Context, workspaceID uuid.UUID, limit int) ([]ExpiringSecretSummary, error) {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
+		return nil, err
+	}
+	return s.store.ListExpiring(ctx, workspaceID, a.UserID, min(max(limit, 1), 50))
+}
+
+// SecretExtendDays are the extensions the extend action offers.
+var SecretExtendDays = []int{30, 90, 365}
+
+// Extend moves a secret's expiry forward by days (30, 90 or 365), counted
+// from now or from the current expiry, whichever is later. It reactivates an
+// expired secret and re-arms the warning, as any change of date does
+// (Slice 5.3). A specific date goes through Update.
+func (s *SecretService) Extend(ctx context.Context, ref SecretRef, userID uuid.UUID, days int) (Secret, error) {
+	if !slices.Contains(SecretExtendDays, days) {
+		return Secret{}, invalidField("days", "must be one of: 30, 90, 365")
+	}
+	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermEditSecrets); err != nil {
+		return Secret{}, err
+	}
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		if _, lockErr := s.store.LockForUpdate(ctx, ref); lockErr != nil {
+			return lockErr
+		}
+		before, getErr := s.store.Get(ctx, ref)
+		if getErr != nil {
+			return getErr
+		}
+		base := s.now()
+		if before.ExpiresAt != nil && before.ExpiresAt.After(base) {
+			base = *before.ExpiresAt
+		}
+		to := base.AddDate(0, 0, days)
+		if updErr := s.store.Update(ctx, ref, &SecretMetadataUpdate{SetExpiresAt: true, ExpiresAt: &to}); updErr != nil {
+			return updErr
+		}
+		after, getErr := s.store.Get(ctx, ref)
+		if getErr != nil {
+			return getErr
+		}
+		meta := map[string]any{"days": days, metaExpiresAt: to.UTC().Format(time.RFC3339), "reactivated": before.Status == SecretStatusExpired}
+		if before.ExpiresAt != nil {
+			meta["previousExpiresAt"] = before.ExpiresAt.UTC().Format(time.RFC3339)
+		}
+		return s.record(ctx, &after, userID, AuditSecretExpiryExtended, meta)
+	})
+	if err != nil {
+		return Secret{}, err
+	}
+	return s.store.Get(ctx, ref)
 }
 
 // Get returns a secret's metadata.

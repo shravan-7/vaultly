@@ -1407,9 +1407,16 @@ the future.
 
 **Role:** any member (`view`, ADR-042)
 
+Every secret object carries `expiringSoon`: active and expiring within 7 days.
+The expiry job emails the workspace's owners and admins, and the secret's creator
+while they can still open the vault, once per expiry date when it comes within 7
+days (Slice 5.3). The email names the vault and workspace, never the label.
+Setting an expiry less than 7 days away marks it warned at once; changing or
+clearing the date re-arms the warning. System event: `secret.expiry_warned`.
+
 **Query params:** `page`, `perPage` (max 100), `type`, `environmentTag` (or
-`environment_tag`), `status` (`active`/`expired`/`trashed`; default: all but
-trashed; matched on the *effective* status, so an active secret past its
+`environment_tag`), `status` (`active`/`expired`/`trashed`, or `expiring`: active secrets
+expiring within 7 days; default: all but trashed; matched on the *effective* status, so an active secret past its
 `expiresAt` counts as `expired` before the daily job runs: ADR-034), `tags`
 (comma-separated or repeated; matches secrets carrying
 **all** of them), `search` (case-insensitive substring of label, description
@@ -1541,6 +1548,32 @@ Takes a trashed secret out of the trash: `active`, or `expired` if its
 **Response `200`:** the restored secret object.
 
 **Errors:** `not_found` (no such secret, or not in the trash)
+
+---
+
+### POST /vaults/:vault_id/secrets/:id/extend
+
+**Role:** owner, admin, member (`edit_secrets`, ADR-042)
+
+Moves the expiry forward (Slice 5.3). **Request:** `{ "days": 30 }`; `days` is
+`30`, `90` or `365`, counted from now or from the current expiry, whichever is
+later. A specific date still goes through the update. An expired secret becomes
+active again, the expiry warning is re-armed for the new date, and the action is
+audited as `secret.expiry_extended`.
+
+**Response `200`:** the secret object.
+
+**Errors:** `validation_error` (any other `days`), `not_found`
+
+---
+
+### GET /secrets/expiring
+
+**Role:** any member · **Header:** `X-Workspace-ID`
+
+The next secrets to expire in the workspace (active, within 7 days, soonest
+first), across the vaults the caller can open. `limit` (default 5, max 50).
+Each item: `id`, `vaultId`, `vaultName`, `type`, `label`, `expiresAt`.
 
 ---
 

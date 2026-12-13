@@ -18,6 +18,11 @@ type Querier interface {
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
+	// The expiry job's warning (Slice 5.3): live secrets expiring within 7 days
+	// and not yet warned of are marked warned and returned, so each is warned of
+	// once per expiry date, even if two workers run at once (SKIP LOCKED).
+	// Trashed secrets, and those in deleted vaults or workspaces, are left alone.
+	ClaimSecretExpiryWarnings(ctx context.Context, batchSize int32) ([]ClaimSecretExpiryWarningsRow, error)
 	// Claims the right to email the creator that their link was opened: at most
 	// one claim per link every 5 minutes, atomically, so two views at the same
 	// moment can't both send. No row when notifications are off or one was
@@ -169,6 +174,9 @@ type Querier interface {
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	// The next secrets to expire in a workspace, in the vaults the viewer can
+	// open (the dashboard's card, Slice 5.3).
+	ListExpiringSecrets(ctx context.Context, arg ListExpiringSecretsParams) ([]ListExpiringSecretsRow, error)
 	// The workspace's live owner and admins, who open every vault: the owner
 	// first, then by name.
 	ListFullAccessMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListFullAccessMembersRow, error)
@@ -178,6 +186,10 @@ type Querier interface {
 	ListOAuthAccounts(ctx context.Context, userID pgtype.UUID) ([]OauthAccount, error)
 	// The workspace's open invites, newest first, with who sent each.
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
+	// Who is told that a secret expires: the workspace's current owners and
+	// admins, and the secret's creator if they are still a member who can open
+	// the vault. Resolved when the warning is claimed.
+	ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]string, error)
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
 	ListSecretVersions(ctx context.Context, arg ListSecretVersionsParams) ([]ListSecretVersionsRow, error)

@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
+import { resolve } from "node:path";
 import {
   expect,
   request as playwrightRequest,
@@ -418,6 +420,12 @@ const WORKSPACE = {
  * the shim once that endpoint exists.
  */
 export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic): Promise<void> {
+  // The dashboard's "expiring soon" card (Slice 5.3) asks about the pinned,
+  // made-up workspace below, which the real API doesn't know. These scenarios
+  // are about auth, so it gets an empty answer and no part in the traffic.
+  await page.route(/\/api\/v1\/secrets\/expiring(\?.*)?$/, (route) =>
+    route.fulfill({ json: { data: [], meta: null, error: null } }),
+  );
   await page.route(/\/api\/v1\/(workspaces|access-requests)(\?.*)?$/, async (route) => {
     const request = route.request();
     const endpoint: DataEndpoint = new URL(request.url()).pathname.endsWith("/workspaces")
@@ -461,4 +469,16 @@ export function totpCode(secret: string, at = Date.now()): string {
   const offset = (mac[mac.length - 1] ?? 0) & 0x0f;
   const value = (mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
   return value.toString().padStart(6, "0");
+}
+
+/**
+ * Runs one SQL statement on the E2E database, for setup the app itself won't
+ * do: for example a secret whose expiry is moved into the 7-day window
+ * without being marked warned (the app arms a date set that close at once,
+ * Slice 5.3). It's `cmd/e2edb -exec`, which only ever touches `<db>_e2e`. The
+ * binary is built by the webServer command in playwright.config.ts.
+ */
+export function execE2eSql(sql: string): void {
+  const api = resolve(__dirname, "../../api");
+  execFileSync(resolve(api, "bin/e2edb"), ["-exec", sql], { cwd: api, stdio: "pipe" });
 }

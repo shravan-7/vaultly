@@ -25,8 +25,9 @@ import { EnvBadge, StatusBadge, TagChip } from "./badges";
  * filter shown as a removable chip. Values never appear here;
  * each row opens the secret, where they can be revealed.
  */
-const STATUS_LABEL: Record<SecretStatus, string> = {
+const STATUS_LABEL: Record<SecretStatus | "expiring", string> = {
   active: "Active",
+  expiring: "Expiring soon",
   expired: "Expired",
   trashed: "Trash",
 };
@@ -36,7 +37,7 @@ export function SecretList({ vault }: { vault: Vault }) {
   const [type, setType] = useState<SecretType | "">("");
   const [env, setEnv] = useState<EnvironmentTag | "">("");
   const [tags, setTags] = useState<string[]>([]);
-  const [status, setStatus] = useState<SecretStatus | "">("");
+  const [status, setStatus] = useState<SecretStatus | "expiring" | "">("");
   const canCreate = useCan()("edit_secrets");
   const deferredSearch = useDeferredValue(search.trim());
 
@@ -149,11 +150,12 @@ export function SecretList({ vault }: { vault: Vault }) {
         <select
           aria-label="Filter by status"
           value={status}
-          onChange={(event) => setStatus(event.target.value as SecretStatus | "")}
+          onChange={(event) => setStatus(event.target.value as SecretStatus | "expiring" | "")}
           className={cn(fieldStyles, "w-auto sm:w-40")}
         >
           <option value="">Not trashed</option>
           <option value="active">Active</option>
+          <option value="expiring">Expiring soon</option>
           <option value="expired">Expired</option>
           <option value="trashed">Trash</option>
         </select>
@@ -225,6 +227,11 @@ export function SecretList({ vault }: { vault: Vault }) {
                       </Link>
                       <EnvBadge env={secret.environmentTag} />
                       <StatusBadge status={secret.status} />
+                      {secret.expiringSoon && secret.expiresAt && (
+                        <span className="env-num border-env-cream-dim text-env-cream-strong inline-flex h-5 items-center rounded-sm border border-dashed px-1.5 text-[10.5px]">
+                          Expires {relativeDays(secret.expiresAt)}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <span className="env-num text-env-cream-dim text-[11.5px]">{spec.label}</span>
