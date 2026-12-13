@@ -479,6 +479,17 @@ type RevokedAccessToken struct {
 	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
 }
 
+type SavedFilter struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	VaultID     pgtype.UUID        `json:"vault_id"`
+	Name        string             `json:"name"`
+	Filters     []byte             `json:"filters"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+}
+
 type Secret struct {
 	ID               pgtype.UUID        `json:"id"`
 	VaultID          pgtype.UUID        `json:"vault_id"`

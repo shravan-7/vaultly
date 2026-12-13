@@ -65,7 +65,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromAuditError,
+	fromAccountEmailError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -344,6 +344,20 @@ func fromShareError(err error) *apperrors.AppError {
 		return apperrors.ValidationError("This link has no password.", "password")
 	case errors.Is(err, service.ErrSecretExpired):
 		return apperrors.New(apperrors.ErrSecretExpired, "This secret has expired; give it a new expiry date before sharing it.", http.StatusUnprocessableEntity)
+	default:
+		return nil
+	}
+}
+
+// fromSavedFilterError maps the saved filter errors (Slice 5.5).
+func fromSavedFilterError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrSavedFilterNotFound):
+		return apperrors.NotFound("Saved filter not found.")
+	case errors.Is(err, service.ErrSavedFilterExists):
+		return apperrors.Conflict("You already have a saved filter with this name here.")
+	case errors.Is(err, service.ErrSavedFilterLimit):
+		return apperrors.New(apperrors.ErrValidation, "You can keep 25 saved filters per workspace. Delete one first.", http.StatusUnprocessableEntity)
 	default:
 		return nil
 	}

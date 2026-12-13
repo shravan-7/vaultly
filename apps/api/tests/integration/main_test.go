@@ -357,13 +357,15 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			Requests: postgres.NewAccessRequestStore(dbPool), Access: vaultAccess, Workspaces: workspaceSvc,
 			Mailer: accessMail, Audit: auditStore, Tx: transactor,
 		})),
-		Secret:  secretHandler,
-		Version: handler.NewSecretVersionHandler(secretSvc, secretHandler),
-		Audit:   handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
-		Share:   handler.NewShareHandler(shareSvc, logger),
-		Invite:  handler.NewInviteHandler(inviteSvc),
+		Secret:      secretHandler,
+		Version:     handler.NewSecretVersionHandler(secretSvc, secretHandler),
+		Audit:       handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
+		Share:       handler.NewShareHandler(shareSvc, logger),
+		SavedFilter: handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
+		Invite:      handler.NewInviteHandler(inviteSvc),
 		Member: handler.NewMemberHandler(service.NewMemberService(&service.MemberDeps{
 			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
+			SavedFilters: postgres.NewSavedFilterStore(dbPool),
 		})),
 	}
 	mw := router.Middleware{
