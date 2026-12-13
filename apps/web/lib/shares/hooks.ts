@@ -3,14 +3,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { shareService, type ShareInput } from "@/services/shares";
+import type { ShareStatusFilter } from "@/types";
 
 /** Share links in the current workspace (or for one secret). */
-export function useShareLinks(params: { secretId?: string; status?: "active" | "all" }) {
+export function useShareLinks(params: { secretId?: string; status?: ShareStatusFilter }) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(current?.id, "share-links", params),
     queryFn: () => shareService.list(params),
     enabled: !!current,
+  });
+}
+
+/** One link with its newest views (the link detail). */
+export function useShareLinkDetail(id: string | null) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "share-links", "detail", id),
+    queryFn: () => shareService.detail(id as string),
+    enabled: !!current && !!id,
   });
 }
 

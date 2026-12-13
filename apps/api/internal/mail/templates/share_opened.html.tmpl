@@ -1,0 +1,6 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your share link for <strong>{{.SecretLabel}}</strong> was opened at {{.OpenedAt}} ({{.Browser}}).</p>
+<p style="margin:0 0 16px;">We email you at most once every 5 minutes per link. See who opened it, or revoke the link.</p>
+{{template "button" (button .Link "Open share links")}}
+{{template "footer" .}}

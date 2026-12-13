@@ -110,7 +110,9 @@ type testApp struct {
 	// its emails.
 	vaultAccess *service.VaultAccessService
 	expiryMail  *mock.VaultAccessMailer
-	client      *http.Client // no cookie jar: refresh token is ferried explicitly
+	// shareMail records the "your link was opened" emails (Slice 5.1).
+	shareMail *mock.ShareOpenedMailer
+	client    *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -286,10 +288,12 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// bcrypt cost keeps link passwords fast in tests.
 	shareLinks := postgres.NewShareLinkStore(dbPool)
 	grants := postgres.NewVaultGrantStore(dbPool)
+	shareMail := mock.NewShareOpenedMailer()
 	shareSvc := service.NewShareService(&service.ShareDeps{
 		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore,
 		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
 		Throttle: ratelimit.NewRedisLoginThrottle(rdb), Audit: auditStore, Tx: transactor, BcryptCost: 4,
+		Mailer: shareMail,
 	})
 	secretHandler := handler.NewSecretHandler(secretSvc, logger)
 	expiryMail := mock.NewVaultAccessMailer()
@@ -399,6 +403,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		accessMail:  accessMail,
 		vaultAccess: vaultAccess,
 		expiryMail:  expiryMail,
+		shareMail:   shareMail,
 		client:      &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:     privB64,
 		jwtPub:      pubB64,

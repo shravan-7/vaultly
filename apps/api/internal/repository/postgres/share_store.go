@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -58,6 +60,8 @@ func toShareLink(l *sqlc.ShareLink) service.ShareLink {
 		RevokedAt:       optTime(l.RevokedAt),
 		CreatedBy:       uuid.UUID(l.CreatedBy.Bytes),
 		CreatedAt:       l.CreatedAt.Time,
+		LastViewedAt:    optTime(l.LastViewedAt),
+		NotifyOnView:    l.NotifyOnView,
 		SecretLive:      true,
 	}
 }
@@ -110,6 +114,7 @@ func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord
 		MaxViews:        optInt(rec.MaxViews),
 		ExpiresAt:       pgtype.Timestamptz{Time: rec.ExpiresAt, Valid: true},
 		CreatedBy:       toPgUUID(rec.CreatedBy),
+		NotifyOnView:    rec.NotifyOnView,
 	})
 	if err != nil {
 		return service.ShareLink{}, err
@@ -130,6 +135,7 @@ func (s *shareStore) GetByTokenHash(ctx context.Context, tokenHash string) (serv
 		ID: r.ID, WorkspaceID: r.WorkspaceID, SecretID: r.SecretID, SecretVersionID: r.SecretVersionID,
 		TokenHash: r.TokenHash, PasswordHash: r.PasswordHash, MaxViews: r.MaxViews, ViewCount: r.ViewCount,
 		ExpiresAt: r.ExpiresAt, RevokedAt: r.RevokedAt, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
+		LastViewedAt: r.LastViewedAt, NotifyOnView: r.NotifyOnView,
 	})
 	link.SecretType = service.SecretType(r.SecretType)
 	link.SecretLabel = r.SecretLabel
@@ -143,24 +149,86 @@ func (s *shareStore) GetByTokenHash(ctx context.Context, tokenHash string) (serv
 	return link, nil
 }
 
-func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, error) {
-	n, err := s.queries(ctx).ConsumeShareLinkView(ctx, toPgUUID(id))
+func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, time.Time, error) {
+	r, err := s.queries(ctx).ConsumeShareLinkView(ctx, toPgUUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, service.ErrShareLinkUnusable
+			return 0, time.Time{}, service.ErrShareLinkUnusable
 		}
-		return 0, err
+		return 0, time.Time{}, err
 	}
-	return int(n), nil
+	return int(r.ViewCount), r.LastViewedAt.Time, nil
 }
 
-func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+// RecordView inserts the view's history row and, with keepNewest > 0, prunes
+// the rows beyond that many. Run it in the transaction that spent the view.
+func (s *shareStore) RecordView(ctx context.Context, linkID uuid.UUID, v *service.ShareView, keepNewest int) error {
+	q := s.queries(ctx)
+	var ip *netip.Addr
+	if addr, err := netip.ParseAddr(v.IP); err == nil {
+		addr = addr.Unmap()
+		ip = &addr
+	}
+	if err := q.RecordShareLinkView(ctx, sqlc.RecordShareLinkViewParams{
+		ShareLinkID: toPgUUID(linkID),
+		ViewedAt:    pgtype.Timestamptz{Time: v.ViewedAt, Valid: true},
+		IpAddress:   ip,
+		UserAgent:   optNonEmpty(v.UserAgent),
+	}); err != nil {
+		return err
+	}
+	if keepNewest <= 0 {
+		return nil
+	}
+	_, err := q.PruneShareLinkViews(ctx, sqlc.PruneShareLinkViewsParams{
+		ShareLinkID: toPgUUID(linkID),
+		KeepNewest:  int32(keepNewest), //nolint:gosec // service.ShareViewHistoryMax
+	})
+	return err
+}
+
+func (s *shareStore) ListViews(ctx context.Context, linkID uuid.UUID, after *service.AuditCursor, limit int) ([]service.ShareView, error) {
+	arg := sqlc.ListShareLinkViewsParams{ShareLinkID: toPgUUID(linkID), PageLimit: int32(limit)} //nolint:gosec // service.ShareViewsPageSize + 1
+	if after != nil {
+		arg.AfterAt = pgtype.Timestamptz{Time: after.CreatedAt, Valid: true}
+		arg.AfterID = toPgUUID(after.ID)
+	}
+	rows, err := s.queries(ctx).ListShareLinkViews(ctx, arg)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.ShareView, len(rows))
+	for i := range rows {
+		out[i] = service.ShareView{
+			ID: uuid.UUID(rows[i].ID.Bytes), ViewedAt: rows[i].ViewedAt.Time,
+			IP: rows[i].IpAddress, UserAgent: rows[i].UserAgent.String,
+		}
+	}
+	return out, nil
+}
+
+func (s *shareStore) ClaimOpenedNotice(ctx context.Context, linkID uuid.UUID) (*service.ShareOpenedNotice, error) {
+	r, err := s.queries(ctx).ClaimShareLinkOpenedNotice(ctx, toPgUUID(linkID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil //nolint:nilnil // nothing to send is not an error
+		}
+		return nil, err
+	}
+	return &service.ShareOpenedNotice{CreatorEmail: r.CreatorEmail, SecretLabel: r.SecretLabel}, nil
+}
+
+func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, status service.ShareStatusFilter, limit, offset int) (service.ShareLinkPage, error) {
+	var stateFilter pgtype.Text
+	if status != service.ShareStatusAll {
+		stateFilter = pgtype.Text{String: string(status), Valid: true}
+	}
 	rows, err := s.queries(ctx).ListShareLinks(ctx, sqlc.ListShareLinksParams{
 		WorkspaceID: toPgUUID(workspaceID),
 		ViewerID:    toPgUUID(viewerID),
 		SecretID:    optUUID(secretID),
 		CreatedBy:   optUUID(createdBy),
-		ActiveOnly:  activeOnly,
+		Status:      stateFilter,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
@@ -176,11 +244,33 @@ func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, 
 			VaultID: uuid.UUID(r.VaultID.Bytes), SecretLabel: r.SecretLabel, VersionNumber: int(r.VersionNumber),
 			MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
 			RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
+			LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView,
 			SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
 		}
 		page.Total = int(r.TotalCount)
 	}
 	return page, nil
+}
+
+func (s *shareStore) GetVisible(ctx context.Context, workspaceID, viewerID, id uuid.UUID) (service.ShareLink, error) {
+	r, err := s.queries(ctx).GetVisibleShareLink(ctx, sqlc.GetVisibleShareLinkParams{
+		ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID), ViewerID: toPgUUID(viewerID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return service.ShareLink{}, service.ErrShareLinkNotFound
+		}
+		return service.ShareLink{}, err
+	}
+	return service.ShareLink{
+		ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes),
+		SecretID: uuid.UUID(r.SecretID.Bytes), SecretVersionID: uuid.UUID(r.SecretVersionID.Bytes),
+		VaultID: uuid.UUID(r.VaultID.Bytes), SecretLabel: r.SecretLabel, VersionNumber: int(r.VersionNumber),
+		MaxViews: fromOptInt(r.MaxViews), ViewCount: int(r.ViewCount), ExpiresAt: r.ExpiresAt.Time,
+		RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
+		LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView,
+		SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
+	}, nil
 }
 
 func (s *shareStore) Get(ctx context.Context, workspaceID, id uuid.UUID) (service.ShareLink, error) {

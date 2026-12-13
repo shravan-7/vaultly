@@ -365,6 +365,8 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),
 			Audit:    auditStore,
 			Tx:       transactor,
+			Mailer:   outbox,
+			Log:      log,
 		}),
 	}
 }

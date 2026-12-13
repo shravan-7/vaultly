@@ -36,6 +36,9 @@ const (
 	// Grant expiry (Slice 3.3).
 	TemplateAccessEnding Template = "access_ending"
 	TemplateAccessEnded  Template = "access_ended"
+
+	// A share link was opened (Slice 5.1).
+	TemplateShareOpened Template = "share_opened"
 )
 
 // subjects holds each template's subject line. A template without one is
@@ -59,6 +62,8 @@ var subjects = map[Template]string{
 	TemplateAccessRejected:  "Your Vaultly access request was declined",
 	TemplateAccessEnding:    "Your access to a Vaultly vault ends soon",
 	TemplateAccessEnded:     "Your access to a Vaultly vault has ended",
+	// Fixed, like every subject: the secret's label stays out of headers.
+	TemplateShareOpened: "A Vaultly share link you made was opened",
 }
 
 //go:embed templates/*.tmpl
@@ -104,6 +109,13 @@ type Data struct {
 
 	// Grant expiry: when access to VaultName ends, or ended.
 	EndsAt string `json:"endsAt,omitempty"`
+
+	// Share link opened: the secret's label (named by the workspace),
+	// when, and the viewer's browser. Never the secret, the link or its
+	// token.
+	SecretLabel string `json:"secretLabel,omitempty"`
+	OpenedAt    string `json:"openedAt,omitempty"`
+	Browser     string `json:"browser,omitempty"`
 }
 
 // RoleArticle is "an" before "admin", else "a".

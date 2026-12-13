@@ -15,16 +15,37 @@ import (
 // consulted for the shared secret's label, type, vault and liveness, like the
 // postgres store's join.
 type ShareLinkStore struct {
-	mu      sync.Mutex
-	links   map[uuid.UUID]*service.ShareLink
-	byHash  map[string]uuid.UUID
-	secrets *SecretStore
+	mu       sync.Mutex
+	links    map[uuid.UUID]*service.ShareLink
+	byHash   map[string]uuid.UUID
+	views    map[uuid.UUID][]service.ShareView
+	emails   map[uuid.UUID]string
+	notified map[uuid.UUID]time.Time
+	secrets  *SecretStore
+}
+
+// SetCreatorEmail sets the address the opened-notice claim returns for a
+// link (the mock has no users table).
+func (s *ShareLinkStore) SetCreatorEmail(linkID uuid.UUID, email string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.emails[linkID] = email
+}
+
+// Views returns a link's recorded views, newest first.
+func (s *ShareLinkStore) Views(linkID uuid.UUID) []service.ShareView {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]service.ShareView(nil), s.views[linkID]...)
 }
 
 // NewShareLinkStore returns an empty store over secrets.
 // Trashing a secret in secrets revokes its links here, as in postgres.
 func NewShareLinkStore(secrets *SecretStore) *ShareLinkStore {
-	s := &ShareLinkStore{links: map[uuid.UUID]*service.ShareLink{}, byHash: map[string]uuid.UUID{}, secrets: secrets}
+	s := &ShareLinkStore{
+		links: map[uuid.UUID]*service.ShareLink{}, byHash: map[string]uuid.UUID{},
+		views: map[uuid.UUID][]service.ShareView{}, emails: map[uuid.UUID]string{}, notified: map[uuid.UUID]time.Time{}, secrets: secrets,
+	}
 	secrets.mu.Lock()
 	secrets.onTrash = s.revokeForSecret
 	secrets.mu.Unlock()
@@ -76,6 +97,7 @@ func (s *ShareLinkStore) Create(_ context.Context, rec *service.NewShareLinkReco
 		ID: uuid.New(), WorkspaceID: rec.WorkspaceID, SecretID: rec.SecretID, SecretVersionID: rec.SecretVersionID,
 		PasswordHash: rec.PasswordHash, HasPassword: rec.PasswordHash != "", MaxViews: rec.MaxViews,
 		ExpiresAt: rec.ExpiresAt, CreatedBy: rec.CreatedBy, CreatedAt: time.Now(), SecretLive: true,
+		NotifyOnView: rec.NotifyOnView,
 	}
 	s.links[l.ID] = l
 	s.byHash[rec.TokenHash] = l.ID
@@ -92,19 +114,65 @@ func (s *ShareLinkStore) GetByTokenHash(_ context.Context, tokenHash string) (se
 	return s.enrich(s.links[id]), nil
 }
 
-func (s *ShareLinkStore) ConsumeView(_ context.Context, id uuid.UUID) (int, error) {
+func (s *ShareLinkStore) ConsumeView(_ context.Context, id uuid.UUID) (int, time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l := s.links[id]
 	if l == nil || l.RevokedAt != nil || !l.ExpiresAt.After(time.Now()) ||
 		(l.MaxViews != nil && l.ViewCount >= *l.MaxViews) || !s.enrich(l).SecretLive {
-		return 0, service.ErrShareLinkUnusable
+		return 0, time.Time{}, service.ErrShareLinkUnusable
 	}
 	l.ViewCount++
-	return l.ViewCount, nil
+	now := time.Now()
+	l.LastViewedAt = &now
+	return l.ViewCount, now, nil
 }
 
-func (s *ShareLinkStore) List(_ context.Context, workspaceID, _ uuid.UUID, secretID, createdBy *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error) {
+func (s *ShareLinkStore) RecordView(_ context.Context, linkID uuid.UUID, v *service.ShareView, keepNewest int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row := *v
+	row.ID = uuid.New()
+	s.views[linkID] = append([]service.ShareView{row}, s.views[linkID]...)
+	if keepNewest > 0 && len(s.views[linkID]) > keepNewest {
+		s.views[linkID] = s.views[linkID][:keepNewest]
+	}
+	return nil
+}
+
+func (s *ShareLinkStore) ListViews(_ context.Context, linkID uuid.UUID, after *service.AuditCursor, limit int) ([]service.ShareView, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []service.ShareView{}
+	for i := range s.views[linkID] {
+		v := &s.views[linkID][i]
+		if after != nil && (v.ViewedAt.After(after.CreatedAt) ||
+			(v.ViewedAt.Equal(after.CreatedAt) && v.ID.String() >= after.ID.String())) {
+			continue
+		}
+		out = append(out, *v)
+		if len(out) == limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+// ClaimOpenedNotice mirrors the postgres claim: notifications on, and none
+// claimed in the last 5 minutes.
+func (s *ShareLinkStore) ClaimOpenedNotice(_ context.Context, linkID uuid.UUID) (*service.ShareOpenedNotice, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l := s.links[linkID]
+	if l == nil || !l.NotifyOnView || s.emails[linkID] == "" ||
+		time.Since(s.notified[linkID]) < 5*time.Minute {
+		return nil, nil //nolint:nilnil // nothing to send is not an error
+	}
+	s.notified[linkID] = time.Now()
+	return &service.ShareOpenedNotice{CreatorEmail: s.emails[linkID], SecretLabel: s.enrich(l).SecretLabel}, nil
+}
+
+func (s *ShareLinkStore) List(_ context.Context, workspaceID, _ uuid.UUID, secretID, createdBy *uuid.UUID, status service.ShareStatusFilter, limit, offset int) (service.ShareLinkPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var all []service.ShareLink
@@ -114,7 +182,7 @@ func (s *ShareLinkStore) List(_ context.Context, workspaceID, _ uuid.UUID, secre
 		if e.WorkspaceID != workspaceID || (secretID != nil && e.SecretID != *secretID) || (createdBy != nil && e.CreatedBy != *createdBy) || trashed {
 			continue
 		}
-		if activeOnly && e.State(time.Now()) != service.ShareStateActive {
+		if status != service.ShareStatusAll && string(e.State(time.Now())) != string(status) {
 			continue
 		}
 		e.PasswordHash = ""
@@ -126,6 +194,11 @@ func (s *ShareLinkStore) List(_ context.Context, workspaceID, _ uuid.UUID, secre
 		page.Links = all[offset:min(offset+limit, len(all))]
 	}
 	return page, nil
+}
+
+// GetVisible is Get: the mock knows no vault access.
+func (s *ShareLinkStore) GetVisible(ctx context.Context, workspaceID, _, id uuid.UUID) (service.ShareLink, error) {
+	return s.Get(ctx, workspaceID, id)
 }
 
 func (s *ShareLinkStore) Get(_ context.Context, workspaceID, id uuid.UUID) (service.ShareLink, error) {

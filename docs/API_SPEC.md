@@ -1558,12 +1558,14 @@ expired ones `422 secret_expired`.
 {
   "ttl": "24h",
   "maxViews": 1,
-  "password": "optional-password-or-omit"
+  "password": "optional-password-or-omit",
+  "notifyOnView": false
 }
 ```
 
 `ttl`: `"1h"`, `"24h"`, `"7d"`. `maxViews`: 1–1000, omitted = unlimited.
-`password`: 8–72 bytes, omitted = none.
+`password`: 8–72 bytes, omitted = none. `notifyOnView` (default `false`):
+email the creator when the link is opened (Slice 5.1).
 
 **Response `201`:**
 
@@ -1583,6 +1585,8 @@ expired ones `422 secret_expired`.
     "revokedAt": null,
     "createdBy": "uuid",
     "createdAt": "2026-05-16T10:00:00Z",
+    "lastViewedAt": null,
+    "notifyOnView": false,
     "token": "<64 hex characters>",
     "path": "/share/<token>"
   }
@@ -1866,13 +1870,61 @@ Implemented in Slice 1.8 (ADR-006, ADR-036). A link's `state` is `active`,
 **Auth required:** Yes · **Role:** owner, admin (every link); member (only their own); ADR-042 · **Header:** `X-Workspace-ID`
 
 **Query params:** `secretId` (one secret's links), `status` (`active` —
-default — or `all`), `page`, `perPage`
+default — `expired`, `revoked`, `exhausted` or `all`; anything else is a 400),
+`page`, `perPage`
 
 Newest first. Items are the share link object from §9 without `token`/`path`
-(the URL can't be reproduced).
+(the URL can't be reproduced). The status filter uses the same definition of
+`state` as the public page (Slice 5.1).
 
 ---
 
+### GET /share-links/:id
+
+**Auth required:** Yes · **Role:** owner, admin (any link); member (only their own); ADR-042 · **Header:** `X-Workspace-ID`
+
+The link, as in the list, with its newest 50 views (newest first) and a cursor
+for older ones. The list's visibility rules apply (ADR-042, ADR-044): a
+member asking for someone else's link, or anyone asking for a link into a vault
+they can't open, gets `404`.
+
+```json
+{
+  "data": {
+    "id": "uuid",
+    "state": "active",
+    "viewCount": 3,
+    "lastViewedAt": "2026-05-16T11:00:00Z",
+    "notifyOnView": true,
+    "views": [
+      {
+        "id": "uuid",
+        "viewedAt": "2026-05-16T11:00:00Z",
+        "ip": "203.0.113.7",
+        "browser": "Firefox on Linux",
+        "userAgent": "Mozilla/5.0 …"
+      }
+    ],
+    "nextCursor": ""
+  }
+}
+```
+
+The address and browser are for the creator only; the public page never shows
+anything about viewers. A link without a view limit keeps its newest 1,000
+views; `viewCount` and the audit log still count every view.
+
+---
+
+### GET /share-links/:id/views
+
+**Query params:** `cursor` (the previous page's `nextCursor`)
+
+Older views, `{ "views": […], "nextCursor": "" }`, up to 50 per page. An empty
+`nextCursor` is the last page. A bad cursor is a 400. Same visibility as the
+detail.
+
+---
 ### DELETE /share-links/:id
 
 **Auth required:** Yes · **Role:** owner, admin (any link); member (only their own; anyone else's is 404); ADR-042 · **Header:** `X-Workspace-ID`

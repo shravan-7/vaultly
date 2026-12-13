@@ -21,7 +21,9 @@ const HeaderShareUnlock = "X-Share-Unlock"
 // ShareService is the consumer-owned port for share links (Slice 1.8).
 type ShareService interface {
 	Create(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in service.ShareInput) (service.CreatedShareLink, error)
-	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, activeOnly bool, limit, offset int) (service.ShareLinkPage, error)
+	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status service.ShareStatusFilter, limit, offset int) (service.ShareLinkPage, error)
+	Detail(ctx context.Context, workspaceID, id uuid.UUID) (service.ShareLinkDetail, error)
+	Views(ctx context.Context, workspaceID, id uuid.UUID, cursor string, limit int) (service.ShareViewPage, error)
 	Revoke(ctx context.Context, workspaceID, id uuid.UUID) error
 	Inspect(ctx context.Context, token string) (service.ShareLink, error)
 	Unlock(ctx context.Context, token, password string) (string, error)
@@ -58,10 +60,26 @@ func toShareLinkResponse(l *service.ShareLink) dto.ShareLinkResponse {
 		ExpiresAt:         formatTime(l.ExpiresAt),
 		CreatedBy:         l.CreatedBy.String(),
 		CreatedAt:         formatTime(l.CreatedAt),
+		NotifyOnView:      l.NotifyOnView,
 	}
 	if l.RevokedAt != nil {
 		at := formatTime(*l.RevokedAt)
 		out.RevokedAt = &at
+	}
+	if l.LastViewedAt != nil {
+		at := formatTime(*l.LastViewedAt)
+		out.LastViewedAt = &at
+	}
+	return out
+}
+
+func toShareViewResponses(views []service.ShareView) []dto.ShareViewResponse {
+	out := make([]dto.ShareViewResponse, len(views))
+	for i := range views {
+		v := &views[i]
+		out[i] = dto.ShareViewResponse{
+			ID: v.ID.String(), ViewedAt: formatTime(v.ViewedAt), IP: v.IP, Browser: v.Browser(), UserAgent: v.UserAgent,
+		}
 	}
 	return out
 }
@@ -81,7 +99,7 @@ func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	created, err := h.shares.Create(r.Context(), ref, userID, service.ShareInput{
-		TTL: req.TTL, MaxViews: req.MaxViews, Password: req.Password,
+		TTL: req.TTL, MaxViews: req.MaxViews, Password: req.Password, NotifyOnView: req.NotifyOnView,
 	})
 	if err != nil {
 		h.fail(w, err, "Failed to create share link.")
@@ -95,7 +113,8 @@ func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// List handles GET /share-links?secretId=&status=active|all&page=&perPage=.
+// List handles GET /share-links?secretId=&status=active|expired|revoked|exhausted|all&page=&perPage=.
+// Without status, only active links are listed.
 func (h *ShareHandler) List(w http.ResponseWriter, r *http.Request) {
 	scope, ok := workspaceScope(w, r)
 	if !ok {
@@ -112,8 +131,13 @@ func (h *ShareHandler) List(w http.ResponseWriter, r *http.Request) {
 		}
 		secretID = &id
 	}
+	status, err := service.ParseShareStatus(q.Get("status"))
+	if err != nil {
+		h.fail(w, err, "Failed to list share links.")
+		return
+	}
 	p := pagination.FromQuery(q)
-	page, err := h.shares.List(r.Context(), scope.ID, secretID, q.Get("status") != "all", p.PerPage, p.Offset())
+	page, err := h.shares.List(r.Context(), scope.ID, secretID, status, p.PerPage, p.Offset())
 	if err != nil {
 		h.fail(w, err, "Failed to list share links.")
 		return
@@ -123,6 +147,50 @@ func (h *ShareHandler) List(w http.ResponseWriter, r *http.Request) {
 		out[i] = toShareLinkResponse(&page.Links[i])
 	}
 	response.SuccessWithMeta(w, http.StatusOK, out, pagination.NewMeta(p, page.Total))
+}
+
+// Detail handles GET /share-links/{id}: the link and its newest views.
+func (h *ShareHandler) Detail(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Share link")
+	if !ok {
+		return
+	}
+	detail, err := h.shares.Detail(r.Context(), scope.ID, id)
+	if err != nil {
+		h.fail(w, err, "Failed to load share link.")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	response.Success(w, http.StatusOK, dto.ShareLinkDetailResponse{
+		ShareLinkResponse: toShareLinkResponse(&detail.Link),
+		Views:             toShareViewResponses(detail.Views.Views),
+		NextCursor:        detail.Views.NextCursor,
+	})
+}
+
+// Views handles GET /share-links/{id}/views?cursor=: older views.
+func (h *ShareHandler) Views(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Share link")
+	if !ok {
+		return
+	}
+	page, err := h.shares.Views(r.Context(), scope.ID, id, r.URL.Query().Get("cursor"), service.ShareViewsPageSize)
+	if err != nil {
+		h.fail(w, err, "Failed to load views.")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	response.Success(w, http.StatusOK, map[string]any{
+		"views": toShareViewResponses(page.Views), "nextCursor": page.NextCursor,
+	})
 }
 
 // Revoke handles DELETE /share-links/{id}.

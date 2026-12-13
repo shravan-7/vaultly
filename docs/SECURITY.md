@@ -463,6 +463,14 @@ Every access to a share link is recorded in `audit_logs` with:
 - `resource_id = share_link.id`
 - `metadata = { "viewCount": N, "maxViews": M, "passwordProtected": true/false, "version": V, "secretId": …, "vaultId": … }`
 
+The link's creator also sees each view's time, address and browser in the link's
+history (Slice 5.1, `share_link_views`, newest 1,000 per link). These are shown
+to the creator only (and to admins, who see every link); the public page shows
+nothing about viewers. A creator can opt in to an email when the link is
+opened, at most one per link every 5 minutes. The email names the secret's
+label and the viewer's browser; it never contains the secret, the link's URL or
+its token.
+
 ---
 
 ## 6. Password & Credential Hashing

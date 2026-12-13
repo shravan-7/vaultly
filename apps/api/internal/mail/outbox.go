@@ -184,6 +184,18 @@ func (o *Outbox) SendVaultAccessEmail(ctx context.Context, e *service.VaultAcces
 	}})
 }
 
+// SendShareOpenedEmail queues the "your share link was opened" email
+// (Slice 5.1). It links to the share links page, where the creator sees the
+// view; it never contains the secret, the link's URL or its token.
+func (o *Outbox) SendShareOpenedEmail(ctx context.Context, e *service.ShareOpenedEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateShareOpened, To: e.To, Data: Data{
+		Link:        o.webURL + "/share-links",
+		SecretLabel: clip(e.SecretLabel, inviteTextMax),
+		OpenedAt:    e.OpenedAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+		Browser:     clip(e.Browser, inviteTextMax),
+	}})
+}
+
 // clip shortens s to at most n runes, marking the cut, and flattens line
 // breaks so a name can't lay out a paragraph of its own.
 func clip(s string, n int) string {

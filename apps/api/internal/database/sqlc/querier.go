@@ -18,18 +18,24 @@ type Querier interface {
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
+	// Claims the right to email the creator that their link was opened: at most
+	// one claim per link every 5 minutes, atomically, so two views at the same
+	// moment can't both send. No row when notifications are off or one was
+	// sent recently.
+	ClaimShareLinkOpenedNotice(ctx context.Context, id pgtype.UUID) (ClaimShareLinkOpenedNoticeRow, error)
 	// The expiry job's warning (Slice 3.3): live grants ending within the hour,
 	// not yet warned of, are marked warned and returned, so each is warned of
 	// once. A grant that never ran longer than an hour isn't warned of: it was
 	// short on purpose. Only live members of live vaults and workspaces.
 	ClaimVaultGrantWarnings(ctx context.Context, batchSize int32) ([]ClaimVaultGrantWarningsRow, error)
 	ClearEmailCodeFailures(ctx context.Context, id pgtype.UUID) error
-	// Atomically spends one view of a usable link and returns the new count.
+	// Atomically spends one view of a usable link and returns the new count and
+	// when the view happened (also the history row's time).
 	// No row means the link isn't usable (revoked, expired or exhausted, or its
 	// secret stopped being servable since the lookup), so concurrent viewers can
 	// never exceed max_views. Trashing a secret revokes its links in one
 	// statement, which this row lock serialises against.
-	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (int32, error)
+	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (ConsumeShareLinkViewRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.
@@ -131,6 +137,10 @@ type Querier interface {
 	// the user can open it.
 	GetVaultAccess(ctx context.Context, arg GetVaultAccessParams) (bool, error)
 	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error)
+	// One link under the list's visibility rule: in this workspace, in a vault
+	// the viewer can open (ADR-044). The caller still applies "a member sees
+	// only their own" (ADR-042).
+	GetVisibleShareLink(ctx context.Context, arg GetVisibleShareLinkParams) (GetVisibleShareLinkRow, error)
 	// Not membership-filtered on purpose: the service must tell "no such
 	// workspace" (404) from "not yours" (403). secret_count counts only the
 	// vaults user_id can open (ADR-044).
@@ -176,10 +186,15 @@ type Querier interface {
 	// every given tag; search is a case-insensitive substring of the label,
 	// description or any tag.
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
+	// A link's views, newest first; the cursor is the last row of the previous
+	// page.
+	ListShareLinkViews(ctx context.Context, arg ListShareLinkViewsParams) ([]ListShareLinkViewsRow, error)
 	// A workspace's links, newest first, optionally for one secret or one
 	// creator (a member sees only their own, ADR-042), and only into vaults the
-	// viewer can open (ADR-044). With active_only, only links that can still be
-	// viewed.
+	// viewer can open (ADR-044). With status, only links in that state; the
+	// CASE is the one definition of a link's state (ShareLink.State follows
+	// it): revoked, else expired (past its expiry, its secret expired, or its
+	// creator lost access), else exhausted, else active.
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
@@ -239,6 +254,10 @@ type Querier interface {
 	// Conditional, so two requests racing with one token can't both spend it:
 	// the loser matches no row (single-use under concurrency).
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
+	// Keeps a link's newest keep_newest history rows. Links without a view
+	// limit can be opened any number of times; view_count and the audit log
+	// still count every view.
+	PruneShareLinkViews(ctx context.Context, arg PruneShareLinkViewsParams) (int64, error)
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
 	// can't be redeemed any more; the audit log keeps their history (ADR-036).
 	PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.Timestamptz) (int64, error)
@@ -260,6 +279,9 @@ type Querier interface {
 	// A wrong email code (Slice 4.3). The fifth in a row locks email codes for
 	// 15 minutes and starts the count again.
 	RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) (pgtype.Timestamptz, error)
+	// The history row for a view just spent, with the time ConsumeShareLinkView
+	// returned. Run in the same transaction.
+	RecordShareLinkView(ctx context.Context, arg RecordShareLinkViewParams) error
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)

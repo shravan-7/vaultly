@@ -2,6 +2,8 @@ import type { SecretType } from "./secret";
 
 export type ShareTTL = "1h" | "24h" | "7d";
 export type ShareState = "active" | "expired" | "exhausted" | "revoked";
+/** What the share links list can be narrowed to (the API's ?status=). */
+export type ShareStatusFilter = ShareState | "all";
 
 /** A share link as its workspace sees it. The URL is only shown at creation. */
 export interface ShareLink {
@@ -18,6 +20,25 @@ export interface ShareLink {
   revokedAt: string | null;
   createdBy: string;
   createdAt: string;
+  lastViewedAt: string | null;
+  /** The creator is emailed when the link is opened. */
+  notifyOnView: boolean;
+}
+
+/** One opening of a link. Address and browser are the creator's alone. */
+export interface ShareView {
+  id: string;
+  viewedAt: string;
+  ip: string;
+  /** "Firefox on Linux": a short reading of `userAgent`. */
+  browser: string;
+  userAgent: string;
+}
+
+/** A link with its newest views; older ones come by cursor. */
+export interface ShareLinkDetail extends ShareLink {
+  views: ShareView[];
+  nextCursor: string;
 }
 
 /** Returned once by create: the only time the token (and URL) exists. */

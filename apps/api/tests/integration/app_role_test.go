@@ -59,6 +59,9 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 		"the worker's token purge still works")
 	require.NoError(t, asApp(`DELETE FROM share_links WHERE expires_at < now() - interval '30 days'`),
 		"so does its share-link purge")
+	// A view's history is pruned in its own transaction (Slice 5.1).
+	require.NoError(t, asApp(`DELETE FROM share_link_views WHERE viewed_at < now() - interval '30 days'`),
+		"the share link view history can be pruned")
 
 	var before int
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE workspace_id = $1`, e.ws).Scan(&before))

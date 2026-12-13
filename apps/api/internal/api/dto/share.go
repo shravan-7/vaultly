@@ -6,6 +6,8 @@ type CreateShareLinkRequest struct {
 	MaxViews *int   `json:"maxViews" validate:"omitempty,min=1,max=1000"`
 	// Password is optional; 8-72 bytes when set (bcrypt's limit).
 	Password string `json:"password" validate:"omitempty,min=8,max=72"`
+	// NotifyOnView emails the creator when the link is opened.
+	NotifyOnView bool `json:"notifyOnView"`
 }
 
 // ShareLinkResponse is a link as its creator's workspace sees it. The token
@@ -24,6 +26,26 @@ type ShareLinkResponse struct {
 	RevokedAt         *string `json:"revokedAt"`
 	CreatedBy         string  `json:"createdBy"`
 	CreatedAt         string  `json:"createdAt"`
+	LastViewedAt      *string `json:"lastViewedAt"`
+	NotifyOnView      bool    `json:"notifyOnView"`
+}
+
+// ShareViewResponse is one opening of a link, for its creator: when, from
+// which address, and in which browser.
+type ShareViewResponse struct {
+	ID        string `json:"id"`
+	ViewedAt  string `json:"viewedAt"`
+	IP        string `json:"ip"`
+	Browser   string `json:"browser"`
+	UserAgent string `json:"userAgent"`
+}
+
+// ShareLinkDetailResponse is a link with its newest views; older ones come
+// from GET /share-links/{id}/views?cursor=.
+type ShareLinkDetailResponse struct {
+	ShareLinkResponse
+	Views      []ShareViewResponse `json:"views"`
+	NextCursor string              `json:"nextCursor"`
 }
 
 // CreatedShareLinkResponse adds the token, returned this once. Path is the
