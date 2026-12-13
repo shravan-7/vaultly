@@ -166,7 +166,9 @@ func (s *shareStore) RecordFailedUnlock(ctx context.Context, id uuid.UUID) (int,
 }
 
 func (s *shareStore) ConsumeView(ctx context.Context, id uuid.UUID) (int, time.Time, error) {
-	r, err := s.queries(ctx).ConsumeShareLinkView(ctx, toPgUUID(id))
+	r, err := s.queries(ctx).ConsumeShareLinkView(ctx, sqlc.ConsumeShareLinkViewParams{
+		ID: toPgUUID(id), UnlockCap: service.ShareUnlockLifetimeMax,
+	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, time.Time{}, service.ErrShareLinkUnusable

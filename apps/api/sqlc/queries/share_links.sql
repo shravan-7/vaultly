@@ -71,6 +71,7 @@ WHERE l.id = @id
   AND l.revoked_at IS NULL
   AND l.expires_at > now()
   AND (l.max_views IS NULL OR l.view_count < l.max_views)
+  AND l.failed_unlocks < @unlock_cap::int
   AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
   AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
   AND can_open_vault(s.vault_id, l.created_by)

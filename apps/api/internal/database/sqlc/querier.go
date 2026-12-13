@@ -35,7 +35,7 @@ type Querier interface {
 	// secret stopped being servable since the lookup), so concurrent viewers can
 	// never exceed max_views. Trashing a secret revokes its links in one
 	// statement, which this row lock serialises against.
-	ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (ConsumeShareLinkViewRow, error)
+	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.

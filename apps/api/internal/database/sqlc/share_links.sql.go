@@ -55,11 +55,17 @@ WHERE l.id = $1
   AND l.revoked_at IS NULL
   AND l.expires_at > now()
   AND (l.max_views IS NULL OR l.view_count < l.max_views)
+  AND l.failed_unlocks < $2::int
   AND s.deleted_at IS NULL AND v.deleted_at IS NULL AND w.deleted_at IS NULL
   AND s.status <> 'expired' AND (s.expires_at IS NULL OR s.expires_at > now())
   AND can_open_vault(s.vault_id, l.created_by)
 RETURNING l.view_count, l.last_viewed_at
 `
+
+type ConsumeShareLinkViewParams struct {
+	ID        pgtype.UUID `json:"id"`
+	UnlockCap int32       `json:"unlock_cap"`
+}
 
 type ConsumeShareLinkViewRow struct {
 	ViewCount    int32              `json:"view_count"`
@@ -72,8 +78,8 @@ type ConsumeShareLinkViewRow struct {
 // secret stopped being servable since the lookup), so concurrent viewers can
 // never exceed max_views. Trashing a secret revokes its links in one
 // statement, which this row lock serialises against.
-func (q *Queries) ConsumeShareLinkView(ctx context.Context, id pgtype.UUID) (ConsumeShareLinkViewRow, error) {
-	row := q.db.QueryRow(ctx, consumeShareLinkView, id)
+func (q *Queries) ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error) {
+	row := q.db.QueryRow(ctx, consumeShareLinkView, arg.ID, arg.UnlockCap)
 	var i ConsumeShareLinkViewRow
 	err := row.Scan(&i.ViewCount, &i.LastViewedAt)
 	return i, err

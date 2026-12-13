@@ -123,7 +123,7 @@ func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// List handles GET /share-links?secretId=&status=active|expired|revoked|exhausted|all&page=&perPage=.
+// List handles GET /share-links?secretId=&status=active|expired|revoked|exhausted|locked|all&page=&perPage=.
 // Without status, only active links are listed.
 func (h *ShareHandler) List(w http.ResponseWriter, r *http.Request) {
 	scope, ok := workspaceScope(w, r)

@@ -86,13 +86,16 @@ func TestShareOptions_VersionChoice(t *testing.T) {
 	// A version of another secret, of nothing, or a malformed id: refused.
 	other := e.create(t, map[string]any{"type": "api_key", "label": "Other", "fields": map[string]string{"key": "other"}})
 	foreign := e.versions(t, other.ID)[0].ID
-	for name, id := range map[string]string{
-		"another secret's version": foreign,
-		"no such version":          "00000000-0000-4000-8000-000000000000",
-		"not an id":                "nope",
+	for name, c := range map[string]struct {
+		id   string
+		want int
+	}{
+		"another secret's version": {foreign, http.StatusNotFound},
+		"no such version":          {"00000000-0000-4000-8000-000000000000", http.StatusNotFound},
+		"not an id":                {"nope", http.StatusBadRequest},
 	} {
-		res = e.do(t, http.MethodPost, "/"+s.ID+"/share", map[string]any{"ttl": "1h", "versionId": id})
-		assert.Containsf(t, []int{http.StatusNotFound, http.StatusBadRequest}, res.statusCode, "%s: %s", name, res.body)
+		res = e.do(t, http.MethodPost, "/"+s.ID+"/share", map[string]any{"ttl": "1h", "versionId": c.id})
+		assert.Equalf(t, c.want, res.statusCode, "%s: %s", name, res.body)
 	}
 	var n int
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT count(*) FROM share_links WHERE secret_id = $1`, s.ID).Scan(&n))
@@ -151,6 +154,7 @@ func TestShareOptions_LifetimeCapHoldsUnderConcurrency(t *testing.T) {
 	_, err := app.pool.Exec(t.Context(), `UPDATE share_links SET failed_unlocks = 695 WHERE id = $1`, link.ID)
 	require.NoError(t, err)
 	var wg sync.WaitGroup
+	codes := make(chan int, 8)
 	for range 8 {
 		wg.Go(func() {
 			req, err := http.NewRequestWithContext(context.Background(), http.MethodPost,
@@ -160,14 +164,21 @@ func TestShareOptions_LifetimeCapHoldsUnderConcurrency(t *testing.T) {
 			}
 			req.Header.Set("Content-Type", "application/json")
 			if resp, doErr := app.client.Do(req); doErr == nil {
+				codes <- resp.StatusCode
 				_ = resp.Body.Close()
 			}
 		})
 	}
 	wg.Wait()
+	close(codes)
+	counts := map[int]int{}
+	for c := range codes {
+		counts[c]++
+	}
+	assert.Equal(t, map[int]int{http.StatusUnauthorized: 5, http.StatusGone: 3}, counts)
 	var failed int
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT failed_unlocks FROM share_links WHERE id = $1`, link.ID).Scan(&failed))
-	assert.LessOrEqual(t, failed, 700)
+	assert.Equal(t, 700, failed, "exactly the five guesses left were counted")
 }
 
 // The public page names the sharer and the workspace, and nothing else about
@@ -218,4 +229,26 @@ func TestShareOptions_PublicMetadata(t *testing.T) {
 	require.NotNil(t, opened.SharedBy)
 	assert.Equal(t, testFullName, *opened.SharedBy)
 	assert.Equal(t, wsName, *opened.WorkspaceName)
+}
+
+// A link that locks between a recipient's unlock and their reveal serves
+// nothing: spending a view re-checks the cap.
+func TestShareOptions_LockedLinkRefusesAnUnlockedReveal(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "p"}})
+	link := e.share(t, s.ID, map[string]any{"ttl": "7d", "password": "correct horse"})
+	un := app.do(t, http.MethodPost, "/api/v1/share/"+link.Token+"/unlock", map[string]string{"password": "correct horse"})
+	require.Equal(t, http.StatusOK, un.statusCode)
+	var unlocked dto.UnlockShareResponse
+	decodeData(t, un.body, &unlocked)
+	_, err := app.pool.Exec(t.Context(), `UPDATE share_links SET failed_unlocks = 700 WHERE id = $1`, link.ID)
+	require.NoError(t, err)
+
+	res := publicGet(t, link.Token, "?reveal=true", withUnlock(unlocked.UnlockToken))
+	assert.Equal(t, http.StatusGone, res.statusCode)
+	requireErrorCode(t, res.body, "share_link_locked")
+	var views int
+	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT view_count FROM share_links WHERE id = $1`, link.ID).Scan(&views))
+	assert.Zero(t, views)
 }

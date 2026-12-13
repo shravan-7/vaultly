@@ -2468,9 +2468,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [ttl]
+              description: Give `ttl` or `expiresAt`, never both.
               properties:
                 ttl: { type: string, enum: ["1h", "24h", "7d"] }
+                expiresAt: { type: string, format: date-time, description: A custom expiry, 5 minutes to 30 days from now. }
+                versionId: { type: string, format: uuid, description: Share this version of the secret instead of the current one. }
+                notifyOnView: { type: boolean, description: Email the creator when the link is opened. }
                 maxViews: { type: integer, minimum: 1, maximum: 1000, description: Omit for unlimited. }
                 password: { type: string, minLength: 8, maxLength: 72 }
       responses:
@@ -2770,7 +2773,7 @@ components:
     ShareLinkGone:
       description: |
         The share link can't be opened any more: `share_link_expired`
-        (expired, revoked, or its secret is gone) or `share_link_exhausted`.
+        (expired, revoked, or its secret is gone) `share_link_exhausted` or `share_link_locked` (too many wrong passwords over its life).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -3168,7 +3171,7 @@ components:
         passwordProtected: { type: boolean }
         maxViews: { type: [integer, "null"] }
         viewCount: { type: integer }
-        state: { type: string, enum: [active, expired, exhausted, revoked] }
+        state: { type: string, enum: [active, expired, exhausted, revoked, locked] }
         expiresAt: { type: string, format: date-time }
         revokedAt: { type: [string, "null"], format: date-time }
         createdBy: { type: string, format: uuid }
@@ -3179,6 +3182,8 @@ components:
       properties:
         secretType: { $ref: "#/components/schemas/SecretType" }
         secretLabel: { type: string }
+        sharedBy: { type: [string, "null"], description: The sharer's display name; null until a protected link is unlocked. }
+        workspaceName: { type: [string, "null"], description: The workspace's name; null until a protected link is unlocked. }
         passwordProtected: { type: boolean }
         expiresAt: { type: string, format: date-time }
         viewsRemaining: { type: [integer, "null"] }

@@ -130,7 +130,7 @@ func (s *ShareLinkStore) ConsumeView(_ context.Context, id uuid.UUID) (int, time
 	defer s.mu.Unlock()
 	l := s.links[id]
 	if l == nil || l.RevokedAt != nil || !l.ExpiresAt.After(time.Now()) ||
-		(l.MaxViews != nil && l.ViewCount >= *l.MaxViews) || !s.enrich(l).SecretLive {
+		(l.MaxViews != nil && l.ViewCount >= *l.MaxViews) || l.FailedUnlocks >= service.ShareUnlockLifetimeMax || !s.enrich(l).SecretLive {
 		return 0, time.Time{}, service.ErrShareLinkUnusable
 	}
 	l.ViewCount++
