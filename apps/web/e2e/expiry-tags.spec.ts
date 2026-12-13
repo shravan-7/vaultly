@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { API_BASE } from "./env";
-import { apiToken, registerUser, seedVault, seedWorkspace, signInForFeatureTest } from "./support";
+import {
+  apiToken,
+  registerUser,
+  seedVault,
+  seedWorkspace,
+  signInForFeatureTest,
+  toggleFilter,
+} from "./support";
 
 /**
  * Slice 1.6 against the live API: expiry dates, expired status and banner,
@@ -52,10 +59,11 @@ test("expiry, filters and tag autocomplete", async ({ page, request }) => {
   await expect(rows.filter({ hasText: "Old Stripe key" })).toContainText("expired");
 
   // Status filter.
-  await page.getByLabel("Filter by status").selectOption("expired");
+  await toggleFilter(page, "Expired");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Old Stripe key");
-  await page.getByLabel("Filter by status").selectOption("active");
+  await toggleFilter(page, "Expired");
+  await toggleFilter(page, "Active");
   await expect(rows).toHaveCount(2);
 
   // Combine with a tag chip and an environment; the active-filters bar lists
@@ -67,7 +75,7 @@ test("expiry, filters and tag autocomplete", async ({ page, request }) => {
     .or(page.getByLabel("Active filters"));
   await expect(bar).toContainText("Active");
   await expect(bar).toContainText("#rotated");
-  await page.getByLabel("Filter by environment").selectOption("staging");
+  await toggleFilter(page, "Staging");
   await expect(page.getByText("No secrets match these filters.")).toBeVisible();
   await bar.getByRole("button", { name: "Clear all" }).click();
   await expect(rows).toHaveCount(3);

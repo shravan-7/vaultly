@@ -118,38 +118,66 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 	return s.Get(ctx, service.SecretRef{WorkspaceID: rec.WorkspaceID, VaultID: rec.VaultID, SecretID: rec.ID})
 }
 
-func nullSecretType(v service.SecretType) sqlc.NullSecretType {
-	return sqlc.NullSecretType{SecretType: sqlc.SecretType(v), Valid: v != ""}
-}
-
 func nullEnvironmentTag(v service.EnvironmentTag) sqlc.NullEnvironmentTag {
 	return sqlc.NullEnvironmentTag{EnvironmentTag: sqlc.EnvironmentTag(v), Valid: v != ""}
 }
 
-func nullSecretStatus(v service.SecretStatus) sqlc.NullSecretStatus {
-	return sqlc.NullSecretStatus{SecretStatus: sqlc.SecretStatus(v), Valid: v != ""}
+// listFilter is a SecretFilter as the queries take it: non-nil arrays (NULL
+// would make cardinality() NULL and match nothing), and the search escaped.
+type listFilter struct {
+	types        []string
+	environments []string
+	statuses     []string
+	tags         []string
+	search       string
+	afterAt      pgtype.Timestamptz
+	afterRank    pgtype.Int4
+	afterID      pgtype.UUID
+}
+
+func toListFilter(f *service.SecretFilter) listFilter {
+	lf := listFilter{
+		types: []string{}, environments: []string{}, statuses: []string{},
+		tags: f.Tags, search: escapeLike(f.Search),
+	}
+	if lf.tags == nil {
+		lf.tags = []string{}
+	}
+	for _, t := range f.Types {
+		lf.types = append(lf.types, string(t))
+	}
+	for _, e := range f.Environments {
+		lf.environments = append(lf.environments, string(e))
+	}
+	for _, st := range f.Statuses {
+		lf.statuses = append(lf.statuses, string(st))
+	}
+	if f.After != nil {
+		lf.afterAt = pgtype.Timestamptz{Time: f.After.UpdatedAt, Valid: true}
+		lf.afterRank = pgtype.Int4{Int32: int32(f.After.Rank), Valid: true} //nolint:gosec // 0..3, checked on decode
+		lf.afterID = toPgUUID(f.After.ID)
+	}
+	return lf
 }
 
 func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *service.SecretFilter, limit, offset int) (service.SecretPage, error) {
 	q := s.queries(ctx)
-	// A non-nil empty array: NULL would make cardinality() NULL and match
-	// nothing.
-	tags := f.Tags
-	if tags == nil {
-		tags = []string{}
-	}
-	search := escapeLike(f.Search)
+	lf := toListFilter(f)
 	rows, err := q.ListSecrets(ctx, sqlc.ListSecretsParams{
-		VaultID:        toPgUUID(vaultID),
-		WorkspaceID:    toPgUUID(workspaceID),
-		Type:           nullSecretType(f.Type),
-		EnvironmentTag: nullEnvironmentTag(f.EnvironmentTag),
-		Status:         nullSecretStatus(f.Status),
-		ExpiringOnly:   f.ExpiringOnly,
-		Tags:           tags,
-		Search:         search,
-		PageLimit:      int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
-		PageOffset:     int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
+		VaultID:      toPgUUID(vaultID),
+		WorkspaceID:  toPgUUID(workspaceID),
+		Types:        lf.types,
+		Environments: lf.environments,
+		Statuses:     lf.statuses,
+		ExpiringOnly: f.ExpiringOnly,
+		Tags:         lf.tags,
+		TagAny:       f.TagAny,
+		Search:       lf.search,
+		AfterAt:      lf.afterAt,
+		AfterRank:    lf.afterRank,
+		AfterID:      lf.afterID,
+		PageLimit:    int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage (+1)
+		PageOffset:   int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
 	if err != nil {
 		return service.SecretPage{}, err
@@ -164,18 +192,20 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			DeletedAt: r.DeletedAt, CurrentVersionNumber: r.CurrentVersionNumber,
 		})
+		page.Secrets[i].SearchRank = int(r.SearchRank)
 		page.Total = int(r.TotalCount)
 	}
 	if len(rows) == 0 && offset > 0 {
 		total, err := q.CountSecrets(ctx, sqlc.CountSecretsParams{
-			VaultID:        toPgUUID(vaultID),
-			WorkspaceID:    toPgUUID(workspaceID),
-			Type:           nullSecretType(f.Type),
-			EnvironmentTag: nullEnvironmentTag(f.EnvironmentTag),
-			Status:         nullSecretStatus(f.Status),
-			ExpiringOnly:   f.ExpiringOnly,
-			Tags:           tags,
-			Search:         search,
+			VaultID:      toPgUUID(vaultID),
+			WorkspaceID:  toPgUUID(workspaceID),
+			Types:        lf.types,
+			Environments: lf.environments,
+			Statuses:     lf.statuses,
+			ExpiringOnly: f.ExpiringOnly,
+			Tags:         lf.tags,
+			TagAny:       f.TagAny,
+			Search:       lf.search,
 		})
 		if err != nil {
 			return service.SecretPage{}, err
@@ -183,6 +213,42 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 		page.Total = int(total)
 	}
 	return page, nil
+}
+
+func (s *secretStore) Search(ctx context.Context, workspaceID, viewerID uuid.UUID, f *service.SecretFilter, limit int) ([]service.SecretSearchResult, error) {
+	lf := toListFilter(f)
+	rows, err := s.queries(ctx).SearchWorkspaceSecrets(ctx, sqlc.SearchWorkspaceSecretsParams{
+		WorkspaceID:  toPgUUID(workspaceID),
+		ViewerID:     toPgUUID(viewerID),
+		Types:        lf.types,
+		Environments: lf.environments,
+		Statuses:     lf.statuses,
+		ExpiringOnly: f.ExpiringOnly,
+		Tags:         lf.tags,
+		TagAny:       f.TagAny,
+		Search:       lf.search,
+		AfterAt:      lf.afterAt,
+		AfterRank:    lf.afterRank,
+		AfterID:      lf.afterID,
+		PageLimit:    int32(limit), //nolint:gosec // bounded by the handler (+1)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.SecretSearchResult, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		sec := toSecret(&sqlc.GetSecretRow{
+			ID: r.ID, VaultID: r.VaultID, WorkspaceID: r.WorkspaceID, Type: r.Type, Label: r.Label,
+			Description: r.Description, Tags: r.Tags, EnvironmentTag: r.EnvironmentTag,
+			CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
+			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+			DeletedAt: r.DeletedAt, CurrentVersionNumber: r.CurrentVersionNumber,
+		})
+		sec.SearchRank = int(r.SearchRank)
+		out[i] = service.SecretSearchResult{Secret: sec, VaultName: r.VaultName}
+	}
+	return out, nil
 }
 
 func (s *secretStore) Get(ctx context.Context, ref service.SecretRef) (service.Secret, error) {

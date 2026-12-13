@@ -8,6 +8,7 @@ import {
   seedVault,
   seedWorkspace,
   signInForFeatureTest,
+  toggleFilter,
 } from "./support";
 
 /**
@@ -60,7 +61,7 @@ test("an expiring secret shows a banner, is warned of by email, and extending cl
   // The list flags it, and the filter finds it.
   await page.goto(`/vaults/${vaultId}`);
   await expect(page.getByText(/^Expires in \d+ days?$/)).toBeVisible();
-  await page.getByLabel("Filter by status").selectOption("expiring");
+  await toggleFilter(page, "Expiring soon");
   await expect(page.getByRole("link", { name: /Billing portal login/ })).toBeVisible();
 
   // The dashboard card lists it too.

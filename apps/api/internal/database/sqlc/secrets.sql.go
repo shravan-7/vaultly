@@ -83,33 +83,37 @@ SELECT count(*)::int
 FROM secrets s
 WHERE s.vault_id = $1
   AND s.workspace_id = $2
-  AND ($3::secret_type IS NULL OR s.type = $3::secret_type)
-  AND ($4::environment_tag IS NULL
-       OR s.environment_tag = $4::environment_tag)
+  AND (cardinality($3::text[]) = 0 OR s.type::text = ANY($3::text[]))
+  AND (cardinality($4::text[]) = 0 OR s.environment_tag::text = ANY($4::text[]))
   -- The status filter uses the effective status: an active secret past its
   -- expiry counts as expired even before the daily job flips it.
-  AND (($5::secret_status IS NULL AND s.status <> 'trashed')
+  AND ((cardinality($5::text[]) = 0 AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
-                THEN 'expired'::secret_status ELSE s.status END) = $5::secret_status)
+                THEN 'expired'::secret_status ELSE s.status END)::text = ANY($5::text[]))
   -- expiring: active and expiring within 7 days (Slice 5.3).
   AND (NOT $6::bool
        OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
-  AND (cardinality($7::text[]) = 0 OR s.tags @> $7::text[])
-  AND ($8::text = ''
-       OR s.label ILIKE '%' || $8::text || '%'
-       OR s.description ILIKE '%' || $8::text || '%'
-       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || $8::text || '%'))
+  -- Tags: every given tag, or (tag_any) at least one.
+  AND (cardinality($7::text[]) = 0
+       OR (CASE WHEN $8::bool THEN s.tags && $7::text[] ELSE s.tags @> $7::text[] END))
+  -- Search: a substring of the label, description or any tag. Indexed by the
+  -- trigram indexes of migration 000029 for 3 or more characters.
+  AND ($9::text = ''
+       OR s.label ILIKE '%' || $9::text || '%'
+       OR s.description ILIKE '%' || $9::text || '%'
+       OR secret_tags_text(s.tags) ILIKE '%' || $9::text || '%')
 `
 
 type CountSecretsParams struct {
-	VaultID        pgtype.UUID        `json:"vault_id"`
-	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
-	Type           NullSecretType     `json:"type"`
-	EnvironmentTag NullEnvironmentTag `json:"environment_tag"`
-	Status         NullSecretStatus   `json:"status"`
-	ExpiringOnly   bool               `json:"expiring_only"`
-	Tags           []string           `json:"tags"`
-	Search         string             `json:"search"`
+	VaultID      pgtype.UUID `json:"vault_id"`
+	WorkspaceID  pgtype.UUID `json:"workspace_id"`
+	Types        []string    `json:"types"`
+	Environments []string    `json:"environments"`
+	Statuses     []string    `json:"statuses"`
+	ExpiringOnly bool        `json:"expiring_only"`
+	Tags         []string    `json:"tags"`
+	TagAny       bool        `json:"tag_any"`
+	Search       string      `json:"search"`
 }
 
 // ListSecrets' filtered total, for a page past the end.
@@ -117,11 +121,12 @@ func (q *Queries) CountSecrets(ctx context.Context, arg CountSecretsParams) (int
 	row := q.db.QueryRow(ctx, countSecrets,
 		arg.VaultID,
 		arg.WorkspaceID,
-		arg.Type,
-		arg.EnvironmentTag,
-		arg.Status,
+		arg.Types,
+		arg.Environments,
+		arg.Statuses,
 		arg.ExpiringOnly,
 		arg.Tags,
+		arg.TagAny,
 		arg.Search,
 	)
 	var column_1 int32
@@ -608,42 +613,66 @@ func (q *Queries) ListSecretVersions(ctx context.Context, arg ListSecretVersions
 }
 
 const listSecrets = `-- name: ListSecrets :many
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number, count(*) OVER () AS total_count
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number, r.rank AS search_rank,
+       count(*) OVER () AS total_count
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
-WHERE s.vault_id = $1
-  AND s.workspace_id = $2
-  AND ($3::secret_type IS NULL OR s.type = $3::secret_type)
-  AND ($4::environment_tag IS NULL
-       OR s.environment_tag = $4::environment_tag)
+CROSS JOIN LATERAL (
+    -- Label matches rank above description matches above tag matches.
+    SELECT CASE
+               WHEN $1::text = '' THEN 0
+               WHEN s.label ILIKE '%' || $1::text || '%' THEN 3
+               WHEN s.description ILIKE '%' || $1::text || '%' THEN 2
+               ELSE 1
+           END AS rank
+) r
+WHERE s.vault_id = $2
+  AND s.workspace_id = $3
+  AND (cardinality($4::text[]) = 0 OR s.type::text = ANY($4::text[]))
+  AND (cardinality($5::text[]) = 0 OR s.environment_tag::text = ANY($5::text[]))
   -- The status filter uses the effective status: an active secret past its
   -- expiry counts as expired even before the daily job flips it.
-  AND (($5::secret_status IS NULL AND s.status <> 'trashed')
+  AND ((cardinality($6::text[]) = 0 AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
-                THEN 'expired'::secret_status ELSE s.status END) = $5::secret_status)
+                THEN 'expired'::secret_status ELSE s.status END)::text = ANY($6::text[]))
   -- expiring: active and expiring within 7 days (Slice 5.3).
-  AND (NOT $6::bool
+  AND (NOT $7::bool
        OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
-  AND (cardinality($7::text[]) = 0 OR s.tags @> $7::text[])
-  AND ($8::text = ''
-       OR s.label ILIKE '%' || $8::text || '%'
-       OR s.description ILIKE '%' || $8::text || '%'
-       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || $8::text || '%'))
-ORDER BY s.updated_at DESC, s.id
-LIMIT $10 OFFSET $9
+  -- Tags: every given tag, or (tag_any) at least one.
+  AND (cardinality($8::text[]) = 0
+       OR (CASE WHEN $9::bool THEN s.tags && $8::text[] ELSE s.tags @> $8::text[] END))
+  -- Search: a substring of the label, description or any tag. Indexed by the
+  -- trigram indexes of migration 000029 for 3 or more characters.
+  AND ($1::text = ''
+       OR s.label ILIKE '%' || $1::text || '%'
+       OR s.description ILIKE '%' || $1::text || '%'
+       OR secret_tags_text(s.tags) ILIKE '%' || $1::text || '%')
+  -- Keyset paging on the sort: (rank DESC, updated_at DESC, id), with rank 0
+  -- throughout when there is no search.
+  AND ($10::timestamptz IS NULL
+       OR r.rank < $11::int
+       OR (r.rank = $11::int
+           AND (s.updated_at < $10::timestamptz
+                OR (s.updated_at = $10::timestamptz AND s.id > $12::uuid))))
+ORDER BY r.rank DESC, s.updated_at DESC, s.id
+LIMIT $14 OFFSET $13
 `
 
 type ListSecretsParams struct {
-	VaultID        pgtype.UUID        `json:"vault_id"`
-	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
-	Type           NullSecretType     `json:"type"`
-	EnvironmentTag NullEnvironmentTag `json:"environment_tag"`
-	Status         NullSecretStatus   `json:"status"`
-	ExpiringOnly   bool               `json:"expiring_only"`
-	Tags           []string           `json:"tags"`
-	Search         string             `json:"search"`
-	PageOffset     int32              `json:"page_offset"`
-	PageLimit      int32              `json:"page_limit"`
+	Search       string             `json:"search"`
+	VaultID      pgtype.UUID        `json:"vault_id"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	Types        []string           `json:"types"`
+	Environments []string           `json:"environments"`
+	Statuses     []string           `json:"statuses"`
+	ExpiringOnly bool               `json:"expiring_only"`
+	Tags         []string           `json:"tags"`
+	TagAny       bool               `json:"tag_any"`
+	AfterAt      pgtype.Timestamptz `json:"after_at"`
+	AfterRank    pgtype.Int4        `json:"after_rank"`
+	AfterID      pgtype.UUID        `json:"after_id"`
+	PageOffset   int32              `json:"page_offset"`
+	PageLimit    int32              `json:"page_limit"`
 }
 
 type ListSecretsRow struct {
@@ -664,23 +693,29 @@ type ListSecretsRow struct {
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
+	SearchRank           int32              `json:"search_rank"`
 	TotalCount           int64              `json:"total_count"`
 }
 
-// One page of a vault's secrets, most recently updated first. Without a
-// status filter, trashed secrets are left out. tags matches secrets carrying
-// every given tag; search is a case-insensitive substring of the label,
-// description or any tag.
+// One page of a vault's secrets, most recently updated first (best search
+// match first when searching). Without a status filter, trashed secrets are
+// left out. Several values of a filter are ORed, filters are ANDed. The
+// cursor (after_*) pages by key, page_offset by position (the legacy page
+// parameter).
 func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error) {
 	rows, err := q.db.Query(ctx, listSecrets,
+		arg.Search,
 		arg.VaultID,
 		arg.WorkspaceID,
-		arg.Type,
-		arg.EnvironmentTag,
-		arg.Status,
+		arg.Types,
+		arg.Environments,
+		arg.Statuses,
 		arg.ExpiringOnly,
 		arg.Tags,
-		arg.Search,
+		arg.TagAny,
+		arg.AfterAt,
+		arg.AfterRank,
+		arg.AfterID,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -709,6 +744,7 @@ func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]Lis
 			&i.DeletedAt,
 			&i.ExpiryWarnedAt,
 			&i.CurrentVersionNumber,
+			&i.SearchRank,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err
@@ -827,6 +863,149 @@ func (q *Queries) RestoreSecret(ctx context.Context, arg RestoreSecretParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const searchWorkspaceSecrets = `-- name: SearchWorkspaceSecrets :many
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, cv.version_number AS current_version_number, r.rank AS search_rank,
+       v.name AS vault_name
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
+CROSS JOIN LATERAL (
+    -- Label matches rank above description matches above tag matches.
+    SELECT CASE
+               WHEN $1::text = '' THEN 0
+               WHEN s.label ILIKE '%' || $1::text || '%' THEN 3
+               WHEN s.description ILIKE '%' || $1::text || '%' THEN 2
+               ELSE 1
+           END AS rank
+) r
+WHERE s.workspace_id = $2
+  AND can_open_vault(s.vault_id, $3)
+  AND (cardinality($4::text[]) = 0 OR s.type::text = ANY($4::text[]))
+  AND (cardinality($5::text[]) = 0 OR s.environment_tag::text = ANY($5::text[]))
+  -- The status filter uses the effective status: an active secret past its
+  -- expiry counts as expired even before the daily job flips it.
+  AND ((cardinality($6::text[]) = 0 AND s.status <> 'trashed')
+       OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
+                THEN 'expired'::secret_status ELSE s.status END)::text = ANY($6::text[]))
+  -- expiring: active and expiring within 7 days (Slice 5.3).
+  AND (NOT $7::bool
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
+  -- Tags: every given tag, or (tag_any) at least one.
+  AND (cardinality($8::text[]) = 0
+       OR (CASE WHEN $9::bool THEN s.tags && $8::text[] ELSE s.tags @> $8::text[] END))
+  -- Search: a substring of the label, description or any tag. Indexed by the
+  -- trigram indexes of migration 000029 for 3 or more characters.
+  AND ($1::text = ''
+       OR s.label ILIKE '%' || $1::text || '%'
+       OR s.description ILIKE '%' || $1::text || '%'
+       OR secret_tags_text(s.tags) ILIKE '%' || $1::text || '%')
+  -- Keyset paging on the sort: (rank DESC, updated_at DESC, id), with rank 0
+  -- throughout when there is no search.
+  AND ($10::timestamptz IS NULL
+       OR r.rank < $11::int
+       OR (r.rank = $11::int
+           AND (s.updated_at < $10::timestamptz
+                OR (s.updated_at = $10::timestamptz AND s.id > $12::uuid))))
+ORDER BY r.rank DESC, s.updated_at DESC, s.id
+LIMIT $13
+`
+
+type SearchWorkspaceSecretsParams struct {
+	Search       string             `json:"search"`
+	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
+	ViewerID     pgtype.UUID        `json:"viewer_id"`
+	Types        []string           `json:"types"`
+	Environments []string           `json:"environments"`
+	Statuses     []string           `json:"statuses"`
+	ExpiringOnly bool               `json:"expiring_only"`
+	Tags         []string           `json:"tags"`
+	TagAny       bool               `json:"tag_any"`
+	AfterAt      pgtype.Timestamptz `json:"after_at"`
+	AfterRank    pgtype.Int4        `json:"after_rank"`
+	AfterID      pgtype.UUID        `json:"after_id"`
+	PageLimit    int32              `json:"page_limit"`
+}
+
+type SearchWorkspaceSecretsRow struct {
+	ID                   pgtype.UUID        `json:"id"`
+	VaultID              pgtype.UUID        `json:"vault_id"`
+	WorkspaceID          pgtype.UUID        `json:"workspace_id"`
+	Type                 SecretType         `json:"type"`
+	Label                string             `json:"label"`
+	Description          string             `json:"description"`
+	Tags                 []string           `json:"tags"`
+	EnvironmentTag       EnvironmentTag     `json:"environment_tag"`
+	CurrentVersionID     pgtype.UUID        `json:"current_version_id"`
+	ExpiresAt            pgtype.Timestamptz `json:"expires_at"`
+	Status               SecretStatus       `json:"status"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
+	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
+	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
+	SearchRank           int32              `json:"search_rank"`
+	VaultName            string             `json:"vault_name"`
+}
+
+// Secrets across every vault the viewer can open (Slice 5.4), with the same
+// filters, ranking and cursor as ListSecrets. Scoping follows
+// ListWorkspaceTags: can_open_vault, vaults not deleted, secrets not trashed
+// unless a status filter asks for them.
+func (q *Queries) SearchWorkspaceSecrets(ctx context.Context, arg SearchWorkspaceSecretsParams) ([]SearchWorkspaceSecretsRow, error) {
+	rows, err := q.db.Query(ctx, searchWorkspaceSecrets,
+		arg.Search,
+		arg.WorkspaceID,
+		arg.ViewerID,
+		arg.Types,
+		arg.Environments,
+		arg.Statuses,
+		arg.ExpiringOnly,
+		arg.Tags,
+		arg.TagAny,
+		arg.AfterAt,
+		arg.AfterRank,
+		arg.AfterID,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchWorkspaceSecretsRow{}
+	for rows.Next() {
+		var i SearchWorkspaceSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.WorkspaceID,
+			&i.Type,
+			&i.Label,
+			&i.Description,
+			&i.Tags,
+			&i.EnvironmentTag,
+			&i.CurrentVersionID,
+			&i.ExpiresAt,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.ExpiryWarnedAt,
+			&i.CurrentVersionNumber,
+			&i.SearchRank,
+			&i.VaultName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setSecretVersionLabel = `-- name: SetSecretVersionLabel :execrows

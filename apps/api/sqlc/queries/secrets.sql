@@ -19,32 +19,53 @@ VALUES (@id, @secret_id, @workspace_id, @version_number, @fields_enc, @created_b
 RETURNING *;
 
 -- name: ListSecrets :many
--- One page of a vault's secrets, most recently updated first. Without a
--- status filter, trashed secrets are left out. tags matches secrets carrying
--- every given tag; search is a case-insensitive substring of the label,
--- description or any tag.
-SELECT s.*, cv.version_number AS current_version_number, count(*) OVER () AS total_count
+-- One page of a vault's secrets, most recently updated first (best search
+-- match first when searching). Without a status filter, trashed secrets are
+-- left out. Several values of a filter are ORed, filters are ANDed. The
+-- cursor (after_*) pages by key, page_offset by position (the legacy page
+-- parameter).
+SELECT s.*, cv.version_number AS current_version_number, r.rank AS search_rank,
+       count(*) OVER () AS total_count
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
+CROSS JOIN LATERAL (
+    -- Label matches rank above description matches above tag matches.
+    SELECT CASE
+               WHEN @search::text = '' THEN 0
+               WHEN s.label ILIKE '%' || @search::text || '%' THEN 3
+               WHEN s.description ILIKE '%' || @search::text || '%' THEN 2
+               ELSE 1
+           END AS rank
+) r
 WHERE s.vault_id = @vault_id
   AND s.workspace_id = @workspace_id
-  AND (sqlc.narg(type)::secret_type IS NULL OR s.type = sqlc.narg(type)::secret_type)
-  AND (sqlc.narg(environment_tag)::environment_tag IS NULL
-       OR s.environment_tag = sqlc.narg(environment_tag)::environment_tag)
+  AND (cardinality(@types::text[]) = 0 OR s.type::text = ANY(@types::text[]))
+  AND (cardinality(@environments::text[]) = 0 OR s.environment_tag::text = ANY(@environments::text[]))
   -- The status filter uses the effective status: an active secret past its
   -- expiry counts as expired even before the daily job flips it.
-  AND ((sqlc.narg(status)::secret_status IS NULL AND s.status <> 'trashed')
+  AND ((cardinality(@statuses::text[]) = 0 AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
-                THEN 'expired'::secret_status ELSE s.status END) = sqlc.narg(status)::secret_status)
+                THEN 'expired'::secret_status ELSE s.status END)::text = ANY(@statuses::text[]))
   -- expiring: active and expiring within 7 days (Slice 5.3).
   AND (NOT @expiring_only::bool
        OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
-  AND (cardinality(@tags::text[]) = 0 OR s.tags @> @tags::text[])
+  -- Tags: every given tag, or (tag_any) at least one.
+  AND (cardinality(@tags::text[]) = 0
+       OR (CASE WHEN @tag_any::bool THEN s.tags && @tags::text[] ELSE s.tags @> @tags::text[] END))
+  -- Search: a substring of the label, description or any tag. Indexed by the
+  -- trigram indexes of migration 000029 for 3 or more characters.
   AND (@search::text = ''
        OR s.label ILIKE '%' || @search::text || '%'
        OR s.description ILIKE '%' || @search::text || '%'
-       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || @search::text || '%'))
-ORDER BY s.updated_at DESC, s.id
+       OR secret_tags_text(s.tags) ILIKE '%' || @search::text || '%')
+  -- Keyset paging on the sort: (rank DESC, updated_at DESC, id), with rank 0
+  -- throughout when there is no search.
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR r.rank < sqlc.narg(after_rank)::int
+       OR (r.rank = sqlc.narg(after_rank)::int
+           AND (s.updated_at < sqlc.narg(after_at)::timestamptz
+                OR (s.updated_at = sqlc.narg(after_at)::timestamptz AND s.id > sqlc.narg(after_id)::uuid))))
+ORDER BY r.rank DESC, s.updated_at DESC, s.id
 LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountSecrets :one
@@ -53,22 +74,76 @@ SELECT count(*)::int
 FROM secrets s
 WHERE s.vault_id = @vault_id
   AND s.workspace_id = @workspace_id
-  AND (sqlc.narg(type)::secret_type IS NULL OR s.type = sqlc.narg(type)::secret_type)
-  AND (sqlc.narg(environment_tag)::environment_tag IS NULL
-       OR s.environment_tag = sqlc.narg(environment_tag)::environment_tag)
+  AND (cardinality(@types::text[]) = 0 OR s.type::text = ANY(@types::text[]))
+  AND (cardinality(@environments::text[]) = 0 OR s.environment_tag::text = ANY(@environments::text[]))
   -- The status filter uses the effective status: an active secret past its
   -- expiry counts as expired even before the daily job flips it.
-  AND ((sqlc.narg(status)::secret_status IS NULL AND s.status <> 'trashed')
+  AND ((cardinality(@statuses::text[]) = 0 AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
-                THEN 'expired'::secret_status ELSE s.status END) = sqlc.narg(status)::secret_status)
+                THEN 'expired'::secret_status ELSE s.status END)::text = ANY(@statuses::text[]))
   -- expiring: active and expiring within 7 days (Slice 5.3).
   AND (NOT @expiring_only::bool
        OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
-  AND (cardinality(@tags::text[]) = 0 OR s.tags @> @tags::text[])
+  -- Tags: every given tag, or (tag_any) at least one.
+  AND (cardinality(@tags::text[]) = 0
+       OR (CASE WHEN @tag_any::bool THEN s.tags && @tags::text[] ELSE s.tags @> @tags::text[] END))
+  -- Search: a substring of the label, description or any tag. Indexed by the
+  -- trigram indexes of migration 000029 for 3 or more characters.
   AND (@search::text = ''
        OR s.label ILIKE '%' || @search::text || '%'
        OR s.description ILIKE '%' || @search::text || '%'
-       OR EXISTS (SELECT 1 FROM unnest(s.tags) AS t(tag) WHERE t.tag ILIKE '%' || @search::text || '%'));
+       OR secret_tags_text(s.tags) ILIKE '%' || @search::text || '%')
+;
+
+-- name: SearchWorkspaceSecrets :many
+-- Secrets across every vault the viewer can open (Slice 5.4), with the same
+-- filters, ranking and cursor as ListSecrets. Scoping follows
+-- ListWorkspaceTags: can_open_vault, vaults not deleted, secrets not trashed
+-- unless a status filter asks for them.
+SELECT s.*, cv.version_number AS current_version_number, r.rank AS search_rank,
+       v.name AS vault_name
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
+CROSS JOIN LATERAL (
+    -- Label matches rank above description matches above tag matches.
+    SELECT CASE
+               WHEN @search::text = '' THEN 0
+               WHEN s.label ILIKE '%' || @search::text || '%' THEN 3
+               WHEN s.description ILIKE '%' || @search::text || '%' THEN 2
+               ELSE 1
+           END AS rank
+) r
+WHERE s.workspace_id = @workspace_id
+  AND can_open_vault(s.vault_id, @viewer_id)
+  AND (cardinality(@types::text[]) = 0 OR s.type::text = ANY(@types::text[]))
+  AND (cardinality(@environments::text[]) = 0 OR s.environment_tag::text = ANY(@environments::text[]))
+  -- The status filter uses the effective status: an active secret past its
+  -- expiry counts as expired even before the daily job flips it.
+  AND ((cardinality(@statuses::text[]) = 0 AND s.status <> 'trashed')
+       OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
+                THEN 'expired'::secret_status ELSE s.status END)::text = ANY(@statuses::text[]))
+  -- expiring: active and expiring within 7 days (Slice 5.3).
+  AND (NOT @expiring_only::bool
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
+  -- Tags: every given tag, or (tag_any) at least one.
+  AND (cardinality(@tags::text[]) = 0
+       OR (CASE WHEN @tag_any::bool THEN s.tags && @tags::text[] ELSE s.tags @> @tags::text[] END))
+  -- Search: a substring of the label, description or any tag. Indexed by the
+  -- trigram indexes of migration 000029 for 3 or more characters.
+  AND (@search::text = ''
+       OR s.label ILIKE '%' || @search::text || '%'
+       OR s.description ILIKE '%' || @search::text || '%'
+       OR secret_tags_text(s.tags) ILIKE '%' || @search::text || '%')
+  -- Keyset paging on the sort: (rank DESC, updated_at DESC, id), with rank 0
+  -- throughout when there is no search.
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR r.rank < sqlc.narg(after_rank)::int
+       OR (r.rank = sqlc.narg(after_rank)::int
+           AND (s.updated_at < sqlc.narg(after_at)::timestamptz
+                OR (s.updated_at = sqlc.narg(after_at)::timestamptz AND s.id > sqlc.narg(after_id)::uuid))))
+ORDER BY r.rank DESC, s.updated_at DESC, s.id
+LIMIT @page_limit;
 
 -- name: GetSecret :one
 -- Includes trashed secrets, so the trash can be viewed and restored.

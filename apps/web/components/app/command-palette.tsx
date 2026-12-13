@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSecretSearch } from "@/lib/secrets/hooks";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
-import { Building2, LogOut, MonitorSmartphone, Plus, Search } from "lucide-react";
+import { Building2, KeyRound, LogOut, MonitorSmartphone, Plus, Search } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES } from "./nav-entries";
@@ -77,6 +78,8 @@ interface CommandItem {
   id: string;
   label: string;
   group: string;
+  /** A second, quieter line of text: the vault a secret is in. */
+  detail?: string;
   icon: (typeof NAV_ENTRIES)[number]["icon"];
   run: () => void;
 }
@@ -179,9 +182,34 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
   const [highlight, setHighlight] = useState(0);
 
   const needle = query.trim().toLowerCase();
-  const filtered = needle
+  const commands = needle
     ? items.filter((item) => item.label.toLowerCase().includes(needle))
     : items;
+
+  // Secrets across every vault the person can open (Slice 5.4), once the
+  // query has paused for a moment: names only, never values.
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(query), 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const secretHits = useSecretSearch(settled);
+  const router = useRouter();
+  const secrets = useMemo<CommandItem[]>(
+    () =>
+      query.trim().length < 2
+        ? []
+        : (secretHits.data?.results ?? []).map((s) => ({
+            id: `secret-${s.id}`,
+            label: s.label,
+            detail: s.vaultName,
+            group: "Secrets",
+            icon: KeyRound,
+            run: () => router.push(`/vaults/${s.vaultId}/secrets/${s.id}`),
+          })),
+    [query, secretHits.data, router],
+  );
+  const filtered = useMemo(() => [...commands, ...secrets], [commands, secrets]);
 
   const runItem = (item: CommandItem) => {
     onDismiss();
@@ -218,7 +246,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
             setHighlight(0);
           }}
           onKeyDown={onInputKeyDown}
-          placeholder="Search destinations and actions…"
+          placeholder="Search secrets, destinations and actions…"
           aria-label="Search commands"
           role="combobox"
           aria-expanded="true"
@@ -236,7 +264,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
       >
         {filtered.length === 0 ? (
           <p className="text-env-cream-dim px-3 py-6 text-center text-[13px]">
-            No matches for “{query.trim()}”
+            {secretHits.isFetching ? "Searching…" : `No matches for “${query.trim()}”`}
           </p>
         ) : (
           filtered.map((item, i) => {
@@ -265,7 +293,12 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
                     aria-hidden="true"
                     className="text-env-cream-dim shrink-0"
                   />
-                  {item.label}
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.detail && (
+                    <span className="env-num text-env-cream-dim shrink-0 text-[11px]">
+                      {item.detail}
+                    </span>
+                  )}
                 </button>
               </div>
             );

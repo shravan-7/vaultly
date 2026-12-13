@@ -104,22 +104,41 @@ func (s *SecretStore) Create(_ context.Context, rec *service.NewSecretRecord) (s
 }
 
 func (s *SecretStore) matches(sec *service.Secret, f *service.SecretFilter) bool {
+	statuses := f.Statuses
+	if f.Status != "" {
+		statuses = append(slices.Clone(statuses), f.Status)
+	}
 	switch {
 	case f.Type != "" && sec.Type != f.Type,
+		len(f.Types) > 0 && !slices.Contains(f.Types, sec.Type),
 		f.EnvironmentTag != "" && sec.EnvironmentTag != f.EnvironmentTag,
-		f.Status == "" && sec.Status == service.SecretStatusTrashed,
-		f.Status != "" && service.EffectiveStatus(sec.Status, sec.ExpiresAt, time.Now()) != f.Status:
+		len(f.Environments) > 0 && !slices.Contains(f.Environments, sec.EnvironmentTag),
+		len(statuses) == 0 && sec.Status == service.SecretStatusTrashed,
+		len(statuses) > 0 && !slices.Contains(statuses, service.EffectiveStatus(sec.Status, sec.ExpiresAt, time.Now())):
 		return false
 	}
-	for _, t := range f.Tags {
-		if !slices.Contains(sec.Tags, t) {
-			return false
-		}
-	}
-	if f.Search == "" {
+	return hasTags(sec, f) && containsText(sec, f.Search)
+}
+
+// hasTags reports whether the secret carries all of the filter's tags, or
+// with TagAny at least one.
+func hasTags(sec *service.Secret, f *service.SecretFilter) bool {
+	if len(f.Tags) == 0 {
 		return true
 	}
-	needle := strings.ToLower(f.Search)
+	has := func(t string) bool { return slices.Contains(sec.Tags, t) }
+	if f.TagAny {
+		return slices.ContainsFunc(f.Tags, has)
+	}
+	return !slices.ContainsFunc(f.Tags, func(t string) bool { return !has(t) })
+}
+
+// containsText is the substring search over label, description and tags.
+func containsText(sec *service.Secret, search string) bool {
+	if search == "" {
+		return true
+	}
+	needle := strings.ToLower(search)
 	if strings.Contains(strings.ToLower(sec.Label), needle) || strings.Contains(strings.ToLower(sec.Description), needle) {
 		return true
 	}
@@ -253,6 +272,12 @@ func (s *SecretStore) Restore(_ context.Context, ref service.SecretRef) error {
 	}
 	sec.UpdatedAt = time.Now()
 	return nil
+}
+
+// Search is unsupported by the mock (the unit tests don't search across
+// vaults): the integration tests cover it.
+func (s *SecretStore) Search(context.Context, uuid.UUID, uuid.UUID, *service.SecretFilter, int) ([]service.SecretSearchResult, error) {
+	return nil, nil
 }
 
 // ListExpiring lists the workspace's active secrets expiring within a week.

@@ -81,6 +81,12 @@ type SecretResponse struct {
 	UpdatedAt            string            `json:"updatedAt"`
 }
 
+// SecretSearchResponse is a secret found across vaults, with its vault's name.
+type SecretSearchResponse struct {
+	SecretResponse
+	VaultName string `json:"vaultName"`
+}
+
 // ExtendSecretRequest is the POST .../secrets/{sid}/extend body.
 type ExtendSecretRequest struct {
 	Days int `json:"days" validate:"required,oneof=30 90 365"`

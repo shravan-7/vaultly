@@ -1,88 +1,155 @@
 "use client";
 
-import { useDeferredValue, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { KeyRound, Plus, Search, X } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { KeyRound, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { EmptyState, LoadError, buttonStyles, fieldStyles } from "@/components/app";
 import { formatDate, relativeDays } from "@/lib/format";
-import { cn } from "@/lib/utils";
-import { useSecrets } from "@/lib/secrets/hooks";
-import { useCan } from "@/lib/workspace/permissions";
-import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
 import {
-  ENVIRONMENT_TAGS,
-  type EnvironmentTag,
-  type SecretStatus,
-  type SecretType,
-  type Vault,
-} from "@/types";
+  STATUS_FILTERS,
+  hasFilters,
+  parseFilters,
+  serializeFilters,
+  toggle,
+  NO_FILTERS,
+  type SecretFilters,
+} from "@/lib/secrets/filters";
+import { useSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
+import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
+import { useCan } from "@/lib/workspace/permissions";
+import { ENVIRONMENT_TAGS, type Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 
 /**
  * SecretList - a vault's secrets, metadata only
  *
- * Search plus type, environment, status and tag filters, with every active
- * filter shown as a removable chip. Values never appear here;
- * each row opens the secret, where they can be revealed.
+ * Search plus multi-select type, environment and status filters and tags
+ * (matching all or any), every active filter a removable chip. Filters live
+ * in the URL, so they survive a reload and can be shared. The list pages by
+ * cursor and loads more as it scrolls; "/" focuses the search box. Values
+ * never appear here; each row opens the secret, where they can be revealed.
  */
-const STATUS_LABEL: Record<SecretStatus | "expiring", string> = {
-  active: "Active",
-  expiring: "Expiring soon",
-  expired: "Expired",
-  trashed: "Trash",
-};
+const SEARCH_DEBOUNCE_MS = 250;
+
+/** The filters in the URL, and a way to change them without a history entry. */
+function useUrlFilters(): [SecretFilters, (next: SecretFilters) => void] {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const filters = useMemo(() => parseFilters(new URLSearchParams(params.toString())), [params]);
+  const set = (next: SecretFilters) => {
+    const qs = serializeFilters(next).toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+  return [filters, set];
+}
 
 export function SecretList({ vault }: { vault: Vault }) {
-  const [search, setSearch] = useState("");
-  const [type, setType] = useState<SecretType | "">("");
-  const [env, setEnv] = useState<EnvironmentTag | "">("");
-  const [tags, setTags] = useState<string[]>([]);
-  const [status, setStatus] = useState<SecretStatus | "expiring" | "">("");
+  const [filters, setFilters] = useUrlFilters();
+  const [panelOpen, setPanelOpen] = useState(false);
   const canCreate = useCan()("edit_secrets");
-  const deferredSearch = useDeferredValue(search.trim());
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const { data, isPending, isError, refetch } = useSecrets(vault.id, {
-    search: deferredSearch || undefined,
-    type: type || undefined,
-    environmentTag: env || undefined,
-    tags,
-    status: status || undefined,
-  });
-  const secrets = data?.secrets ?? [];
-  const filtered =
-    deferredSearch !== "" || type !== "" || env !== "" || tags.length > 0 || status !== "";
+  // The search box types ahead of the URL, which follows once typing pauses.
+  const [typed, setTyped] = useState(filters.q);
+  const [lastQ, setLastQ] = useState(filters.q);
+  if (filters.q !== lastQ) {
+    // The URL changed under us (back button, a chip removed): follow it.
+    setLastQ(filters.q);
+    setTyped(filters.q);
+  }
+  useEffect(() => {
+    if (typed.trim() === filters.q.trim()) return;
+    const timer = setTimeout(() => setFilters({ ...filters, q: typed }), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [typed, filters, setFilters]);
+
+  // "/" focuses the search box, as long as nothing else is being typed in.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        !!target?.isContentEditable;
+      if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const { data, isPending, isError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useSecrets(vault.id, filters);
+  // An edit between pages can repeat a secret across them: show each once.
+  const secrets = useMemo(() => {
+    const seen = new Set<string>();
+    return (data?.pages ?? [])
+      .flatMap((page) => page.secrets)
+      .filter((s) => !seen.has(s.id) && !!seen.add(s.id));
+  }, [data]);
+  const filtered = hasFilters(filters);
   const newHref = `/vaults/${vault.id}/secrets/new`;
 
+  // Load the next page when the end of the list scrolls into view.
+  const sentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasNextPage || isFetchingNextPage) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) void fetchNextPage();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, secrets.length]);
+
   const clearFilters = () => {
-    setSearch("");
-    setType("");
-    setEnv("");
-    setTags([]);
-    setStatus("");
+    setTyped("");
+    setFilters(NO_FILTERS);
   };
 
   // Every active filter as a removable chip (the "active filters" bar).
   const activeFilters: { key: string; label: string; clear: () => void }[] = [
-    ...(deferredSearch
-      ? [{ key: "search", label: `“${deferredSearch}”`, clear: () => setSearch("") }]
-      : []),
-    ...(type ? [{ key: "type", label: secretTypeSpec(type).label, clear: () => setType("") }] : []),
-    ...(env
+    ...(filters.q.trim()
       ? [
           {
-            key: "env",
-            label: ENVIRONMENT_TAGS.find((e) => e.value === env)?.label ?? env,
-            clear: () => setEnv(""),
+            key: "q",
+            label: `“${filters.q.trim()}”`,
+            clear: () => {
+              setTyped("");
+              setFilters({ ...filters, q: "" });
+            },
           },
         ]
       : []),
-    ...(status ? [{ key: "status", label: STATUS_LABEL[status], clear: () => setStatus("") }] : []),
-    ...tags.map((tag) => ({
+    ...filters.types.map((t) => ({
+      key: `type:${t}`,
+      label: secretTypeSpec(t).label,
+      clear: () => setFilters({ ...filters, types: filters.types.filter((x) => x !== t) }),
+    })),
+    ...filters.environments.map((e) => ({
+      key: `env:${e}`,
+      label: ENVIRONMENT_TAGS.find((x) => x.value === e)?.label ?? e,
+      clear: () =>
+        setFilters({ ...filters, environments: filters.environments.filter((x) => x !== e) }),
+    })),
+    ...filters.statuses.map((st) => ({
+      key: `status:${st}`,
+      label: STATUS_FILTERS.find((x) => x.value === st)?.label ?? st,
+      clear: () => setFilters({ ...filters, statuses: filters.statuses.filter((x) => x !== st) }),
+    })),
+    ...filters.tags.map((tag) => ({
       key: `tag:${tag}`,
       label: `#${tag}`,
-      clear: () => setTags(tags.filter((t) => t !== tag)),
+      clear: () => setFilters({ ...filters, tags: filters.tags.filter((t) => t !== tag) }),
     })),
   ];
+  const addTag = (tag: string) =>
+    !filters.tags.includes(tag) && setFilters({ ...filters, tags: [...filters.tags, tag] });
 
   if (!isPending && !isError && secrets.length === 0 && !filtered) {
     return (
@@ -113,52 +180,29 @@ export function SecretList({ vault }: { vault: Vault }) {
             className="text-env-cream-dim pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
           />
           <input
+            ref={searchRef}
             type="search"
             aria-label="Search secrets"
-            placeholder="Search label, description, tags"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            aria-keyshortcuts="/"
+            placeholder="Search label, description, tags  ( / )"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
             className={`${fieldStyles} pl-9`}
           />
         </div>
-        <select
-          aria-label="Filter by type"
-          value={type}
-          onChange={(event) => setType(event.target.value as SecretType | "")}
-          className={cn(fieldStyles, "w-auto sm:w-44")}
+        <button
+          type="button"
+          className={panelOpen ? buttonStyles.outline : buttonStyles.ghost}
+          aria-expanded={panelOpen}
+          aria-controls="secret-filters"
+          onClick={() => setPanelOpen(!panelOpen)}
         >
-          <option value="">All types</option>
-          {SECRET_TYPES.map((spec) => (
-            <option key={spec.type} value={spec.type}>
-              {spec.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter by environment"
-          value={env}
-          onChange={(event) => setEnv(event.target.value as EnvironmentTag | "")}
-          className={cn(fieldStyles, "w-auto sm:w-44")}
-        >
-          <option value="">All environments</option>
-          {ENVIRONMENT_TAGS.map((e) => (
-            <option key={e.value} value={e.value}>
-              {e.label}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter by status"
-          value={status}
-          onChange={(event) => setStatus(event.target.value as SecretStatus | "expiring" | "")}
-          className={cn(fieldStyles, "w-auto sm:w-40")}
-        >
-          <option value="">Not trashed</option>
-          <option value="active">Active</option>
-          <option value="expiring">Expiring soon</option>
-          <option value="expired">Expired</option>
-          <option value="trashed">Trash</option>
-        </select>
+          <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
+          Filters
+          {activeFilters.length > 0 && (
+            <span className="env-num text-[11px]">({activeFilters.length})</span>
+          )}
+        </button>
         {canCreate && (
           <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
             <Plus size={15} strokeWidth={2} aria-hidden="true" />
@@ -166,6 +210,8 @@ export function SecretList({ vault }: { vault: Vault }) {
           </Link>
         )}
       </div>
+
+      {panelOpen && <FilterPanel filters={filters} onChange={setFilters} />}
 
       {activeFilters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
@@ -238,10 +284,7 @@ export function SecretList({ vault }: { vault: Vault }) {
                       {secret.tags.map((tag) => (
                         // Above the row link, so a chip filters instead of opening.
                         <span key={tag} className="relative z-10">
-                          <TagChip
-                            tag={tag}
-                            onClick={() => !tags.includes(tag) && setTags([...tags, tag])}
-                          />
+                          <TagChip tag={tag} onClick={() => addTag(tag)} />
                         </span>
                       ))}
                     </div>
@@ -263,6 +306,128 @@ export function SecretList({ vault }: { vault: Vault }) {
           })}
         </ul>
       )}
+      {hasNextPage && (
+        <div ref={sentinel} className="flex justify-center py-2">
+          <button
+            type="button"
+            className={buttonStyles.ghost}
+            disabled={isFetchingNextPage}
+            onClick={() => void fetchNextPage()}
+          >
+            {isFetchingNextPage ? "Loading…" : "Load more"}
+          </button>
+        </div>
+      )}
     </section>
+  );
+}
+
+/** Multi-select filters: checkboxes for type, environment and status, tags. */
+function FilterPanel({
+  filters,
+  onChange,
+}: {
+  filters: SecretFilters;
+  onChange: (next: SecretFilters) => void;
+}) {
+  const { data: workspaceTags } = useWorkspaceTags();
+  // Tags in use, plus any already chosen (from a shared link) that aren't.
+  const tagChoices = useMemo(
+    () => [...new Set([...(workspaceTags ?? []).map((t) => t.tag), ...filters.tags])],
+    [workspaceTags, filters.tags],
+  );
+  return (
+    <div
+      id="secret-filters"
+      role="group"
+      aria-label="Filters"
+      className="border-env-line grid gap-5 rounded-sm border p-4 sm:grid-cols-3 sm:p-5"
+    >
+      <CheckGroup
+        legend="Type"
+        options={SECRET_TYPES.map((t) => ({ value: t.type, label: t.label }))}
+        selected={filters.types}
+        onToggle={(v) => onChange({ ...filters, types: toggle(filters.types, v) })}
+      />
+      <CheckGroup
+        legend="Environment"
+        options={ENVIRONMENT_TAGS}
+        selected={filters.environments}
+        onToggle={(v) => onChange({ ...filters, environments: toggle(filters.environments, v) })}
+      />
+      <CheckGroup
+        legend="Status"
+        options={STATUS_FILTERS}
+        selected={filters.statuses}
+        onToggle={(v) => onChange({ ...filters, statuses: toggle(filters.statuses, v) })}
+      />
+      <fieldset className="sm:col-span-3">
+        <legend className="env-label text-[10px]">Tags</legend>
+        {tagChoices.length === 0 ? (
+          <p className="text-env-cream-dim mt-2 text-[12.5px]">No tags in use yet.</p>
+        ) : (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {tagChoices.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={filters.tags.includes(tag)}
+                onClick={() => onChange({ ...filters, tags: toggle(filters.tags, tag) })}
+                className={`env-num inline-flex h-6 items-center rounded-sm border px-2 text-[11.5px] ${
+                  filters.tags.includes(tag)
+                    ? "border-env-cream text-env-cream bg-env-cream-faint"
+                    : "border-env-line text-env-cream-mid"
+                }`}
+              >
+                #{tag}
+              </button>
+            ))}
+          </div>
+        )}
+        <div role="radiogroup" aria-label="Tag match" className="mt-3 flex gap-4 text-[12.5px]">
+          {(["all", "any"] as const).map((m) => (
+            <label key={m} className="text-env-cream-mid flex items-center gap-2">
+              <input
+                type="radio"
+                name="tag-match"
+                checked={filters.tagMatch === m}
+                onChange={() => onChange({ ...filters, tagMatch: m })}
+              />
+              {m === "all" ? "Match all tags" : "Match any tag"}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
+  );
+}
+
+function CheckGroup<T extends string>({
+  legend,
+  options,
+  selected,
+  onToggle,
+}: {
+  legend: string;
+  options: readonly { value: T; label: string }[];
+  selected: T[];
+  onToggle: (value: T) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="env-label text-[10px]">{legend}</legend>
+      <div className="mt-2 space-y-1.5">
+        {options.map((o) => (
+          <label key={o.value} className="text-env-cream-mid flex items-center gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              checked={selected.includes(o.value)}
+              onChange={() => onToggle(o.value)}
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }

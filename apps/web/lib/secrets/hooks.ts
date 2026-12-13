@@ -1,27 +1,45 @@
 "use client";
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { NO_FILTERS, type SecretFilters } from "./filters";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
-import {
-  secretService,
-  type SecretInput,
-  type SecretListParams,
-  type SecretPatch,
-} from "@/services/secrets";
+import { secretService, type SecretInput, type SecretPatch } from "@/services/secrets";
 
 /**
  * Secret data hooks. Metadata is cached under the workspace-scoped key;
  * decrypted values never are (see useRevealSecret).
  */
 
-export function useSecrets(vaultId: string, params: SecretListParams) {
+/** A vault's secrets, a page at a time by cursor (Slice 5.4). */
+export function useSecrets(vaultId: string, filters: SecretFilters) {
   const { current } = useCurrentWorkspace();
-  return useQuery({
-    queryKey: workspaceScopedKey(current?.id, "vaults", "detail", vaultId, "secrets", params),
-    queryFn: () => secretService.list(vaultId, { ...params, perPage: 100 }),
+  return useInfiniteQuery({
+    queryKey: workspaceScopedKey(current?.id, "vaults", "detail", vaultId, "secrets", filters),
+    queryFn: ({ pageParam }) => secretService.listPage(vaultId, filters, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !!current,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Secrets across every vault the user can open, for the ⌘K search. */
+export function useSecretSearch(q: string) {
+  const { current } = useCurrentWorkspace();
+  const term = q.trim();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "secrets", "search", term),
+    queryFn: () => secretService.search({ ...NO_FILTERS, q: term }),
+    enabled: !!current && term.length >= 2,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
   });
 }
 
