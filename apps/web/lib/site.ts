@@ -34,3 +34,21 @@ export function resolveSourceUrl(raw: string | undefined): string {
   }
   return DEFAULT_SOURCE_URL;
 }
+
+/** This instance's public origin, when APP_WEB_URL isn't set. */
+export const DEFAULT_WEB_URL = "http://localhost:3000";
+
+/**
+ * resolveWebUrl returns the origin of raw when it's an absolute http(s) URL
+ * (no trailing slash), else the default. robots.txt and the sitemap use it.
+ */
+export function resolveWebUrl(raw: string | undefined): string {
+  if (!raw) return DEFAULT_WEB_URL;
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+  } catch {
+    // fall through
+  }
+  return DEFAULT_WEB_URL;
+}

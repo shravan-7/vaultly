@@ -25,6 +25,10 @@ import (
 )
 
 func main() {
+	// The Compose health check (Slice 6.3): the image has no shell or curl.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(probeHealth())
+	}
 	os.Exit(run())
 }
 
@@ -89,6 +93,13 @@ func run() int {
 	}
 	defer srv.Shutdown()
 
+	health, err := startHealthServer(cfg.WorkerHealthAddr, db, cfg.RedisURL, zapLog)
+	if err != nil {
+		zapLog.Error("failed to start health server", zap.Error(err))
+		return 1
+	}
+	defer health.close()
+
 	scheduler, err := newScheduler(redisOpt, cfg, zapLog)
 	if err != nil {
 		zapLog.Error("failed to set up scheduler", zap.Error(err))
@@ -100,20 +111,24 @@ func run() int {
 	}
 	defer scheduler.Shutdown()
 
-	zapLog.Info("worker running",
+	waitForSignal(cfg, zapLog)
+	return 0
+}
+
+// waitForSignal logs that the worker is running and blocks until SIGINT or
+// SIGTERM.
+func waitForSignal(cfg *config.Config, log *zap.Logger) {
+	log.Info("worker running",
 		zap.Int("concurrency", cfg.WorkerConcurrency),
 		zap.String("purge_schedule", cfg.CronPurgeSchedule),
 		zap.String("expiry_schedule", cfg.CronExpiryCheckSchedule),
 		zap.String("vault_access_schedule", cfg.CronVaultAccessSchedule),
 		zap.String("mail_driver", cfg.MailDriver),
 	)
-
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
-
-	zapLog.Info("worker shutting down...")
-	return 0
+	log.Info("worker shutting down...")
 }
 
 // newHandlers builds the services behind every task type.
@@ -156,9 +171,8 @@ func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 	}), nil
 }
 
-// newEmailDispatcher builds the email:send handler: Resend in deployed
-// environments, SMTP to Mailpit in development (config forbids SMTP in
-// production). It opens envelopes with the master key the API sealed them
+// newEmailDispatcher builds the email:send handler: Resend, or any SMTP
+// server (Mailpit in development; ADR-056). It opens envelopes with the master key the API sealed them
 // with (ADR-040).
 func newEmailDispatcher(cfg *config.Config, log *zap.Logger) (*mail.Dispatcher, error) {
 	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)

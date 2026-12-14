@@ -1,0 +1,186 @@
+# Vaultly, self-hosted (Slice 6.3, docs/SELF_HOSTING.md).
+#
+#   ./init-env.sh vault.example.com   # once: writes .env with new secrets
+#   docker compose up -d
+#
+# Postgres, Redis, the API, the worker and the web app behind Caddy, which
+# serves HTTPS with a certificate it obtains and renews itself. Only Caddy
+# publishes ports. Everything is configured in .env.
+
+name: vaultly
+
+x-public-url: &public-url ${VAULTLY_URL:-https://${VAULTLY_DOMAIN:?set VAULTLY_DOMAIN in .env}}
+
+# The API and worker read the same settings. They get the app role's
+# credentials, never the owner's (ADR-039).
+x-server-env: &server-env
+  APP_ENV: production
+  DATABASE_URL: postgres://vaultly_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/vaultly?sslmode=disable
+  REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+  APP_WEB_URL: *public-url
+  APP_CORS_ORIGINS: *public-url
+  # The API's port isn't published: only containers on this stack's network
+  # reach it, and Caddy is the one that sets X-Forwarded-For.
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
+  VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:?set VAULT_MASTER_KEY in .env}
+  JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set JWT_PRIVATE_KEY in .env}
+  JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?set JWT_PUBLIC_KEY in .env}
+  MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
+  SMTP_ADDR: ${SMTP_ADDR:-}
+  SMTP_TLS: ${SMTP_TLS:-}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_ALLOW_INSECURE: ${SMTP_ALLOW_INSECURE:-false}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
+  EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Vaultly}
+  SIGNUP_MODE: ${SIGNUP_MODE:-open}
+  SIGNUP_ALLOWED_DOMAINS: ${SIGNUP_ALLOWED_DOMAINS:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GOOGLE_REDIRECT_URL: ${VAULTLY_URL:-https://${VAULTLY_DOMAIN}}/api/v1/auth/oauth/google/callback
+  GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+  GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+  GITHUB_REDIRECT_URL: ${VAULTLY_URL:-https://${VAULTLY_DOMAIN}}/api/v1/auth/oauth/github/callback
+  RATE_LIMIT_USER_RPM: ${RATE_LIMIT_USER_RPM:-300}
+  RATE_LIMIT_AUTH_RPM: ${RATE_LIMIT_AUTH_RPM:-10}
+  # Export files (Slice 6.6).
+  EXPORT_DIR: /var/lib/vaultly/exports
+
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 5s
+  start_period: 30s
+  retries: 5
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: vaultly
+      POSTGRES_USER: vaultly
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "pg_isready", "-U", "vaultly", "-d", "vaultly"]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    # The job queue: append-only persistence, so queued emails survive a
+    # restart.
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes']
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+    restart: unless-stopped
+
+  # One-shot: as the database owner, applies the migrations and the app
+  # role's grants, then exits. Runs on every start; the API and worker wait
+  # for it.
+  migrate:
+    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-api:${VAULTLY_VERSION:-local}
+    build:
+      context: ../apps/api
+      dockerfile: ../../docker/server.Dockerfile
+      target: api
+    entrypoint: ["/usr/local/bin/migrate"]
+    environment:
+      DATABASE_URL: postgres://vaultly:${POSTGRES_PASSWORD}@postgres:5432/vaultly?sslmode=disable
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-api:${VAULTLY_VERSION:-local}
+    build:
+      context: ../apps/api
+      dockerfile: ../../docker/server.Dockerfile
+      target: api
+    environment:
+      <<: *server-env
+    volumes:
+      - exports:/var/lib/vaultly/exports
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "/usr/local/bin/api", "healthcheck"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-worker:${VAULTLY_VERSION:-local}
+    build:
+      context: ../apps/api
+      dockerfile: ../../docker/server.Dockerfile
+      target: worker
+    environment:
+      <<: *server-env
+      WORKER_HEALTH_ADDR: 127.0.0.1:8081
+    volumes:
+      - exports:/var/lib/vaultly/exports
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "/usr/local/bin/worker", "healthcheck"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-web:${VAULTLY_VERSION:-local}
+    build:
+      context: ../apps/web
+      dockerfile: ../../docker/web.Dockerfile
+    environment:
+      APP_WEB_URL: *public-url
+      SOURCE_URL: ${SOURCE_URL:-}
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      VAULTLY_DOMAIN: ${VAULTLY_DOMAIN}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  # Vault exports written by the worker and served by the API (Slice 6.6).
+  exports:
+  caddy_data:
+  caddy_config:

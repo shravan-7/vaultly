@@ -1,0 +1,26 @@
+# Vaultly behind Caddy (Slice 6.3). Caddy gets and renews a certificate for
+# VAULTLY_DOMAIN automatically (Let's Encrypt), so ports 80 and 443 must be
+# reachable from the internet and the domain's DNS must point here.
+# For "localhost" it uses its own local CA instead.
+
+{$VAULTLY_DOMAIN} {
+	encode zstd gzip
+
+	# The API on the same origin as the web app: no CORS, and one image
+	# serves any domain. /healthz and /readyz on the API stay internal.
+	@api path /api/* /ws/*
+	handle @api {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

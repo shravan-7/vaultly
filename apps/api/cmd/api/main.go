@@ -19,6 +19,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/healthcheck"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
@@ -33,6 +34,16 @@ import (
 )
 
 func main() {
+	// The Compose health check (Slice 6.3): the image has no shell or curl,
+	// so the binary probes its own /readyz.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(probeReady())
+	}
+	serve()
+}
+
+// serve runs the API until SIGINT or SIGTERM.
+func serve() {
 	// Load configuration
 	cfg, err := config.Load()
 	if err != nil {
@@ -459,4 +470,14 @@ func newMiddleware(svcs *services, db *database.Pool, jwtManager *jwt.Manager, z
 		ManagerTwoFactor:     middleware.RequireManagerTwoFactor(users, zapLog),
 		ManagerTwoFactorPath: middleware.RequireManagerTwoFactorForPath(svcs.workspaces, users, zapLog),
 	}
+}
+
+// probeReady runs `api healthcheck`: GET /readyz on this container's API
+// (APP_PORT), without loading the rest of the config.
+func probeReady() int {
+	port := os.Getenv("APP_PORT")
+	if port == "" {
+		port = "8080"
+	}
+	return healthcheck.Main("http://127.0.0.1:" + port + "/readyz")
 }

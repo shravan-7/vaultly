@@ -8,7 +8,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: dev-infra dev dev-api dev-worker dev-web \
-        prod-up prod-down prod-logs \
+        prod-up prod-down prod-logs docker-build smoke-test \
         migrate-up migrate-down migrate-create sqlc \
         test test-unit test-integration test-e2e \
         lint lint-api lint-web type-check fmt format-web \
@@ -38,14 +38,22 @@ dev-web: ## Run the Next.js dev server
 # Production (Docker)
 # -----------------------------------------------------------------------------
 
-prod-up: ## Start all services in Docker (production mode)
-	docker compose -f docker-compose.prod.yml up -d --build
+prod-up: ## Start the self-hosted stack from deploy/ (needs deploy/.env: deploy/init-env.sh DOMAIN)
+	docker compose -f deploy/docker-compose.yml up -d --build
 
-prod-down: ## Stop all production services
-	docker compose -f docker-compose.prod.yml down
+prod-down: ## Stop the self-hosted stack (keeps its volumes)
+	docker compose -f deploy/docker-compose.yml down
 
-prod-logs: ## View production logs
-	docker compose -f docker-compose.prod.yml logs -f
+prod-logs: ## Follow the self-hosted stack's logs
+	docker compose -f deploy/docker-compose.yml logs -f
+
+docker-build: ## Build the api, worker and web images
+	docker build -f docker/server.Dockerfile --target api -t vaultly-api:local apps/api
+	docker build -f docker/server.Dockerfile --target worker -t vaultly-worker:local apps/api
+	docker build -f docker/web.Dockerfile -t vaultly-web:local apps/web
+
+smoke-test: ## Start the self-hosted stack from scratch and sign up through it (Docker)
+	deploy/smoke-test.sh
 
 # -----------------------------------------------------------------------------
 # Database (delegates to apps/api)

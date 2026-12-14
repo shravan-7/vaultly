@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { getWebUrl } from "@/lib/site-server";
 
 /**
  * Robots - crawl directives
@@ -8,7 +9,8 @@ import type { MetadataRoute } from "next";
  *
  * @see apps/web/app/sitemap.ts - Public URL inventory
  */
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const base = await getWebUrl();
   return {
     rules: [
       {
@@ -17,6 +19,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/dashboard", "/vaults", "/settings", "/share/", "/api/"],
       },
     ],
-    sitemap: `${process.env.NEXT_PUBLIC_WEB_URL ?? "https://vaultly.dev"}/sitemap.xml`,
+    sitemap: `${base}/sitemap.xml`,
   };
 }

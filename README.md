@@ -17,7 +17,7 @@ Secrets are encrypted with AES-256-GCM using a master key that only your
 instance holds.
 
 > **Status:** under active development. The features below work today;
-> packaged releases and the self-hosting guide arrive with
+> published images and releases arrive with
 > [Milestone 6](docs/MILESTONES.md#milestone-6-open-source--self-hosting).
 
 ## Features
@@ -75,6 +75,21 @@ worker sends email and runs scheduled jobs
 (expiry warnings, grant expiry, clean-up). Details:
 [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
+## Self-hosting
+
+On a machine with Docker and a domain pointing at it:
+
+```bash
+git clone https://github.com/shravan-7/vaultly.git
+cd vaultly/deploy
+./init-env.sh vault.example.com   # writes .env with new keys; then set up email in it
+docker compose up -d
+```
+
+Caddy serves it over HTTPS with a certificate it obtains itself. The
+[self-hosting guide](docs/SELF_HOSTING.md) covers email, the first account,
+social sign-in, backups and upgrades.
+
 ## Running it for development
 
 You need Docker, Go 1.26 and Node.js 24.
@@ -102,6 +117,7 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 | [API_SPEC](docs/API_SPEC.md) | Every API endpoint |
 | [SECURITY](docs/SECURITY.md) | Threat model, encryption design, known limitations |
 | [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Tables, indexes and constraints |
+| [SELF_HOSTING](docs/SELF_HOSTING.md) | Running your own instance |
 | [ENV_VARS](docs/ENV_VARS.md) | Configuration |
 | [ADRs](docs/adr/) | Why things are the way they are |
 | [MILESTONES](docs/MILESTONES.md) | The roadmap |

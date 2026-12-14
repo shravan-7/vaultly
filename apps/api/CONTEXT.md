@@ -7,6 +7,7 @@ The API service (`apps/api/`) is a Go 1.23+ backend that provides a REST API and
 **Binary entrypoints:**
 - `cmd/api/main.go` — HTTP server on port 8080
 - `cmd/worker/main.go` — Background job consumer
+- `cmd/migrate/main.go` — One-shot database setup as the owner: migrations, then the `vaultly_app` role (ADR-057)
 
 **Key tech:** Gin, sqlc, pgx, asynq, Redis, AES-256-GCM
 

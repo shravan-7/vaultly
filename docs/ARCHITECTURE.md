@@ -67,6 +67,8 @@ graph TD
 | ---------- | ------------- | -------------------- | ------------ | ---------------------------------------- |
 | `api`      | Go            | `cmd/api/main.go`    | `8080`       | HTTP REST API + WebSocket server         |
 | `worker`   | Go            | `cmd/worker/main.go` | None         | Background job consumer + cron scheduler |
+| `migrate`  | Go            | `cmd/migrate/main.go` | None        | One-shot, as the DB owner: migrations and the app role (ADR-057) |
+| `caddy`    | Caddy         | `deploy/Caddyfile`   | `80`, `443`  | HTTPS, routes `/api/*` and `/ws/*` to `api`, the rest to `web` |
 | `web`      | Next.js       | `app/` (App Router)  | `3000`       | Frontend — SSR + client SPA              |
 | `postgres` | PostgreSQL 16 | —                    | `5432`       | Primary relational database              |
 | `redis`    | Redis 7       | —                    | `6379`       | Job queue, cache, ephemeral state        |
@@ -471,7 +473,7 @@ flowchart TD
 
 ## 13. Scale-Out Notes
 
-Vaultly v1 is designed for a **single-instance deployment** (one API container, one worker container). The following notes document what changes if scale-out becomes necessary:
+Vaultly v1 is designed for a **single-instance deployment** (one API container, one worker container). The self-hosted Compose stack (`deploy/`, [SELF_HOSTING.md](SELF_HOSTING.md); Slice 6.3) is that deployment: Caddy terminates HTTPS and routes `/api/*` and `/ws/*` to the API and everything else to the web app on the same origin; a one-shot `migrate` container applies migrations and the app role's grants as the database owner before the API and worker start as `vaultly_app` (ADR-039). The following notes document what changes if scale-out becomes necessary:
 
 | Concern           | v1 Approach                              | Scale-Out Path                                                                 |
 | ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |

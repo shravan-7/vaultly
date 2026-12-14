@@ -903,15 +903,15 @@ What an operator has to control on their own instance: email through their own S
 Images for the API, the worker and the web app, and a Compose file a self-hoster can run.
 
 **Acceptance Criteria:**
-- [ ] Multi-stage Dockerfiles build small images that run as a non-root user: the API and worker as static Go binaries, the web app as a Next.js standalone server
-- [ ] Migrations run as the database owner, never as the app role: a one-shot `migrate` service (owner credentials) applies them and the app role's grants (`scripts/db/app-role.sql`) before the API and worker start, and those connect as `vaultly_app` (ADR-039)
-- [ ] A fresh Compose stack creates both roles; the app role's password is separate from the owner's
-- [ ] `docker-compose.prod.yml` runs Postgres, Redis, the API, the worker and the web app behind Caddy with automatic HTTPS; one `.env` configures everything
-- [ ] The web image is configured at run time: one image works for any domain
-- [ ] The Compose file has a volume for export files, used by 6.6
-- [ ] The worker has a health check, and every service has a Compose health check
-- [ ] `docs/SELF_HOSTING.md`: requirements, generating keys, first start, the first account, email, social sign-in, backups and upgrades
-- [ ] Starting from an empty machine with the guide reaches a working sign-up, and this is tested by a script
+- [x] Multi-stage Dockerfiles build small images that run as a non-root user: the API and worker as static Go binaries, the web app as a Next.js standalone server
+- [x] Migrations run as the database owner, never as the app role: a one-shot `migrate` service (owner credentials) applies them and the app role's grants (`scripts/db/app-role.sql`, embedded in the binary) before the API and worker start, and those connect as `vaultly_app` (ADR-039)
+- [x] A fresh Compose stack creates both roles; the app role's password is separate from the owner's
+- [x] `deploy/docker-compose.yml` runs Postgres, Redis, the API, the worker and the web app behind Caddy with automatic HTTPS; one `.env` configures everything
+- [x] The web image is configured at run time: one image works for any domain
+- [x] The Compose file has a volume for export files, used by 6.6
+- [x] The worker has a health check, and every service has a Compose health check
+- [x] `docs/SELF_HOSTING.md`: requirements, generating keys, first start, the first account, email, social sign-in, backups and upgrades
+- [x] Starting from an empty machine with the guide reaches a working sign-up, and this is tested by a script
 
 ### Slice 6.4: Master Key Rotation
 
@@ -937,7 +937,7 @@ An operator can replace the master key without losing data or stopping the insta
 - [ ] Secrets in the trash longer than `TRASH_RETENTION_DAYS` (default 30, at least 1) are deleted with their versions and share links; the audit log keeps the record
 - [ ] The app role still can't delete a secret (ADR-039). The worker purges through one `SECURITY DEFINER` function owned by the owner role, with a fixed `search_path` and `EXECUTE` granted only to `vaultly_app`, which deletes only secrets trashed longer ago than its argument and refuses an argument under a day; an ADR amends ADR-039 for it
 - [ ] The purge runs daily, in batches, and is logged
-- [ ] The worker answers a health check (`/healthz` on `WORKER_HEALTH_ADDR`) that fails when it can't reach Redis or Postgres
+- [x] The worker answers a health check (`/healthz` on `WORKER_HEALTH_ADDR`) that fails when it can't reach Redis or Postgres (shipped in 6.3, which needed it)
 - [ ] Every scheduled job logs its start, its result and its duration
 - [ ] Integration tests cover the purge boundary and a restore racing the purge
 
