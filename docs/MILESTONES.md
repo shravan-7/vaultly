@@ -871,12 +871,12 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M6: Open Sourc
 
 **Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#150](https://github.com/shravan-7/vaultly/issues/150)
 
-No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`, which is still read, with a warning, for one release. The web app explains a 429 with the time to wait.
+No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`. The old name is still read for one release, with a warning, so an instance that set it keeps its value; `RATE_LIMIT_USER_RPM` wins when both are set. The documented WebSocket limits (`RATE_LIMIT_WS_FREE`, `RATE_LIMIT_WS_PRO`, not read by any code yet) become one `RATE_LIMIT_WS_CONNECTIONS` (default 10) for M7. The web app explains a 429 with the time to wait.
 
 **Acceptance Criteria:**
-- [ ] No API response, page, email or doc mentions a plan, tier, pricing or billing
+- [ ] No API response, page or email mentions a plan, tier, pricing or billing, and neither do the current docs (API_SPEC, ENV_VARS, ARCHITECTURE, DATABASE_SCHEMA, the app CONTEXT and README files, openapi.yaml). Superseded ADRs stay as history
 - [ ] A migration drops `workspaces.plan`, and its down migration restores it
-- [ ] `RATE_LIMIT_USER_RPM` sets the per-user limit; `RATE_LIMIT_FREE_RPM` still works and logs a deprecation warning
+- [ ] `RATE_LIMIT_USER_RPM` sets the per-user limit; when only `RATE_LIMIT_FREE_RPM` is set, its value is used and a deprecation warning is logged
 - [ ] A 429 shows a message with the wait from `Retry-After`, and the request isn't retried before then
 - [ ] Unit, integration and E2E suites pass with the plan code gone
 
@@ -892,7 +892,7 @@ What an operator has to control on their own instance: email through their own S
 - [ ] The first account on an empty instance can always register
 - [ ] `SIGNUP_ALLOWED_DOMAINS` restricts registration to a list of email domains
 - [ ] The sign-up page explains a refused registration and hides itself when signup is closed
-- [ ] The web app's footer links to the source (`NEXT_PUBLIC_SOURCE_URL`, default this repository) and the license
+- [ ] The web app's footer links to the source (`SOURCE_URL`, default this repository) and the license. It's read when the server runs, not baked in at build time, so it works with the published images (6.3)
 - [ ] Integration tests cover each signup mode, the first-account rule and the domain list; an E2E covers a closed instance
 
 ### Slice 6.3: Container Images & Compose
@@ -903,9 +903,11 @@ Images for the API, the worker and the web app, and a Compose file a self-hoster
 
 **Acceptance Criteria:**
 - [ ] Multi-stage Dockerfiles build small images that run as a non-root user: the API and worker as static Go binaries, the web app as a Next.js standalone server
-- [ ] The API applies pending migrations on start-up (`MIGRATE_ON_START`, default on), safely when several instances start at once
+- [ ] Migrations run as the database owner, never as the app role: a one-shot `migrate` service (owner credentials) applies them and the app role's grants (`scripts/db/app-role.sql`) before the API and worker start, and those connect as `vaultly_app` (ADR-039)
+- [ ] A fresh Compose stack creates both roles; the app role's password is separate from the owner's
 - [ ] `docker-compose.prod.yml` runs Postgres, Redis, the API, the worker and the web app behind Caddy with automatic HTTPS; one `.env` configures everything
 - [ ] The web image is configured at run time: one image works for any domain
+- [ ] The Compose file has a volume for export files, used by 6.6
 - [ ] The worker has a health check, and every service has a Compose health check
 - [ ] `docs/SELF_HOSTING.md`: requirements, generating keys, first start, the first account, email, social sign-in, backups and upgrades
 - [ ] Starting from an empty machine with the guide reaches a working sign-up, and this is tested by a script
@@ -921,7 +923,8 @@ An operator can replace the master key without losing data or stopping the insta
 - [ ] `VAULT_MASTER_KEYS` holds several keys by id and `VAULT_MASTER_KEY_ID` picks the one that seals; `VAULT_MASTER_KEY` alone still works
 - [ ] A rotation command re-encrypts everything sealed with an old key in batches, can be stopped and resumed, and reports progress
 - [ ] Decryption fails closed: a value whose key is missing is an error, never a fallback
-- [ ] Version history stays immutable (ADR-039): re-encryption changes only the ciphertext, never what it decrypts to, and is the only change the trigger allows
+- [ ] Version history stays immutable (ADR-039, amended by this slice's ADR): a migration lets the trigger accept a change to `fields_enc` and its key id only, and only from the owner role, which runs the rotation command; the app role still can't change either. Re-encrypted values decrypt to the same fields and stay bound to their version (ADR-038)
+- [ ] An integration test shows every other update of a version is still refused, and the app role can't re-encrypt
 - [ ] Unit tests for the key ring; an integration test rotates a database with secrets, share links and pending emails and reads them all back
 - [ ] docs/SECURITY.md and the self-hosting guide describe the rotation procedure
 
@@ -930,7 +933,8 @@ An operator can replace the master key without losing data or stopping the insta
 **Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#154](https://github.com/shravan-7/vaultly/issues/154)
 
 **Acceptance Criteria:**
-- [ ] Secrets in the trash longer than `TRASH_RETENTION_DAYS` (default 30) are deleted with their versions and share links; the audit log keeps the record
+- [ ] Secrets in the trash longer than `TRASH_RETENTION_DAYS` (default 30, at least 1) are deleted with their versions and share links; the audit log keeps the record
+- [ ] The app role still can't delete a secret (ADR-039). The worker purges through one `SECURITY DEFINER` function owned by the owner role, which deletes only secrets trashed longer ago than its argument and refuses an argument under a day; an ADR amends ADR-039 for it
 - [ ] The purge runs daily, in batches, and is logged
 - [ ] The worker answers a health check (`/healthz` on `WORKER_HEALTH_ADDR`) that fails when it can't reach Redis or Postgres
 - [ ] Every scheduled job logs its start, its result and its duration
@@ -958,7 +962,8 @@ Export a vault as an encrypted ZIP or a `.env` file, stored on local disk or S3-
 - [ ] Pushing a `v*` tag builds multi-architecture images (amd64, arm64), pushes them to GitHub Container Registry and creates a GitHub release with notes
 - [ ] Images are signed and carry an SBOM
 - [ ] `CHANGELOG.md` follows Keep a Changelog; the release notes call out breaking configuration changes
-- [ ] Pull requests are checked for DCO sign-off
+- [ ] Pull requests are checked for DCO sign-off, on commits made after the change to open source (ADR-056); earlier history isn't signed off
+- [ ] Before the repository is made public: a full-history scan with gitleaks finds no credentials, and GitHub private vulnerability reporting is enabled (SECURITY.md)
 - [ ] The self-hosting guide pins image versions and describes upgrading and rolling back
 - [ ] An upgrade test starts the previous release, writes data, upgrades to the new images and reads the data back
 

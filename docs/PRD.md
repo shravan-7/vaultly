@@ -187,7 +187,7 @@ This keeps the codebase unified (shared service, repository, and crypto layers) 
 
 **Why Next.js 15 over Vite + React:**
 
-- Server Components handle the marketing page, pricing page, and public `/share/[token]` view with zero client JS
+- Server Components handle the marketing pages and public `/share/[token]` view with zero client JS
 - App Router layouts give a clean split between public marketing shell and authenticated app shell
 - Next.js middleware handles `HttpOnly` refresh token attachment server-side, cleaner than managing in client JS
 - Next.js API routes proxy OAuth callbacks, avoiding CORS issues in local development
@@ -217,7 +217,7 @@ vaultly/                              ← repo root
 │   │   ├── internal/
 │   │   │   ├── api/
 │   │   │   │   ├── handler/          ← HTTP handlers
-│   │   │   │   ├── middleware/       ← auth, RBAC, plan guard, rate limit
+│   │   │   │   ├── middleware/       ← auth, RBAC, rate limit         
 │   │   │   │   ├── router/           ← route registration
 │   │   │   │   └── dto/              ← request / response structs
 │   │   │   ├── service/              ← business logic (one file per domain)
@@ -254,7 +254,6 @@ vaultly/                              ← repo root
 │       ├── app/
 │       │   ├── (marketing)/          ← public layout (Server Components)
 │       │   │   ├── page.tsx          ← homepage
-│       │   │   └── pricing/page.tsx
 │       │   ├── (auth)/               ← login, register, magic link
 │       │   ├── (app)/                ← authenticated layout
 │       │   │   ├── layout.tsx        ← sidebar, nav, WS provider
@@ -312,7 +311,7 @@ The following documents must be completed **before Milestone 1 coding begins**. 
 | ------------------------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`ENV_VARS.md`**        | M1      | Every env var for `api` and `worker` — name, type, default, required/optional, which service reads it. Drives `Config` struct and `.env.example`. Write this first.                |
 | **`DATABASE_SCHEMA.md`** | M1, M4  | Full SQL DDL — every table, column type, constraint, index, and FK. Drives all migrations and `sqlc` query files. Must be finalised before the first migration is written.         |
-| **`SECURITY.md`**        | M2, M4  | AES-256-GCM design (key source, nonce strategy, storage format), token lifecycle (JWT + refresh rotation), 2FA flows, share link threat model, and key rotation plan for post-v1.  |
+| **`SECURITY.md`**        | M2, M4  | AES-256-GCM design (key source, nonce strategy, storage format), token lifecycle (JWT + refresh rotation), 2FA flows, share link threat model, and key rotation (M6).  |
 | **`API_SPEC.md`**        | M2–M10  | Every endpoint — method, path, auth requirement, request body, response shape, error codes. Frontend and backend must agree on this contract before either side builds against it. |
 | **`ARCHITECTURE.md`**    | M1      | Expanded system diagram, data flow narrative, WebSocket hub design, worker task flow, tenant isolation strategy, scale-out notes.                                                  |
 | **`docs/adr/`**          | ongoing | Architecture Decision Records (ADRs). Individual files per decision; new entries added as major choices are made during development.                                              |
@@ -423,14 +422,14 @@ Common metadata on all secrets (plaintext — not sensitive, used for display an
 - **Storage format:** All sensitive fields serialised to JSON → encrypted → stored as `base64(nonce || ciphertext)` in `secret_versions.fields_enc TEXT`
 - **Plaintext fields:** Label, tags, description, environment_tag, expires_at — safe for display and querying
 - **Decryption trigger:** Explicit user action only (view or export) — never returned speculatively in list responses
-- **Key rotation:** Out of scope for v1; design documented in `SECURITY.md`
+- **Key rotation:** key ids per encrypted value and a re-encryption command (Slice 6.4, ADR-056)
 
 ### 10.3 Versioning
 
 - Every save (create or update) auto-generates a new `secret_versions` row with an incremented `version_number`
 - Users can attach a human-readable label to any version (e.g. `pre-rotation`, `backup-jan`)
 - Restoring an old version creates a **new version** as a copy — history is never mutated
-- Version retention: 30 days (free), unlimited (Pro)
+- Version retention: versions are kept until the secret itself is purged
 - Viewing or restoring a version is recorded in the audit log
 
 ### 10.4 Expiry
@@ -447,7 +446,7 @@ Common metadata on all secrets (plaintext — not sensitive, used for display an
 | ---------- | ----------------------------------------------------------------------------------------------------- |
 | Delete     | Sets `deleted_at`; moves to Trash; hidden from normal views                                           |
 | Restore    | Admin clears `deleted_at`; secret returns to active state; audit logged                               |
-| Auto-purge | Worker permanently deletes secrets where `deleted_at` exceeds retention: 7 days (free), 30 days (Pro) |
+| Auto-purge | Worker permanently deletes secrets where `deleted_at` exceeds `TRASH_RETENTION_DAYS` (default 30)     |
 | Hard purge | Removes `secrets` row + all `secret_versions` rows; irreversible                                      |
 
 ---
@@ -772,7 +771,7 @@ Exceeded limits → `HTTP 429 Too Many Requests`.
 }
 ```
 
-**Standard error codes:** `unauthorized`, `forbidden`, `not_found`, `validation_error`, `plan_limit_reached`, `rate_limit_exceeded`, `internal_error`
+**Standard error codes:** `unauthorized`, `forbidden`, `not_found`, `validation_error`, `rate_limit_exceeded`, `internal_error`
 
 ### Pagination
 
@@ -868,7 +867,7 @@ refresh_tokens
   ip_address, user_agent, created_at
 
 workspaces
-  id, name, slug, type, plan, owner_id,
+  id, name, slug, type, owner_id,
   logo_url, created_at, updated_at, deleted_at
 
 workspace_memberships
@@ -937,7 +936,7 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 | **M3** | Access Control & Governance | 3 weeks | 📋 Planned |
 | **M4** | Security Hardening | 2 weeks | 📋 Planned |
 | **M5** | Advanced Features | 3 weeks | 📋 Planned |
-| **M6** | Platform Readiness | 3 weeks | 📋 Planned |
+| **M6** | Open Source & Self-Hosting | 4 weeks | 📋 Planned |
 | **M7** | Real-Time Notifications | 2 weeks | 📋 Planned |
 
 ### Milestone 1: MVP — Personal Password Manager (4 weeks)
@@ -1057,8 +1056,8 @@ Seed entries — full ADR format in `docs/adr/` (individual files, numbered sequ
 | 1   | SQL access pattern        | `sqlc` (type-safe query codegen)                   | GORM                          | Forces real SQL knowledge; generated code is readable; no ORM magic to debug                              |
 | 2   | Secret encryption storage | Single encrypted JSONB blob per version            | Per-field encryption          | Simpler implementation; no requirement for field-level search on encrypted values                         |
 | 3   | Worker architecture       | Shared Go module, two binary entrypoints           | Separate Go module for worker | Avoids domain code duplication; independent container lifecycle with zero added complexity                |
-| 4   | Frontend framework        | Next.js 15 App Router                              | Vite + React SPA              | Server Components for public pages; cleaner `HttpOnly` cookie handling; better SEO                        |
-| 5   | Free plan billing         | ~~Truly free, no card required~~ Superseded by #8  | Stripe Setup Intent upfront   | Reduces signup friction; live billing deferred to post-v1                                                 |
+| 4   | Frontend framework        | Next.js App Router                                 | Vite + React SPA              | Server Components for public pages; cleaner `HttpOnly` cookie handling; better SEO                        |
+| 5   | Free plan billing         | ~~Truly free, no card required~~ Superseded by #8  | —                             | —                                                                                                         |
 | 6   | Share link access         | No account required + optional password protection | Account required              | Maximises usability for external recipients; optional password preserves security control                 |
 | 7   | Plan limit checking       | ~~Materialized view refreshed every 5 minutes~~ Superseded by #8 | Real-time COUNT query | Avoids COUNT query on every create request; eventual consistency (≤5 min lag) is acceptable at this scale |
 | 8   | Distribution model        | Open source (AGPL-3.0-only), self-hosted first, no plans | Hosted SaaS with Free/Pro plans | Server-side encryption fits an operator who is the customer; trust through readable code (ADR-056) |

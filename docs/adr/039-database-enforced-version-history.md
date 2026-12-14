@@ -53,7 +53,7 @@ production the app connects as `vaultly_app`, which is neither
   serving old values. The app's own flows (create, edit, restore, label,
   trash, cascades) are unaffected.
 - A future feature that really needs to rewrite versions (for example
-  version retention, which deletes old versions on the free plan) must be
+  version retention, which would delete old versions) must be
   designed against these triggers. It should run as the owner, the way
   migrations do, or delete through the secret's cascade.
 - Tests that model an attacker past the database's guard disable the

@@ -40,6 +40,7 @@ Vaultly is maintained by volunteers and has no bug bounty.
 
 Security fixes go into the latest release only. Self-hosted instances should
 upgrade to it; release notes say when an upgrade fixes a security problem.
+Until the first release, fixes land on `main`.
 
 ## Scope
 
@@ -58,10 +59,12 @@ Out of scope:
 
 ## Safe harbour
 
-Research done in good faith, within this policy, against your own instance, is
-welcome, and we won't pursue it legally. Don't test against instances you
-don't run, don't access data that isn't yours, and stop and report as soon as
-you find a problem.
+Research done in good faith, within this policy, against an instance you run
+yourself, is welcome: the maintainers won't take legal action against you
+for it. This can't bind anyone else, such as the operator of an instance you
+don't run, or GitHub. Don't test against instances you don't run, don't
+access data that isn't yours, and stop and report as soon as you find a
+problem.
 
 ## Security design
 

@@ -33,7 +33,7 @@ instance holds.
 
 - Workspaces with owner, admin, member and viewer roles
 - Per-vault access grants, optionally time-limited
-- Access requests that an admin approves or denies, and periodic access reviews
+- Access requests that an admin approves or denies, and an access overview to revoke or extend grants
 
 **Sharing outside the team**
 
@@ -53,13 +53,15 @@ instance holds.
 
 ```mermaid
 graph LR
-    B["Browser — Next.js"]
+    B["Browser"]
+    N["Next.js web app"]
     A["Go API — chi"]
     P["PostgreSQL"]
     R["Redis"]
     WK["Go worker"]
     M["SMTP or Resend"]
 
+    B -->|HTTPS| N
     B -->|HTTPS| A
     A --> P
     A --> R
@@ -68,7 +70,8 @@ graph LR
     WK --> M
 ```
 
-The API serves the web app; the worker sends email and runs scheduled jobs
+The browser loads pages from the Next.js server and calls the API; the
+worker sends email and runs scheduled jobs
 (expiry warnings, grant expiry, clean-up). Details:
 [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -87,7 +90,8 @@ make dev-worker   # worker
 make dev-web      # web app on :3000
 ```
 
-Emails land in Mailpit at http://localhost:8025. Every setting is described in
+Emails land in Mailpit at http://localhost:8025. (Production currently
+requires Resend for email; any SMTP server arrives with Milestone 6.) Every setting is described in
 [ENV_VARS.md](docs/ENV_VARS.md).
 
 ## Documentation
