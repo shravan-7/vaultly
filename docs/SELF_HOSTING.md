@@ -29,7 +29,7 @@ ghcr.io/shravan-7/vaultly-worker:0.1.0
 ghcr.io/shravan-7/vaultly-web:0.1.0
 ```
 
-In step 2 you'll set `VAULTLY_VERSION=0.1.0` in `.env`, so the stack runs exactly that release; never `latest`. Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
+In step 2 you'll set `VAULTLY_VERSION=0.1.0` in `.env`, so the stack runs exactly that release; never `latest`. (The images are public once the repository is.) Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
 
 To check an image's signature (with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
 
@@ -170,7 +170,7 @@ You can skip releases; read the notes of each one you skip.
 
    ```sh
    git fetch --tags && git checkout v0.2.0
-   sed -i 's/^VAULTLY_VERSION=.*/VAULTLY_VERSION=0.2.0/' .env
+   # set VAULTLY_VERSION=0.2.0 in .env (add the line if it isn't there)
    docker compose pull
    docker compose up -d
    ```
@@ -180,12 +180,15 @@ You can skip releases; read the notes of each one you skip.
 **Rolling back.** Migrations only go forward, and an older release may not run on a newer schema. To go back, return to the previous release and restore the backup from step 2:
 
 ```sh
+pg_restore -l vaultly-before-upgrade.dump >/dev/null && echo "backup readable"   # check first: the next steps delete the database
 git checkout v0.1.0
-sed -i 's/^VAULTLY_VERSION=.*/VAULTLY_VERSION=0.1.0/' .env
+# set VAULTLY_VERSION=0.1.0 in .env
 docker compose down                     # keeps the volumes
-docker volume rm vaultly_postgres_data  # the upgraded database
+docker volume rm vaultly_postgres_data  # the upgraded database ("vaultly" is the project name, unless COMPOSE_PROJECT_NAME says otherwise)
 # then restore the backup (section 7) and start the stack
 ```
+
+Don't remove the volume unless the backup lists its contents: without it, the data is gone.
 
 Anything written since the upgrade is lost, so roll back soon or not at all. Every release is checked with `deploy/upgrade-test.sh` (`make upgrade-test FROM=v0.1.0`), which starts the previous release, writes data, upgrades and reads it back.
 

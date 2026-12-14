@@ -148,7 +148,7 @@ before=$(dc exec -T postgres psql -U vaultly -d vaultly -tAc 'SELECT version FRO
 step "wrote an account, a workspace and a secret with 2 versions on $from (schema $before)"
 
 step "upgrading to this checkout"
-sed -i 's/^VAULTLY_VERSION=from$/VAULTLY_VERSION=to/' "$env_file"
+sed 's/^VAULTLY_VERSION=from$/VAULTLY_VERSION=to/' "$env_file" >"$work/env.next" && cat "$work/env.next" >"$env_file"
 dc up -d --wait --wait-timeout 300 --no-build >/dev/null || fail "the upgrade didn't become healthy"
 after=$(dc exec -T postgres psql -U vaultly -d vaultly -tAc 'SELECT version FROM schema_migrations')
 [ "$(dc exec -T postgres psql -U vaultly -d vaultly -tAc 'SELECT dirty FROM schema_migrations')" = f ] || fail "schema is dirty"
