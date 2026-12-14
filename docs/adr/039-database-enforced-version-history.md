@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-12-06
 **Context:** API Service
-**Amended by:** ADR-058 (the owner may re-encrypt `fields_enc` during master key rotation)
+**Amended by:** ADR-058 (the owner may re-encrypt `fields_enc` during master key rotation), ADR-059 (the trash purge function)
 
 ## Context
 

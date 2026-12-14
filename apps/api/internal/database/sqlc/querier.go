@@ -324,6 +324,9 @@ type Querier interface {
 	// Denylist rows whose access token has expired anyway (ADR-024). The worker's
 	// scheduled purge replaces the old per-logout purge.
 	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
+	// Deletes up to batch_size secrets trashed longer ago than older_than,
+	// through the owner's function (migration 000034, ADR-059).
+	PurgeTrashedSecrets(ctx context.Context, arg PurgeTrashedSecretsParams) (int32, error)
 	// A wrong email code (Slice 4.3). The fifth in a row locks email codes for
 	// 15 minutes and starts the count again.
 	RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) (pgtype.Timestamptz, error)

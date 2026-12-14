@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"go.uber.org/zap"
 )
 
 // Queue names. All three must be configured on the asynq server or their
@@ -89,6 +90,21 @@ type VaultAccessExpirer interface {
 	ExpireGrants(ctx context.Context) error
 }
 
+// TypePurgeTrashedSecrets deletes secrets that have been in the trash longer
+// than TRASH_RETENTION_DAYS (Slice 6.5, ADR-059). Scheduled by
+// CRON_PURGE_SCHEDULE, with the other purges.
+const TypePurgeTrashedSecrets = "maintenance:purge_trashed_secrets"
+
+// NewPurgeTrashedSecretsTask builds the trash purge task.
+func NewPurgeTrashedSecretsTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeTrashedSecrets, nil, asynq.Queue(QueueLow))
+}
+
+// TrashPurger runs the trash purge. *service.TrashPurgeService satisfies it.
+type TrashPurger interface {
+	PurgeTrashedSecrets(ctx context.Context) error
+}
+
 // TypeSendEmail delivers one email (Slice 2.1, ADR-040). The payload is the
 // mail package's sealed envelope: the worker opens, renders and sends it.
 const TypeSendEmail = "email:send"
@@ -121,11 +137,46 @@ type Handlers struct {
 	ShareLinks  ShareLinkPurger
 	Email       EmailSender
 	VaultAccess VaultAccessExpirer
+	Trash       TrashPurger
+	// Log records each scheduled job's start, result and duration. Nil
+	// logs nothing.
+	Log *zap.Logger
+}
+
+// scheduled are the task types the scheduler enqueues: each run is logged.
+var scheduled = map[string]bool{
+	TypePurgeExpiredTokens: true, TypeExpireSecrets: true, TypePurgeEndedShareLinks: true,
+	TypeExpireVaultAccess: true, TypePurgeTrashedSecrets: true,
+}
+
+// logScheduled logs a scheduled job's start, its result and its duration
+// (Slice 6.5). Email tasks log through the dispatcher instead.
+func logScheduled(log *zap.Logger) asynq.MiddlewareFunc {
+	return func(next asynq.Handler) asynq.Handler {
+		return asynq.HandlerFunc(func(ctx context.Context, t *asynq.Task) error {
+			if !scheduled[t.Type()] {
+				return next.ProcessTask(ctx, t)
+			}
+			start := time.Now()
+			log.Info("job started", zap.String("job", t.Type()))
+			err := next.ProcessTask(ctx, t)
+			fields := []zap.Field{zap.String("job", t.Type()), zap.Duration("duration", time.Since(start))}
+			if err != nil {
+				log.Error("job failed", append(fields, zap.Error(err))...)
+				return err
+			}
+			log.Info("job finished", fields...)
+			return nil
+		})
+	}
 }
 
 // NewMux routes every task type to its handler.
 func NewMux(h *Handlers) *asynq.ServeMux {
 	mux := asynq.NewServeMux()
+	if h.Log != nil {
+		mux.Use(logScheduled(h.Log))
+	}
 	mux.HandleFunc(TypePurgeExpiredTokens, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.Tokens.PurgeExpiredTokens(ctx); err != nil {
 			// Returning the error lets asynq retry the task with backoff.
@@ -148,6 +199,12 @@ func NewMux(h *Handlers) *asynq.ServeMux {
 	mux.HandleFunc(TypeExpireVaultAccess, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.VaultAccess.ExpireGrants(ctx); err != nil {
 			return fmt.Errorf("%s: %w", TypeExpireVaultAccess, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypePurgeTrashedSecrets, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.Trash.PurgeTrashedSecrets(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypePurgeTrashedSecrets, err)
 		}
 		return nil
 	})

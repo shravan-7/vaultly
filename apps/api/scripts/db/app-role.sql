@@ -63,6 +63,17 @@ BEGIN
 END $$;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
+-- The trash purge (Slice 6.5, ADR-059): the app can't delete a secret, but
+-- the worker may run this one owner-defined function, which deletes only
+-- secrets trashed over a day ago. EXECUTE is revoked from PUBLIC by its
+-- migration; vaultly_app is the only role granted it.
+DO $$
+BEGIN
+    IF to_regprocedure('public.purge_trashed_secrets(interval, integer)') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.purge_trashed_secrets(interval, integer) TO vaultly_app;
+    END IF;
+END $$;
+
 -- Migration bookkeeping belongs to the owner.
 DO $$
 BEGIN

@@ -53,6 +53,8 @@ export function describeEntry(e: AuditEntry): string {
     }
     case "secret.expired":
       return "expiry date passed";
+    case "secret.purged":
+      return "deleted for good after its time in the trash";
     case "secret.restored":
       return `out of the trash (${str("status") ?? "active"})`;
     case "vault.updated": {
