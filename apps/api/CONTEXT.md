@@ -126,7 +126,6 @@ Every authenticated, workspace-scoped request passes through:
 4. **Rate Limit** — 429 if exceeded (Redis-backed)
 5. **Auth** — validates JWT, injects user_id into context
 6. **Workspace** — verifies workspace membership, injects workspace_id and role
-7. **PlanGuard** — (create routes only) checks plan limits via materialized view
 
 ---
 
@@ -236,17 +235,9 @@ In-memory fan-out for real-time updates:
 
 ---
 
-## Plan Limits
+## Limits
 
-Enforced via materialized view `workspace_usage` (refreshed every 5 min):
-
-- `vault_count` — Number of active vaults
-- `secret_count` — Number of active (non-trashed) secrets
-- `member_count` — Number of active workspace members
-- `active_share_link_count` — Number of unexpired, unrevoked share links
-- `monthly_export_count` — Exports this month
-
-**Eventual consistency:** Users may briefly exceed limits before view refreshes. Accepted tradeoff.
+There are no plans or usage limits (ADR-056): every instance has every feature. The only per-user limit is the request rate, `RATE_LIMIT_USER_RPM` (ADR-028).
 
 ---
 
@@ -320,7 +311,7 @@ make test
 - [ADR 001 — sqlc over GORM](../../docs/adr/001-sqlc-over-gorm.md)
 - [ADR 002 — Secret Encryption](../../docs/adr/002-secret-encryption-single-blob.md)
 - [ADR 003 — Worker Architecture](../../docs/adr/003-worker-shared-codebase.md)
-- [ADR 007 — Plan Limit Checking](../../docs/adr/007-plan-limit-materialized-view.md)
+- [ADR 056 — Open source, self-hosted, no plans](../../docs/adr/056-open-source-self-hosted.md)
 - [ADR 008 — JWT RS256](../../docs/adr/008-jwt-rs256.md)
 - [ADR 009 — Gin Router](../../docs/adr/009-router-gin-over-chi.md)
 - [ADR 010 — AES-256-GCM](../../docs/adr/010-encryption-aes-256-gcm.md)

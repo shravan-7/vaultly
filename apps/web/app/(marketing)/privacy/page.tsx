@@ -91,9 +91,9 @@ export default function PrivacyPage() {
               <section id="data-retention" className="mt-12 scroll-mt-32">
                 <h2 className="text-2xl font-semibold tracking-[-0.02em]">Data retention</h2>
                 <p className="text-env-cream-mid mt-4 leading-relaxed">
-                  Audit history follows your plan tier: 30 days on Free, unlimited on Pro. Deleted
-                  vaults are permanently removed after the trash window — 7 days on Free, 30 on Pro.
-                  You can export your data at any time.
+                  Audit history is kept for as long as the instance runs. Deleted secrets are
+                  permanently removed after the trash window the operator sets. You can export your
+                  data at any time.
                 </p>
               </section>
 

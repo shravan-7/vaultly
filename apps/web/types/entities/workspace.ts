@@ -13,7 +13,6 @@ export interface Workspace {
   name: string;
   slug: string;
   type: "personal" | "org";
-  plan: "free" | "pro";
   role: WorkspaceRole;
   ownerId: string;
   logoUrl: string | null;
@@ -29,7 +28,6 @@ export const workspaceSchema = z.object({
   name: z.string(),
   slug: z.string(),
   type: z.enum(["personal", "org"]),
-  plan: z.enum(["free", "pro"]),
   role: z.enum(["owner", "admin", "member", "viewer"]),
   ownerId: z.string(),
   logoUrl: z.string().nullable(),

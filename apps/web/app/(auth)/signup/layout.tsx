@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Sign up",
-  description:
-    "Create a free Vaultly vault — no card, no billing details, two minutes to your first secret.",
+  description: "Create a Vaultly account on this instance — two minutes to your first secret.",
 };
 
 export default function SignUpLayout({ children }: { children: React.ReactNode }) {

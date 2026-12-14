@@ -274,48 +274,6 @@ func (ns NullSecretType) Value() (driver.Value, error) {
 	return string(ns.SecretType), nil
 }
 
-type WorkspacePlan string
-
-const (
-	WorkspacePlanFree WorkspacePlan = "free"
-	WorkspacePlanPro  WorkspacePlan = "pro"
-)
-
-func (e *WorkspacePlan) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = WorkspacePlan(s)
-	case string:
-		*e = WorkspacePlan(s)
-	default:
-		return fmt.Errorf("unsupported scan type for WorkspacePlan: %T", src)
-	}
-	return nil
-}
-
-type NullWorkspacePlan struct {
-	WorkspacePlan WorkspacePlan `json:"workspace_plan"`
-	Valid         bool          `json:"valid"` // Valid is true if WorkspacePlan is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullWorkspacePlan) Scan(value interface{}) error {
-	if value == nil {
-		ns.WorkspacePlan, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.WorkspacePlan.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullWorkspacePlan) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.WorkspacePlan), nil
-}
-
 type WorkspaceRole string
 
 const (
@@ -605,7 +563,6 @@ type Workspace struct {
 	Name      string             `json:"name"`
 	Slug      string             `json:"slug"`
 	Type      WorkspaceType      `json:"type"`
-	Plan      WorkspacePlan      `json:"plan"`
 	OwnerID   pgtype.UUID        `json:"owner_id"`
 	LogoUrl   pgtype.Text        `json:"logo_url"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`

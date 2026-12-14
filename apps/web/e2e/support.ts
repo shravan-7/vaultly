@@ -394,7 +394,6 @@ const WORKSPACE = {
   name: "E2E Workspace",
   slug: "e2e",
   type: "org",
-  plan: "free",
   role: "owner",
   ownerId: "00000000-0000-4000-8000-0000000000e3",
   logoUrl: null,

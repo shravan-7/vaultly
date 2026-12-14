@@ -50,6 +50,9 @@ func run() int {
 	defer logger.Sync(zapLog)
 
 	zapLog.Info("starting vaultly worker", zap.String("env", cfg.AppEnv))
+	for _, msg := range cfg.Deprecations {
+		zapLog.Warn("deprecated setting", zap.String("detail", msg))
+	}
 
 	db, err := database.NewPool(context.Background(), cfg.DatabaseURL, cfg.DatabaseMaxOpenConns,
 		cfg.DatabaseMaxIdleConns, time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute)

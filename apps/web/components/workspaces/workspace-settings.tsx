@@ -165,7 +165,6 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
 
           <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3">
             <Detail term="Address" value={workspace.slug} />
-            <Detail term="Plan" value={workspace.plan} />
             <Detail term="Created" value={formatDate(workspace.createdAt)} />
           </dl>
           <p className="text-env-cream-dim text-[12.5px]">

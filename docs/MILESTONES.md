@@ -874,11 +874,11 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M6: Open Sourc
 No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`. The old name is still read for one release, with a warning, so an instance that set it keeps its value; `RATE_LIMIT_USER_RPM` wins when both are set. The documented WebSocket limits (`RATE_LIMIT_WS_FREE`, `RATE_LIMIT_WS_PRO`, not read by any code yet) become one `RATE_LIMIT_WS_CONNECTIONS` (default 10) for M7. The web app explains a 429 with the time to wait.
 
 **Acceptance Criteria:**
-- [ ] No API response, page or email mentions a plan, tier, pricing or billing, and neither do the current docs (API_SPEC, ENV_VARS, ARCHITECTURE, DATABASE_SCHEMA, the app CONTEXT and README files, openapi.yaml). Superseded ADRs stay as history
-- [ ] A migration drops `workspaces.plan`, and its down migration restores it
-- [ ] `RATE_LIMIT_USER_RPM` sets the per-user limit; when only `RATE_LIMIT_FREE_RPM` is set, its value is used and a deprecation warning is logged
-- [ ] A 429 shows a message with the wait from `Retry-After`, and the request isn't retried before then
-- [ ] Unit, integration and E2E suites pass with the plan code gone
+- [x] No API response, page or email mentions a plan, tier, pricing or billing, and neither do the current docs (API_SPEC, ENV_VARS, ARCHITECTURE, DATABASE_SCHEMA, the app CONTEXT and README files, openapi.yaml). Superseded ADRs stay as history
+- [x] A migration drops `workspaces.plan`, and its down migration restores it
+- [x] `RATE_LIMIT_USER_RPM` sets the per-user limit; when only `RATE_LIMIT_FREE_RPM` is set, its value is used and a deprecation warning is logged
+- [x] A 429 shows a message with the wait from `Retry-After`, and the request isn't retried before then
+- [x] Unit, integration and E2E suites pass with the plan code gone
 
 ### Slice 6.2: Instance Settings
 

@@ -20,7 +20,7 @@ const CATEGORIES = [
       },
       {
         name: "Version history",
-        line: "Every save creates a new version; prior values stay retrievable within the plan's retention window.",
+        line: "Every save creates a new version; every prior value stays retrievable, and any version can be restored.",
       },
       {
         name: "Custom expiry",
@@ -28,7 +28,7 @@ const CATEGORIES = [
       },
       {
         name: "Trash retention",
-        line: "Deleted secrets sit in a trash window before permanent purge — 7 days free, 30 on Pro.",
+        line: "Deleted secrets sit in the trash, restorable, before they're purged for good.",
       },
     ],
   },
@@ -88,8 +88,8 @@ const CATEGORIES = [
         line: "Each entry names the actor, the action, the target, and the time — answerable, not anonymized.",
       },
       {
-        name: "Plan-scoped window",
-        line: "30 days of history on Free, unlimited on Pro; rows are never physically rewritten either way.",
+        name: "Kept for good",
+        line: "The whole history stays queryable; rows are never rewritten or deleted.",
       },
     ],
   },
@@ -104,7 +104,7 @@ const CATEGORIES = [
       },
       {
         name: "Rate limiting",
-        line: "Per-plan request limits at the API edge: 60/min free, 300/min Pro.",
+        line: "Per-user and per-IP request limits at the API edge, set by the operator.",
       },
       {
         name: "Real-time notifications",

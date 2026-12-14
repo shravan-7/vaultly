@@ -54,3 +54,17 @@ func TestCORS_VaryOrigin(t *testing.T) {
 		assert.Empty(t, h.Values("Vary"))
 	})
 }
+
+// The browser can read Retry-After and the rate limit headers only if they
+// are exposed: the web app uses them to say how long to wait after a 429.
+func TestCORS_ExposesRateLimitHeaders(t *testing.T) {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+	req.Header.Set("Origin", "https://app.example.com")
+	CORS([]string{"https://app.example.com"})(allowedHandler).ServeHTTP(rec, req)
+
+	exposed := rec.Header().Get("Access-Control-Expose-Headers")
+	for _, h := range []string{"Retry-After", HeaderRateLimitLimit, HeaderRateLimitRemaining, HeaderRateLimitReset} {
+		assert.Contains(t, exposed, h)
+	}
+}

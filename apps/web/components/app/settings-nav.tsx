@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, CreditCard, ShieldCheck, User, Users } from "lucide-react";
+import { Building2, ShieldCheck, User, Users } from "lucide-react";
 
 /**
  * SettingsNav - the settings sections
  *
  * Account on top, tenancy below: profile and security are about the
- * person; workspace, members, and billing are about the org. A quiet
+ * person; workspace and members are about the org. A quiet
  * vertical list on desktop, a horizontally scrolling strip on small
  * screens. The active section washes lighter than the sidebar's seal —
  * secondary navigation, second loudness.
@@ -19,7 +19,6 @@ const SECTIONS = [
   { href: "/settings/security", label: "Security", icon: ShieldCheck },
   { href: "/settings/workspace", label: "Workspace", icon: Building2 },
   { href: "/settings/members", label: "Members", icon: Users },
-  { href: "/settings/billing", label: "Billing", icon: CreditCard },
 ];
 
 export function SettingsNav() {

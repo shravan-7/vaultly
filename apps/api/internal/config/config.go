@@ -27,7 +27,7 @@ var (
 	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
-	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM and RATE_LIMIT_FREE_RPM must be at least 1")
+	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM and RATE_LIMIT_USER_RPM must be at least 1")
 	errInvalidLoginLockout    = errors.New("LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
@@ -155,10 +155,20 @@ type Config struct {
 	// email verification). Counted in Redis (ADR-026, PRD §17).
 	RateLimitAuthRPM int `env:"RATE_LIMIT_AUTH_RPM" envDefault:"10"`
 
-	// RateLimitFreeRPM is the free plan's per-user budget per minute across
-	// the authenticated endpoints (PRD §17). Every user is on the free plan
-	// until plans exist (ADR-028).
-	RateLimitFreeRPM int `env:"RATE_LIMIT_FREE_RPM" envDefault:"60"`
+	// RateLimitUserRPM is each user's request budget per minute across the
+	// authenticated endpoints (PRD §17, ADR-028). The same for everyone: there
+	// are no plans (ADR-056). Resolved in Load from RATE_LIMIT_USER_RPM, else
+	// the deprecated RATE_LIMIT_FREE_RPM, else DefaultRateLimitUserRPM.
+	RateLimitUserRPM int `env:"-"`
+
+	// The raw rate limit variables, nil when unset, so an explicit 0 is still
+	// refused rather than taken as "not set". Read RateLimitUserRPM instead.
+	RateLimitUserRPMEnv    *int `env:"RATE_LIMIT_USER_RPM"`
+	LegacyRateLimitFreeRPM *int `env:"RATE_LIMIT_FREE_RPM"`
+
+	// Deprecations lists the deprecated settings in use, one message each,
+	// for the binaries to log at startup.
+	Deprecations []string `env:"-"`
 
 	// Failed-login lockout (ADR-027): after LoginMaxFailedAttempts failed
 	// sign-ins for one email, that email is locked for LoginLockoutMinutes
@@ -232,6 +242,8 @@ func Load() (*Config, error) {
 	// parsed slice. TrustedProxies defaults to loopback-only when unset.
 	cfg.TrustedProxies = parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
 	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(os.Getenv("APP_CORS_ORIGINS"))
+
+	resolveDeprecated(&cfg)
 
 	// Validate required fields
 	if err := validate(&cfg); err != nil {
@@ -327,6 +339,31 @@ func validate(cfg *Config) error {
 	return nil
 }
 
+// DefaultRateLimitUserRPM is the per-user limit when neither
+// RATE_LIMIT_USER_RPM nor the deprecated RATE_LIMIT_FREE_RPM is set.
+const DefaultRateLimitUserRPM = 300
+
+// resolveDeprecated maps deprecated settings onto their replacements and
+// records each one in use. A replacement that's set always wins.
+//   - RATE_LIMIT_FREE_RPM (plans are gone, ADR-056) → RATE_LIMIT_USER_RPM.
+//     Still read for one release.
+func resolveDeprecated(cfg *Config) {
+	switch {
+	case cfg.RateLimitUserRPMEnv != nil:
+		cfg.RateLimitUserRPM = *cfg.RateLimitUserRPMEnv
+		if cfg.LegacyRateLimitFreeRPM != nil {
+			cfg.Deprecations = append(cfg.Deprecations,
+				"RATE_LIMIT_FREE_RPM is deprecated and ignored because RATE_LIMIT_USER_RPM is set; remove it")
+		}
+	case cfg.LegacyRateLimitFreeRPM != nil:
+		cfg.RateLimitUserRPM = *cfg.LegacyRateLimitFreeRPM
+		cfg.Deprecations = append(cfg.Deprecations,
+			"RATE_LIMIT_FREE_RPM is deprecated: rename it to RATE_LIMIT_USER_RPM; it will stop being read in the next release")
+	default:
+		cfg.RateLimitUserRPM = DefaultRateLimitUserRPM
+	}
+}
+
 // validateAppEnv checks APP_ENV and the development-only overrides that
 // depend on it.
 func validateAppEnv(cfg *Config) error {
@@ -342,7 +379,7 @@ func validateAppEnv(cfg *Config) error {
 // validateAbuseLimits rejects a rate limit or lockout below 1: a zero would
 // silently disable the control rather than configure it (ADR-026, ADR-027).
 func validateAbuseLimits(cfg *Config) error {
-	if cfg.RateLimitAuthRPM < 1 || cfg.RateLimitFreeRPM < 1 {
+	if cfg.RateLimitAuthRPM < 1 || cfg.RateLimitUserRPM < 1 {
 		return errInvalidRateLimit
 	}
 	if cfg.LoginMaxFailedAttempts < 1 || cfg.LoginLockoutMinutes < 1 {

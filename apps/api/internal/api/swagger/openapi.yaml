@@ -1046,7 +1046,7 @@ paths:
       operationId: createWorkspace
       summary: Create a workspace
       description: |
-        Creates a workspace owned by the caller (`type: org`, `plan: free`).
+        Creates a workspace owned by the caller (`type: org`).
         Without a `slug` one is derived from the name, with a short random
         suffix if that address is taken. An explicit `slug` that is taken is a
         409.
@@ -2699,9 +2699,9 @@ components:
             }
     UserRateLimited:
       description: |
-        Too many authenticated requests from this user: a per-user budget at
-        the user's plan limit (RATE_LIMIT_FREE_RPM, default 60/min, for
-        everyone until plans exist; ADR-028). Code `rate_limit_exceeded`, with
+        Too many authenticated requests from this user: a per-user budget,
+        the same for everyone (RATE_LIMIT_USER_RPM, default 300/min; ADR-028,
+        ADR-056). Code `rate_limit_exceeded`, with
         X-RateLimit-* headers and Retry-After as for RateLimited.
       content:
         application/json:
@@ -2933,7 +2933,7 @@ components:
 
     Workspace:
       type: object
-      required: [id, name, slug, type, plan, role, ownerId, logoUrl, vaultCount, secretCount, createdAt, updatedAt]
+      required: [id, name, slug, type, role, ownerId, logoUrl, vaultCount, secretCount, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, maxLength: 64 }
@@ -2942,7 +2942,6 @@ components:
           pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
           description: URL-safe, globally unique among live workspaces; never changes.
         type: { type: string, enum: [personal, org] }
-        plan: { type: string, enum: [free, pro] }
         role:
           type: string
           enum: [owner, admin, member, viewer]

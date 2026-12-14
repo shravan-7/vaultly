@@ -153,7 +153,6 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 401         | `account_locked`       | Too many failed attempts; locked for 15 min  |
 | 403         | `forbidden`            | A member whose role lacks the permission (ADR-042) |
 | 403         | `workspace_access_denied` | Not (or no longer) a member of the workspace |
-| 403         | `plan_limit_reached`   | Free plan limit hit; upgrade required        |
 | 403         | `vault_access_denied`  | The vault is in your workspace, but you hold no live grant for it (ADR-044) |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
 | 409         | `conflict`             | Duplicate resource (e.g. slug already taken) |
@@ -685,7 +684,6 @@ oldest first. `role` is the caller's role in each, from their membership
       "name": "Acme Corp",
       "slug": "acme-corp",
       "type": "org",
-      "plan": "free",
       "role": "owner",
       "ownerId": "uuid",
       "logoUrl": null,
@@ -704,7 +702,7 @@ oldest first. `role` is the caller's role in each, from their membership
 
 ### POST /workspaces
 
-Creates a workspace owned by the caller (`type: org`, `plan: free`).
+Creates a workspace owned by the caller (`type: org`).
 
 **Auth required:** Yes
 
@@ -1330,7 +1328,7 @@ Audited as `vault.access_revoked` with `userId`, `email` and
 
 ### POST /vaults/:id/export
 
-**Role:** admin, owner · **Plan guard:** monthly export count
+**Role:** admin, owner
 
 **Request:**
 
@@ -1351,7 +1349,7 @@ Audited as `vault.access_revoked` with `userId`, `email` and
 }
 ```
 
-**Errors:** `plan_limit_reached`, `forbidden`
+**Errors:** `forbidden`
 
 ---
 

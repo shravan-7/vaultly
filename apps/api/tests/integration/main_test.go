@@ -384,7 +384,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		store := ratelimit.NewRedisStore(rdb)
 		limits := router.RateLimits{
 			Auth: middleware.RateLimit(store, scope, authLimit, time.Minute, zap.NewNop()),
-			User: middleware.UserRateLimit(store, scope+"-user", ratelimit.FreePlanLimits{RPM: userLimit}, time.Minute, zap.NewNop()),
+			User: middleware.UserRateLimit(store, scope+"-user", userLimit, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
 			&handlers, mw, limits, zap.NewNop(),

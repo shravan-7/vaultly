@@ -263,7 +263,7 @@ export default function LoginPage() {
       </div>
 
       <p className="env-label mt-6 text-center">
-        Free plan · no card · audit log from the first secret
+        Open source · self-hosted · audit log from the first secret
       </p>
     </div>
   );

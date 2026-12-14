@@ -45,7 +45,6 @@ func toWorkspaceResponse(ws *service.Workspace) dto.WorkspaceResponse {
 		Name:        ws.Name,
 		Slug:        ws.Slug,
 		Type:        ws.Type,
-		Plan:        ws.Plan,
 		Role:        string(ws.Role),
 		OwnerID:     ws.OwnerID.String(),
 		LogoURL:     ws.LogoURL,

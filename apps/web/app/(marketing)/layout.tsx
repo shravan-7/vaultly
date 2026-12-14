@@ -1,10 +1,9 @@
 import { MarketingHeader, MarketingFooter } from "@/components/marketing";
 
 /**
- * Marketing Layout - Public pages (homepage, pricing)
+ * Marketing Layout - Public pages (homepage, features, security)
  *
  * @see apps/web/app/(marketing)/page.tsx - Homepage
- * @see apps/web/app/(marketing)/pricing/page.tsx - Pricing
  */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (

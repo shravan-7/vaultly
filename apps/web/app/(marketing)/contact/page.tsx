@@ -11,8 +11,8 @@ const routes = [
   {
     label: "General",
     address: "hello@vaultly.dev",
-    line: "Questions about the product, the docs, or the plan.",
-    detail: "product · pricing · partnerships",
+    line: "Questions about the product or the docs.",
+    detail: "product · docs · partnerships",
   },
   {
     label: "Support",

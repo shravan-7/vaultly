@@ -40,8 +40,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
       <div className="space-y-4 p-5">
         <p className="text-env-cream-mid max-w-[60ch] text-[14px] leading-relaxed">
           Hand <span className="text-env-cream font-medium">{workspace.name}</span> to one of its
-          admins. They become the owner, with control of the workspace and its billing; you become
-          an admin.
+          admins. They become the owner, with control of the workspace; you become an admin.
         </p>
         {admins.isPending ? (
           <div className="bg-env-cream-faint h-10 animate-pulse rounded-sm" aria-busy="true" />

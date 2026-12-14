@@ -2,8 +2,8 @@
 -- soft-deleted workspace is gone for every caller.
 
 -- name: CreateWorkspace :one
-INSERT INTO workspaces (name, slug, owner_id, type, plan)
-VALUES (@name, @slug, @owner_id, 'org', 'free')
+INSERT INTO workspaces (name, slug, owner_id, type)
+VALUES (@name, @slug, @owner_id, 'org')
 RETURNING *;
 
 -- name: ListWorkspacesForMember :many
