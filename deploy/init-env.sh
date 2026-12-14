@@ -28,7 +28,6 @@ trap 'rm -rf "$tmp"' EXIT
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$tmp/jwt.pem" 2>/dev/null
 openssl pkey -in "$tmp/jwt.pem" -pubout -out "$tmp/jwt.pub" 2>/dev/null
 
-cp "$here/.env.example" "$out"
 
 # set_var KEY VALUE: replaces KEY's line, or appends it. Values come through
 # the environment so no character in them is interpreted.
@@ -40,13 +39,23 @@ set_var() {
 	cat "$tmp/env" >"$out"
 }
 
+# Generated into variables first: a failure in an assignment's command
+# substitution stops the script (set -e), where one in an argument wouldn't.
+postgres_password=$(openssl rand -hex 24)
+app_db_password=$(openssl rand -hex 24)
+redis_password=$(openssl rand -hex 24)
+master_key=$(openssl rand -hex 32)
+jwt_private=$(openssl base64 -A -in "$tmp/jwt.pem")
+jwt_public=$(openssl base64 -A -in "$tmp/jwt.pub")
+
+cp "$here/.env.example" "$out"
 set_var VAULTLY_DOMAIN "$domain"
-set_var POSTGRES_PASSWORD "$(openssl rand -hex 24)"
-set_var APP_DB_PASSWORD "$(openssl rand -hex 24)"
-set_var REDIS_PASSWORD "$(openssl rand -hex 24)"
-set_var VAULT_MASTER_KEY "$(openssl rand -hex 32)"
-set_var JWT_PRIVATE_KEY "$(openssl base64 -A -in "$tmp/jwt.pem")"
-set_var JWT_PUBLIC_KEY "$(openssl base64 -A -in "$tmp/jwt.pub")"
+set_var POSTGRES_PASSWORD "$postgres_password"
+set_var APP_DB_PASSWORD "$app_db_password"
+set_var REDIS_PASSWORD "$redis_password"
+set_var VAULT_MASTER_KEY "$master_key"
+set_var JWT_PRIVATE_KEY "$jwt_private"
+set_var JWT_PUBLIC_KEY "$jwt_public"
 chmod 600 "$out"
 
 echo "init-env: wrote $out for https://$domain"

@@ -151,7 +151,7 @@ The last step runs `migrate` again, which brings the restored database up to dat
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.
-- **Health:** the API's `/readyz` and the worker's `/healthz` check Postgres and Redis. They're internal: Caddy routes only `/api/*` to the API, and the rest to the web app.
+- **Health:** the API's `/readyz` and the worker's `/healthz` check Postgres and Redis. They're internal: Caddy routes only `/api/*` (and `/ws/*`, for the real-time updates planned in Milestone 7) to the API, and the rest to the web app.
 - **Only Caddy is published.** Postgres, Redis, the API and the web app are reachable only on the stack's network.
 - **Another reverse proxy:** to put the stack behind a load balancer that terminates TLS itself, replace the `caddy` service. Route `/api/*` and `/ws/*` to `api:8080` and everything else to `web:3000` on the same origin, pass `X-Forwarded-For`, and set `TRUSTED_PROXIES` to the proxy's address.
 - **Your own changes:** Vaultly is AGPL-3.0-only. If you run a changed version, set `SOURCE_URL` to where its source is published; the app links to it.
