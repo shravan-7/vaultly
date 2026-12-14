@@ -71,7 +71,9 @@ func rotateKeys(args []string) error {
 	}
 	fmt.Printf("rotate-keys: left on old keys: %d secret versions, %d TOTP secrets\n", versions, totp)
 	reportQueuedEmails(ctx, ring)
-	if versions+totp > 0 && !*check {
+	// Non-zero while anything is left, with -check too, so a script can
+	// wait on it before retiring an old key.
+	if versions+totp > 0 {
 		return fmt.Errorf("%w: %d values", errStillStale, versions+totp)
 	}
 	return nil

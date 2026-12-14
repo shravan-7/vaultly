@@ -112,6 +112,14 @@ func TestDispatcher_FailureClasses(t *testing.T) {
 	err = NewDispatcher(&senderStub{}, other, zap.NewNop()).SendEmail(context.Background(), payload)
 	require.ErrorIs(t, err, asynq.SkipRetry, "an envelope sealed under another key never opens")
 
+	// Sealed with a key this worker doesn't hold yet (mid-rotation): retried,
+	// so a config fix delivers it, and never opened with another key.
+	otherID, err := crypto.NewKeyRing(map[crypto.KeyID][]byte{2: []byte(strings.Repeat("k", crypto.KeySize))}, 2)
+	require.NoError(t, err)
+	err = NewDispatcher(&senderStub{}, otherID, zap.NewNop()).SendEmail(context.Background(), payload)
+	require.ErrorIs(t, err, crypto.ErrUnknownKey)
+	require.NotErrorIs(t, err, asynq.SkipRetry, "a missing key is retried")
+
 	err = NewDispatcher(&senderStub{err: ErrPermanent}, cipher, zap.NewNop()).SendEmail(context.Background(), payload)
 	require.ErrorIs(t, err, asynq.SkipRetry, "a rejected message isn't retried")
 

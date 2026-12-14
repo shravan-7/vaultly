@@ -145,6 +145,7 @@ emails_for() {
 	curl -sS "http://127.0.0.1:$mailpit_port/api/v1/search?query=to:$1" | grep -o '"messages_count":[0-9]*' | cut -d: -f2
 }
 before=$(emails_for "$email")
+echo >>"$env_file" # in case the file doesn't end with a newline
 cat >>"$env_file" <<EOT
 VAULT_MASTER_KEYS=2:$(openssl rand -hex 32)
 VAULT_MASTER_KEY_ID=2

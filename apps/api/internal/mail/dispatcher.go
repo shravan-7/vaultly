@@ -37,6 +37,14 @@ func (d *Dispatcher) SendEmail(ctx context.Context, sealed []byte) error {
 	fields := []zap.Field{zap.String("task_id", taskID), zap.Int("attempt", retried+1)}
 
 	env, err := openEnvelope(d.cipher, sealed)
+	if errors.Is(err, crypto.ErrUnknownKey) {
+		// Sealed with a key this worker doesn't hold (yet): during a key
+		// rotation the API may restart with a new key before the worker
+		// does (ADR-058). Retried, so fixing the config delivers it; it
+		// still never opens with another key.
+		d.log.Error("email envelope sealed with an unconfigured master key; will retry", append(fields, zap.Error(err))...)
+		return err
+	}
 	if err != nil {
 		d.log.Error("email envelope rejected", append(fields, zap.Error(err))...)
 		return fmt.Errorf("%w: %w", err, asynq.SkipRetry)

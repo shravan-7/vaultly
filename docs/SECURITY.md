@@ -99,7 +99,7 @@ Versions stay immutable for the app (ADR-039): the `secret_versions` trigger let
 ```
 plaintext  = JSON-serialise(secret_fields)     // e.g. {"password":"s3cr3t","url":"..."}
 nonce      = crypto/rand.Read(12 bytes)        // unique per encryption call
-key        = the ring's key for the "k<id>:" prefix (none: key 1); missing → error      // 32 bytes
+key        = the ring's key named by the "k<id>:" prefix (none: key 1); not configured → error, never another key      // 32 bytes
 block, _   = aes.NewCipher(key)
 gcm, _     = cipher.NewGCM(block)
 aad        = "vaultly/secret/v2:" + secret_id + ":" + version_id   // binds the blob to its version

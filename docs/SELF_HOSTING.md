@@ -150,7 +150,7 @@ The last step runs `migrate` again, which brings the restored database up to dat
 
 ## 9. Rotating the master key
 
-Replace `VAULT_MASTER_KEY` routinely, or at once if it may have leaked. The instance keeps running throughout. Run these from `deploy/`.
+Replace `VAULT_MASTER_KEY` routinely, or at once if it may have leaked. There's no maintenance window: the API and worker restart once with the new key and keep serving while the data is re-encrypted. Run these from `deploy/`.
 
 1. **Add a new key and seal with it.** In `.env`:
 
@@ -174,6 +174,8 @@ Replace `VAULT_MASTER_KEY` routinely, or at once if it may have leaked. The inst
    ```sh
    docker compose run --rm migrate rotate-keys -check
    ```
+
+   `-check` changes nothing, and exits non-zero while any secret is still on an old key.
 
 4. **Retire key 1** once `-check` reports nothing left on it: remove `VAULT_MASTER_KEY` from `.env` and run `docker compose up -d`. Keep the old key's backup only as long as you keep database backups taken before the rotation; they still need it.
 
