@@ -16,3 +16,4 @@ export * from "./entities/vault";
 export * from "./entities/secret";
 export * from "./entities/audit";
 export * from "./entities/share";
+export * from "./entities/vault-export";

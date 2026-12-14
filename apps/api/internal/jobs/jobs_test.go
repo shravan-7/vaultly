@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -157,4 +158,51 @@ func TestMux_TrashPurgeAndScheduledJobLogs(t *testing.T) {
 
 	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewSendEmailTask([]byte("x"))))
 	assert.Len(t, logs.FilterMessage("job started").All(), 2, "email tasks aren't scheduled jobs")
+}
+
+type exporterStub struct {
+	built, failed []uuid.UUID
+	purged        int
+	err           error
+}
+
+func (e *exporterStub) Build(_ context.Context, id uuid.UUID) error {
+	e.built = append(e.built, id)
+	return e.err
+}
+
+func (e *exporterStub) Fail(_ context.Context, id uuid.UUID) error {
+	e.failed = append(e.failed, id)
+	return nil
+}
+
+func (e *exporterStub) PurgeExpired(context.Context) error {
+	e.purged++
+	return e.err
+}
+
+// Slice 6.6: an export build is routed with its id; a failure is retried,
+// and only the last attempt's failure marks the export failed.
+func TestMux_VaultExports(t *testing.T) {
+	exp := &exporterStub{}
+	mux := jobs.NewMux(&jobs.Handlers{Exports: exp})
+	id := uuid.New()
+	task := jobs.NewBuildVaultExportTask(id)
+	assert.Equal(t, jobs.TypeBuildVaultExport, task.Type())
+	assert.Equal(t, id.String(), string(task.Payload()), "only the id: nothing secret in Redis")
+
+	require.NoError(t, mux.ProcessTask(context.Background(), task))
+	assert.Equal(t, []uuid.UUID{id}, exp.built)
+
+	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeVaultExportsTask()))
+	assert.Equal(t, 1, exp.purged)
+
+	err := mux.ProcessTask(context.Background(), asynq.NewTask(jobs.TypeBuildVaultExport, []byte("not-a-uuid")))
+	require.ErrorIs(t, err, asynq.SkipRetry)
+
+	// Without asynq's retry metadata (as on the last attempt's context in
+	// production, where retried == max), a failure marks it failed.
+	exp.err = errors.New("db down")
+	require.Error(t, mux.ProcessTask(context.Background(), task))
+	assert.Equal(t, []uuid.UUID{id}, exp.failed)
 }

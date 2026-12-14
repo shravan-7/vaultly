@@ -16,6 +16,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/jobs"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
@@ -151,6 +152,10 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	if err != nil {
 		return jobs.Handlers{}, fmt.Errorf("trash purge: %w", err)
 	}
+	exports, err := newVaultExports(db, queue, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, fmt.Errorf("vault exports: %w", err)
+	}
 	return jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
 		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), postgres.NewAuditStore(db), log).
@@ -159,8 +164,30 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 		Email:       email,
 		VaultAccess: vaultAccess,
 		Trash:       trash,
+		Exports:     exports,
 		Log:         log,
 	}, nil
+}
+
+// newVaultExports builds the export handlers (Slice 6.6): decrypting with
+// the master key ring, storing with EXPORT_STORAGE, mailing through the
+// sealing outbox.
+func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.VaultExportService, error) {
+	ring, err := cfg.MasterKeyRing()
+	if err != nil {
+		return nil, err
+	}
+	storage, _, err := export.NewStorage(cfg.ExportStorage, cfg.ExportDir, &export.S3Config{
+		Bucket: cfg.S3Bucket, Region: cfg.S3Region, Endpoint: cfg.S3Endpoint,
+		AccessKeyID: cfg.S3AccessKeyID, SecretKey: cfg.S3SecretKey, UsePathStyle: cfg.S3UsePathStyle,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("export storage: %w", err)
+	}
+	return service.NewVaultExportService(&service.VaultExportDeps{
+		Store: postgres.NewVaultExportStore(db), Storage: storage, Cipher: ring, Keys: ring,
+		Mailer: mail.NewOutbox(queue, ring, cfg.AppWebURL), WebURL: cfg.AppWebURL, Log: log,
+	}), nil
 }
 
 // newVaultAccessExpiry builds the vault_access:expire handler (Slice 3.3):
@@ -235,6 +262,9 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	}
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeTrashedSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register trash purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeVaultExportsTask(), retention); err != nil {
+		return nil, fmt.Errorf("register export purge (%q): %w", cfg.CronPurgeSchedule, err)
 	}
 	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)

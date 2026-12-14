@@ -24,6 +24,10 @@ var (
 	errMissingRedisURL        = errors.New("REDIS_URL is required")
 	errMissingJWTPrivateKey   = errors.New("JWT_PRIVATE_KEY is required")
 	errMissingJWTPublicKey    = errors.New("JWT_PUBLIC_KEY is required")
+	errInvalidExportStorage   = errors.New("EXPORT_STORAGE must be local or s3")
+	errMissingExportDir       = errors.New("EXPORT_DIR is required with EXPORT_STORAGE=local")
+	errIncompleteS3           = errors.New("EXPORT_STORAGE=s3 needs AWS_S3_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY")
+	errInvalidS3Endpoint      = errors.New("AWS_S3_ENDPOINT must be an http(s) URL (https outside development)")
 	errInvalidTrashRetention  = errors.New("TRASH_RETENTION_DAYS must be between 1 and 3650")
 	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY (or VAULT_MASTER_KEYS) is required")
 	errInvalidMasterKeyRing   = errors.New("invalid master key settings")
@@ -249,6 +253,18 @@ type Config struct {
 	// nightly purge (CRON_PURGE_SCHEDULE) deletes it for good (Slice 6.5).
 	TrashRetentionDays int `env:"TRASH_RETENTION_DAYS" envDefault:"30"`
 
+	// Vault exports (Slice 6.6, ADR-060): files are kept in EXPORT_DIR (a
+	// volume the API and worker share) or an S3-compatible bucket.
+	ExportStorage string `env:"EXPORT_STORAGE" envDefault:"local"`
+	ExportDir     string `env:"EXPORT_DIR" envDefault:"./data/exports"`
+	S3Bucket      string `env:"AWS_S3_BUCKET"`
+	S3Region      string `env:"AWS_REGION"`
+	S3AccessKeyID string `env:"AWS_ACCESS_KEY_ID"`
+	S3SecretKey   string `env:"AWS_SECRET_ACCESS_KEY"`
+	// S3Endpoint is a non-AWS service's URL (MinIO, R2, B2...); empty for AWS.
+	S3Endpoint     string `env:"AWS_S3_ENDPOINT"`
+	S3UsePathStyle bool   `env:"AWS_S3_FORCE_PATH_STYLE" envDefault:"false"`
+
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
 	// fixed (not tunable); only the cost parameters are exposed. They are
 	// unsigned on purpose: these are non-negative sizes/counts, and matching
@@ -399,10 +415,36 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub} {
 		if err := check(cfg); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// Export storage drivers.
+const (
+	ExportStorageLocal = "local"
+	ExportStorageS3    = "s3"
+)
+
+// validateExportStorage checks EXPORT_STORAGE and what its driver needs.
+func validateExportStorage(cfg *Config) error {
+	switch cfg.ExportStorage {
+	case ExportStorageLocal:
+		if strings.TrimSpace(cfg.ExportDir) == "" {
+			return errMissingExportDir
+		}
+	case ExportStorageS3:
+		if cfg.S3Bucket == "" || cfg.S3Region == "" || cfg.S3AccessKeyID == "" || cfg.S3SecretKey == "" {
+			return errIncompleteS3
+		}
+		if cfg.S3Endpoint != "" && !validWebOrigin(cfg.S3Endpoint, cfg.AppEnv == AppEnvDevelopment) {
+			return errInvalidS3Endpoint
+		}
+	default:
+		return errInvalidExportStorage
 	}
 	return nil
 }

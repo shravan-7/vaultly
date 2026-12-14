@@ -19,6 +19,9 @@ const (
 	AuditVaultCreated = "vault.created"
 	AuditVaultUpdated = "vault.updated"
 	AuditVaultDeleted = "vault.deleted"
+	// AuditVaultExported: someone asked for an export of the vault
+	// (Slice 6.6); metadata names the format.
+	AuditVaultExported = "vault.exported"
 
 	AuditSecretCreated  = "secret.created"
 	AuditSecretUpdated  = "secret.updated"
@@ -55,7 +58,7 @@ const (
 var AuditActions = []string{
 	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
 	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
-	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultAccessGranted, AuditVaultAccessChanged,
+	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultExported, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,
 	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,

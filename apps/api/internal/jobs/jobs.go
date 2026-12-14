@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
 )
@@ -109,6 +110,52 @@ type TrashPurger interface {
 	PurgeTrashedSecrets(ctx context.Context) error
 }
 
+// TypeBuildVaultExport builds one vault export (Slice 6.6, ADR-060). The
+// payload is the export's id, nothing secret.
+const TypeBuildVaultExport = "export:build"
+
+// TypePurgeVaultExports deletes exports, and their files, 7 days after they
+// were asked for. Scheduled by CRON_PURGE_SCHEDULE.
+const TypePurgeVaultExports = "maintenance:purge_vault_exports"
+
+const (
+	buildExportMaxRetry = 3
+	buildExportTimeout  = 10 * time.Minute
+)
+
+// NewBuildVaultExportTask builds the export task for exportID.
+func NewBuildVaultExportTask(exportID uuid.UUID) *asynq.Task {
+	return asynq.NewTask(TypeBuildVaultExport, []byte(exportID.String()),
+		asynq.Queue(QueueDefault), asynq.MaxRetry(buildExportMaxRetry), asynq.Timeout(buildExportTimeout))
+}
+
+// NewPurgeVaultExportsTask builds the export purge task.
+func NewPurgeVaultExportsTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeVaultExports, nil, asynq.Queue(QueueLow))
+}
+
+// VaultExporter builds and purges exports. *service.VaultExportService
+// satisfies it.
+type VaultExporter interface {
+	Build(ctx context.Context, exportID uuid.UUID) error
+	Fail(ctx context.Context, exportID uuid.UUID) error
+	PurgeExpired(ctx context.Context) error
+}
+
+// Enqueuer is the asynq client's enqueue method.
+type Enqueuer interface {
+	EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)
+}
+
+// ExportQueue enqueues export builds for the API (service.ExportEnqueuer).
+type ExportQueue struct{ Client Enqueuer }
+
+// EnqueueVaultExport queues the build of exportID.
+func (q ExportQueue) EnqueueVaultExport(ctx context.Context, exportID uuid.UUID) error {
+	_, err := q.Client.EnqueueContext(ctx, NewBuildVaultExportTask(exportID))
+	return err
+}
+
 // TypeSendEmail delivers one email (Slice 2.1, ADR-040). The payload is the
 // mail package's sealed envelope: the worker opens, renders and sends it.
 const TypeSendEmail = "email:send"
@@ -142,6 +189,7 @@ type Handlers struct {
 	Email       EmailSender
 	VaultAccess VaultAccessExpirer
 	Trash       TrashPurger
+	Exports     VaultExporter
 	// Log records each scheduled job's start, result and duration. Nil
 	// logs nothing.
 	Log *zap.Logger
@@ -150,7 +198,7 @@ type Handlers struct {
 // scheduled are the task types the scheduler enqueues: each run is logged.
 var scheduled = map[string]bool{
 	TypePurgeExpiredTokens: true, TypeExpireSecrets: true, TypePurgeEndedShareLinks: true,
-	TypeExpireVaultAccess: true, TypePurgeTrashedSecrets: true,
+	TypeExpireVaultAccess: true, TypePurgeTrashedSecrets: true, TypePurgeVaultExports: true,
 }
 
 // logScheduled logs a scheduled job's start, its result and its duration
@@ -212,6 +260,15 @@ func NewMux(h *Handlers) *asynq.ServeMux {
 		}
 		return nil
 	})
+	mux.HandleFunc(TypePurgeVaultExports, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.Exports.PurgeExpired(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypePurgeVaultExports, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypeBuildVaultExport, func(ctx context.Context, t *asynq.Task) error {
+		return buildExport(ctx, h.Exports, t)
+	})
 	mux.HandleFunc(TypeSendEmail, func(ctx context.Context, t *asynq.Task) error {
 		if err := h.Email.SendEmail(ctx, t.Payload()); err != nil {
 			return fmt.Errorf("%s: %w", TypeSendEmail, err)
@@ -219,4 +276,26 @@ func NewMux(h *Handlers) *asynq.ServeMux {
 		return nil
 	})
 	return mux
+}
+
+// buildExport runs an export build. On the last attempt's failure the
+// export is marked failed and the requester told, so it never stays
+// "pending" forever.
+func buildExport(ctx context.Context, exporter VaultExporter, t *asynq.Task) error {
+	id, err := uuid.Parse(string(t.Payload()))
+	if err != nil {
+		return fmt.Errorf("%s: bad payload: %w", TypeBuildVaultExport, asynq.SkipRetry)
+	}
+	buildErr := exporter.Build(ctx, id)
+	if buildErr == nil {
+		return nil
+	}
+	retried, _ := asynq.GetRetryCount(ctx)
+	maxRetry, ok := asynq.GetMaxRetry(ctx)
+	if !ok || retried >= maxRetry {
+		if failErr := exporter.Fail(context.WithoutCancel(ctx), id); failErr != nil {
+			return fmt.Errorf("%s: %w (and marking it failed: %w)", TypeBuildVaultExport, buildErr, failErr)
+		}
+	}
+	return fmt.Errorf("%s: %w", TypeBuildVaultExport, buildErr)
 }

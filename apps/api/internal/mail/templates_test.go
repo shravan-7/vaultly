@@ -31,6 +31,8 @@ func TestRender_Golden(t *testing.T) {
 		EndsAt: "9 Dec 2026, 10:00 UTC",
 		// Share link opened only.
 		SecretLabel: "Prod <DB> password", OpenedAt: "9 Dec 2026, 10:00 UTC", Browser: "Firefox on Linux",
+		// Vault exports only.
+		ExportFormat: "an encrypted ZIP of every secret", ExportEncrypted: true, Password: "abcde-fghij-kmnpq-rstuv-wxyz2-34567",
 	}
 	for tmpl := range subjects {
 		t.Run(string(tmpl), func(t *testing.T) {

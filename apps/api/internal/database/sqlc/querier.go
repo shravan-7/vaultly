@@ -91,6 +91,8 @@ type Querier interface {
 	// (SECURITY.md §8, layer 1): a vault id from another workspace matches
 	// nothing.
 	CreateVault(ctx context.Context, arg CreateVaultParams) (Vault, error)
+	// Vault exports (Slice 6.6, ADR-060).
+	CreateVaultExport(ctx context.Context, arg CreateVaultExportParams) (VaultExport, error)
 	CreateVaultGrant(ctx context.Context, arg CreateVaultGrantParams) (VaultMembership, error)
 	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
 	// soft-deleted workspace is gone for every caller.
@@ -103,6 +105,7 @@ type Querier interface {
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
 	// A person leaving or removed from a workspace takes their filters with them.
 	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
+	DeleteVaultExport(ctx context.Context, id pgtype.UUID) error
 	DisableTOTP(ctx context.Context, id pgtype.UUID) error
 	// Opens the version trigger's re-encryption door for this transaction only;
 	// the trigger also requires the owner's privileges (000033).
@@ -116,6 +119,9 @@ type Querier interface {
 	// become 'expired'. updated_at is left alone: nobody edited them. Returns
 	// them so the job can record a system event for each (ADR-035).
 	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
+	// A pending export whose build was lost (Redis flushed, a crash) would block
+	// new ones for 7 days: after 30 minutes it counts as failed.
+	FailStalePendingExports(ctx context.Context, arg FailStalePendingExportsParams) error
 	GetAccessRequest(ctx context.Context, arg GetAccessRequestParams) (GetAccessRequestRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
@@ -158,6 +164,7 @@ type Querier interface {
 	// the user can open it.
 	GetVaultAccess(ctx context.Context, arg GetVaultAccessParams) (bool, error)
 	GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (GetVaultByIDRow, error)
+	GetVaultExport(ctx context.Context, id pgtype.UUID) (VaultExport, error)
 	// One link under the list's visibility rule: in this workspace, in a vault
 	// the viewer can open (ADR-044). The caller still applies "a member sees
 	// only their own" (ADR-042).
@@ -192,9 +199,13 @@ type Querier interface {
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error)
 	// The next secrets to expire in a workspace, in the vaults the viewer can
 	// open (the dashboard's card, Slice 5.3).
 	ListExpiringSecrets(ctx context.Context, arg ListExpiringSecretsParams) ([]ListExpiringSecretsRow, error)
+	// Every secret of the vault that isn't in the trash, with its current
+	// version's ciphertext, in label order.
+	ListExportableSecrets(ctx context.Context, arg ListExportableSecretsParams) ([]ListExportableSecretsRow, error)
 	// The workspace's live owner and admins, who open every vault: the owner
 	// first, then by name.
 	ListFullAccessMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListFullAccessMembersRow, error)
@@ -235,6 +246,8 @@ type Querier interface {
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	ListStaleSecretVersions(ctx context.Context, arg ListStaleSecretVersionsParams) ([]ListStaleSecretVersionsRow, error)
 	ListStaleTOTPSecrets(ctx context.Context, arg ListStaleTOTPSecretsParams) ([]ListStaleTOTPSecretsRow, error)
+	// The requester's unexpired exports of one vault, newest first.
+	ListVaultExports(ctx context.Context, arg ListVaultExportsParams) ([]VaultExport, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta. Every vault is listed;
@@ -302,6 +315,8 @@ type Querier interface {
 	// Conditional, so two requests racing with one token can't both spend it:
 	// the loser matches no row (single-use under concurrency).
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
+	MarkVaultExportFailed(ctx context.Context, id pgtype.UUID) (int64, error)
+	MarkVaultExportReady(ctx context.Context, arg MarkVaultExportReadyParams) (int64, error)
 	// Keeps a link's newest keep_newest history rows. Links without a view
 	// limit can be opened any number of times; view_count and the audit log
 	// still count every view.
@@ -346,6 +361,9 @@ type Querier interface {
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
+	// A ready export whose emails couldn't be queued: failed, so the person can
+	// ask again (the file is deleted; its password was never delivered).
+	RevertVaultExportReady(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Denylist one access token by jti. Idempotent: revoking the same token twice
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
@@ -426,6 +444,8 @@ type Querier interface {
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 	// Partial update: a NULL argument keeps the current value.
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
+	// What the worker's emails name: the requester, the vault and workspace.
+	VaultExportContext(ctx context.Context, id pgtype.UUID) (VaultExportContextRow, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error)
 	// The requester withdraws their own pending request. No row: not theirs,
 	// or not pending.

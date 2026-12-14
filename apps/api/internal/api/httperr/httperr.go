@@ -65,7 +65,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError,
+	fromAccountEmailError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -317,6 +317,24 @@ func fromSecretError(err error) *apperrors.AppError {
 		return apperrors.Conflict("That version is already the current one.")
 	case errors.Is(err, service.ErrSecretDecrypt):
 		return apperrors.Internal(err, "The secret could not be decrypted.")
+	default:
+		return nil
+	}
+}
+
+// fromExportError maps the vault export errors (Slice 6.6).
+func fromExportError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrInvalidExportFormat):
+		return apperrors.ValidationError("Format must be zip or env.", "format")
+	case errors.Is(err, service.ErrExportInProgress):
+		return apperrors.New(apperrors.ErrExportInProgress, "An export of this vault is already being prepared. You'll get an email when it's ready.", http.StatusConflict)
+	case errors.Is(err, service.ErrExportNotFound):
+		return apperrors.NotFound("Export not found. Exports are deleted after 7 days.")
+	case errors.Is(err, service.ErrExportNotReady):
+		return apperrors.New(apperrors.ErrExportNotReady, "This export isn't ready.", http.StatusConflict)
+	case errors.Is(err, service.ErrExportLinkInvalid):
+		return apperrors.New(apperrors.ErrExportLinkInvalid, "This download link is invalid or has expired. Get a new one from Vaultly.", http.StatusGone)
 	default:
 		return nil
 	}

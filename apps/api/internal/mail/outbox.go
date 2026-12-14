@@ -196,6 +196,41 @@ func (o *Outbox) SendShareOpenedEmail(ctx context.Context, e *service.ShareOpene
 	}})
 }
 
+// SendExportReadyEmail queues "your export is ready" (Slice 6.6). It links
+// to the export's page in the app, where a signed-in requester gets a
+// download link; the email never carries the file's link or its password.
+func (o *Outbox) SendExportReadyEmail(ctx context.Context, e *service.ExportReadyEmail) error {
+	format := "a .env file of its API keys and environment files"
+	if e.Format == service.ExportFormatZip {
+		format = "an encrypted ZIP of every secret"
+	}
+	return o.enqueue(ctx, &envelope{Template: TemplateExportReady, To: e.To, Data: Data{
+		Link:            e.Link,
+		VaultName:       clip(e.VaultName, inviteTextMax),
+		WorkspaceName:   clip(e.WorkspaceName, inviteTextMax),
+		EndsAt:          e.ExpiresAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+		ExportFormat:    format,
+		ExportEncrypted: e.Format == service.ExportFormatZip,
+	}})
+}
+
+// SendExportPasswordEmail queues a ZIP export's password, apart from the
+// ready email (Slice 6.6). Sealed like every envelope (ADR-040).
+func (o *Outbox) SendExportPasswordEmail(ctx context.Context, e *service.ExportPasswordEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateExportPassword, To: e.To, Data: Data{
+		VaultName: clip(e.VaultName, inviteTextMax),
+		Password:  e.Password,
+	}})
+}
+
+// SendExportFailedEmail queues "your export couldn't be prepared".
+func (o *Outbox) SendExportFailedEmail(ctx context.Context, e *service.ExportFailedEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateExportFailed, To: e.To, Data: Data{
+		Link:      o.webURL + "/vaults",
+		VaultName: clip(e.VaultName, inviteTextMax),
+	}})
+}
+
 // SendSecretExpiryEmail queues the "a secret expires soon" email (Slice 5.3).
 // It names the vault and workspace and the date, and links to the secret; it
 // never carries the secret's label (ADR-046 §6).

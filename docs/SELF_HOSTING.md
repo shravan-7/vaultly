@@ -112,7 +112,7 @@ What to keep, and where it lives:
 | --- | --- | --- |
 | The database: users, encrypted secrets, the audit log | the `postgres_data` volume | `pg_dump`, below |
 | The keys and settings | `deploy/.env` | Copy it somewhere safe, apart from the dumps. |
-| Export files (Slice 6.6) | the `exports` volume | Not needed: they expire after 7 days. |
+| Vault exports | the `exports` volume (or your bucket) | Not needed: they're deleted after 7 days. |
 | Redis (queued jobs) | the `redis_data` volume | Not needed: losing it loses at most a few unsent emails. |
 
 A nightly dump, run from `deploy/` (for example from cron):
@@ -180,6 +180,26 @@ Replace `VAULT_MASTER_KEY` routinely, or at once if it may have leaked. There's 
 4. **Retire key 1** once `-check` exits 0 **and** its output says no queued emails need an old key: remove `VAULT_MASTER_KEY` from `.env` and run `docker compose up -d`. Keep the old key's backup only as long as you keep database backups taken before the rotation; they still need it.
 
 For a leaked key, also treat the backups made before the rotation as exposed, and follow the steps in `docs/SECURITY.md` §2.2a.
+
+## 10. Vault exports
+
+People who can reveal a vault's secrets can export it, as an encrypted ZIP or a `.env` file. The worker builds the file and emails a link; files are deleted after 7 days.
+
+By default the files live in the `exports` volume, which the API and the worker share, and the API serves downloads. To keep them in an S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, MinIO, SeaweedFS…) instead, set in `.env`:
+
+```sh
+EXPORT_STORAGE=s3
+AWS_S3_BUCKET=vaultly-exports
+AWS_REGION=us-east-1
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+# Not AWS: the service's URL (reachable by your users' browsers, over https),
+# and path-style addressing for most self-hosted servers.
+AWS_S3_ENDPOINT=https://s3.example.com
+AWS_S3_FORCE_PATH_STYLE=true
+```
+
+Keep the bucket private (downloads use presigned URLs) and give the keys only `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on it.
 
 ## Operating notes
 

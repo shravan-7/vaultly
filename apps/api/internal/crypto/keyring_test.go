@@ -151,3 +151,23 @@ func TestParseKeyRing(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyRing_DeriveKey(t *testing.T) {
+	one, err := NewKeyRing(map[KeyID][]byte{1: testKey(1), 2: testKey(2)}, 1)
+	require.NoError(t, err)
+	two, err := NewKeyRing(map[KeyID][]byte{1: testKey(1), 2: testKey(2)}, 2)
+	require.NoError(t, err)
+	a, err := one.DeriveKey("vaultly/test/v1")
+	require.NoError(t, err)
+	assert.Len(t, a, KeySize)
+	again, err := one.DeriveKey("vaultly/test/v1")
+	require.NoError(t, err)
+	assert.Equal(t, a, again, "deterministic")
+	other, err := one.DeriveKey("vaultly/other/v1")
+	require.NoError(t, err)
+	assert.NotEqual(t, a, other, "one key per purpose")
+	rotated, err := two.DeriveKey("vaultly/test/v1")
+	require.NoError(t, err)
+	assert.NotEqual(t, a, rotated, "follows the active key")
+	assert.NotEqual(t, testKey(1), a, "never the master key itself")
+}

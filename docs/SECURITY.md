@@ -94,6 +94,13 @@ If the old key leaked, the data it sealed must be treated as exposed up to the r
 
 Versions stay immutable for the app (ADR-039): the `secret_versions` trigger lets `fields_enc` alone change only inside a transaction that sets `vaultly.reencrypt = 'on'` **and** whose login role and current role both have the table owner's privileges (migration 000033). `vaultly_app` can't open that door, so it can't re-encrypt or swap a blob; every other column stays frozen even for the owner.
 
+### 2.2b Vault Exports (Slice 6.6, ADR-060)
+
+- Asking for an export needs the reveal permission, access to the vault and recent re-verification; it's audited (`vault.exported`). The worker builds it from a task that holds only the export's id.
+- The default format is a WinZip AES (AE-2) ZIP, AES-256 with a random ~170-bit password per export. The "ready" email links to the app (sign-in required, and the requester must still be able to reveal the vault); the password arrives in a separate email. Neither contains the file's URL.
+- Download links last an hour: presigned URLs for S3-compatible storage, or for local storage an HMAC-SHA256 signature under a key derived (HKDF) from the active master key. Files and their rows are deleted after 7 days.
+- Known limits: the `.env` format is plain text, at rest in the volume or bucket until it's deleted and wherever it's downloaded; an unzipped archive is plain text too. A link works for whoever holds it during its hour.
+
 ### 2.3 Encryption Operation (per secret version save)
 
 ```

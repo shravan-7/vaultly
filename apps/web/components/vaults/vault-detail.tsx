@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Pencil, Trash2 } from "lucide-react";
 import { ConfirmDialog, PageHeader, buttonStyles, toast } from "@/components/app";
 import { SecretList } from "@/components/secrets/secret-list";
 import { accessEnds, useNow } from "@/lib/access/expiry";
@@ -11,6 +11,7 @@ import { formatDate } from "@/lib/format";
 import { useDeleteVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Vault } from "@/types";
+import { ExportDialog } from "./export-dialog";
 import { VaultAccessPanel } from "./vault-access";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultLoader } from "./vault-loader";
@@ -39,6 +40,7 @@ function VaultBody({ vault }: { vault: Vault }) {
   const remove = useDeleteVault();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const allowed = useCan();
   const secretCount = vault.secretCount ?? 0;
   const now = useNow();
@@ -55,24 +57,38 @@ function VaultBody({ vault }: { vault: Vault }) {
         title={vault.name}
         description={vault.description || undefined}
         actions={
-          allowed("manage_vaults") && (
+          (allowed("reveal_secrets") || allowed("manage_vaults")) && (
             <>
-              <button
-                type="button"
-                className={buttonStyles.outline}
-                onClick={() => setEditing(true)}
-              >
-                <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-                Edit
-              </button>
-              <button
-                type="button"
-                className={buttonStyles.ghost}
-                onClick={() => setDeleting(true)}
-              >
-                <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                Delete
-              </button>
+              {allowed("reveal_secrets") && (
+                <button
+                  type="button"
+                  className={buttonStyles.outline}
+                  onClick={() => setExporting(true)}
+                >
+                  <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Export
+                </button>
+              )}
+              {allowed("manage_vaults") && (
+                <>
+                  <button
+                    type="button"
+                    className={buttonStyles.outline}
+                    onClick={() => setEditing(true)}
+                  >
+                    <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonStyles.ghost}
+                    onClick={() => setDeleting(true)}
+                  >
+                    <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Delete
+                  </button>
+                </>
+              )}
             </>
           )
         }
@@ -112,6 +128,7 @@ function VaultBody({ vault }: { vault: Vault }) {
       )}
 
       <VaultFormDialog open={editing} onOpenChange={setEditing} vault={vault} />
+      <ExportDialog vault={vault} open={exporting} onOpenChange={setExporting} />
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}

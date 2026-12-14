@@ -1,0 +1,9 @@
+Hi,
+
+Your export of the vault "Prod <DB>" couldn't be prepared. Nothing was exported. Try again from the vault; if it keeps failing, tell your Vaultly administrator.
+
+Open the vault:
+https://app.vaultly.test/verify-email#token=abc123
+
+--
+Vaultly. We never ask for your password by email.

@@ -775,6 +775,31 @@ CREATE TRIGGER audit_logs_no_truncate
 
 ---
 
+### 4.14 vault_exports
+
+Vault export requests (Slice 6.6, ADR-060). The worker builds the file and stores it (`EXPORT_STORAGE`); the row holds where, never the contents or the ZIP's password. Rows and files are deleted 7 days after the request (`expires_at`); the app role may delete them.
+
+```sql
+CREATE TABLE vault_exports (
+    id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id  UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    vault_id      UUID        NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    requested_by  UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    format        TEXT        NOT NULL CHECK (format IN ('zip', 'env')),
+    status        TEXT        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready', 'failed')),
+    storage_key   TEXT,
+    file_name     TEXT,
+    size_bytes    BIGINT,
+    secret_count  INT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ready_at      TIMESTAMPTZ,
+    expires_at    TIMESTAMPTZ NOT NULL DEFAULT now() + interval '7 days',
+    CONSTRAINT vault_exports_ready_chk CHECK ((status = 'ready') = (storage_key IS NOT NULL AND ready_at IS NOT NULL))
+);
+-- One export being prepared at a time per person and vault.
+CREATE UNIQUE INDEX vault_exports_one_pending_idx ON vault_exports (vault_id, requested_by) WHERE status = 'pending';
+```
+
 ## 5. Materialized View
 
 None. A `workspace_usage` view for plan limits was planned (ADR-007) and

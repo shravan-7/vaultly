@@ -105,6 +105,8 @@ export default defineConfig({
         // Any free port, so the E2E worker's health check (Slice 6.3) never
         // clashes with a development worker's.
         WORKER_HEALTH_ADDR: "127.0.0.1:0",
+        // Vault exports (Slice 6.6): the API and worker share this directory.
+        EXPORT_DIR: "./bin/e2e-exports",
         // Sign in with Google against the fake provider (Slice 4.6). The
         // API reaches it lazily, on the first sign-in.
         GOOGLE_CLIENT_ID,

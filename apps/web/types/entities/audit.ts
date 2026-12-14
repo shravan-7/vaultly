@@ -51,7 +51,10 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "share_link.unlock_failed",
     ],
   },
-  { group: "Vaults", actions: ["vault.created", "vault.updated", "vault.deleted"] },
+  {
+    group: "Vaults",
+    actions: ["vault.created", "vault.updated", "vault.deleted", "vault.exported"],
+  },
   {
     group: "Vault access",
     actions: [

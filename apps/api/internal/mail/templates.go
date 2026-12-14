@@ -42,6 +42,12 @@ const (
 
 	// A secret expires within a week (Slice 5.3).
 	TemplateSecretExpiring Template = "secret_expiring"
+
+	// Vault exports (Slice 6.6): ready (with a link to the app), the ZIP's
+	// password (a separate email), and failed.
+	TemplateExportReady    Template = "export_ready"
+	TemplateExportPassword Template = "export_password"
+	TemplateExportFailed   Template = "export_failed"
 )
 
 // subjects holds each template's subject line. A template without one is
@@ -69,6 +75,10 @@ var subjects = map[Template]string{
 	TemplateShareOpened: "A Vaultly share link you made was opened",
 	// No label in the subject or body: labels are sensitive (ADR-046 §6).
 	TemplateSecretExpiring: "A secret in Vaultly expires soon",
+	// Fixed subjects: the vault's name stays out of headers.
+	TemplateExportReady:    "Your Vaultly export is ready",
+	TemplateExportPassword: "The password for your Vaultly export",
+	TemplateExportFailed:   "Your Vaultly export couldn't be prepared",
 }
 
 //go:embed templates/*.tmpl
@@ -121,6 +131,12 @@ type Data struct {
 	SecretLabel string `json:"secretLabel,omitempty"`
 	OpenedAt    string `json:"openedAt,omitempty"`
 	Browser     string `json:"browser,omitempty"`
+
+	// Vault exports (Slice 6.6): what was exported, whether it's encrypted,
+	// and (in its own email) the ZIP's password. EndsAt is when it's deleted.
+	ExportFormat    string `json:"exportFormat,omitempty"`
+	ExportEncrypted bool   `json:"exportEncrypted,omitempty"`
+	Password        string `json:"password,omitempty"`
 }
 
 // RoleArticle is "an" before "admin", else "a".

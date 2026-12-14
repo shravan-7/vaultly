@@ -49,8 +49,15 @@ x-server-env: &server-env
   RATE_LIMIT_AUTH_RPM: ${RATE_LIMIT_AUTH_RPM:-10}
   # Days a secret stays in the trash before the nightly purge (Slice 6.5).
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
-  # Export files (Slice 6.6).
+  # Vault exports (Slice 6.6): the exports volume, or an S3-compatible bucket.
+  EXPORT_STORAGE: ${EXPORT_STORAGE:-local}
   EXPORT_DIR: /var/lib/vaultly/exports
+  AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
+  AWS_REGION: ${AWS_REGION:-}
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT:-}
+  AWS_S3_FORCE_PATH_STYLE: ${AWS_S3_FORCE_PATH_STYLE:-false}
 
 x-healthcheck: &healthcheck
   interval: 10s

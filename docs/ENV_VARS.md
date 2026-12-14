@@ -228,16 +228,20 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`: any SMTP server
 
 ---
 
-### 3.9 AWS S3
+### 3.9 Vault Exports (Slice 6.6, ADR-060)
 
-| Variable                       | Type     | Required | Default | Description                                                                                                                                     |
-| ------------------------------ | -------- | -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AWS_ACCESS_KEY_ID`            | `string` | Yes      | —       | AWS IAM access key ID. The associated IAM user/role must have `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` on the exports bucket.          |
-| `AWS_SECRET_ACCESS_KEY`        | `string` | Yes      | —       | AWS IAM secret access key.                                                                                                                      |
-| `AWS_REGION`                   | `string` | Yes      | —       | AWS region where the S3 bucket is located. Example: `ap-south-1`.                                                                               |
-| `AWS_S3_BUCKET`                | `string` | Yes      | —       | Name of the S3 bucket used for vault exports and audit CSV files. Example: `vaultly-exports-dev`.                                               |
-| `AWS_S3_PRESIGN_TTL_HOURS`     | `int`    | No       | `1`     | TTL for S3 presigned download URLs in hours.                                                                                                    |
-| `AWS_S3_EXPORT_RETENTION_DAYS` | `int`    | No       | `7`     | Number of days before exported files are deleted from S3 (enforced via S3 lifecycle policy — this variable is informational for the app layer). |
+Exports are built by the worker and downloaded through the API (local storage) or straight from the bucket (S3). Files are deleted 7 days after the request; download links last an hour. Both are fixed.
+
+| Variable                  | Type     | Required        | Default          | Description |
+| ------------------------- | -------- | --------------- | ---------------- | ----------- |
+| `EXPORT_STORAGE`          | `string` | No              | `local`          | `local`: files in `EXPORT_DIR`, served by the API through signed links. `s3`: any S3-compatible bucket, downloaded through presigned URLs. |
+| `EXPORT_DIR`              | `string` | With `local`    | `./data/exports` | A directory the API and the worker share (the Compose stack's `exports` volume, `/var/lib/vaultly/exports`). Files are written `0600`. |
+| `AWS_S3_BUCKET`           | `string` | With `s3`       | —                | The bucket. Give its credentials only `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on it, and keep it private. |
+| `AWS_REGION`              | `string` | With `s3`       | —                | The bucket's region (any value the service accepts, e.g. `us-east-1`, for most S3-compatible services). |
+| `AWS_ACCESS_KEY_ID`       | `string` | With `s3`       | —                | Access key for the bucket. |
+| `AWS_SECRET_ACCESS_KEY`   | `string` | With `s3`       | —                | Its secret. |
+| `AWS_S3_ENDPOINT`         | `string` | No              | —                | A non-AWS service's URL (MinIO, Cloudflare R2, Backblaze B2, SeaweedFS…). https outside development: browsers download from it. |
+| `AWS_S3_FORCE_PATH_STYLE` | `bool`   | No              | `false`          | Path-style URLs (`endpoint/bucket/key`), which most self-hosted S3 servers need. |
 
 ---
 
@@ -405,12 +409,14 @@ Quick reference — all variables, their service, and whether they are required.
 | `EMAIL_OTP_TTL_MINUTES`              | api         | ❌       |
 | `EMAIL_OTP_MAX_ATTEMPTS`             | api         | ❌       |
 | `EMAIL_INVITE_TTL_HOURS`             | api         | ❌       |
-| `AWS_ACCESS_KEY_ID`                  | worker      | ✅       |
-| `AWS_SECRET_ACCESS_KEY`              | worker      | ✅       |
-| `AWS_REGION`                         | worker      | ✅       |
-| `AWS_S3_BUCKET`                      | worker      | ✅       |
-| `AWS_S3_PRESIGN_TTL_HOURS`           | worker      | ❌       |
-| `AWS_S3_EXPORT_RETENTION_DAYS`       | worker      | ❌       |
+| `EXPORT_STORAGE`                     | api, worker | ❌       |
+| `EXPORT_DIR`                         | api, worker | ❌*      |
+| `AWS_ACCESS_KEY_ID`                  | api, worker | ❌*      |
+| `AWS_SECRET_ACCESS_KEY`              | api, worker | ❌*      |
+| `AWS_REGION`                         | api, worker | ❌*      |
+| `AWS_S3_BUCKET`                      | api, worker | ❌*      |
+| `AWS_S3_ENDPOINT`                    | api, worker | ❌       |
+| `AWS_S3_FORCE_PATH_STYLE`            | api, worker | ❌       |
 | `WORKER_CONCURRENCY`                 | worker      | ❌       |
 | `WORKER_QUEUE_DEFAULT_PRIORITY`      | worker      | ❌       |
 | `WORKER_QUEUE_CRITICAL_PRIORITY`     | worker      | ❌       |

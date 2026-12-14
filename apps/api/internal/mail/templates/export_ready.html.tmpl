@@ -1,0 +1,7 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your export of the vault <strong>{{.VaultName}}</strong> in the workspace <strong>{{.WorkspaceName}}</strong> is ready: {{.ExportFormat}}. Download it from Vaultly; you'll be asked to sign in. It's deleted on {{.EndsAt}}.</p>
+{{if .ExportEncrypted}}<p style="margin:0 0 16px;">Its password is in a separate email.</p>{{end}}
+{{template "button" (button .Link "Download the export")}}
+<p style="margin:0 0 16px;">Didn't ask for this? Someone may be using your account: change your password, and tell your workspace's owner.</p>
+{{template "footer" .}}

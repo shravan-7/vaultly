@@ -545,6 +545,22 @@ type Vault struct {
 	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
 }
 
+type VaultExport struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	VaultID     pgtype.UUID        `json:"vault_id"`
+	RequestedBy pgtype.UUID        `json:"requested_by"`
+	Format      string             `json:"format"`
+	Status      string             `json:"status"`
+	StorageKey  pgtype.Text        `json:"storage_key"`
+	FileName    pgtype.Text        `json:"file_name"`
+	SizeBytes   pgtype.Int8        `json:"size_bytes"`
+	SecretCount pgtype.Int4        `json:"secret_count"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ReadyAt     pgtype.Timestamptz `json:"ready_at"`
+	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+}
+
 type VaultMembership struct {
 	ID              pgtype.UUID        `json:"id"`
 	WorkspaceID     pgtype.UUID        `json:"workspace_id"`

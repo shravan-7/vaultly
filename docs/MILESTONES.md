@@ -948,12 +948,12 @@ An operator can replace the master key without losing data or stopping the insta
 Export a vault as an encrypted ZIP or a `.env` file, stored on local disk or S3-compatible storage.
 
 **Acceptance Criteria:**
-- [ ] A vault can be exported as an encrypted ZIP; its password is emailed separately from the download link
-- [ ] The `.env` export includes API key and environment file secrets
-- [ ] Exports run in the worker; the requester gets an email when the file is ready
-- [ ] `EXPORT_STORAGE=local` (default) writes to a volume and serves the file through a signed link valid for 1 hour; `EXPORT_STORAGE=s3` uses presigned URLs on any S3-compatible service
-- [ ] Export files are deleted after 7 days, with either storage
-- [ ] Exporting needs the reveal permission and is audited as `vault.exported`
+- [x] A vault can be exported as an encrypted ZIP; its password is emailed separately from the download link
+- [x] The `.env` export includes API key and environment file secrets
+- [x] Exports run in the worker; the requester gets an email when the file is ready
+- [x] `EXPORT_STORAGE=local` (default) writes to a volume and serves the file through a signed link valid for 1 hour; `EXPORT_STORAGE=s3` uses presigned URLs on any S3-compatible service
+- [x] Export files are deleted after 7 days, with either storage
+- [x] Exporting needs the reveal permission and is audited as `vault.exported`
 
 ### Slice 6.7: Releases
 
