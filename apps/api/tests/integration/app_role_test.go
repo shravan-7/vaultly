@@ -5,6 +5,8 @@ package integration
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -96,4 +98,35 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 	var after int
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE workspace_id = $1`, e.ws).Scan(&after))
 	assert.Equal(t, before, after, "the history is intact")
+}
+
+// Every table the app deletes from (a DELETE in sqlc/queries) is one
+// app-role.sql grants DELETE on. Found by the upgrade test (Slice 6.7):
+// the other suites connect as the owner, so a missing grant only shows in
+// production, where the app connects as vaultly_app.
+func TestAppRole_GrantsEveryDeleteTheAppMakes(t *testing.T) {
+	ctx := t.Context()
+	script, err := os.ReadFile("../../scripts/db/app-role.sql")
+	require.NoError(t, err)
+	_, err = app.pool.Exec(ctx, string(script))
+	require.NoError(t, err)
+
+	files, err := filepath.Glob("../../sqlc/queries/*.sql")
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	deleteFrom := regexp.MustCompile(`(?i)DELETE\s+FROM\s+([a-z_]+)`)
+	tables := map[string]bool{}
+	for _, f := range files {
+		sql, readErr := os.ReadFile(f) //nolint:gosec // G304: the repo's own query files
+		require.NoError(t, readErr)
+		for _, m := range deleteFrom.FindAllStringSubmatch(string(sql), -1) {
+			tables[m[1]] = true
+		}
+	}
+	require.NotEmpty(t, tables)
+	for table := range tables {
+		var can bool
+		require.NoError(t, app.pool.QueryRow(ctx, `SELECT has_table_privilege('vaultly_app', $1, 'DELETE')`, table).Scan(&can))
+		assert.Truef(t, can, "the app deletes from %s, but app-role.sql doesn't grant it DELETE", table)
+	}
 }

@@ -45,6 +45,9 @@ GRANT USAGE ON SCHEMA public TO vaultly_app;
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO vaultly_app;
 REVOKE DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM vaultly_app;
 GRANT DELETE ON refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens, share_links, share_link_views, saved_filters TO vaultly_app;
+-- Two-factor backup codes are replaced as a set (Slice 4.2), and a Google or
+-- GitHub sign-in is unlinked (Slices 4.6, 4.7): neither is history.
+GRANT DELETE ON user_backup_codes, oauth_accounts TO vaultly_app;
 -- Vault exports (Slice 6.6) are files, not history: the worker deletes them
 -- (and their rows) after 7 days.
 DO $$
