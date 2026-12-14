@@ -1,0 +1,12 @@
+# gitleaks: findings reviewed and confirmed false positives before going
+# public (2026-12-14, ADR-056 decision 10, Slice 6.7). Test fixtures with
+# fake values, and the export password alphabet. Format: commit:file:rule:line.
+10638d6d389724f4a68e12073417e05e0dbb4fd2:apps/api/internal/mail/templates_test.go:generic-api-key:35
+10638d6d389724f4a68e12073417e05e0dbb4fd2:apps/api/internal/export/s3_integration_test.go:generic-api-key:54
+10638d6d389724f4a68e12073417e05e0dbb4fd2:apps/api/internal/export/aeszip_test.go:stripe-access-token:59
+10638d6d389724f4a68e12073417e05e0dbb4fd2:apps/api/internal/export/aeszip_test.go:stripe-access-token:82
+10638d6d389724f4a68e12073417e05e0dbb4fd2:apps/api/internal/export/aeszip_test.go:stripe-access-token:113
+10638d6d389724f4a68e12073417e05e0dbb4fd2:apps/api/internal/export/build.go:generic-api-key:150
+77fc0882caa6d7746788e5e8973466dd21e65037:apps/api/internal/mail/pipeline_test.go:generic-api-key:46
+af2ade93a4936d5d98d80d4fdbc56c4248fbda69:apps/api/internal/api/router/logpath_test.go:generic-api-key:6
+3ef376423750eed46e0465cdf44130081de91020:apps/api/internal/service/user_test.go:generic-api-key:140
