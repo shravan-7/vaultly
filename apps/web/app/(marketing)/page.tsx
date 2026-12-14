@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SealButton } from "@/components/marketing";
-import { LICENSE_SPDX, SOURCE_URL } from "@/lib/site";
+import { LICENSE_SPDX } from "@/lib/site";
+import { getSourceUrl } from "@/lib/site-server";
 
 export const metadata: Metadata = {
   title: {
@@ -105,7 +106,8 @@ function LedgerRow({ row }: { row: (typeof ledger)[number] }) {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const sourceUrl = await getSourceUrl();
   return (
     <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
       {/* First viewport: offer + the sealed transfer, torn open */}
@@ -428,7 +430,7 @@ export default function HomePage() {
           </dl>
           <div className="mt-10">
             <a
-              href={SOURCE_URL}
+              href={sourceUrl}
               className="env-num border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
             >
               Read the source

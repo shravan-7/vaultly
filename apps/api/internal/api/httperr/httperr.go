@@ -65,7 +65,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError,
+	fromAccountEmailError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -367,6 +367,20 @@ func fromSavedFilterError(err error) *apperrors.AppError {
 func fromAuditError(err error) *apperrors.AppError {
 	if errors.Is(err, service.ErrInvalidAuditCursor) {
 		return apperrors.ValidationError("The cursor is invalid; start again from the first page.", "cursor")
+	}
+	return nil
+}
+
+// fromSignupError maps the signup policy's refusals (ADR-056): 403, each
+// with its own code so the sign-up page can say what to do.
+func fromSignupError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrSignupClosed):
+		return apperrors.New(apperrors.ErrSignupClosed, "This instance isn't taking new accounts. Ask its administrator.", http.StatusForbidden)
+	case errors.Is(err, service.ErrSignupInviteRequired):
+		return apperrors.New(apperrors.ErrSignupInviteRequired, "This instance is invite-only. Sign up with the address your invitation was sent to.", http.StatusForbidden)
+	case errors.Is(err, service.ErrSignupDomainNotAllowed):
+		return apperrors.New(apperrors.ErrSignupDomainNotAllowed, "This instance only takes accounts from certain email domains.", http.StatusForbidden)
 	}
 	return nil
 }

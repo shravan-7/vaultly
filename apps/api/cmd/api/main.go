@@ -148,6 +148,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		WithTwoFactor(svcs.twoFactor)
 	return router.Handlers{
 		Health:      handler.NewHealthHandler(db, rdb),
+		Instance:    handler.NewInstanceHandler(svcs.signup),
 		User:        userHandler,
 		TwoFactor:   handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
 		Reverify:    handler.NewReverifyHandler(svcs.reverify),
@@ -269,6 +270,7 @@ func setupLogLevelToggle(atom *zap.AtomicLevel, log *zap.Logger) {
 // auth middleware.
 type services struct {
 	user         *service.UserService
+	signup       *service.SignupPolicy
 	refresh      *service.RefreshTokenService
 	accessTokens *service.AccessTokenService
 	sessions     *service.SessionRevoker
@@ -285,6 +287,16 @@ type services struct {
 	twoFactor    *service.TwoFactorService
 	reverify     *service.ReverifyService
 	oauth        *service.OAuthService
+}
+
+// newSignupPolicy decides who may create an account (ADR-056), for password
+// registration and social sign-up alike; it's set on users.
+func newSignupPolicy(db *database.Pool, tx service.Transactor, cfg *config.Config, users *service.UserService) *service.SignupPolicy {
+	signup := service.NewSignupPolicy(postgres.NewSignupStore(db), tx, service.SignupRules{
+		Mode: cfg.SignupMode, Domains: cfg.SignupAllowedDomains,
+	})
+	users.SetSignupPolicy(signup)
+	return signup
 }
 
 // newServices wires the four narrow stores into the refresh, access-token,
@@ -315,6 +327,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	accountEmails := service.NewAccountEmails(singleUseTokenStore, outbox, ratelimit.NewRedisCooldown(rdb.Client), log)
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor,
 		accountEmails, log)
+	signup := newSignupPolicy(db, transactor, cfg, userService)
 	vaultStore := postgres.NewVaultStore(db)
 	auditStore := postgres.NewAuditStore(db)
 	secretStore := postgres.NewSecretStore(db)
@@ -331,14 +344,14 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		Challenges: mfachallenge.NewRedisStore(rdb.Client), EmailCodes: mfachallenge.NewEmailCodes(rdb.Client), Guard: loginGuard, Sessions: sessionRevoker,
 		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: log,
 	})
-	reverifyMarks := mfachallenge.NewReverifyMarks(rdb.Client)
 	return services{
 		oauth: service.NewOAuthService(&service.OAuthDeps{
 			Providers: newOAuthProviders(cfg), Flows: oauth.NewFlows(rdb.Client), Accounts: postgres.NewOAuthStore(db),
-			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log,
+			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log, Signup: signup,
 		}),
+		signup:       signup,
 		twoFactor:    twoFactor,
-		reverify:     service.NewReverifyService(refreshService, reverifyMarks, twoFactor),
+		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,
 		refresh:      refreshService,
 		accessTokens: accessTokenService,

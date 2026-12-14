@@ -18,6 +18,7 @@ type Querier interface {
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
+	AnyUserExists(ctx context.Context) (bool, error)
 	// The expiry job's warning (Slice 5.3): live secrets expiring within 7 days
 	// and not yet warned of are marked warned and returned, so each is warned of
 	// once per expiry date, even if two workers run at once (SKIP LOCKED).
@@ -156,6 +157,8 @@ type Querier interface {
 	// workspace" (404) from "not yours" (403). secret_count counts only the
 	// vaults user_id can open (ADR-044).
 	GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDParams) (GetWorkspaceByIDRow, error)
+	// An open invitation (not accepted, revoked or expired) to a live workspace.
+	HasPendingInvite(ctx context.Context, email string) (bool, error)
 	// Whether the user is an owner or admin of any live workspace: they must
 	// keep a second factor (Slice 4.5, ADR-052).
 	HoldsManagerRole(ctx context.Context, userID pgtype.UUID) (bool, error)
@@ -261,6 +264,10 @@ type Querier interface {
 	// joined version row would still be the pre-wait one, so the re-check would
 	// drop the secret. The current version is read by the next statement.
 	LockSecretForUpdate(ctx context.Context, arg LockSecretForUpdateParams) (LockSecretForUpdateRow, error)
+	// Signup policy (ADR-056).
+	// Serializes signups to the end of the transaction, so two "first accounts"
+	// on an empty instance can't both be admitted.
+	LockSignups(ctx context.Context) error
 	// Two-factor authentication (Slice 4.2, ADR-049).
 	// A user's second-factor state, locked for a change or a check.
 	LockTwoFactor(ctx context.Context, id pgtype.UUID) (LockTwoFactorRow, error)

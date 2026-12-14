@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/mail"
 	"net/url"
 	"os"
@@ -33,10 +34,16 @@ var (
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
 	errInvalidWebURL          = errors.New("APP_WEB_URL must be an absolute http(s) URL with no path, e.g. http://localhost:3000 (https outside development)")
 	errInvalidMailDriver      = errors.New("MAIL_DRIVER must be one of: resend, smtp")
-	errSMTPInProduction       = errors.New("MAIL_DRIVER=smtp is for local development (Mailpit); production sends with resend")
+	errInvalidSMTPTLS         = errors.New("SMTP_TLS must be one of: starttls, tls, none")
+	errSMTPInsecure           = errors.New("SMTP_TLS=none sends email, including sign-in codes, unencrypted: outside development it needs SMTP_ALLOW_INSECURE=true")
+	errSMTPAuthHalfSet        = errors.New("SMTP_USERNAME and SMTP_PASSWORD must be set together")
+	errSMTPAuthPlaintext      = errors.New("SMTP credentials are only sent over TLS: with SMTP_USERNAME set, SMTP_TLS must be starttls or tls (unless SMTP_ADDR is localhost)")
+	errInvalidSMTPAddr        = errors.New("SMTP_ADDR must be host:port")
+	errInvalidSignupMode      = errors.New("SIGNUP_MODE must be one of: open, invite, closed")
+	errInvalidSignupDomain    = errors.New("SIGNUP_ALLOWED_DOMAINS must be a comma-separated list of domains, e.g. example.com,example.org")
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
 	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
-	errDefaultEmailFrom       = errors.New("MAIL_DRIVER=resend needs EMAIL_FROM_ADDRESS set to a sender verified in your Resend account")
+	errDefaultEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be set to a real sender address outside development (with Resend, one verified in your account)")
 	errGoogleHalfConfigured   = errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be set together")
 	errInvalidGoogleRedirect  = errors.New("GOOGLE_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/google/callback (https outside development)")
 	errGoogleIssuerNotDev     = errors.New("GOOGLE_ISSUER_URL is a development-only override (APP_ENV=development)")
@@ -45,11 +52,25 @@ var (
 	errGitHubURLNotDev        = errors.New("GITHUB_URL and GITHUB_API_URL are development-only overrides (APP_ENV=development)")
 )
 
-// Mail drivers (ADR-040): Resend in deployed environments, plain SMTP to
-// Mailpit for local development.
+// Mail drivers (ADR-040, ADR-056): Resend, or any SMTP server (Mailpit in
+// local development).
 const (
 	MailDriverResend = "resend"
 	MailDriverSMTP   = "smtp"
+)
+
+// SMTP transport security (SMTP_TLS).
+const (
+	SMTPTLSStartTLS = "starttls" // upgrade a plain connection; refuse a server that can't
+	SMTPTLSImplicit = "tls"      // TLS from the first byte (usually port 465)
+	SMTPTLSNone     = "none"     // plaintext: development, or SMTP_ALLOW_INSECURE
+)
+
+// Signup modes (SIGNUP_MODE, ADR-056): who may create an account.
+const (
+	SignupOpen   = "open"   // anyone
+	SignupInvite = "invite" // only an email with a pending workspace invitation
+	SignupClosed = "closed" // nobody (except the first account on an empty instance)
 )
 
 // DefaultEmailFromAddress is EMAIL_FROM_ADDRESS's local-development default.
@@ -135,6 +156,17 @@ type Config struct {
 	EmailFromAddress string `env:"EMAIL_FROM_ADDRESS" envDefault:"no-reply@vaultly.localhost"` // DefaultEmailFromAddress
 	EmailFromName    string `env:"EMAIL_FROM_NAME" envDefault:"Vaultly"`
 	SMTPAddr         string `env:"SMTP_ADDR" envDefault:"localhost:1025"`
+	// SMTPTLS is starttls, tls or none. Unset: none in development (Mailpit),
+	// starttls elsewhere. Resolved in Load.
+	SMTPTLS           string `env:"SMTP_TLS"`
+	SMTPUsername      string `env:"SMTP_USERNAME"`
+	SMTPPassword      string `env:"SMTP_PASSWORD"`
+	SMTPAllowInsecure bool   `env:"SMTP_ALLOW_INSECURE" envDefault:"false"`
+
+	// Signup control (ADR-056). SignupAllowedDomains is parsed in Load from
+	// the comma-separated SIGNUP_ALLOWED_DOMAINS (lower-cased; empty = any).
+	SignupMode           string   `env:"SIGNUP_MODE" envDefault:"open"`
+	SignupAllowedDomains []string `env:"-"`
 	// EmailInviteTTLHours is how long a workspace invite link stays valid
 	// (Slice 2.5).
 	EmailInviteTTLHours int `env:"EMAIL_INVITE_TTL_HOURS" envDefault:"48"`
@@ -242,6 +274,17 @@ func Load() (*Config, error) {
 	// parsed slice. TrustedProxies defaults to loopback-only when unset.
 	cfg.TrustedProxies = parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
 	cfg.CORSAllowedOrigins = parseCORSAllowedOrigins(os.Getenv("APP_CORS_ORIGINS"))
+	domains, err := parseSignupDomains(os.Getenv("SIGNUP_ALLOWED_DOMAINS"))
+	if err != nil {
+		return nil, fmt.Errorf("config validation failed: %w", err)
+	}
+	cfg.SignupAllowedDomains = domains
+	if cfg.SMTPTLS == "" {
+		cfg.SMTPTLS = SMTPTLSStartTLS
+		if cfg.AppEnv == AppEnvDevelopment {
+			cfg.SMTPTLS = SMTPTLSNone
+		}
+	}
 
 	resolveDeprecated(&cfg)
 
@@ -301,6 +344,23 @@ func parseCORSAllowedOrigins(raw string) []string {
 	return splitCSV(raw, nil)
 }
 
+// parseSignupDomains reads SIGNUP_ALLOWED_DOMAINS: a comma-separated list of
+// bare domains (no @, no scheme), lower-cased. Empty means any domain.
+func parseSignupDomains(raw string) ([]string, error) {
+	var out []string
+	for _, d := range splitCSV(raw, nil) {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if d == "" {
+			continue
+		}
+		if strings.ContainsAny(d, "@/: ") || !strings.Contains(d, ".") || strings.HasPrefix(d, ".") || strings.HasSuffix(d, ".") {
+			return nil, errInvalidSignupDomain
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
 func validate(cfg *Config) error {
 	// Required fields
 	if cfg.DatabaseURL == "" {
@@ -331,7 +391,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateArgon2Params, validateGoogle, validateGitHub} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -398,11 +458,7 @@ func validateMail(cfg *Config) error {
 		return errInvalidWebURL
 	}
 	switch cfg.MailDriver {
-	case MailDriverResend:
-	case MailDriverSMTP:
-		if cfg.IsProduction() {
-			return errSMTPInProduction
-		}
+	case MailDriverResend, MailDriverSMTP:
 	default:
 		return errInvalidMailDriver
 	}
@@ -410,10 +466,68 @@ func validateMail(cfg *Config) error {
 	if err != nil || addr.Name != "" {
 		return errMissingEmailFrom
 	}
-	if cfg.MailDriver == MailDriverResend && addr.Address == DefaultEmailFromAddress {
+	// The development default would bounce or be refused anywhere real.
+	if addr.Address == DefaultEmailFromAddress && (cfg.MailDriver == MailDriverResend || cfg.AppEnv != AppEnvDevelopment) {
 		return errDefaultEmailFrom
 	}
 	return nil
+}
+
+// validateSMTP checks the SMTP settings (ADR-056: any SMTP server works in
+// production). Plaintext is development-only unless the operator opts in:
+// emails carry sign-in codes and reset links.
+func validateSMTP(cfg *Config) error {
+	if cfg.MailDriver != MailDriverSMTP {
+		return nil
+	}
+	if err := validateSMTPTLS(cfg); err != nil {
+		return err
+	}
+	if (cfg.SMTPUsername == "") != (cfg.SMTPPassword == "") {
+		return errSMTPAuthHalfSet
+	}
+	host, port, err := net.SplitHostPort(cfg.SMTPAddr)
+	if err != nil || host == "" || port == "" {
+		return errInvalidSMTPAddr
+	}
+	// net/smtp refuses AUTH PLAIN without TLS except to localhost; fail at
+	// startup rather than on every send.
+	if cfg.SMTPUsername != "" && cfg.SMTPTLS == SMTPTLSNone && !isLoopbackHost(host) {
+		return errSMTPAuthPlaintext
+	}
+	return nil
+}
+
+// validateSMTPTLS checks SMTP_TLS: plaintext only in development, or with
+// SMTP_ALLOW_INSECURE.
+func validateSMTPTLS(cfg *Config) error {
+	switch cfg.SMTPTLS {
+	case SMTPTLSStartTLS, SMTPTLSImplicit:
+		return nil
+	case SMTPTLSNone:
+		if cfg.AppEnv != AppEnvDevelopment && !cfg.SMTPAllowInsecure {
+			return errSMTPInsecure
+		}
+		return nil
+	default:
+		return errInvalidSMTPTLS
+	}
+}
+
+// isLoopbackHost reports whether net/smtp will send AUTH PLAIN to host
+// without TLS: exactly localhost, 127.0.0.1 or ::1 (smtp.PlainAuth's rule).
+func isLoopbackHost(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
+// validateSignup checks SIGNUP_MODE (ADR-056).
+func validateSignup(cfg *Config) error {
+	switch cfg.SignupMode {
+	case SignupOpen, SignupInvite, SignupClosed:
+		return nil
+	default:
+		return errInvalidSignupMode
+	}
 }
 
 // validWebOrigin reports whether raw is a bare origin (scheme and host, at

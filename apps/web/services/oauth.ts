@@ -79,6 +79,10 @@ function messages(name: string): Record<string, string> {
     account_exists: `An account with this email already exists. Sign in with your password, then link ${name} in Settings → Security.`,
     identity_taken: `That ${name} account is already linked to another Vaultly account.`,
     already_linked: `${name} is already linked to your account.`,
+    signup_closed:
+      "This instance isn't taking new accounts. Ask whoever runs it to create one for you.",
+    signup_invite_required: `This instance is invite-only, and there's no invitation for that ${name} account's email address.`,
+    signup_domain_not_allowed: `This instance only takes accounts from certain email domains, and that ${name} account's isn't one.`,
   };
 }
 

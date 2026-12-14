@@ -170,7 +170,7 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 
 ### POST /auth/register
 
-Register a new user account. Creates a personal workspace automatically.
+Register a new user account. The instance's signup policy must admit the email (ADR-056): `SIGNUP_MODE` open, invite (a pending invitation for that address) or closed, and `SIGNUP_ALLOWED_DOMAINS`. The first account on an empty instance is always admitted, whatever the mode; the domain list still applies.
 
 **Auth required:** No
 
@@ -201,7 +201,31 @@ Register a new user account. Creates a personal workspace automatically.
 }
 ```
 
-**Errors:** `validation_error`, `conflict` (email already registered)
+**Errors:** `validation_error`, `conflict` (email already registered), `403 signup_closed`, `403 signup_invite_required`, `403 signup_domain_not_allowed`
+
+---
+
+### GET /instance
+
+What the sign-up page needs before anyone types (ADR-056). Public, `Cache-Control: no-store`.
+
+**Auth required:** No
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "signupMode": "invite",
+    "setupRequired": false,
+    "signupDomainsRestricted": true
+  }
+}
+```
+
+- `signupMode`: `open`, `invite` or `closed`.
+- `setupRequired`: the instance has no account yet, so the next registration is admitted whatever the mode.
+- `signupDomainsRestricted`: only some email domains may sign up. The list itself isn't returned.
 
 ---
 
@@ -485,7 +509,7 @@ Account matching:
 
 Two-factor still applies: a provider sign-in for an account with two-factor on gets the same challenge as a password (`POST /auth/2fa/verify`).
 
-The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`.
+The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`, and, when a new account would be created, the signup refusals `signup_closed`, `signup_invite_required`, `signup_domain_not_allowed` (ADR-056).
 
 #### GET /auth/oauth/providers
 

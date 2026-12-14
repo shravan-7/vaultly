@@ -10,7 +10,7 @@ import type { MetadataRoute } from "next";
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = process.env.NEXT_PUBLIC_WEB_URL ?? "https://vaultly.dev";
-  const routes = ["/", "/features", "/security", "/contact", "/privacy", "/terms"];
+  const routes = ["/", "/features", "/security"];
 
   return routes.map((route) => ({
     url: `${base}${route}`,

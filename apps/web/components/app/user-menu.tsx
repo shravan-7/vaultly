@@ -3,8 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsUpDown, LogOut, MonitorSmartphone, Settings } from "lucide-react";
+import { ChevronsUpDown, Code, LogOut, MonitorSmartphone, Settings } from "lucide-react";
 import { toast } from "@/components/app/toast";
+import { useSourceUrl } from "@/components/site-context";
 import { useSession } from "@/lib/auth";
 
 /**
@@ -30,6 +31,7 @@ function initialsFor(fullName: string, email: string) {
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, logout, logoutEverywhere } = useSession();
+  const sourceUrl = useSourceUrl();
   const [signingOut, setSigningOut] = useState<"here" | "everywhere" | null>(null);
 
   // Pre-hydration (persisted session not yet read): skeleton bars where
@@ -127,6 +129,19 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                   className="text-env-cream-dim"
                 />
                 Settings
+              </Menu.LinkItem>
+              {/* AGPL §13: everyone using the instance can get its source. */}
+              <Menu.LinkItem
+                render={<a href={sourceUrl} target="_blank" rel="noopener noreferrer" />}
+                className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
+              >
+                <Code
+                  size={16}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                  className="text-env-cream-dim"
+                />
+                Source code
               </Menu.LinkItem>
               <Menu.Item
                 onClick={handleSignOut}

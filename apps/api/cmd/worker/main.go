@@ -175,7 +175,9 @@ func newEmailDispatcher(cfg *config.Config, log *zap.Logger) (*mail.Dispatcher, 
 		}
 		sender = resend
 	default:
-		sender = mail.NewSMTPSender(cfg.SMTPAddr, from)
+		sender = mail.NewSMTPSender(cfg.SMTPAddr, from, mail.SMTPOptions{
+			Security: cfg.SMTPTLS, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword,
+		})
 	}
 	return mail.NewDispatcher(sender, cipher, log), nil
 }

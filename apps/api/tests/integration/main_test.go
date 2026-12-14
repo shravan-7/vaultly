@@ -116,7 +116,10 @@ type testApp struct {
 	// expiryWarnMail records the warning emails.
 	secretExpiry   *service.SecretExpiryService
 	expiryWarnMail *mock.SecretExpiryMailer
-	client         *http.Client // no cookie jar: refresh token is ferried explicitly
+	// signup is the instance's signup policy (ADR-056); tests switch its
+	// rules and restore them.
+	signup *service.SignupPolicy
+	client *http.Client // no cookie jar: refresh token is ferried explicitly
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -254,6 +257,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	mailer, cooldown := mock.NewAccountMailer(), mock.NewEmailCooldown()
 	accountEmails := service.NewAccountEmails(singleUseStore, mailer, cooldown, logger)
 	userSvc := service.NewUserService(userStore, singleUseStore, sessions, loginGuard, hasher, transactor, accountEmails, logger)
+	// Open signup, like a default instance; TestSignup_* switch modes
+	// (ADR-056).
+	signup := service.NewSignupPolicy(postgres.NewSignupStore(dbPool), transactor, service.SignupRules{Mode: service.SignupOpen})
+	userSvc.SetSignupPolicy(signup)
 
 	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
@@ -342,9 +349,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			}),
 		},
 		Flows: oauth.NewFlows(rdb), Accounts: postgres.NewOAuthStore(dbPool), Users: userStore,
-		Tx: transactor, Emails: accountEmails, Log: logger,
+		Tx: transactor, Emails: accountEmails, Log: logger, Signup: signup,
 	})
 	handlers := router.Handlers{
+		Instance:  handler.NewInstanceHandler(signup),
 		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
 		Health:    healthHandler,
 		User:      userHandler,
@@ -397,6 +405,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 
 	return &testApp{
+		signup: signup,
 		// The suite's server: every auth request still runs through the real
 		// limiter (and gets its headers), with a budget no test reaches.
 		// TestAuthRateLimit_* builds its own tight-limit server via buildRouter.
@@ -535,17 +544,22 @@ func (a *testApp) do(t *testing.T, method, path string, body any, opts ...reques
 // already canceled by the time Cleanup functions run.
 func (a *testApp) resetTables(t *testing.T) {
 	t.Helper()
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		// audit_logs is append-only (ADR-035): resets go through its one
-		// deliberate door, vaultly.audit_purge, set for this transaction only.
-		_, err := a.pool.Exec(ctx, `BEGIN;
+	t.Cleanup(func() { a.truncateAll(t) })
+}
+
+// truncateAll empties the tables now. resetTables does it after a test;
+// a test that needs an empty instance (no users) calls it first too.
+func (a *testApp) truncateAll(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// audit_logs is append-only (ADR-035): resets go through its one
+	// deliberate door, vaultly.audit_purge, set for this transaction only.
+	_, err := a.pool.Exec(ctx, `BEGIN;
 SET LOCAL vaultly.audit_purge = 'on';
 TRUNCATE audit_logs, share_links, secret_versions, secrets, vault_memberships, access_requests, vaults, workspace_invites, workspace_memberships, workspaces, users, refresh_tokens, password_resets, email_verification_tokens, revoked_access_tokens RESTART IDENTITY CASCADE;
 COMMIT;`)
-		require.NoError(t, err)
-	})
+	require.NoError(t, err)
 }
 
 // decodeData unmarshals the envelope's data field into target. Fails the test

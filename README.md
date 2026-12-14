@@ -90,8 +90,7 @@ make dev-worker   # worker
 make dev-web      # web app on :3000
 ```
 
-Emails land in Mailpit at http://localhost:8025. (Production currently
-requires Resend for email; any SMTP server arrives with Milestone 6.) Every setting is described in
+Emails land in Mailpit at http://localhost:8025. Every setting is described in
 [ENV_VARS.md](docs/ENV_VARS.md).
 
 ## Documentation

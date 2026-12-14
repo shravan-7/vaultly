@@ -64,7 +64,6 @@ test("invite a viewer by email; they sign up, verify, accept, and can't reveal",
   await guest.locator("#email").fill(invitee);
   await guest.locator("#password").fill(PASSWORD);
   await guest.locator("#confirmPassword").fill(PASSWORD);
-  await guest.locator("#terms").check();
   await guest.getByRole("button", { name: "Create account" }).click();
   await guest.getByRole("link", { name: "Continue to sign in" }).click();
   await guest.waitForURL("**/signin?next=%2Finvite");

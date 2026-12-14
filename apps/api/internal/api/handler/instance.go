@@ -1,0 +1,38 @@
+package handler
+
+import (
+	"net/http"
+
+	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/api/httperr"
+	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/pkg/response"
+)
+
+// InstanceHandler serves what the web app must know about this instance
+// before anyone signs in (ADR-056).
+type InstanceHandler struct {
+	signup *service.SignupPolicy
+}
+
+// NewInstanceHandler returns an InstanceHandler.
+func NewInstanceHandler(signup *service.SignupPolicy) *InstanceHandler {
+	return &InstanceHandler{signup: signup}
+}
+
+// Get handles GET /api/v1/instance: the signup mode, whether the instance
+// still needs its first account, and whether signup is limited to some
+// email domains (the list itself isn't disclosed). Public, never cached.
+func (h *InstanceHandler) Get(w http.ResponseWriter, r *http.Request) {
+	status, err := h.signup.Status(r.Context())
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to read the instance settings."))
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	response.Success(w, http.StatusOK, dto.InstanceResponse{
+		SignupMode:              status.Mode,
+		SetupRequired:           status.SetupRequired,
+		SignupDomainsRestricted: status.DomainsRestricted,
+	})
+}
