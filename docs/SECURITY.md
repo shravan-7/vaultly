@@ -45,7 +45,7 @@
 | **Authenticated non-member**          | Valid account but no access to target vault                          | Tenant isolation, RBAC, workspace scoping on all queries          |
 | **Compromised member account**        | Valid credentials; attempts privilege escalation                     | RBAC enforcement in service layer, audit log, 2FA                 |
 | **Database read access**              | Attacker reads DB directly (SQL injection, backup leak)              | All sensitive values AES-encrypted; no plaintext secrets in DB    |
-| **Environment variable exfiltration** | Attacker reads process env (container escape, misconfigured secrets) | Master key rotation (Slice 6.4); secrets manager in prod          |
+| **Environment variable exfiltration** | Attacker reads process env (container escape, misconfigured secrets) | Master key rotation (§2.2a); secrets manager in prod              |
 | **Insider threat**                    | Malicious admin with legitimate access                               | Immutable audit log, per-action logging, CSV export trail         |
 | **Share link interception**           | Attacker obtains a cross-org share link URL                          | Optional password protection, short TTLs, view limits, revocation |
 
@@ -73,18 +73,33 @@ This is implemented using Go's standard library (`crypto/aes` + `crypto/cipher`)
 
 ### 2.2 Master Key
 
-- 256-bit (32-byte) key, loaded from the `VAULT_MASTER_KEY` environment variable as a 64-character hex string.
-- The application calls `os.Exit(1)` on startup if the variable is absent, malformed, or not exactly 32 bytes after hex-decode (config validation; the error never echoes the value).
+- 256-bit (32-byte) keys, hex-encoded (64 characters). `VAULT_MASTER_KEY` is key 1; `VAULT_MASTER_KEYS` (`id:hex,...`) holds more, and `VAULT_MASTER_KEY_ID` names the one that seals new values (ADR-058). Every key in the ring opens what it sealed.
+- Every sealed value records the key that sealed it: it starts with `k<id>:` (inside the `v2:` blob format for secrets). A value from before key ids has none and is key 1's. Base64 has no `:`, so the two can't be confused.
+- Decryption fails closed: a value whose key isn't configured is an error (`ErrUnknownKey`, logged with the key id), never an attempt with another key.
+- The application calls `os.Exit(1)` on startup if the settings are absent, malformed, inconsistent (an id twice, one key under two ids, key 1 contradicting `VAULT_MASTER_KEY`) or if `VAULT_MASTER_KEYS` is set without `VAULT_MASTER_KEY_ID` (config validation; the errors never echo a key).
 - The master key is **never logged, never stored in the database, never transmitted over the network**.
 - In local development, generate with: `openssl rand -hex 32`
 - In production, load from AWS Secrets Manager or HashiCorp Vault via the container entrypoint — never in a flat `.env` file on a server.
+
+### 2.2a Rotating the Master Key (Slice 6.4, ADR-058)
+
+To replace a key (routinely, or because it may have leaked):
+
+1. Generate a key (`openssl rand -hex 32`), add it to `VAULT_MASTER_KEYS` under a new id, set `VAULT_MASTER_KEY_ID` to that id, and restart the API and worker. New values are sealed with the new key; old ones still open with theirs.
+2. Run `migrate rotate-keys` as the database **owner** (`docker compose run --rm migrate rotate-keys`). It re-encrypts every secret version and TOTP secret sealed with another key, in batches of 500, each its own transaction, printing progress. It can be stopped at any time and run again to carry on; it stops at the first value it can't open (a missing key) rather than skip it. A version's plaintext bytes are re-sealed unchanged, bound to the same secret and version (ADR-038).
+3. It reports emails still queued in Redis under an old key. Those aren't re-encrypted: keep the old key until the count is zero (they're sent within minutes; retries can take hours).
+4. When `migrate rotate-keys -check` reports nothing left on the old key, remove it from the settings and restart.
+
+If the old key leaked, the data it sealed must be treated as exposed up to the rotation: rotating protects what's stored from then on, not copies taken before (database backups made earlier still open with the old key, so destroy them or keep them as secret as the key).
+
+Versions stay immutable for the app (ADR-039): the `secret_versions` trigger lets `fields_enc` alone change only inside a transaction that sets `vaultly.reencrypt = 'on'` **and** whose login role and current role both have the table owner's privileges (migration 000033). `vaultly_app` can't open that door, so it can't re-encrypt or swap a blob; every other column stays frozen even for the owner.
 
 ### 2.3 Encryption Operation (per secret version save)
 
 ```
 plaintext  = JSON-serialise(secret_fields)     // e.g. {"password":"s3cr3t","url":"..."}
 nonce      = crypto/rand.Read(12 bytes)        // unique per encryption call
-key        = hex.Decode(VAULT_MASTER_KEY)      // 32 bytes
+key        = the ring's key for the "k<id>:" prefix (none: key 1); missing → error      // 32 bytes
 block, _   = aes.NewCipher(key)
 gcm, _     = cipher.NewGCM(block)
 aad        = "vaultly/secret/v2:" + secret_id + ":" + version_id   // binds the blob to its version
@@ -94,7 +109,7 @@ stored     = "v2:" + base64.StdEncoding(nonce + ciphertext)
 
 The 12-byte nonce is prepended to the ciphertext before base64 encoding so both are stored together in a single `TEXT` column (`fields_enc`). GCM appends a 16-byte authentication tag to the ciphertext automatically.
 
-The associated data (`aad`) is the secret's id and the version's id. It is not stored in the blob, but GCM authenticates it: a ciphertext copied into another secret's row, or into another version of the same secret, fails to open there rather than revealing the wrong values (ADR-032, ADR-038). A blob without the `v2:` prefix is refused. The database also keeps history honest (ADR-039): versions are immutable apart from their label, and a secret's current version must be its newest, so a rollback by repointing or renumbering fails instead of serving old values. Implementation: `internal/crypto.Cipher`, `internal/service/secret.go`.
+The associated data (`aad`) is the secret's id and the version's id. It is not stored in the blob, but GCM authenticates it: a ciphertext copied into another secret's row, or into another version of the same secret, fails to open there rather than revealing the wrong values (ADR-032, ADR-038). A blob without the `v2:` prefix is refused. The database also keeps history honest (ADR-039): versions are immutable apart from their label, and a secret's current version must be its newest, so a rollback by repointing or renumbering fails instead of serving old values. Implementation: `internal/crypto.Cipher` and `internal/crypto.KeyRing` (the key id prefix), `internal/service/secret.go`.
 
 ### 2.4 Decryption Operation
 
@@ -133,10 +148,12 @@ A unique nonce per encryption call is critical for GCM security. Nonce reuse wit
 
 ### 2.7 Encrypted Fields in `users` and `oauth_accounts`
 
-The same AES-256-GCM function is reused:
+The same key ring is reused:
 
-- `users.totp_secret_enc` — the raw TOTP secret bytes are encrypted before storage.
-- `oauth_accounts.access_token_enc`, `oauth_accounts.refresh_token_enc` — OAuth tokens encrypted at rest.
+- `users.totp_secret_enc` and `users.totp_pending_secret_enc` — the TOTP secret, bound to the user's id. Rotated by `migrate rotate-keys`.
+- Queued emails: each envelope in Redis is sealed (ADR-040). Not rotated; they're short-lived, and the worker opens them while their key is configured.
+
+OAuth sign-in stores no provider tokens (ADR-053, ADR-054).
 
 ---
 
@@ -588,8 +605,8 @@ These are accepted limitations in v1, documented for awareness:
 
 | Limitation                        | Risk                                                           | Mitigation in v1                                               | Post-v1 Plan                                                                       |
 | --------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Single master encryption key      | If `VAULT_MASTER_KEY` is compromised, all secrets are at risk  | Key loaded from env only; never in DB; rotation is manual      | Key rotation (Slice 6.4); KMS integration                                          |
-| No key rotation                   | Rotating the master key requires a maintenance window          | Documented operational procedure                               | Slice 6.4: key ids per encrypted value, re-encryption command (ADR-056)             |
+| Single master encryption key      | If the active master key is compromised, all secrets are at risk until rotated | Key loaded from env only; never in DB; online rotation (§2.2a, ADR-058) | KMS integration                                          |
+| Rotation doesn't reach backups    | Backups taken before a rotation still open with the old key    | Documented: destroy or protect older backups after a leak      | —                                                                                  |
 | No KMS / HSM                      | Key management is operational, not cryptographic               | Env var loaded at startup; secrets manager recommended in prod | AWS KMS or HashiCorp Vault for key derivation                                      |
 | In-memory WS hub                  | Single API instance; no horizontal scaling of real-time events | Sufficient for v1 scale                                        | Redis pub/sub adapter for multi-instance deployments                               |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
@@ -603,7 +620,7 @@ These are accepted limitations in v1, documented for awareness:
 
 In priority order:
 
-1. **Encryption key rotation** — moved into Milestone 6 (Slice 6.4): self-hosters must be able to replace a leaked key (ADR-056).
+1. ~~**Encryption key rotation**~~ — shipped in Slice 6.4 (§2.2a, ADR-058).
 2. **AWS KMS integration** — replace `VAULT_MASTER_KEY` env var with a KMS data key; envelope encryption pattern.
 3. **Content-Security-Policy** — strict CSP headers on all Next.js pages.
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.

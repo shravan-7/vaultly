@@ -13,6 +13,9 @@
 //
 // It's idempotent: the Compose stack runs it on every start, and it exits 0
 // once the database is current.
+//
+// `migrate rotate-keys` re-encrypts everything sealed with an old master key
+// under the active one (Slice 6.4, ADR-058); see rotate.go.
 package main
 
 import (
@@ -34,6 +37,13 @@ var (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "rotate-keys" {
+		if err := rotateKeys(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "migrate rotate-keys: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 	wait := flag.Duration("wait", 60*time.Second, "how long to wait for the database to accept connections")
 	flag.Parse()
 	if err := run(*wait); err != nil {

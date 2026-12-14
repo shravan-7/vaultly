@@ -15,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+
+	"github.com/shravan-7/vaultly/internal/crypto"
 )
 
 // Secret errors.
@@ -361,7 +363,7 @@ type TagCount struct {
 	Count int
 }
 
-// SecretCipher seals and opens secret values. *crypto.Cipher satisfies it.
+// SecretCipher seals and opens secret values. *crypto.KeyRing satisfies it.
 type SecretCipher interface {
 	Seal(plaintext, associatedData []byte) (string, error)
 	Open(encoded string, associatedData []byte) ([]byte, error)
@@ -891,6 +893,10 @@ func openSecretFields(c SecretCipher, secretID, versionID uuid.UUID, enc string)
 		return nil, fmt.Errorf("%w: secret %s: unknown blob format", ErrSecretDecrypt, secretID)
 	}
 	plaintext, err := c.Open(body, secretAAD(secretID, versionID))
+	if errors.Is(err, crypto.ErrUnknownKey) {
+		// Name the missing key for the operator's log (ADR-058).
+		return nil, fmt.Errorf("%w: secret %s: %w", ErrSecretDecrypt, secretID, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: secret %s", ErrSecretDecrypt, secretID)
 	}

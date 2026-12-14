@@ -920,14 +920,14 @@ Images for the API, the worker and the web app, and a Compose file a self-hoster
 An operator can replace the master key without losing data or stopping the instance.
 
 **Acceptance Criteria:**
-- [ ] Every value sealed with the master key records which key sealed it; values from before this slice are read as key 1
-- [ ] `VAULT_MASTER_KEYS` holds several keys by id and `VAULT_MASTER_KEY_ID` picks the one that seals; `VAULT_MASTER_KEY` alone still works
-- [ ] A rotation command re-encrypts everything sealed with an old key in batches, can be stopped and resumed, and reports progress
-- [ ] Decryption fails closed: a value whose key is missing is an error, never a fallback
-- [ ] Version history stays immutable (ADR-039, amended by this slice's ADR): a migration lets the trigger accept a change to `fields_enc` and its key id only, and only from the owner role, which runs the rotation command; the app role still can't change either. Re-encrypted values decrypt to the same fields and stay bound to their version (ADR-038)
-- [ ] An integration test shows every other update of a version is still refused, and the app role can't re-encrypt
-- [ ] Unit tests for the key ring; an integration test rotates a database with secrets, share links and pending emails and reads them all back
-- [ ] docs/SECURITY.md and the self-hosting guide describe the rotation procedure
+- [x] Every value sealed with the master key records which key sealed it; values from before this slice are read as key 1
+- [x] `VAULT_MASTER_KEYS` holds several keys by id and `VAULT_MASTER_KEY_ID` picks the one that seals; `VAULT_MASTER_KEY` alone still works
+- [x] A rotation command re-encrypts everything sealed with an old key in batches, can be stopped and resumed, and reports progress
+- [x] Decryption fails closed: a value whose key is missing is an error, never a fallback
+- [x] Version history stays immutable (ADR-039, amended by this slice's ADR): a migration lets the trigger accept a change to `fields_enc` only (the key id is part of the value), and only from the owner role, which runs the rotation command; the app role still can't change either. Re-encrypted values decrypt to the same fields and stay bound to their version (ADR-038)
+- [x] An integration test shows every other update of a version is still refused, and the app role can't re-encrypt
+- [x] Unit tests for the key ring; an integration test rotates a database with secrets, share links and pending emails and reads them all back
+- [x] docs/SECURITY.md and the self-hosting guide describe the rotation procedure
 
 ### Slice 6.5: Worker Jobs
 

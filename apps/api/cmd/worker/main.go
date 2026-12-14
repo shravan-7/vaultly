@@ -15,7 +15,6 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/config"
-	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/jobs"
 	"github.com/shravan-7/vaultly/internal/mail"
@@ -141,7 +140,7 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	if err != nil {
 		return jobs.Handlers{}, fmt.Errorf("vault access expiry: %w", err)
 	}
-	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
 		return jobs.Handlers{}, fmt.Errorf("master key: %w", err)
 	}
@@ -159,7 +158,7 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 // newVaultAccessExpiry builds the vault_access:expire handler (Slice 3.3):
 // the vault access service, mailing through a sealing outbox.
 func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.VaultAccessService, error) {
-	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
 	}
@@ -175,7 +174,7 @@ func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 // server (Mailpit in development; ADR-056). It opens envelopes with the master key the API sealed them
 // with (ADR-040).
 func newEmailDispatcher(cfg *config.Config, log *zap.Logger) (*mail.Dispatcher, error) {
-	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
 	}

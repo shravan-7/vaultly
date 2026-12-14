@@ -152,9 +152,13 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 
 | Variable           | Type     | Required | Default | Description                                                                                                                                                                                                                                                                          |
 | ------------------ | -------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `VAULT_MASTER_KEY` | `string` | Yes      | —       | 32-byte (256-bit) AES master key, hex-encoded (64 hex characters). The application exits on startup if this variable is absent or malformed. Used for AES-256-GCM encryption of all secret values. **Never commit this value. Never log it.** Generate with: `openssl rand -hex 32`. |
+| `VAULT_MASTER_KEY` | `string` | Yes*     | —       | 32-byte (256-bit) AES master key, hex-encoded (64 hex characters): **key 1**. The application exits on startup if it's malformed. Used for AES-256-GCM encryption of all secret values. **Never commit this value. Never log it.** Generate with: `openssl rand -hex 32`. |
+| `VAULT_MASTER_KEYS` | `string` | No     | —       | More master keys, as `id:hex` pairs separated by commas (ids 1–9999), for rotation (Slice 6.4, ADR-058). Key 1 may repeat `VAULT_MASTER_KEY` but not differ from it; a key may not appear under two ids. |
+| `VAULT_MASTER_KEY_ID` | `int` | With `VAULT_MASTER_KEYS` | `1` | The id of the key that seals new values. Every configured key still opens what it sealed. |
 
-> **Critical:** This is the most sensitive variable in the entire system. Losing it means losing access to all encrypted secrets. Rotating it requires a re-encryption migration (out of scope for v1 — documented in `SECURITY.md`). Store it in a secrets manager (e.g. AWS Secrets Manager, HashiCorp Vault) in any non-local environment.
+\* At least one key is required: `VAULT_MASTER_KEY`, or `VAULT_MASTER_KEYS` once key 1 is retired.
+
+> **Critical:** This is the most sensitive variable in the entire system. Losing it means losing access to all encrypted secrets. To rotate it, add a key and run `migrate rotate-keys` (`SECURITY.md` §2.2a). Store it in a secrets manager (e.g. AWS Secrets Manager, HashiCorp Vault) in any non-local environment.
 
 ---
 
@@ -369,7 +373,9 @@ Quick reference — all variables, their service, and whether they are required.
 | `JWT_ACCESS_TOKEN_TTL_SECONDS`       | api (dev)   | ❌       |
 | `JWT_REFRESH_TOKEN_TTL_DAYS`         | api         | ❌       |
 | `JWT_ISSUER`                         | api         | ❌       |
-| `VAULT_MASTER_KEY`                   | api, worker | ✅       |
+| `VAULT_MASTER_KEY`                   | api, worker | ✅*      |
+| `VAULT_MASTER_KEYS`                  | api, worker | ❌       |
+| `VAULT_MASTER_KEY_ID`                | api, worker | ❌       |
 | `ARGON2_MEMORY_KIB`                  | api         | ❌       |
 | `ARGON2_ITERATIONS`                  | api         | ❌       |
 | `ARGON2_PARALLELISM`                 | api         | ❌       |
@@ -451,9 +457,10 @@ The Compose stack in `deploy/` (Slice 6.3) is configured by one file, `deploy/.e
 | `POSTGRES_PASSWORD` | The database owner's password. Only Postgres and the `migrate` service get it. |
 | `APP_DB_PASSWORD` | `vaultly_app`'s password, set by `migrate` (as a SCRAM verifier) on every start. At least 16 URL-safe characters, distinct from the owner's. |
 | `REDIS_PASSWORD` | Redis's password. |
+| `VAULT_MASTER_KEY`, `VAULT_MASTER_KEYS`, `VAULT_MASTER_KEY_ID` | Passed to the API, the worker and `migrate` (which uses them for `rotate-keys`). |
 | `VAULTLY_VERSION`, `VAULTLY_IMAGE_PREFIX` | Which images to run (`vaultly-api:local` etc., built from the checkout, by default). |
 
-The others (`VAULT_MASTER_KEY`, `JWT_*`, email, signup, OAuth client ids, `SOURCE_URL`, rate limits) are the variables above, passed through.
+The others (`JWT_*`, email, signup, OAuth client ids, `SOURCE_URL`, rate limits) are the variables above, passed through.
 
 ---
 

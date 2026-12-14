@@ -12,6 +12,7 @@
 #   - a closed instance still lets the first account sign up, verify its
 #     email (through Mailpit) and sign in, and then refuses a second;
 #   - the web app answers on the domain, with the API on the same origin;
+#   - rotating to a second master key works (migrate rotate-keys);
 #   - restarting runs the migrations again harmlessly.
 # Removes the stack and its volumes on exit. Needs Docker with Compose v2,
 # curl and openssl. KEEP=1 leaves the stack running.
@@ -137,6 +138,30 @@ if [ "$status" != 403 ] || ! grep -q signup_closed "$work/second.json"; then
 	fail "a second sign-up answered $status: $(cat "$work/second.json")"
 fi
 step "a second sign-up is refused"
+
+# Master key rotation (Slice 6.4): add key 2 and seal with it, restart,
+# re-encrypt, and the API and worker still work together on the new key.
+emails_for() {
+	curl -sS "http://127.0.0.1:$mailpit_port/api/v1/search?query=to:$1" | grep -o '"messages_count":[0-9]*' | cut -d: -f2
+}
+before=$(emails_for "$email")
+cat >>"$env_file" <<EOT
+VAULT_MASTER_KEYS=2:$(openssl rand -hex 32)
+VAULT_MASTER_KEY_ID=2
+EOT
+dc up -d --wait --wait-timeout 120 >/dev/null || fail "the stack didn't come back with key 2"
+dc run --rm migrate rotate-keys >"$work/rotate.log" 2>&1 || fail "rotate-keys failed: $(cat "$work/rotate.log")"
+grep -q "sealing with key 2" "$work/rotate.log" || fail "rotate-keys didn't seal with key 2: $(cat "$work/rotate.log")"
+c -f -o /dev/null -H 'Content-Type: application/json' -d "{\"email\":\"$email\"}" \
+	"$url/api/v1/auth/password-reset/request" || fail "requesting a password reset failed"
+after=$before
+for _ in $(seq 1 30); do
+	after=$(emails_for "$email")
+	[ "$after" -gt "$before" ] && break
+	sleep 2
+done
+[ "$after" -gt "$before" ] || fail "no email after rotating: the worker can't open what the API seals with key 2"
+step "rotated to master key 2: rotate-keys ran, and email still flows"
 
 dc restart api worker >/dev/null
 dc up -d --wait --wait-timeout 120 >/dev/null || fail "the stack didn't come back after a restart"

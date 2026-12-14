@@ -36,16 +36,16 @@ func (s *senderStub) Send(_ context.Context, msg *Message) error {
 	return s.err
 }
 
-func testCipher(t *testing.T) *crypto.Cipher {
+func testCipher(t *testing.T) *crypto.KeyRing {
 	t.Helper()
-	c, err := crypto.NewCipher(make([]byte, crypto.KeySize))
+	c, err := crypto.NewKeyRing(map[crypto.KeyID][]byte{1: make([]byte, crypto.KeySize)}, 1)
 	require.NoError(t, err)
 	return c
 }
 
 const plainToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-func queueVerification(t *testing.T, cipher *crypto.Cipher) *asynq.Task {
+func queueVerification(t *testing.T, cipher *crypto.KeyRing) *asynq.Task {
 	t.Helper()
 	q := &queueStub{}
 	outbox := NewOutbox(q, cipher, "https://app.vaultly.test/")
@@ -107,7 +107,7 @@ func TestDispatcher_FailureClasses(t *testing.T) {
 	cipher := testCipher(t)
 	payload := queueVerification(t, cipher).Payload()
 
-	other, err := crypto.NewCipher([]byte(strings.Repeat("k", crypto.KeySize)))
+	other, err := crypto.NewKeyRing(map[crypto.KeyID][]byte{1: []byte(strings.Repeat("k", crypto.KeySize))}, 1)
 	require.NoError(t, err)
 	err = NewDispatcher(&senderStub{}, other, zap.NewNop()).SendEmail(context.Background(), payload)
 	require.ErrorIs(t, err, asynq.SkipRetry, "an envelope sealed under another key never opens")

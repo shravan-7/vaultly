@@ -24,7 +24,8 @@ var (
 	errMissingRedisURL        = errors.New("REDIS_URL is required")
 	errMissingJWTPrivateKey   = errors.New("JWT_PRIVATE_KEY is required")
 	errMissingJWTPublicKey    = errors.New("JWT_PUBLIC_KEY is required")
-	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY is required")
+	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY (or VAULT_MASTER_KEYS) is required")
+	errInvalidMasterKeyRing   = errors.New("invalid master key settings")
 	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
@@ -222,8 +223,12 @@ type Config struct {
 	JWTAccessTTL             time.Duration
 	JWTRefreshTTL            time.Duration
 
-	// Encryption
-	VaultMasterKey string `env:"VAULT_MASTER_KEY"`
+	// Encryption. VAULT_MASTER_KEY is key 1; VAULT_MASTER_KEYS ("id:hex,...")
+	// holds more, and VAULT_MASTER_KEY_ID picks the one that seals (Slice
+	// 6.4, ADR-058). MasterKeyRing builds the ring; validate checks it.
+	VaultMasterKey   string `env:"VAULT_MASTER_KEY"`
+	VaultMasterKeys  string `env:"VAULT_MASTER_KEYS"`
+	VaultMasterKeyID int    `env:"VAULT_MASTER_KEY_ID"`
 
 	// Worker (asynq; ENV_VARS.md §3.10, ADR-029). Queue weights are relative:
 	// critical tasks are picked 5x as often as default or low ones by default.
@@ -379,13 +384,8 @@ func validate(cfg *Config) error {
 	if cfg.JWTPublicKey == "" {
 		return errMissingJWTPublicKey
 	}
-	if cfg.VaultMasterKey == "" {
-		return errMissingVaultMasterKey
-	}
-	// SECURITY.md §2.2: a malformed key is a startup error, never a fallback.
-	// The error names the expected format and never echoes the value.
-	if _, err := crypto.ParseKey(cfg.VaultMasterKey); err != nil {
-		return errInvalidVaultMasterKey
+	if err := validateMasterKeys(cfg); err != nil {
+		return err
 	}
 	if len(cfg.CORSAllowedOrigins) == 0 {
 		return errMissingCORSOrigins
@@ -401,6 +401,34 @@ func validate(cfg *Config) error {
 		}
 	}
 	return nil
+}
+
+// validateMasterKeys checks the master key settings. SECURITY.md §2.2: a
+// malformed key is a startup error, never a fallback. The errors name the
+// setting and never echo a key.
+func validateMasterKeys(cfg *Config) error {
+	if cfg.VaultMasterKey == "" && strings.TrimSpace(cfg.VaultMasterKeys) == "" {
+		return errMissingVaultMasterKey
+	}
+	if cfg.VaultMasterKey != "" {
+		if _, err := crypto.ParseKey(cfg.VaultMasterKey); err != nil {
+			return errInvalidVaultMasterKey
+		}
+	}
+	if _, err := cfg.MasterKeyRing(); err != nil {
+		return fmt.Errorf("%w: %w", errInvalidMasterKeyRing, err)
+	}
+	return nil
+}
+
+// MasterKeyRing builds the master key ring from VAULT_MASTER_KEY,
+// VAULT_MASTER_KEYS and VAULT_MASTER_KEY_ID.
+func (c *Config) MasterKeyRing() (*crypto.KeyRing, error) {
+	ring, err := crypto.ParseKeyRing(c.VaultMasterKey, c.VaultMasterKeys, c.VaultMasterKeyID)
+	if err != nil {
+		return nil, fmt.Errorf("master keys: %w", err)
+	}
+	return ring, nil
 }
 
 // DefaultRateLimitUserRPM is the per-user limit when neither

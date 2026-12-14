@@ -18,12 +18,12 @@ import (
 // never carry the link or the message, which hold single-use tokens.
 type Dispatcher struct {
 	sender Sender
-	cipher *crypto.Cipher
+	cipher *crypto.KeyRing
 	log    *zap.Logger
 }
 
 // NewDispatcher returns a Dispatcher sending through sender.
-func NewDispatcher(sender Sender, cipher *crypto.Cipher, log *zap.Logger) *Dispatcher {
+func NewDispatcher(sender Sender, cipher *crypto.KeyRing, log *zap.Logger) *Dispatcher {
 	return &Dispatcher{sender: sender, cipher: cipher, log: log}
 }
 
