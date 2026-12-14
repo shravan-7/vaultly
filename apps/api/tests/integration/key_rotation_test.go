@@ -147,14 +147,16 @@ func TestKeyRotation_RotatesEverythingAndReadsItBack(t *testing.T) {
 	assert.Len(t, box.to("owner@example.com"), 1)
 
 	// Once nothing needs key 1, a ring without it reads everything, and the
-	// queued email sealed with key 1 fails closed.
+	// queued email sealed with key 1 fails closed: retried, never opened
+	// with another key.
 	onlyNew, err := crypto.NewKeyRing(map[crypto.KeyID][]byte{2: app.masterKeys[2]}, 2)
 	require.NoError(t, err)
 	enc := e.fieldsEnc(t, ids[1])[0]
 	_, err = onlyNew.Open(strings.TrimPrefix(enc, "v2:"), []byte("vaultly/secret/v2:"+ids[1]+":"+versionIDs(t, ids[1])[0]))
 	require.NoError(t, err, "bound to the same secret and version as before")
 	err = mail.NewDispatcher(box, onlyNew, zap.NewNop()).SendEmail(ctx, queue.payloads[0])
-	require.ErrorIs(t, err, asynq.SkipRetry)
+	require.ErrorIs(t, err, crypto.ErrUnknownKey)
+	assert.Len(t, box.to("owner@example.com"), 1, "not sent again")
 
 	// Nothing left: a second run changes nothing.
 	reports = nil

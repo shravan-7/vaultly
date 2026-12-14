@@ -114,10 +114,12 @@ The associated data (`aad`) is the secret's id and the version's id. It is not s
 ### 2.4 Decryption Operation
 
 ```
-raw        = base64.Decode(strip "v2:" from fields_enc)
+body       = strip "v2:" from fields_enc                          // no "v2:" prefix → refused
+id, body   = split "k<id>:" off body                              // no prefix → key 1 (ADR-058)
+key        = the ring's key for id                                // not configured → ErrUnknownKey, never another key
+raw        = base64.Decode(body)
 nonce      = raw[0:12]
 ciphertext = raw[12:]
-key        = hex.Decode(VAULT_MASTER_KEY)
 block, _   = aes.NewCipher(key)
 gcm, _     = cipher.NewGCM(block)
 aad        = "vaultly/secret/v2:" + secret_id + ":" + version_id   // no "v2:" prefix → refused
@@ -126,7 +128,7 @@ plaintext, err = gcm.Open(nil, nonce, ciphertext, aad)
 fields     = JSON-deserialise(plaintext)
 ```
 
-If `gcm.Open` returns an error, the service layer returns a `500 Internal Server Error` and logs the failure with the `secret_id` (never the plaintext or key). This case should never occur in normal operation — it indicates either data corruption or a key mismatch.
+If the key isn't configured or `gcm.Open` returns an error, the service layer returns a `500 Internal Server Error` and logs the failure with the `secret_id`, and the missing key's id when that's the cause (never the plaintext or a key). This should never occur in normal operation: it indicates data corruption, a key mismatch, or a key retired before `migrate rotate-keys` finished.
 
 Decryption happens only for an explicit reveal (`GET …/secrets/:id?reveal=true`). That response carries `Cache-Control: no-store`; every other secret response has `"fields": null`. The web app keeps revealed values in component state only (never the query cache) and re-seals them after a minute.
 

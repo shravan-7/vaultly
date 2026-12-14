@@ -28,9 +28,10 @@ func NewDispatcher(sender Sender, cipher *crypto.KeyRing, log *zap.Logger) *Disp
 }
 
 // SendEmail delivers one sealed envelope. Failures that retrying can't fix
-// (an envelope that won't open, an unknown template, a rejected message)
-// wrap asynq.SkipRetry so the task is archived at once; anything else is
-// returned for asynq to retry with backoff.
+// (an envelope that doesn't authenticate, an unknown template, a rejected
+// message) wrap asynq.SkipRetry so the task is archived at once; anything
+// else, including an envelope sealed with a key this worker doesn't hold
+// yet, is returned for asynq to retry with backoff.
 func (d *Dispatcher) SendEmail(ctx context.Context, sealed []byte) error {
 	taskID, _ := asynq.GetTaskID(ctx)
 	retried, _ := asynq.GetRetryCount(ctx)

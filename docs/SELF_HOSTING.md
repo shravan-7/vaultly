@@ -177,7 +177,7 @@ Replace `VAULT_MASTER_KEY` routinely, or at once if it may have leaked. There's 
 
    `-check` changes nothing, and exits non-zero while any secret is still on an old key.
 
-4. **Retire key 1** once `-check` reports nothing left on it: remove `VAULT_MASTER_KEY` from `.env` and run `docker compose up -d`. Keep the old key's backup only as long as you keep database backups taken before the rotation; they still need it.
+4. **Retire key 1** once `-check` exits 0 **and** its output says no queued emails need an old key: remove `VAULT_MASTER_KEY` from `.env` and run `docker compose up -d`. Keep the old key's backup only as long as you keep database backups taken before the rotation; they still need it.
 
 For a leaked key, also treat the backups made before the rotation as exposed, and follow the steps in `docs/SECURITY.md` §2.2a.
 
