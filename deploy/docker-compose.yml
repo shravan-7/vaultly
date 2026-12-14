@@ -98,7 +98,7 @@ services:
   # for it. Also re-encrypts with a new master key, on request:
   #   docker compose run --rm migrate rotate-keys
   migrate:
-    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-api:${VAULTLY_VERSION:-local}
+    image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-api:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/api
       dockerfile: ../../docker/server.Dockerfile
@@ -122,7 +122,7 @@ services:
     restart: "no"
 
   api:
-    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-api:${VAULTLY_VERSION:-local}
+    image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-api:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/api
       dockerfile: ../../docker/server.Dockerfile
@@ -142,7 +142,7 @@ services:
     restart: unless-stopped
 
   worker:
-    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-worker:${VAULTLY_VERSION:-local}
+    image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-worker:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/api
       dockerfile: ../../docker/server.Dockerfile
@@ -163,7 +163,7 @@ services:
     restart: unless-stopped
 
   web:
-    image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-web:${VAULTLY_VERSION:-local}
+    image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-web:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/web
       dockerfile: ../../docker/web.Dockerfile

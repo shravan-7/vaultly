@@ -1,0 +1,72 @@
+# Changelog
+
+All notable changes to Vaultly are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Each release starts with its **breaking configuration changes**: anything an
+operator must change in `.env` (or do) before upgrading. Read them before
+pulling new images (docs/SELF_HOSTING.md, "Upgrades").
+
+A release's notes on GitHub are its section below; the release workflow
+refuses a tag without one.
+
+## [Unreleased]
+
+The first release. Everything below is new.
+
+**Breaking configuration changes** (for anyone running a build from `main`
+before this release):
+
+- The production Compose file moved to `deploy/docker-compose.yml`, with its
+  own `deploy/.env` (`deploy/init-env.sh DOMAIN` writes one). The nginx setup
+  and the root `docker-compose.prod.yml` are gone; Caddy serves HTTPS.
+- The API and worker must connect as `vaultly_app`, not the database owner:
+  the `migrate` service creates it and sets its password (`APP_DB_PASSWORD`).
+- `RATE_LIMIT_FREE_RPM` is deprecated: set `RATE_LIMIT_USER_RPM`. The old
+  name is still read for this release, with a warning.
+- `AWS_S3_PRESIGN_TTL_HOURS` and `AWS_S3_EXPORT_RETENTION_DAYS` are no longer
+  read: export links last an hour and files 7 days. Exports use
+  `EXPORT_STORAGE` (`local` by default) and, for S3, `AWS_S3_ENDPOINT` and
+  `AWS_S3_FORCE_PATH_STYLE`.
+- With `VAULT_MASTER_KEYS` set, `VAULT_MASTER_KEY_ID` is required.
+
+### Added
+
+- **Secrets:** vaults of passwords, API keys, environment files, SSH keys and
+  database credentials, encrypted with AES-256-GCM and bound to their
+  version; full version history with restore, labels and comparison; expiry
+  dates, warnings and tags; search and saved filters across vaults; a trash.
+- **Sharing:** one-off share links with expiry, view limits and passwords,
+  and their activity.
+- **Teams:** workspaces with owner, admin, member and viewer roles;
+  invitations; per-vault access grants with expiry; access requests; an
+  access review; ownership transfer.
+- **Audit:** an append-only audit log of every read and change, with
+  filters and CSV export.
+- **Accounts:** email verification, password reset, TOTP and email-code
+  two-factor (mandatory for owners and admins), re-verification before
+  sensitive actions, sign-in with Google and GitHub.
+- **Self-hosting:** images for the API, worker and web app (non-root;
+  amd64 and arm64), a Compose stack behind Caddy with automatic HTTPS, one
+  `.env`, a one-shot `migrate` step, and the
+  [self-hosting guide](docs/SELF_HOSTING.md).
+- **Instance settings:** any SMTP server (STARTTLS or TLS), sign-up modes
+  (`open`, `invite`, `closed`) and allowed email domains.
+- **Master key rotation:** several keys by id, and `migrate rotate-keys` to
+  re-encrypt everything online.
+- **Vault export:** an AES-256 encrypted ZIP or a `.env` file, kept on the
+  local volume or S3-compatible storage for 7 days.
+- **Maintenance:** the nightly trash purge (`TRASH_RETENTION_DAYS`), and a
+  log line with the duration of every scheduled job.
+- **Releases:** signed images with SBOMs on GHCR, and this changelog.
+
+### Security
+
+- The API and worker run as a database role that can't change the schema,
+  rewrite the audit log or hard-delete history; the trash purge and key
+  rotation go through narrow, owner-defined doors (ADR-039, ADR-058,
+  ADR-059).
+- Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+
+[Unreleased]: https://github.com/shravan-7/vaultly/commits/main

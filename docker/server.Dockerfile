@@ -4,13 +4,18 @@
 #   docker build -f docker/server.Dockerfile --target worker apps/api
 # Static Go binaries on distroless, as a non-root user, with no shell.
 
-FROM golang:1.26-alpine AS build
+# The build runs on the builder's own platform and cross-compiles for the
+# target (amd64, arm64): no emulation, so multi-arch release builds are fast.
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+ARG TARGETOS=linux
+ARG TARGETARCH
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=auto
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/worker ./cmd/migrate
 # The export volume's mount point, owned by the runtime user so a new named
 # volume starts out writable (Slice 6.6).
