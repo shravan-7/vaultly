@@ -235,6 +235,10 @@ type Config struct {
 	CronPurgeSchedule           string `env:"CRON_PURGE_SCHEDULE" envDefault:"0 2 * * *"`
 	CronExpiryCheckSchedule     string `env:"CRON_EXPIRY_CHECK_SCHEDULE" envDefault:"0 0 * * *"`
 	CronVaultAccessSchedule     string `env:"CRON_VAULT_ACCESS_SCHEDULE" envDefault:"* * * * *"`
+	// WorkerHealthAddr is where the worker answers GET /healthz: 200 when it
+	// reaches Postgres and Redis, 503 otherwise (Slice 6.3). Loopback by
+	// default; the Compose health check probes it from inside the container.
+	WorkerHealthAddr string `env:"WORKER_HEALTH_ADDR" envDefault:"127.0.0.1:8081"`
 
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
 	// fixed (not tunable); only the cost parameters are exposed. They are

@@ -250,8 +250,9 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`: any SMTP server
 | `CRON_VAULT_ACCESS_SCHEDULE`     | `string` | No       | `* * * * *`   | Cron expression for the grant expiry job (every minute by default): warns of grants ending within the hour, expires the ones that ran out (ADR-046). |
 | `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) and share links that ended over 30 days ago (ADR-036). The soft-delete purge will join it. |
 | `CRON_DIGEST_SCHEDULE`           | `string` | No       | `0 8 * * 1`   | Cron expression for the weekly team digest email (Monday 08:00 UTC by default).                            |
+| `WORKER_HEALTH_ADDR`             | `string` | No       | `127.0.0.1:8081` | Where the worker answers `GET /healthz`: 200 when it reaches Postgres and Redis, 503 otherwise (Slice 6.3). `worker healthcheck` probes it; the container image's health check runs that. Port `0` picks a free port (the E2E suite). |
 
-> **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE`, `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job) and `CRON_VAULT_ACCESS_SCHEDULE` (the grant expiry job, ADR-046). The other `CRON_*` schedules are read when their jobs exist.
+> **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE`, `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job), `CRON_VAULT_ACCESS_SCHEDULE` (the grant expiry job, ADR-046) and `WORKER_HEALTH_ADDR`. The other `CRON_*` schedules are read when their jobs exist.
 
 > **Queue names used in code:** `critical`, `default`, `low`. All three must exist in the asynq server config or tasks will not be processed.
 
@@ -309,7 +310,7 @@ Feature flags allow individual auth methods and non-critical features to be togg
 
 | Variable              | Type     | Required | Default               | Visible in browser | Description                                                                                                                                                                                                                         |
 | --------------------- | -------- | -------- | --------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL` | `string` | Yes      | —                     | **Yes**            | Base URL of the Go API, used by client components for Axios requests. Example: `http://localhost:8080/api/v1`.                                                                                                                      |
+| `NEXT_PUBLIC_API_URL` | `string` | No       | `http://localhost:8080/api/v1` | **Yes** (build time) | Base URL of the Go API, used by client components for Axios requests. The container image builds with `/api/v1`: the browser calls the API on its own origin through the reverse proxy, so one image serves any domain (Slice 6.3). Set it only for development or a build whose API lives on another origin. |
 | `API_URL_INTERNAL`    | `string` | No       | `NEXT_PUBLIC_API_URL` | No                 | Internal URL of the Go API used by server components and middleware (useful when running in Docker where `localhost` doesn't resolve correctly). Example: `http://api:8080/api/v1`. Falls back to `NEXT_PUBLIC_API_URL` if not set. |
 
 ---
@@ -335,6 +336,7 @@ None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which
 | `NEXT_PUBLIC_APP_NAME`            | `string` | No       | `Vaultly` | **Yes**            | Application name used in page titles, email previews, and UI copy.                                                                      |
 | `NEXT_PUBLIC_APP_URL`             | `string` | Yes      | —         | **Yes**            | Publicly reachable URL of the Next.js app. Used for constructing share link preview URLs and OG tags. Example: `http://localhost:3000`. |
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`   | `bool`   | No       | `true`    | **Yes**            | Controls whether the magic link tab is shown on the login page.                                                                         |
+| `APP_WEB_URL`                     | `string` | No       | `http://localhost:3000` | No (server) | The instance's public URL (the variable the API uses for links in emails). Read when the server runs; robots.txt and the sitemap use it. |
 | `SOURCE_URL`                      | `string` | No       | this repository | No (server)  | Where the app's "Source code" links point (AGPL §13, ADR-056). Read when the server runs, not at build time. An operator running a changed Vaultly sets it to their source. Must be an http(s) URL; anything else falls back to the default. |
 
 ---
@@ -423,7 +425,9 @@ Quick reference — all variables, their service, and whether they are required.
 | `FEATURE_2FA_TOTP`                   | api         | ❌       |
 | `FEATURE_2FA_EMAIL_OTP`              | api         | ❌       |
 | `FEATURE_CROSS_ORG_SHARE`            | api         | ❌       |
-| `NEXT_PUBLIC_API_URL`                | web         | ✅       |
+| `WORKER_HEALTH_ADDR`                 | worker      | ❌       |
+| `NEXT_PUBLIC_API_URL`                | web         | ❌       |
+| `APP_WEB_URL`                        | web         | ❌       |
 | `API_URL_INTERNAL`                   | web         | ❌       |
 | `NEXT_PUBLIC_WS_URL`                 | web         | ✅       |
 | `NEXT_PUBLIC_APP_NAME`               | web         | ❌       |
@@ -432,6 +436,24 @@ Quick reference — all variables, their service, and whether they are required.
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`      | web         | ❌       |
 
 \*Required only when the corresponding feature flag is enabled.
+
+---
+
+## 5a. The self-hosted stack (`deploy/.env`)
+
+The Compose stack in `deploy/` (Slice 6.3) is configured by one file, `deploy/.env`; `deploy/.env.example` documents it and `deploy/init-env.sh DOMAIN` writes it with new secrets. The compose file builds each service's variables from it, so the API and worker never see the owner's database password. See [SELF_HOSTING.md](SELF_HOSTING.md).
+
+| Variable | Description |
+| --- | --- |
+| `VAULTLY_DOMAIN` | The public domain. Caddy gets its certificate; the API's `APP_WEB_URL`, `APP_CORS_ORIGINS` and OAuth callback URLs derive from it. |
+| `VAULTLY_URL` | Only when the site isn't `https://VAULTLY_DOMAIN` (another port): the full public URL. |
+| `HTTP_PORT`, `HTTPS_PORT` | Host ports Caddy publishes (80, 443). |
+| `POSTGRES_PASSWORD` | The database owner's password. Only Postgres and the `migrate` service get it. |
+| `APP_DB_PASSWORD` | `vaultly_app`'s password, set by `migrate` (as a SCRAM verifier) on every start. At least 16 URL-safe characters, distinct from the owner's. |
+| `REDIS_PASSWORD` | Redis's password. |
+| `VAULTLY_VERSION`, `VAULTLY_IMAGE_PREFIX` | Which images to run (`vaultly-api:local` etc., built from the checkout, by default). |
+
+The others (`VAULT_MASTER_KEY`, `JWT_*`, email, signup, OAuth client ids, `SOURCE_URL`, rate limits) are the variables above, passed through.
 
 ---
 

@@ -292,11 +292,12 @@ vaultly/                              ← repo root
 │   └── adr/                         ← Architecture Decision Records (individual files)
 │
 ├── docker/
-│   ├── api.Dockerfile
-│   ├── worker.Dockerfile
+│   ├── server.Dockerfile             ← the api and worker images
 │   └── web.Dockerfile
 │
-├── docker-compose.yml
+├── deploy/                           ← the self-hosted Compose stack (Caddy)
+│
+├── docker-compose.yml                ← development infrastructure
 ├── Makefile
 └── README.md
 ```

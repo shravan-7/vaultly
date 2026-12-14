@@ -1,0 +1,158 @@
+# Self-hosting Vaultly
+
+Vaultly runs on one machine with Docker Compose: Postgres, Redis, the API, the background worker and the web app, behind [Caddy](https://caddyserver.com), which gets and renews an HTTPS certificate for you. Everything lives in [`deploy/`](../deploy) and is configured by one file, `deploy/.env`.
+
+`deploy/smoke-test.sh` (`make smoke-test`) checks this guide: it follows these steps on a fresh stack, from an empty `.env` to a signed-in first account.
+
+## Requirements
+
+- A Linux machine with 2 GB of memory and 10 GB of disk (it runs on less for a small team).
+- Docker Engine with the Compose plugin (`docker compose version` shows v2.20 or later).
+- `git` and `openssl`.
+- A domain name (`vault.example.com`) whose DNS A/AAAA records point at the machine, and ports 80 and 443 open to the internet. Caddy needs both to obtain the certificate.
+- An SMTP server Vaultly can send through (your provider's, or a service like Postmark, SES or Mailgun), or a Resend API key. Sign-up sends a verification email, so email is required.
+
+## 1. Get Vaultly
+
+```sh
+git clone https://github.com/shravan-7/vaultly.git
+cd vaultly/deploy
+```
+
+Until the published images arrive (Slice 6.7), Compose builds the images from this checkout on first start; that takes a few minutes.
+
+## 2. Generate the configuration and keys
+
+```sh
+./init-env.sh vault.example.com
+```
+
+This writes `deploy/.env` (readable only by you) with new random values for:
+
+| Setting | What it is |
+| --- | --- |
+| `POSTGRES_PASSWORD` | The database owner. Only Postgres and the one-shot `migrate` service see it. |
+| `APP_DB_PASSWORD` | `vaultly_app`, the restricted role the API and worker connect as. It can't change the schema, rewrite the audit log or delete history (ADR-039). |
+| `REDIS_PASSWORD` | Redis, which holds the job queue and rate-limit counters. |
+| `VAULT_MASTER_KEY` | Encrypts every secret (AES-256-GCM). |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | Sign sessions (RS256). |
+
+It won't overwrite an existing `.env`: new keys can't read data the old ones encrypted.
+
+> **Back up `VAULT_MASTER_KEY` now**, somewhere apart from the database backups (a password manager, a printed copy in a safe). Without it, the database is unreadable; with it and a database backup, someone has your secrets.
+
+To write the file by hand instead, copy `.env.example` and fill in the same values: passwords of letters and digits (at least 16 characters, the two database passwords different), `openssl rand -hex 32` for the master key, and for the JWT keys:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.pem
+openssl pkey -in jwt.pem -pubout -out jwt.pub
+openssl base64 -A -in jwt.pem   # JWT_PRIVATE_KEY
+openssl base64 -A -in jwt.pub   # JWT_PUBLIC_KEY
+rm jwt.pem jwt.pub
+```
+
+## 3. Email
+
+Edit `deploy/.env`:
+
+```sh
+EMAIL_FROM_ADDRESS=vaultly@example.com   # a sender your mail server accepts
+SMTP_ADDR=smtp.example.com:587
+SMTP_TLS=starttls                        # or tls for port 465
+SMTP_USERNAME=...
+SMTP_PASSWORD=...
+```
+
+Vaultly verifies the server's certificate and never falls back to plaintext. `SMTP_TLS=none` is refused unless you also set `SMTP_ALLOW_INSECURE=true`, for a relay on a private network. To use Resend instead, set `MAIL_DRIVER=resend` and `RESEND_API_KEY`.
+
+## 4. First start
+
+```sh
+docker compose up -d
+docker compose ps
+```
+
+On every start:
+
+1. Postgres and Redis start.
+2. `migrate` runs once as the database owner: it applies any pending migrations, creates `vaultly_app` if it's missing, applies its grants and sets its password, then exits.
+3. The API and worker start as `vaultly_app`, once `migrate` has succeeded.
+4. The web app and Caddy start. Caddy obtains the certificate on the first request; that can take a minute.
+
+Every service has a health check; `docker compose ps` shows them `healthy` when the stack is up. If one isn't, `docker compose logs <service>` says why. The usual causes are a DNS record that doesn't point here yet (Caddy can't get a certificate) and a missing or invalid setting (the API and worker refuse to start and name it).
+
+## 5. The first account
+
+Open `https://vault.example.com/signup` and create your account. **Do this before telling anyone the address**: on an empty instance the first account can always register, whatever the sign-up mode, and anyone who reaches the page first gets it.
+
+Who can sign up after that is set in `deploy/.env` (apply a change with `docker compose up -d`):
+
+| `SIGNUP_MODE` | Who can create an account |
+| --- | --- |
+| `invite` (the generated default) | Only someone with a pending workspace invitation, for the invited address. |
+| `closed` | Nobody new. |
+| `open` | Anyone who can reach the site. |
+
+`SIGNUP_ALLOWED_DOMAINS=example.com,example.org` additionally limits sign-up to those email domains, in every mode, the first account included. People who already have an account can always sign in.
+
+## 6. Sign in with Google or GitHub (optional)
+
+Each provider is on when both its client id and secret are set.
+
+- **Google:** in the Google Cloud console, create an OAuth client of type "Web application" with the redirect URI `https://vault.example.com/api/v1/auth/oauth/google/callback`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+- **GitHub:** in GitHub's developer settings, create an OAuth app with the callback URL `https://vault.example.com/api/v1/auth/oauth/github/callback`. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+
+Then `docker compose up -d`. Sign-up rules apply to social sign-in too.
+
+## 7. Backups
+
+What to keep, and where it lives:
+
+| What | Where | How |
+| --- | --- | --- |
+| The database: users, encrypted secrets, the audit log | the `postgres_data` volume | `pg_dump`, below |
+| The keys and settings | `deploy/.env` | Copy it somewhere safe, apart from the dumps. |
+| Export files (Slice 6.6) | the `exports` volume | Not needed: they expire after 7 days. |
+| Redis (queued jobs) | the `redis_data` volume | Not needed: losing it loses at most a few unsent emails. |
+
+A nightly dump, run from `deploy/` (for example from cron):
+
+```sh
+docker compose exec -T postgres pg_dump -U vaultly -d vaultly --format=custom \
+  > "vaultly-$(date +%F).dump"
+```
+
+The dump holds secrets encrypted with `VAULT_MASTER_KEY`, so it's only as safe as that key is separate from it. Store dumps off the machine and test a restore now and then.
+
+To restore into a fresh stack (the same `.env`):
+
+```sh
+docker compose up -d postgres
+docker compose run --rm migrate      # creates vaultly_app, which the dump's grants name
+docker compose exec -T postgres pg_restore -U vaultly -d vaultly --clean --if-exists < vaultly-2026-01-31.dump
+docker compose up -d
+```
+
+The last step runs `migrate` again, which brings the restored database up to date and resets `vaultly_app`'s grants and password.
+
+## 8. Upgrades
+
+1. Read the release notes for anything to change in `.env`.
+2. Take a backup (above).
+3. Update and restart:
+
+   ```sh
+   git pull
+   docker compose up -d --build
+   ```
+
+`migrate` applies the new migrations before the new API and worker start; if it fails, they don't start and the old database is untouched apart from the failed migration, which the error names. Downgrading isn't supported: restore the backup taken before the upgrade instead.
+
+## Operating notes
+
+- **Logs:** `docker compose logs -f api worker`.
+- **Health:** the API's `/readyz` and the worker's `/healthz` check Postgres and Redis. They're internal: Caddy routes only `/api/*` to the API, and the rest to the web app.
+- **Only Caddy is published.** Postgres, Redis, the API and the web app are reachable only on the stack's network.
+- **Another reverse proxy:** to put the stack behind a load balancer that terminates TLS itself, replace the `caddy` service. Route `/api/*` and `/ws/*` to `api:8080` and everything else to `web:3000` on the same origin, pass `X-Forwarded-For`, and set `TRUSTED_PROXIES` to the proxy's address.
+- **Your own changes:** Vaultly is AGPL-3.0-only. If you run a changed version, set `SOURCE_URL` to where its source is published; the app links to it.
+- **Security reports** about Vaultly itself go to the project's [private advisories](https://github.com/shravan-7/vaultly/security/advisories/new) ([SECURITY.md](../SECURITY.md)).
