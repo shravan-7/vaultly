@@ -1,159 +1,125 @@
 # Vaultly
 
-A secure, team-oriented credential and secret sharing SaaS platform.
+Open-source, self-hosted secret sharing for teams.
 
-[![Go](https://img.shields.io/badge/Go-1.23+-00ADD8?style=flat&logo=go)](https://go.dev/)
-[![Next.js](https://img.shields.io/badge/Next.js-15-black?style=flat&logo=next.js)](https://nextjs.org/)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat&logo=go)](https://go.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black?style=flat&logo=next.js)](https://nextjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
-[![Redis](https://img.shields.io/badge/Redis-7.4-DC382D?style=flat&logo=redis)](https://redis.io/)
-[![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
 
-## The Problem
+Vaultly is a credential store you run yourself. Your team keeps API keys,
+passwords, SSH keys, `.env` files and database credentials in shared vaults,
+grants access through requests and approvals, and shares a single secret with
+someone outside through a link that expires. Every access is in an audit log
+that can't be edited.
 
-Teams need to share sensitive credentials—API keys, passwords, SSH keys, environment files, and database credentials—but existing solutions are either too complex, expensive, or lack proper audit trails. Sharing secrets via chat, email, or unencrypted spreadsheets creates security risks and compliance headaches.
+Secrets are encrypted with AES-256-GCM using a master key that only your
+instance holds.
 
-## The Solution
+> **Status:** under active development. The features below work today;
+> packaged releases and the self-hosting guide arrive with
+> [Milestone 6](docs/MILESTONES.md#milestone-6-open-source--self-hosting).
 
-Vaultly provides a secure, auditable platform for storing, sharing, and monitoring access to sensitive credentials. Secrets are encrypted at rest using AES-256-GCM, organized in project vaults, and access is controlled via role-based permissions with full audit logging.
+## Features
 
-Teams can grant time-limited access to vaults, approve requests through a formal workflow, and track every interaction with secrets. Cross-org sharing enables secure collaboration with external partners without requiring them to create accounts.
+**Secrets**
 
-## Key Features
+- Five types: password, API key, environment file, SSH key, database credential
+- Full version history, comparing any two versions, and restoring an old one
+- Expiry dates, with an email warning a week before
+- Search, filters and saved filters across every vault you can open
 
-### Secret Management
+**Access control**
 
-- **Five secret types**: Passwords, API Keys, Environment Files, SSH Keys, Database Credentials
-- **Version history**: Every change is tracked; restore previous versions anytime
-- **Encryption at rest**: AES-256-GCM encryption with per-version nonces
-- **Flexible expiry**: Set custom expiration dates with automatic reminders
+- Workspaces with owner, admin, member and viewer roles
+- Per-vault access grants, optionally time-limited
+- Access requests that an admin approves or denies, and an access overview to revoke or extend grants
 
-### Access Control
+**Sharing outside the team**
 
-- **Role-based permissions**: Owner, Admin, Member, Viewer roles per workspace
-- **Vault membership model**: Fine-grained access control at the vault level
-- **Access request workflow**: Members request access, admins approve (with optional time limits)
-- **Time-limited grants**: Auto-revoking access after hours or days
+- Share links that expire, with a view limit and an optional password
+- No account needed to open one; the recipient sees who shared it
+- The sharer can see each view and get an email when a link is opened
 
-### Cross-Org Sharing
+**Accounts and audit**
 
-- **Secure share links**: Share secrets with external partners via time-limited links
-- **Optional password protection**: Add a second factor for sensitive shares
-- **No account required**: Recipients don't need Vaultly accounts to view shared secrets
-- **Full audit trail**: Every share link view is logged with IP and user agent
-
-### Observability
-
-- **Immutable audit log**: Every secret interaction is recorded and never deleted
-- **Real-time notifications**: WebSocket-based updates for approvals, member changes, and expiry warnings
-- **Email alerts**: Weekly digests, expiry warnings, and export completion notices
-
-### Security
-
-- **Two-factor authentication**: TOTP (authenticator app) and email OTP fallback
-- **Multiple auth methods**: Email/password, Google OAuth, GitHub OAuth, magic links
-- **Token rotation**: Refresh tokens rotated on every use for enhanced security
-
----
+- Email and password (Argon2id), Google and GitHub sign-in
+- Two-factor authentication by authenticator app or email code, mandatory for
+  owners and admins
+- Rotating refresh tokens and session management
+- An append-only audit log, enforced by the database
 
 ## Architecture
 
 ```mermaid
 graph LR
-    B["Browser - Next.js"]
-    A["Go API - Chi"]
+    B["Browser"]
+    N["Next.js web app"]
+    A["Go API — chi"]
     P["PostgreSQL"]
-    W["WebSocket Hub"]
-    R["Redis - asynq"]
-    WK["Go Worker"]
+    R["Redis"]
+    WK["Go worker"]
+    M["SMTP or Resend"]
 
+    B -->|HTTPS| N
     B -->|HTTPS| A
-    B -->|WSS| W
     A --> P
     A --> R
-    A --> W
-    R --> WK
+    WK --> P
+    WK --> R
+    WK --> M
 ```
 
-For detailed architecture, data flows, and scaling considerations, see [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The browser loads pages from the Next.js server and calls the API; the
+worker sends email and runs scheduled jobs
+(expiry warnings, grant expiry, clean-up). Details:
+[ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
----
+## Running it for development
 
-## Quick Start
-
-### Prerequisites
-
-- Docker & Docker Compose (for infrastructure)
-- Go 1.23+ (for API/Worker)
-- Node.js 22+ LTS (for Web app)
-
-### 1. Start Infrastructure
+You need Docker, Go 1.26 and Node.js 24.
 
 ```bash
-docker compose up -d postgres redis
-```
-
-### 2. Run Migrations
-
-```bash
+cp apps/api/.env.example apps/api/.env       # then fill in the required keys
+cp apps/web/.env.local.example apps/web/.env.local
+docker compose up -d postgres redis mailpit
 make migrate-up
+
+make dev-api      # API on :8080
+make dev-worker   # worker
+make dev-web      # web app on :3000
 ```
 
-### 3. Start Services
-
-```bash
-# Terminal 1: API server
-make dev-api
-
-# Terminal 2: Worker
-make dev-worker
-
-# Terminal 3: Web app
-make dev-web
-```
-
-The API will be available at http://localhost:8080 and the web app at http://localhost:3000.
-
----
+Emails land in Mailpit at http://localhost:8025. (Production currently
+requires Resend for email; any SMTP server arrives with Milestone 6.) Every setting is described in
+[ENV_VARS.md](docs/ENV_VARS.md).
 
 ## Documentation
 
-| Document                                   | Description                                             |
-| ------------------------------------------ | ------------------------------------------------------- |
-| [PRD](docs/PRD.md)                         | Product requirements, user personas, and milestones     |
-| [ARCHITECTURE](docs/ARCHITECTURE.md)       | System design, data flows, and scaling strategy         |
-| [API_SPEC](docs/API_SPEC.md)               | Complete API endpoint documentation                     |
-| [SECURITY](docs/SECURITY.md)               | Threat model, encryption design, and security decisions |
-| [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Full database schema with indexes and constraints       |
-| [ADRs](docs/adr/)                           | Architecture Decision Records                           |
+| Document | What's in it |
+| --- | --- |
+| [PRD](docs/PRD.md) | What Vaultly does and for whom |
+| [ARCHITECTURE](docs/ARCHITECTURE.md) | System design and data flows |
+| [API_SPEC](docs/API_SPEC.md) | Every API endpoint |
+| [SECURITY](docs/SECURITY.md) | Threat model, encryption design, known limitations |
+| [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Tables, indexes and constraints |
+| [ENV_VARS](docs/ENV_VARS.md) | Configuration |
+| [ADRs](docs/adr/) | Why things are the way they are |
+| [MILESTONES](docs/MILESTONES.md) | The roadmap |
 
----
+## Contributing
 
-## Tech Stack
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; every
+new commit needs a `Signed-off-by:` line (`git commit -s`).
 
-| Component      | Technology             | Purpose                           |
-| -------------- | ---------------------- | --------------------------------- |
-| Backend        | Go 1.23, Chi           | REST API + WebSocket server       |
-| Frontend       | Next.js 15, TypeScript | React web application             |
-| Database       | PostgreSQL 17          | Primary data store                |
-| Cache/Queue    | Redis 7.4              | Job queue + cache + rate limiting |
-| Encryption     | AES-256-GCM (stdlib)   | Secret encryption at rest         |
-| Auth           | JWT (RS256), bcrypt    | Token-based authentication        |
-| Job Processing | asynq                  | Background job worker             |
-| Email          | Resend                 | Transactional email delivery      |
+## Security
 
----
-
-## Development
-
-For detailed setup and development instructions for each service:
-
-- [API/Worker README](apps/api/README.md) - Backend development guide
-- [Web README](apps/web/README.md) - Frontend development guide
-
-For contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
-
----
+Please report vulnerabilities privately, as described in
+[SECURITY.md](SECURITY.md). Don't open a public issue.
 
 ## License
 
-Proprietary - All rights reserved. See [LICENSE](LICENSE) for details.
+Vaultly is free software under the
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). If you run a
+modified version for other people over a network, you must offer them its
+source code.

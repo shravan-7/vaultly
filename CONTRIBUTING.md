@@ -8,8 +8,8 @@ Thank you for your interest in contributing to Vaultly. This document outlines t
 
 Vaultly is a monorepo containing:
 
-- **apps/api** — Go backend service (REST API + WebSocket + background worker)
-- **apps/web** — Next.js 15 frontend application
+- **apps/api** — Go backend service (REST API + background worker)
+- **apps/web** — Next.js 16 frontend application
 - **docs/** — Project documentation (PRD, architecture, API spec, security design)
 
 ---
@@ -198,14 +198,45 @@ git push origin feature/your-feature-name
 
 ---
 
+## Developer Certificate of Origin
+
+Vaultly accepts contributions under the
+[Developer Certificate of Origin 1.1](https://developercertificate.org) (DCO).
+By adding a `Signed-off-by:` line to a commit, you certify that you wrote the
+change, or otherwise have the right to submit it under the project's license.
+
+Sign off every commit you make with `-s`. This applies to commits made after
+the move to open source (ADR-056); the earlier history isn't signed off and
+doesn't need to be:
+
+```bash
+git commit -s -m "fix(shares): keep the view count when a link is revoked"
+```
+
+The name and email in the sign-off must match the commit's author. To sign
+off commits you've already made on your branch:
+
+```bash
+git rebase --signoff origin/main
+```
+
+There is no contributor license agreement: your contribution is licensed under
+AGPL-3.0-only, like the rest of Vaultly (ADR-056).
+
+---
+
 ## Questions or Issues?
 
-- **Bug reports**: Contact the development team or use the project's issue tracker
-- **Feature requests**: Discuss with the product team before implementation
-- **Questions**: Reach out to the project lead or senior developers
+- **Bug reports and feature requests**: open an issue on GitHub. For a feature,
+  describe the problem first; larger changes are easier to land when they're
+  discussed before the code is written.
+- **Security problems**: never in a public issue. Follow [SECURITY.md](SECURITY.md).
+- **Questions**: open a GitHub discussion or issue.
 
 ---
 
 ## License
 
-All code contributions become the proprietary property of Vaultly. By contributing to this project, you assign all rights to your contributions to Vaultly.
+Vaultly is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0-only). By contributing, you agree that your contributions are
+licensed under the same terms.

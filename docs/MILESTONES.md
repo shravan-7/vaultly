@@ -1,8 +1,8 @@
 # Vaultly — Development Milestones
 
-**Version:** 2.0
-**Last Updated:** 2026-12-06
-**Total Timeline:** ~20 weeks
+**Version:** 2.1
+**Last Updated:** 2026-12-14
+**Total Timeline:** ~21 weeks
 
 ---
 
@@ -13,7 +13,7 @@
 3. [Milestone 3: Access Control & Governance](#milestone-3-access-control--governance)
 4. [Milestone 4: Security Hardening](#milestone-4-security-hardening)
 5. [Milestone 5: Advanced Features](#milestone-5-advanced-features)
-6. [Milestone 6: Platform Readiness](#milestone-6-platform-readiness)
+6. [Milestone 6: Open Source & Self-Hosting](#milestone-6-open-source--self-hosting)
 7. [Milestone 7: Real-Time Notifications](#milestone-7-real-time-notifications)
 
 ---
@@ -741,7 +741,7 @@ Each slice is a vertical cut (migration → service → API → web → tests) t
 **Changes from the original plan:**
 - The backend-only and UI-only share slices are recut into two vertical ones: activity (5.1) and creation options (5.2).
 - "Admins notified of every share link" becomes the creator's opt-in email on each open. Admins already have the audit log, and in-app notifications are M7.
-- Branded public share pages are dropped: they need uploads (6.5). The public page names the sharer and the workspace instead.
+- Branded public share pages are dropped: they need file uploads, which nothing else in Vaultly stores. The public page names the sharer and the workspace instead.
 - Links can last up to 30 days, so wrong passwords get a lifetime cap per link; 5.2 amends ADR-036 in a new ADR.
 - Expiry itself (the daily job, the date editor, the expired banner) shipped in 1.6, so 5.3 adds only the warnings, "expiring soon" and extending.
 - Saved filters are their own slice (5.5), after filtering and search (5.4).
@@ -848,154 +848,124 @@ Compare two versions field by field, preview a restore, a timeline, inline label
 
 ---
 
-## Milestone 6: Platform Readiness
+## Milestone 6: Open Source & Self-Hosting
 
-**Goal:** Production-ready features: rate limiting, plan limits, export functionality.
+**Goal:** Anyone can run Vaultly on their own machine from a published release (ADR-056).
 
-**Target:** 3 weeks
+**Target:** 4 weeks
 
 **Prerequisites:** Milestone 5 complete
 
-### Slice 6.1: Plan Limits Enforcement
+Each slice is a vertical cut tracked as a GitHub issue under the "M6: Open Source & Self-Hosting" milestone. The issue holds the full breakdown; the acceptance criteria are repeated here.
 
-**Type:** AFK
-**Blocked by:** Milestone 5
+**Order:** 6.1, 6.2, 6.4, 6.5 can start at once → 6.3 (needs 6.2) → 6.6 (needs 6.3, 6.5) → 6.7 (needs all). The repository is made public after 6.7.
 
-Enforce free vs pro plan limits.
+**Changes from the original plan (ADR-056):**
+- Vaultly is open source under AGPL-3.0-only and self-hosted first; there are no plans. "Plan Limits Enforcement" becomes removing plans (6.1).
+- Rate limiting shipped in M1/M4 (ADR-026, ADR-028). What was left of it, one limit for everyone and the 429 message in the web app, moves into 6.1.
+- New slices for what a self-hoster needs: instance settings (6.2), container images (6.3), master key rotation (6.4, previously post-v1) and releases (6.7).
+- Export storage is local disk by default, with S3-compatible storage optional: 6.4 "Vault Export" and 6.5 "S3 Integration" become one slice (6.6).
+- The worker jobs slice drops the usage-view refresh (no plans) and adds the trash purge with one retention setting (6.5).
 
-**Backend (Go):**
-- Migration: workspace_usage materialized view
-- Cron job: refresh view every 5 minutes
-- PlanGuard middleware: check limits before create operations
-- Limit checks: vaults, secrets, members, share links, exports
-- HTTP 403 plan_limit_reached with structured error
-- Unit tests
+### Slice 6.1: Remove Plans
 
-**Frontend (Next.js):**
-- Upgrade prompts when limit hit
-- Usage bars in settings
-- Limit countdown: "3 of 5 vaults used"
-- Graceful degradation: clear messaging at limits
+**Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#150](https://github.com/shravan-7/vaultly/issues/150)
+
+No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`. The old name is still read for one release, with a warning, so an instance that set it keeps its value; `RATE_LIMIT_USER_RPM` wins when both are set. The documented WebSocket limits (`RATE_LIMIT_WS_FREE`, `RATE_LIMIT_WS_PRO`, not read by any code yet) become one `RATE_LIMIT_WS_CONNECTIONS` (default 10) for M7. The web app explains a 429 with the time to wait.
 
 **Acceptance Criteria:**
-- [ ] Materialized view refreshed every 5 minutes
-- [ ] Create routes enforce limits before creation
-- [ ] Clear 403 error when limit reached
-- [ ] Upgrade prompts shown at limits
-- [ ] Usage displayed in settings
+- [ ] No API response, page or email mentions a plan, tier, pricing or billing, and neither do the current docs (API_SPEC, ENV_VARS, ARCHITECTURE, DATABASE_SCHEMA, the app CONTEXT and README files, openapi.yaml). Superseded ADRs stay as history
+- [ ] A migration drops `workspaces.plan`, and its down migration restores it
+- [ ] `RATE_LIMIT_USER_RPM` sets the per-user limit; when only `RATE_LIMIT_FREE_RPM` is set, its value is used and a deprecation warning is logged
+- [ ] A 429 shows a message with the wait from `Retry-After`, and the request isn't retried before then
+- [ ] Unit, integration and E2E suites pass with the plan code gone
 
-**Technical Notes:** Free limits: 1 vault, 20 secrets, 5 members, 3 share links, 2 exports/month. Pro: unlimited.
+### Slice 6.2: Instance Settings
 
----
+**Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#151](https://github.com/shravan-7/vaultly/issues/151)
 
-### Slice 6.2: Rate Limiting
-
-**Type:** AFK
-**Blocked by:** Milestone 5
-
-Redis-backed rate limiting per user.
-
-**Backend (Go):**
-- ulule/limiter/v3 with Redis store
-- Per-user rate limits: 60/min (free), 300/min (pro)
-- Per-IP rate limits: 10/min for auth endpoints
-- Rate limit headers on all responses
-- HTTP 429 with Retry-After header
-- Unit tests
-
-**Frontend (Next.js):**
-- Rate limit notification toast
-- Countdown: "Try again in 30 seconds"
-- Graceful handling of 429 responses
+What an operator has to control on their own instance: email through their own SMTP server, who can sign up, and where the source is.
 
 **Acceptance Criteria:**
-- [ ] Rate limits enforced per user
-- [ ] Rate limit headers present on responses
-- [ ] 429 responses include Retry-After
-- [ ] UI shows rate limit notifications
-- [ ] Auth endpoints have stricter limits
+- [ ] `MAIL_DRIVER=smtp` works in production, with authentication (`SMTP_USERNAME`, `SMTP_PASSWORD`) and TLS (`SMTP_TLS=starttls|tls|none`); production refuses `none` unless `SMTP_ALLOW_INSECURE=true`
+- [ ] `SIGNUP_MODE=open|invite|closed`: invite-only registers only an email with a pending invitation; closed registers nobody; social sign-in follows the same rule
+- [ ] The first account on an empty instance can always register
+- [ ] `SIGNUP_ALLOWED_DOMAINS` restricts registration to a list of email domains
+- [ ] The sign-up page explains a refused registration and hides itself when signup is closed
+- [ ] The web app's footer links to the source (`SOURCE_URL`, default this repository) and the license. It's read when the server runs, not baked in at build time, so it works with the published images (6.3)
+- [ ] Integration tests cover each signup mode, the first-account rule and the domain list; an E2E covers a closed instance
 
----
+### Slice 6.3: Container Images & Compose
 
-### Slice 6.3: Worker Cron Jobs
+**Type:** AFK · **Blocked by:** 6.2 · **Issue:** [#152](https://github.com/shravan-7/vaultly/issues/152)
 
-**Type:** AFK
-**Blocked by:** Milestone 5
-
-Expanded worker cron job functionality.
-
-**Backend (Go):**
-- Expiry check: transition expired secrets (daily 00:00)
-- Purge deleted: hard-delete secrets past retention (daily 02:00)
-- Usage refresh: refresh workspace_usage materialized view (every 5 min)
-- Register all crons in worker scheduler
-- Worker health check endpoint
+Images for the API, the worker and the web app, and a Compose file a self-hoster can run.
 
 **Acceptance Criteria:**
-- [ ] Expiry cron runs daily at 00:00
-- [ ] Purge cron runs daily at 02:00
-- [ ] Usage refresh runs every 5 minutes
-- [ ] Worker health check returns status
-- [ ] Cron execution logged
+- [ ] Multi-stage Dockerfiles build small images that run as a non-root user: the API and worker as static Go binaries, the web app as a Next.js standalone server
+- [ ] Migrations run as the database owner, never as the app role: a one-shot `migrate` service (owner credentials) applies them and the app role's grants (`scripts/db/app-role.sql`) before the API and worker start, and those connect as `vaultly_app` (ADR-039)
+- [ ] A fresh Compose stack creates both roles; the app role's password is separate from the owner's
+- [ ] `docker-compose.prod.yml` runs Postgres, Redis, the API, the worker and the web app behind Caddy with automatic HTTPS; one `.env` configures everything
+- [ ] The web image is configured at run time: one image works for any domain
+- [ ] The Compose file has a volume for export files, used by 6.6
+- [ ] The worker has a health check, and every service has a Compose health check
+- [ ] `docs/SELF_HOSTING.md`: requirements, generating keys, first start, the first account, email, social sign-in, backups and upgrades
+- [ ] Starting from an empty machine with the guide reaches a working sign-up, and this is tested by a script
 
-**Technical Notes:** Free retention: 7 days. Pro retention: 30 days.
+### Slice 6.4: Master Key Rotation
 
----
+**Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#153](https://github.com/shravan-7/vaultly/issues/153)
 
-### Slice 6.4: Vault Export
-
-**Type:** AFK
-**Blocked by:** Slice 6.3
-
-Vault export functionality with encryption.
-
-**Backend (Go):**
-- Export job: decrypt all secrets, generate ZIP
-- ZIP encryption: AES-256 with random password
-- S3 upload: upload encrypted ZIP
-- Presigned URL: 1-hour expiry
-- Email job: send download link and ZIP password separately
-- .env export: generate KEY=VALUE format
-- Unit tests
-
-**Frontend (Next.js):**
-- Export button: "Export this vault"
-- Format selector: ZIP or .env
-- Export queued: "You'll receive an email when ready"
-- Export history: recent exports, download links
+An operator can replace the master key without losing data or stopping the instance.
 
 **Acceptance Criteria:**
-- [ ] Vault can be exported as encrypted ZIP
-- [ ] ZIP password emailed separately from download link
-- [ ] .env export includes API Key and Environment File secrets
-- [ ] Export enqueued as background job
-- [ ] Email sent with download link
-- [ ] Export counted against monthly limit
+- [ ] Every value sealed with the master key records which key sealed it; values from before this slice are read as key 1
+- [ ] `VAULT_MASTER_KEYS` holds several keys by id and `VAULT_MASTER_KEY_ID` picks the one that seals; `VAULT_MASTER_KEY` alone still works
+- [ ] A rotation command re-encrypts everything sealed with an old key in batches, can be stopped and resumed, and reports progress
+- [ ] Decryption fails closed: a value whose key is missing is an error, never a fallback
+- [ ] Version history stays immutable (ADR-039, amended by this slice's ADR): a migration lets the trigger accept a change to `fields_enc` and its key id only, and only from the owner role, which runs the rotation command; the app role still can't change either. Re-encrypted values decrypt to the same fields and stay bound to their version (ADR-038)
+- [ ] An integration test shows every other update of a version is still refused, and the app role can't re-encrypt
+- [ ] Unit tests for the key ring; an integration test rotates a database with secrets, share links and pending emails and reads them all back
+- [ ] docs/SECURITY.md and the self-hosting guide describe the rotation procedure
 
----
+### Slice 6.5: Worker Jobs
 
-### Slice 6.5: S3 Integration
-
-**Type:** AFK
-**Blocked by:** Slice 6.4
-
-AWS S3 integration for file storage.
-
-**Backend (Go):**
-- S3 client helper: upload, download, presigned URLs
-- Lifecycle policy: auto-delete after 7 days
-- Bucket structure: vaultly-exports/{workspace_id}/{export_id}/
-- Error handling: S3 failures, retry logic
-- Unit tests with mocks
+**Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#154](https://github.com/shravan-7/vaultly/issues/154)
 
 **Acceptance Criteria:**
-- [ ] S3 client configured with env vars
-- [ ] Upload handler works correctly
-- [ ] Presigned URLs generated with 1-hour expiry
-- [ ] Lifecycle policy auto-deletes old files
-- [ ] S3 errors handled gracefully
+- [ ] Secrets in the trash longer than `TRASH_RETENTION_DAYS` (default 30, at least 1) are deleted with their versions and share links; the audit log keeps the record
+- [ ] The app role still can't delete a secret (ADR-039). The worker purges through one `SECURITY DEFINER` function owned by the owner role, with a fixed `search_path` and `EXECUTE` granted only to `vaultly_app`, which deletes only secrets trashed longer ago than its argument and refuses an argument under a day; an ADR amends ADR-039 for it
+- [ ] The purge runs daily, in batches, and is logged
+- [ ] The worker answers a health check (`/healthz` on `WORKER_HEALTH_ADDR`) that fails when it can't reach Redis or Postgres
+- [ ] Every scheduled job logs its start, its result and its duration
+- [ ] Integration tests cover the purge boundary and a restore racing the purge
 
-**Technical Notes:** AWS credentials via env vars. Region configurable. Bucket created manually.
+### Slice 6.6: Vault Export
+
+**Type:** AFK · **Blocked by:** 6.3, 6.5 · **Issue:** [#155](https://github.com/shravan-7/vaultly/issues/155)
+
+Export a vault as an encrypted ZIP or a `.env` file, stored on local disk or S3-compatible storage.
+
+**Acceptance Criteria:**
+- [ ] A vault can be exported as an encrypted ZIP; its password is emailed separately from the download link
+- [ ] The `.env` export includes API key and environment file secrets
+- [ ] Exports run in the worker; the requester gets an email when the file is ready
+- [ ] `EXPORT_STORAGE=local` (default) writes to a volume and serves the file through a signed link valid for 1 hour; `EXPORT_STORAGE=s3` uses presigned URLs on any S3-compatible service
+- [ ] Export files are deleted after 7 days, with either storage
+- [ ] Exporting needs the reveal permission and is audited as `vault.exported`
+
+### Slice 6.7: Releases
+
+**Type:** AFK · **Blocked by:** 6.1–6.6 · **Issue:** [#156](https://github.com/shravan-7/vaultly/issues/156)
+
+**Acceptance Criteria:**
+- [ ] Pushing a `v*` tag builds multi-architecture images (amd64, arm64), pushes them to GitHub Container Registry and creates a GitHub release with notes
+- [ ] Images are signed and carry an SBOM
+- [ ] `CHANGELOG.md` follows Keep a Changelog; the release notes call out breaking configuration changes
+- [ ] Pull requests are checked for DCO sign-off, on commits made after the change to open source (ADR-056); earlier history isn't signed off
+- [ ] Before the repository is made public: a full-history scan with gitleaks finds no credentials, and GitHub private vulnerability reporting is enabled (SECURITY.md)
+- [ ] The self-hosting guide pins image versions and describes upgrading and rolling back
+- [ ] An upgrade test starts the previous release, writes data, upgrades to the new images and reads the data back
 
 ---
 
@@ -1157,10 +1127,8 @@ The following features are explicitly out of scope for all milestones and deferr
 - CI/CD secret injection (GitHub Actions integration)
 
 ### Platform
-- Live Stripe billing (plan UI only, no charge processing)
-- Self-hosted deployment guide
+- A hosted Vaultly (ADR-056)
 - KMS / HSM key management
-- Encryption key rotation
 
 ### Infrastructure
 - Redis pub/sub for WebSocket scale-out
@@ -1181,11 +1149,11 @@ The following features are explicitly out of scope for all milestones and deferr
 | M3 | Access Control & Governance | 3 weeks | M2 |
 | M4 | Security Hardening | 2 weeks | M3 |
 | M5 | Advanced Features | 3 weeks | M4 |
-| M6 | Platform Readiness | 3 weeks | M5 |
+| M6 | Open Source & Self-Hosting | 4 weeks | M5 |
 | M7 | Real-Time Notifications | 2 weeks | M6 |
 
-**Total:** 20 weeks
+**Total:** 21 weeks
 
 ---
 
-_End of Document — Vaultly MILESTONES.md v2.0_
+_End of Document — Vaultly MILESTONES.md v2.1_

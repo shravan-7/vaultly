@@ -7,7 +7,7 @@
 
 .DEFAULT_GOAL := help
 
-.PHONY: dev-infra dev dev-api dev-web \
+.PHONY: dev-infra dev dev-api dev-worker dev-web \
         prod-up prod-down prod-logs \
         migrate-up migrate-down migrate-create sqlc \
         test test-unit test-integration test-e2e \
@@ -19,14 +19,17 @@
 # Development (infrastructure + local processes)
 # -----------------------------------------------------------------------------
 
-dev-infra: ## Start Postgres and Redis in Docker
-	docker compose up -d postgres redis
+dev-infra: ## Start Postgres, Redis and Mailpit in Docker
+	docker compose up -d postgres redis mailpit
 
 dev: dev-infra ## Start infrastructure, then run each service in its own terminal
 	@echo "Infrastructure started. Run 'make dev-api', 'make dev-worker', and 'make dev-web' in separate terminals."
 
 dev-api: ## Run the API server (delegates to apps/api)
 	make -C apps/api dev-api
+
+dev-worker: ## Run the background worker (delegates to apps/api)
+	make -C apps/api dev-worker
 
 dev-web: ## Run the Next.js dev server
 	cd apps/web && npm run dev
