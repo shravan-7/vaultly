@@ -514,13 +514,10 @@ func validateSMTPTLS(cfg *Config) error {
 	}
 }
 
-// isLoopbackHost reports whether host is localhost or a loopback IP.
+// isLoopbackHost reports whether net/smtp will send AUTH PLAIN to host
+// without TLS: exactly localhost, 127.0.0.1 or ::1 (smtp.PlainAuth's rule).
 func isLoopbackHost(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 // validateSignup checks SIGNUP_MODE (ADR-056).

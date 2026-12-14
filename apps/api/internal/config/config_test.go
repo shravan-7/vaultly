@@ -119,6 +119,9 @@ func TestValidate_SMTPSettings(t *testing.T) {
 		{"credentials over plaintext to a remote server", func(c *Config) {
 			c.SMTPAddr, c.SMTPUsername, c.SMTPPassword = "relay.internal:25", "vaultly", "secret"
 		}, errSMTPAuthPlaintext},
+		{"credentials over plaintext to another loopback address", func(c *Config) {
+			c.SMTPAddr, c.SMTPUsername, c.SMTPPassword = "127.0.0.2:25", "vaultly", "secret"
+		}, errSMTPAuthPlaintext},
 		{"credentials over plaintext to localhost", func(c *Config) {
 			c.SMTPUsername, c.SMTPPassword = "vaultly", "secret"
 		}, nil},
