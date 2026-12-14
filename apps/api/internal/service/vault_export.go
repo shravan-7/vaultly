@@ -88,7 +88,8 @@ type SealedExportSecret struct {
 	FieldsEnc      string
 }
 
-// ExpiredExport is an export due for deletion.
+// ExpiredExport is an export due for deletion, with the key its file has if
+// one was stored.
 type ExpiredExport struct {
 	ID         uuid.UUID
 	StorageKey string
@@ -103,6 +104,8 @@ type VaultExportStore interface {
 	List(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) ([]VaultExport, error)
 	MarkReady(ctx context.Context, e *VaultExport) (bool, error)
 	MarkFailed(ctx context.Context, id uuid.UUID) (bool, error)
+	// RevertReady fails a ready export whose emails couldn't be queued.
+	RevertReady(ctx context.Context, id uuid.UUID) (bool, error)
 	ListExpired(ctx context.Context, limit int) ([]ExpiredExport, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	Context(ctx context.Context, id uuid.UUID) (ExportContext, error)
@@ -343,7 +346,29 @@ func (s *VaultExportService) Build(ctx context.Context, exportID uuid.UUID) erro
 		// Not pending any more (failed meanwhile): don't leave the file.
 		return s.d.Storage.Delete(ctx, e.StorageKey)
 	}
-	return s.notifyReady(ctx, &e, &info, password)
+	if notifyErr := s.notifyReady(ctx, &e, &info, password); notifyErr != nil {
+		// A retry wouldn't resend (the export is no longer pending), and a
+		// ZIP's password lives only in that email: undo, and say it failed.
+		s.d.Log.Error("export emails failed; reverting", zap.String("export_id", e.ID.String()), zap.Error(notifyErr))
+		return s.revertReady(ctx, &e, &info)
+	}
+	return nil
+}
+
+// revertReady fails a ready export and deletes its file, then tells the
+// requester (best effort: if that email fails too, the export page says it
+// failed).
+func (s *VaultExportService) revertReady(ctx context.Context, e *VaultExport, info *ExportContext) error {
+	if _, err := s.d.Store.RevertReady(ctx, e.ID); err != nil {
+		return err
+	}
+	if err := s.d.Storage.Delete(ctx, e.StorageKey); err != nil {
+		s.d.Log.Error("delete reverted export file", zap.String("export_id", e.ID.String()), zap.Error(err))
+	}
+	if err := s.d.Mailer.SendExportFailedEmail(ctx, &ExportFailedEmail{To: info.RequesterEmail, VaultName: info.VaultName}); err != nil {
+		s.d.Log.Error("export failed email", zap.String("export_id", e.ID.String()), zap.Error(err))
+	}
+	return nil
 }
 
 func (s *VaultExportService) buildFile(ctx context.Context, e *VaultExport, info *ExportContext, now time.Time) (data []byte, password string, count int, err error) {
@@ -408,9 +433,17 @@ func (s *VaultExportService) notifyReady(ctx context.Context, e *VaultExport, in
 // Fail marks an export failed after the worker gave up, and tells the
 // requester.
 func (s *VaultExportService) Fail(ctx context.Context, exportID uuid.UUID) error {
+	e, err := s.d.Store.Get(ctx, exportID)
+	if err != nil {
+		return err
+	}
 	ok, err := s.d.Store.MarkFailed(ctx, exportID)
 	if err != nil || !ok {
 		return err
+	}
+	// A file may have been stored before the status update failed.
+	if delErr := s.d.Storage.Delete(ctx, export.Key(e.ID.String(), e.Format)); delErr != nil {
+		s.d.Log.Error("delete failed export file", zap.String("export_id", e.ID.String()), zap.Error(delErr))
 	}
 	info, err := s.d.Store.Context(ctx, exportID)
 	if err != nil {
@@ -431,11 +464,9 @@ func (s *VaultExportService) PurgeExpired(ctx context.Context) error {
 		deleted := 0
 		for i := range due {
 			x := &due[i]
-			if x.StorageKey != "" {
-				if err := s.d.Storage.Delete(ctx, x.StorageKey); err != nil {
-					s.d.Log.Error("delete export file", zap.String("export_id", x.ID.String()), zap.Error(err))
-					continue
-				}
+			if err := s.d.Storage.Delete(ctx, x.StorageKey); err != nil {
+				s.d.Log.Error("delete export file", zap.String("export_id", x.ID.String()), zap.Error(err))
+				continue
 			}
 			if err := s.d.Store.Delete(ctx, x.ID); err != nil {
 				return err

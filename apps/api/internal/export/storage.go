@@ -149,8 +149,9 @@ func NewS3Storage(cfg *S3Config) *S3Storage {
 	return &S3Storage{client: client, presign: s3.NewPresignClient(client), bucket: cfg.Bucket}
 }
 
-// Put uploads the file, encrypted at rest by the service (SSE-S3) where
-// the service supports it.
+// Put uploads the file. Encryption at rest is the bucket's default
+// encryption (SSE-S3 on AWS), where the service offers it: set it on the
+// bucket (ADR-060).
 func (s *S3Storage) Put(ctx context.Context, key string, data []byte) error {
 	if !validKey(key) {
 		return ErrBadKey

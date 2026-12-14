@@ -110,15 +110,20 @@ func uniqueName(name string, used map[string]int) string {
 	return name
 }
 
-// envQuote quotes a value when it needs it, in the double-quoted form
-// dotenv parsers read: backslash, double quote, dollar and newline escaped.
+// envQuote quotes a value unless it's made only of characters that mean
+// nothing to a shell or a dotenv parser, in the double-quoted form they
+// read: backslash, double quote, dollar, backtick and newlines escaped. So
+// `source .env` can't run anything in a value.
 func envQuote(v string) string {
-	if v != "" && !strings.ContainsAny(v, " \t\n\r\"'\\$#`=") {
+	if v != "" && strings.Trim(v, envSafe) == "" {
 		return v
 	}
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "$", `\$`, "\n", `\n`, "\r", `\r`, "`", "\\`")
 	return `"` + r.Replace(v) + `"`
 }
+
+// envSafe are the characters an unquoted value may hold.
+const envSafe = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./:@%+,-"
 
 // oneLine keeps a name on its comment line.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

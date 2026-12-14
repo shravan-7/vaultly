@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -283,4 +284,56 @@ func TestVaultExport_PurgeAndFailure(t *testing.T) {
 	assert.Equal(t, "failed", status)
 	require.NoError(t, worker.Build(t.Context(), againID), "a failed export isn't built")
 	_ = e.requestExport(t, "env") // and a new one can be asked for
+}
+
+// failingPasswordMail fails to queue the password email, as when Redis is
+// down mid-build.
+type failingPasswordMail struct{ exportMail }
+
+func (m *failingPasswordMail) SendExportPasswordEmail(context.Context, *service.ExportPasswordEmail) error {
+	return errors.New("redis down")
+}
+
+// A ready export whose emails can't be queued is undone: the ZIP's password
+// lives only in its email, and a retry wouldn't resend it. The export is
+// failed, its file deleted, the requester told, and a new one can be asked
+// for. A pending export whose build was lost stops blocking after 30
+// minutes.
+func TestVaultExport_EmailFailureAndStalePending(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	e.fillVault(t)
+	app.reverify(t, e.token)
+	created := e.requestExport(t, "zip")
+	id := uuid.MustParse(created.ID)
+
+	mail := &failingPasswordMail{}
+	db := &database.Pool{Pool: app.pool}
+	worker := service.NewVaultExportService(&service.VaultExportDeps{
+		Store: postgres.NewVaultExportStore(db), Storage: app.exportFiles, Cipher: app.cipher, Keys: app.cipher,
+		Mailer: mail, WebURL: "http://localhost:3000", Log: zap.NewNop(),
+	})
+	require.NoError(t, worker.Build(t.Context(), id), "handled: no retry would help")
+	var status string
+	var key *string
+	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT status, storage_key FROM vault_exports WHERE id = $1`, id).Scan(&status, &key))
+	assert.Equal(t, "failed", status)
+	assert.Nil(t, key)
+	_, err := app.exportFiles.Open(export.Key(created.ID, "zip"))
+	require.Error(t, err, "the unopenable file is gone")
+	assert.Len(t, mail.failed, 1, "the requester is told")
+	_, res := e.exportLink(t, created.ID)
+	assert.Equal(t, http.StatusConflict, res.statusCode)
+
+	// A pending export whose task was lost.
+	stuck := e.requestExport(t, "env")
+	res = app.do(t, http.MethodPost, "/api/v1/vaults/"+e.vault+"/exports", map[string]string{"format": "env"},
+		withBearer(e.token), withWorkspace(e.ws))
+	require.Equal(t, http.StatusConflict, res.statusCode, "still in progress")
+	_, err = app.pool.Exec(t.Context(), `UPDATE vault_exports SET created_at = now() - interval '31 minutes' WHERE id = $1`, stuck.ID)
+	require.NoError(t, err)
+	fresh := e.requestExport(t, "env")
+	assert.NotEqual(t, stuck.ID, fresh.ID)
+	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT status FROM vault_exports WHERE id = $1`, stuck.ID).Scan(&status))
+	assert.Equal(t, "failed", status, "the lost one counts as failed")
 }

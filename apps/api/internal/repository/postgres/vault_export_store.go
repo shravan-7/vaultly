@@ -11,6 +11,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
@@ -43,6 +44,11 @@ func toVaultExport(r *sqlc.VaultExport) service.VaultExport {
 }
 
 func (s *vaultExportStore) Create(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, format string) (service.VaultExport, error) {
+	if err := s.queries(ctx).FailStalePendingExports(ctx, sqlc.FailStalePendingExportsParams{
+		VaultID: toPgUUID(vaultID), RequestedBy: toPgUUID(userID),
+	}); err != nil {
+		return service.VaultExport{}, err
+	}
 	r, err := s.queries(ctx).CreateVaultExport(ctx, sqlc.CreateVaultExportParams{
 		WorkspaceID: toPgUUID(workspaceID), VaultID: toPgUUID(vaultID), RequestedBy: toPgUUID(userID), Format: format,
 	})
@@ -96,6 +102,11 @@ func (s *vaultExportStore) MarkFailed(ctx context.Context, id uuid.UUID) (bool, 
 	return n == 1, err
 }
 
+func (s *vaultExportStore) RevertReady(ctx context.Context, id uuid.UUID) (bool, error) {
+	n, err := s.queries(ctx).RevertVaultExportReady(ctx, toPgUUID(id))
+	return n == 1, err
+}
+
 func (s *vaultExportStore) ListExpired(ctx context.Context, limit int) ([]service.ExpiredExport, error) {
 	rows, err := s.queries(ctx).ListExpiredVaultExports(ctx, clampInt32(limit))
 	if err != nil {
@@ -103,7 +114,10 @@ func (s *vaultExportStore) ListExpired(ctx context.Context, limit int) ([]servic
 	}
 	out := make([]service.ExpiredExport, len(rows))
 	for i := range rows {
-		out[i] = service.ExpiredExport{ID: uuid.UUID(rows[i].ID.Bytes), StorageKey: rows[i].StorageKey.String}
+		id := uuid.UUID(rows[i].ID.Bytes)
+		// The key is computed, not read: a file stored before a failed
+		// status update has no storage_key but must still go.
+		out[i] = service.ExpiredExport{ID: id, StorageKey: export.Key(id.String(), rows[i].Format)}
 	}
 	return out, nil
 }

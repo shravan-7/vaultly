@@ -7,7 +7,7 @@ import { LoadError, PageHeader, buttonStyles, toast } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { downloadExport, useVaultExports } from "@/lib/exports/hooks";
 import { formatDateTime } from "@/lib/format";
-import { useCurrentWorkspace } from "@/lib/workspace/hooks";
+import { useCurrentWorkspace, useWorkspaces } from "@/lib/workspace/hooks";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 
 /**
@@ -28,11 +28,16 @@ export function ExportDownload({
 }) {
   const setWorkspace = useWorkspaceStore((s) => s.setWorkspace);
   const { current } = useCurrentWorkspace();
+  const workspaces = useWorkspaces();
+  // Only a workspace you belong to is switched to; any other id in the link
+  // shows "not available" rather than changing your choice.
+  const member = !workspaceId || (workspaces.data?.some((w) => w.id === workspaceId) ?? false);
   useEffect(() => {
-    if (workspaceId && current && current.id !== workspaceId) setWorkspace(workspaceId);
-  }, [workspaceId, current, setWorkspace]);
+    if (workspaceId && member && current && current.id !== workspaceId) setWorkspace(workspaceId);
+  }, [workspaceId, member, current, setWorkspace]);
 
-  const ready = !workspaceId || current?.id === workspaceId;
+  const ready = member && (!workspaceId || current?.id === workspaceId);
+  const notMember = !!workspaceId && !!workspaces.data && !member;
   const exports = useVaultExports(vaultId, ready);
   const item = exports.data?.find((e) => e.id === exportId);
   const [busy, setBusy] = useState(false);
@@ -59,7 +64,12 @@ export function ExportDownload({
       </Link>
       <PageHeader title="Vault export" />
       <div className="mt-6 text-[14px]">
-        {exports.isError ? (
+        {notMember ? (
+          <p className="text-env-cream-mid">
+            This export isn&apos;t available. Exports are deleted after 7 days, and only the person
+            who asked for one can download it.
+          </p>
+        ) : exports.isError ? (
           <LoadError what="the export" onRetry={() => void exports.refetch()} />
         ) : !exports.data ? (
           <p className="text-env-cream-mid">Loading…</p>

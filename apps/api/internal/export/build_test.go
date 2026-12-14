@@ -33,6 +33,15 @@ func TestBuildEnv(t *testing.T) {
 	assert.Contains(t, env, "\nSTRIPE_LIVE_KEY_2=\"has space \\$HOME \\\"q\\\"\\nline\"\n", "a clashing name is made unique, the value quoted")
 	assert.Contains(t, env, "\n_3SCALE_TOKEN=\"\"\n", "names can't start with a digit; empty values are quoted")
 	assert.Contains(t, env, "# --- Prod env ---\nA=1\nB=2\n")
+	for value, want := range map[string]string{
+		"sk_live-1.2:3@x%y+z,w/v": "sk_live-1.2:3@x%y+z,w/v",
+		"a;rm -rf ~":              `"a;rm -rf ~"`,
+		"$(id)":                   `"\$(id)"`,
+		"`id`":                    "\"\\`id\\`\"",
+		"a|b&c>d<e*f?g!h{i}j(k)":  `"a|b&c>d<e*f?g!h{i}j(k)"`,
+	} {
+		assert.Equal(t, want, envQuote(value), value)
+	}
 	assert.NotContains(t, env, "pw", "other types are left out")
 	assert.NotContains(t, env, "BEGIN")
 	for _, line := range strings.Split(env, "\n") {

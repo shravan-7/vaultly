@@ -119,6 +119,9 @@ type Querier interface {
 	// become 'expired'. updated_at is left alone: nobody edited them. Returns
 	// them so the job can record a system event for each (ADR-035).
 	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
+	// A pending export whose build was lost (Redis flushed, a crash) would block
+	// new ones for 7 days: after 30 minutes it counts as failed.
+	FailStalePendingExports(ctx context.Context, arg FailStalePendingExportsParams) error
 	GetAccessRequest(ctx context.Context, arg GetAccessRequestParams) (GetAccessRequestRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
@@ -358,6 +361,9 @@ type Querier interface {
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
+	// A ready export whose emails couldn't be queued: failed, so the person can
+	// ask again (the file is deleted; its password was never delivered).
+	RevertVaultExportReady(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Denylist one access token by jti. Idempotent: revoking the same token twice
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error

@@ -25,8 +25,21 @@ WHERE id = @id AND status = 'pending';
 -- name: MarkVaultExportFailed :execrows
 UPDATE vault_exports SET status = 'failed' WHERE id = @id AND status = 'pending';
 
+-- name: RevertVaultExportReady :execrows
+-- A ready export whose emails couldn't be queued: failed, so the person can
+-- ask again (the file is deleted; its password was never delivered).
+UPDATE vault_exports SET status = 'failed', storage_key = NULL, ready_at = NULL
+WHERE id = @id AND status = 'ready';
+
+-- name: FailStalePendingExports :exec
+-- A pending export whose build was lost (Redis flushed, a crash) would block
+-- new ones for 7 days: after 30 minutes it counts as failed.
+UPDATE vault_exports SET status = 'failed'
+WHERE vault_id = @vault_id AND requested_by = @requested_by AND status = 'pending'
+  AND created_at < now() - interval '30 minutes';
+
 -- name: ListExpiredVaultExports :many
-SELECT id, storage_key FROM vault_exports WHERE expires_at <= now() ORDER BY expires_at LIMIT @batch_size;
+SELECT id, format FROM vault_exports WHERE expires_at <= now() ORDER BY expires_at LIMIT @batch_size;
 
 -- name: DeleteVaultExport :exec
 DELETE FROM vault_exports WHERE id = @id;

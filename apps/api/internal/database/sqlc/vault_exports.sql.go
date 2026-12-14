@@ -61,6 +61,24 @@ func (q *Queries) DeleteVaultExport(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const failStalePendingExports = `-- name: FailStalePendingExports :exec
+UPDATE vault_exports SET status = 'failed'
+WHERE vault_id = $1 AND requested_by = $2 AND status = 'pending'
+  AND created_at < now() - interval '30 minutes'
+`
+
+type FailStalePendingExportsParams struct {
+	VaultID     pgtype.UUID `json:"vault_id"`
+	RequestedBy pgtype.UUID `json:"requested_by"`
+}
+
+// A pending export whose build was lost (Redis flushed, a crash) would block
+// new ones for 7 days: after 30 minutes it counts as failed.
+func (q *Queries) FailStalePendingExports(ctx context.Context, arg FailStalePendingExportsParams) error {
+	_, err := q.db.Exec(ctx, failStalePendingExports, arg.VaultID, arg.RequestedBy)
+	return err
+}
+
 const getVaultExport = `-- name: GetVaultExport :one
 SELECT id, workspace_id, vault_id, requested_by, format, status, storage_key, file_name, size_bytes, secret_count, created_at, ready_at, expires_at FROM vault_exports WHERE id = $1
 `
@@ -87,12 +105,12 @@ func (q *Queries) GetVaultExport(ctx context.Context, id pgtype.UUID) (VaultExpo
 }
 
 const listExpiredVaultExports = `-- name: ListExpiredVaultExports :many
-SELECT id, storage_key FROM vault_exports WHERE expires_at <= now() ORDER BY expires_at LIMIT $1
+SELECT id, format FROM vault_exports WHERE expires_at <= now() ORDER BY expires_at LIMIT $1
 `
 
 type ListExpiredVaultExportsRow struct {
-	ID         pgtype.UUID `json:"id"`
-	StorageKey pgtype.Text `json:"storage_key"`
+	ID     pgtype.UUID `json:"id"`
+	Format string      `json:"format"`
 }
 
 func (q *Queries) ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error) {
@@ -104,7 +122,7 @@ func (q *Queries) ListExpiredVaultExports(ctx context.Context, batchSize int32) 
 	items := []ListExpiredVaultExportsRow{}
 	for rows.Next() {
 		var i ListExpiredVaultExportsRow
-		if err := rows.Scan(&i.ID, &i.StorageKey); err != nil {
+		if err := rows.Scan(&i.ID, &i.Format); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -261,6 +279,21 @@ func (q *Queries) MarkVaultExportReady(ctx context.Context, arg MarkVaultExportR
 		arg.SecretCount,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revertVaultExportReady = `-- name: RevertVaultExportReady :execrows
+UPDATE vault_exports SET status = 'failed', storage_key = NULL, ready_at = NULL
+WHERE id = $1 AND status = 'ready'
+`
+
+// A ready export whose emails couldn't be queued: failed, so the person can
+// ask again (the file is deleted; its password was never delivered).
+func (q *Queries) RevertVaultExportReady(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, revertVaultExportReady, id)
 	if err != nil {
 		return 0, err
 	}
