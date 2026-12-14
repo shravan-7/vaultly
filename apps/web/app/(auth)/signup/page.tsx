@@ -406,7 +406,7 @@ export default function SignupPage() {
       </div>
 
       <p className="env-label mt-6 text-center">
-        Open source · no limits · audit log from the first secret
+        Open source · no feature limits · audit log from the first secret
       </p>
     </div>
   );
