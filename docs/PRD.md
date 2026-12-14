@@ -160,7 +160,7 @@ This keeps the codebase unified (shared service, repository, and crypto layers) 
 | Cron scheduling             | `robfig/cron/v3`                        |
 | JWT                         | `golang-jwt/jwt/v5`                     |
 | TOTP 2FA                    | `pquerna/otp`                           |
-| Email                       | `resendlabs/resend-go`                  |
+| Email                       | SMTP (`net/smtp`), `resendlabs/resend-go` |
 | AWS S3                      | `aws/aws-sdk-go-v2`                     |
 | Structured logging          | `uber-go/zap`                           |
 | Config                      | `caarlos0/env/v11`                      |
@@ -656,7 +656,7 @@ The worker deletes export files after **7 days**, whichever storage is used.
 
 ## 16. Deployment & Licensing
 
-Vaultly is free software under **AGPL-3.0-only** (ADR-056). Anyone may run, change and share it; whoever offers a modified Vaultly to users over a network must offer them its source. The web app's footer links to the source of the running version (`NEXT_PUBLIC_SOURCE_URL`).
+Vaultly is free software under **AGPL-3.0-only** (ADR-056). Anyone may run, change and share it; whoever offers a modified Vaultly to users over a network must offer them its source. The web app's footer links to the source of the running version (`SOURCE_URL`, read at run time).
 
 There are **no plans, tiers or billing**. Every instance has every feature, without limits.
 

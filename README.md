@@ -110,7 +110,7 @@ requires Resend for email; any SMTP server arrives with Milestone 6.) Every sett
 ## Contributing
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; every
-commit needs a `Signed-off-by:` line (`git commit -s`).
+new commit needs a `Signed-off-by:` line (`git commit -s`).
 
 ## Security
 

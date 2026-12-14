@@ -934,7 +934,7 @@ An operator can replace the master key without losing data or stopping the insta
 
 **Acceptance Criteria:**
 - [ ] Secrets in the trash longer than `TRASH_RETENTION_DAYS` (default 30, at least 1) are deleted with their versions and share links; the audit log keeps the record
-- [ ] The app role still can't delete a secret (ADR-039). The worker purges through one `SECURITY DEFINER` function owned by the owner role, which deletes only secrets trashed longer ago than its argument and refuses an argument under a day; an ADR amends ADR-039 for it
+- [ ] The app role still can't delete a secret (ADR-039). The worker purges through one `SECURITY DEFINER` function owned by the owner role, with a fixed `search_path` and `EXECUTE` granted only to `vaultly_app`, which deletes only secrets trashed longer ago than its argument and refuses an argument under a day; an ADR amends ADR-039 for it
 - [ ] The purge runs daily, in batches, and is logged
 - [ ] The worker answers a health check (`/healthz` on `WORKER_HEALTH_ADDR`) that fails when it can't reach Redis or Postgres
 - [ ] Every scheduled job logs its start, its result and its duration

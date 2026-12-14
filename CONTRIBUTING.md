@@ -205,7 +205,9 @@ Vaultly accepts contributions under the
 By adding a `Signed-off-by:` line to a commit, you certify that you wrote the
 change, or otherwise have the right to submit it under the project's license.
 
-Sign off every commit with `-s`:
+Sign off every commit you make with `-s`. This applies to commits made after
+the move to open source (ADR-056); the earlier history isn't signed off and
+doesn't need to be:
 
 ```bash
 git commit -s -m "fix(shares): keep the view count when a link is revoked"

@@ -4,7 +4,7 @@
 **Date:** 2026-12-14
 **Context:** Project-wide
 **Supersedes:** ADR-005 (free plan, no credit card) and ADR-007 (plan limits in a materialized view)
-**Amends:** ADR-028 (per-user rate limit: no plan seam), ADR-040 (email delivery: SMTP allowed in production)
+**Amends:** ADR-028 (per-user rate limit: no plan seam), ADR-040 (email delivery: SMTP allowed in production); ADR-039 through the Slice 6.4 and 6.5 ADRs (decisions 8 and 9)
 
 ## Context
 
@@ -80,7 +80,7 @@ facts argue against that:
   public after Slice 6.7.
 - A hosted Vaultly remains possible later, run by the project under the same
   license. It would need the audit, pentest and key-management work listed in
-  docs/SECURITY.md §9 first.
+  docs/SECURITY.md §11 first.
 - Releases become a contract: migrations must upgrade cleanly from any earlier
   release, and breaking configuration changes need release notes.
 - Anyone can read the code, including attackers. The response to that is the
