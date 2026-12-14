@@ -49,6 +49,12 @@ type Querier interface {
 	CountSavedFilters(ctx context.Context, arg CountSavedFiltersParams) (int32, error)
 	// ListSecrets' filtered total, for a page past the end.
 	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
+	// Master key rotation (Slice 6.4, ADR-058). Run by the owner role through
+	// `migrate rotate-keys`. "Stale" means sealed with a key other than the
+	// active one: the value doesn't start with the active key's prefix. Base64
+	// has no ':', so a legacy value (key 1, no prefix) never matches one.
+	CountStaleSecretVersions(ctx context.Context, activePrefix string) (int64, error)
+	CountStaleTOTPSecrets(ctx context.Context, activePrefix string) (int64, error)
 	// The filtered total when the requested page is past the end (the window
 	// count above has no row to ride on then).
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
@@ -98,6 +104,9 @@ type Querier interface {
 	// A person leaving or removed from a workspace takes their filters with them.
 	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
 	DisableTOTP(ctx context.Context, id pgtype.UUID) error
+	// Opens the version trigger's re-encryption door for this transaction only;
+	// the trigger also requires the owner's privileges (000033).
+	EnableReencrypt(ctx context.Context) error
 	// The confirmed pending secret becomes the secret; the confirming code's
 	// step is spent.
 	EnableTOTP(ctx context.Context, arg EnableTOTPParams) (int64, error)
@@ -224,6 +233,8 @@ type Querier interface {
 	// creator lost access), else exhausted, else locked (too many wrong
 	// passwords over its life, ADR-055), else active.
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
+	ListStaleSecretVersions(ctx context.Context, arg ListStaleSecretVersionsParams) ([]ListStaleSecretVersionsRow, error)
+	ListStaleTOTPSecrets(ctx context.Context, arg ListStaleTOTPSecretsParams) ([]ListStaleTOTPSecretsRow, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta. Every vault is listed;
@@ -322,6 +333,11 @@ type Querier interface {
 	// The history row for a view just spent, with the time ConsumeShareLinkView
 	// returned. Run in the same transaction.
 	RecordShareLinkView(ctx context.Context, arg RecordShareLinkViewParams) error
+	// Compare-and-swap: a row that changed since it was read is left alone.
+	ReencryptSecretVersion(ctx context.Context, arg ReencryptSecretVersionParams) (int64, error)
+	// Compare-and-swap on both columns: a concurrent enrolment wins, and the
+	// next run picks the row up again.
+	ReencryptTOTPSecrets(ctx context.Context, arg ReencryptTOTPSecretsParams) (int64, error)
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)

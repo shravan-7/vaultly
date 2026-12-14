@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/crypto"
 )
 
 // testEnv is the AppEnv value used by the fixtures below; held in a const so the
@@ -269,6 +271,42 @@ func TestValidate_VaultMasterKeyFormat(t *testing.T) {
 	cfg := validConfig()
 	cfg.VaultMasterKey = ""
 	require.ErrorIs(t, validate(cfg), errMissingVaultMasterKey)
+}
+
+// Several master keys (Slice 6.4): VAULT_MASTER_KEYS adds keys by id and
+// VAULT_MASTER_KEY_ID picks the one that seals.
+func TestValidate_MasterKeyRing(t *testing.T) {
+	const key2 = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+
+	cfg := validConfig()
+	ring, err := cfg.MasterKeyRing()
+	require.NoError(t, err)
+	assert.Equal(t, crypto.KeyID(1), ring.Active(), "VAULT_MASTER_KEY alone seals as key 1")
+
+	cfg.VaultMasterKeys, cfg.VaultMasterKeyID = "2:"+key2, 2
+	require.NoError(t, validate(cfg))
+	ring, err = cfg.MasterKeyRing()
+	require.NoError(t, err)
+	assert.Equal(t, []crypto.KeyID{1, 2}, ring.IDs())
+	assert.Equal(t, crypto.KeyID(2), ring.Active())
+
+	cfg.VaultMasterKey = "" // key 1 retired
+	require.NoError(t, validate(cfg))
+
+	for name, mutate := range map[string]func(*Config){
+		"a list without an active id": func(c *Config) { c.VaultMasterKeyID = 0 },
+		"an active id not configured": func(c *Config) { c.VaultMasterKeyID = 3 },
+		"a malformed list":            func(c *Config) { c.VaultMasterKeys = key2 },
+	} {
+		bad := *cfg
+		mutate(&bad)
+		err := validate(&bad)
+		require.ErrorIs(t, err, errInvalidMasterKeyRing, name)
+		assert.NotContains(t, err.Error(), key2, "%s: never echoes a key", name)
+	}
+	none := *cfg
+	none.VaultMasterKeys = ""
+	require.ErrorIs(t, validate(&none), errMissingVaultMasterKey)
 }
 
 // TestLoad_PopulatesArgon2ParamsFromEnv confirms the env library deserialises

@@ -128,7 +128,10 @@ type testApp struct {
 
 	// cipher is the master-key cipher the stack seals secrets with, for tests
 	// that craft or inspect ciphertext directly.
-	cipher *crypto.Cipher
+	cipher *crypto.KeyRing
+	// masterKeys are the ring's raw keys: 1 seals, 2 is held for the key
+	// rotation tests (Slice 6.4), as on an instance mid-rotation.
+	masterKeys map[crypto.KeyID][]byte
 
 	// google is the fake OpenID provider Google sign-in runs against
 	// (Slice 4.6), served by googleSrv.
@@ -277,11 +280,13 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	vaultStore := postgres.NewVaultStore(dbPool)
 	// A fresh random master key per run: nothing committed, and ciphertext
 	// from one run can never open in another.
-	masterKey := make([]byte, crypto.KeySize)
-	if _, randErr := rand.Read(masterKey); randErr != nil {
-		log.Fatalf("integration harness: master key: %v", randErr)
+	masterKeys := map[crypto.KeyID][]byte{1: make([]byte, crypto.KeySize), 2: make([]byte, crypto.KeySize)}
+	for _, k := range masterKeys {
+		if _, randErr := rand.Read(k); randErr != nil {
+			log.Fatalf("integration harness: master key: %v", randErr)
+		}
 	}
-	secretCipher, err := crypto.NewCipher(masterKey)
+	secretCipher, err := crypto.NewKeyRing(masterKeys, 1)
 	if err != nil {
 		log.Fatalf("integration harness: cipher: %v", err)
 	}
@@ -428,6 +433,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		jwtPriv:        privB64,
 		jwtPub:         pubB64,
 		cipher:         secretCipher,
+		masterKeys:     masterKeys,
 		google:         fakeGoogle,
 		googleSrv:      oidcServer,
 		github:         fakeGitHub,

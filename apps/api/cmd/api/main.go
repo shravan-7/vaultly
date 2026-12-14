@@ -17,7 +17,6 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
-	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/healthcheck"
 	"github.com/shravan-7/vaultly/internal/mail"
@@ -330,7 +329,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
 	// The key was validated at config load (SECURITY.md §2.2). It also seals
 	// queued emails, so their links never sit in Redis in plaintext (ADR-040).
-	cipher, err := crypto.NewCipherFromHex(cfg.VaultMasterKey)
+	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
 		log.Fatal("failed to initialize secret encryption", zap.Error(err))
 	}

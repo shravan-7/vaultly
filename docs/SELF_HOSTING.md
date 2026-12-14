@@ -148,6 +148,39 @@ The last step runs `migrate` again, which brings the restored database up to dat
 
 `migrate` applies the new migrations before the new API and worker start; if it fails, they don't start and the old database is untouched apart from the failed migration, which the error names. Downgrading isn't supported: restore the backup taken before the upgrade instead.
 
+## 9. Rotating the master key
+
+Replace `VAULT_MASTER_KEY` routinely, or at once if it may have leaked. There's no maintenance window: the API and worker restart once with the new key and keep serving while the data is re-encrypted. Run these from `deploy/`.
+
+1. **Add a new key and seal with it.** In `.env`:
+
+   ```sh
+   VAULT_MASTER_KEYS=2:<output of: openssl rand -hex 32>
+   VAULT_MASTER_KEY_ID=2
+   ```
+
+   Keep `VAULT_MASTER_KEY` (key 1) for now. Back up the new key the same way as the first. Then `docker compose up -d`: new secrets are sealed with key 2, and existing ones still open with key 1.
+
+2. **Re-encrypt what key 1 sealed:**
+
+   ```sh
+   docker compose run --rm migrate rotate-keys
+   ```
+
+   It re-encrypts the secrets (every version) and two-factor secrets in batches, printing progress, as the database owner. It's safe to stop (Ctrl-C) and run again; it carries on where it stopped. If it stops on a value it can't open, that value's key is missing from `.env`: add it back and run it again.
+
+3. **Wait for queued emails.** The command ends by reporting emails still waiting in the queue under key 1. They're sent within minutes (failed sends retry for longer). Check again with:
+
+   ```sh
+   docker compose run --rm migrate rotate-keys -check
+   ```
+
+   `-check` changes nothing, and exits non-zero while any secret is still on an old key.
+
+4. **Retire key 1** once `-check` exits 0 **and** its output says no queued emails need an old key: remove `VAULT_MASTER_KEY` from `.env` and run `docker compose up -d`. Keep the old key's backup only as long as you keep database backups taken before the rotation; they still need it.
+
+For a leaked key, also treat the backups made before the rotation as exposed, and follow the steps in `docs/SECURITY.md` §2.2a.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.

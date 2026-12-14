@@ -18,25 +18,34 @@ import (
 // never carry the link or the message, which hold single-use tokens.
 type Dispatcher struct {
 	sender Sender
-	cipher *crypto.Cipher
+	cipher *crypto.KeyRing
 	log    *zap.Logger
 }
 
 // NewDispatcher returns a Dispatcher sending through sender.
-func NewDispatcher(sender Sender, cipher *crypto.Cipher, log *zap.Logger) *Dispatcher {
+func NewDispatcher(sender Sender, cipher *crypto.KeyRing, log *zap.Logger) *Dispatcher {
 	return &Dispatcher{sender: sender, cipher: cipher, log: log}
 }
 
 // SendEmail delivers one sealed envelope. Failures that retrying can't fix
-// (an envelope that won't open, an unknown template, a rejected message)
-// wrap asynq.SkipRetry so the task is archived at once; anything else is
-// returned for asynq to retry with backoff.
+// (an envelope that doesn't authenticate, an unknown template, a rejected
+// message) wrap asynq.SkipRetry so the task is archived at once; anything
+// else, including an envelope sealed with a key this worker doesn't hold
+// yet, is returned for asynq to retry with backoff.
 func (d *Dispatcher) SendEmail(ctx context.Context, sealed []byte) error {
 	taskID, _ := asynq.GetTaskID(ctx)
 	retried, _ := asynq.GetRetryCount(ctx)
 	fields := []zap.Field{zap.String("task_id", taskID), zap.Int("attempt", retried+1)}
 
 	env, err := openEnvelope(d.cipher, sealed)
+	if errors.Is(err, crypto.ErrUnknownKey) {
+		// Sealed with a key this worker doesn't hold (yet): during a key
+		// rotation the API may restart with a new key before the worker
+		// does (ADR-058). Retried, so fixing the config delivers it; it
+		// still never opens with another key.
+		d.log.Error("email envelope sealed with an unconfigured master key; will retry", append(fields, zap.Error(err))...)
+		return err
+	}
 	if err != nil {
 		d.log.Error("email envelope rejected", append(fields, zap.Error(err))...)
 		return fmt.Errorf("%w: %w", err, asynq.SkipRetry)

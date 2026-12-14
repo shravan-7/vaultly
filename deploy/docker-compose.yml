@@ -22,7 +22,10 @@ x-server-env: &server-env
   # The API's port isn't published: only containers on this stack's network
   # reach it, and Caddy is the one that sets X-Forwarded-For.
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
-  VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:?set VAULT_MASTER_KEY in .env}
+  # Master keys (ADR-058): key 1, more keys by id, and the one that seals.
+  VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:-}
+  VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:-}
+  VAULT_MASTER_KEY_ID: ${VAULT_MASTER_KEY_ID:-}
   JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set JWT_PRIVATE_KEY in .env}
   JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?set JWT_PUBLIC_KEY in .env}
   MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
@@ -83,7 +86,8 @@ services:
 
   # One-shot: as the database owner, applies the migrations and the app
   # role's grants, then exits. Runs on every start; the API and worker wait
-  # for it.
+  # for it. Also re-encrypts with a new master key, on request:
+  #   docker compose run --rm migrate rotate-keys
   migrate:
     image: ${VAULTLY_IMAGE_PREFIX:-vaultly}-api:${VAULTLY_VERSION:-local}
     build:
@@ -94,10 +98,17 @@ services:
     environment:
       DATABASE_URL: postgres://vaultly:${POSTGRES_PASSWORD}@postgres:5432/vaultly?sslmode=disable
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      # For rotate-keys: the keys, and Redis to count queued emails.
+      VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:-}
+      VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:-}
+      VAULT_MASTER_KEY_ID: ${VAULT_MASTER_KEY_ID:-}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
     healthcheck:
       disable: true
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: "no"
 

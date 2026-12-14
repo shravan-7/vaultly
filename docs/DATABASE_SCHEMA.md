@@ -564,7 +564,7 @@ ALTER TABLE secrets
 
 **Encrypted payload format:**
 
-The `fields_enc` column stores `"v2:" + base64(12-byte-nonce || ciphertext || tag)`, sealed with the secret's and the version's ids as GCM associated data (ADR-032, ADR-038). Values without the prefix are refused. Versions are immutable apart from `version_label`, deleted only with their secret, and `secrets.current_version_id` must be the newest version (triggers, migration 000017, ADR-039). The plaintext being encrypted is a JSON object whose shape is determined by the secret's `type`:
+The `fields_enc` column stores `"v2:k<key id>:" + base64(12-byte-nonce || ciphertext || tag)`, sealed with the secret's and the version's ids as GCM associated data (ADR-032, ADR-038); values from before key ids have no `k<id>:` and are master key 1's (ADR-058). Values without the `v2:` prefix are refused. Versions are immutable apart from `version_label`, deleted only with their secret, and `secrets.current_version_id` must be the newest version (triggers, migration 000017, ADR-039). The one exception: the owner role may replace `fields_enc` alone, with `vaultly.reencrypt` set, to re-encrypt under a new master key (migration 000033, ADR-058). The plaintext being encrypted is a JSON object whose shape is determined by the secret's `type`:
 
 ```json
 // type = password

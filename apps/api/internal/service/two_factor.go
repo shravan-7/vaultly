@@ -121,7 +121,7 @@ type MFAChallenges interface {
 }
 
 // SecretSealer encrypts small secrets under the master key, bound to their
-// purpose. *crypto.Cipher satisfies it.
+// purpose. *crypto.KeyRing satisfies it.
 type SecretSealer interface {
 	Seal(plaintext, associatedData []byte) (string, error)
 	Open(encoded string, associatedData []byte) ([]byte, error)

@@ -72,14 +72,14 @@ var accountEmails = map[service.AccountEmailKind]struct {
 // sealing each email and queueing it for the worker.
 type Outbox struct {
 	queue  Enqueuer
-	cipher *crypto.Cipher
+	cipher *crypto.KeyRing
 	webURL string
 	now    func() time.Time
 }
 
 // NewOutbox returns an Outbox that queues on queue, seals with cipher, and
 // builds links on webURL (the web app's origin, APP_WEB_URL).
-func NewOutbox(queue Enqueuer, cipher *crypto.Cipher, webURL string) *Outbox {
+func NewOutbox(queue Enqueuer, cipher *crypto.KeyRing, webURL string) *Outbox {
 	return &Outbox{queue: queue, cipher: cipher, webURL: strings.TrimRight(webURL, "/"), now: time.Now}
 }
 
@@ -234,7 +234,7 @@ func (o *Outbox) enqueue(ctx context.Context, env *envelope) error {
 }
 
 // openEnvelope reverses Outbox.enqueue.
-func openEnvelope(cipher *crypto.Cipher, sealed []byte) (envelope, error) {
+func openEnvelope(cipher *crypto.KeyRing, sealed []byte) (envelope, error) {
 	plain, err := cipher.Open(string(sealed), envelopeAAD)
 	if err != nil {
 		return envelope{}, fmt.Errorf("open envelope: %w", err)
