@@ -95,9 +95,13 @@ type VaultAccessExpirer interface {
 // CRON_PURGE_SCHEDULE, with the other purges.
 const TypePurgeTrashedSecrets = "maintenance:purge_trashed_secrets"
 
+// trashPurgeTimeout bounds one night's purge; what it didn't reach waits
+// for the next run.
+const trashPurgeTimeout = 30 * time.Minute
+
 // NewPurgeTrashedSecretsTask builds the trash purge task.
 func NewPurgeTrashedSecretsTask() *asynq.Task {
-	return asynq.NewTask(TypePurgeTrashedSecrets, nil, asynq.Queue(QueueLow))
+	return asynq.NewTask(TypePurgeTrashedSecrets, nil, asynq.Queue(QueueLow), asynq.Timeout(trashPurgeTimeout))
 }
 
 // TrashPurger runs the trash purge. *service.TrashPurgeService satisfies it.

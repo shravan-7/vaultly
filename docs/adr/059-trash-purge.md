@@ -23,22 +23,32 @@ owner would put the owner's credentials in the worker.
    with `search_path` fixed to `pg_catalog, public, pg_temp` and every
    table schema-qualified, so a caller can't redirect what it touches.
 2. **It can't be used to empty the trash early.** It deletes only secrets
-   with `status = 'trashed'` and `deleted_at` older than `older_than`, and
-   refuses an `older_than` under a day (and a batch outside 1–1000). A
-   compromised app can at worst purge what has been in the trash for over a
-   day; the secrets themselves and everything not trashed are untouched.
-3. **Only `vaultly_app` may call it.** The migration revokes `EXECUTE` from
+   with `status = 'trashed'` and `deleted_at` before a cutoff of
+   `now() - older_than`, and refuses a cutoff less than a day ago (checked
+   on the cutoff itself: intervals mixing months and days, such as
+   `1 month -31 days`, compare as a day or more but land later). It also
+   refuses a batch outside 1–1000.
+3. **The trash time is the database's.** The function trusts
+   `secrets.deleted_at`, which the app role could otherwise write. A
+   `BEFORE INSERT OR UPDATE` trigger (`secrets_trash_time`) sets it for
+   every role but the owner: `now()` when a secret is trashed, unchanged
+   while it stays trashed, NULL otherwise. So a compromised app can't
+   backdate a secret into the purge. What remains: it can trash any secret
+   (as a person with the permission can) and have it purged a day later.
+   That leaves a day to notice and restore, a `secret.purged` audit entry,
+   and the backups.
+4. **Only `vaultly_app` may call it.** The migration revokes `EXECUTE` from
    `PUBLIC`; `app-role.sql` grants it to `vaultly_app`.
-4. **The record stays.** For each secret it inserts a `secret.purged` audit
+5. **The record stays.** For each secret it inserts a `secret.purged` audit
    entry (actor `system`, the secret's label, when it was trashed), then
    deletes the secret; its versions and share links go by `ON DELETE
    CASCADE` (the version trigger allows a version to go with its secret).
    The secret's earlier audit history is untouched.
-5. **A restore in progress wins.** Rows are taken `FOR UPDATE SKIP LOCKED`:
+6. **A restore in progress wins.** Rows are taken `FOR UPDATE SKIP LOCKED`:
    a secret being restored is left for the next night, and a restore that
    arrives during a purge waits, then finds nothing (404).
-6. **The worker runs it nightly** on `CRON_PURGE_SCHEDULE`, in batches of
-   200 (one transaction each), with `TRASH_RETENTION_DAYS` (default 30,
+7. **The worker runs it nightly** on `CRON_PURGE_SCHEDULE`, in batches of
+   200 (one transaction each, at most 30 minutes a night), with `TRASH_RETENTION_DAYS` (default 30,
    1–3650). Every scheduled job now logs its start, its result and its
    duration.
 

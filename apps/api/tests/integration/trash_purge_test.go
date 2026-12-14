@@ -33,8 +33,8 @@ func (e secretEnv) trashAt(t *testing.T, id string, ago time.Duration) {
 	t.Helper()
 	res := e.do(t, http.MethodDelete, "/"+id, nil)
 	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
-	_, err := app.pool.Exec(t.Context(), `UPDATE secrets SET deleted_at = now() - $2::interval WHERE id = $1`,
-		id, ago.String())
+	_, err := app.pool.Exec(t.Context(), `UPDATE secrets SET deleted_at = now() - make_interval(secs => $2) WHERE id = $1`,
+		id, ago.Seconds())
 	require.NoError(t, err)
 }
 
@@ -124,11 +124,35 @@ func TestTrashPurge_FunctionIsTheOnlyDoor(t *testing.T) {
 		"null":         `SELECT purge_trashed_secrets(NULL, 10)`,
 		"a huge batch": `SELECT purge_trashed_secrets(interval '30 days', 100000)`,
 		"an empty one": `SELECT purge_trashed_secrets(interval '30 days', 0)`,
+		// Mixed units that compare as >= 1 day but land under a day ago, in
+		// any month: no month is longer than 31 days.
+		"a month less 31 days": `SELECT purge_trashed_secrets(interval '1 month -31 days', 10)`,
+		"a day less 23 hours":  `SELECT purge_trashed_secrets(interval '1 day -23 hours', 10)`,
 	} {
 		_, err = appPool.Exec(ctx, sql)
 		require.Errorf(t, err, "%s must be refused", name)
 	}
 	assert.True(t, secretExists(t, young))
+
+	// The trash time is the database's, not the app's: the app role can't
+	// backdate a trashed secret, nor trash one with an old date.
+	trashedAt := func(id string) time.Time {
+		var at time.Time
+		require.NoError(t, app.pool.QueryRow(ctx, `SELECT deleted_at FROM secrets WHERE id = $1`, id).Scan(&at))
+		return at
+	}
+	before := trashedAt(young)
+	_, err = appPool.Exec(ctx, `UPDATE secrets SET deleted_at = now() - interval '400 days' WHERE id = $1`, young)
+	require.NoError(t, err)
+	assert.WithinDuration(t, before, trashedAt(young), time.Second, "a trashed secret keeps its stamp")
+	victim := e.create(t, map[string]any{"type": "api_key", "label": "Victim", "fields": map[string]string{"key": "k"}}).ID
+	_, err = appPool.Exec(ctx, `UPDATE secrets SET status = 'trashed', deleted_at = now() - interval '400 days' WHERE id = $1`, victim)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), trashedAt(victim), time.Minute, "trashing stamps now(), whatever the app says")
+	var purgedNow int
+	require.NoError(t, appPool.QueryRow(ctx, `SELECT purge_trashed_secrets(interval '1 day', 10)`).Scan(&purgedNow))
+	assert.Zero(t, purgedNow, "so the purge can't be pointed at it")
+	assert.True(t, secretExists(t, victim))
 
 	// Through the function, with a real retention, the app role can purge.
 	var n int
