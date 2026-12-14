@@ -45,7 +45,7 @@
 | **Authenticated non-member**          | Valid account but no access to target vault                          | Tenant isolation, RBAC, workspace scoping on all queries          |
 | **Compromised member account**        | Valid credentials; attempts privilege escalation                     | RBAC enforcement in service layer, audit log, 2FA                 |
 | **Database read access**              | Attacker reads DB directly (SQL injection, backup leak)              | All sensitive values AES-encrypted; no plaintext secrets in DB    |
-| **Environment variable exfiltration** | Attacker reads process env (container escape, misconfigured secrets) | Master key rotation plan (post-v1); secrets manager in prod       |
+| **Environment variable exfiltration** | Attacker reads process env (container escape, misconfigured secrets) | Master key rotation (Slice 6.4); secrets manager in prod          |
 | **Insider threat**                    | Malicious admin with legitimate access                               | Immutable audit log, per-action logging, CSV export trail         |
 | **Share link interception**           | Attacker obtains a cross-org share link URL                          | Optional password protection, short TTLs, view limits, revocation |
 
@@ -569,8 +569,8 @@ These are accepted limitations in v1, documented for awareness:
 
 | Limitation                        | Risk                                                           | Mitigation in v1                                               | Post-v1 Plan                                                                       |
 | --------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Single master encryption key      | If `VAULT_MASTER_KEY` is compromised, all secrets are at risk  | Key loaded from env only; never in DB; rotation is manual      | Key rotation migration (re-encrypt all `fields_enc` with new key); KMS integration |
-| No key rotation                   | Rotating the master key requires a maintenance window          | Documented operational procedure                               | Automated key rotation with versioned key IDs per encrypted blob                   |
+| Single master encryption key      | If `VAULT_MASTER_KEY` is compromised, all secrets are at risk  | Key loaded from env only; never in DB; rotation is manual      | Key rotation (Slice 6.4); KMS integration                                          |
+| No key rotation                   | Rotating the master key requires a maintenance window          | Documented operational procedure                               | Slice 6.4: key ids per encrypted value, re-encryption command (ADR-056)             |
 | No KMS / HSM                      | Key management is operational, not cryptographic               | Env var loaded at startup; secrets manager recommended in prod | AWS KMS or HashiCorp Vault for key derivation                                      |
 | In-memory WS hub                  | Single API instance; no horizontal scaling of real-time events | Sufficient for v1 scale                                        | Redis pub/sub adapter for multi-instance deployments                               |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
@@ -584,14 +584,16 @@ These are accepted limitations in v1, documented for awareness:
 
 In priority order:
 
-1. **Encryption key rotation** — versioned key IDs stored per `fields_enc` blob; background job re-encrypts with new key; zero-downtime.
+1. **Encryption key rotation** — moved into Milestone 6 (Slice 6.4): self-hosters must be able to replace a leaked key (ADR-056).
 2. **AWS KMS integration** — replace `VAULT_MASTER_KEY` env var with a KMS data key; envelope encryption pattern.
 3. **Content-Security-Policy** — strict CSP headers on all Next.js pages.
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
 5. **SAML / SSO** — enterprise identity provider integration.
 6. **Automated TOTP recovery flow** — admin-triggered 2FA reset with identity verification step.
 7. **Redis pub/sub WebSocket scale-out** — multi-instance real-time events.
-8. **Penetration test** — third-party security audit before any public launch.
+8. **Penetration test** — third-party security audit before any hosted offering (ADR-056).
+
+Vulnerability reports: see the root [SECURITY.md](../SECURITY.md) policy.
 
 ---
 

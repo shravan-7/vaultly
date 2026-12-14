@@ -1,8 +1,8 @@
 # Vaultly — Product Requirements Document
 
-**Version:** 1.1
+**Version:** 1.2
 **Status:** Approved for Development
-**Last Updated:** 2026-05-16
+**Last Updated:** 2026-12-14
 **Author:** Engineering
 
 ### Changelog
@@ -11,6 +11,7 @@
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1.0     | 2026-05-16 | Initial draft                                                                                                                               |
 | 1.1     | 2026-05-16 | Monorepo structure; Next.js 15 frontend; 5 design clarifications resolved; additional docs plan added; free plan updated (no card required) |
+| 1.2     | 2026-12-14 | Open source under AGPL-3.0, self-hosted first; Free/Pro plans removed; M6 re-planned around self-hosting (ADR-056)                       |
 
 ---
 
@@ -30,8 +31,8 @@
 12. [Audit Log System](#12-audit-log-system)
 13. [Real-Time Notifications (WebSockets)](#13-real-time-notifications-websockets)
 14. [Email Notifications](#14-email-notifications)
-15. [File Export & S3 Storage](#15-file-export--s3-storage)
-16. [Subscription & Plan Limits](#16-subscription--plan-limits)
+15. [File Export & Storage](#15-file-export--storage)
+16. [Deployment & Licensing](#16-deployment--licensing)
 17. [Rate Limiting](#17-rate-limiting)
 18. [Frontend Pages & Sections](#18-frontend-pages--sections)
 19. [API Design Guidelines](#19-api-design-guidelines)
@@ -44,7 +45,7 @@
 
 ## 1. Overview
 
-**Vaultly** is a secure, team-oriented credential and secret sharing SaaS platform. Teams store, share, and audit access to sensitive credentials — API keys, passwords, SSH keys, environment configs, and database credentials — organised by project vaults.
+**Vaultly** is an open-source, self-hosted, team-oriented credential and secret sharing platform, licensed under AGPL-3.0 (ADR-056). Teams store, share, and audit access to sensitive credentials — API keys, passwords, SSH keys, environment configs, and database credentials — organised by project vaults.
 
 Secrets are encrypted at rest using AES-256-GCM at the application layer, with sensitive fields stored as a single encrypted JSONB blob per version. Members request access to vault collections; admins approve with optional time-limited grants. Every interaction with a secret is immutably logged. Secrets carry custom expiry dates with automated rotation reminders.
 
@@ -63,15 +64,16 @@ The project is structured as a **monorepo** containing a Go API backend, a Next.
 - Make secret lifecycle management (create, version, expire, delete) first-class
 - Deliver a real-time experience for approval workflows and team activity
 - Demonstrate production-grade Go backend patterns end-to-end
+- Be easy to self-host: one machine, Docker Compose, Postgres and Redis; every external service optional
 
 ### Non-Goals (v1)
 
 - Mobile app (web only)
 - Secret injection into CI/CD pipelines (e.g. GitHub Actions integration)
-- Self-hosted / on-premise deployment
+- A hosted (multi-tenant SaaS) offering run by the project
 - Hardware security module (HSM) or KMS-backed encryption
 - Slack / Teams bot notifications
-- Live Stripe billing — plan UI is present but no real charge processing
+- Plans, billing or usage limits by tier — every instance is unlimited (ADR-056)
 - Field-level secret encryption (single encrypted blob per version, by design)
 
 ---
@@ -82,7 +84,7 @@ The project is structured as a **monorepo** containing a Go API backend, a Next.
 
 | Role       | Permissions                                                                        |
 | ---------- | ---------------------------------------------------------------------------------- |
-| **Owner**  | Full control — manage billing, delete org, assign admins                           |
+| **Owner**  | Full control — delete org, transfer ownership, assign admins                          |
 | **Admin**  | Manage members, approve access requests, create/delete vaults                      |
 | **Member** | Create secrets in assigned vaults, request access to others, view approved secrets |
 | **Viewer** | Read-only access to explicitly granted vaults; cannot copy secrets (value masked)  |
@@ -342,7 +344,7 @@ The following documents must be completed **before Milestone 1 coding begins**. 
 
 - **TOTP** — `pquerna/otp`; user scans QR code on setup; 8 single-use backup codes generated once and stored as bcrypt hashes
 - **Email OTP** — 6-digit code, 10-minute TTL, max 5 attempts before a 15-minute lockout; used as TOTP fallback
-- 2FA optional for all users on free plan; mandatory for Owners and Admins on Pro plan
+- 2FA optional for members and viewers; mandatory for Owners and Admins (ADR-052)
 
 ### 8.4 RBAC Enforcement
 
@@ -372,15 +374,18 @@ The following documents must be completed **before Milestone 1 coding begins**. 
 
 | Type             | Notes                                                                                                     |
 | ---------------- | --------------------------------------------------------------------------------------------------------- |
-| **Personal**     | Auto-created on signup. Single user. No invites. Always free. Cannot be deleted while the account exists. |
-| **Organisation** | Created manually. Supports members, RBAC, invites. Free or Pro plan.                                      |
+| **Personal**     | Auto-created on signup. Single user. No invites. Cannot be deleted while the account exists.              |
+| **Organisation** | Created manually. Supports members, RBAC, invites.                                                        |
 
-### 9.3 Plan Limit Enforcement
+### 9.3 Signup Control
 
-- A `workspace_usage` **materialized view** tracks: `vault_count`, `secret_count`, `member_count`, `active_share_link_count`, `monthly_export_count`
-- A cron job refreshes this view every **5 minutes** — limits enforced with eventual consistency (up to 5-minute lag accepted)
-- `PlanGuardMiddleware` loads usage from the view before resource-creation routes; returns `HTTP 403` with a structured error on limit breach
-- Tradeoff accepted: a user who just hit their limit may briefly create one extra resource before the view refreshes; tolerable at this scale
+There are no plan limits (ADR-056). The operator decides who can create an account:
+
+- `SIGNUP_MODE=open` — anyone can register (the default)
+- `SIGNUP_MODE=invite` — only someone holding a pending workspace invitation can register
+- `SIGNUP_MODE=closed` — nobody can register
+- On an instance with no accounts yet, the first registration is always allowed, so a closed or invite-only instance can be set up
+- Optionally, `SIGNUP_ALLOWED_DOMAINS` restricts registration to email domains (for example, the company's)
 
 ### 9.4 Cross-Org Secret Sharing
 
@@ -493,7 +498,7 @@ stateDiagram-v2
 
 - Append-only `audit_logs` table — rows are **never updated or deleted**
 - Written synchronously within the same DB transaction as the action where feasible; otherwise dispatched as an asynq job with at-least-once delivery
-- Retention: last 30 days visible on free plan; unlimited on Pro (rows never physically deleted — old rows fall outside the query window on free)
+- Retention: unlimited — rows are never physically deleted
 
 ### 12.2 Schema per Row
 
@@ -594,7 +599,7 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 
 ## 14. Email Notifications
 
-**Provider:** Resend (`resendlabs/resend-go`)
+**Provider:** any SMTP server, or Resend (`resendlabs/resend-go`), chosen by `MAIL_DRIVER` (ADR-040, ADR-056)
 **Dispatch:** All emails enqueued as asynq jobs, sent by the worker — never blocking an API response.
 **Templates:** Go `html/template` files in `internal/email/templates/`, one per type, sharing a base layout.
 
@@ -616,7 +621,7 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 
 ---
 
-## 15. File Export & S3 Storage
+## 15. File Export & Storage
 
 ### 15.1 Export Types
 
@@ -624,66 +629,49 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 | ------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- |
 | **Full vault ZIP**  | All secrets decrypted, one JSON file per secret type | AES-encrypted ZIP; decryption password emailed separately from the download link |
 | **`.env` file**     | `API Key` and `Environment File` secrets only        | Standard `KEY=VALUE` format                                                      |
-| **Per-secret JSON** | Single secret's decrypted fields                     | Direct download endpoint — not stored on S3                                      |
+| **Per-secret JSON** | Single secret's decrypted fields                     | Direct download endpoint — never stored                                          |
 
 ### 15.2 Async Export Flow
 
 1. User calls `POST /api/v1/vaults/:id/export` with desired format
-2. API validates permissions + plan quota, enqueues asynq export job, returns `202 Accepted` with `{ "job_id": "..." }`
-3. Worker decrypts secrets, generates file, uploads to S3 (private ACL)
-4. Worker generates presigned URL (1-hour TTL), enqueues email job
-5. User receives "Export ready" email with presigned download link
+2. API validates permissions, enqueues asynq export job, returns `202 Accepted` with `{ "job_id": "..." }`
+3. Worker decrypts secrets, generates file, writes it to export storage
+4. Worker creates a download link (1-hour TTL), enqueues email job
+5. User receives "Export ready" email with the download link
 6. `vault.exported` audit event written
 
-### 15.3 S3 Structure
+### 15.3 Storage
+
+Export files go to **local disk** by default (`EXPORT_STORAGE=local`, a directory on a mounted volume), served by the API through a short-lived signed download link. `EXPORT_STORAGE=s3` uses any S3-compatible service (AWS S3, MinIO, R2) with presigned URLs instead.
 
 ```
-vaultly-exports/
-  {workspace_id}/
-    {export_id}/
-      vault-{vault_name}-{date}.zip
-      vault-{vault_name}-{date}.env
+{workspace_id}/
+  {export_id}/
+    vault-{vault_name}-{date}.zip
+    vault-{vault_name}-{date}.env
 ```
 
-S3 lifecycle policy auto-deletes export files after **7 days**.
+The worker deletes export files after **7 days**, whichever storage is used.
 
 ---
 
-## 16. Subscription & Plan Limits
+## 16. Deployment & Licensing
 
-**Free plan:** Truly free — no credit card required, no billing info collected in v1.
-**Pro plan:** Upgrade UI present (plan comparison, CTA) but no live Stripe processing in v1.
+Vaultly is free software under **AGPL-3.0-only** (ADR-056). Anyone may run, change and share it; whoever offers a modified Vaultly to users over a network must offer them its source. The web app's footer links to the source of the running version (`NEXT_PUBLIC_SOURCE_URL`).
 
-| Feature                      | Free       | Pro                         |
-| ---------------------------- | ---------- | --------------------------- |
-| Vaults per org               | 1          | Unlimited                   |
-| Secrets per vault            | 20         | Unlimited                   |
-| Secret version retention     | 30 days    | Unlimited                   |
-| Audit log history            | 30 days    | Unlimited                   |
-| Members per org              | 5          | Unlimited                   |
-| Active cross-org share links | 3          | Unlimited                   |
-| Vault exports per month      | 2          | Unlimited                   |
-| Trash retention window       | 7 days     | 30 days                     |
-| 2FA enforcement              | Optional   | Mandatory for Admins/Owners |
-| API rate limit               | 60 req/min | 300 req/min                 |
-| Priority support             | ✗          | ✓                           |
+There are **no plans, tiers or billing**. Every instance has every feature, without limits.
 
-### Plan Enforcement Flow
+**Supported deployment:** Docker Compose on one machine — API, worker, web app, PostgreSQL 17 and Redis 7, behind a TLS reverse proxy. Published container images are versioned with each release.
 
-```mermaid
-flowchart TD
-    REQ(["Request hits create endpoint"])
-    GUARD["PlanGuardMiddleware\nloads workspace_usage + workspace.plan"]
-    CHECK{"Limit\nbreached?"}
-    REJECT(["403 plan_limit_reached"])
-    PASS(["Pass to handler"])
+| Dependency       | Required | Notes                                                        |
+| ---------------- | -------- | ------------------------------------------------------------ |
+| PostgreSQL 17    | Yes      | The only data store                                          |
+| Redis 7          | Yes      | Job queue, rate limits, short-lived codes                    |
+| Email            | Yes      | Any SMTP server, or Resend                                   |
+| Google / GitHub  | No       | Social sign-in, on when the client credentials are set       |
+| S3-compatible    | No       | Export storage; local disk otherwise                         |
 
-    REQ --> GUARD --> CHECK
-    CHECK -- "yes" --> REJECT
-    CHECK -- "no" --> PASS
-```
-
-Frontend reads `plan_limit_reached` code and surfaces an upgrade prompt modal.
+**Upgrades:** migrations run on start-up and must upgrade cleanly from any earlier release. Breaking configuration changes are called out in the release notes.
 
 ---
 
@@ -692,17 +680,17 @@ Frontend reads `plan_limit_reached` code and surfaces an upgrade prompt modal.
 **Implementation:** Redis fixed-window counter on go-redis (ADR-026; replaces the originally planned `ulule/limiter/v3`, which is unmaintained and pulls in gin)
 **Scope:** Per `user_id` for authenticated endpoints; per IP for auth endpoints.
 
-| Endpoint Group                               | Free              | Pro               |
-| -------------------------------------------- | ----------------- | ----------------- |
-| All authenticated API endpoints              | 60 req/min        | 300 req/min       |
-| Auth endpoints (login, register, magic link) | 10 req/min per IP | 10 req/min per IP |
-| WebSocket concurrent connections             | 3 per user        | 10 per user       |
+| Endpoint Group                               | Default limit     | Setting                 |
+| -------------------------------------------- | ----------------- | ----------------------- |
+| All authenticated API endpoints              | 300 req/min/user  | `RATE_LIMIT_USER_RPM`   |
+| Auth endpoints (login, register, magic link) | 10 req/min per IP | `RATE_LIMIT_AUTH_RPM`   |
+| WebSocket concurrent connections             | 10 per user       | —                       |
 
 Rate limit headers on every response:
 
 ```
-X-RateLimit-Limit: 60
-X-RateLimit-Remaining: 47
+X-RateLimit-Limit: 300
+X-RateLimit-Remaining: 287
 X-RateLimit-Reset: 1716000060
 ```
 
@@ -716,10 +704,9 @@ Exceeded limits → `HTTP 429 Too Many Requests`.
 
 | Route             | Page                                                                      |
 | ----------------- | ------------------------------------------------------------------------- |
-| `/`               | Marketing homepage — hero, features, pricing preview, CTA                 |
-| `/pricing`        | Full plan comparison table                                                |
+| `/`               | Homepage — what Vaultly is, features, link to the source                  |
 | `/signin`         | Sign in — email/pass, Google, GitHub, magic link tabs                    |
-| `/signup`         | Sign up — no card required                                                |
+| `/signup`         | Sign up — subject to the instance's signup mode                           |
 | `/invite/[token]` | Accept org invitation                                                     |
 | `/share/[token]`  | Share link viewer — optional password gate, then decrypted secret display |
 
@@ -738,13 +725,12 @@ Exceeded limits → `HTTP 429 Too Many Requests`.
 | `/settings/2fa`                 | TOTP setup/disable, email OTP toggle, backup codes            |
 | `/settings/workspace`           | Workspace name, slug, logo, danger zone                       |
 | `/settings/members`             | Member list, invite, role change, remove                      |
-| `/settings/billing`             | Plan display, usage bars, upgrade CTA (v1: display only)      |
 
 ### 18.3 Admin Pages
 
 | Route                        | Page                                                                |
 | ---------------------------- | ------------------------------------------------------------------- |
-| `/admin`                 | Org overview — counts, plan status                                  |
+| `/admin`                 | Org overview — counts                                               |
 | `/admin/access-requests` | All pending requests — approve with TTL setter / reject with reason |
 | `/admin/audit-log`       | Full audit log + CSV export trigger                                 |
 | `/admin/share-links`     | Active share links — view, revoke                                   |
@@ -1026,18 +1012,18 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 
 **Features:** Enhanced share links, expiry warnings, advanced filtering, version comparison.
 
-### Milestone 6: Platform Readiness (3 weeks)
+### Milestone 6: Open Source & Self-Hosting (4 weeks)
 
-**Goal:** Production-ready features: rate limiting, plan limits, export functionality.
+**Goal:** Anyone can run Vaultly on their own machine from a published release (ADR-056).
 
 **Vertical Slices:**
-- Plan Limits Enforcement (materialized view, limit checks, upgrade prompts)
-- Rate Limiting (Redis-backed, per-user tiers)
-- Worker Cron Jobs (expiry, purge, usage refresh)
-- Vault Export (encrypted ZIP, .env export, S3 upload)
-- S3 Integration (presigned URLs, lifecycle policy)
-
-**Limits:** Free (1 vault, 20 secrets, 5 members), Pro (unlimited). Rate limits: 60/min (free), 300/min (pro).
+- Remove Plans (plan column, pricing and billing pages; one configurable rate limit)
+- Instance Settings (SMTP in production, signup modes, source link)
+- Container Images & Compose (Dockerfiles, migrations on start-up, self-hosting guide)
+- Master Key Rotation (key ids per blob, re-encryption command)
+- Worker Jobs (purge, health)
+- Vault Export (encrypted ZIP, .env; local disk or S3-compatible storage)
+- Releases (versioned images, changelog, upgrade and backup guide)
 
 ### Milestone 7: Real-Time Notifications (2 weeks)
 
@@ -1072,9 +1058,10 @@ Seed entries — full ADR format in `docs/adr/` (individual files, numbered sequ
 | 2   | Secret encryption storage | Single encrypted JSONB blob per version            | Per-field encryption          | Simpler implementation; no requirement for field-level search on encrypted values                         |
 | 3   | Worker architecture       | Shared Go module, two binary entrypoints           | Separate Go module for worker | Avoids domain code duplication; independent container lifecycle with zero added complexity                |
 | 4   | Frontend framework        | Next.js 15 App Router                              | Vite + React SPA              | Server Components for public pages; cleaner `HttpOnly` cookie handling; better SEO                        |
-| 5   | Free plan billing         | Truly free, no card required                       | Stripe Setup Intent upfront   | Reduces signup friction; live billing deferred to post-v1                                                 |
+| 5   | Free plan billing         | ~~Truly free, no card required~~ Superseded by #8  | Stripe Setup Intent upfront   | Reduces signup friction; live billing deferred to post-v1                                                 |
 | 6   | Share link access         | No account required + optional password protection | Account required              | Maximises usability for external recipients; optional password preserves security control                 |
-| 7   | Plan limit checking       | Materialized view refreshed every 5 minutes        | Real-time COUNT query         | Avoids COUNT query on every create request; eventual consistency (≤5 min lag) is acceptable at this scale |
+| 7   | Plan limit checking       | ~~Materialized view refreshed every 5 minutes~~ Superseded by #8 | Real-time COUNT query | Avoids COUNT query on every create request; eventual consistency (≤5 min lag) is acceptable at this scale |
+| 8   | Distribution model        | Open source (AGPL-3.0-only), self-hosted first, no plans | Hosted SaaS with Free/Pro plans | Server-side encryption fits an operator who is the customer; trust through readable code (ADR-056) |
 
 ---
 
@@ -1082,12 +1069,10 @@ Seed entries — full ADR format in `docs/adr/` (individual files, numbered sequ
 
 Explicitly excluded from v1, documented for future consideration:
 
-- **Live Stripe billing** — upgrade UI present; no charge processing
-- **Encryption key rotation** — single master key via env var; rotation is post-v1
+- **A hosted Vaultly** — possible later under the same license, after an audit and KMS work
 - **KMS / HSM key management**
 - **CI/CD secret injection** — no GitHub Actions / GitLab CI integration
 - **Mobile app**
-- **Self-hosted deployment guide**
 - **Slack / Teams notifications**
 - **Secret import** — no CSV import from 1Password, LastPass, Bitwarden
 - **SAML / SSO** for enterprise orgs
@@ -1097,4 +1082,4 @@ Explicitly excluded from v1, documented for future consideration:
 
 ---
 
-_End of Document — Vaultly PRD v1.1_
+_End of Document — Vaultly PRD v1.2_

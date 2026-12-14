@@ -1,6 +1,6 @@
 # ADR 007 — Plan Limit Checking: Materialized View with 5-Minute Refresh
 
-**Status:** Accepted
+**Status:** Superseded by ADR-056 (open source, no plans)
 **Date:** 2026-05-16
 **Context:** API Service
 

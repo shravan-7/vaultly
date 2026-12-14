@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-12-05
 **Context:** API Service
+**Amended by:** ADR-056 (no plans: one per-user limit for everyone, the plan seam goes)
 
 ## Context
 

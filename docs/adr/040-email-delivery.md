@@ -3,6 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-12-06
 **Context:** API Service / Worker / Web
+**Amended by:** ADR-056 (SMTP is allowed in production for self-hosted instances)
 
 ## Context
 

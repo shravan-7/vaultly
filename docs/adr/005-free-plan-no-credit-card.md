@@ -1,6 +1,6 @@
 # ADR 005 — Free Plan: No Credit Card Required
 
-**Status:** Accepted
+**Status:** Superseded by ADR-056 (open source, no plans)
 **Date:** 2026-05-16
 **Context:** Product
 
