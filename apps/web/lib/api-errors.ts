@@ -1,3 +1,4 @@
+import { isRateLimited, rateLimitMessage, retryAfterSeconds } from "@/lib/rate-limit";
 import type { ErrorResponse } from "@/types";
 
 /**
@@ -7,6 +8,10 @@ import type { ErrorResponse } from "@/types";
  */
 
 export function getErrorMessage(error: unknown): string {
+  // Over the rate limit: say how long to wait, from Retry-After, whatever
+  // surface shows the message.
+  if (isRateLimited(error)) return rateLimitMessage(retryAfterSeconds(error));
+
   const errorData = (error as ErrorResponse).response?.data?.error;
 
   // `details` is an array of {field, message} by contract, but some error paths

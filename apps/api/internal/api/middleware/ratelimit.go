@@ -2,14 +2,12 @@ package middleware
 
 import (
 	"context"
-	"errors"
 	"math"
 	"net/http"
 	"net/netip"
 	"strconv"
 	"time"
 
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/pkg/apperrors"
@@ -60,34 +58,21 @@ func RateLimit(store RateLimitStore, scope string, limit int, window time.Durati
 		})
 }
 
-// PlanLimits resolves a user's authenticated-request budget from their plan
-// (PRD §17: free 60/min, pro 300/min). Until plans exist every user is on
-// the free plan; see ratelimit.FreePlanLimits.
-type PlanLimits interface {
-	RequestsPerMinute(ctx context.Context, userID uuid.UUID) (int, error)
-}
-
-// UserRateLimit limits each authenticated user to their plan's requests per
-// window across every route it wraps, whatever IP the requests come from
-// (PRD §17). Mount it after RequireAuth. If no user is on the context it
-// keys by client IP rather than lumping everyone into one bucket. Headers,
-// the 429, and fail-open behavior are the same as RateLimit; a plan lookup
-// error also fails open.
-func UserRateLimit(store RateLimitStore, scope string, plans PlanLimits, window time.Duration, log *zap.Logger) func(http.Handler) http.Handler {
+// UserRateLimit limits each authenticated user to limit requests per window
+// across every route it wraps, whatever IP the requests come from (PRD §17).
+// The limit is the same for everyone (RATE_LIMIT_USER_RPM; there are no
+// plans, ADR-056). Mount it after RequireAuth. If no user is on the context it
+// keys by client IP rather than lumping everyone into one bucket. Headers, the
+// 429, and fail-open behavior are the same as RateLimit.
+func UserRateLimit(store RateLimitStore, scope string, limit int, window time.Duration, log *zap.Logger) func(http.Handler) http.Handler {
 	return rateLimit(store, scope, window, log,
 		func(r *http.Request) (string, int, error) {
-			userID, err := UserIDFromContext(r.Context())
-			if err != nil {
-				return "ip:" + rateLimitClientKey(ClientIPFromContext(r.Context())), 0, errNoPlanForAnonymous
+			if userID, err := UserIDFromContext(r.Context()); err == nil {
+				return userID.String(), limit, nil
 			}
-			limit, err := plans.RequestsPerMinute(r.Context(), userID)
-			return userID.String(), limit, err
+			return "ip:" + rateLimitClientKey(ClientIPFromContext(r.Context())), limit, nil
 		})
 }
-
-// errNoPlanForAnonymous marks a UserRateLimit request with no authenticated
-// user: it is still counted (by IP) but not limited, since there is no plan.
-var errNoPlanForAnonymous = errors.New("no authenticated user to resolve a plan for")
 
 // rateLimitSubject returns the bucket key (within the scope) and the limit
 // for a request. An error means "count it, but don't enforce": the request is

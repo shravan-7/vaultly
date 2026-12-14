@@ -22,7 +22,6 @@ type WorkspaceResponse struct {
 	Name        string  `json:"name"`
 	Slug        string  `json:"slug"`
 	Type        string  `json:"type"`
-	Plan        string  `json:"plan"`
 	Role        string  `json:"role"`
 	OwnerID     string  `json:"ownerId"`
 	LogoURL     *string `json:"logoUrl"`

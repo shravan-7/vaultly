@@ -46,7 +46,6 @@ export function MarketingHeader() {
   const nav = [
     { href: "/features", label: "Features" },
     { href: "/security", label: "Security" },
-    { href: "/pricing", label: "Pricing" },
   ];
 
   const isCurrent = (href: string) => pathname === href;

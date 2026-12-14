@@ -26,7 +26,7 @@ func userLimitedServer(t *testing.T, userLimit int) *testApp {
 	return &scoped
 }
 
-// Authenticated endpoints are limited per user at the plan budget (ADR-028,
+// Authenticated endpoints are limited per user, the same for everyone (ADR-028,
 // PRD §17): past it, 429 rate_limit_exceeded; another user is unaffected.
 func TestUserRateLimit_PerUserBudgetOnAuthenticatedEndpoints(t *testing.T) {
 	app.resetTables(t)

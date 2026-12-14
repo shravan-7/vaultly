@@ -89,7 +89,6 @@ flowchart TD
     RL["Rate Limit Middleware"]
     AUTH["Auth Middleware"]
     WS["Workspace Middleware"]
-    PG["PlanGuard Middleware\n— create routes only"]
     H(["Handler"])
 
     REQ --> REC
@@ -99,8 +98,7 @@ flowchart TD
     CORS -- "validates Origin" --> RL
     RL -- "429 if exceeded" --> AUTH
     AUTH -- "401 if invalid/missing" --> WS
-    WS -- "403 if not a member" --> PG
-    PG -- "403 plan_limit_reached if over limit" --> H
+    WS -- "403 if not a member" --> H
 ```
 
 ---
@@ -206,9 +204,8 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 | Schedule      | Job                   | Action                                                                                                                             |
 | ------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `0 0 * * *`   | Expiry check          | Query secrets where `expires_at <= now()` and `status = active`; set `status = expired`; enqueue expiry warning emails             |
-| `0 2 * * *`   | Purge deleted secrets | Hard-delete secrets where `deleted_at` exceeds plan retention window                                                               |
+| `0 2 * * *`   | Purge deleted secrets | Hard-delete secrets where `deleted_at` exceeds `TRASH_RETENTION_DAYS` (Slice 6.5)                                                  |
 | `0 8 * * 1`   | Weekly digest         | Aggregate workspace activity for the past 7 days; enqueue digest emails                                                            |
-| `*/5 * * * *` | Usage view refresh    | `REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage`                                                                           |
 | `*/1 * * * *` | TTL grant check       | Query `access_requests` where `grant_expires_at <= now()` and `status = approved`; revoke vault_membership; notify affected member |
 
 ---
@@ -306,8 +303,7 @@ apps/web/app/
 │
 ├── (marketing)/              ← Route group — public layout (no auth)
 │   ├── layout.tsx            ← Marketing nav + footer (Server Component)
-│   ├── page.tsx              ← Homepage (Server Component — full SSR)
-│   └── pricing/page.tsx      ← Pricing page (Server Component)
+│   └── page.tsx              ← Homepage (Server Component — full SSR)
 │
 ├── (auth)/                   ← Route group — auth layout
 │   ├── layout.tsx            ← Centered card layout
@@ -381,7 +377,7 @@ flowchart TD
     FORM(["User submits New Secret form"])
     VALIDATE["Client-side validation\nReact Hook Form · Zod"]
     POST["POST /api/v1/vaults/:id/secrets"]
-    MW["Middleware chain\nAuth · Workspace · PlanGuard"]
+    MW["Middleware chain\nAuth · Workspace"]
     HANDLER["SecretHandler.Create()\nBind & validate DTO"]
     SERVICE["SecretService.CreateSecret()\nRequireRole · verify vault membership"]
     ENCRYPT["crypto.Encrypt(fields JSON)\n→ fields_enc string"]
@@ -448,7 +444,7 @@ flowchart TD
 flowchart TD
     CLICK(["Admin clicks Export Vault as ZIP"])
     POST["POST /api/v1/vaults/:id/export"]
-    AUTHZ["RequireRole: admin · owner\nCheck plan export limit"]
+    AUTHZ["RequireRole: admin · owner"]
     ENQUEUE["Generate export_id\nEnqueue VaultExport job\nEmit audit log: vault.exported"]
     RESP(["202 · { job_id: export_id }"])
 
@@ -484,7 +480,6 @@ Vaultly v1 is designed for a **single-instance deployment** (one API container, 
 | Job queue         | Single asynq worker                      | Multiple worker containers; asynq handles concurrent consumers via Redis       |
 | Rate limiting     | Redis-backed (already distributed)       | No change needed                                                               |
 | Database          | Single Postgres instance                 | Read replica for audit log queries; PgBouncer for connection pooling           |
-| Plan limit checks | Materialized view on single Postgres     | No change at moderate scale; add caching layer if refresh becomes a bottleneck |
 | Encryption        | Single master key in env var             | AWS KMS with envelope encryption; no schema changes required                   |
 
 ---

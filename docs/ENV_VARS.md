@@ -245,7 +245,6 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`.
 | `CRON_VAULT_ACCESS_SCHEDULE`     | `string` | No       | `* * * * *`   | Cron expression for the grant expiry job (every minute by default): warns of grants ending within the hour, expires the ones that ran out (ADR-046). |
 | `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) and share links that ended over 30 days ago (ADR-036). The soft-delete purge will join it. |
 | `CRON_DIGEST_SCHEDULE`           | `string` | No       | `0 8 * * 1`   | Cron expression for the weekly team digest email (Monday 08:00 UTC by default).                            |
-| `CRON_USAGE_REFRESH_SCHEDULE`    | `string` | No       | `*/5 * * * *` | Cron expression for refreshing the `workspace_usage` materialized view (every 5 minutes).                  |
 
 > **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE`, `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job) and `CRON_VAULT_ACCESS_SCHEDULE` (the grant expiry job, ADR-046). The other `CRON_*` schedules are read when their jobs exist.
 
@@ -257,13 +256,12 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`.
 
 | Variable              | Type  | Required | Default | Description                                                                                                     |
 | --------------------- | ----- | -------- | ------- | --------------------------------------------------------------------------------------------------------------- |
-| `RATE_LIMIT_FREE_RPM` | `int` | No       | `60`    | Requests per minute allowed per user on authenticated endpoints for the free plan, counted in Redis (ADR-028). Every user is on the free plan until plans exist. Must be at least 1. |
-| `RATE_LIMIT_PRO_RPM`  | `int` | No       | `300`   | Requests per minute allowed for pro-plan users on authenticated endpoints. **Not read yet:** plans don't exist, so it lands with the workspace/plan slices (ADR-028). |
-| `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. Applied regardless of plan. |
+| `RATE_LIMIT_USER_RPM` | `int` | No       | `300`   | Requests per minute allowed per user on authenticated endpoints, counted in Redis (ADR-028). The same for everyone: there are no plans (ADR-056). Must be at least 1. |
+| `RATE_LIMIT_FREE_RPM` | `int` | No       | —       | **Deprecated**, read for one release: the old name of `RATE_LIMIT_USER_RPM`. Used, with a warning at startup, only when `RATE_LIMIT_USER_RPM` isn't set; ignored (with a warning) when it is. |
+| `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. |
 | `LOGIN_MAX_FAILED_ATTEMPTS` | `int` | No | `5` | Failed sign-ins for one email before it is locked (ADR-027). Counted in Redis, keyed by a hash of the normalized email; unknown emails lock the same way. Must be at least 1. |
 | `LOGIN_LOCKOUT_MINUTES` | `int` | No | `15` | How long a locked email stays locked, from its last failed attempt. A successful sign-in clears the count. Must be at least 1. |
-| `RATE_LIMIT_WS_FREE`  | `int` | No       | `3`     | Maximum concurrent WebSocket connections per free-plan user.                                                    |
-| `RATE_LIMIT_WS_PRO`   | `int` | No       | `10`    | Maximum concurrent WebSocket connections per pro-plan user.                                                     |
+| `RATE_LIMIT_WS_CONNECTIONS` | `int` | No | `10` | Maximum concurrent WebSocket connections per user. **Not read yet:** WebSockets arrive in Milestone 7. |
 
 ---
 
@@ -390,14 +388,12 @@ Quick reference — all variables, their service, and whether they are required.
 | `CRON_VAULT_ACCESS_SCHEDULE`         | worker      | ❌       |
 | `CRON_PURGE_SCHEDULE`                | worker      | ❌       |
 | `CRON_DIGEST_SCHEDULE`               | worker      | ❌       |
-| `CRON_USAGE_REFRESH_SCHEDULE`        | worker      | ❌       |
-| `RATE_LIMIT_FREE_RPM`                | api         | ❌       |
-| `RATE_LIMIT_PRO_RPM`                 | api         | ❌       |
+| `RATE_LIMIT_USER_RPM`                | api         | ❌       |
+| `RATE_LIMIT_FREE_RPM` (deprecated)   | api, worker | ❌       |
 | `RATE_LIMIT_AUTH_RPM`                | api         | ❌       |
 | `LOGIN_MAX_FAILED_ATTEMPTS`          | api         | ❌       |
 | `LOGIN_LOCKOUT_MINUTES`              | api         | ❌       |
-| `RATE_LIMIT_WS_FREE`                 | api         | ❌       |
-| `RATE_LIMIT_WS_PRO`                  | api         | ❌       |
+| `RATE_LIMIT_WS_CONNECTIONS`          | api         | ❌       |
 | `TOTP_ISSUER`                        | api         | ❌       |
 | `TOTP_BACKUP_CODE_COUNT`             | api         | ❌       |
 | `FEATURE_MAGIC_LINK`                 | api         | ❌       |

@@ -66,7 +66,7 @@ CREATE TYPE app_env_type AS ENUM ('development', 'staging', 'production');
 
 CREATE TYPE workspace_type AS ENUM ('personal', 'org');
 
-CREATE TYPE workspace_plan AS ENUM ('free', 'pro');
+-- workspace_plan ('free', 'pro') was dropped by 000032 (ADR-056: no plans).
 
 CREATE TYPE workspace_role AS ENUM ('owner', 'admin', 'member', 'viewer');
 
@@ -234,8 +234,9 @@ ALTER TABLE users
 ### 4.4 workspaces
 
 Represents both personal workspaces and organisation workspaces. In Milestone 1
-every workspace is `type='org'`, `plan='free'`, and the owner is its only
-principal (ADR-030).
+every workspace is `type='org'`, and the owner is its only principal
+(ADR-030). The `plan` column was dropped by 000032: there are no plans
+(ADR-056).
 
 ```sql
 -- 000008_workspaces.up.sql
@@ -246,7 +247,6 @@ CREATE TABLE workspaces (
     name        TEXT            NOT NULL,
     slug        TEXT            NOT NULL,           -- URL-safe identifier, e.g. "acme-corp"
     type        workspace_type  NOT NULL DEFAULT 'org',
-    plan        workspace_plan  NOT NULL DEFAULT 'free',
     owner_id    UUID            NOT NULL REFERENCES users (id),
     logo_url    TEXT,
 
@@ -777,63 +777,8 @@ CREATE TRIGGER audit_logs_no_truncate
 
 ## 5. Materialized View
 
-### workspace_usage
-
-Refreshed every 5 minutes by a cron job in the worker service. Used by `PlanGuardMiddleware` to enforce plan limits without running COUNT queries on every request.
-
-```sql
--- 000016_workspace_usage_view.up.sql
-
-CREATE MATERIALIZED VIEW workspace_usage AS
-SELECT
-    w.id                                                        AS workspace_id,
-    w.plan,
-
-    COUNT(DISTINCT v.id) FILTER (
-        WHERE v.deleted_at IS NULL
-    )                                                           AS vault_count,
-
-    COUNT(DISTINCT s.id) FILTER (
-        WHERE s.deleted_at IS NULL
-        AND   s.status != 'trashed'
-    )                                                           AS secret_count,
-
-    COUNT(DISTINCT wm.user_id) FILTER (
-        WHERE wm.removed_at IS NULL
-    )                                                           AS member_count,
-
-    COUNT(DISTINCT sl.id) FILTER (
-        WHERE sl.revoked_at IS NULL
-        AND   sl.expires_at > now()
-        AND   (sl.max_views IS NULL OR sl.view_count < sl.max_views)
-    )                                                           AS active_share_link_count,
-
-    COUNT(DISTINCT al.id) FILTER (
-        WHERE al.action = 'vault.exported'
-        AND   al.created_at >= date_trunc('month', now())
-    )                                                           AS monthly_export_count,
-
-    now()                                                       AS refreshed_at
-
-FROM workspaces w
-LEFT JOIN vaults             v  ON v.workspace_id  = w.id
-LEFT JOIN secrets            s  ON s.workspace_id  = w.id
-LEFT JOIN workspace_memberships wm ON wm.workspace_id = w.id
-LEFT JOIN share_links        sl ON sl.workspace_id = w.id
-LEFT JOIN audit_logs         al ON al.workspace_id = w.id
-WHERE w.deleted_at IS NULL
-GROUP BY w.id, w.plan;
-
-CREATE UNIQUE INDEX workspace_usage_pk ON workspace_usage (workspace_id);
-```
-
-**Refresh command** (called by the worker cron every 5 minutes):
-
-```sql
-REFRESH MATERIALIZED VIEW CONCURRENTLY workspace_usage;
-```
-
-`CONCURRENTLY` allows reads to continue without blocking during the refresh. Requires the unique index on `workspace_id`.
+None. A `workspace_usage` view for plan limits was planned (ADR-007) and
+never built; plans were dropped by ADR-056.
 
 ---
 
@@ -968,7 +913,6 @@ erDiagram
         text name
         text slug
         workspace_type type
-        workspace_plan plan
         uuid owner_id FK
         text logo_url
         timestamptz created_at
@@ -1182,7 +1126,6 @@ DROP TYPE IF EXISTS environment_tag;
 DROP TYPE IF EXISTS secret_status;
 DROP TYPE IF EXISTS secret_type;
 DROP TYPE IF EXISTS workspace_role;
-DROP TYPE IF EXISTS workspace_plan;
 DROP TYPE IF EXISTS workspace_type;
 DROP TYPE IF EXISTS app_env_type;
 ```

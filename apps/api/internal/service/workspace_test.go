@@ -64,7 +64,6 @@ func TestWorkspaceCreate_DerivesSlugAndSuffixesCollisions(t *testing.T) {
 	assert.Equal(t, "Acme Corp", first.Name, "surrounding whitespace is trimmed")
 	assert.Equal(t, "acme-corp", first.Slug)
 	assert.Equal(t, "org", first.Type)
-	assert.Equal(t, "free", first.Plan)
 
 	// Another user may reuse the name; the slug is global, so it's suffixed.
 	second, err := svc.Create(ctx, bob, "Acme Corp", "")

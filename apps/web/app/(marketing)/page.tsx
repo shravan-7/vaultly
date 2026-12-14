@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Certificate, SealButton } from "@/components/marketing";
+import { SealButton } from "@/components/marketing";
+import { LICENSE_SPDX, SOURCE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: {
@@ -16,6 +17,15 @@ const facts: Array<[string, string]> = [
   ["Custody", "server-side keys"],
   ["Audit", "append-only ledger"],
   ["Tenancy", "workspace isolation"],
+];
+
+const selfHosted: Array<[string, string]> = [
+  ["License", LICENSE_SPDX],
+  ["Runs on", "Docker Compose"],
+  ["Needs", "PostgreSQL · Redis · SMTP"],
+  ["Master key", "held by your instance"],
+  ["Feature limits", "none"],
+  ["Your data", "never leaves your server"],
 ];
 
 const lifecycle: Array<{ step: string; title: string; line: string }> = [
@@ -113,7 +123,7 @@ export default function HomePage() {
                 opened, you see the evidence.
               </p>
               <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center">
-                <SealButton href="/signup">Start a vault — free</SealButton>
+                <SealButton href="/signup">Start a vault</SealButton>
                 <Link
                   href="/security"
                   className="text-env-cream-mid decoration-env-indigo-line hover:text-env-cream inline-flex h-14 items-center justify-center px-6 text-sm underline underline-offset-[6px] transition-colors"
@@ -121,7 +131,9 @@ export default function HomePage() {
                   Read the security spec
                 </Link>
               </div>
-              <p className="env-label mt-8">Free plan · no card · two minutes to first secret</p>
+              <p className="env-label mt-8">
+                Open source · self-hosted · two minutes to first secret
+              </p>
             </div>
 
             <div className="min-w-0 lg:col-span-6">
@@ -391,56 +403,37 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Plans, as stamped certificates */}
+      {/* Open source: run it yourself */}
       <section className="border-env-line border-b">
         <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <h2 className="max-w-[16ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl lg:col-span-6">
-              Two certificates. One is free.
+              Open source. Yours to run.
             </h2>
             <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
-              The free plan is a complete vault — one vault, twenty secrets, five members, and the
-              full audit log. Pro lifts the limits when the team grows past them.
+              Vaultly runs on your own machine, with your own master key. No plans, no feature
+              limits, no account with us: every feature, for every team, on the server you choose.
             </p>
           </div>
-          <div className="mt-14 grid gap-6 lg:grid-cols-2">
-            <Certificate
-              tier="free"
-              tagline="for solo vaults and small teams"
-              price="$0"
-              priceNote="forever"
-              limits={[
-                ["Vaults", "1"],
-                ["Secrets per vault", "20"],
-                ["Members", "5"],
-                ["Version retention", "30 days"],
-                ["Cross-org share links", "3 active"],
-                ["Audit history", "30 days"],
-                ["Exports", "2 / month"],
-                ["Trash window", "7 days"],
-              ]}
-              cta={{ href: "/signup", label: "Tear off a free vault" }}
-            />
-            <Certificate
-              tier="pro"
-              tagline="for orgs that run on their secrets"
-              price="Pro"
-              priceNote="no metered limits"
-              limits={[
-                ["Vaults", "unlimited"],
-                ["Secrets per vault", "unlimited"],
-                ["Members", "unlimited"],
-                ["Version retention", "unlimited"],
-                ["Cross-org share links", "unlimited"],
-                ["Audit history", "unlimited"],
-                ["Exports", "unlimited"],
-                ["Trash window", "30 days"],
-                ["Admin 2FA", "mandatory"],
-              ]}
-              cta={{ href: "/pricing", label: "Upgrade to Pro" }}
-            />
+          <dl className="env-num border-env-line-soft mt-14 grid gap-x-10 border-t text-[12.5px] sm:grid-cols-2">
+            {selfHosted.map(([term, value]) => (
+              <div
+                key={term}
+                className="border-env-line-soft flex items-baseline justify-between gap-6 border-b py-3"
+              >
+                <dt className="text-env-cream-mid">{term}</dt>
+                <dd className="text-env-cream">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-10">
+            <a
+              href={SOURCE_URL}
+              className="env-num border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
+            >
+              Read the source
+            </a>
           </div>
-          <p className="env-label mt-8">Billing ships with launch · upgrade UI only today</p>
         </div>
       </section>
 
@@ -452,11 +445,11 @@ export default function HomePage() {
               Seal the next secret you share.
             </h2>
             <p className="text-env-cream-mid mx-auto mt-5 max-w-[44ch] leading-relaxed">
-              Two minutes to a working vault. Free, no card, and the audit log starts recording from
-              your first secret.
+              Two minutes to a working vault, and the audit log starts recording from your first
+              secret.
             </p>
             <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <SealButton href="/signup">Start a vault — free</SealButton>
+              <SealButton href="/signup">Start a vault</SealButton>
               <Link
                 href="/signin"
                 className="text-env-cream-mid decoration-env-indigo-line hover:text-env-cream text-sm underline underline-offset-[6px] transition-colors"

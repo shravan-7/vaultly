@@ -10,7 +10,7 @@ import { SettingsNav } from "@/components/app/settings-nav";
  */
 export const metadata: Metadata = {
   title: "Settings",
-  description: "Profile, two-factor authentication, workspace, members, and billing.",
+  description: "Profile, two-factor authentication, workspace, and members.",
 };
 
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {

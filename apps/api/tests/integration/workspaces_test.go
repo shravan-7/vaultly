@@ -48,9 +48,16 @@ func TestWorkspaces_Lifecycle(t *testing.T) {
 	acme := app.createWorkspace(t, token, "Acme Corp")
 	assert.Equal(t, "acme-corp", acme.Slug)
 	assert.Equal(t, "org", acme.Type)
-	assert.Equal(t, "free", acme.Plan)
 	assert.Equal(t, "owner", acme.Role)
 	globex := app.createWorkspace(t, token, "Globex")
+
+	// No plans (ADR-056): the workspace JSON has no plan field.
+	res := app.do(t, http.MethodGet, "/api/v1/workspaces", nil, withBearer(token))
+	require.Equal(t, http.StatusOK, res.statusCode)
+	var raw []map[string]any
+	decodeData(t, res.body, &raw)
+	require.NotEmpty(t, raw)
+	assert.NotContains(t, raw[0], "plan")
 
 	list := app.listWorkspaces(t, token)
 	require.Len(t, list, 2)
@@ -60,7 +67,7 @@ func TestWorkspaces_Lifecycle(t *testing.T) {
 		assert.Zero(t, ws.SecretCount)
 	}
 
-	res := app.do(t, http.MethodPatch, "/api/v1/workspaces/"+acme.ID, map[string]string{"name": "Acme Renamed"}, withBearer(token))
+	res = app.do(t, http.MethodPatch, "/api/v1/workspaces/"+acme.ID, map[string]string{"name": "Acme Renamed"}, withBearer(token))
 	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
 	var renamed dto.WorkspaceResponse
 	decodeData(t, res.body, &renamed)

@@ -55,6 +55,9 @@ func main() {
 	defer logger.Sync(zapLog)
 	defer logger.Sync(accessLogger)
 	setupLogLevelToggle(atom, zapLog)
+	for _, msg := range cfg.Deprecations {
+		zapLog.Warn("deprecated setting", zap.String("detail", msg))
+	}
 
 	zapLog.Info("starting vaultly api",
 		zap.String("env", cfg.AppEnv),
@@ -196,13 +199,13 @@ func mustConnectRedis(cfg *config.Config, log *zap.Logger) *database.Redis {
 // disappearing (ADR-026).
 //   - Auth: per client IP, RATE_LIMIT_AUTH_RPM on the unauthenticated auth
 //     endpoints (ADR-026).
-//   - User: per authenticated user, at their plan's budget; everyone is on the
-//     free plan (RATE_LIMIT_FREE_RPM) until plans exist (ADR-028).
+//   - User: per authenticated user, RATE_LIMIT_USER_RPM, the same for everyone
+//     (ADR-028, ADR-056).
 func newRateLimits(cfg *config.Config, rdb *database.Redis, log *zap.Logger) router.RateLimits {
 	store := ratelimit.NewFallbackStore(ratelimit.NewRedisStore(rdb.Client), ratelimit.NewMemoryStore(), log)
 	return router.RateLimits{
 		Auth: middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log),
-		User: middleware.UserRateLimit(store, "user", ratelimit.FreePlanLimits{RPM: cfg.RateLimitFreeRPM}, time.Minute, log),
+		User: middleware.UserRateLimit(store, "user", cfg.RateLimitUserRPM, time.Minute, log),
 	}
 }
 

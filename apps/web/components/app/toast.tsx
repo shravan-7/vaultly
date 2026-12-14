@@ -23,8 +23,9 @@ const manager = Toast.createToastManager();
 export const toast = {
   success: (title: string, description?: string) =>
     manager.add({ title, description, type: "success" }),
-  error: (title: string, description?: string) =>
-    manager.add({ title, description, type: "error", priority: "high" }),
+  /** An `id` replaces a toast with the same id instead of stacking another. */
+  error: (title: string, description?: string, id?: string) =>
+    manager.add({ id, title, description, type: "error", priority: "high" }),
   info: (title: string, description?: string) => manager.add({ title, description, type: "info" }),
 };
 

@@ -30,7 +30,7 @@ type RateLimits struct {
 	// Auth wraps the unauthenticated auth endpoints: a per-client-IP budget
 	// (middleware.RateLimit; ADR-026).
 	Auth func(http.Handler) http.Handler
-	// User wraps the authenticated endpoints: a per-user plan budget
+	// User wraps the authenticated endpoints: a per-user budget
 	// (middleware.UserRateLimit; ADR-028).
 	User func(http.Handler) http.Handler
 }
@@ -169,7 +169,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 		// Protected routes (auth required)
 		r.Group(func(r chi.Router) {
 			r.Use(mw.Auth.RequireAuth())
-			// Per-user plan budget (ADR-028). After RequireAuth, so it keys on
+			// Per-user budget (ADR-028). After RequireAuth, so it keys on
 			// the authenticated user, not the IP.
 			r.Use(limits.User)
 			r.Get("/users/me", h.User.GetMe)

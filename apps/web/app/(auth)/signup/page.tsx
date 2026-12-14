@@ -147,7 +147,7 @@ export default function SignupPage() {
               Tear off a free vault
             </h1>
             <p className="env-num text-env-ink-mid mt-2 text-[12.5px]">
-              free plan · no card · two minutes to first secret
+              open source · self-hosted · two minutes to first secret
             </p>
           </div>
 
@@ -405,7 +405,9 @@ export default function SignupPage() {
         </div>
       </div>
 
-      <p className="env-label mt-6 text-center">Free plan · no card · 1 vault · 20 secrets</p>
+      <p className="env-label mt-6 text-center">
+        Open source · no feature limits · audit log from the first secret
+      </p>
     </div>
   );
 }

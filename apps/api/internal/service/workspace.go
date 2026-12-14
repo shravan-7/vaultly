@@ -46,7 +46,6 @@ type Workspace struct {
 	Name        string
 	Slug        string
 	Type        string
-	Plan        string
 	OwnerID     uuid.UUID
 	Role        WorkspaceRole // the caller's; empty from store reads that have no caller
 	LogoURL     *string

@@ -62,7 +62,7 @@ func (s *WorkspaceStore) Create(_ context.Context, ownerID uuid.UUID, name, slug
 	}
 	now := time.Now()
 	w := service.Workspace{
-		ID: uuid.New(), Name: name, Slug: slug, Type: "org", Plan: "free",
+		ID: uuid.New(), Name: name, Slug: slug, Type: "org",
 		OwnerID: ownerID, CreatedAt: now, UpdatedAt: now,
 	}
 	s.rows[w.ID] = w

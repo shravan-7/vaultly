@@ -14,8 +14,7 @@ The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 1
 app/
 ├── (marketing)/           # Public pages — no auth required
 │   ├── layout.tsx         # Marketing nav + footer (Server Component)
-│   ├── page.tsx           # Homepage (Server Component)
-│   └── pricing/page.tsx   # Pricing page
+│   └── page.tsx           # Homepage (Server Component)
 │
 ├── (auth)/                # Authentication flow
 │   ├── layout.tsx         # Centered card layout
@@ -67,7 +66,7 @@ app/
 
 Used for:
 
-- Marketing page, pricing page
+- Marketing pages
 - Share link viewer
 - App layout initial data
 

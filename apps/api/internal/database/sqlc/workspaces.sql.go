@@ -13,9 +13,9 @@ import (
 
 const createWorkspace = `-- name: CreateWorkspace :one
 
-INSERT INTO workspaces (name, slug, owner_id, type, plan)
-VALUES ($1, $2, $3, 'org', 'free')
-RETURNING id, name, slug, type, plan, owner_id, logo_url, created_at, updated_at, deleted_at
+INSERT INTO workspaces (name, slug, owner_id, type)
+VALUES ($1, $2, $3, 'org')
+RETURNING id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at
 `
 
 type CreateWorkspaceParams struct {
@@ -34,7 +34,6 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.Name,
 		&i.Slug,
 		&i.Type,
-		&i.Plan,
 		&i.OwnerID,
 		&i.LogoUrl,
 		&i.CreatedAt,
@@ -45,7 +44,7 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 }
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
-SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
+SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
        (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
@@ -66,7 +65,6 @@ type GetWorkspaceByIDRow struct {
 	Name        string             `json:"name"`
 	Slug        string             `json:"slug"`
 	Type        WorkspaceType      `json:"type"`
-	Plan        WorkspacePlan      `json:"plan"`
 	OwnerID     pgtype.UUID        `json:"owner_id"`
 	LogoUrl     pgtype.Text        `json:"logo_url"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
@@ -87,7 +85,6 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDPara
 		&i.Name,
 		&i.Slug,
 		&i.Type,
-		&i.Plan,
 		&i.OwnerID,
 		&i.LogoUrl,
 		&i.CreatedAt,
@@ -100,7 +97,7 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDPara
 }
 
 const listWorkspacesForMember = `-- name: ListWorkspacesForMember :many
-SELECT w.id, w.name, w.slug, w.type, w.plan, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
+SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
        m.role AS member_role,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
@@ -121,7 +118,6 @@ type ListWorkspacesForMemberRow struct {
 	Name        string             `json:"name"`
 	Slug        string             `json:"slug"`
 	Type        WorkspaceType      `json:"type"`
-	Plan        WorkspacePlan      `json:"plan"`
 	OwnerID     pgtype.UUID        `json:"owner_id"`
 	LogoUrl     pgtype.Text        `json:"logo_url"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
@@ -148,7 +144,6 @@ func (q *Queries) ListWorkspacesForMember(ctx context.Context, userID pgtype.UUI
 			&i.Name,
 			&i.Slug,
 			&i.Type,
-			&i.Plan,
 			&i.OwnerID,
 			&i.LogoUrl,
 			&i.CreatedAt,
@@ -175,7 +170,7 @@ SET name = $1,
 WHERE id = $2
   AND owner_id = $3
   AND deleted_at IS NULL
-RETURNING id, name, slug, type, plan, owner_id, logo_url, created_at, updated_at, deleted_at
+RETURNING id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at
 `
 
 type RenameWorkspaceParams struct {
@@ -192,7 +187,6 @@ func (q *Queries) RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams
 		&i.Name,
 		&i.Slug,
 		&i.Type,
-		&i.Plan,
 		&i.OwnerID,
 		&i.LogoUrl,
 		&i.CreatedAt,

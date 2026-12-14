@@ -41,7 +41,6 @@ func toWorkspace(w *sqlc.Workspace) service.Workspace {
 		Name:      w.Name,
 		Slug:      w.Slug,
 		Type:      string(w.Type),
-		Plan:      string(w.Plan),
 		OwnerID:   uuid.UUID(w.OwnerID.Bytes),
 		CreatedAt: w.CreatedAt.Time,
 		UpdatedAt: w.UpdatedAt.Time,
@@ -56,7 +55,7 @@ func toWorkspace(w *sqlc.Workspace) service.Workspace {
 // toCountedWorkspace maps a workspace row that carries live contents counts.
 func toCountedWorkspace(row *sqlc.GetWorkspaceByIDRow) service.Workspace {
 	ws := toWorkspace(&sqlc.Workspace{
-		ID: row.ID, Name: row.Name, Slug: row.Slug, Type: row.Type, Plan: row.Plan,
+		ID: row.ID, Name: row.Name, Slug: row.Slug, Type: row.Type,
 		OwnerID: row.OwnerID, LogoUrl: row.LogoUrl, CreatedAt: row.CreatedAt,
 		UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
 	})
@@ -108,7 +107,7 @@ func (s *workspaceStore) ListForMember(ctx context.Context, userID uuid.UUID) ([
 	for i := range rows {
 		r := &rows[i]
 		out[i] = toCountedWorkspace(&sqlc.GetWorkspaceByIDRow{
-			ID: r.ID, Name: r.Name, Slug: r.Slug, Type: r.Type, Plan: r.Plan, OwnerID: r.OwnerID,
+			ID: r.ID, Name: r.Name, Slug: r.Slug, Type: r.Type, OwnerID: r.OwnerID,
 			LogoUrl: r.LogoUrl, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
 			VaultCount: r.VaultCount, SecretCount: r.SecretCount,
 		})

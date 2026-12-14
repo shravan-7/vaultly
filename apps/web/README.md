@@ -25,8 +25,7 @@ Next.js 15 frontend for Vaultly. Provides vault management, secret viewing, acce
 apps/web/
 ├── app/
 │   ├── (marketing)/          # Public layout (Server Components)
-│   │   ├── page.tsx          # Homepage
-│   │   └── pricing/page.tsx  # Pricing page
+│   │   └── page.tsx          # Homepage
 │   ├── (auth)/               # Auth layout
 │   │   ├── signin/page.tsx
 │   │   └── signup/page.tsx
@@ -168,7 +167,7 @@ Reconnect strategy: Exponential backoff starting at 1s, capped at 30s.
 
 Use for:
 
-- Marketing pages (homepage, pricing)
+- Marketing pages (homepage, features, security)
 - Share link viewer (public, SEO-sensitive)
 - Initial data loading in app layout
 
@@ -301,21 +300,20 @@ These stay in sync with the backend API spec.
 | Route            | Purpose                           |
 | ---------------- | --------------------------------- |
 | `/`              | Homepage with features overview   |
-| `/pricing`       | Plan comparison                   |
 | `/signin`        | Email/password, OAuth, magic link |
 | `/signup`        | New user signup                   |
 | `/share/[token]` | Public share link viewer          |
 
 ### App Pages (authenticated)
 
-| Route                      | Purpose                                   |
-| -------------------------- | ----------------------------------------- |
-| `/dashboard`               | Dashboard with recent activity            |
-| `/vaults`                  | Vault list and search                     |
-| `/vaults/[id]`             | Vault detail with secrets                 |
-| `/vaults/[id]/secrets/new` | Create new secret                         |
-| `/access-requests`         | My access requests                        |
-| `/audit-log`               | Audit log viewer (filtered by role)       |
-| `/admin`                   | Admin dashboard                           |
-| `/admin/access-requests`   | Approve/reject requests                   |
-| `/settings/*`              | Profile, 2FA, workspace, members, billing |
+| Route                      | Purpose                             |
+| -------------------------- | ----------------------------------- |
+| `/dashboard`               | Dashboard with recent activity      |
+| `/vaults`                  | Vault list and search               |
+| `/vaults/[id]`             | Vault detail with secrets           |
+| `/vaults/[id]/secrets/new` | Create new secret                   |
+| `/access-requests`         | My access requests                  |
+| `/audit-log`               | Audit log viewer (filtered by role) |
+| `/admin`                   | Admin dashboard                     |
+| `/admin/access-requests`   | Approve/reject requests             |
+| `/settings/*`              | Profile, 2FA, workspace, members    |

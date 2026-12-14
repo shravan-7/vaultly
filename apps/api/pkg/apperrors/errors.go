@@ -47,7 +47,6 @@ const (
 
 	// Permission errors
 	ErrForbidden         ErrorCode = "forbidden"
-	ErrPlanLimitReached  ErrorCode = "plan_limit_reached"
 	ErrVaultAccessDenied ErrorCode = "vault_access_denied"
 	// ErrWorkspaceAccessDenied: not a live member of the workspace (never
 	// was, or was removed or left), as opposed to a member whose role
@@ -178,13 +177,5 @@ func ValidationError(message, field string) *AppError {
 		Message:    message,
 		HTTPStatus: http.StatusBadRequest,
 		Field:      field,
-	}
-}
-
-func PlanLimitReached(limit string, current, maxCount int) *AppError {
-	return &AppError{
-		Code:       ErrPlanLimitReached,
-		Message:    fmt.Sprintf("Plan limit reached for %s (%d/%d)", limit, current, maxCount),
-		HTTPStatus: http.StatusForbidden,
 	}
 }
