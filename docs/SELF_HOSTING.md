@@ -180,7 +180,7 @@ You can skip releases; read the notes of each one you skip.
 **Rolling back.** Migrations only go forward, and an older release may not run on a newer schema. To go back, return to the previous release and restore the backup from step 2:
 
 ```sh
-pg_restore -l vaultly-before-upgrade.dump >/dev/null && echo "backup readable"   # check first: the next steps delete the database
+pg_restore -l vaultly-YYYY-MM-DD.dump >/dev/null && echo "backup readable"   # your pre-upgrade dump (section 7); check it first: the next steps delete the database
 git checkout v0.1.0
 # set VAULTLY_VERSION=0.1.0 in .env
 docker compose down                     # keeps the volumes
