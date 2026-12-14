@@ -220,8 +220,31 @@ off commits you've already made on your branch:
 git rebase --signoff origin/main
 ```
 
+A check on every pull request (the DCO workflow) verifies this; run it
+yourself with `.github/scripts/check-dco.sh origin/main`.
+
 There is no contributor license agreement: your contribution is licensed under
 AGPL-3.0-only, like the rest of Vaultly (ADR-056).
+
+---
+
+## Releases (maintainers)
+
+Versions follow Semantic Versioning (ADR-061). To release:
+
+1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`,
+   start a new empty `## [Unreleased]` above it, and make sure the section
+   opens with its **breaking configuration changes** (or says there are
+   none). Update the version in `docs/SELF_HOSTING.md`'s examples.
+2. Run the upgrade test from the previous release:
+   `make upgrade-test FROM=vX.Y.(Z-1)`.
+3. Merge, then tag the merge commit and push the tag:
+   `git tag -s vX.Y.Z -m "Vaultly vX.Y.Z" && git push origin vX.Y.Z`.
+
+The release workflow (`.github/workflows/release.yml`) builds and signs the
+images, pushes them to GHCR, and creates the GitHub release from the
+changelog section. A tag like `vX.Y.Z-rc.1` makes a pre-release, without
+moving `latest`.
 
 ---
 

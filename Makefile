@@ -8,7 +8,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: dev-infra dev dev-api dev-worker dev-web \
-        prod-up prod-down prod-logs docker-build smoke-test \
+        prod-up prod-down prod-logs docker-build smoke-test upgrade-test \
         migrate-up migrate-down migrate-create sqlc \
         test test-unit test-integration test-e2e \
         lint lint-api lint-web type-check fmt format-web \
@@ -54,6 +54,10 @@ docker-build: ## Build the api, worker and web images
 
 smoke-test: ## Start the self-hosted stack from scratch and sign up through it (Docker)
 	deploy/smoke-test.sh
+
+upgrade-test: ## Upgrade a running stack from a ref to this checkout: make upgrade-test FROM=v0.1.0
+	@[ -n "$(FROM)" ] || { echo "ERROR: FROM is required, e.g. make upgrade-test FROM=v0.1.0"; exit 1; }
+	deploy/upgrade-test.sh $(FROM)
 
 # -----------------------------------------------------------------------------
 # Database (delegates to apps/api)

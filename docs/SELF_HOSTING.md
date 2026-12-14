@@ -14,12 +14,30 @@ Vaultly runs on one machine with Docker Compose: Postgres, Redis, the API, the b
 
 ## 1. Get Vaultly
 
+Check out the release you'll run, and pin its images:
+
 ```sh
-git clone https://github.com/shravan-7/vaultly.git
+git clone --branch v0.1.0 https://github.com/shravan-7/vaultly.git
 cd vaultly/deploy
 ```
 
-Until the published images arrive (Slice 6.7), Compose builds the images from this checkout on first start; that takes a few minutes.
+Releases are listed on the [releases page](https://github.com/shravan-7/vaultly/releases), with their notes from [CHANGELOG.md](../CHANGELOG.md). Each publishes signed images for amd64 and arm64:
+
+```
+ghcr.io/shravan-7/vaultly-api:0.1.0
+ghcr.io/shravan-7/vaultly-worker:0.1.0
+ghcr.io/shravan-7/vaultly-web:0.1.0
+```
+
+In step 2 you'll set `VAULTLY_VERSION=0.1.0` in `.env`, so the stack runs exactly that release; never `latest`. Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
+
+To check an image's signature (with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
+
+```sh
+cosign verify ghcr.io/shravan-7/vaultly-api:0.1.0 \
+  --certificate-identity-regexp '^https://github.com/shravan-7/vaultly/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
 ## 2. Generate the configuration and keys
 
@@ -27,7 +45,13 @@ Until the published images arrive (Slice 6.7), Compose builds the images from th
 ./init-env.sh vault.example.com
 ```
 
-This writes `deploy/.env` (readable only by you) with new random values for:
+This writes `deploy/.env` (readable only by you) with new random values for the settings below. Then pin the release in it:
+
+```sh
+VAULTLY_VERSION=0.1.0
+```
+
+The secrets it generates:
 
 | Setting | What it is |
 | --- | --- |
@@ -68,6 +92,7 @@ Vaultly verifies the server's certificate and never falls back to plaintext. `SM
 ## 4. First start
 
 ```sh
+docker compose pull
 docker compose up -d
 docker compose ps
 ```
@@ -135,18 +160,34 @@ docker compose up -d
 
 The last step runs `migrate` again, which brings the restored database up to date and resets `vaultly_app`'s grants and password.
 
-## 8. Upgrades
+## 8. Upgrades and rollbacks
 
-1. Read the release notes for anything to change in `.env`.
-2. Take a backup (above).
-3. Update and restart:
+You can skip releases; read the notes of each one you skip.
+
+1. Read the release notes ([CHANGELOG.md](../CHANGELOG.md)): each starts with its **breaking configuration changes**. Make them in `.env`.
+2. Take a backup (above), and keep it until you're sure of the new version.
+3. Check out the new release's deploy files, pin it, and restart:
 
    ```sh
-   git pull
-   docker compose up -d --build
+   git fetch --tags && git checkout v0.2.0
+   sed -i 's/^VAULTLY_VERSION=.*/VAULTLY_VERSION=0.2.0/' .env
+   docker compose pull
+   docker compose up -d
    ```
 
-`migrate` applies the new migrations before the new API and worker start; if it fails, they don't start and the old database is untouched apart from the failed migration, which the error names. Downgrading isn't supported: restore the backup taken before the upgrade instead.
+`migrate` applies the new migrations before the new API and worker start. If it fails, they don't start, and the database is untouched apart from the failed migration, which the error names: fix the cause, or roll back.
+
+**Rolling back.** Migrations only go forward, and an older release may not run on a newer schema. To go back, return to the previous release and restore the backup from step 2:
+
+```sh
+git checkout v0.1.0
+sed -i 's/^VAULTLY_VERSION=.*/VAULTLY_VERSION=0.1.0/' .env
+docker compose down                     # keeps the volumes
+docker volume rm vaultly_postgres_data  # the upgraded database
+# then restore the backup (section 7) and start the stack
+```
+
+Anything written since the upgrade is lost, so roll back soon or not at all. Every release is checked with `deploy/upgrade-test.sh` (`make upgrade-test FROM=v0.1.0`), which starts the previous release, writes data, upgrades and reads it back.
 
 ## 9. Rotating the master key
 

@@ -16,9 +16,9 @@ that can't be edited.
 Secrets are encrypted with AES-256-GCM using a master key that only your
 instance holds.
 
-> **Status:** under active development. The features below work today;
-> published images and releases arrive with
-> [Milestone 6](docs/MILESTONES.md#milestone-6-open-source--self-hosting).
+> **Status:** under active development. Releases and their notes are in
+> [CHANGELOG.md](CHANGELOG.md); signed images for amd64 and arm64 are
+> published to GitHub Container Registry with each release.
 
 ## Features
 
@@ -80,15 +80,16 @@ worker sends email and runs scheduled jobs
 On a machine with Docker and a domain pointing at it:
 
 ```bash
-git clone https://github.com/shravan-7/vaultly.git
+git clone --branch v0.1.0 https://github.com/shravan-7/vaultly.git
 cd vaultly/deploy
-./init-env.sh vault.example.com   # writes .env with new keys; then set up email in it
-docker compose up -d
+./init-env.sh vault.example.com   # writes .env with new keys
+# in .env: set VAULTLY_VERSION=0.1.0, and your email settings
+docker compose pull && docker compose up -d
 ```
 
 Caddy serves it over HTTPS with a certificate it obtains itself. The
 [self-hosting guide](docs/SELF_HOSTING.md) covers email, the first account,
-social sign-in, backups and upgrades.
+social sign-in, backups, upgrades and rollbacks, and key rotation.
 
 ## Running it for development
 
