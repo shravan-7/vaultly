@@ -24,7 +24,7 @@ const selfHosted: Array<[string, string]> = [
   ["Runs on", "Docker Compose"],
   ["Needs", "PostgreSQL · Redis · SMTP"],
   ["Master key", "held by your instance"],
-  ["Limits", "none"],
+  ["Feature limits", "none"],
   ["Your data", "never leaves your server"],
 ];
 
@@ -411,8 +411,8 @@ export default function HomePage() {
               Open source. Yours to run.
             </h2>
             <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
-              Vaultly runs on your own machine, with your own master key. No plans, no limits, no
-              account with us: every feature, for every team, on the server you choose.
+              Vaultly runs on your own machine, with your own master key. No plans, no feature
+              limits, no account with us: every feature, for every team, on the server you choose.
             </p>
           </div>
           <dl className="env-num border-env-line-soft mt-14 grid gap-x-10 border-t text-[12.5px] sm:grid-cols-2">

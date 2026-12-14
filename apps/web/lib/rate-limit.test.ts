@@ -42,6 +42,7 @@ describe("retryAfterSeconds", () => {
   it("is null without a usable header, or for another status", () => {
     expect(retryAfterSeconds(httpError(429))).toBeNull();
     expect(retryAfterSeconds(httpError(429, { "retry-after": "soon" }))).toBeNull();
+    expect(retryAfterSeconds(httpError(429, { "retry-after": "1.5" }))).toBeNull();
     expect(retryAfterSeconds(httpError(503, { "retry-after": "5" }))).toBeNull();
   });
 });

@@ -62,7 +62,7 @@ No port/interface is introduced: `httperr` is a concrete package with one functi
 - **The handler shrank** (~49 net lines in `user.go`); each catch-switch-map block collapsed to a one-liner. `errors.Is` / `service.ErrX` now appear in only one handler (the `ErrUserNotFound` variant).
 - **Trade-off: two codes for 401.** `invalid_auth` (handlers) and `unauthorized` (middleware) coexist — a pre-existing wart, now documented, deliberately not resolved here.
 - **Trade-off: `httperr` depends on `service`** (one-way; no cycle). When a service adds a sentinel, `httperr`'s switch grows — inherent to the adapter pattern; accepted as the cost of centralizing the mapping.
-- **Not every constructor/sentinel gained callers.** `Newf`, `WithField`, `BadRequest`, `Forbidden`, `ValidationError`, `PlanLimitReached`, and 16 `ErrorCode` sentinels remain unused-but-coherent API surface for future handlers (vault-access-denied, plan limits, 2FA). Kept as the revived type's toolkit; trimming is a separate cleanup.
+- **Not every constructor/sentinel gained callers.** `Newf`, `WithField`, `BadRequest`, `Forbidden`, `ValidationError`, and the remaining `ErrorCode` sentinels remain unused-but-coherent API surface for future handlers (vault-access-denied, 2FA; `PlanLimitReached` was removed with plans, ADR-056). Kept as the revived type's toolkit; trimming is a separate cleanup.
 
 ## Alternatives considered
 

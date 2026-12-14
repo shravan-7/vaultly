@@ -23,6 +23,9 @@ export function retryAfterSeconds(error: unknown, now: number = Date.now()): num
   if (typeof raw !== "string" || raw.trim() === "") return null;
   const value = raw.trim();
   if (/^\d+$/.test(value)) return Math.max(1, Number(value));
+  // Otherwise only an HTTP date ("Sun, 06 Nov 1994 08:49:37 GMT"): a bare
+  // number like "1.5" isn't one, though Date.parse might accept it.
+  if (!/^[A-Za-z]{3}, /.test(value)) return null;
   const date = Date.parse(value);
   if (Number.isNaN(date)) return null;
   return Math.max(1, Math.ceil((date - now) / 1000));
