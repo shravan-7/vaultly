@@ -24,6 +24,7 @@ var (
 	errMissingRedisURL        = errors.New("REDIS_URL is required")
 	errMissingJWTPrivateKey   = errors.New("JWT_PRIVATE_KEY is required")
 	errMissingJWTPublicKey    = errors.New("JWT_PUBLIC_KEY is required")
+	errInvalidTrashRetention  = errors.New("TRASH_RETENTION_DAYS must be between 1 and 3650")
 	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY (or VAULT_MASTER_KEYS) is required")
 	errInvalidMasterKeyRing   = errors.New("invalid master key settings")
 	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
@@ -244,6 +245,9 @@ type Config struct {
 	// reaches Postgres and Redis, 503 otherwise (Slice 6.3). Loopback by
 	// default; the Compose health check probes it from inside the container.
 	WorkerHealthAddr string `env:"WORKER_HEALTH_ADDR" envDefault:"127.0.0.1:8081"`
+	// TrashRetentionDays is how long a secret stays in the trash before the
+	// nightly purge (CRON_PURGE_SCHEDULE) deletes it for good (Slice 6.5).
+	TrashRetentionDays int `env:"TRASH_RETENTION_DAYS" envDefault:"30"`
 
 	// Password hashing (Argon2id) — see ADR-018. SaltLength and KeyLength are
 	// fixed (not tunable); only the cost parameters are exposed. They are
@@ -395,10 +399,19 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub} {
 		if err := check(cfg); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateTrashRetention bounds TRASH_RETENTION_DAYS: at least a day (the
+// purge function refuses less), at most ten years.
+func validateTrashRetention(cfg *Config) error {
+	if cfg.TrashRetentionDays < 1 || cfg.TrashRetentionDays > 3650 {
+		return errInvalidTrashRetention
 	}
 	return nil
 }

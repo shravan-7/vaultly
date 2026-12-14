@@ -2183,7 +2183,8 @@ endpoint (and no query) that changes or removes an entry.
 
 **Recorded actions:** `secret.created`, `secret.updated`, `secret.viewed`,
 `secret.deleted`, `secret.restored`, `secret.expired` (system, from the
-daily expiry job), `secret.version_viewed`,
+daily expiry job), `secret.purged` (system: deleted for good after
+`TRASH_RETENTION_DAYS` in the trash), `secret.version_viewed`,
 `secret.version_restored`, `secret.version_labeled`, `vault.created`,
 `vault.updated`, `vault.deleted`, `workspace.created`, `workspace.renamed`,
 `workspace.deleted`, `share_link.created`, `share_link.viewed`,

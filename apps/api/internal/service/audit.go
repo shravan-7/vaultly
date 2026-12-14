@@ -26,6 +26,10 @@ const (
 	AuditSecretDeleted  = "secret.deleted"
 	AuditSecretRestored = "secret.restored"
 	AuditSecretExpired  = "secret.expired" // system: the daily expiry job
+	// AuditSecretPurged is the system event for a secret deleted for good
+	// after TRASH_RETENTION_DAYS in the trash (Slice 6.5). Recorded by the
+	// database's purge_trashed_secrets function (migration 000034).
+	AuditSecretPurged = "secret.purged"
 	// AuditSecretExpiryWarned is the system event for the "expires within 7
 	// days" warning (Slice 5.3); AuditSecretExpiryExtended an extend action.
 	AuditSecretExpiryWarned   = "secret.expiry_warned"
@@ -49,7 +53,7 @@ const (
 
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
-	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
+	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
 	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,

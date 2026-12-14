@@ -122,6 +122,7 @@ func waitForSignal(cfg *config.Config, log *zap.Logger) {
 		zap.String("purge_schedule", cfg.CronPurgeSchedule),
 		zap.String("expiry_schedule", cfg.CronExpiryCheckSchedule),
 		zap.String("vault_access_schedule", cfg.CronVaultAccessSchedule),
+		zap.Int("trash_retention_days", cfg.TrashRetentionDays),
 		zap.String("mail_driver", cfg.MailDriver),
 	)
 	quit := make(chan os.Signal, 1)
@@ -145,6 +146,11 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 		return jobs.Handlers{}, fmt.Errorf("master key: %w", err)
 	}
 	expiryStore := postgres.NewSecretExpiryStore(db)
+	trash, err := service.NewTrashPurgeService(postgres.NewTrashPurgeStore(db),
+		time.Duration(cfg.TrashRetentionDays)*24*time.Hour, log)
+	if err != nil {
+		return jobs.Handlers{}, fmt.Errorf("trash purge: %w", err)
+	}
 	return jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
 		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), postgres.NewAuditStore(db), log).
@@ -152,6 +158,8 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 		ShareLinks:  service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
 		Email:       email,
 		VaultAccess: vaultAccess,
+		Trash:       trash,
+		Log:         log,
 	}, nil
 }
 
@@ -224,6 +232,9 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	}
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeEndedShareLinksTask(), retention); err != nil {
 		return nil, fmt.Errorf("register share link purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeTrashedSecretsTask(), retention); err != nil {
+		return nil, fmt.Errorf("register trash purge (%q): %w", cfg.CronPurgeSchedule, err)
 	}
 	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)

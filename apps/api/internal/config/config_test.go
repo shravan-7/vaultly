@@ -32,6 +32,7 @@ func validConfig() *Config {
 		LoginMaxFailedAttempts: 5,
 		LoginLockoutMinutes:    15,
 		EmailInviteTTLHours:    48,
+		TrashRetentionDays:     30,
 		// OWASP Argon2id defaults — within the validated range.
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,
@@ -271,6 +272,20 @@ func TestValidate_VaultMasterKeyFormat(t *testing.T) {
 	cfg := validConfig()
 	cfg.VaultMasterKey = ""
 	require.ErrorIs(t, validate(cfg), errMissingVaultMasterKey)
+}
+
+// TRASH_RETENTION_DAYS: at least a day, at most ten years (Slice 6.5).
+func TestValidate_TrashRetention(t *testing.T) {
+	for _, days := range []int{1, 30, 3650} {
+		cfg := validConfig()
+		cfg.TrashRetentionDays = days
+		require.NoError(t, validate(cfg), days)
+	}
+	for _, days := range []int{0, -1, 3651} {
+		cfg := validConfig()
+		cfg.TrashRetentionDays = days
+		require.ErrorIs(t, validate(cfg), errInvalidTrashRetention, days)
+	}
 }
 
 // Several master keys (Slice 6.4): VAULT_MASTER_KEYS adds keys by id and
