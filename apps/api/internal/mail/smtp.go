@@ -89,9 +89,13 @@ func (s *SMTPSender) connect(ctx context.Context) (*smtp.Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("smtp: dial: %w", err)
 	}
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline) //nolint:errcheck // best effort; the dial already succeeded
+	// Every send is bounded, even with no deadline on ctx: a server that
+	// accepts the connection and then stalls must not hold a worker.
+	deadline := time.Now().Add(smtpSessionTimeout)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
 	}
+	_ = conn.SetDeadline(deadline) //nolint:errcheck // best effort; the dial already succeeded
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
 		_ = conn.Close() //nolint:errcheck // already failing
@@ -100,7 +104,7 @@ func (s *SMTPSender) connect(ctx context.Context) (*smtp.Client, error) {
 	if s.opts.Security == SMTPStartTLS {
 		if ok, _ := client.Extension("STARTTLS"); !ok {
 			_ = client.Close() //nolint:errcheck // already failing
-			return nil, fmt.Errorf("%w: %s", ErrNoStartTLS, s.addr)
+			return nil, fmt.Errorf("%w: %w: %s", ErrPermanent, ErrNoStartTLS, s.addr)
 		}
 		if err := client.StartTLS(s.tlsConfig(host)); err != nil {
 			_ = client.Close() //nolint:errcheck // already failing
@@ -110,7 +114,7 @@ func (s *SMTPSender) connect(ctx context.Context) (*smtp.Client, error) {
 	if s.opts.Username != "" {
 		if err := client.Auth(smtp.PlainAuth("", s.opts.Username, s.opts.Password, host)); err != nil {
 			_ = client.Close() //nolint:errcheck // already failing
-			return nil, fmt.Errorf("smtp: AUTH: %w", err)
+			return nil, smtpError("AUTH", err)
 		}
 	}
 	return client, nil
@@ -137,22 +141,41 @@ func (s *SMTPSender) Send(ctx context.Context, msg *Message) error {
 	defer func() { _ = client.Close() }() //nolint:errcheck // Quit already ended the session on success
 
 	if err = client.Mail(s.from.Address); err != nil {
-		return fmt.Errorf("smtp: MAIL FROM: %w", err)
+		return smtpError("MAIL FROM", err)
 	}
 	if err = client.Rcpt(rcpt.Address); err != nil {
-		return fmt.Errorf("smtp: RCPT TO: %w", err)
+		return smtpError("RCPT TO", err)
 	}
 	w, err := client.Data()
 	if err != nil {
-		return fmt.Errorf("smtp: DATA: %w", err)
+		return smtpError("DATA", err)
 	}
 	if _, err = w.Write(raw); err != nil {
 		return fmt.Errorf("smtp: write: %w", err)
 	}
 	if err = w.Close(); err != nil {
-		return fmt.Errorf("smtp: end data: %w", err)
+		return smtpError("end of data", err)
 	}
-	return client.Quit()
+	// The server has accepted the message: a failed QUIT mustn't make the
+	// worker send it again (SMTP has no idempotency key).
+	_ = client.Quit() //nolint:errcheck // delivered already
+	return nil
+}
+
+// smtpSessionTimeout bounds a whole SMTP session when ctx has no earlier
+// deadline.
+const smtpSessionTimeout = 60 * time.Second
+
+// smtpError wraps a failed SMTP step. A 5xx reply is permanent (a bounced
+// address, a refused sender, bad credentials): retrying can't help, so the
+// dispatcher stops (ErrPermanent). Anything else, a 4xx reply or a network
+// error, is retried.
+func smtpError(step string, err error) error {
+	var reply *textproto.Error
+	if errors.As(err, &reply) && reply.Code >= 500 {
+		return fmt.Errorf("%w: smtp: %s: %w", ErrPermanent, step, err)
+	}
+	return fmt.Errorf("smtp: %s: %w", step, err)
 }
 
 // build renders the RFC 5322 message: headers, then a multipart/alternative

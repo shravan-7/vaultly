@@ -116,6 +116,12 @@ func TestValidate_SMTPSettings(t *testing.T) {
 		{"unknown tls mode", func(c *Config) { c.SMTPTLS = "ssl" }, errInvalidSMTPTLS},
 		{"username without password", func(c *Config) { c.SMTPUsername = "vaultly" }, errSMTPAuthHalfSet},
 		{"address without a port", func(c *Config) { c.SMTPAddr = "mail.example.com" }, errInvalidSMTPAddr},
+		{"credentials over plaintext to a remote server", func(c *Config) {
+			c.SMTPAddr, c.SMTPUsername, c.SMTPPassword = "relay.internal:25", "vaultly", "secret"
+		}, errSMTPAuthPlaintext},
+		{"credentials over plaintext to localhost", func(c *Config) {
+			c.SMTPUsername, c.SMTPPassword = "vaultly", "secret"
+		}, nil},
 		{"tls mode ignored with resend", func(c *Config) {
 			prod(c)
 			c.MailDriver, c.SMTPTLS = MailDriverResend, "nonsense"

@@ -37,6 +37,7 @@ var (
 	errInvalidSMTPTLS         = errors.New("SMTP_TLS must be one of: starttls, tls, none")
 	errSMTPInsecure           = errors.New("SMTP_TLS=none sends email, including sign-in codes, unencrypted: outside development it needs SMTP_ALLOW_INSECURE=true")
 	errSMTPAuthHalfSet        = errors.New("SMTP_USERNAME and SMTP_PASSWORD must be set together")
+	errSMTPAuthPlaintext      = errors.New("SMTP credentials are only sent over TLS: with SMTP_USERNAME set, SMTP_TLS must be starttls or tls (unless SMTP_ADDR is localhost)")
 	errInvalidSMTPAddr        = errors.New("SMTP_ADDR must be host:port")
 	errInvalidSignupMode      = errors.New("SIGNUP_MODE must be one of: open, invite, closed")
 	errInvalidSignupDomain    = errors.New("SIGNUP_ALLOWED_DOMAINS must be a comma-separated list of domains, e.g. example.com,example.org")
@@ -479,22 +480,47 @@ func validateSMTP(cfg *Config) error {
 	if cfg.MailDriver != MailDriverSMTP {
 		return nil
 	}
-	switch cfg.SMTPTLS {
-	case SMTPTLSStartTLS, SMTPTLSImplicit:
-	case SMTPTLSNone:
-		if cfg.AppEnv != AppEnvDevelopment && !cfg.SMTPAllowInsecure {
-			return errSMTPInsecure
-		}
-	default:
-		return errInvalidSMTPTLS
+	if err := validateSMTPTLS(cfg); err != nil {
+		return err
 	}
 	if (cfg.SMTPUsername == "") != (cfg.SMTPPassword == "") {
 		return errSMTPAuthHalfSet
 	}
-	if host, port, err := net.SplitHostPort(cfg.SMTPAddr); err != nil || host == "" || port == "" {
+	host, port, err := net.SplitHostPort(cfg.SMTPAddr)
+	if err != nil || host == "" || port == "" {
 		return errInvalidSMTPAddr
 	}
+	// net/smtp refuses AUTH PLAIN without TLS except to localhost; fail at
+	// startup rather than on every send.
+	if cfg.SMTPUsername != "" && cfg.SMTPTLS == SMTPTLSNone && !isLoopbackHost(host) {
+		return errSMTPAuthPlaintext
+	}
 	return nil
+}
+
+// validateSMTPTLS checks SMTP_TLS: plaintext only in development, or with
+// SMTP_ALLOW_INSECURE.
+func validateSMTPTLS(cfg *Config) error {
+	switch cfg.SMTPTLS {
+	case SMTPTLSStartTLS, SMTPTLSImplicit:
+		return nil
+	case SMTPTLSNone:
+		if cfg.AppEnv != AppEnvDevelopment && !cfg.SMTPAllowInsecure {
+			return errSMTPInsecure
+		}
+		return nil
+	default:
+		return errInvalidSMTPTLS
+	}
+}
+
+// isLoopbackHost reports whether host is localhost or a loopback IP.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // validateSignup checks SIGNUP_MODE (ADR-056).

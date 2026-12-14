@@ -217,25 +217,24 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	return r, nil
 }
 
-// mountAuth mounts /auth: the routes that need no session, and Google
-// sign-in.
-// mountPublic mounts the endpoints that need no account.
+// mountPublic mounts the endpoints that need no account, under the per-IP
+// budget like the other unauthenticated endpoints.
 func mountPublic(r chi.Router, h *Handlers, limits RateLimits) {
-	// What the sign-up page needs to know (ADR-056).
-	if h.Instance != nil {
-		r.Get("/instance", h.Instance.Get)
-	}
-
-	// Public share links (Slice 1.8, ADR-006). Under the per-IP budget, like
-	// the other unauthenticated endpoints; unlock attempts are also
-	// throttled per link.
 	r.Group(func(r chi.Router) {
 		r.Use(limits.Auth)
+		// What the sign-up page needs to know (ADR-056).
+		if h.Instance != nil {
+			r.Get("/instance", h.Instance.Get)
+		}
+		// Public share links (Slice 1.8, ADR-006); unlock attempts are also
+		// throttled per link.
 		r.Get("/share/{token}", h.Share.Get)
 		r.Post("/share/{token}/unlock", h.Share.Unlock)
 	})
 }
 
+// mountAuth mounts /auth: the routes that need no session, and Google
+// sign-in.
 func mountAuth(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g gates) {
 	mountPublicAuth(r, h, limits)
 	if h.OAuth != nil {

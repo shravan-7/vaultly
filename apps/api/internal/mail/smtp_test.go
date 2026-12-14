@@ -29,6 +29,10 @@ type fakeSMTP struct {
 	cert     tls.Certificate
 	implicit bool // TLS from the first byte
 	starttls bool // offer STARTTLS on a plain connection
+	// rcptReply answers RCPT TO ("250 ok" when empty); dropQuit hangs up
+	// on QUIT without a reply.
+	rcptReply string
+	dropQuit  bool
 
 	mu       sync.Mutex
 	upgraded bool   // the session ran over TLS when the mail was sent
@@ -126,12 +130,20 @@ func (s *smtpSession) handle(cmd string) bool {
 		s.f.auth = string(raw)
 		s.f.mu.Unlock()
 		s.reply("235 ok")
-	case strings.HasPrefix(upper, "MAIL"), strings.HasPrefix(upper, "RCPT"):
+	case strings.HasPrefix(upper, "MAIL"):
 		s.reply("250 ok")
+	case strings.HasPrefix(upper, "RCPT"):
+		if s.f.rcptReply != "" {
+			s.reply(s.f.rcptReply)
+		} else {
+			s.reply("250 ok")
+		}
 	case upper == "DATA":
 		s.data()
 	case upper == "QUIT":
-		s.reply("221 bye")
+		if !s.f.dropQuit {
+			s.reply("221 bye")
+		}
 		return false
 	default:
 		s.reply("502 unknown")
@@ -204,6 +216,7 @@ func TestSMTPSender_StartTLSRequired(t *testing.T) {
 		TLSConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
 	})
 	require.ErrorIs(t, err, ErrNoStartTLS)
+	require.ErrorIs(t, err, ErrPermanent, "a misconfiguration isn't retried")
 	data, _, _ := f.seen()
 	assert.Empty(t, data)
 }
@@ -230,4 +243,28 @@ func TestSMTPSender_Plain(t *testing.T) {
 	assert.NotEmpty(t, data)
 	assert.Empty(t, auth)
 	assert.False(t, upgraded)
+}
+
+// A 5xx reply is permanent (the dispatcher stops retrying); a 4xx is not.
+func TestSMTPSender_ClassifiesReplies(t *testing.T) {
+	f, _ := startFakeSMTP(t, false, false)
+	f.rcptReply = "550 no such user"
+	err := sendTestMessage(t, f.addr, SMTPOptions{})
+	require.ErrorIs(t, err, ErrPermanent)
+
+	g, _ := startFakeSMTP(t, false, false)
+	g.rcptReply = "451 try again later"
+	err = sendTestMessage(t, g.addr, SMTPOptions{})
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrPermanent)
+}
+
+// Once the server accepted the message, a failed QUIT is not a failure: a
+// retry would send the email twice.
+func TestSMTPSender_AcceptedDespiteFailedQuit(t *testing.T) {
+	f, _ := startFakeSMTP(t, false, false)
+	f.dropQuit = true
+	require.NoError(t, sendTestMessage(t, f.addr, SMTPOptions{}))
+	data, _, _ := f.seen()
+	assert.NotEmpty(t, data)
 }

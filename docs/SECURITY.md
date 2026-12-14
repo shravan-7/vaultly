@@ -275,7 +275,12 @@ set up; the check runs under a Postgres advisory lock in the account's own
 transaction, so concurrent "first" registrations admit exactly one. Until that
 account exists, anyone who can reach the instance could claim it: create it
 before exposing the instance. In invite mode, a refusal tells the caller that
-the address has no pending invitation; `GET /instance` says whether domains are
+the address has no pending invitation, so registration can probe which
+addresses are invited (bounded by the per-IP limit), and someone who does could
+register an invited address first. They can't accept the invitation without
+verifying that mailbox, and the real invitee recovers the account by password
+reset. Anyone who can invite to a workspace effectively admits new accounts in
+invite mode. `GET /instance` (per-IP limited) says whether domains are
 restricted but never which.
 
 **Known residual:** response *timing* still differs slightly. A known email
