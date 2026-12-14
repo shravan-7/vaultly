@@ -5,7 +5,8 @@
 --
 -- It deletes only secrets trashed longer ago than older_than, and refuses
 -- anything under a day, so a compromised app can't use it to empty the
--- trash early. Each purged secret leaves a 'secret.purged' audit entry; its
+-- trash faster than that. (The retention comes from the caller: such an app
+-- could purge trash older than a day but inside TRASH_RETENTION_DAYS.) Each purged secret leaves a 'secret.purged' audit entry; its
 -- versions and share links go with it (ON DELETE CASCADE), and its earlier
 -- audit history stays (the audit log is never purged by this).
 --
@@ -14,7 +15,8 @@
 --
 -- The function trusts secrets.deleted_at, so the app role must not be able
 -- to backdate it: the trigger below makes the database the only source of
--- that time for every role but the owner. Trashing stamps now(); a trashed
+-- that time for every role but the owner. Trashing stamps the time it's
+-- written (clock_timestamp()); a trashed
 -- secret keeps its stamp; anything else is NULL (the CHECK constraint
 -- already ties it to status).
 CREATE FUNCTION secrets_trash_time() RETURNS trigger
@@ -29,7 +31,9 @@ BEGIN
     ELSIF TG_OP = 'UPDATE' AND OLD.status = 'trashed' THEN
         NEW.deleted_at := OLD.deleted_at;
     ELSE
-        NEW.deleted_at := now();
+        -- clock_timestamp(), not now(): now() is when the transaction
+        -- began, and a transaction held open for a day would backdate it.
+        NEW.deleted_at := clock_timestamp();
     END IF;
     RETURN NEW;
 END;

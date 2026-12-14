@@ -31,12 +31,18 @@ owner would put the owner's credentials in the worker.
 3. **The trash time is the database's.** The function trusts
    `secrets.deleted_at`, which the app role could otherwise write. A
    `BEFORE INSERT OR UPDATE` trigger (`secrets_trash_time`) sets it for
-   every role but the owner: `now()` when a secret is trashed, unchanged
+   every role but the owner: the time of the write (`clock_timestamp()`, not the transaction start) when a secret is trashed, unchanged
    while it stays trashed, NULL otherwise. So a compromised app can't
-   backdate a secret into the purge. What remains: it can trash any secret
-   (as a person with the permission can) and have it purged a day later.
-   That leaves a day to notice and restore, a `secret.purged` audit entry,
-   and the backups.
+   backdate a secret into the purge.
+
+   What a compromised app can still do, plainly: the retention is the
+   caller's argument, so it can purge anything trashed over a day ago, even
+   inside `TRASH_RETENTION_DAYS`; and it can trash any secret (as a person
+   with the permission can) and have it purged a day later. That leaves at
+   least a day to notice and restore, a `secret.purged` audit entry per
+   secret, and the backups. Holding the retention in the database, where
+   the app can't change it, would close the first part; the one-day floor
+   was judged enough for now.
 4. **Only `vaultly_app` may call it.** The migration revokes `EXECUTE` from
    `PUBLIC`; `app-role.sql` grants it to `vaultly_app`.
 5. **The record stays.** For each secret it inserts a `secret.purged` audit

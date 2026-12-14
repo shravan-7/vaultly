@@ -149,6 +149,19 @@ func TestTrashPurge_FunctionIsTheOnlyDoor(t *testing.T) {
 	_, err = appPool.Exec(ctx, `UPDATE secrets SET status = 'trashed', deleted_at = now() - interval '400 days' WHERE id = $1`, victim)
 	require.NoError(t, err)
 	assert.WithinDuration(t, time.Now(), trashedAt(victim), time.Minute, "trashing stamps now(), whatever the app says")
+	// Stamped when written, not when the transaction began: holding a
+	// transaction open can't backdate a trash either.
+	held := e.create(t, map[string]any{"type": "api_key", "label": "Held", "fields": map[string]string{"key": "k"}}).ID
+	heldTx, err := appPool.Begin(ctx)
+	require.NoError(t, err)
+	var txStart time.Time
+	require.NoError(t, heldTx.QueryRow(ctx, `SELECT now()`).Scan(&txStart))
+	time.Sleep(1500 * time.Millisecond)
+	_, err = heldTx.Exec(ctx, `UPDATE secrets SET status = 'trashed', deleted_at = now() WHERE id = $1`, held)
+	require.NoError(t, err)
+	require.NoError(t, heldTx.Commit(ctx))
+	assert.Greater(t, trashedAt(held).Sub(txStart), time.Second, "the write's time, not the transaction's")
+
 	var purgedNow int
 	require.NoError(t, appPool.QueryRow(ctx, `SELECT purge_trashed_secrets(interval '1 day', 10)`).Scan(&purgedNow))
 	assert.Zero(t, purgedNow, "so the purge can't be pointed at it")
