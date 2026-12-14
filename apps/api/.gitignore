@@ -28,3 +28,6 @@ coverage.html
 
 # PEM keys
 *.pem
+
+# Vault exports in development (EXPORT_DIR default)
+/data/

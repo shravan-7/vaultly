@@ -1350,30 +1350,79 @@ Audited as `vault.access_revoked` with `userId`, `email` and
 
 ---
 
-### POST /vaults/:id/export
+### Vault exports (Slice 6.6, ADR-060)
 
-**Role:** admin, owner
+An export is built by the worker: an AES-256 encrypted ZIP of every secret
+not in the trash (`secrets.json`, a `.env` and a README; its password is
+emailed separately from the link), or a `.env` file of the API keys and
+environment files. The requester gets an email when it's ready, linking to
+the app; a download link is valid for an hour; the file is deleted 7 days
+after the request.
 
-**Request:**
-
-```json
-{ "format": "zip" }
-```
-
-`format` options: `"zip"`, `"env"`
-
-**Response `202`:**
+**Export object:**
 
 ```json
 {
-  "data": {
-    "jobId": "uuid",
-    "message": "Export queued. You will receive an email when the download is ready."
-  }
+  "id": "uuid",
+  "vaultId": "uuid",
+  "format": "zip",
+  "status": "ready",
+  "fileName": "vaultly-production-2026-12-14.zip",
+  "sizeBytes": 4821,
+  "secretCount": 12,
+  "createdAt": "2026-12-14T10:00:00Z",
+  "readyAt": "2026-12-14T10:00:03Z",
+  "expiresAt": "2026-12-21T10:00:00Z"
 }
 ```
 
-**Errors:** `forbidden`
+`status` is `pending`, `ready` or `failed`; `fileName`, `sizeBytes` and
+`secretCount` are `null` until it's ready.
+
+### POST /vaults/:id/exports
+
+**Role:** anyone who can reveal the vault's secrets (`reveal_secrets`, and
+access to the vault). Needs recent re-verification (`403
+reverification_required`, Slice 4.4).
+
+**Request:** `{ "format": "zip" }` (`"zip"` or `"env"`).
+
+**Response `202`:** the export object, `status: "pending"`. Audited as
+`vault.exported` (metadata: `format`, `exportId`).
+
+**Errors:** `400 validation_error` (format), `403 forbidden` /
+`vault_access_denied` / `reverification_required`, `404 not_found`, `409
+export_in_progress` (you already have one of this vault being prepared).
+
+### GET /vaults/:id/exports
+
+Your exports of the vault from the last 7 days, newest first (at most 20).
+Same role as above; no re-verification.
+
+### POST /vaults/:id/exports/:export_id/link
+
+A download link for your ready export, valid for an hour. Only the person who
+asked for the export gets one, and only while they can still reveal the
+vault's secrets.
+
+**Response `200`** (`Cache-Control: no-store`):
+
+```json
+{ "data": { "url": null, "path": "/exports/uuid/file?expires=1765710000&sig=…", "fileName": "vaultly-production-2026-12-14.zip", "expiresAt": "2026-12-14T11:00:00Z" } }
+```
+
+With `EXPORT_STORAGE=s3`, `url` is a presigned URL and `path` is `null`;
+with local storage, `path` is appended to the API's base URL.
+
+**Errors:** `404 not_found` (not yours, or expired), `409 export_not_ready`.
+
+### GET /exports/:export_id/file?expires=&sig=
+
+The file itself (local storage), for a signed link from the endpoint above.
+No session: the signature (HMAC-SHA256 under a key derived from the master
+key) is the credential, until `expires`. `Content-Disposition: attachment`,
+`Cache-Control: no-store`, `Referrer-Policy: no-referrer`. A forged, altered
+or expired link is `410 export_link_invalid`. Under the per-IP budget.
 
 ---
 

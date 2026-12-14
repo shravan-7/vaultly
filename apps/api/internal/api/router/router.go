@@ -55,8 +55,10 @@ type Handlers struct {
 	Audit       *handler.AuditHandler
 	Share       *handler.ShareHandler
 	SavedFilter *handler.SavedFilterHandler
-	Invite      *handler.InviteHandler
-	Member      *handler.MemberHandler
+	// Export serves vault exports (Slice 6.6); nil turns the routes off.
+	Export *handler.VaultExportHandler
+	Invite *handler.InviteHandler
+	Member *handler.MemberHandler
 	// Instance serves GET /instance: signup mode and setup (ADR-056).
 	Instance *handler.InstanceHandler
 }
@@ -226,6 +228,10 @@ func mountPublic(r chi.Router, h *Handlers, limits RateLimits) {
 		if h.Instance != nil {
 			r.Get("/instance", h.Instance.Get)
 		}
+		// An export's file, by its signed link (Slice 6.6; local storage).
+		if h.Export != nil {
+			r.Get("/exports/{exportId}/file", h.Export.File)
+		}
 		// Public share links (Slice 1.8, ADR-006); unlock attempts are also
 		// throttled per link.
 		r.Get("/share/{token}", h.Share.Get)
@@ -392,6 +398,14 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 		r.Post("/{id}/access", h.Access.Grant)
 		r.Patch("/{id}/access/{userId}", h.Access.Change)
 		r.Delete("/{id}/access/{userId}", h.Access.Revoke)
+
+		// Exports (Slice 6.6, ADR-060): asking for one needs recent
+		// re-verification, like the CSV exports.
+		if h.Export != nil {
+			r.Get("/{id}/exports", h.Export.List)
+			r.With(reverified).Post("/{id}/exports", h.Export.Create)
+			r.Post("/{id}/exports/{exportId}/link", h.Export.Link)
+		}
 
 		r.Route("/{id}/secrets", func(r chi.Router) {
 			r.Get("/", h.Secret.List)

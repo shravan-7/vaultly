@@ -1677,6 +1677,137 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/exports:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Vault exports]
+      operationId: listVaultExports
+      summary: Your exports of a vault
+      description: Your exports of the vault from the last 7 days, newest first (at most 20). Needs the reveal permission and access to the vault (Slice 6.6).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Exports.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/VaultExport" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Vault exports]
+      operationId: createVaultExport
+      summary: Ask for an export of a vault
+      description: |
+        The worker builds it: an AES-256 encrypted ZIP of every secret not in
+        the trash (its password emailed apart from the link), or a .env file
+        of the API keys and environment files. Needs the reveal permission,
+        access to the vault and recent re-verification (403
+        reverification_required). One at a time per person and vault (409
+        export_in_progress). Audited as vault.exported (ADR-060).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format]
+              properties:
+                format: { type: string, enum: [zip, env] }
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/VaultExport" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/exports/{exportId}/link:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: exportId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Vault exports]
+      operationId: linkVaultExport
+      summary: A download link for your export
+      description: |
+        Valid for an hour; only for the person who asked for the export, while
+        they can still reveal the vault's secrets. With S3 storage, url is a
+        presigned URL; with local storage, path is appended to the API's base
+        URL. 409 export_not_ready while it's being built or if it failed.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [fileName, expiresAt]
+                    properties:
+                      url: { type: [string, "null"] }
+                      path: { type: [string, "null"] }
+                      fileName: { type: string }
+                      expiresAt: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/exports/{exportId}/file:
+    parameters:
+      - { name: exportId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: expires, in: query, required: true, schema: { type: string } }
+      - { name: sig, in: query, required: true, schema: { type: string } }
+    get:
+      tags: [Vault exports]
+      operationId: downloadVaultExport
+      summary: Download an export (local storage)
+      description: |
+        The file, for a signed link from the link endpoint. No session: the
+        signature is the credential until expires. A forged, altered or
+        expired link is 410 export_link_invalid. Under the per-IP budget.
+      responses:
+        "200":
+          description: The file (Content-Disposition attachment, Cache-Control no-store).
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "410":
+          description: The link is invalid or expired (export_link_invalid).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/vault-access:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3053,6 +3184,20 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     AccessRequestStatus: { type: string, enum: [pending, approved, rejected, withdrawn, expired] }
+    VaultExport:
+      type: object
+      required: [id, vaultId, format, status, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        format: { type: string, enum: [zip, env] }
+        status: { type: string, enum: [pending, ready, failed] }
+        fileName: { type: [string, "null"] }
+        sizeBytes: { type: [integer, "null"] }
+        secretCount: { type: [integer, "null"] }
+        createdAt: { type: string, format: date-time }
+        readyAt: { type: [string, "null"], format: date-time }
+        expiresAt: { type: string, format: date-time, description: When the file is deleted (7 days after the request). }
     AccessRequest:
       type: object
       required: [id, vaultId, vaultName, requesterId, requesterEmail, requesterName, message, status, reviewedBy, reviewerEmail, reviewedAt, grantExpiresAt, rejectionReason, createdAt, updatedAt]

@@ -18,7 +18,9 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/healthcheck"
+	"github.com/shravan-7/vaultly/internal/jobs"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
@@ -95,6 +97,7 @@ func serve() {
 	defer closeQueue(queue, zapLog)
 
 	svcs := newServices(db, rdb, queue, cfg, zapLog)
+	svcs.exports = newVaultExports(db, queue, cfg, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
@@ -174,7 +177,16 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		SavedFilter: handler.NewSavedFilterHandler(svcs.savedFilters),
 		Invite:      handler.NewInviteHandler(svcs.invites),
 		Member:      handler.NewMemberHandler(svcs.members),
+		Export:      newExportHandler(svcs.exports, log),
 	}
+}
+
+// newExportHandler serves exports; local files only with local storage.
+func newExportHandler(e vaultExports, log *zap.Logger) *handler.VaultExportHandler {
+	if e.files == nil {
+		return handler.NewVaultExportHandler(e.svc, nil, log)
+	}
+	return handler.NewVaultExportHandler(e.svc, e.files, log)
 }
 
 func mustConnectDatabase(cfg *config.Config, log *zap.Logger) *database.Pool {
@@ -297,6 +309,45 @@ type services struct {
 	twoFactor    *service.TwoFactorService
 	reverify     *service.ReverifyService
 	oauth        *service.OAuthService
+	exports      vaultExports
+}
+
+// vaultExports is the export service and, with local storage, the files
+// the API serves (Slice 6.6).
+type vaultExports struct {
+	svc   *service.VaultExportService
+	files *export.LocalStorage
+}
+
+// newVaultExports wires vault exports: the API asks for them (the worker
+// builds them) and hands out download links. Exits on a storage error.
+func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) vaultExports {
+	storage, files, err := newExportStorage(cfg)
+	if err != nil {
+		log.Fatal("failed to set up export storage", zap.Error(err))
+	}
+	ring, err := cfg.MasterKeyRing()
+	if err != nil {
+		log.Fatal("failed to initialize the master key ring", zap.Error(err))
+	}
+	svc := service.NewVaultExportService(&service.VaultExportDeps{
+		Store: postgres.NewVaultExportStore(db), Vaults: postgres.NewVaultStore(db), Audit: postgres.NewAuditStore(db),
+		Tx: postgres.NewTransactor(db), Queue: jobs.ExportQueue{Client: queue}, Storage: storage, Keys: ring, Log: log,
+	})
+	return vaultExports{svc: svc, files: files}
+}
+
+// newExportStorage builds EXPORT_STORAGE's driver (the worker uses the
+// same settings).
+func newExportStorage(cfg *config.Config) (export.Storage, *export.LocalStorage, error) {
+	storage, files, err := export.NewStorage(cfg.ExportStorage, cfg.ExportDir, &export.S3Config{
+		Bucket: cfg.S3Bucket, Region: cfg.S3Region, Endpoint: cfg.S3Endpoint,
+		AccessKeyID: cfg.S3AccessKeyID, SecretKey: cfg.S3SecretKey, UsePathStyle: cfg.S3UsePathStyle,
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("export storage: %w", err)
+	}
+	return storage, files, nil
 }
 
 // newSignupPolicy decides who may create an account (ADR-056), for password

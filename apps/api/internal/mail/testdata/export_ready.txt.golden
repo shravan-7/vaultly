@@ -1,0 +1,13 @@
+Hi,
+
+Your export of the vault "Prod <DB>" in the workspace "Acme & Co" is ready: an encrypted ZIP of every secret. Download it from Vaultly; you'll be asked to sign in. It's deleted on 9 Dec 2026, 10:00 UTC.
+
+Its password is in a separate email.
+
+Download the export:
+https://app.vaultly.test/verify-email#token=abc123
+
+Didn't ask for this? Someone may be using your account: change your password, and tell your workspace's owner.
+
+--
+Vaultly. We never ask for your password by email.

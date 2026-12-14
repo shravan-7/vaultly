@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,6 +44,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -132,6 +134,11 @@ type testApp struct {
 	// masterKeys are the ring's raw keys: 1 seals, 2 is held for the key
 	// rotation tests (Slice 6.4), as on an instance mid-rotation.
 	masterKeys map[crypto.KeyID][]byte
+
+	// Vault exports (Slice 6.6): the files' directory, and the builds the
+	// API queued (tests run the worker's build themselves).
+	exportFiles *export.LocalStorage
+	exportQueue *exportQueueStub
 
 	// google is the fake OpenID provider Google sign-in runs against
 	// (Slice 4.6), served by googleSrv.
@@ -356,6 +363,19 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Flows: oauth.NewFlows(rdb), Accounts: postgres.NewOAuthStore(dbPool), Users: userStore,
 		Tx: transactor, Emails: accountEmails, Log: logger, Signup: signup,
 	})
+	exportDir, err := os.MkdirTemp("", "vaultly-exports-")
+	if err != nil {
+		log.Fatalf("integration harness: export dir: %v", err)
+	}
+	exportFiles, err := export.NewLocalStorage(exportDir)
+	if err != nil {
+		log.Fatalf("integration harness: export storage: %v", err)
+	}
+	exportQueue := &exportQueueStub{}
+	exportSvc := service.NewVaultExportService(&service.VaultExportDeps{
+		Store: postgres.NewVaultExportStore(dbPool), Vaults: vaultStore, Audit: auditStore, Tx: transactor,
+		Queue: exportQueue, Storage: exportFiles, Keys: secretCipher, Log: logger,
+	})
 	handlers := router.Handlers{
 		Instance:  handler.NewInstanceHandler(signup),
 		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
@@ -376,6 +396,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Share:       handler.NewShareHandler(shareSvc, logger),
 		SavedFilter: handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
 		Invite:      handler.NewInviteHandler(inviteSvc),
+		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
 		Member: handler.NewMemberHandler(service.NewMemberService(&service.MemberDeps{
 			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
 			SavedFilters: postgres.NewSavedFilterStore(dbPool),
@@ -434,6 +455,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		jwtPub:         pubB64,
 		cipher:         secretCipher,
 		masterKeys:     masterKeys,
+		exportFiles:    exportFiles,
+		exportQueue:    exportQueue,
 		google:         fakeGoogle,
 		googleSrv:      oidcServer,
 		github:         fakeGitHub,
@@ -780,4 +803,26 @@ func (a *testApp) requestResetToken(t *testing.T, email string) string {
 func (a *testApp) requestVerifyToken(t *testing.T, email string) string {
 	t.Helper()
 	return a.requestAccountToken(t, "/api/v1/auth/email-verification/request", email, service.AccountEmailVerify)
+}
+
+// exportQueueStub records the export builds the API queues (Slice 6.6).
+type exportQueueStub struct {
+	mu  sync.Mutex
+	ids []uuid.UUID
+}
+
+func (q *exportQueueStub) EnqueueVaultExport(_ context.Context, id uuid.UUID) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.ids = append(q.ids, id)
+	return nil
+}
+
+func (q *exportQueueStub) last() (uuid.UUID, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if len(q.ids) == 0 {
+		return uuid.Nil, false
+	}
+	return q.ids[len(q.ids)-1], true
 }

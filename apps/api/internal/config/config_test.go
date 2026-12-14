@@ -33,6 +33,8 @@ func validConfig() *Config {
 		LoginLockoutMinutes:    15,
 		EmailInviteTTLHours:    48,
 		TrashRetentionDays:     30,
+		ExportStorage:          ExportStorageLocal,
+		ExportDir:              "./data/exports",
 		// OWASP Argon2id defaults — within the validated range.
 		Argon2MemoryKiB:   19456,
 		Argon2Iterations:  2,

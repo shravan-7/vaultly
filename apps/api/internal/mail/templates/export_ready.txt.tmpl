@@ -1,0 +1,13 @@
+Hi,
+
+Your export of the vault "{{.VaultName}}" in the workspace "{{.WorkspaceName}}" is ready: {{.ExportFormat}}. Download it from Vaultly; you'll be asked to sign in. It's deleted on {{.EndsAt}}.
+{{if .ExportEncrypted}}
+Its password is in a separate email.
+{{end}}
+Download the export:
+{{.Link}}
+
+Didn't ask for this? Someone may be using your account: change your password, and tell your workspace's owner.
+
+--
+Vaultly. We never ask for your password by email.

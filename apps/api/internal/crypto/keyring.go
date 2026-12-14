@@ -1,6 +1,8 @@
 package crypto
 
 import (
+	"crypto/hkdf"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -35,6 +37,7 @@ var (
 // Safe for concurrent use.
 type KeyRing struct {
 	ciphers map[KeyID]*Cipher
+	keys    map[KeyID][]byte
 	active  KeyID
 }
 
@@ -43,7 +46,7 @@ func NewKeyRing(keys map[KeyID][]byte, active KeyID) (*KeyRing, error) {
 	if _, ok := keys[active]; !ok {
 		return nil, fmt.Errorf("%w: the active key %d isn't among the keys", ErrInvalidKeyRing, active)
 	}
-	r := &KeyRing{ciphers: make(map[KeyID]*Cipher, len(keys)), active: active}
+	r := &KeyRing{ciphers: make(map[KeyID]*Cipher, len(keys)), keys: make(map[KeyID][]byte, len(keys)), active: active}
 	for id, key := range keys {
 		if id == 0 || id > maxKeyID {
 			return nil, fmt.Errorf("%w: key id %d is outside 1-%d", ErrInvalidKeyRing, id, maxKeyID)
@@ -58,6 +61,7 @@ func NewKeyRing(keys map[KeyID][]byte, active KeyID) (*KeyRing, error) {
 			return nil, fmt.Errorf("key %d: %w", id, err)
 		}
 		r.ciphers[id] = c
+		r.keys[id] = append([]byte(nil), key...)
 	}
 	return r, nil
 }
@@ -138,6 +142,17 @@ func parseKeyList(multi string, keys map[KeyID][]byte) error {
 		keys[id] = key
 	}
 	return nil
+}
+
+// DeriveKey derives a 32-byte key for one purpose (info) from the active
+// master key with HKDF-SHA256, so the master key itself only ever seals.
+// Rotating the master key changes it.
+func (r *KeyRing) DeriveKey(info string) ([]byte, error) {
+	key, err := hkdf.Key(sha256.New, r.keys[r.active], nil, info, KeySize)
+	if err != nil {
+		return nil, fmt.Errorf("derive key: %w", err)
+	}
+	return key, nil
 }
 
 // Active is the id of the key that seals.

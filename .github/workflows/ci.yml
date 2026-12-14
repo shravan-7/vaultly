@@ -159,7 +159,7 @@ jobs:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
       - name: Integration tests
-        run: go test -tags=integration ./tests/integration/... ./internal/repository/postgres/...
+        run: go test -tags=integration ./tests/integration/... ./internal/repository/postgres/... ./internal/dbsetup/... ./internal/export/...
 
   # Known vulnerabilities in what ships: govulncheck reports only those the
   # API's code can reach (the Go standard library included), npm audit the

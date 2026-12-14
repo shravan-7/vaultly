@@ -61,6 +61,8 @@ export function describeEntry(e: AuditEntry): string {
       const changed = list("changed");
       return str("from") ? `renamed from “${str("from")}”` : changed.join(", ");
     }
+    case "vault.exported":
+      return str("format") === "env" ? "as a .env file" : "as an encrypted ZIP";
     case "vault.deleted":
       return `with ${num("secretCount") ?? 0} secrets`;
     case "share_link.created": {

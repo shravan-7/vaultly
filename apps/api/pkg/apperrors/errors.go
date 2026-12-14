@@ -64,6 +64,11 @@ const (
 	ErrShareLinkExhausted ErrorCode = "share_link_exhausted"
 	ErrShareLinkLocked    ErrorCode = "share_link_locked"
 	ErrSecretExpired      ErrorCode = "secret_expired"
+	// Vault exports (Slice 6.6): one is already being prepared, it isn't
+	// ready (or failed), or a download link is forged or expired.
+	ErrExportInProgress  ErrorCode = "export_in_progress"
+	ErrExportNotReady    ErrorCode = "export_not_ready"
+	ErrExportLinkInvalid ErrorCode = "export_link_invalid"
 
 	// Rate limiting
 	ErrRateLimitExceeded ErrorCode = "rate_limit_exceeded"
