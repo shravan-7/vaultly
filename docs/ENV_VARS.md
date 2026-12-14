@@ -22,6 +22,7 @@
    - 3.9 [AWS S3](#39-aws-s3)
    - 3.10 [Worker & Queues (asynq)](#310-worker--queues-asynq)
    - 3.11 [Rate Limiting](#311-rate-limiting)
+   - 3.11a [Signup](#311a-signup-adr-056)
    - 3.12 [TOTP / 2FA](#312-totp--2fa)
    - 3.13 [Feature Flags](#313-feature-flags)
 4. [Web (Next.js) Variables](#4-web-nextjs-variables)
@@ -200,17 +201,21 @@ Sign in with GitHub (Slice 4.7, ADR-054), an OAuth App. On when `GITHUB_CLIENT_I
 
 ---
 
-### 3.8 Email (ADR-040)
+### 3.8 Email (ADR-040, ADR-056)
 
-The API queues emails; the worker sends them with `MAIL_DRIVER`.
+The API queues emails; the worker sends them with `MAIL_DRIVER`: any SMTP server, or Resend. Email is required: registration, invitations and email sign-in codes send mail.
 
 | Variable                       | Type     | Required | Default   | Description                                                                                                                   |
 | ------------------------------ | -------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `APP_WEB_URL`                  | `string` | No       | `http://localhost:3000` | Origin of the web app, no path. Links in emails open pages here. Must be `https` outside development. Example: `https://app.vaultly.com`. |
-| `MAIL_DRIVER`                  | `string` | No       | `smtp`    | `resend` (any deployed environment) or `smtp` (local development, to Mailpit). `smtp` is refused when `APP_ENV=production`. |
-| `SMTP_ADDR`                    | `string` | No       | `localhost:1025` | `host:port` of the SMTP server when `MAIL_DRIVER=smtp`. Local Mailpit (`docker compose up -d mailpit`) listens on `:1025`, inbox UI on `:8025`. |
+| `MAIL_DRIVER`                  | `string` | No       | `smtp`    | `smtp` (any SMTP server; Mailpit in local development) or `resend`. |
+| `SMTP_ADDR`                    | `string` | No       | `localhost:1025` | `host:port` of the SMTP server when `MAIL_DRIVER=smtp`. Local Mailpit (`docker compose up -d mailpit`) listens on `:1025`, inbox UI on `:8025`. Typical: `smtp.example.com:587` (STARTTLS) or `:465` (TLS). |
+| `SMTP_TLS`                     | `string` | No       | `none` in development, else `starttls` | `starttls` (upgrade the connection; a server that doesn't offer STARTTLS is an error, never a plaintext fallback), `tls` (TLS from the first byte, usually port 465) or `none`. The server's certificate is verified. |
+| `SMTP_USERNAME`                | `string` | No       | —         | SMTP username for AUTH PLAIN, set together with `SMTP_PASSWORD`. Credentials are only sent over TLS (or to localhost). |
+| `SMTP_PASSWORD`                | `string` | No       | —         | SMTP password. Secret. |
+| `SMTP_ALLOW_INSECURE`          | `bool`   | No       | `false`   | Allows `SMTP_TLS=none` outside development, for a relay on a private network. Emails carry sign-in codes and reset links: leave it off unless the network is trusted. |
 | `RESEND_API_KEY`               | `string` | Yes\*    | —         | Resend API key. Obtain from resend.com/api-keys. \*Required by the worker when `MAIL_DRIVER=resend`; the API never needs it.  |
-| `EMAIL_FROM_ADDRESS`           | `string` | No       | `no-reply@vaultly.localhost` | The `From` address for all outgoing emails: a bare address, no display name. In production it must be a verified sender in your Resend account. Example: `noreply@vaultly.com`. |
+| `EMAIL_FROM_ADDRESS`           | `string` | No       | `no-reply@vaultly.localhost` | The `From` address for all outgoing emails: a bare address, no display name. Outside development it must be a real address (with Resend, a sender verified in your account); the default is refused. Example: `noreply@vaultly.com`. |
 | `EMAIL_FROM_NAME`              | `string` | No       | `Vaultly` | Display name shown alongside the from address. Example: `Vaultly Security`.                                                   |
 | `EMAIL_MAGIC_LINK_TTL_MINUTES` | `int`    | No       | `15`      | Expiry window for magic link tokens in minutes.                                                                               |
 | `EMAIL_OTP_TTL_MINUTES`        | `int`    | No       | `10`      | Expiry window for email OTP codes in minutes.                                                                                 |
@@ -262,6 +267,17 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`.
 | `LOGIN_MAX_FAILED_ATTEMPTS` | `int` | No | `5` | Failed sign-ins for one email before it is locked (ADR-027). Counted in Redis, keyed by a hash of the normalized email; unknown emails lock the same way. Must be at least 1. |
 | `LOGIN_LOCKOUT_MINUTES` | `int` | No | `15` | How long a locked email stays locked, from its last failed attempt. A successful sign-in clears the count. Must be at least 1. |
 | `RATE_LIMIT_WS_CONNECTIONS` | `int` | No | `10` | Maximum concurrent WebSocket connections per user. **Not read yet:** WebSockets arrive in Milestone 7. |
+
+---
+
+### 3.11a Signup (ADR-056)
+
+Who may create an account, by password or Google/GitHub. On an instance with no accounts yet, the first registration is always admitted, whatever the mode, so a closed instance can be set up: create the first account before exposing the instance publicly.
+
+| Variable                 | Type     | Required | Default | Description |
+| ------------------------ | -------- | -------- | ------- | ----------- |
+| `SIGNUP_MODE`            | `string` | No       | `open`  | `open` (anyone), `invite` (only an email with a pending workspace invitation) or `closed` (nobody). Existing accounts sign in whatever the mode. |
+| `SIGNUP_ALLOWED_DOMAINS` | `string` | No       | —       | Comma-separated email domains that may sign up, e.g. `example.com,example.org`; exact matches, so list subdomains too. Applies in every mode, including to the first account. Empty: any domain. |
 
 ---
 
@@ -319,6 +335,7 @@ None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which
 | `NEXT_PUBLIC_APP_NAME`            | `string` | No       | `Vaultly` | **Yes**            | Application name used in page titles, email previews, and UI copy.                                                                      |
 | `NEXT_PUBLIC_APP_URL`             | `string` | Yes      | —         | **Yes**            | Publicly reachable URL of the Next.js app. Used for constructing share link preview URLs and OG tags. Example: `http://localhost:3000`. |
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`   | `bool`   | No       | `true`    | **Yes**            | Controls whether the magic link tab is shown on the login page.                                                                         |
+| `SOURCE_URL`                      | `string` | No       | this repository | No (server)  | Where the app's "Source code" links point (AGPL §13, ADR-056). Read when the server runs, not at build time. An operator running a changed Vaultly sets it to their source. Must be an http(s) URL; anything else falls back to the default. |
 
 ---
 
@@ -366,6 +383,12 @@ Quick reference — all variables, their service, and whether they are required.
 | `APP_WEB_URL`                        | api         | ❌       |
 | `MAIL_DRIVER`                        | worker      | ❌       |
 | `SMTP_ADDR`                          | worker      | ❌       |
+| `SMTP_TLS`                           | worker      | ❌       |
+| `SMTP_USERNAME`                      | worker      | ❌       |
+| `SMTP_PASSWORD`                      | worker      | ❌       |
+| `SMTP_ALLOW_INSECURE`                | api, worker | ❌       |
+| `SIGNUP_MODE`                        | api         | ❌       |
+| `SIGNUP_ALLOWED_DOMAINS`             | api         | ❌       |
 | `RESEND_API_KEY`                     | worker      | ✅\*     |
 | `EMAIL_FROM_ADDRESS`                 | worker      | ❌       |
 | `EMAIL_FROM_NAME`                    | worker      | ❌       |
@@ -405,6 +428,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `NEXT_PUBLIC_WS_URL`                 | web         | ✅       |
 | `NEXT_PUBLIC_APP_NAME`               | web         | ❌       |
 | `NEXT_PUBLIC_APP_URL`                | web         | ✅       |
+| `SOURCE_URL`                         | web         | ❌       |
 | `NEXT_PUBLIC_ENABLE_MAGIC_LINK`      | web         | ❌       |
 
 \*Required only when the corresponding feature flag is enabled.

@@ -267,6 +267,17 @@ Registration (`POST /api/v1/auth/register`) still returns `409 conflict` for an
 existing email. That is inherent to self-service signup, so it is mitigated by
 rate limiting rather than masking (§3.7).
 
+**Signup control (ADR-056).** The operator decides who may create an account
+(`SIGNUP_MODE`: open, invite or closed; `SIGNUP_ALLOWED_DOMAINS`), and password
+registration and Google/GitHub sign-up go through the same check. The first
+account on an empty instance is always admitted so a closed instance can be
+set up; the check runs under a Postgres advisory lock in the account's own
+transaction, so concurrent "first" registrations admit exactly one. Until that
+account exists, anyone who can reach the instance could claim it: create it
+before exposing the instance. In invite mode, a refusal tells the caller that
+the address has no pending invitation; `GET /instance` says whether domains are
+restricted but never which.
+
 **Known residual:** response *timing* still differs slightly. A known email
 inserts a token row and queues an email; an unknown email does neither. Both
 are fast local writes (the email itself is sent by the worker, ADR-040), so
@@ -303,8 +314,12 @@ queued by the API and sent by the worker (ADR-040).
 - **Paced.** At most one email of each kind per account per minute, so our
   sender can't be used to flood an inbox. The cooldown key holds the user ID,
   not the address.
-- **Production sends through Resend** over HTTPS; the plain-SMTP driver is for
-  local Mailpit only and is refused when `APP_ENV=production`.
+- **Encrypted in transit.** The worker sends through Resend over HTTPS, or
+  through any SMTP server (ADR-056) with STARTTLS or implicit TLS and a
+  verified certificate. With STARTTLS required, a server that doesn't offer it
+  is an error, never a plaintext fallback, and SMTP credentials are only sent
+  over TLS. Plaintext SMTP (`SMTP_TLS=none`) is for local Mailpit; outside
+  development it needs an explicit `SMTP_ALLOW_INSECURE=true`.
 
 ### 3.7 Rate Limiting (auth endpoints)
 

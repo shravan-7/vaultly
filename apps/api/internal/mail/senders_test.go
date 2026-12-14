@@ -79,7 +79,7 @@ func TestResendSender_RequiresKeyAndRefusesHeaderInjection(t *testing.T) {
 // The SMTP message is well-formed MIME: the headers parse, and the body is a
 // multipart/alternative with the text part then the HTML part.
 func TestSMTPSender_BuildsMultipartAlternative(t *testing.T) {
-	s := NewSMTPSender("localhost:1025", FormatFrom("Vaultly", "no-reply@vaultly.test"))
+	s := NewSMTPSender("localhost:1025", FormatFrom("Vaultly", "no-reply@vaultly.test"), SMTPOptions{})
 	msg := testMessage
 	msg.HTML = "<p>Hi Ada, a long line = with an equals sign</p>"
 	raw, err := s.build(&msg)
@@ -111,7 +111,7 @@ func TestSMTPSender_BuildsMultipartAlternative(t *testing.T) {
 }
 
 func TestSMTPSender_RejectsBadRecipientPermanently(t *testing.T) {
-	s := NewSMTPSender("127.0.0.1:1", FormatFrom("Vaultly", "no-reply@vaultly.test"))
+	s := NewSMTPSender("127.0.0.1:1", FormatFrom("Vaultly", "no-reply@vaultly.test"), SMTPOptions{})
 	bad := testMessage
 	bad.To = "not an address"
 	assert.ErrorIs(t, s.Send(context.Background(), &bad), ErrPermanent)

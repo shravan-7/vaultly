@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SealButton } from "@/components/marketing";
+import { SECURITY_REPORT_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Security",
@@ -202,17 +203,17 @@ export default function SecurityPage() {
             <div className="lg:col-span-8">
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">Found a vulnerability?</h2>
               <p className="text-env-cream-mid mt-4 max-w-[52ch] leading-relaxed">
-                We want to know before anyone else does. Report it to security@vaultly.dev with
-                reproduction steps; we treat every report seriously and respond during business
-                days.
+                Report a vulnerability in Vaultly privately, on GitHub, as its security policy
+                describes; please don&apos;t open a public issue. A problem with this particular
+                instance, such as its configuration, goes to whoever runs it.
               </p>
             </div>
             <div className="lg:col-span-4 lg:text-right">
               <a
-                href="mailto:security@vaultly.dev"
+                href={SECURITY_REPORT_URL}
                 className="env-num border-env-cream-dim hover:bg-env-cream-faint inline-flex h-12 items-center justify-center rounded-sm border px-6 text-sm font-semibold tracking-wide transition-colors"
               >
-                security@vaultly.dev
+                Report a vulnerability
               </a>
             </div>
           </div>

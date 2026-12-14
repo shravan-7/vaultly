@@ -128,6 +128,33 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
 
+  /api/v1/instance:
+    get:
+      tags: [Auth]
+      operationId: getInstance
+      summary: Signup settings of this instance
+      description: |
+        What the sign-up page needs before anyone types (ADR-056): the signup
+        mode, whether the instance still needs its first account (admitted
+        whatever the mode), and whether signup is limited to some email
+        domains (the list isn't returned). Public; never cached.
+      security: []
+      responses:
+        "200":
+          description: The instance's signup settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [signupMode, setupRequired, signupDomainsRestricted]
+                    properties:
+                      signupMode: { type: string, enum: [open, invite, closed] }
+                      setupRequired: { type: boolean }
+                      signupDomainsRestricted: { type: boolean }
   /api/v1/auth/register:
     post:
       tags: [Auth]
@@ -160,6 +187,13 @@ paths:
                   error: { type: [object, "null"] }
         "400": { $ref: "#/components/responses/ValidationError" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "403":
+          description: |
+            The signup policy refused the email (ADR-056): `signup_closed`,
+            `signup_invite_required` or `signup_domain_not_allowed`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/login:

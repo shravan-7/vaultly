@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { LICENSE_SPDX, LICENSE_URL } from "@/lib/site";
 
 const columns = [
   {
@@ -9,17 +10,13 @@ const columns = [
       { href: "/security", label: "Security" },
     ],
   },
-  {
-    heading: "Company",
-    links: [
-      { href: "/contact", label: "Contact" },
-      { href: "/privacy", label: "Privacy" },
-      { href: "/terms", label: "Terms" },
-    ],
-  },
 ];
 
-export function MarketingFooter() {
+/**
+ * MarketingFooter - links to the source of this instance and its license
+ * (AGPL §13, ADR-056). sourceUrl is read on the server at request time.
+ */
+export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
   const year = new Date().getFullYear();
 
   return (
@@ -35,10 +32,6 @@ export function MarketingFooter() {
               Sealed credential sharing for engineering teams. Every secret encrypted, every access
               logged, every grant revocable.
             </p>
-            <div className="env-num text-env-cream-dim border-env-line-soft mt-6 inline-flex items-center gap-3 rounded-sm border px-3 py-2 text-[10px] tracking-[0.18em] uppercase">
-              <span aria-hidden>✉</span>
-              hello@vaultly.dev
-            </div>
           </div>
 
           {columns.map((col) => (
@@ -60,6 +53,27 @@ export function MarketingFooter() {
               </ul>
             </nav>
           ))}
+
+          <nav className="lg:col-span-2" aria-label="Open source">
+            <h3 className="env-num text-env-cream-mid text-[10px] tracking-[0.22em] uppercase">
+              Open source
+            </h3>
+            <ul className="mt-5 space-y-3">
+              {[
+                { href: sourceUrl, label: "Source code" },
+                { href: LICENSE_URL, label: "License" },
+              ].map((link) => (
+                <li key={link.label}>
+                  <a
+                    href={link.href}
+                    className="text-env-cream-mid hover:decoration-env-indigo-line hover:text-env-cream text-sm underline decoration-transparent underline-offset-[5px] transition-colors"
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
 
           <div className="lg:col-span-3">
             <h3 className="env-num text-env-cream-mid text-[10px] tracking-[0.22em] uppercase">
@@ -84,7 +98,7 @@ export function MarketingFooter() {
 
         <div className="border-env-line-soft mt-14 flex flex-col items-start justify-between gap-4 border-t pt-6 sm:flex-row sm:items-center">
           <p className="env-num text-env-cream-mid text-[11px]">
-            © {year} Vaultly · all rights reserved
+            © {year} Vaultly contributors · {LICENSE_SPDX}
           </p>
           <p className="env-num text-env-cream-mid text-[10px] tracking-[0.18em] uppercase">
             every open leaves a record

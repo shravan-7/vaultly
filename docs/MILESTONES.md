@@ -887,13 +887,14 @@ No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in th
 What an operator has to control on their own instance: email through their own SMTP server, who can sign up, and where the source is.
 
 **Acceptance Criteria:**
-- [ ] `MAIL_DRIVER=smtp` works in production, with authentication (`SMTP_USERNAME`, `SMTP_PASSWORD`) and TLS (`SMTP_TLS=starttls|tls|none`); production refuses `none` unless `SMTP_ALLOW_INSECURE=true`
-- [ ] `SIGNUP_MODE=open|invite|closed`: invite-only registers only an email with a pending invitation; closed registers nobody; social sign-in follows the same rule
-- [ ] The first account on an empty instance can always register
-- [ ] `SIGNUP_ALLOWED_DOMAINS` restricts registration to a list of email domains
-- [ ] The sign-up page explains a refused registration and hides itself when signup is closed
-- [ ] The web app's footer links to the source (`SOURCE_URL`, default this repository) and the license. It's read when the server runs, not baked in at build time, so it works with the published images (6.3)
-- [ ] Integration tests cover each signup mode, the first-account rule and the domain list; an E2E covers a closed instance
+- [x] `MAIL_DRIVER=smtp` works in production, with authentication (`SMTP_USERNAME`, `SMTP_PASSWORD`) and TLS (`SMTP_TLS=starttls|tls|none`); production refuses `none` unless `SMTP_ALLOW_INSECURE=true`
+- [x] `SIGNUP_MODE=open|invite|closed`: invite-only registers only an email with a pending invitation; closed registers nobody; social sign-in follows the same rule
+- [x] The first account on an empty instance can always register
+- [x] `SIGNUP_ALLOWED_DOMAINS` restricts registration to a list of email domains
+- [x] The sign-up page explains a refused registration and hides itself when signup is closed
+- [x] The marketing pages no longer describe a hosted service: the contact, privacy and terms pages and the sign-up terms checkbox are gone, and vulnerability reports go to the project's private GitHub advisories
+- [x] The web app's footer links to the source (`SOURCE_URL`, default this repository) and the license. It's read when the server runs, not baked in at build time, so it works with the published images (6.3)
+- [x] Integration tests cover each signup mode, the first-account rule and the domain list; an E2E covers a closed instance
 
 ### Slice 6.3: Container Images & Compose
 

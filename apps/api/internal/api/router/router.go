@@ -57,6 +57,8 @@ type Handlers struct {
 	SavedFilter *handler.SavedFilterHandler
 	Invite      *handler.InviteHandler
 	Member      *handler.MemberHandler
+	// Instance serves GET /instance: signup mode and setup (ADR-056).
+	Instance *handler.InstanceHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -157,14 +159,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 		// Auth routes (no auth required for login/register/refresh)
 		r.Route("/auth", func(r chi.Router) { mountAuth(r, h, mw, limits, g) })
 
-		// Public share links (Slice 1.8, ADR-006): no account. Under the
-		// per-IP budget, like the other unauthenticated endpoints; unlock
-		// attempts are also throttled per link.
-		r.Group(func(r chi.Router) {
-			r.Use(limits.Auth)
-			r.Get("/share/{token}", h.Share.Get)
-			r.Post("/share/{token}/unlock", h.Share.Unlock)
-		})
+		mountPublic(r, h, limits)
 
 		// Protected routes (auth required)
 		r.Group(func(r chi.Router) {
@@ -224,6 +219,23 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 
 // mountAuth mounts /auth: the routes that need no session, and Google
 // sign-in.
+// mountPublic mounts the endpoints that need no account.
+func mountPublic(r chi.Router, h *Handlers, limits RateLimits) {
+	// What the sign-up page needs to know (ADR-056).
+	if h.Instance != nil {
+		r.Get("/instance", h.Instance.Get)
+	}
+
+	// Public share links (Slice 1.8, ADR-006). Under the per-IP budget, like
+	// the other unauthenticated endpoints; unlock attempts are also
+	// throttled per link.
+	r.Group(func(r chi.Router) {
+		r.Use(limits.Auth)
+		r.Get("/share/{token}", h.Share.Get)
+		r.Post("/share/{token}/unlock", h.Share.Unlock)
+	})
+}
+
 func mountAuth(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g gates) {
 	mountPublicAuth(r, h, limits)
 	if h.OAuth != nil {

@@ -232,6 +232,10 @@ var oauthErrorCodes = []struct {
 	{service.ErrOAuthIdentityTaken, "identity_taken"},
 	{service.ErrOAuthAlreadyLinked, "already_linked"},
 	{service.ErrOAuthFailed, "failed"},
+	// A new account the signup policy refuses (ADR-056).
+	{service.ErrSignupClosed, "signup_closed"},
+	{service.ErrSignupInviteRequired, "signup_invite_required"},
+	{service.ErrSignupDomainNotAllowed, "signup_domain_not_allowed"},
 }
 
 // redirectError sends the browser to the page for mode with the error's

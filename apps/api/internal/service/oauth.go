@@ -178,6 +178,8 @@ type OAuthDeps struct {
 	Tx        Transactor
 	Emails    *AccountEmails
 	Log       *zap.Logger
+	// Signup decides who may sign up (ADR-056). Nil admits everyone.
+	Signup *SignupPolicy
 }
 
 // OAuthService runs provider sign-in, linking and unlinking.
@@ -397,14 +399,21 @@ func (s *OAuthService) signInUser(ctx context.Context, provider string, identity
 	}
 
 	var user User
-	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+	create := func(ctx context.Context) error {
 		created, createErr := s.d.Accounts.CreateOAuthUser(ctx, identity.Email, strings.TrimSpace(identity.Name))
 		if createErr != nil {
 			return createErr
 		}
 		user = created
 		return s.d.Accounts.CreateOAuthAccount(ctx, created.ID, provider, identity.Subject, identity.Email)
-	})
+	}
+	if s.d.Signup != nil {
+		// A new account: the signup policy decides, as for a password
+		// registration (ADR-056).
+		err = s.d.Signup.Admit(ctx, identity.Email, create)
+	} else {
+		err = s.d.Tx.RunInTx(ctx, create)
+	}
 	switch {
 	case errors.Is(err, ErrUserAlreadyExists):
 		// Someone registered the address a moment ago (or the same identity

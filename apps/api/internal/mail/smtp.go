@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"mime"
 	"mime/multipart"
@@ -13,20 +15,105 @@ import (
 	netmail "net/mail"
 	"net/smtp"
 	"net/textproto"
+	"strings"
 	"time"
 )
 
-// SMTPSender delivers over plain, unauthenticated SMTP. It exists for local
-// development against Mailpit (docker-compose `mailpit`, UI on :8025);
-// config refuses it in production (ADR-040).
+// SMTP transport security modes (config SMTP_TLS).
+const (
+	SMTPStartTLS = "starttls" // upgrade a plain connection; a server without STARTTLS is an error
+	SMTPTLS      = "tls"      // TLS from the first byte (usually port 465)
+	SMTPPlain    = "none"     // no TLS: Mailpit in development, or an operator's explicit choice
+)
+
+// ErrNoStartTLS: SMTP_TLS=starttls, but the server doesn't offer it. Never a
+// silent fall back to plaintext.
+var ErrNoStartTLS = errors.New("smtp: the server doesn't offer STARTTLS (set SMTP_TLS=tls for implicit TLS)")
+
+// SMTPOptions configures an SMTPSender beyond its address and sender.
+type SMTPOptions struct {
+	// Security is SMTPStartTLS, SMTPTLS or SMTPPlain (the zero value).
+	Security string
+	// Username and Password, when set, authenticate with AUTH PLAIN, which
+	// net/smtp only sends over TLS (or to localhost).
+	Username, Password string
+	// TLSConfig overrides the TLS settings (tests trust their own CA). Nil
+	// means verify the server's certificate for its host name, TLS 1.2+.
+	TLSConfig *tls.Config
+}
+
+// SMTPSender delivers over SMTP: any server an operator runs or rents
+// (ADR-056), or Mailpit in local development (docker-compose `mailpit`, UI
+// on :8025). Config refuses plaintext outside development unless the
+// operator opts in.
 type SMTPSender struct {
 	addr string // host:port
 	from *netmail.Address
+	opts SMTPOptions
 }
 
 // NewSMTPSender returns an SMTPSender for addr, sending as from.
-func NewSMTPSender(addr string, from *netmail.Address) *SMTPSender {
-	return &SMTPSender{addr: addr, from: from}
+func NewSMTPSender(addr string, from *netmail.Address, opts SMTPOptions) *SMTPSender {
+	return &SMTPSender{addr: addr, from: from, opts: opts}
+}
+
+// tlsConfig is the TLS configuration for host.
+func (s *SMTPSender) tlsConfig(host string) *tls.Config {
+	if s.opts.TLSConfig != nil {
+		c := s.opts.TLSConfig.Clone()
+		if c.ServerName == "" {
+			c.ServerName = host
+		}
+		return c
+	}
+	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+}
+
+// connect opens the SMTP session: dial (with TLS for SMTPTLS), say hello,
+// upgrade with STARTTLS when asked, and authenticate when credentials are
+// set. A server that doesn't offer STARTTLS is an error, never a silent
+// fall back to plaintext.
+func (s *SMTPSender) connect(ctx context.Context) (*smtp.Client, error) {
+	host, _, err := net.SplitHostPort(s.addr)
+	if err != nil {
+		return nil, fmt.Errorf("%w: smtp address %q: %w", ErrPermanent, s.addr, err)
+	}
+	dialer := net.Dialer{Timeout: 10 * time.Second}
+	var conn net.Conn
+	if s.opts.Security == SMTPTLS {
+		td := tls.Dialer{NetDialer: &dialer, Config: s.tlsConfig(host)}
+		conn, err = td.DialContext(ctx, "tcp", s.addr)
+	} else {
+		conn, err = dialer.DialContext(ctx, "tcp", s.addr)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("smtp: dial: %w", err)
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline) //nolint:errcheck // best effort; the dial already succeeded
+	}
+	client, err := smtp.NewClient(conn, host)
+	if err != nil {
+		_ = conn.Close() //nolint:errcheck // already failing
+		return nil, fmt.Errorf("smtp: hello: %w", err)
+	}
+	if s.opts.Security == SMTPStartTLS {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			_ = client.Close() //nolint:errcheck // already failing
+			return nil, fmt.Errorf("%w: %s", ErrNoStartTLS, s.addr)
+		}
+		if err := client.StartTLS(s.tlsConfig(host)); err != nil {
+			_ = client.Close() //nolint:errcheck // already failing
+			return nil, fmt.Errorf("smtp: STARTTLS: %w", err)
+		}
+	}
+	if s.opts.Username != "" {
+		if err := client.Auth(smtp.PlainAuth("", s.opts.Username, s.opts.Password, host)); err != nil {
+			_ = client.Close() //nolint:errcheck // already failing
+			return nil, fmt.Errorf("smtp: AUTH: %w", err)
+		}
+	}
+	return client, nil
 }
 
 // Send delivers msg as a multipart/alternative (text, then HTML) email.
@@ -43,19 +130,9 @@ func (s *SMTPSender) Send(ctx context.Context, msg *Message) error {
 		return err
 	}
 
-	dialer := net.Dialer{Timeout: 10 * time.Second}
-	conn, err := dialer.DialContext(ctx, "tcp", s.addr)
+	client, err := s.connect(ctx)
 	if err != nil {
-		return fmt.Errorf("smtp: dial: %w", err)
-	}
-	if deadline, ok := ctx.Deadline(); ok {
-		_ = conn.SetDeadline(deadline) //nolint:errcheck // best effort; the dial already succeeded
-	}
-	host, _, _ := net.SplitHostPort(s.addr) //nolint:errcheck // addr dialed fine, so it splits
-	client, err := smtp.NewClient(conn, host)
-	if err != nil {
-		_ = conn.Close() //nolint:errcheck // already failing
-		return fmt.Errorf("smtp: hello: %w", err)
+		return err
 	}
 	defer func() { _ = client.Close() }() //nolint:errcheck // Quit already ended the session on success
 
@@ -118,7 +195,7 @@ func (s *SMTPSender) build(msg *Message) ([]byte, error) {
 		{"To", msg.To},
 		{"Subject", mime.QEncoding.Encode("utf-8", msg.Subject)},
 		{"Date", time.Now().UTC().Format(time.RFC1123Z)},
-		{"Message-ID", "<" + hex.EncodeToString(id) + "@vaultly.local>"},
+		{"Message-ID", "<" + hex.EncodeToString(id) + "@" + messageIDDomain(s.from.Address) + ">"},
 		{"MIME-Version", "1.0"},
 		{"Content-Type", "multipart/alternative; boundary=" + parts.Boundary()},
 	}
@@ -131,4 +208,13 @@ func (s *SMTPSender) build(msg *Message) ([]byte, error) {
 	out.WriteString("\r\n")
 	out.Write(body.Bytes())
 	return out.Bytes(), nil
+}
+
+// messageIDDomain is the right-hand side of Message-ID: the sender's domain,
+// which receiving servers expect to match the From address.
+func messageIDDomain(from string) string {
+	if at := strings.LastIndexByte(from, '@'); at >= 0 && at < len(from)-1 {
+		return from[at+1:]
+	}
+	return "vaultly.local"
 }

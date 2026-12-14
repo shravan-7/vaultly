@@ -47,6 +47,8 @@ type UserService struct {
 	tx       Transactor
 	emails   *AccountEmails
 	log      *zap.Logger
+	// signup decides who may register (ADR-056). Nil admits everyone.
+	signup *SignupPolicy
 }
 
 // NewUserService creates a UserService over the given stores, the session
@@ -69,7 +71,13 @@ func NewUserService(users UserStore, tokens SingleUseTokenStore, sessions *Sessi
 	}
 }
 
+// SetSignupPolicy sets who may register (ADR-056). Without one, anyone can.
+func (s *UserService) SetSignupPolicy(p *SignupPolicy) {
+	s.signup = p
+}
+
 // RegisterUser creates a new user account and sends its verification email.
+// The signup policy must admit the email first (ADR-056).
 // The password is hashed before being stored in the database. The account
 // exists once this returns, so a failure to queue the email only logs: the
 // user can ask for another from the app.
@@ -88,7 +96,17 @@ func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fu
 		return User{}, err
 	}
 
-	user, err := s.users.CreateUser(ctx, email, hashedPassword, fullName)
+	var user User
+	create := func(ctx context.Context) error {
+		created, createErr := s.users.CreateUser(ctx, email, hashedPassword, fullName)
+		user = created
+		return createErr
+	}
+	if s.signup != nil {
+		err = s.signup.Admit(ctx, email, create)
+	} else {
+		err = create(ctx)
+	}
 	if err != nil {
 		return User{}, err
 	}

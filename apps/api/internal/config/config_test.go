@@ -38,11 +38,14 @@ func validConfig() *Config {
 		AppWebURL:        "http://localhost:3000",
 		MailDriver:       MailDriverSMTP,
 		EmailFromAddress: "no-reply@vaultly.localhost",
+		SMTPAddr:         "localhost:1025",
+		SMTPTLS:          SMTPTLSNone,
+		SignupMode:       SignupOpen,
 	}
 }
 
-// Email links need a real web origin, https outside development, and
-// production can't send through the local SMTP driver (ADR-040).
+// Email links need a real web origin, https outside development, and a real
+// sender outside development (ADR-040, ADR-056).
 func TestValidate_MailSettings(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -65,9 +68,13 @@ func TestValidate_MailSettings(t *testing.T) {
 			c.AppEnv, c.MailDriver, c.EmailFromAddress = AppEnvStaging, MailDriverResend, "no-reply@vaultly.com"
 		}, errInvalidWebURL},
 		{"unknown driver", func(c *Config) { c.MailDriver = "sendmail" }, errInvalidMailDriver},
-		{"smtp in production", func(c *Config) {
-			c.AppEnv, c.AppWebURL = AppEnvProduction, "https://app.vaultly.com"
-		}, errSMTPInProduction},
+		{"smtp in production with TLS", func(c *Config) {
+			c.AppEnv, c.AppWebURL, c.SMTPTLS = AppEnvProduction, "https://app.vaultly.com", SMTPTLSStartTLS
+			c.EmailFromAddress = "no-reply@vaultly.com"
+		}, nil},
+		{"smtp in production with the local default sender", func(c *Config) {
+			c.AppEnv, c.AppWebURL, c.SMTPTLS = AppEnvProduction, "https://app.vaultly.com", SMTPTLSStartTLS
+		}, errDefaultEmailFrom},
 		{"from address with a display name", func(c *Config) { c.EmailFromAddress = "Vaultly <a@b.co>" }, errMissingEmailFrom},
 		{"empty from address", func(c *Config) { c.EmailFromAddress = "" }, errMissingEmailFrom},
 	}
@@ -81,6 +88,99 @@ func TestValidate_MailSettings(t *testing.T) {
 			}
 			assert.ErrorIs(t, validate(c), tc.want)
 		})
+	}
+}
+
+// SMTP works anywhere (ADR-056), but plaintext only in development unless the
+// operator opts in, and credentials come in pairs.
+func TestValidate_SMTPSettings(t *testing.T) {
+	prod := func(c *Config) {
+		c.AppEnv, c.AppWebURL, c.EmailFromAddress = AppEnvProduction, "https://vaultly.example.com", "vaultly@example.com"
+	}
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+		want   error
+	}{
+		{"plaintext in development", func(*Config) {}, nil},
+		{"starttls with credentials in production", func(c *Config) {
+			prod(c)
+			c.SMTPTLS, c.SMTPUsername, c.SMTPPassword = SMTPTLSStartTLS, "vaultly", "secret"
+		}, nil},
+		{"implicit tls in production", func(c *Config) { prod(c); c.SMTPTLS = SMTPTLSImplicit }, nil},
+		{"plaintext in production", func(c *Config) { prod(c); c.SMTPTLS = SMTPTLSNone }, errSMTPInsecure},
+		{"plaintext in production, opted in", func(c *Config) {
+			prod(c)
+			c.SMTPTLS, c.SMTPAllowInsecure = SMTPTLSNone, true
+		}, nil},
+		{"unknown tls mode", func(c *Config) { c.SMTPTLS = "ssl" }, errInvalidSMTPTLS},
+		{"username without password", func(c *Config) { c.SMTPUsername = "vaultly" }, errSMTPAuthHalfSet},
+		{"address without a port", func(c *Config) { c.SMTPAddr = "mail.example.com" }, errInvalidSMTPAddr},
+		{"tls mode ignored with resend", func(c *Config) {
+			prod(c)
+			c.MailDriver, c.SMTPTLS = MailDriverResend, "nonsense"
+		}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := validConfig()
+			tc.mutate(c)
+			if tc.want == nil {
+				assert.NoError(t, validate(c))
+				return
+			}
+			assert.ErrorIs(t, validate(c), tc.want)
+		})
+	}
+}
+
+// SMTP_TLS defaults to none in development (Mailpit) and starttls elsewhere.
+func TestLoad_SMTPTLSDefault(t *testing.T) {
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	t.Setenv("SMTP_TLS", "")
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, SMTPTLSNone, cfg.SMTPTLS)
+
+	t.Setenv("APP_ENV", AppEnvStaging)
+	t.Setenv("APP_WEB_URL", "https://vaultly.example.com")
+	t.Setenv("EMAIL_FROM_ADDRESS", "vaultly@example.com")
+	cfg, err = Load()
+	require.NoError(t, err)
+	assert.Equal(t, SMTPTLSStartTLS, cfg.SMTPTLS)
+}
+
+// SIGNUP_MODE is open by default and must be a known mode;
+// SIGNUP_ALLOWED_DOMAINS is a lower-cased list of bare domains (ADR-056).
+func TestLoad_SignupSettings(t *testing.T) {
+	for k, v := range baseEnv() {
+		t.Setenv(k, v)
+	}
+	t.Setenv("SIGNUP_MODE", "")
+	t.Setenv("SIGNUP_ALLOWED_DOMAINS", "")
+	cfg, err := Load()
+	require.NoError(t, err)
+	assert.Equal(t, SignupOpen, cfg.SignupMode)
+	assert.Empty(t, cfg.SignupAllowedDomains)
+
+	t.Setenv("SIGNUP_MODE", "invite")
+	t.Setenv("SIGNUP_ALLOWED_DOMAINS", " Example.com, ops.example.org ,")
+	cfg, err = Load()
+	require.NoError(t, err)
+	assert.Equal(t, SignupInvite, cfg.SignupMode)
+	assert.Equal(t, []string{"example.com", "ops.example.org"}, cfg.SignupAllowedDomains)
+
+	t.Setenv("SIGNUP_MODE", "private")
+	_, err = Load()
+	require.ErrorIs(t, err, errInvalidSignupMode)
+
+	t.Setenv("SIGNUP_MODE", "closed")
+	for _, bad := range []string{"@example.com", "https://example.com", "localhost", ".example.com", "example.com."} {
+		t.Setenv("SIGNUP_ALLOWED_DOMAINS", bad)
+		_, err = Load()
+		assert.ErrorIsf(t, err, errInvalidSignupDomain, "%q", bad)
 	}
 }
 
@@ -249,7 +349,8 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_USER_RPM", "RATE_LIMIT_FREE_RPM",
 		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
-		"APP_WEB_URL", "MAIL_DRIVER", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "SMTP_ADDR", "EMAIL_INVITE_TTL_HOURS",
+		"APP_WEB_URL", "MAIL_DRIVER", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "SMTP_ADDR", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_ALLOW_INSECURE", "EMAIL_INVITE_TTL_HOURS",
+		"SIGNUP_MODE", "SIGNUP_ALLOWED_DOMAINS",
 	} {
 		t.Setenv(name, "")
 	}

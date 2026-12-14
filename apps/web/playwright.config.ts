@@ -15,6 +15,7 @@ import {
   MAILPIT_SMTP,
   WEB_ORIGIN,
   WEB_PORT,
+  E2E_SOURCE_URL,
 } from "./e2e/env";
 
 /**
@@ -129,6 +130,8 @@ export default defineConfig({
       env: {
         NEXT_DIST_DIR: ".next-e2e",
         NEXT_PUBLIC_API_URL: API_BASE,
+        // Read at request time, not build time (Slice 6.2).
+        SOURCE_URL: E2E_SOURCE_URL,
         NEXT_TELEMETRY_DISABLED: "1",
       },
     },

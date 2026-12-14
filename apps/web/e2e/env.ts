@@ -32,3 +32,9 @@ export const FAKE_GITHUB_ORIGIN = `http://localhost:${FAKE_GITHUB_PORT}`;
 export const GITHUB_CLIENT_ID = "vaultly-e2e-github";
 // Not a secret: it only works with the fake GitHub above.
 export const GITHUB_CLIENT_SECRET = "e2e-github-secret";
+
+/**
+ * The web server's SOURCE_URL (Slice 6.2): an operator's fork, read at run
+ * time, so the footer and user menu link there instead of upstream.
+ */
+export const E2E_SOURCE_URL = "https://git.example.com/acme/vaultly";

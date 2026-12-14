@@ -15,6 +15,11 @@ describe("oauthService (Slices 4.6, 4.7)", () => {
     expect(oauthErrorMessage("canceled", "google")).toBe("Google sign-in was canceled.");
     expect(oauthErrorMessage("canceled")).toBe("The provider sign-in was canceled.");
     expect(oauthErrorMessage("<script>", "github")).toBe("Signing in didn't work. Try again.");
+    expect(oauthErrorMessage("signup_closed", "google")).toMatch(/isn't taking new accounts/);
+    expect(oauthErrorMessage("signup_invite_required", "github")).toMatch(/invite-only.*GitHub/);
+    expect(oauthErrorMessage("signup_domain_not_allowed", "google")).toMatch(
+      /email domains.*Google/,
+    );
   });
 
   it("names providers, and nothing else", () => {

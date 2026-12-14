@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Check, X, Eye, EyeOff } from "lucide-react";
 import { authService } from "@/services/auth";
+import { instanceService, signupOpenFor } from "@/services/instance";
 import { getErrorMessage } from "@/lib/api-errors";
 import {
   MIN_PASSWORD_LENGTH,
@@ -26,15 +28,10 @@ const registerSchema = z
     email: z.string().min(1, "Email is required").email("Invalid email address"),
     password: newPasswordSchema,
     confirmPassword: z.string().min(1, "Please confirm your password"),
-    termsAgreed: z.boolean(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",
     path: ["confirmPassword"],
-  })
-  .refine((data) => data.termsAgreed === true, {
-    message: "You must agree to the Terms of Service and Privacy Policy",
-    path: ["termsAgreed"],
   });
 
 type RegisterForm = z.infer<typeof registerSchema>;
@@ -52,6 +49,15 @@ export default function SignupPage() {
   const next = useLocationValue(safeNextPath);
   const signinHref = next ? `/signin?next=${encodeURIComponent(next)}` : "/signin";
 
+  // Who may sign up here (ADR-056). While it loads, or if it can't be read,
+  // the form shows and the API has the last word.
+  const instance = useQuery({
+    queryKey: ["instance"],
+    queryFn: instanceService.get,
+    staleTime: 60_000,
+  });
+  const info = instance.data;
+
   const methods = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
@@ -59,7 +65,6 @@ export default function SignupPage() {
       email: "",
       password: "",
       confirmPassword: "",
-      termsAgreed: false,
     },
   });
 
@@ -128,6 +133,40 @@ export default function SignupPage() {
     );
   }
 
+  if (!signupOpenFor(info)) {
+    return (
+      <div>
+        <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
+          <div className="border-env-cream-line rounded-sm border px-6 py-10 text-center sm:px-8">
+            <p className="env-label text-env-ink-mid">Sign up</p>
+            <h1 className="text-env-ink mt-3 text-2xl font-semibold tracking-[-0.02em]">
+              Sign-up is closed
+            </h1>
+            <p className="env-num text-env-ink-mid mx-auto mt-3 max-w-[40ch] text-[12.5px] leading-relaxed">
+              This Vaultly instance isn&apos;t taking new accounts. Ask whoever runs it to create
+              one for you, or to invite you to a workspace.
+            </p>
+            <Link
+              href={signinHref}
+              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-6 inline-flex h-11 items-center justify-center rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors"
+            >
+              Sign in instead
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // What the form should say about this instance's rules, if anything.
+  const notice = info?.setupRequired
+    ? "This is the first account on this instance: you're setting it up."
+    : info?.signupMode === "invite"
+      ? "This instance is invite-only: sign up with the address your invitation was sent to."
+      : info?.signupDomainsRestricted
+        ? "This instance only takes accounts from certain email domains."
+        : null;
+
   return (
     <div>
       {/* The opened sheet */}
@@ -144,12 +183,18 @@ export default function SignupPage() {
             </Link>
             <p className="env-label text-env-ink-mid mt-8">Sign up</p>
             <h1 className="text-env-ink mt-2 text-2xl font-semibold tracking-[-0.02em]">
-              Tear off a free vault
+              Create your account
             </h1>
             <p className="env-num text-env-ink-mid mt-2 text-[12.5px]">
               open source · self-hosted · two minutes to first secret
             </p>
           </div>
+
+          {notice && (
+            <p role="note" className="env-num text-env-ink mb-6 text-[12px] leading-relaxed">
+              {notice}
+            </p>
+          )}
 
           {/* Correction ink — a retryable error is a correction, not a
               record; red print on cream, never the irreversible stamp */}
@@ -321,46 +366,6 @@ export default function SignupPage() {
                 </div>
               )}
             </div>
-
-            {/* Terms — the whole ruled row is the touch target for the box;
-                padding rides the row, so box and text stay on one line */}
-            <div className="border-env-cream-line border-t pt-5">
-              <div className="flex min-h-11 items-start gap-3 py-1">
-                <input
-                  type="checkbox"
-                  id="terms"
-                  disabled={isLoading}
-                  aria-invalid={errors.termsAgreed ? true : undefined}
-                  aria-describedby={errors.termsAgreed ? "terms-error" : undefined}
-                  {...register("termsAgreed")}
-                  className="env-num border-env-cream-line accent-env-indigo mt-0.5 size-4 rounded-sm border disabled:cursor-not-allowed disabled:opacity-50"
-                />
-                <label
-                  htmlFor="terms"
-                  className="env-num text-env-ink-mid flex-1 text-[12px] leading-relaxed"
-                >
-                  I agree to the{" "}
-                  <Link
-                    href="/terms"
-                    className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
-                  >
-                    Terms of Service
-                  </Link>{" "}
-                  and{" "}
-                  <Link
-                    href="/privacy"
-                    className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
-                  >
-                    Privacy Policy
-                  </Link>
-                </label>
-              </div>
-            </div>
-            {errors.termsAgreed && (
-              <p id="terms-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
-                {errors.termsAgreed.message}
-              </p>
-            )}
 
             <button
               type="submit"
