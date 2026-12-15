@@ -250,6 +250,11 @@ func baseEnv() map[string]string {
 		"JWT_PRIVATE_KEY":  "x",
 		"JWT_PUBLIC_KEY":   "x",
 		"VAULT_MASTER_KEY": testVaultKey,
+		// GitHub Actions sets GITHUB_API_URL (and the runner may set
+		// GITHUB_URL) for every job; here they're Vaultly's development-only
+		// GitHub overrides, so the tests clear them (ADR-054).
+		"GITHUB_API_URL": "",
+		"GITHUB_URL":     "",
 	}
 }
 
