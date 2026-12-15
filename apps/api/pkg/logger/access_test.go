@@ -52,6 +52,27 @@ func TestNewAccessLogger_DevRendersPositional(t *testing.T) {
 	assert.NotContains(t, line, "{")
 }
 
+// TestNewAccessLogger_DevEscapesRequestValues: a percent-decoded path or a
+// request-ID header holding a newline or terminal escapes stays on one line,
+// quoted and escaped, and a missing field still renders empty.
+func TestNewAccessLogger_DevEscapesRequestValues(t *testing.T) {
+	line := logAccess(t, "development",
+		zap.String("method", "GET"),
+		zap.String("path", "/x\n2026-01-01 INFO forged\x1b[2J"),
+		zap.Int("status", 404),
+		zap.Int("bytes", 0),
+		zap.Duration("duration", time.Millisecond),
+		zap.String("request_id", "a\x1b]0;pwned\x07"),
+	)
+
+	assert.NotContains(t, line, "\n", "one record, one line")
+	assert.NotContains(t, line, "\x1b", "no raw ESC")
+	assert.NotContains(t, line, "\x07", "no raw BEL")
+	assert.Contains(t, line, `GET "/x\n2026-01-01 INFO forged\u001b[2J" 404`)
+	assert.Contains(t, line, `rid="a\u001b]0;pwned\u0007" ip=`)
+	assert.True(t, strings.HasSuffix(line, " ip="), "a missing client IP renders empty")
+}
+
 func TestNewAccessLogger_DevErrorLevelPropagates(t *testing.T) {
 	// The encoder uppercases whatever level the record carries, so a 500 logged
 	// at Error still reads cleanly and stays a single line.

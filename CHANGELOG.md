@@ -13,6 +13,19 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+**Breaking configuration changes:** none.
+
+### Security
+
+- The images' base images are pinned by digest, so a release is rebuilt from
+  exactly the base images that were tested.
+- Development and staging logs (logfmt and the access line) escape every
+  control character in a logged value, so a request's path or headers can't
+  forge log lines or send escape sequences to a terminal reading the logs.
+  Production logs (JSON) already did.
+- `golang.org/x/crypto` 0.61.0, which drops the unmaintained `openpgp`
+  package (GO-2026-5932). Vaultly never used it.
+
 ## [0.1.0] - 2026-12-15
 
 The first release. Everything below is new.

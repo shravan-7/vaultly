@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"go.uber.org/zap/buffer"
 	"go.uber.org/zap/zapcore"
@@ -146,35 +148,43 @@ func appendValue(w *bytes.Buffer, s string) {
 
 // appendQuotedString wraps s in double quotes, escaping the bytes that would
 // terminate or break the quoted value. Used both for the always-quoted message
-// and for values that need quoting.
+// and for values that need quoting. Other control characters (C0, DEL and C1,
+// such as ESC or CSI) are written as \u00XX, so a logged value can't send
+// escape sequences to the terminal reading the log.
 func appendQuotedString(w *bytes.Buffer, s string) {
 	w.WriteByte('"')
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; c {
-		case '"', '\\':
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		switch {
+		case r == '"' || r == '\\':
 			w.WriteByte('\\')
-			w.WriteByte(c)
-		case '\n':
+			w.WriteRune(r)
+		case r == '\n':
 			w.WriteString(`\n`)
-		case '\r':
+		case r == '\r':
 			w.WriteString(`\r`)
-		case '\t':
+		case r == '\t':
 			w.WriteString(`\t`)
+		case r != utf8.RuneError && unicode.IsControl(r):
+			fmt.Fprintf(w, `\u%04x`, r)
 		default:
-			w.WriteByte(c)
+			// Includes invalid UTF-8, kept byte for byte.
+			w.WriteString(s[i : i+size])
 		}
+		i += size
 	}
 	w.WriteByte('"')
 }
 
-// needsQuoting reports whether s must be wrapped in quotes for logfmt.
+// needsQuoting reports whether s must be wrapped in quotes for logfmt: it's
+// empty, or holds a space, '=', '"', or a control character (which quoting
+// then escapes).
 func needsQuoting(s string) bool {
 	if s == "" {
 		return true
 	}
-	for i := 0; i < len(s); i++ {
-		switch c := s[i]; {
-		case c <= ' ', c == '=', c == '"', c == 0x7f:
+	for _, r := range s {
+		if r <= ' ' || r == '=' || r == '"' || unicode.IsControl(r) {
 			return true
 		}
 	}

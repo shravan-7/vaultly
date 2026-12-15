@@ -138,11 +138,27 @@ func TestAppendQuotedString_Escapes(t *testing.T) {
 	assert.Contains(t, s, "d")  // a plain byte between escapes survives
 }
 
+// TestAppendQuotedString_ControlCharacters: a logged value can't carry raw
+// terminal control sequences (ESC, C1 CSI, DEL, NUL), while ordinary
+// non-ASCII text and invalid UTF-8 pass through unchanged.
+func TestAppendQuotedString_ControlCharacters(t *testing.T) {
+	var b bytes.Buffer
+	appendQuotedString(&b, "a\x1b[31mb\u009bc\x7fd\x00e")
+	assert.Equal(t, `"a\u001b[31mb\u009bc\u007fd\u0000e"`, b.String())
+
+	b.Reset()
+	appendQuotedString(&b, "µs ü\xff")
+	assert.Equal(t, "\"µs ü\xff\"", b.String())
+}
+
 // TestNeedsQuoting covers each byte that forces quoting plus the plain passthrough.
 func TestNeedsQuoting(t *testing.T) {
 	assert.True(t, needsQuoting(""), "empty is quoted")
 	assert.True(t, needsQuoting("a b"), "space forces quoting")
 	assert.True(t, needsQuoting("a=b"), "'=' forces quoting")
+	assert.True(t, needsQuoting("a\x1bb"), "ESC forces quoting")
+	assert.True(t, needsQuoting("a\u009bb"), "C1 CSI forces quoting")
+	assert.False(t, needsQuoting("12µs"), "non-ASCII text doesn't")
 	assert.True(t, needsQuoting("a\"b"), "quote forces quoting")
 	assert.True(t, needsQuoting("a\tb"), "control byte forces quoting")
 	assert.False(t, needsQuoting("plain"))

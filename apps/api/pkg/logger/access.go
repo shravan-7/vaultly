@@ -97,11 +97,15 @@ func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field
 		durStr = colorize(durStr, durationColor(dur))
 	}
 
+	// Method, path, request ID and client IP come from the request (the path
+	// percent-decoded, the request ID from a header), so they're quoted and
+	// escaped like any logfmt value when they hold a space, quote or control
+	// character: one request is one line, with no terminal escapes.
 	var line bytes.Buffer
 	writePrefix(&line, &ent, e.color)
-	line.WriteString(vals[AccessFieldMethod])
+	appendAccessValue(&line, vals[AccessFieldMethod])
 	line.WriteByte(' ')
-	line.WriteString(vals[AccessFieldPath])
+	appendAccessValue(&line, vals[AccessFieldPath])
 	line.WriteByte(' ')
 	line.WriteString(statusStr)
 	line.WriteByte(' ')
@@ -109,12 +113,22 @@ func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field
 	line.WriteByte(' ')
 	line.WriteString(vals[AccessFieldBytes])
 	line.WriteString("B rid=")
-	line.WriteString(vals[AccessFieldRequestID])
+	appendAccessValue(&line, vals[AccessFieldRequestID])
 	line.WriteString(" ip=")
-	line.WriteString(vals[AccessFieldClientIP])
+	appendAccessValue(&line, vals[AccessFieldClientIP])
 	line.WriteByte('\n')
 
 	return flushLine(e.pool, &line)
+}
+
+// appendAccessValue writes a request-derived access field: as is when plain,
+// quoted and escaped otherwise, and nothing when empty (a missing field reads
+// "ip=", not `ip=""`).
+func appendAccessValue(w *bytes.Buffer, s string) {
+	if s == "" {
+		return
+	}
+	appendValue(w, s)
 }
 
 // accessFieldString renders one access field's value to its display string. The
