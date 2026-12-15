@@ -8,7 +8,7 @@
 # Dependabot updates the digests (.github/dependabot.yml).
 # The build runs on the builder's own platform and cross-compiles for the
 # target (amd64, arm64): no emulation, so multi-arch release builds are fast.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
