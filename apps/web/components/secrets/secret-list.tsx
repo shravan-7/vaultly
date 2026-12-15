@@ -60,7 +60,10 @@ function useUrlFilters(): [SecretFilters, (next: SecretFilters) => void] {
   }
   const set = (next: SecretFilters) => {
     const qs = serializeFilters(next).toString();
-    setPending((p) => ({ filters: next, asked: [...(p?.asked ?? []), qs] }));
+    // Back to what the URL already shows: nothing to wait for (the URL
+    // won't change, so a pending ask would never clear).
+    if (qs === current) setPending(null);
+    else setPending((p) => ({ filters: next, asked: [...(p?.asked ?? []), qs] }));
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   };
   return [pending?.filters ?? urlFilters, set];

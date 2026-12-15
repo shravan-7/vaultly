@@ -118,7 +118,8 @@ function VaultBody({ vault }: { vault: Vault }) {
       </dl>
 
       <div className="mt-8">
-        <SecretList vault={vault} />
+        {/* Keyed: another vault starts with its own search and filter state. */}
+        <SecretList key={vault.id} vault={vault} />
       </div>
 
       {allowed("manage_vault_access") && (
