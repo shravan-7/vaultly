@@ -13,7 +13,7 @@ refuses a tag without one.
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-14
+## [0.1.0] - 2026-12-15
 
 The first release. Everything below is new.
 
