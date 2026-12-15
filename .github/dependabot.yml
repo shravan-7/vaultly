@@ -39,3 +39,17 @@ updates:
         update-types: [minor, patch]
     commit-message:
       prefix: build(web)
+
+  # The digest-pinned base images in docker/*.Dockerfile: a new digest for the
+  # same tag (security fixes in the base image) arrives as a PR, so the pins
+  # don't go stale.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      base-images:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build(docker)

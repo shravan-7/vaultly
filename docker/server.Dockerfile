@@ -4,9 +4,11 @@
 #   docker build -f docker/server.Dockerfile --target worker apps/api
 # Static Go binaries on distroless, as a non-root user, with no shell.
 
+# Base images are pinned by digest (the tag says which release line);
+# Dependabot updates the digests (.github/dependabot.yml).
 # The build runs on the builder's own platform and cross-compiles for the
 # target (amd64, arm64): no emulation, so multi-arch release builds are fast.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
 WORKDIR /src
@@ -21,7 +23,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 # volume starts out writable (Slice 6.6).
 RUN mkdir -p /rootfs/var/lib/vaultly/exports
 
-FROM gcr.io/distroless/static-debian12:nonroot AS base
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS base
 LABEL org.opencontainers.image.source="https://github.com/shravan-7/vaultly" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY --from=build --chown=65532:65532 /rootfs/ /
