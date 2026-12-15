@@ -37,19 +37,37 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint supports TypeScript up to 6.0 (peer ">=4.8.4
+      # <6.1.0"), so anything newer (6.1, 7) breaks linting; 6.0 can still
+      # come. Raise the bound when typescript-eslint does.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
+      # @vitejs/plugin-react 6 brings, through optional peers, a Babel 8
+      # plugin that conflicts with the Babel 7 eslint-config-next needs:
+      # npm refuses to install it (ERESOLVE) without --legacy-peer-deps.
+      # It only compiles JSX for Vitest. Retry when eslint-config-next
+      # moves to Babel 8.
+      - dependency-name: "@vitejs/plugin-react"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: build(web)
 
   # The digest-pinned base images in docker/*.Dockerfile: a new digest for the
   # same tag (security fixes in the base image) arrives as a PR, so the pins
-  # don't go stale.
+  # don't go stale. Only digests: a new Go or Node line (golang:1.27,
+  # node:26) is a deliberate upgrade that also moves apps/api/go.mod and
+  # .nvmrc, which CI tests with, so Dependabot doesn't propose it alone.
   - package-ecosystem: docker
     directory: /docker
     schedule:
       interval: weekly
       day: monday
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       base-images:
-        update-types: [minor, patch]
+        patterns: ["*"]
     commit-message:
       prefix: build(docker)
