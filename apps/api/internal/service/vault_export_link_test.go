@@ -51,7 +51,13 @@ func TestVaultExport_SignedLinks(t *testing.T) {
 
 	require.ErrorIs(t, open(e.ID, unix+1, sig), ErrExportLinkInvalid, "a longer expiry isn't signed")
 	require.ErrorIs(t, open(uuid.New(), unix, sig), ErrExportLinkInvalid, "another export's link")
-	require.ErrorIs(t, open(e.ID, unix, sig[:len(sig)-1]+"A"), ErrExportLinkInvalid)
+	// Change the last character, always: replacing it with a fixed one would
+	// leave it as it was 1 time in 64.
+	last := "A"
+	if strings.HasSuffix(sig, "A") {
+		last = "B"
+	}
+	require.ErrorIs(t, open(e.ID, unix, sig[:len(sig)-1]+last), ErrExportLinkInvalid, "a tampered signature")
 	_, err = svc.OpenLink(context.Background(), e.ID, "soon", sig)
 	require.ErrorIs(t, err, ErrExportLinkInvalid)
 
