@@ -39,10 +39,10 @@ updates:
         update-types: [minor, patch]
     ignore:
       # typescript-eslint supports TypeScript up to 6.0 (peer ">=4.8.4
-      # <6.1.0"), so TypeScript 7 breaks linting. Remove this once it
-      # supports 7.
+      # <6.1.0"), so anything newer (6.1, 7) breaks linting; 6.0 can still
+      # come. Raise the bound when typescript-eslint does.
       - dependency-name: typescript
-        update-types: ["version-update:semver-major"]
+        versions: [">=6.1.0"]
     commit-message:
       prefix: build(web)
 
