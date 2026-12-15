@@ -39,7 +39,8 @@ jobs:
         # Only vMAJOR.MINOR.PATCH[-PRERELEASE]: anything else stops here, so a
         # tag name never reaches a shell unchecked.
         run: |
-          if ! printf '%s' "$GITHUB_REF_NAME" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?'; then
+          # A bash regex matches the whole string (grep would match any line).
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::$GITHUB_REF_NAME isn't a release tag (vX.Y.Z or vX.Y.Z-pre)"
             exit 1
           fi

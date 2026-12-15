@@ -40,7 +40,6 @@ Vaultly is maintained by volunteers and has no bug bounty.
 
 Security fixes go into the latest release only. Self-hosted instances should
 upgrade to it; release notes say when an upgrade fixes a security problem.
-Until the first release, fixes land on `main`.
 
 ## Scope
 

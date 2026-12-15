@@ -1,8 +1,8 @@
 # Vaultly
 
-A secure, team-oriented credential and secret sharing SaaS platform.
+Open-source (AGPL-3.0-only), self-hosted credential and secret sharing for teams.
 
-**Tech Stack:** Go 1.23+ (API), Next.js 15 (Web), PostgreSQL 17, Redis 7.4
+**Tech Stack:** Go 1.26 (API; exact version in `apps/api/go.mod`), Next.js 16 (Web), PostgreSQL 17, Redis 7.4
 
 **Purpose:** Teams can securely store, share, and monitor access to sensitive credentials with AES-256-GCM encryption, role-based permissions, and full audit logging.
 
@@ -36,7 +36,7 @@ make dev-worker # Background worker
 make dev-web    # Next.js web app on :3000
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines, including the branch and release rules: changes reach `main` only through pull requests that pass `CI result` and `DCO sign-off`, merged with a merge commit; commits are signed off (`git commit -s`).
 
 ---
 

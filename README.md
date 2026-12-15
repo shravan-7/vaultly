@@ -6,6 +6,8 @@ Open-source, self-hosted secret sharing for teams.
 [![Go](https://img.shields.io/badge/Go-1.26-00ADD8?style=flat&logo=go)](https://go.dev/)
 [![Next.js](https://img.shields.io/badge/Next.js-16-black?style=flat&logo=next.js)](https://nextjs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?style=flat&logo=postgresql)](https://www.postgresql.org/)
+[![CI](https://github.com/shravan-7/vaultly/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shravan-7/vaultly/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/shravan-7/vaultly/badge)](https://scorecard.dev/viewer/?uri=github.com/shravan-7/vaultly)
 
 Vaultly is a credential store you run yourself. Your team keeps API keys,
 passwords, SSH keys, `.env` files and database credentials in shared vaults,
@@ -126,7 +128,9 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 ## Contributing
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; every
-new commit needs a `Signed-off-by:` line (`git commit -s`).
+new commit needs a `Signed-off-by:` line (`git commit -s`). Questions and
+ideas are welcome in [Discussions](https://github.com/shravan-7/vaultly/discussions).
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Security
 

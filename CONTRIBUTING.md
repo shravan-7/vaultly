@@ -221,12 +221,36 @@ git rebase --signoff origin/main
 ```
 
 A check on every pull request (the DCO workflow) verifies this; run it
-yourself with `.github/scripts/check-dco.sh origin/main`.
+yourself with `.github/scripts/check-dco.sh origin/main`. Dependabot's pull
+requests are the one exception.
 
 There is no contributor license agreement: your contribution is licensed under
 AGPL-3.0-only, like the rest of Vaultly (ADR-056).
 
 ---
+
+## Branches and releases
+
+Vaultly uses trunk-based development:
+
+- **`main` is always releasable.** Nobody pushes to it directly: every change
+  arrives through a pull request that passes `CI result` and `DCO sign-off`,
+  is up to date with `main`, and has no unresolved review threads. Force
+  pushes and deleting `main` are blocked (repository ruleset).
+- **Work on a short-lived branch** named for the change, `feat/…`, `fix/…`,
+  `docs/…` or `chore/…`, and keep it small: one pull request per change.
+- **Pull requests are merged with a merge commit** (squash and rebase merging
+  are off), so every signed-off commit stays in the history as written. The
+  branch is deleted on merge.
+- **Releases are tags** on `main`, `vX.Y.Z`, and are permanent: release tags
+  can't be moved or deleted, and published releases can't be changed.
+- **Release branches only when needed.** Fixes go into the latest release
+  only (SECURITY.md). If `main` already holds changes that aren't ready to
+  ship, fix `main` first, then branch `release/X.Y.x` from the latest
+  release's tag, cherry-pick the fix, and tag `vX.Y.(Z+1)` from that branch.
+  Never patch an older release line this way: the release workflow moves
+  `latest` to every non-pre-release tag. There is no long-lived `develop`
+  branch.
 
 ## Releases (maintainers)
 
@@ -246,6 +270,10 @@ images, pushes them to GHCR, and creates the GitHub release from the
 changelog section. A tag like `vX.Y.Z-rc.1` makes a pre-release, without
 moving `latest`.
 
+Release tags are permanent (they can't be moved or deleted), so check step 1
+before tagging. If a release run fails, fix the cause on `main` and release
+the next patch version; the failed version number is skipped.
+
 ---
 
 ## Questions or Issues?
@@ -254,7 +282,10 @@ moving `latest`.
   describe the problem first; larger changes are easier to land when they're
   discussed before the code is written.
 - **Security problems**: never in a public issue. Follow [SECURITY.md](SECURITY.md).
-- **Questions**: open a GitHub discussion or issue.
+- **Questions and ideas**: start a
+  [discussion](https://github.com/shravan-7/vaultly/discussions).
+- **Conduct**: everyone taking part follows the
+  [code of conduct](CODE_OF_CONDUCT.md).
 
 ---
 

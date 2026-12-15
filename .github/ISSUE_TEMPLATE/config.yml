@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/shravan-7/vaultly/security/advisories/new
+    about: Please report vulnerabilities privately, never in a public issue (SECURITY.md).
+  - name: Ask a question
+    url: https://github.com/shravan-7/vaultly/discussions/categories/q-a
+    about: Questions about installing, configuring or using Vaultly.
+  - name: Share an idea
+    url: https://github.com/shravan-7/vaultly/discussions/categories/ideas
+    about: Early ideas that aren't a concrete feature request yet.
