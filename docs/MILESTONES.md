@@ -964,7 +964,7 @@ Export a vault as an encrypted ZIP or a `.env` file, stored on local disk or S3-
 - [ ] Images are signed and carry an SBOM (in the release workflow; checked on the first release)
 - [x] `CHANGELOG.md` follows Keep a Changelog; the release notes call out breaking configuration changes
 - [x] Pull requests are checked for DCO sign-off, on commits made after the change to open source (ADR-056); earlier history isn't signed off
-- [ ] Before the repository is made public: a full-history scan with gitleaks finds no credentials, and GitHub private vulnerability reporting is enabled (SECURITY.md)
+- [x] Before the repository is made public: a full-history scan with gitleaks finds no credentials, and GitHub private vulnerability reporting is enabled (SECURITY.md). Done 2026-12-14: 9 findings across all refs, all test fixtures (`.gitleaksignore`); the repository is public
 - [x] The self-hosting guide pins image versions and describes upgrading and rolling back
 - [x] An upgrade test starts the previous release, writes data, upgrades to the new images and reads the data back
 

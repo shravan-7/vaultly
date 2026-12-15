@@ -13,6 +13,8 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 The first release. Everything below is new.
 
 **Breaking configuration changes** (for anyone running a build from `main`
@@ -69,4 +71,5 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/commits/main
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/shravan-7/vaultly/releases/tag/v0.1.0
