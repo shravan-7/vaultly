@@ -20,5 +20,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # Dependabot can't sign off. Its PRs are exempt by the PR's author, which
+      # GitHub sets and nobody can forge, never by commit author or email,
+      # which anyone can write. (Commits pushed onto a Dependabot branch come
+      # from maintainers, who can bypass the check anyway.)
       - name: Check sign-offs
-        run: .github/scripts/check-dco.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
+        env:
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
+            echo "DCO: Dependabot pull request, sign-off not required."
+            exit 0
+          fi
+          .github/scripts/check-dco.sh "$BASE" "$HEAD"

@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Vaultly doesn't work as it should.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problems don't belong here.** If the bug lets someone see,
+        change or keep access to something they shouldn't, report it
+        privately instead: [Report a vulnerability](https://github.com/shravan-7/vaultly/security/advisories/new).
+
+        Never paste secrets, master keys, passwords, tokens or share links
+        into an issue, even from a test instance.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a vault as a member
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Vaultly version
+      description: The release tag (e.g. v0.1.0) or commit.
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: How it's running
+      options:
+        - Self-hosted Compose stack (deploy/)
+        - Own images or orchestration (Kubernetes, etc.)
+        - Local development (make dev-*)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      description: For problems in the web app.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant API, worker or browser console output, with any secrets, emails and hostnames removed.
+      render: shell
