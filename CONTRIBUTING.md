@@ -270,6 +270,10 @@ images, pushes them to GHCR, and creates the GitHub release from the
 changelog section. A tag like `vX.Y.Z-rc.1` makes a pre-release, without
 moving `latest`.
 
+Release tags are permanent (they can't be moved or deleted), so check step 1
+before tagging. If a release run fails, fix the cause on `main` and release
+the next patch version; the failed version number is skipped.
+
 ---
 
 ## Questions or Issues?
