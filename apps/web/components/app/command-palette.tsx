@@ -20,7 +20,7 @@ import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES } from "./nav-entries";
 import { toast } from "./toast";
-import { toggleTheme } from "./theme-toggle";
+import { toggleTheme } from "@/lib/theme-choice";
 
 /**
  * CommandPalette - ⌘K into the vault

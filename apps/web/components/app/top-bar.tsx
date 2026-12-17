@@ -7,7 +7,6 @@ import { Logo } from "@/components/logo";
 import { CommandPaletteTrigger } from "./command-palette";
 import { SidebarNav } from "./sidebar-nav";
 import { toggleSidebar, useSidebarCollapsed } from "./sidebar";
-import { ThemeToggle } from "./theme-toggle";
 import { UserMenu } from "./user-menu";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -101,13 +100,8 @@ export function TopBar() {
             <WorkspaceSwitcher />
           </div>
 
-          {/* The corner: light/dark, one quiet control. Desktop keeps the
-              session in the sidebar's foot instead. */}
-          <div className="ml-auto flex items-center gap-1 lg:ml-0">
-            <ThemeToggle />
-          </div>
-
-          {/* Mobile: the session in the bar's corner. */}
+          {/* The corner: desktop keeps the session in the sidebar's foot;
+              below lg it lives here. The theme moved to the user menu. */}
           <div className="flex items-center gap-1 lg:hidden">
             <UserMenu compact />
           </div>

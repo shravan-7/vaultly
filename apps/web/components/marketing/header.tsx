@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Menu as MenuIcon, X } from "lucide-react";
 import { Logo } from "@/components/logo";
-import { ThemeToggle } from "@/components/app/theme-toggle";
 import { useSession } from "@/lib/auth";
 
 /**
@@ -83,7 +82,6 @@ export function MarketingHeader() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle />
           <div className="hidden items-center gap-2 md:flex">
             {isAuthenticated ? (
               <Link

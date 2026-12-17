@@ -5,12 +5,16 @@ import { Menu } from "@base-ui/react/menu";
 import { ChevronsUpDown, LogOut, MonitorSmartphone } from "lucide-react";
 import { toast } from "@/components/app/toast";
 import { useSession } from "@/lib/auth";
+import { THEME_OPTIONS } from "@/components/app/theme-choice";
+import type { ThemeChoice } from "@/lib/theme-choice";
+import { useThemeChoice } from "@/hooks/use-theme-choice";
 
 /**
  * UserMenu - the session, pinned to the shell
  *
  * The initials seal (the system's one round object) next to who is signed
- * in; the menu carries the way out. Signing out
+ * in; the menu carries the theme (System / Light / Dark, one pill)
+ * and the way out. Signing out
  * is reversible, so it stays an ordinary item - never the red stamp. That
  * includes "Sign out everywhere": every device signs in again, nothing is lost.
  */
@@ -29,6 +33,7 @@ function initialsFor(fullName: string, email: string) {
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, logout, logoutEverywhere } = useSession();
+  const { choice: themeChoice, choose: chooseTheme } = useThemeChoice();
   const [signingOut, setSigningOut] = useState<"here" | "everywhere" | null>(null);
 
   // Pre-hydration (persisted session not yet read): skeleton bars where
@@ -115,6 +120,26 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                 </span>
               </Menu.GroupLabel>
               <Menu.Separator className="bg-border mx-1 mb-1.5 h-px" />
+              {/* The world the console wears: System / Light / Dark in one
+                  pill — menuitemradio semantics ride Base UI, so arrow
+                  keys and the check state come along. */}
+              <Menu.RadioGroup
+                value={themeChoice ?? undefined}
+                onValueChange={(value) => chooseTheme(value as ThemeChoice)}
+                className="border-border bg-card mx-1 my-1.5 flex items-center gap-0.5 rounded-lg border p-0.5"
+              >
+                {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
+                  <Menu.RadioItem
+                    key={value}
+                    value={value}
+                    className="text-muted-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground data-[checked]:bg-sage-wash data-[checked]:text-sage flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors outline-none"
+                  >
+                    <Icon size={12} strokeWidth={1.75} aria-hidden="true" />
+                    {label}
+                  </Menu.RadioItem>
+                ))}
+              </Menu.RadioGroup>
+              <Menu.Separator className="bg-border mx-1 mt-1.5 mb-1.5 h-px" />
               <Menu.Item
                 onClick={handleSignOut}
                 disabled={signingOut !== null}

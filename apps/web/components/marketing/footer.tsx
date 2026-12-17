@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/logo";
+import { ThemeChoiceControl } from "@/components/app/theme-choice";
 import { LICENSE_SPDX, LICENSE_URL } from "@/lib/site";
 
 const columns = [
@@ -94,11 +95,14 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
           </nav>
         </div>
 
-        <div className="border-border-subtle mt-12 flex flex-col items-start justify-between gap-3 border-t pt-6 sm:flex-row sm:items-center">
+        <div className="border-border-subtle mt-12 flex flex-col items-start justify-between gap-4 border-t pt-6 sm:flex-row sm:items-center">
           <p className="text-faint font-mono text-[11px] tabular-nums">
             © {year} Vaultly contributors · {LICENSE_SPDX}
           </p>
-          <p className="microcap">every open leaves a record</p>
+          <div className="flex flex-wrap items-center gap-6">
+            <ThemeChoiceControl />
+            <p className="microcap">every open leaves a record</p>
+          </div>
         </div>
       </div>
     </footer>

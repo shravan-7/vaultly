@@ -127,7 +127,7 @@ The system refuses both the SaaS-default look (gradient heroes, icon-in-tinted-s
 
 ## Theming
 
-Dark is the default ground, but the app follows the OS preference: an inline script in the root layout resolves `localStorage["vaultly.theme"]` (falling back to `prefers-color-scheme`) and sets the `dark` class on `<html>` before first paint — no flash. The toggle (one quiet control in the console's top bar and the marketing header) writes the same key. All colors are CSS variables that flip with the class; components consume semantic utilities (`bg-card`, `text-muted-foreground`, `border-border`) and never branch on theme.
+Dark is the default ground, but the app follows the OS preference: an inline script in the root layout resolves `localStorage["vaultly.theme"]` (falling back to `prefers-color-scheme`) and sets the `dark` class on `<html>` before first paint — no flash. The choice control — one pill showing System / Light / Dark simultaneously, the worn segment reading in the sage wash — sits in the console's user menu and the marketing footer's bottom bar; the command palette keeps a quick light/dark flip. "System" is stored as the key's absence, so the OS preference keeps deciding live. All colors are CSS variables that flip with the class; components consume semantic utilities (`bg-card`, `text-muted-foreground`, `border-border`) and never branch on theme.
 
 ## Colors
 
