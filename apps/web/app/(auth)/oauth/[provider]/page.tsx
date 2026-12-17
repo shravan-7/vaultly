@@ -54,8 +54,8 @@ export default function ProviderSignInPage() {
   }, [router]);
 
   return (
-    <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
-      <div className="border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
+    <div className="reveal-dawn">
+      <div className="bg-card shadow-card border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
         <div className="mb-8">
           <Link
             href="/"

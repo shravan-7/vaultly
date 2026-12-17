@@ -269,7 +269,7 @@ function Ledger() {
           </div>
         )}
         {!hasNextPage && entries.length > 0 && (
-          <p className="microcap mt-5 text-center text-[10px]">End of the ledger</p>
+          <p className="microcap mt-5 text-center text-[11px]">End of the ledger</p>
         )}
       </div>
     </>
@@ -307,7 +307,7 @@ function Row({ entry: e }: { entry: AuditEntry }) {
       </td>
       <td className="px-4 py-3">
         <span
-          className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[11.5px] whitespace-nowrap tabular-nums ${TONE[actionTone(e.action)]}`}
+          className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[12px] whitespace-nowrap tabular-nums ${TONE[actionTone(e.action)]}`}
         >
           {e.action}
         </span>
@@ -328,7 +328,7 @@ function Row({ entry: e }: { entry: AuditEntry }) {
         {describeEntry(e)}
       </td>
       <td
-        className="text-faint px-4 py-3 font-mono text-[11.5px] tabular-nums"
+        className="text-faint px-4 py-3 font-mono text-[12px] tabular-nums"
         title={e.userAgent || undefined}
       >
         {e.ipAddress || "—"}

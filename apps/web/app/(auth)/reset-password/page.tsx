@@ -73,16 +73,11 @@ export default function ResetPasswordPage() {
   };
 
   // Still reading the URL (server render and hydration).
-  if (token === null)
-    return (
-      <AuthSheet eyebrow="Reset password" title="Choose a new password">
-        {null}
-      </AuthSheet>
-    );
+  if (token === null) return <AuthSheet title="Choose a new password">{null}</AuthSheet>;
 
   if (token === "" || linkDead) {
     return (
-      <AuthSheet eyebrow="Reset password" title="This link doesn't work">
+      <AuthSheet title="This link doesn't work">
         <p className="text-muted-foreground font-mono text-[12.5px] leading-relaxed tabular-nums">
           It was already used, it expired (reset links last an hour), a newer link replaced it, or
           it was copied incompletely.
@@ -96,7 +91,6 @@ export default function ResetPasswordPage() {
 
   return (
     <AuthSheet
-      eyebrow="Reset password"
       title="Choose a new password"
       subtitle="Saving it signs you out on every device."
       error={error}

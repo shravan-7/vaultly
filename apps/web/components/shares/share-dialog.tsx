@@ -192,27 +192,21 @@ export function ShareDialog({
     >
       {created ? (
         <div className="space-y-5">
-          <div className="bg-card rounded-sm p-1.5">
-            <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
-              <code
-                className="text-foreground min-w-0 flex-1 font-mono text-[12.5px] break-all tabular-nums"
-                aria-label="Share link"
-              >
-                {url}
-              </code>
-              <button
-                type="button"
-                onClick={() => void copy()}
-                aria-label="Copy link"
-                className="text-muted-foreground hover:text-foreground hover:bg-card flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
-              >
-                {copied ? (
-                  <Check size={14} strokeWidth={2} />
-                ) : (
-                  <Copy size={14} strokeWidth={1.75} />
-                )}
-              </button>
-            </div>
+          <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
+            <code
+              className="text-foreground min-w-0 flex-1 font-mono text-[12.5px] break-all tabular-nums"
+              aria-label="Share link"
+            >
+              {url}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copy()}
+              aria-label="Copy link"
+              className="text-muted-foreground hover:text-foreground hover:bg-card flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
+            >
+              {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
+            </button>
           </div>
           <dl className="text-muted-foreground grid grid-cols-3 gap-3 font-mono text-[12px] tabular-nums">
             <div>

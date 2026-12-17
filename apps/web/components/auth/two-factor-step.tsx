@@ -105,7 +105,7 @@ export function TwoFactorStep({
       )}
       <div>
         <label htmlFor="two-factor-code">
-          <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+          <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
             {useBackup ? "Backup code" : "Authentication code"}
           </span>
         </label>

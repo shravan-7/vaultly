@@ -64,7 +64,7 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
           <span className="flex-1 text-left text-[13px]">Search…</span>
           <kbd
             suppressHydrationWarning
-            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-mono text-[10px] tabular-nums"
+            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-mono text-[11px] tabular-nums"
           >
             {modKey}K
           </kbd>
@@ -304,9 +304,9 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
       </div>
 
       <footer className="border-border-subtle text-faint flex items-center gap-4 border-t px-4 py-2.5">
-        <span className="font-mono text-[10px] tabular-nums">↑↓ navigate</span>
-        <span className="font-mono text-[10px] tabular-nums">↵ select</span>
-        <span className="font-mono text-[10px] tabular-nums">esc close</span>
+        <span className="font-mono text-[11px] tabular-nums">↑↓ navigate</span>
+        <span className="font-mono text-[11px] tabular-nums">↵ select</span>
+        <span className="font-mono text-[11px] tabular-nums">esc close</span>
       </footer>
     </>
   );

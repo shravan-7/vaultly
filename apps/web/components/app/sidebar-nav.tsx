@@ -78,7 +78,7 @@ export function SidebarNav({
                 {collapsed && badge ? (
                   <span
                     aria-hidden="true"
-                    className="bg-sage-fill text-sage-ink absolute -top-1.5 -right-2.5 rounded-full px-1 font-mono text-[9px] leading-[13px] tabular-nums"
+                    className="bg-sage-fill text-sage-ink absolute -top-1.5 -right-2.5 rounded-full px-1.5 font-mono text-[11px] leading-4 tabular-nums"
                   >
                     {badge}
                   </span>
@@ -87,7 +87,7 @@ export function SidebarNav({
               {!collapsed && label}
               {!collapsed && badge ? (
                 <span
-                  className={`ml-auto rounded-full px-1.5 font-mono text-[10px] leading-4 tabular-nums ${
+                  className={`ml-auto rounded-full px-1.5 font-mono text-[11px] leading-4 tabular-nums ${
                     current ? "bg-sage-fill text-sage-ink" : "bg-warning-wash text-warning"
                   }`}
                 >

@@ -34,12 +34,12 @@ const lifecycle: Array<{ step: string; title: string; line: string }> = [
   {
     step: "01",
     title: "Store",
-    line: "A secret enters the vault and is sealed under AES-256-GCM before it is stored — one encrypted blob per version.",
+    line: "A secret enters the vault and is sealed under AES-256-GCM before it is stored: one encrypted blob per version.",
   },
   {
     step: "02",
     title: "Grant",
-    line: "A lead approves a request — whole-vault, or scoped and time-limited. Grants expire on their own.",
+    line: "A lead approves a request: whole-vault, or scoped and time-limited. Grants expire on their own.",
   },
   {
     step: "03",
@@ -49,18 +49,18 @@ const lifecycle: Array<{ step: string; title: string; line: string }> = [
   {
     step: "04",
     title: "Share",
-    line: "A link goes out cross-org with optional password and TTL — no account needed on the other end.",
+    line: "A link goes out cross-org with optional password and TTL; no account needed on the other end.",
   },
 ];
 
 const pipeline = [
   {
     title: "Sealed at rest",
-    line: "Sensitive fields become one encrypted JSONB blob per version — AES-256-GCM, application-layer, before storage.",
+    line: "Sensitive fields become one encrypted JSONB blob per version: AES-256-GCM, application-layer, before storage.",
   },
   {
     title: "Keys stay home",
-    line: "The master key is held by your instance — never a vendor, never a cloud KMS you don't control.",
+    line: "The master key is held by your instance. Never a vendor, never a cloud KMS you don't control.",
   },
   {
     title: "Logged before return",
@@ -112,7 +112,7 @@ function LedgerRow({ row }: { row: (typeof ledger)[number] }) {
         <span> {row.target}</span>
       </span>
       <span
-        className={`text-[10px] tracking-[0.14em] uppercase ${
+        className={`text-[11px] tracking-[0.14em] uppercase ${
           row.state === "void" ? "text-error" : row.state === "opened" ? "text-sage" : "text-faint"
         }`}
       >
@@ -134,8 +134,7 @@ export default async function HomePage() {
         <div className="mx-auto max-w-6xl px-4 pt-16 pb-20 sm:px-6 sm:pt-24">
           <div className="grid items-center gap-14 lg:grid-cols-12 lg:gap-16">
             <div className="min-w-0 lg:col-span-6">
-              <p className="microcap">Credential registry · self-hosted · AGPL-3.0</p>
-              <h1 className="mt-6 max-w-[14ch] text-4xl leading-[1.06] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
+              <h1 className="max-w-[14ch] text-4xl leading-[1.06] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
                 Your team&apos;s secrets, kept quietly.
               </h1>
               <p className="text-muted-foreground mt-6 max-w-[46ch] text-lg leading-relaxed">
@@ -144,7 +143,7 @@ export default async function HomePage() {
                 just always know.
               </p>
               <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center">
-                <PrimaryCta href="/signup">Start a vault — free</PrimaryCta>
+                <PrimaryCta href="/signup">Start a vault · free</PrimaryCta>
                 <Link
                   href="/security"
                   className="text-muted-foreground decoration-sage-line hover:text-foreground inline-flex h-12 items-center justify-center px-2 text-sm underline underline-offset-[6px] transition-colors sm:h-14"
@@ -175,7 +174,7 @@ export default async function HomePage() {
                   i < 2 ? "border-b lg:border-b-0" : ""
                 } ${i % 2 === 0 ? "lg:border-r" : "lg:border-r"} lg:last:border-r-0`}
               >
-                <dt className="microcap text-[10px]">{term}</dt>
+                <dt className="microcap text-[11px]">{term}</dt>
                 <dd className="text-foreground mt-1.5 font-mono text-[12.5px] tabular-nums">
                   {value}
                 </dd>
@@ -233,8 +232,8 @@ export default async function HomePage() {
           <p className="microcap mt-6">Demonstration data, not a customer</p>
           <div className="border-border bg-card mt-8 rounded-lg border">
             <div className="border-border-subtle flex items-center justify-between border-b px-5 py-3">
-              <span className="microcap text-[10px]">Custody log · prod-db</span>
-              <span className="text-faint font-mono text-[11px] tabular-nums">recording</span>
+              <span className="microcap text-[11px]">Custody log · prod-db</span>
+              <span className="text-faint font-mono text-[12px] tabular-nums">recording</span>
             </div>
             <div className="px-5 py-1">
               {ledger.map((row) => (
@@ -242,7 +241,7 @@ export default async function HomePage() {
               ))}
             </div>
             <div className="border-border-subtle border-t px-5 py-3">
-              <span className="microcap text-[9px]">append-only · immutable · newest last</span>
+              <span className="microcap">append-only · immutable · newest last</span>
             </div>
           </div>
         </div>
@@ -272,10 +271,10 @@ export default async function HomePage() {
             ))}
           </div>
           <div className="mt-8 inline-flex items-center gap-3">
-            <span className="border-sage-line text-sage rounded-md border px-2.5 py-1 font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+            <span className="border-sage-line text-sage rounded-md border px-2.5 py-1 font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
               stamped: encrypted at rest
             </span>
-            <span className="text-faint font-mono text-[11px] tabular-nums">
+            <span className="text-faint font-mono text-[12px] tabular-nums">
               on every stored version
             </span>
           </div>
@@ -342,16 +341,15 @@ export default async function HomePage() {
       {/* Close. */}
       <section className="bg-[radial-gradient(700px_300px_at_50%_0%,var(--sage-wash),transparent_68%)]">
         <div className="mx-auto max-w-6xl px-4 py-24 text-center sm:px-6 sm:py-28">
-          <p className="microcap">Two minutes to first secret</p>
-          <h2 className="mx-auto mt-5 max-w-[20ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
+          <h2 className="mx-auto max-w-[20ch] text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
             Quiet security, on your server.
           </h2>
           <p className="text-muted-foreground mx-auto mt-5 max-w-[44ch] leading-relaxed">
-            Self-hosted, open source, sealed under your own key. The first vault is free — and it
-            always will be.
+            Self-hosted, open source, sealed under your own key. From zero to first secret in two
+            minutes; the first vault is free — and it always will be.
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-            <PrimaryCta href="/signup">Start a vault — free</PrimaryCta>
+            <PrimaryCta href="/signup">Start a vault · free</PrimaryCta>
             <Link
               href="/signin"
               className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-[6px] transition-colors"

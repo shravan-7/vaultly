@@ -27,7 +27,7 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
     <div className="mt-6">
       <div className="flex items-center gap-3" aria-hidden="true">
         <span className="bg-border-subtle h-px flex-1" />
-        <span className="text-muted-foreground font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+        <span className="text-muted-foreground font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
           or
         </span>
         <span className="bg-border-subtle h-px flex-1" />

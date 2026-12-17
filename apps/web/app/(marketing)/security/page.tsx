@@ -47,10 +47,12 @@ export default function SecurityPage() {
       {/* Header */}
       <section className="border-border border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-          <p className="microcap">security specification · rev 2026-08</p>
-          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
+          <h1 className="max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             The security posture, as a spec.
           </h1>
+          <p className="text-faint mt-5 font-mono text-[12px] tracking-[0.1em] uppercase tabular-nums">
+            security specification · rev 2026-08
+          </p>
           <p className="text-muted-foreground mt-6 max-w-[52ch] text-lg leading-relaxed">
             Pre-launch trust is earned with what actually exists. This page states the properties
             the running system has today, and marks the ones it does not claim. Every line is backed
@@ -104,45 +106,43 @@ export default function SecurityPage() {
                 The auth tag on every blob certifies that the stored bytes were not altered.
               </p>
               <div className="mt-8 inline-flex items-center gap-3">
-                <span className="border-sage-line text-foreground rounded-lg border px-2.5 py-1 font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+                <span className="border-sage-line text-foreground rounded-lg border px-2.5 py-1 font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
                   stamped: encrypted at rest
                 </span>
-                <span className="text-faint font-mono text-[11px] tabular-nums">
+                <span className="text-faint font-mono text-[12px] tabular-nums">
                   on every stored version
                 </span>
               </div>
             </div>
 
-            <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
-              <div className="border-border-subtle rounded-lg border px-5 py-5">
-                <div className="space-y-3 font-mono text-[12.5px] leading-relaxed tabular-nums">
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-faint w-4">1</span>
-                    <span className="text-foreground">plaintext arrives over TLS</span>
-                  </div>
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-faint w-4">2</span>
-                    <span className="text-foreground">
-                      nonce = random(12){" "}
-                      <span className="text-muted-foreground">{"// unique, per operation"}</span>
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-faint w-4">3</span>
-                    <span className="text-foreground">
-                      ciphertext = AES-256-GCM(key, nonce, plaintext)
-                    </span>
-                  </div>
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-faint w-4">4</span>
-                    <span className="text-foreground">
-                      store base64(nonce ‖ ciphertext), one blob per version
-                    </span>
-                  </div>
-                  <div className="text-muted-foreground border-border-subtle mt-4 border-t pt-3 text-[11px]">
-                    key lives in the server environment · GCM auth tag certifies integrity · every
-                    retrieval is logged before decryption returns
-                  </div>
+            <div className="bg-card shadow-card reveal-dawn border-border-subtle rounded-sm border px-5 py-5">
+              <div className="space-y-3 font-mono text-[12.5px] leading-relaxed tabular-nums">
+                <div className="flex items-baseline gap-3">
+                  <span className="text-faint w-4">1</span>
+                  <span className="text-foreground">plaintext arrives over TLS</span>
+                </div>
+                <div className="flex items-baseline gap-3">
+                  <span className="text-faint w-4">2</span>
+                  <span className="text-foreground">
+                    nonce = random(12){" "}
+                    <span className="text-muted-foreground">{"// unique, per operation"}</span>
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-3">
+                  <span className="text-faint w-4">3</span>
+                  <span className="text-foreground">
+                    ciphertext = AES-256-GCM(key, nonce, plaintext)
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-3">
+                  <span className="text-faint w-4">4</span>
+                  <span className="text-foreground">
+                    store base64(nonce ‖ ciphertext), one blob per version
+                  </span>
+                </div>
+                <div className="text-muted-foreground border-border-subtle mt-4 border-t pt-3 text-[12px]">
+                  key lives in the server environment · GCM auth tag certifies integrity · every
+                  retrieval is logged before decryption returns
                 </div>
               </div>
             </div>
@@ -187,7 +187,7 @@ export default function SecurityPage() {
               </div>
             ))}
           </div>
-          <p className="microcap mt-8">
+          <p className="text-faint mt-8 font-mono text-[12px] leading-relaxed tabular-nums">
             Records: docs/SECURITY.md · docs/ARCHITECTURE.md · adr/ — on file in the source
             repository, not yet published
           </p>

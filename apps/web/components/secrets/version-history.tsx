@@ -211,17 +211,17 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     canEdit={allowed("edit_secrets")}
                   />
                   {v.isCurrent && (
-                    <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase tabular-nums">
+                    <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums">
                       current
                     </span>
                   )}
                   {v.restoredFromVersionNumber !== null && (
-                    <span className="text-muted-foreground font-mono text-[11.5px] tabular-nums">
+                    <span className="text-muted-foreground font-mono text-[12px] tabular-nums">
                       restored from v{v.restoredFromVersionNumber}
                     </span>
                   )}
                 </div>
-                <p className="text-faint mt-0.5 font-mono text-[11.5px] tabular-nums">
+                <p className="text-faint mt-0.5 font-mono text-[12px] tabular-nums">
                   {formatDateTime(v.createdAt)}
                   {v.createdByEmail && <> · {v.createdByEmail}</>}
                 </p>
@@ -322,7 +322,7 @@ function RestorePreviewList({
                   {fieldLabel(secret, c.name)}
                 </span>
                 <span
-                  className={`rounded-sm border px-1.5 font-mono text-[10.5px] uppercase tabular-nums ${STATUS_STYLE[c.status]}`}
+                  className={`rounded-sm border px-1.5 font-mono text-[11px] uppercase tabular-nums ${STATUS_STYLE[c.status]}`}
                 >
                   {c.status}
                 </span>
@@ -481,7 +481,7 @@ function CompareDialog({
             aria-label="Field changes"
           >
             <thead>
-              <tr className="microcap text-[10px]">
+              <tr className="microcap text-[11px]">
                 <th className="py-2 pr-3 font-normal">Field</th>
                 <th className="py-2 pr-3 font-normal">v{from.versionNumber}</th>
                 <th className="py-2 pr-3 font-normal">v{to.versionNumber}</th>
@@ -496,7 +496,7 @@ function CompareDialog({
                   <Cell value={f.to} revealed={result.revealed} present={f.status !== "removed"} />
                   <td className="py-2 align-top">
                     <span
-                      className={`rounded-sm border px-1.5 font-mono text-[10.5px] uppercase tabular-nums ${STATUS_STYLE[f.status]}`}
+                      className={`rounded-sm border px-1.5 font-mono text-[11px] uppercase tabular-nums ${STATUS_STYLE[f.status]}`}
                     >
                       {f.status}
                     </span>

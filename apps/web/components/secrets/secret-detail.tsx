@@ -328,7 +328,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                 key={field.name}
                 className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4"
               >
-                <dt className="microcap text-[10px] sm:pt-0.5">{field.label}</dt>
+                <dt className="microcap text-[11px] sm:pt-0.5">{field.label}</dt>
                 <dd
                   className="text-faint font-mono text-[13px] tracking-[0.2em] tabular-nums"
                   aria-label="hidden"

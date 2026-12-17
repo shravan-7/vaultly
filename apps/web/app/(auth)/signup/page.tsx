@@ -108,10 +108,10 @@ export default function SignupPage() {
   if (isSuccess) {
     return (
       <div>
-        <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
+        <div className="reveal-dawn">
           <div
             role="status"
-            className="border-border-subtle rounded-sm border px-6 py-10 text-center sm:px-8"
+            className="bg-card shadow-card border-border-subtle rounded-sm border px-6 py-10 text-center sm:px-8"
           >
             <p className="status-bad mx-auto px-3 py-1.5 text-[11px]">registered</p>
             <h1 className="text-foreground mt-6 text-2xl font-semibold tracking-[-0.02em]">
@@ -136,10 +136,9 @@ export default function SignupPage() {
   if (!signupOpenFor(info)) {
     return (
       <div>
-        <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
-          <div className="border-border-subtle rounded-sm border px-6 py-10 text-center sm:px-8">
-            <p className="microcap text-muted-foreground">Sign up</p>
-            <h1 className="text-foreground mt-3 text-2xl font-semibold tracking-[-0.02em]">
+        <div className="reveal-dawn">
+          <div className="bg-card shadow-card border-border-subtle rounded-sm border px-6 py-10 text-center sm:px-8">
+            <h1 className="text-foreground text-2xl font-semibold tracking-[-0.02em]">
               Sign-up is closed
             </h1>
             <p className="text-muted-foreground mx-auto mt-3 max-w-[40ch] font-mono text-[12.5px] leading-relaxed tabular-nums">
@@ -170,8 +169,8 @@ export default function SignupPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
-        <div className="border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
+      <div className="reveal-dawn">
+        <div className="bg-card shadow-card border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -181,8 +180,7 @@ export default function SignupPage() {
             >
               <Logo size={36} />
             </Link>
-            <p className="microcap text-muted-foreground mt-8">Sign up</p>
-            <h1 className="text-foreground mt-2 text-2xl font-semibold tracking-[-0.02em]">
+            <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">
               Create your account
             </h1>
             <p className="text-muted-foreground mt-2 font-mono text-[12.5px] tabular-nums">
@@ -214,7 +212,7 @@ export default function SignupPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label htmlFor="fullName">
-                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+                <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
                   Full name
                 </span>
               </label>
@@ -232,7 +230,7 @@ export default function SignupPage() {
               {errors.fullName && (
                 <p
                   id="fullName-error"
-                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
                 >
                   {errors.fullName.message}
                 </p>
@@ -241,7 +239,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="email">
-                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+                <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
                   Email
                 </span>
               </label>
@@ -259,7 +257,7 @@ export default function SignupPage() {
               {errors.email && (
                 <p
                   id="email-error"
-                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
                 >
                   {errors.email.message}
                 </p>
@@ -268,7 +266,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="password">
-                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+                <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
                   Password · min {MIN_PASSWORD_LENGTH} chars
                 </span>
               </label>
@@ -301,7 +299,7 @@ export default function SignupPage() {
               {errors.password && (
                 <p
                   id="password-error"
-                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
                 >
                   {errors.password.message}
                 </p>
@@ -326,7 +324,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="confirmPassword">
-                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+                <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
                   Confirm password
                 </span>
               </label>
@@ -359,7 +357,7 @@ export default function SignupPage() {
               {errors.confirmPassword && (
                 <p
                   id="confirmPassword-error"
-                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
                 >
                   {errors.confirmPassword.message}
                 </p>

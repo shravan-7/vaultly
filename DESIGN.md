@@ -8,7 +8,7 @@ colors:
   card: "#181C22"
   foreground: "#E9EBEE"
   muted-foreground: "#A0A8AE"
-  faint: "#6B7379"
+  faint: "#8B939C"
   sage: "#A8C5AB"
   sage-fill: "#A8C5AB"
   sage-fill-hover: "#B7D1BA"
@@ -25,18 +25,18 @@ colors:
   light-card: "#FFFFFF"
   light-foreground: "#23282E"
   light-muted-foreground: "#5A626A"
-  light-faint: "#8F979F"
-  light-sage: "#567459"
+  light-faint: "#5C646C"
+  light-sage: "#4A6350"
   light-sage-fill-hover: "#9BBFA0"
   light-sage-wash: "rgba(86,116,89,0.10)"
   light-sage-line: "rgba(86,116,89,0.45)"
   light-lavender: "#6F66AD"
-  light-warning: "#9A6F1F"
+  light-warning: "#7D5715"
   light-error: "#B0464E"
 typography:
   scale:
-    microcap: "10px"
-    data-sm: "11.5px"
+    microcap: "11px"
+    data-sm: "12px"
     data: "12.5px"
     data-lg: "13px"
     body: "15px"
@@ -59,7 +59,7 @@ typography:
   microcap:
     fontFamily: "Inter, system-ui, sans-serif"
     fontWeight: 500
-    fontSize: "10px"
+    fontSize: "11px"
     letterSpacing: "0.16em"
     textTransform: uppercase
   data:
@@ -127,11 +127,11 @@ Dark is the default ground, but the app follows the OS preference: an inline scr
 
 ## Colors
 
-Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA on its ground; `faint` is decorative-only (microcaps, times, counters).
+Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA (4.5:1) on its ground — including `faint`, which carries microcaps, times, and counters — and on the washes they sit over.
 
 ### The lead pastel — sage
 - **Sage fill** (`#A8C5AB` in both themes): the one primary action's fill, selection chips, avatars, the countdown line. Always paired with **sage ink** (`#131A14`) text — the pastel never carries light text.
-- **Sage** (the text/icon tone): `#A8C5AB` on dark, deepened to `#567459` on paper for AA. Links, active nav, "recorded" marks, focus borders.
+- **Sage** (the text/icon tone): `#A8C5AB` on dark, deepened to `#4A6350` on paper for AA on white and on the sage wash. Links, active nav, "recorded" marks, focus borders.
 - **Sage wash** (12% dark / 10% light): selection backgrounds, the active nav row, quiet badges.
 - **Sage line** (38% / 45%): focus rings, the opened-value's border, underlines.
 
@@ -155,13 +155,13 @@ One color per meaning, both themes: **success = sage** (the record color), **war
 **Display/Body Font:** Inter (`--font-inter`, via next/font)
 **Data Font:** Geist Mono (`--font-geist-mono`, via next/font)
 
-**Character:** a modern grotesk at calm weights (500/600 — never 700+) beside a workhorse mono for every measured fact. The **microcap** — Inter 500, 10px, 0.16em tracking, uppercase — is the system's quietest signature (labels, eyebrows, section kicks).
+**Character:** a modern grotesk at calm weights (500/600 — never 700+) beside a workhorse mono for every measured fact. The **microcap** — Inter 500, 11px, 0.16em tracking, uppercase — is the system's quietest signature (labels, eyebrows, section kicks). 11px is the floor for functional text; sentence-case quiet lines start at 12px.
 
 ### Hierarchy
 - **Display** (600, clamp to 3.6rem, −0.03em, balanced, ≤14ch): one per page.
 - **Headline** (600, clamp to 2.25rem, −0.02em, balanced, ≤20ch).
 - **Body** (400, 14–18px, line-height 1.6, muted-foreground): prose, ≤52ch.
-- **Microcap** (500, 10px, 0.16em, uppercase, faint): labels, eyebrows, status words.
+- **Microcap** (500, 11px, 0.16em, uppercase, faint): labels, eyebrows, status words. No kicker/eyebrow directly above an h1/h2 — a document-style label goes below the heading; body copy wraps with `text-wrap: pretty` so no word straggles.
 - **Data** (mono 400, 11–13px, tabular-nums): values, serials, times, counts, code.
 
 ### Named Rules

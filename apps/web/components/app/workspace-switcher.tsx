@@ -115,7 +115,7 @@ export function WorkspaceSwitcher() {
                       <span className="text-foreground block truncate text-[13px] leading-tight font-medium">
                         {workspace.name}
                       </span>
-                      <span className="text-faint mt-0.5 block truncate font-mono text-[10px] leading-tight tabular-nums">
+                      <span className="text-faint mt-0.5 block truncate font-mono text-[11px] leading-tight tabular-nums">
                         {workspace.type} · {workspace.role}
                       </span>
                     </span>

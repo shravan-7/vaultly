@@ -17,7 +17,7 @@ const ENV_LABEL: Record<EnvironmentTag, string> = {
 export function EnvBadge({ env }: { env: EnvironmentTag }) {
   return (
     <span
-      className={`inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 font-mono text-[10px] tracking-[0.12em] uppercase tabular-nums ${
+      className={`inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 font-mono text-[11px] tracking-[0.12em] uppercase tabular-nums ${
         env === "production"
           ? "border-lav/40 text-lav"
           : "border-border-subtle text-muted-foreground"

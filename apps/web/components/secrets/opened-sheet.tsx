@@ -47,7 +47,7 @@ export function OpenedSheet({
         {/* The countdown line: quiet sage, draining to the re-seal. */}
         {sealDeadline != null && (
           <div className="border-border-subtle flex items-center gap-3 border-t px-4 py-2.5">
-            <span className="text-faint font-mono text-[10.5px] tabular-nums">
+            <span className="text-faint font-mono text-[11px] tabular-nums">
               {remaining > 0 ? `seals in ${remaining} s` : "sealing…"}
             </span>
             <span
@@ -69,7 +69,7 @@ export function OpenedSheet({
           </div>
         )}
       </dl>
-      <p className="text-muted-foreground mt-2 px-1 font-mono text-[11px] tabular-nums">{note}</p>
+      <p className="text-muted-foreground mt-2 px-1 font-mono text-[12px] tabular-nums">{note}</p>
     </div>
   );
 }
@@ -108,7 +108,7 @@ function OpenedValue({
 
   return (
     <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-      <dt className="microcap text-[10px] sm:pt-1">{label}</dt>
+      <dt className="microcap text-[11px] sm:pt-1">{label}</dt>
       <dd
         className={`text-foreground min-w-0 font-mono text-[13px] break-all tabular-nums ${multiline ? "whitespace-pre-wrap" : ""}`}
       >

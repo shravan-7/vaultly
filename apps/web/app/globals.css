@@ -87,7 +87,7 @@
   --popover-foreground: #23282e;
   --foreground: #23282e;
   --muted-foreground: #5a626a;
-  --faint: #8f979f;
+  --faint: #5c646c;
   --muted: rgba(35, 40, 46, 0.05);
   --accent: rgba(35, 40, 46, 0.05);
   --accent-foreground: #23282e;
@@ -99,7 +99,7 @@
 
   /* Sage — lead pastel. The pastel fill carries buttons in both themes;
      the accent color is the AA-safe text/icon tone. */
-  --sage: #567459;
+  --sage: #4a6350;
   --sage-fill: #a8c5ab;
   --sage-fill-hover: #9bbfa0;
   --sage-ink: #17211a;
@@ -111,8 +111,8 @@
   --lav-wash: rgba(111, 102, 173, 0.09);
 
   /* States only, never decoration (one color per meaning). */
-  --success: #567459;
-  --warning: #9a6f1f;
+  --success: #4a6350;
+  --warning: #7d5715;
   --error: #b0464e;
   --info: #6f66ad;
   --warning-wash: rgba(154, 111, 31, 0.1);
@@ -150,7 +150,7 @@
   --popover-foreground: #e9ebee;
   --foreground: #e9ebee;
   --muted-foreground: #a0a8ae;
-  --faint: #6b7379;
+  --faint: #8b939c;
   --muted: rgba(233, 235, 240, 0.06);
   --accent: rgba(233, 235, 240, 0.06);
   --accent-foreground: #e9ebee;
@@ -220,6 +220,9 @@
 
   p {
     @apply text-[15px] leading-relaxed;
+    /* Body copy wraps for reading, and `pretty` keeps a lone word off
+       the last line without the aggressive re-flow of `balance`. */
+    text-wrap: pretty;
   }
 
   small {
@@ -245,10 +248,30 @@
 }
 
 @layer utilities {
-  /* The microcap: 10px Inter, tracked, uppercase. Labels and eyebrows;
+  /* The skip link: laid out at its resting place but translated out of
+     the viewport, so focusing it never changes its box — it slides into
+     view instead. Focus wins by specificity, not source order. */
+  .skip-link {
+    position: fixed;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 100;
+    transform: translateY(-400%);
+    transition: transform 200ms ease;
+  }
+  .skip-link:focus {
+    transform: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .skip-link {
+      transition: none;
+    }
+  }
+
+  /* The microcap: 11px Inter, tracked, uppercase. Labels and eyebrows;
      color follows the text around it unless overridden. */
   .microcap {
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.16em;
     text-transform: uppercase;
     font-weight: 500;
@@ -272,7 +295,7 @@
     display: inline-flex;
     align-items: center;
     color: var(--error);
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.14em;
     text-transform: uppercase;
     font-weight: 500;

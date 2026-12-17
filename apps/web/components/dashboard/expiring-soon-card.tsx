@@ -17,7 +17,7 @@ export function ExpiringSoonCard() {
     <section aria-labelledby="expiring-heading" className="border-border rounded-lg border">
       <h2
         id="expiring-heading"
-        className="microcap border-border-subtle border-b px-4 py-3 text-[10px] sm:px-5"
+        className="microcap border-border-subtle border-b px-4 py-3 text-[11px] sm:px-5"
       >
         Expiring soon
       </h2>

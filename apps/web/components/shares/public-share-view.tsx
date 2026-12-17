@@ -105,7 +105,7 @@ export function PublicShareView({ token }: { token: string }) {
         <Link href="/" aria-label="Vaultly home" className="">
           <Logo size={30} />
         </Link>
-        <span className="microcap text-[10px]">Shared with you</span>
+        <span className="microcap text-[11px]">Shared with you</span>
       </div>
 
       {phase.kind === "loading" && (
@@ -134,7 +134,7 @@ export function PublicShareView({ token }: { token: string }) {
         />
       )}
 
-      <p className="microcap mt-8 text-center text-[10px]">Every opening is recorded · Vaultly</p>
+      <p className="microcap mt-8 text-center text-[11px]">Every opening is recorded · Vaultly</p>
     </div>
   );
 }
@@ -203,7 +203,7 @@ function ShareBody({
             </p>
             {share.passwordProtected && (
               <div className="mt-5">
-                <label htmlFor="share-password" className="microcap block text-[10px]">
+                <label htmlFor="share-password" className="microcap block text-[11px]">
                   <LockKeyhole
                     size={11}
                     strokeWidth={1.75}

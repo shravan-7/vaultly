@@ -120,10 +120,12 @@ export default function FeaturesPage() {
       {/* Header */}
       <section className="border-border border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-          <p className="microcap">feature manifest · rev 2026-08</p>
-          <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
+          <h1 className="max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             Everything the vault does, itemized.
           </h1>
+          <p className="text-faint mt-5 font-mono text-[12px] tracking-[0.1em] uppercase tabular-nums">
+            feature manifest · rev 2026-08
+          </p>
           <p className="text-muted-foreground mt-6 max-w-[52ch] text-lg leading-relaxed">
             No roadmap items dressed as features. Every line below ships in the product today — and
             the list is organized the way a team actually uses it: store, grant, open, share, audit.

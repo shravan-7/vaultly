@@ -21,3 +21,6 @@ pnpm-lock.yaml
 
 # Misc
 public
+
+# Local audit tooling (gitignored)
+scratch/

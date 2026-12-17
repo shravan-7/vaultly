@@ -209,7 +209,7 @@ function MemberRow({
         <div className="flex items-center gap-2.5">
           <span className="text-foreground truncate text-[14px] font-medium">{name}</span>
           {isYou && (
-            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase tabular-nums">
+            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums">
               you
             </span>
           )}
@@ -218,13 +218,13 @@ function MemberRow({
             <span
               title="Two-factor authentication is on"
               aria-label="Two-factor authentication on"
-              className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase tabular-nums"
+              className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums"
             >
               2FA
             </span>
           )}
         </div>
-        <span className="text-faint mt-0.5 block font-mono text-[11.5px] tabular-nums">
+        <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
           {member.email}
         </span>
         {can(callerRole, "manage_vault_access") &&

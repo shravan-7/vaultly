@@ -58,7 +58,7 @@ export function TagInput({
         {value.map((tag) => (
           <span
             key={tag}
-            className="border-border text-foreground inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 font-mono text-[11.5px] tabular-nums"
+            className="border-border text-foreground inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 font-mono text-[12px] tabular-nums"
           >
             {tag}
             <button
@@ -112,7 +112,7 @@ export function TagInput({
         </div>
       )}
       {error && (
-        <p role="alert" className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums">
+        <p role="alert" className="text-error mt-1.5 font-mono text-[12px] tabular-nums">
           {error}
         </p>
       )}

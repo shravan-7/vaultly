@@ -126,7 +126,7 @@ export function TwoFactorSettings() {
 function StatusBadge({ on }: { on: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11.5px] tabular-nums ${
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[12px] tabular-nums ${
         on ? "border-sage-line text-sage" : "border-border text-muted-foreground"
       }`}
     >

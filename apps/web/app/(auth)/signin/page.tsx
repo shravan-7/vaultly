@@ -92,8 +92,8 @@ export default function LoginPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
-        <div className="border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
+      <div className="reveal-dawn">
+        <div className="bg-card shadow-card border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -103,8 +103,7 @@ export default function LoginPage() {
             >
               <Logo size={36} />
             </Link>
-            <p className="microcap text-muted-foreground mt-8">Sign in</p>
-            <h1 className="text-foreground mt-2 text-2xl font-semibold tracking-[-0.02em]">
+            <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">
               Open your vault
             </h1>
             <p className="text-muted-foreground mt-2 font-mono text-[12.5px] tabular-nums">
@@ -155,7 +154,7 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
               <div>
                 <label htmlFor="email">
-                  <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+                  <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
                     Email
                   </span>
                 </label>
@@ -173,7 +172,7 @@ export default function LoginPage() {
                 {errors.email && (
                   <p
                     id="email-error"
-                    className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                    className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
                   >
                     {errors.email.message}
                   </p>
@@ -183,13 +182,13 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-baseline justify-between">
                   <label htmlFor="password">
-                    <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+                    <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
                       Password
                     </span>
                   </label>
                   <Link
                     href="/forgot-password"
-                    className="decoration-sage-wash text-sage hover:text-foreground font-mono text-[11.5px] tabular-nums underline underline-offset-[4px] transition-colors"
+                    className="decoration-sage-wash text-sage hover:text-foreground font-mono text-[12px] tabular-nums underline underline-offset-[4px] transition-colors"
                   >
                     Forgot password?
                   </Link>
@@ -223,7 +222,7 @@ export default function LoginPage() {
                 {errors.password && (
                   <p
                     id="password-error"
-                    className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                    className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
                   >
                     {errors.password.message}
                   </p>

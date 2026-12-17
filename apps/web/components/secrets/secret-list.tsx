@@ -260,13 +260,13 @@ export function SecretList({ vault }: { vault: Vault }) {
 
       {activeFilters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
-          <span className="microcap text-[10px]">Filters</span>
+          <span className="microcap text-[11px]">Filters</span>
           {activeFilters.map((f) => (
             <button
               key={f.key}
               type="button"
               onClick={f.clear}
-              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-[11.5px] tabular-nums"
+              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-[12px] tabular-nums"
               aria-label={`Remove filter ${f.label}`}
             >
               {f.label}
@@ -320,13 +320,13 @@ export function SecretList({ vault }: { vault: Vault }) {
                       <EnvBadge env={secret.environmentTag} />
                       <StatusBadge status={secret.status} />
                       {secret.expiringSoon && secret.expiresAt && (
-                        <span className="text-warning inline-flex h-5 items-center font-mono text-[10.5px] tabular-nums">
+                        <span className="text-warning inline-flex h-5 items-center font-mono text-[11px] tabular-nums">
                           expires {relativeDays(secret.expiresAt)}
                         </span>
                       )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="text-faint font-mono text-[11.5px] tabular-nums">
+                      <span className="text-faint font-mono text-[12px] tabular-nums">
                         {spec.label}
                       </span>
                       {secret.tags.map((tag) => (
@@ -410,7 +410,7 @@ function FilterPanel({
         onToggle={(v) => onChange({ ...filters, statuses: toggle(filters.statuses, v) })}
       />
       <fieldset className="sm:col-span-3">
-        <legend className="microcap text-[10px]">Tags</legend>
+        <legend className="microcap text-[11px]">Tags</legend>
         {tagChoices.length === 0 ? (
           <p className="text-faint mt-2 text-[12.5px]">No tags in use yet.</p>
         ) : (
@@ -421,7 +421,7 @@ function FilterPanel({
                 type="button"
                 aria-pressed={filters.tags.includes(tag)}
                 onClick={() => onChange({ ...filters, tags: toggle(filters.tags, tag) })}
-                className={`inline-flex h-6 items-center rounded-md border px-2 font-mono text-[11.5px] tabular-nums ${
+                className={`inline-flex h-6 items-center rounded-md border px-2 font-mono text-[12px] tabular-nums ${
                   filters.tags.includes(tag)
                     ? "border-foreground text-foreground bg-muted"
                     : "border-border text-muted-foreground"
@@ -463,7 +463,7 @@ function CheckGroup<T extends string>({
 }) {
   return (
     <fieldset>
-      <legend className="microcap text-[10px]">{legend}</legend>
+      <legend className="microcap text-[11px]">{legend}</legend>
       <div className="mt-2 space-y-1.5">
         {options.map((o) => (
           <label

@@ -36,7 +36,7 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
 
           {columns.map((col) => (
             <nav key={col.heading} className="lg:col-span-2" aria-label={col.heading}>
-              <h3 className="microcap text-[10px]">{col.heading}</h3>
+              <h3 className="microcap text-[11px]">{col.heading}</h3>
               <ul className="mt-4 space-y-2.5">
                 {col.links.map((link) => (
                   <li key={link.href}>
@@ -53,7 +53,7 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
           ))}
 
           <nav className="lg:col-span-2" aria-label="Open source">
-            <h3 className="microcap text-[10px]">Open source</h3>
+            <h3 className="microcap text-[11px]">Open source</h3>
             <ul className="mt-4 space-y-2.5">
               {[
                 { href: sourceUrl, label: "Source code" },
@@ -72,8 +72,8 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
           </nav>
 
           <div className="lg:col-span-3">
-            <h3 className="microcap text-[10px]">Spec</h3>
-            <dl className="mt-4 space-y-2 font-mono text-[11.5px] tabular-nums">
+            <h3 className="microcap text-[11px]">Spec</h3>
+            <dl className="mt-4 space-y-2 font-mono text-[12px] tabular-nums">
               <div className="border-border-subtle flex justify-between gap-4 border-b pb-2">
                 <dt className="text-muted-foreground">Cipher</dt>
                 <dd className="text-foreground">AES-256-GCM</dd>
@@ -94,7 +94,7 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
           <p className="text-faint font-mono text-[11px] tabular-nums">
             © {year} Vaultly contributors · {LICENSE_SPDX}
           </p>
-          <p className="microcap text-[9px]">every open leaves a record</p>
+          <p className="microcap">every open leaves a record</p>
         </div>
       </div>
     </footer>

@@ -207,7 +207,7 @@ function SecretFields({
       />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
         <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[10px]">About</legend>
+          <legend className="microcap px-1.5 text-[11px]">About</legend>
           <div>
             <label htmlFor="secret-label" className={labelStyles}>
               Label
@@ -326,7 +326,7 @@ function SecretFields({
         </fieldset>
 
         <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[10px]">Values · encrypted</legend>
+          <legend className="microcap px-1.5 text-[11px]">Values · encrypted</legend>
           {spec.fields.map((field) => (
             <ValueField
               key={field.name}

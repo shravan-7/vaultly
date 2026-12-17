@@ -168,7 +168,7 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
                   <p className="text-foreground truncate font-mono text-[13px] tabular-nums">
                     {inv.email}
                   </p>
-                  <p className="text-faint font-mono text-[11.5px] tabular-nums">
+                  <p className="text-faint font-mono text-[12px] tabular-nums">
                     {inv.role} · by {inv.inviterName} ·{" "}
                     {inv.expired ? "expired" : `expires ${formatDateTime(inv.expiresAt)}`}
                   </p>

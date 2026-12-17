@@ -95,7 +95,7 @@ export function ShareLinkList({
                   </span>
                 )}
               </p>
-              <p className="text-faint font-mono text-[11px] tabular-nums">
+              <p className="text-faint font-mono text-[12px] tabular-nums">
                 created {formatDateTime(l.createdAt)}
               </p>
             </div>

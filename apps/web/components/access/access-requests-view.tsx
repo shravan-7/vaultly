@@ -368,7 +368,7 @@ function MyRequests() {
                     {describeMine(r)} · asked {relativeDays(r.createdAt)}
                   </p>
                 </div>
-                <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[11.5px] tracking-wide uppercase tabular-nums">
+                <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[12px] tracking-wide uppercase tabular-nums">
                   {STATUS_LABEL[r.status]}
                 </span>
                 {r.status === "pending" && (

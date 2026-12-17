@@ -58,7 +58,7 @@ export default function ForgotPasswordPage() {
 
   if (sentTo) {
     return (
-      <AuthSheet eyebrow="Reset password" title="Check your email" footer={backToSignIn}>
+      <AuthSheet title="Check your email" footer={backToSignIn}>
         <p
           role="status"
           className="text-muted-foreground font-mono text-[12.5px] leading-relaxed tabular-nums"
@@ -73,7 +73,6 @@ export default function ForgotPasswordPage() {
 
   return (
     <AuthSheet
-      eyebrow="Reset password"
       title="Forgot your password?"
       subtitle="Enter your account's email and we'll send you a link to choose a new one."
       error={error}

@@ -93,12 +93,12 @@ export function WorkspacesView() {
                             {ws.name}
                           </span>
                           {isCurrent && (
-                            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase tabular-nums">
+                            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums">
                               current
                             </span>
                           )}
                         </div>
-                        <span className="text-faint mt-0.5 block font-mono text-[11.5px] tabular-nums">
+                        <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
                           {ws.slug}
                         </span>
                       </td>

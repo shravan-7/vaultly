@@ -101,7 +101,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
 
       {/* Needs attention — or the promise that nothing does. */}
       <section aria-label="Needs attention" className="mt-10">
-        <h2 className="microcap text-[10px]">Needs attention</h2>
+        <h2 className="microcap text-[11px]">Needs attention</h2>
         {!attention ? (
           <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
             Nothing needs you — every secret is sealed, every grant in order.
@@ -154,7 +154,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
                       <span className="text-foreground min-w-0 flex-1 truncate font-medium">
                         {l.secretLabel}
                       </span>
-                      <span className="text-faint shrink-0 font-mono text-[11.5px] tabular-nums">
+                      <span className="text-faint shrink-0 font-mono text-[12px] tabular-nums">
                         ends {relativeDays(l.expiresAt)}
                       </span>
                     </li>
@@ -193,10 +193,10 @@ function Overview({ workspace }: { workspace: Workspace }) {
                       >
                         {s.label}
                       </Link>
-                      <span className="text-faint font-mono text-[11.5px] tabular-nums">
+                      <span className="text-faint font-mono text-[12px] tabular-nums">
                         {s.vaultName}
                       </span>
-                      <span className="text-warning font-mono text-[11.5px] tabular-nums">
+                      <span className="text-warning font-mono text-[12px] tabular-nums">
                         expires {relativeDays(s.expiresAt)}
                       </span>
                     </li>
@@ -223,7 +223,7 @@ function RecentCustody() {
   return (
     <section aria-labelledby="custody-heading" className="mt-10">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="custody-heading" className="microcap text-[10px]">
+        <h2 id="custody-heading" className="microcap text-[11px]">
           Recent custody
         </h2>
         <Link
@@ -276,7 +276,7 @@ function Gauge({
       >
         {value == null ? "—" : value}
       </dd>
-      <dt className="microcap mt-2.5 text-[10px]">{label}</dt>
+      <dt className="microcap mt-2.5 text-[11px]">{label}</dt>
     </>
   );
   if (!href) return <div className="px-1 lg:px-2">{body}</div>;
@@ -296,7 +296,7 @@ function CustodyRow({ entry: e }: { entry: AuditEntry }) {
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3">
       <time
         dateTime={e.createdAt}
-        className="text-faint w-[7.25rem] shrink-0 font-mono text-[11.5px] tabular-nums"
+        className="text-faint w-[7.25rem] shrink-0 font-mono text-[12px] tabular-nums"
       >
         {formatDateTime(e.createdAt)}
       </time>
@@ -304,7 +304,7 @@ function CustodyRow({ entry: e }: { entry: AuditEntry }) {
         {e.actorEmail || "System"}
       </span>
       <span
-        className={`font-mono text-[11.5px] tabular-nums ${
+        className={`font-mono text-[12px] tabular-nums ${
           tone === "error"
             ? "text-error"
             : tone === "sage"

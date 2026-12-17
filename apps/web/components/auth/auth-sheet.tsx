@@ -23,7 +23,6 @@ export const authPrimaryClass =
   "font-mono tabular-nums bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 interface AuthSheetProps {
-  eyebrow: string;
   title: string;
   subtitle?: string;
   /** A retryable error: correction ink, never the irreversible stamp. */
@@ -32,43 +31,38 @@ interface AuthSheetProps {
   footer?: ReactNode;
 }
 
-export function AuthSheet({ eyebrow, title, subtitle, error, children, footer }: AuthSheetProps) {
+export function AuthSheet({ title, subtitle, error, children, footer }: AuthSheetProps) {
   return (
-    <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
-      <div className="border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
-        <div className="mb-8">
-          <Link
-            href="/"
-            className="inline-flex transition-opacity hover:opacity-90"
-            aria-label="Vaultly home"
-          >
-            <Logo size={36} />
-          </Link>
-          <p className="microcap text-muted-foreground mt-8">{eyebrow}</p>
-          <h1 className="text-foreground mt-2 text-2xl font-semibold tracking-[-0.02em]">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="text-muted-foreground mt-2 font-mono text-[12.5px] leading-relaxed tabular-nums">
-              {subtitle}
-            </p>
-          )}
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="text-error mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
-          >
-            {error}
+    <div className="bg-card shadow-card reveal-dawn border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
+      <div className="mb-8">
+        <Link
+          href="/"
+          className="inline-flex transition-opacity hover:opacity-90"
+          aria-label="Vaultly home"
+        >
+          <Logo size={36} />
+        </Link>
+        <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
+        {subtitle && (
+          <p className="text-muted-foreground mt-2 font-mono text-[12.5px] leading-relaxed tabular-nums">
+            {subtitle}
           </p>
         )}
-        {children}
-        {footer && (
-          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center font-mono text-[12.5px] tabular-nums">
-            {footer}
-          </div>
-        )}
       </div>
+      {error && (
+        <p
+          role="alert"
+          className="text-error mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
+        >
+          {error}
+        </p>
+      )}
+      {children}
+      {footer && (
+        <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center font-mono text-[12.5px] tabular-nums">
+          {footer}
+        </div>
+      )}
     </div>
   );
 }
@@ -88,13 +82,13 @@ export function AuthField({
   return (
     <div>
       <label htmlFor={id}>
-        <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+        <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
           {label}
         </span>
       </label>
       {children}
       {error && (
-        <p id={`${id}-error`} className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums">
+        <p id={`${id}-error`} className="text-error mt-1.5 font-mono text-[12px] tabular-nums">
           {error}
         </p>
       )}

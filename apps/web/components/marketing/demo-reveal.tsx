@@ -55,7 +55,7 @@ export function DemoReveal() {
         <div className="flex items-center gap-3.5">
           <div className="min-w-0 flex-1">
             <p className="text-foreground truncate text-[14px] font-medium">DATABASE_URL</p>
-            <p className="text-faint mt-0.5 truncate font-mono text-[11px] tabular-nums">
+            <p className="text-faint mt-0.5 truncate font-mono text-[12px] tabular-nums">
               registry · prod-db · v41 · grant #4108
             </p>
           </div>
@@ -78,7 +78,7 @@ export function DemoReveal() {
                 postgres://vault:SYN-DEMO-PW@db-prod-3.internal:5432/app
               </p>
               <div className="border-border-subtle flex items-center gap-3 border-t px-4 py-2.5">
-                <span className="text-faint font-mono text-[10.5px] tabular-nums">
+                <span className="text-faint font-mono text-[11px] tabular-nums">
                   seals in {left} s
                 </span>
                 <span
@@ -98,7 +98,7 @@ export function DemoReveal() {
                 </span>
               </div>
             </div>
-            <p className="text-muted-foreground mt-2 px-1 font-mono text-[10.5px] tabular-nums">
+            <p className="text-muted-foreground mt-2 px-1 font-mono text-[12px] tabular-nums">
               in the console: re-seals after a minute, logged before it returns
             </p>
           </div>
@@ -106,10 +106,10 @@ export function DemoReveal() {
       </div>
 
       <div className="border-border-subtle flex items-center gap-4 border-t px-5 py-3">
-        <span className="text-faint font-mono text-[10.5px] tabular-nums">
+        <span className="text-faint font-mono text-[12px] tabular-nums">
           sealed 09:41 · opened 09:52 · 1 view
         </span>
-        <span className="microcap ml-auto text-[9px]">demonstration data</span>
+        <span className="microcap ml-auto">demonstration data</span>
       </div>
     </div>
   );
