@@ -114,7 +114,7 @@ export function TopBar() {
             type="button"
             aria-label="Close menu"
             onClick={close}
-            className="absolute inset-0 bg-black/60"
+            className="bg-backdrop absolute inset-0"
           />
           <div
             ref={drawerRef}

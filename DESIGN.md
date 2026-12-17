@@ -21,11 +21,11 @@ colors:
   error: "#D98A90"
   # Light theme — quiet warm paper, chroma-carrying accents, ink pill
   light-background: "#F6F6F2"
-  light-panel: "#E9E9E3"
+  light-panel: "#EAEAE4"
   light-card: "#FFFFFF"
   light-foreground: "#23282E"
   light-muted-foreground: "#4D555E"
-  light-faint: "#636C75"
+  light-faint: "#606A73"
   light-sage: "#2F6A3E"
   light-sage-fill-hover: "#9BBFA0"
   light-sage-wash: "rgba(47,106,62,0.12)"
@@ -33,7 +33,7 @@ colors:
   light-sage-pill: "#1F3324"
   light-sage-pill-foreground: "#CFE6D1"
   light-sage-pill-hover: "#2A4231"
-  light-lavender: "#6F66AD"
+  light-lavender: "#675F9F"
   light-warning: "#8A5A0C"
   light-error: "#B0464E"
 typography:
@@ -131,7 +131,7 @@ Dark is the default ground, but the app follows the OS preference: an inline scr
 
 ## Colors
 
-Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA (4.5:1) on its ground — including `faint`, which carries microcaps, times, and counters — and on the washes they sit over.
+Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA (4.5:1) on its ground — including `faint`, which carries microcaps, times, and counters — and on the washes they sit over. `color-scheme` rides both classes, so native widgets (form controls, date pickers, scrollbars) follow the world. Focus outlines, text selection, and dialog scrims are tokens too: solid sage and a paper-wash selection on light, the pastel line and pastel fill on dark; scrims are a soft 35% ink on paper and 60% black on charcoal. Chrome's autofill yellow is overridden with the input token on both.
 
 ### The lead pastel — sage
 

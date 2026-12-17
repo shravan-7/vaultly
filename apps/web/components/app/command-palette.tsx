@@ -214,7 +214,7 @@ export function CommandPalette() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-[59] bg-black/60" />
+        <Dialog.Backdrop className="bg-backdrop fixed inset-0 z-[59]" />
         <Dialog.Popup className="bg-panel border-border shadow-card fixed top-[18%] left-1/2 z-[60] w-[min(560px,92vw)] -translate-x-1/2 rounded-xl border">
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <PaletteBody items={items} onDismiss={() => setOpen(false)} />

@@ -37,7 +37,7 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-[59] bg-black/60" />
+        <Dialog.Backdrop className="bg-backdrop fixed inset-0 z-[59]" />
         <Dialog.Popup
           className={`bg-panel border-border shadow-card fixed top-1/2 left-1/2 z-[60] max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border p-6 ${WIDTHS[width]}`}
         >

@@ -60,6 +60,7 @@
   --color-lav-wash: var(--lav-wash);
   --color-warning-wash: var(--warning-wash);
   --color-error-wash: var(--error-wash);
+  --color-backdrop: var(--backdrop);
 
   /* Surfaces are crisp: 8px controls, 10px cards, 12px overlays. */
   --radius-sm: 8px;
@@ -85,23 +86,28 @@
      carry enough chroma to read as color at low luminance, an ink pill
      as the page's extreme object, and borders that bridge card→page
      (lit edges) instead of outlining. */
+  color-scheme: light;
   --background: #f6f6f2;
-  --panel: #e9e9e3;
+  --panel: #eaeae4;
   --card: #ffffff;
   --card-foreground: #23282e;
   --popover: #ffffff;
   --popover-foreground: #23282e;
   --foreground: #23282e;
   --muted-foreground: #4d555e;
-  --faint: #636c75;
-  --muted: rgba(35, 40, 46, 0.05);
+  --faint: #606a73;
+  --muted: rgba(35, 40, 46, 0.07);
   --accent: rgba(35, 40, 46, 0.05);
   --accent-foreground: #23282e;
   --border: rgba(35, 40, 46, 0.075);
   --border-subtle: rgba(35, 40, 46, 0.045);
   --input: #ffffff;
-  --ring: rgba(47, 106, 62, 0.45);
-  --elev: 0 12px 32px -18px rgba(23, 26, 30, 0.14);
+  --ring: rgba(47, 106, 62, 0.75);
+  --focus-ring: var(--sage);
+  --backdrop: rgba(23, 26, 30, 0.35);
+  --selection-bg: #d9e6dc;
+  --selection-ink: #23282e;
+  --elev: 0 12px 32px -18px rgba(30, 28, 22, 0.13);
 
   /* Sage — lead color. #2f6a3e keeps the fill's hue but doubles the
      chroma, so the lead reads green on paper instead of olive-gray;
@@ -121,9 +127,10 @@
   --sage-pill-foreground: #cfe6d1;
   --sage-pill-hover: #2a4231;
 
-  /* Lavender — the quiet secondary. */
-  --lav: #6f66ad;
-  --lav-wash: rgba(111, 102, 173, 0.09);
+  /* Lavender — the quiet secondary, darkened one step from the fill's
+     hue so it holds AA on the rail and popovers, not only on cards. */
+  --lav: #675f9f;
+  --lav-wash: rgba(103, 95, 159, 0.09);
 
   /* States only, never decoration (one color per meaning). */
   --success: #2f6a3e;
@@ -156,6 +163,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* Dark — charcoal ground, pastel accents */
   --background: #101318;
   --panel: #14171c;
@@ -172,7 +180,11 @@
   --border: rgba(233, 235, 240, 0.075);
   --border-subtle: rgba(233, 235, 240, 0.045);
   --input: #14171c;
-  --ring: rgba(168, 197, 171, 0.38);
+  --ring: rgba(168, 197, 171, 0.5);
+  --focus-ring: rgba(168, 197, 171, 0.5);
+  --backdrop: rgba(0, 0, 0, 0.6);
+  --selection-bg: var(--sage-fill);
+  --selection-ink: var(--sage-ink);
   --elev: 0 14px 44px -18px rgba(0, 0, 0, 0.55);
 
   --sage: #a8c5ab;
@@ -257,13 +269,25 @@
     @apply font-mono;
   }
 
+  /* Selected text: the wash of the theme's lead on paper (quiet), the
+     pastel fill itself on charcoal (it glows there). */
+  /* Chrome paints autofilled inputs in its own pale yellow; the theme
+     says otherwise (the inset shadow covers the whole field). */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--foreground);
+    caret-color: var(--foreground);
+    box-shadow: 0 0 0 1000px var(--input) inset;
+  }
+
   ::selection {
-    background: var(--sage-fill);
-    color: var(--sage-ink);
+    background: var(--selection-bg);
+    color: var(--selection-ink);
   }
 
   :focus-visible {
-    outline: 2px solid var(--sage-line);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 }
