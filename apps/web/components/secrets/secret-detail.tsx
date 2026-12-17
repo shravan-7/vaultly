@@ -16,6 +16,7 @@ import {
 import { VaultLoader } from "@/components/vaults/vault-loader";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useRestoreSecret, useRevealSecret, useSecret, useTrashSecret } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { useCan } from "@/lib/workspace/permissions";
@@ -50,6 +51,9 @@ export function SecretDetail({ vaultId, secretId }: { vaultId: string; secretId:
 
 function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   const { data: secret, isPending, isError, error, refetch } = useSecret(vault.id, secretId);
+  // The tab names the secret once it loads; until then the route's own
+  // title ("Secret | Vaultly") stands.
+  useDocumentTitle(secret?.label);
 
   const back = (
     <Link

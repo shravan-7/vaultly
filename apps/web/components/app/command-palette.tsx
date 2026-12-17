@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useSecretSearch } from "@/lib/secrets/hooks";
+import { useVaults } from "@/lib/vaults/hooks";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
 import {
@@ -15,6 +16,7 @@ import {
   Moon,
   Plus,
   Search,
+  Vault as VaultIcon,
 } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
@@ -27,7 +29,8 @@ import { toggleTheme } from "@/lib/theme-choice";
  *
  * One field over everything the shell can do: the destinations, the
  * create actions (vault, and a secret when a vault is on screen), the
- * theme flip, and the session actions. Filtering, arrow keys, and Enter
+ * theme flip, the session actions — and, once a query settles, the
+ * vaults and secrets that match it by name. Filtering, arrow keys, and Enter
  * behave the way every palette since Quicksilver has trained people to
  * expect. Opens from the keyboard anywhere, or from the Search row in
  * the sidebar; scopes (vault:, secret:) arrive when there is data to name.
@@ -241,6 +244,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
     return () => clearTimeout(timer);
   }, [query]);
   const secretHits = useSecretSearch(settled);
+  const vaultHits = useVaults("");
   const router = useRouter();
   const secrets = useMemo<CommandItem[]>(
     () =>
@@ -258,7 +262,24 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
           })),
     [query, settled, secretHits.data, router],
   );
-  const filtered = useMemo(() => [...commands, ...secrets], [commands, secrets]);
+  // Vaults by name, from the workspace's first page — the registry is
+  // small enough that the palette can filter it in hand.
+  const vaults = useMemo<CommandItem[]>(
+    () =>
+      query.trim().length < 2 || settled !== query
+        ? []
+        : (vaultHits.data?.vaults ?? [])
+            .filter((v) => v.name.toLowerCase().includes(query.trim().toLowerCase()))
+            .map((v) => ({
+              id: `vault-${v.id}`,
+              label: v.name,
+              group: "Vaults",
+              icon: VaultIcon,
+              run: () => router.push(`/vaults/${v.id}`),
+            })),
+    [query, settled, vaultHits.data, router],
+  );
+  const filtered = useMemo(() => [...commands, ...vaults, ...secrets], [commands, vaults, secrets]);
 
   const runItem = (item: CommandItem) => {
     onDismiss();

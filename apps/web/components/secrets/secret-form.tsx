@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, WandSparkles } from "lucide-react";
 import {
+  ConfirmDialog,
   PageHeader,
   buttonStyles,
   fieldErrorStyles,
@@ -13,6 +14,7 @@ import {
   labelStyles,
   toast,
 } from "@/components/app";
+import { generateSecretValue } from "@/lib/secrets/generate";
 import { getErrorMessage } from "@/lib/api-errors";
 import { endOfLocalDay, toDateInput, todayDateInput } from "@/lib/format";
 import { useCreateSecret, useUpdateSecret, useWorkspaceTags } from "@/lib/secrets/hooks";
@@ -52,13 +54,39 @@ export function SecretForm({
   /** The secret to edit, revealed (fields present). Absent = create. */
   secret?: Secret;
 }) {
+  const router = useRouter();
   const [type, setType] = useState<SecretType | null>(secret?.type ?? null);
+  const [dirty, setDirty] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const backHref = secret ? `/vaults/${vault.id}/secrets/${secret.id}` : `/vaults/${vault.id}`;
+  const onDirtyChange = useCallback(setDirty, []);
+
+  // Leaving with unsaved values loses them — the browser gets its say on
+  // refresh and close; in-app paths get the dialog below.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const leave = async () => {
+    router.push(backHref);
+  };
 
   return (
     <div className="mx-auto max-w-3xl">
       <Link
         href={backHref}
+        onClick={(event) => {
+          if (dirty) {
+            event.preventDefault();
+            setConfirmingDiscard(true);
+          }
+        }}
         className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -70,10 +98,20 @@ export function SecretForm({
           type={type}
           secret={secret}
           onChangeType={secret ? undefined : () => setType(null)}
+          onDirtyChange={onDirtyChange}
+          onRequestClose={() => (dirty ? setConfirmingDiscard(true) : router.back())}
         />
       ) : (
         <TypePicker onPick={setType} vaultName={vault.name} />
       )}
+      <ConfirmDialog
+        open={confirmingDiscard}
+        onOpenChange={setConfirmingDiscard}
+        title="Discard your changes?"
+        description="The form has unsaved values. Leaving now loses them — the secret keeps what it already holds."
+        confirmLabel="Discard changes"
+        onConfirm={leave}
+      />
     </div>
   );
 }
@@ -124,11 +162,17 @@ function SecretFields({
   type,
   secret,
   onChangeType,
+  onDirtyChange,
+  onRequestClose,
 }: {
   vault: Vault;
   type: SecretType;
   secret?: Secret | undefined;
   onChangeType?: (() => void) | undefined;
+  /** Reports the form's dirty state upward, for the leave guards. */
+  onDirtyChange: (dirty: boolean) => void;
+  /** Cancel, but through the discard guard. */
+  onRequestClose: () => void;
 }) {
   const router = useRouter();
   const spec = secretTypeSpec(type);
@@ -142,7 +186,7 @@ function SecretFields({
     control,
     handleSubmit,
     setValue,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<FormValues>({
     defaultValues: {
       label: secret?.label ?? "",
@@ -155,6 +199,9 @@ function SecretFields({
   });
 
   const expiresOn = useWatch({ control, name: "expiresOn" });
+  useEffect(() => {
+    onDirtyChange(isDirty);
+  }, [isDirty, onDirtyChange]);
   const { data: workspaceTags } = useWorkspaceTags();
   const tagSuggestions = (workspaceTags ?? []).map((t) => t.tag);
 
@@ -333,6 +380,15 @@ function SecretFields({
               field={field}
               disabled={pending}
               error={errors.fields?.[field.name]?.message}
+              onGenerate={
+                field.sensitive && !field.multiline
+                  ? () =>
+                      setValue(`fields.${field.name}`, generateSecretValue(), {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      })
+                  : undefined
+              }
               registration={register(`fields.${field.name}`, {
                 validate: (v) =>
                   !field.required || (v ?? "").trim() !== "" || `${field.label} is required`,
@@ -355,7 +411,7 @@ function SecretFields({
             type="button"
             className={buttonStyles.outline}
             disabled={pending}
-            onClick={() => router.back()}
+            onClick={onRequestClose}
           >
             Cancel
           </button>
@@ -372,11 +428,14 @@ function ValueField({
   field,
   disabled,
   error,
+  onGenerate,
   registration,
 }: {
   field: SecretFieldSpec;
   disabled: boolean;
   error: string | undefined;
+  /** Sensitive single-line fields can be filled by the generator. */
+  onGenerate?: (() => void) | undefined;
   registration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
 }) {
   const [shown, setShown] = useState(false);
@@ -408,8 +467,22 @@ function ValueField({
           <input
             {...common}
             type={field.sensitive && !shown ? "password" : "text"}
-            className={`${fieldStyles} ${field.sensitive ? "pr-12" : ""}`}
+            className={`${fieldStyles} ${field.sensitive ? (onGenerate ? "pr-22" : "pr-12") : ""}`}
           />
+          {onGenerate && (
+            <button
+              type="button"
+              onClick={() => {
+                onGenerate();
+                setShown(true); // a generated value is worth seeing once
+              }}
+              disabled={disabled}
+              aria-label={`Generate ${field.label.toLowerCase()}`}
+              className="text-faint hover:text-foreground absolute top-1/2 right-10 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
+            >
+              <WandSparkles size={15} strokeWidth={1.75} />
+            </button>
+          )}
           {field.sensitive && (
             <button
               type="button"

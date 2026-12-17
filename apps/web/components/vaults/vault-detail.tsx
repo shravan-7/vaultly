@@ -8,6 +8,7 @@ import { ConfirmDialog, PageHeader, buttonStyles, toast } from "@/components/app
 import { SecretList } from "@/components/secrets/secret-list";
 import { accessEnds, useNow } from "@/lib/access/expiry";
 import { formatDate } from "@/lib/format";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useDeleteVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Vault } from "@/types";
@@ -36,6 +37,7 @@ export function VaultDetail({ vaultId }: { vaultId: string }) {
 }
 
 function VaultBody({ vault }: { vault: Vault }) {
+  useDocumentTitle(vault.name);
   const router = useRouter();
   const remove = useDeleteVault();
   const [editing, setEditing] = useState(false);
