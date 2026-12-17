@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { Link2 } from "lucide-react";
 import { PageHeader, buttonStyles } from "@/components/app";
 import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
@@ -37,8 +39,14 @@ export function ShareLinksView() {
                 title="Share links"
                 description={
                   can(workspace.role, "manage_share_links")
-                    ? `Links that open a secret in ${workspace.name} for someone without an account. Create them from a secret's page.`
-                    : `Links you created for secrets in ${workspace.name}. Create them from a secret's page.`
+                    ? `Links that open a secret in ${workspace.name} for someone without an account. Create them from a secret's page in the vaults.`
+                    : `Links you created for secrets in ${workspace.name}. Create them from a secret's page in the vaults.`
+                }
+                actions={
+                  <Link href="/vaults" className={buttonStyles.outline}>
+                    <Link2 size={14} strokeWidth={1.75} aria-hidden="true" />
+                    Open vaults
+                  </Link>
                 }
               />
               <div role="group" aria-label="Link status" className="mt-6 flex flex-wrap gap-2">

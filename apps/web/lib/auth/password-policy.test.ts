@@ -18,9 +18,15 @@ describe("password policy", () => {
 
   it("reads strength from length and character classes", () => {
     expect(getPasswordStrength("")).toBeNull();
-    expect(getPasswordStrength("short")?.label).toBe("weak");
+    // Length is first-class: an under-minimum password never reads as good.
+    expect(getPasswordStrength("short")?.label).toBe("too short");
+    expect(getPasswordStrength("Pass123!")?.label).toBe("too short");
     expect(getPasswordStrength("alllowercaseletters")?.label).toBe("weak");
     expect(getPasswordStrength("Lowercase1letters")?.label).toBe("good");
-    expect(getPasswordStrength("Lowercase1letters!")).toEqual({ label: "strong", met: 4 });
+    const strong = getPasswordStrength("Lowercase1letters!");
+    expect(strong?.label).toBe("strong");
+    expect(strong?.met).toBe(4);
+    expect(strong?.criteria).toHaveLength(5);
+    expect(strong?.criteria.every((c) => c.met)).toBe(true);
   });
 });

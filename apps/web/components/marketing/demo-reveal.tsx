@@ -14,12 +14,13 @@ import { Eye } from "lucide-react";
  * "demonstration data" label is not decoration; it's the truth (PRODUCT.md).
  */
 
-/** How long the demo value stays open — the console uses a full minute. */
-const DEMO_SECONDS = 30;
+/** How long the demo value stays open — matches the console's minute. */
+const DEMO_SECONDS = 60;
 
 export function DemoReveal() {
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState(DEMO_SECONDS);
+  const [announce, setAnnounce] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -27,6 +28,7 @@ export function DemoReveal() {
       setLeft((s) => {
         if (s <= 1) {
           setOpen(false);
+          setAnnounce("Value sealed again.");
           return DEMO_SECONDS;
         }
         return s - 1;
@@ -37,11 +39,16 @@ export function DemoReveal() {
 
   const lever = () => {
     setLeft(DEMO_SECONDS);
-    setOpen((o) => !o);
+    setOpen((o) => {
+      setAnnounce(
+        o ? "Value sealed." : `Value revealed; it seals itself in ${DEMO_SECONDS} seconds.`,
+      );
+      return !o;
+    });
   };
 
   return (
-    <div className="border-border bg-card shadow-card overflow-hidden rounded-xl border">
+    <div className="border-border bg-card overflow-hidden rounded-lg border">
       <div className="border-border-subtle flex items-center gap-3 border-b px-5 py-3.5">
         <span className="text-foreground text-[13.5px] font-semibold">
           Vault · AWS root &amp; IAM
@@ -63,7 +70,7 @@ export function DemoReveal() {
             type="button"
             onClick={lever}
             aria-expanded={open}
-            className="border-border text-muted-foreground hover:border-sage-line hover:text-foreground inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border px-3.5 text-[12.5px] font-medium transition-colors"
+            className="border-border text-muted-foreground hover:border-sage-line hover:text-foreground inline-flex h-11 shrink-0 items-center gap-2 rounded-lg border px-4 text-[12.5px] font-medium transition-colors sm:h-8 sm:px-3.5"
           >
             <Eye size={13} strokeWidth={1.75} aria-hidden="true" />
             {open ? "Seal" : "Reveal"}
@@ -92,17 +99,21 @@ export function DemoReveal() {
                 </span>
                 <span
                   className="text-lav microcap"
-                  title="In the real console, every reveal lands in the audit log first"
+                  aria-label="open recorded — every reveal lands in the audit log first"
                 >
                   open recorded
                 </span>
               </div>
             </div>
-            <p className="text-muted-foreground mt-2 px-1 font-mono text-[12px] tabular-nums">
-              in the console: re-seals after a minute, logged before it returns
+            <p className="text-muted-foreground mt-2 px-1 text-[12px]">
+              In the real console: recorded in the audit log before the value returns, re-sealed
+              after a minute.
             </p>
           </div>
         )}
+        <p aria-live="polite" className="sr-only">
+          {announce}
+        </p>
       </div>
 
       <div className="border-border-subtle flex items-center gap-4 border-t px-5 py-3">

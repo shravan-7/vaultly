@@ -16,6 +16,7 @@ import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useAuditActors, useAuditLog } from "@/lib/audit/hooks";
+import { useSourceUrl } from "@/components/site-context";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { can } from "@/lib/workspace/permissions";
@@ -57,6 +58,12 @@ interface FilterState {
 
 const EMPTY: FilterState = { actorId: "", action: "", resourceType: "", fromDate: "", toDate: "" };
 
+/** "secret.viewed" -> "Secret viewed": the filter speaks people, rows speak API. */
+function actionLabel(action: string): string {
+  const [noun = "", verb = ""] = action.split(".");
+  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${verb}`;
+}
+
 /** Local calendar days → the API's [from, to) instants. */
 function toApiFilters(f: FilterState): AuditFilters {
   const startOf = (date: string) => new Date(`${date}T00:00:00`);
@@ -75,6 +82,7 @@ function toApiFilters(f: FilterState): AuditFilters {
 }
 
 function Ledger() {
+  const sourceUrl = useSourceUrl();
   const [filters, setFilters] = useState<FilterState>(EMPTY);
   const apiFilters = useMemo(() => toApiFilters(filters), [filters]);
   const log = useAuditLog(apiFilters);
@@ -126,15 +134,24 @@ function Ledger() {
         title="Audit log"
         description="Every opening and every change in this workspace, newest first. Entries are append-only: nothing here can be edited or removed."
         actions={
-          <button
-            type="button"
-            className={buttonStyles.outline}
-            onClick={() => void exportCsv()}
-            disabled={exporting}
-          >
-            <Download size={14} strokeWidth={1.75} aria-hidden="true" />
-            {exporting ? "Exporting…" : "Export CSV"}
-          </button>
+          <>
+            <a
+              href={`${sourceUrl}/blob/main/docs/API_SPEC.md`}
+              className={buttonStyles.ghost}
+              aria-label="The audit log's API, in the source"
+            >
+              API: /audit-logs
+            </a>
+            <button
+              type="button"
+              className={buttonStyles.outline}
+              onClick={() => void exportCsv()}
+              disabled={exporting}
+            >
+              <Download size={14} strokeWidth={1.75} aria-hidden="true" />
+              {exporting ? "Exporting…" : "Export CSV"}
+            </button>
+          </>
         }
       />
 
@@ -167,7 +184,7 @@ function Ledger() {
               <optgroup key={g.group} label={g.group}>
                 {g.actions.map((a) => (
                   <option key={a} value={a}>
-                    {a}
+                    {actionLabel(a)}
                   </option>
                 ))}
               </optgroup>

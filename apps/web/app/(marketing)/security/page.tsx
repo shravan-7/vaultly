@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getSourceUrl } from "@/lib/site-server";
 import { PrimaryCta } from "@/components/marketing";
 import { SECURITY_REPORT_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Security",
   description:
-    "The security properties of Vaultly, stated as a spec: AES-256-GCM at the application layer, append-only audit logging, workspace-scoped tenant isolation.",
+    "The security properties of Vaultly, stated as a spec: AES-256-GCM at the application layer, append-only audit logging, workspace-scoped isolation.",
 };
 
 const spec: Array<[string, string]> = [
@@ -17,7 +18,7 @@ const spec: Array<[string, string]> = [
   ["Storage unit", "one encrypted blob per version"],
   ["Audit log", "append-only, immutable"],
   ["Tenancy", "workspace-scoped isolation"],
-  ["Share links", "optional password + TTL"],
+  ["Share links", "optional password + expiry"],
 ];
 
 const boundaries = [
@@ -27,7 +28,7 @@ const boundaries = [
       "Application-layer encryption with per-operation nonces",
       "Append-only audit logging of every secret interaction",
       "Role-based access control enforced at the service layer",
-      "Workspace-scoped tenant isolation on every query",
+      "Workspace-scoped isolation on every query",
     ],
   },
   {
@@ -35,18 +36,21 @@ const boundaries = [
     items: [
       "No SOC 2, ISO 27001, or third-party audit exists today",
       "No zero-knowledge claim: keys are held server-side",
-      "No secret injection into CI/CD pipelines in v1",
-      "No mobile apps; web only",
     ],
+  },
+  {
+    title: "Not yet",
+    items: ["No secret injection into CI/CD pipelines in v1", "No mobile apps; web only"],
   },
 ];
 
-export default function SecurityPage() {
+export default async function SecurityPage() {
+  const sourceUrl = await getSourceUrl();
   return (
     <main id="main" className="text-foreground min-h-screen font-sans">
       {/* Header */}
       <section className="border-border border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <h1 className="max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             The security posture, as a spec.
           </h1>
@@ -64,14 +68,14 @@ export default function SecurityPage() {
 
       {/* The spec sheet */}
       <section className="border-border border-b">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-12">
             <div className="lg:col-span-4">
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">System properties</h2>
               <p className="text-muted-foreground mt-4 max-w-[40ch] text-[15px] leading-relaxed">
                 Every value below describes the implemented system, not a roadmap.
               </p>
-              <p className="microcap mt-8">Spec VAULT-SEC-01</p>
+              <p className="microcap mt-8">docs/SECURITY.md · rev 2026-12</p>
             </div>
             <div className="lg:col-span-8">
               <dl className="border-border grid grid-cols-1 border-t sm:grid-cols-2">
@@ -94,7 +98,7 @@ export default function SecurityPage() {
 
       {/* The pipeline, as an opened sheet */}
       <section className="border-border bg-panel border-b">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-center gap-14 lg:grid-cols-2">
             <div>
               <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
@@ -107,7 +111,7 @@ export default function SecurityPage() {
               </p>
               <div className="mt-8 inline-flex items-center gap-3">
                 <span className="border-sage-line text-foreground rounded-lg border px-2.5 py-1 font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
-                  stamped: encrypted at rest
+                  encrypted before storage
                 </span>
                 <span className="text-faint font-mono text-[12px] tabular-nums">
                   on every stored version
@@ -115,7 +119,7 @@ export default function SecurityPage() {
               </div>
             </div>
 
-            <div className="bg-card shadow-card reveal-dawn border-border-subtle rounded-sm border px-5 py-5">
+            <div className="bg-card border-border-subtle rounded-lg border px-5 py-5">
               <div className="space-y-3 font-mono text-[12.5px] leading-relaxed tabular-nums">
                 <div className="flex items-baseline gap-3">
                   <span className="text-faint w-4">1</span>
@@ -152,14 +156,14 @@ export default function SecurityPage() {
 
       {/* Verified vs not claimed — the honest ledger */}
       <section className="border-border border-b">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
             <h2 className="max-w-[18ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
               What is verified, and what is not claimed.
             </h2>
             <p className="text-muted-foreground max-w-[52ch] leading-relaxed lg:col-span-6">
-              The left column is enforceable in the running system. The right column is the set of
-              things Vaultly does not have — listed so nobody has to guess.
+              The first list is enforceable in the running system. The second is the set of things
+              Vaultly does not have — listed so nobody has to guess.
             </p>
           </div>
           <div className="mt-12 grid gap-6 lg:grid-cols-2">
@@ -173,12 +177,11 @@ export default function SecurityPage() {
                       className="border-border-subtle flex items-baseline gap-3 border-b py-3.5"
                     >
                       <span
-                        aria-hidden
-                        className={`font-mono text-[12px] tabular-nums ${
-                          col.title === "Not claimed" ? "text-error" : "text-sage"
+                        className={`shrink-0 font-medium ${
+                          col.title === "Not claimed" ? "text-muted-foreground" : "text-sage"
                         }`}
                       >
-                        {col.title === "Not claimed" ? "✕" : "●"}
+                        {col.title === "Not claimed" ? "not claimed" : "verified"}
                       </span>
                       <span className="text-foreground text-[15px] leading-relaxed">{item}</span>
                     </li>
@@ -187,16 +190,36 @@ export default function SecurityPage() {
               </div>
             ))}
           </div>
-          <p className="text-faint mt-8 font-mono text-[12px] leading-relaxed tabular-nums">
-            Records: docs/SECURITY.md · docs/ARCHITECTURE.md · adr/ — on file in the source
-            repository, not yet published
+          <p className="text-faint mt-8 text-[12.5px]">
+            Records:{" "}
+            <a
+              href={`${sourceUrl}/blob/main/docs/SECURITY.md`}
+              className="decoration-sage-line text-foreground underline underline-offset-[4px]"
+            >
+              docs/SECURITY.md
+            </a>{" "}
+            ·{" "}
+            <a
+              href={`${sourceUrl}/blob/main/docs/ARCHITECTURE.md`}
+              className="decoration-sage-line text-foreground underline underline-offset-[4px]"
+            >
+              docs/ARCHITECTURE.md
+            </a>{" "}
+            ·{" "}
+            <a
+              href={`${sourceUrl}/tree/main/docs/adr`}
+              className="decoration-sage-line text-foreground underline underline-offset-[4px]"
+            >
+              the decision log
+            </a>{" "}
+            — published in the source repository
           </p>
         </div>
       </section>
 
       {/* Report a vulnerability */}
       <section className="border-border bg-panel border-b">
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid items-center gap-8 lg:grid-cols-12">
             <div className="lg:col-span-8">
               <h2 className="text-2xl font-semibold tracking-[-0.02em]">Found a vulnerability?</h2>
@@ -220,7 +243,7 @@ export default function SecurityPage() {
 
       {/* Close */}
       <section>
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="border-border rounded-lg border px-6 py-12 sm:px-12">
             <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto]">
               <div>

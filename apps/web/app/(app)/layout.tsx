@@ -1,4 +1,5 @@
 import { ReverifyDialog } from "@/components/account/reverify-dialog";
+import { SessionBootstrap } from "@/components/auth/session-bootstrap";
 import { TwoFactorGate } from "@/components/account/two-factor-gate";
 import { VerificationGate } from "@/components/account/verification-gate";
 import { CommandPalette } from "@/components/app/command-palette";
@@ -23,7 +24,9 @@ import { getSourceUrl } from "@/lib/site-server";
  *
  * Session lifecycle (token refresh, 401 recovery) is handled by the session
  * module's request interceptor, wired at the root via <SessionProvider>, so
- * this layout needs no auth wiring of its own.
+ * this layout needs no auth wiring of its own — except one: a fresh tab
+ * shares the refresh cookie but not the session, so <SessionBootstrap>
+ * adopts it here before the gates and pages below wait on it.
  *
  * @see apps/web/app/(app)/dashboard/page.tsx - Dashboard (landing page)
  * @see apps/web/app/(app)/vaults/ - Vault management
@@ -43,6 +46,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
  before then is lost. It portals, so its place here is otherwise
  free. */}
         <Toaster />
+        <SessionBootstrap />
         <div className="flex">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">

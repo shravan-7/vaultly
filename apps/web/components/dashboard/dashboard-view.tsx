@@ -39,21 +39,43 @@ export function DashboardView() {
 
 function Overview({ workspace }: { workspace: Workspace }) {
   const mayAudit = can(workspace.role, "view_audit");
-  const { data: vaultsData, isPending: vaultsPending } = useVaults("");
+  const mayShare = can(workspace.role, "share_secrets");
+  const decider = workspace.role === "owner" || workspace.role === "admin";
+  const {
+    data: vaultsData,
+    isPending: vaultsPending,
+    isError: vaultsError,
+    refetch: refetchVaults,
+  } = useVaults("");
   const vaults = vaultsData?.vaults ?? [];
   const secretCount = vaults.reduce((n, v) => n + (v.secretCount ?? 0), 0);
 
-  const pending = usePendingRequestsCount(true);
-  const { data: shareData } = useShareLinks({ status: "active" });
+  const { count: pending, isPending: pendingLoading } = usePendingRequestsCount(true);
+  const {
+    data: shareData,
+    isError: shareError,
+    refetch: refetchShares,
+  } = useShareLinks({ status: "active" }, 60_000);
   const activeLinks = shareData?.meta?.total ?? 0;
   const now = useNow();
-  const endingLinks = (shareData?.links ?? []).filter(
-    (l) => new Date(l.expiresAt).getTime() - now < LINK_ENDING_MS,
-  );
+  // Ending (not already past): a stale cache can hold an expired link.
+  const endingLinks = (shareData?.links ?? []).filter((l) => {
+    const left = new Date(l.expiresAt).getTime() - now;
+    return left > 0 && left < LINK_ENDING_MS;
+  });
 
-  const { data: expiringData, isPending: expiringPending } = useExpiringSecrets(4);
+  // A wide window keeps the count honest; the card lists the first three.
+  const {
+    data: expiringData,
+    isPending: expiringPending,
+    isError: expiringError,
+    refetch: refetchExpiring,
+  } = useExpiringSecrets(100, 60_000);
   const expiring = expiringData ?? [];
+  const capped = expiring.length >= 100;
 
+  const anyError = vaultsError || shareError || expiringError;
+  const settled = !vaultsPending && !expiringPending && !pendingLoading && shareData !== undefined;
   const attention = pending > 0 || expiring.length > 0 || endingLinks.length > 0;
 
   return (
@@ -61,7 +83,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
-            Overview
+            Dashboard
           </h1>
           <p className="text-muted-foreground mt-2.5 max-w-[52ch] text-[15px] leading-relaxed">
             {workspace.name} · quiet unless something needs you.
@@ -79,30 +101,47 @@ function Overview({ workspace }: { workspace: Workspace }) {
 
       {/* The count strip: what exists, what waits, what ends. */}
       <dl className="border-border-subtle mt-8 grid grid-cols-2 gap-y-6 border-y py-6 sm:grid-cols-3 lg:grid-cols-5">
-        <Gauge label="Vaults" value={vaultsPending ? null : vaults.length} />
-        <Gauge label="Secrets" value={vaultsPending ? null : secretCount} />
+        <Gauge label="Vaults" value={vaultsPending ? null : vaults.length} href="/vaults" />
+        <Gauge label="Secrets" value={vaultsPending ? null : secretCount} href="/vaults" />
         <Gauge
           label="Pending requests"
-          value={pending}
+          value={pendingLoading ? null : pending}
           warn={pending > 0}
           href="/access-requests"
         />
         <Gauge
           label="Active share links"
           value={shareData ? activeLinks : null}
-          href="/share-links"
+          href={mayShare ? "/share-links" : undefined}
         />
         <Gauge
           label="Expiring in 7 days"
-          value={expiringPending ? null : expiring.length}
+          value={expiringPending ? null : capped ? `${expiring.length}+` : expiring.length}
           warn={expiring.length > 0}
+          href="/vaults"
         />
       </dl>
+      {anyError && (
+        <div className="mt-4">
+          <LoadError
+            what="the counts"
+            onRetry={() => {
+              void refetchVaults();
+              void refetchShares();
+              void refetchExpiring();
+            }}
+          />
+        </div>
+      )}
 
       {/* Needs attention — or the promise that nothing does. */}
-      <section aria-label="Needs attention" className="mt-10">
+      <section aria-label="Needs attention" aria-live="polite" className="mt-10">
         <h2 className="microcap text-[11px]">Needs attention</h2>
-        {!attention ? (
+        {!settled ? (
+          <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
+            Checking what needs you…
+          </p>
+        ) : !attention ? (
           <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
             Nothing needs you — every secret is sealed, every grant in order.
           </p>
@@ -114,16 +153,18 @@ function Overview({ workspace }: { workspace: Workspace }) {
                   <span className="text-foreground text-[14px] font-semibold">
                     {pending === 1 ? "One access request" : `${pending} access requests`}
                   </span>
-                  <span className="text-warning font-mono text-[11px] tabular-nums">waiting</span>
+                  <span className="text-warning font-mono text-[12px] tabular-nums">waiting</span>
                 </div>
                 <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
-                  Someone asked for a vault and the decision is yours to make.
+                  {decider
+                    ? "A member asked for a vault — who, and for which, is in the queue with the decision."
+                    : "You asked for a vault — the decision is with this workspace's owners and admins."}
                 </p>
                 <Link
                   href="/access-requests"
-                  className="text-sage hover:bg-sage-wash mt-4 inline-flex h-8 items-center rounded-lg px-3 text-[12.5px] font-medium transition-colors"
+                  className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
                 >
-                  Open the queue
+                  {decider ? "Open the queue" : "See my requests"}
                 </Link>
               </div>
             )}
@@ -151,9 +192,12 @@ function Overview({ workspace }: { workspace: Workspace }) {
                         aria-hidden="true"
                         className="text-faint relative top-0.5 shrink-0"
                       />
-                      <span className="text-foreground min-w-0 flex-1 truncate font-medium">
+                      <Link
+                        href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
+                        className="text-foreground min-w-0 flex-1 truncate font-medium underline underline-offset-2"
+                      >
                         {l.secretLabel}
-                      </span>
+                      </Link>
                       <span className="text-faint shrink-0 font-mono text-[12px] tabular-nums">
                         ends {relativeDays(l.expiresAt)}
                       </span>
@@ -162,7 +206,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
                 </ul>
                 <Link
                   href="/share-links"
-                  className="text-sage hover:bg-sage-wash mt-4 inline-flex h-8 items-center rounded-lg px-3 text-[12.5px] font-medium transition-colors"
+                  className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
                 >
                   Review links
                 </Link>
@@ -202,6 +246,22 @@ function Overview({ workspace }: { workspace: Workspace }) {
                     </li>
                   ))}
                 </ul>
+                <div className="border-border-subtle flex items-center justify-between border-t px-5 py-3">
+                  {expiring.length > 3 ? (
+                    <span className="text-muted-foreground text-[12.5px]">
+                      and {expiring.length - 3} more expiring
+                      {capped ? " (past a hundred, at least)" : ""}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <Link
+                    href="/vaults"
+                    className="border-border text-foreground hover:bg-muted inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
+                  >
+                    Open vaults
+                  </Link>
+                </div>
               </section>
             )}
           </div>
@@ -263,21 +323,21 @@ function Gauge({
   href,
 }: {
   label: string;
-  value: number | null;
+  value: number | string | null;
   warn?: boolean;
-  href?: string;
+  href?: string | undefined;
 }) {
   const body = (
-    <>
+    <div className="flex flex-col">
+      <dt className="microcap order-2 mt-2.5 text-[11px]">{label}</dt>
       <dd
-        className={`text-3xl leading-none font-medium tracking-[-0.02em] tabular-nums ${
+        className={`order-1 font-mono text-4xl leading-none tracking-[-0.02em] tabular-nums ${
           warn ? "text-warning" : "text-foreground"
         } ${value == null ? "text-faint" : ""}`}
       >
         {value == null ? "—" : value}
       </dd>
-      <dt className="microcap mt-2.5 text-[11px]">{label}</dt>
-    </>
+    </div>
   );
   if (!href) return <div className="px-1 lg:px-2">{body}</div>;
   return (
@@ -296,7 +356,7 @@ function CustodyRow({ entry: e }: { entry: AuditEntry }) {
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3">
       <time
         dateTime={e.createdAt}
-        className="text-faint w-[7.25rem] shrink-0 font-mono text-[12px] tabular-nums"
+        className="text-faint w-40 shrink-0 font-mono text-[12px] whitespace-nowrap tabular-nums"
       >
         {formatDateTime(e.createdAt)}
       </time>
@@ -304,14 +364,14 @@ function CustodyRow({ entry: e }: { entry: AuditEntry }) {
         {e.actorEmail || "System"}
       </span>
       <span
-        className={`font-mono text-[12px] tabular-nums ${
+        className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[12px] tabular-nums ${
           tone === "error"
-            ? "text-error"
+            ? "border-error/30 text-error"
             : tone === "sage"
-              ? "text-sage"
+              ? "border-sage-line text-sage"
               : tone === "lav"
-                ? "text-lav"
-                : "text-muted-foreground"
+                ? "border-lav/30 text-lav"
+                : "border-border-subtle text-muted-foreground"
         }`}
       >
         {e.action}

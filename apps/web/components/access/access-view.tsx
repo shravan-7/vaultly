@@ -211,7 +211,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
           <EmptyState
             icon={KeyRound}
             title="No grants match"
-            description={`Members and viewers of ${workspace.name} open the vaults they're granted. None match these filters.`}
+            description={`Grants in ${workspace.name} open vaults for members and viewers — owners and admins don't need one. None match these filters.`}
           />
         ) : (
           <>
@@ -343,11 +343,11 @@ function MyAccessList() {
           </p>
         ) : mine.data.grants.length === 0 ? (
           <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
-            You haven&rsquo;t been granted any vaults. Locked vaults in{" "}
+            You haven&rsquo;t been granted any vaults yet. Any locked vault shows a{" "}
             <Link href="/vaults" className="text-sage underline">
-              Vaults
+              Request access
             </Link>{" "}
-            have a &ldquo;Request access&rdquo; button.
+            button in its page.
           </p>
         ) : (
           <ul

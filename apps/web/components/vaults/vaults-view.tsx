@@ -1,15 +1,15 @@
 "use client";
 
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Plus, Search, Vault as VaultIcon } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
-import { accessEndsLabel, useNow } from "@/lib/access/expiry";
+import { accessEnds, useNow } from "@/lib/access/expiry";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
-import { useVaults } from "@/lib/vaults/hooks";
+import { useVaultsPages } from "@/lib/vaults/hooks";
 import type { Vault, Workspace } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultSwatch } from "./vault-swatch";
@@ -70,9 +70,33 @@ function VaultList({
 }) {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search.trim());
-  const { data, isPending, isError, refetch } = useVaults(deferredSearch);
-  const vaults = data?.vaults ?? [];
+  const {
+    data,
+    isPending,
+    isFetching,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useVaultsPages(deferredSearch);
+  const vaults = (data?.pages ?? []).flatMap((page) => page.vaults);
+  const total = data?.pages[0]?.meta.total ?? 0;
   const searching = deferredSearch !== "";
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
+  // "/" focuses the search, like the registries this page learned from.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && /^(input|textarea|select)$/i.test(target.tagName)) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   if (!isPending && !isError && vaults.length === 0 && !searching) {
     return (
@@ -108,9 +132,10 @@ function VaultList({
           className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
         />
         <input
+          ref={searchRef}
           type="search"
           aria-label="Search vaults"
-          placeholder="Search vaults"
+          placeholder="Search vaults — press / to focus"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           className={`${fieldStyles} pl-9`}
@@ -122,11 +147,23 @@ function VaultList({
       ) : isError ? (
         <LoadError what="vaults" onRetry={() => void refetch()} />
       ) : vaults.length === 0 ? (
-        <p className="text-muted-foreground border-border rounded-lg border px-5 py-8 text-center text-[14px]">
-          No vaults match &ldquo;{deferredSearch}&rdquo;.
-        </p>
+        <div className="text-muted-foreground border-border rounded-lg border px-5 py-8 text-center text-[14px]">
+          <p>No vaults match &ldquo;{deferredSearch}&rdquo;.</p>
+          <button
+            type="button"
+            onClick={() => setSearch("")}
+            className="text-sage hover:bg-sage-wash mt-3 inline-flex h-8 items-center justify-center rounded-lg px-3 text-[12.5px] font-medium transition-colors"
+          >
+            Clear search
+          </button>
+        </div>
       ) : (
-        <ul className="border-border divide-border-subtle divide-y rounded-lg border">
+        <ul
+          aria-live="polite"
+          className={`border-border divide-border-subtle divide-y rounded-lg border transition-opacity ${
+            isFetching && !isPending ? "opacity-60" : ""
+          }`}
+        >
           {vaults.map((vault) => (
             <li key={vault.id}>
               {vault.access === "none" ? (
@@ -141,6 +178,7 @@ function VaultList({
               ) : (
                 <Link
                   href={`/vaults/${vault.id}`}
+                  aria-label={rowName(vault)}
                   className="hover:bg-muted group flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
@@ -150,13 +188,45 @@ function VaultList({
           ))}
         </ul>
       )}
-      {data && data.meta.total > vaults.length && (
-        <p className="text-faint font-mono text-[12px] tabular-nums">
-          Showing {vaults.length} of {data.meta.total} — refine the search to narrow it down.
-        </p>
+      {total > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p aria-live="polite" className="text-faint text-[12.5px]">
+            {vaults.length} of {total} vaults
+          </p>
+          {hasNextPage && (
+            <button
+              type="button"
+              onClick={() => void fetchNextPage()}
+              disabled={isFetchingNextPage}
+              className={buttonStyles.ghost}
+            >
+              {isFetchingNextPage ? "Loading…" : "Show more"}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
+}
+
+/** The row's accessible name: the vault, its count, and its date — separated. */
+function rowName(vault: Vault): string {
+  const count = vault.secretCount ?? 0;
+  return `${vault.name} — ${count} ${count === 1 ? "secret" : "secrets"} — created ${formatDate(vault.createdAt)}`;
+}
+
+/** A grant's end, phrased for the row: "Expires in 45 min" / "Access ended" / "Access until …". */
+function accessEndsLabelPhrase(expiresAt: string, now: number): string {
+  const ends = accessEnds(expiresAt, now);
+  return ends.startsWith("expires") ? `E${ends.slice(1)}` : `Access ${ends}`;
+}
+
+/** Which state color the grant's end carries: warning when it counts down, error once ended. */
+function accessTone(expiresAt: string, now: number): "warning" | "error" | "quiet" {
+  const ends = accessEnds(expiresAt, now);
+  if (ends === "ended") return "error";
+  if (ends.startsWith("expires")) return "warning";
+  return "quiet";
 }
 
 /**
@@ -177,15 +247,23 @@ function VaultRowBody({ vault }: { vault: Vault }) {
           </span>
         )}
         {vault.access === "granted" && vault.accessExpiresAt && (
-          <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
-            {accessEndsLabel(vault.accessExpiresAt, now)}
+          <span
+            className={`mt-0.5 block font-mono text-[12px] tabular-nums ${
+              accessTone(vault.accessExpiresAt, now) === "warning"
+                ? "text-warning"
+                : accessTone(vault.accessExpiresAt, now) === "error"
+                  ? "text-error"
+                  : "text-faint"
+            }`}
+          >
+            {accessEndsLabelPhrase(vault.accessExpiresAt, now)}
           </span>
         )}
       </span>
       {locked ? (
         <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-[12.5px]">
           <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
-          No access
+          No access · request
         </span>
       ) : (
         <span className="text-foreground shrink-0 text-right font-mono text-[12.5px] tabular-nums">

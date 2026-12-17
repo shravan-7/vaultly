@@ -102,12 +102,13 @@ export function useExtendSecret(vaultId: string, id: string) {
 }
 
 /** The next secrets to expire, across the vaults the user can open. */
-export function useExpiringSecrets(limit: number) {
+export function useExpiringSecrets(limit: number, refetchInterval?: number) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(current?.id, "secrets", "expiring", limit),
     queryFn: () => secretService.expiring(limit),
     enabled: !!current,
+    refetchInterval: refetchInterval ?? false,
   });
 }
 

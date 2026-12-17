@@ -10,11 +10,11 @@ import type { ShareLink, ShareState, ShareStatusFilter } from "@/types";
 import { ShareLinkSheet } from "./share-link-sheet";
 
 const STATE_STYLE: Record<ShareState, string> = {
-  active: "border-sage-line text-sage",
-  expired: "border-border text-faint",
-  exhausted: "border-border text-faint",
-  revoked: "border-error text-error",
-  locked: "border-error text-error",
+  active: "text-sage",
+  expired: "text-faint",
+  exhausted: "text-faint",
+  revoked: "text-error",
+  locked: "text-error",
 };
 
 /** "3 / 5 views", or "3 views" when the link has no limit. */
@@ -68,7 +68,7 @@ export function ShareLinkList({
         {links.map((l) => (
           <li key={l.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
             <span
-              className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[11px] tracking-[0.1em] uppercase tabular-nums ${STATE_STYLE[l.state]}`}
+              className={`w-16 shrink-0 font-mono text-[12.5px] lowercase tabular-nums ${STATE_STYLE[l.state]}`}
             >
               {l.state}
             </span>

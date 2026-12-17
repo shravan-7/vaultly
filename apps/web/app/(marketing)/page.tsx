@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DemoReveal } from "@/components/marketing/demo-reveal";
 import { PrimaryCta } from "@/components/marketing/cta-button";
+import { CopyCommand } from "@/components/marketing/copy-command";
 import { LICENSE_SPDX } from "@/lib/site";
 import { getSourceUrl } from "@/lib/site-server";
 
 export const metadata: Metadata = {
   title: {
-    default: "Vaultly - Sealed credential sharing for engineering teams",
-    template: "%s | Vaultly",
+    absolute: "Vaultly — Sealed credential sharing for engineering teams",
   },
   description:
     "Vaultly seals every credential in tamper-evident storage. AES-256-GCM encryption, approval-gated access, and an append-only audit trail that shows who opened what, when.",
@@ -30,6 +30,13 @@ const selfHosted: Array<[string, string]> = [
   ["Your data", "never leaves your server"],
 ];
 
+const install: Array<[cmd: string, note?: string]> = [
+  ["git clone https://github.com/shravan-7/vaultly"],
+  ["cd vaultly/deploy"],
+  ["./init-env.sh vault.example.com"],
+  ["docker compose up -d", "# postgres · redis · api · worker · web · caddy"],
+];
+
 const lifecycle: Array<{ step: string; title: string; line: string }> = [
   {
     step: "01",
@@ -49,7 +56,7 @@ const lifecycle: Array<{ step: string; title: string; line: string }> = [
   {
     step: "04",
     title: "Share",
-    line: "A link goes out cross-org with optional password and TTL; no account needed on the other end.",
+    line: "A link goes out cross-org with optional password and expiry; no account needed on the other end.",
   },
 ];
 
@@ -143,15 +150,21 @@ export default async function HomePage() {
                 just always know.
               </p>
               <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center">
-                <PrimaryCta href="/signup">Start a vault · free</PrimaryCta>
+                <PrimaryCta href="/signup">Start a vault</PrimaryCta>
                 <Link
                   href="/security"
                   className="text-muted-foreground decoration-sage-line hover:text-foreground inline-flex h-12 items-center justify-center px-2 text-sm underline underline-offset-[6px] transition-colors sm:h-14"
                 >
                   Read the security spec
                 </Link>
+                <Link
+                  href="#install"
+                  className="text-muted-foreground hover:text-foreground inline-flex h-12 items-center justify-center px-2 text-sm underline underline-offset-[6px] transition-colors sm:h-14"
+                >
+                  Self-host it
+                </Link>
               </div>
-              <p className="microcap mt-8">Open source · no plans · two minutes to first secret</p>
+              <p className="microcap mt-8">Open source · AGPL-3.0 · two minutes to first secret</p>
             </div>
 
             <div className="min-w-0 lg:col-span-6">
@@ -270,16 +283,21 @@ export default async function HomePage() {
               </div>
             ))}
           </div>
-          <div className="mt-8 inline-flex items-center gap-3">
-            <span className="border-sage-line text-sage rounded-md border px-2.5 py-1 font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
-              stamped: encrypted at rest
-            </span>
-            <span className="text-faint font-mono text-[12px] tabular-nums">
-              on every stored version
-            </span>
-          </div>
+          <p className="text-sage mt-8 text-[13px]">
+            encrypted before storage · on every stored version
+          </p>
         </div>
       </section>
+
+      {/* A quiet path forward, mid-scroll (mobile has no header CTA). */}
+      <div className="border-border-subtle border-b py-8 text-center">
+        <Link
+          href="/signup"
+          className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-[6px] transition-colors"
+        >
+          Start a vault
+        </Link>
+      </div>
 
       {/* Open source: run it yourself. */}
       <section id="install" className="border-border-subtle bg-panel border-b">
@@ -308,22 +326,27 @@ export default async function HomePage() {
             <div>
               <p className="microcap mb-3.5">Installation · two minutes to first secret</p>
               <div className="border-border bg-card rounded-lg border p-5 font-mono text-[12.5px] leading-loose tabular-nums">
-                <span className="text-faint">$</span> git clone{" "}
-                <span className="text-sage">{sourceUrl.replace(/^https?:\/\//, "")}</span>
-                <br />
-                <span className="text-faint">$</span>{" "}
-                <span className="text-foreground">docker compose up -d</span>{" "}
-                <span className="text-faint"># postgres · redis · api · web</span>
-                <br />
-                <span className="text-faint">$</span>{" "}
-                <span className="text-foreground">make migrate-up</span>
-                <br />
-                <span className="text-faint">$</span> open http://localhost:3000{" "}
-                <span className="text-faint"># start a vault</span>
+                {install.map(([cmd, note]) => (
+                  <div key={cmd} className="flex items-center gap-1">
+                    <span className="text-faint shrink-0 select-none">$</span>
+                    <span className={cmd.startsWith("git") ? "text-sage" : "text-foreground"}>
+                      {cmd}
+                    </span>
+                    {note && <span className="text-faint hidden pl-2 sm:inline">{note}</span>}
+                    <CopyCommand command={cmd} />
+                  </div>
+                ))}
               </div>
               <p className="text-muted-foreground mt-4 max-w-[44ch] text-[13.5px] leading-relaxed">
-                One compose file, three dependencies, your master key. If you can run a database,
-                you can run Vaultly.
+                One compose file, one script, your master key. Bring a domain for TLS (Caddy
+                terminates it); everything else starts itself —{" "}
+                <a
+                  href={`${sourceUrl}/tree/main/deploy`}
+                  className="decoration-sage-line text-foreground underline underline-offset-[4px]"
+                >
+                  the deploy directory
+                </a>{" "}
+                in the source has the smoke test to prove it.
               </p>
             </div>
           </div>
@@ -346,10 +369,10 @@ export default async function HomePage() {
           </h2>
           <p className="text-muted-foreground mx-auto mt-5 max-w-[44ch] leading-relaxed">
             Self-hosted, open source, sealed under your own key. From zero to first secret in two
-            minutes; the first vault is free — and it always will be.
+            minutes. No plans, no limits — every feature, on the server you choose.
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-            <PrimaryCta href="/signup">Start a vault · free</PrimaryCta>
+            <PrimaryCta href="/signup">Start a vault</PrimaryCta>
             <Link
               href="/signin"
               className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-[6px] transition-colors"

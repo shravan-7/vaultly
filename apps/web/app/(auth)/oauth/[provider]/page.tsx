@@ -54,8 +54,8 @@ export default function ProviderSignInPage() {
   }, [router]);
 
   return (
-    <div className="reveal-dawn">
-      <div className="bg-card shadow-card border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
+    <div>
+      <div className="bg-card border-border-subtle rounded-lg border px-6 py-8 sm:px-8">
         <div className="mb-8">
           <Link
             href="/"
@@ -85,6 +85,7 @@ export default function ProviderSignInPage() {
               methods={phase.methods}
               onSignedIn={() => router.replace(next ?? "/dashboard")}
               onExpired={(message) => setPhase({ kind: "failed", message })}
+              onUseDifferentAccount={() => router.replace("/signin")}
             />
           )}
           {phase.kind === "failed" && (

@@ -39,7 +39,7 @@ export function SidebarNav({
     enabled: isAuthenticated,
   });
   const workspaceReady = (memberships?.data?.length ?? 0) > 0;
-  const pendingCount = usePendingRequestsCount(workspaceReady);
+  const { count: pendingCount } = usePendingRequestsCount(workspaceReady);
   const allowed = useCan();
 
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -30,6 +30,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   // Two-factor on (Slice 4.2): the password checked out; a code finishes.
   const [challenge, setChallenge] = useState<{ mfaToken: string; methods: string[] } | null>(null);
+  // The account the challenge belongs to (echoed in the step, Slice 4.2)
+  // and where focus lands when the step is left behind.
+  const [challengeEmail, setChallengeEmail] = useState("");
+  const emailRef = useRef<HTMLInputElement | null>(null);
   // Arriving from a password reset (Slice 2.2): every session was signed out.
   // Where to go after signing in: a same-site ?next= (an invite), else the
   // dashboard.
@@ -55,6 +59,7 @@ export default function LoginPage() {
       password: "",
     },
   });
+  const emailField = register("email");
 
   const onSubmit = async (data: LoginForm) => {
     setError(null);
@@ -66,6 +71,7 @@ export default function LoginPage() {
       // HttpOnly cookie. Throws on failure so we can inspect the error code.
       const outcome = await login(data);
       if ("mfaToken" in outcome) {
+        setChallengeEmail(data.email);
         setChallenge(outcome);
         return;
       }
@@ -77,11 +83,9 @@ export default function LoginPage() {
         setError("Please verify your email before signing in.");
       } else if (errorCode === "invalid_credentials") {
         setError("Invalid email or password.");
-      } else if (errorCode === "account_locked") {
-        setError(
-          "Account temporarily locked due to too many failed attempts. Please try again later.",
-        );
       } else {
+        // account_locked and anything else: the API's message carries the
+        // recovery path (lockouts say "or reset your password").
         setError(getErrorMessage(err));
       }
     } finally {
@@ -92,8 +96,8 @@ export default function LoginPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="reveal-dawn">
-        <div className="bg-card shadow-card border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
+      <div>
+        <div className="bg-card border-border-subtle rounded-lg border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -106,16 +110,13 @@ export default function LoginPage() {
             <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">
               Open your vault
             </h1>
-            <p className="text-muted-foreground mt-2 font-mono text-[12.5px] tabular-nums">
-              every opening is logged · access is revocable
+            <p className="text-muted-foreground mt-2 text-[13px]">
+              Every opening is logged · access is revocable.
             </p>
           </div>
 
           {justReset && !error && (
-            <p
-              role="status"
-              className="text-foreground mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
-            >
+            <p role="status" className="text-foreground mb-6 text-[13px] leading-relaxed">
               Password changed, and every device was signed out. Sign in with your new password.
             </p>
           )}
@@ -142,11 +143,16 @@ export default function LoginPage() {
           {challenge ? (
             <TwoFactorStep
               mfaToken={challenge.mfaToken}
+              email={challengeEmail}
               methods={challenge.methods}
               onSignedIn={() => router.push(next ?? "/dashboard")}
               onExpired={(message) => {
                 setChallenge(null);
                 setError(message);
+              }}
+              onUseDifferentAccount={() => {
+                setChallenge(null);
+                emailRef.current?.focus();
               }}
             />
           ) : (
@@ -154,9 +160,7 @@ export default function LoginPage() {
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
               <div>
                 <label htmlFor="email">
-                  <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
-                    Email
-                  </span>
+                  <span className="microcap block">Email</span>
                 </label>
                 <input
                   id="email"
@@ -165,8 +169,14 @@ export default function LoginPage() {
                   disabled={isLoading}
                   aria-invalid={errors.email ? true : undefined}
                   aria-describedby={errors.email ? "email-error" : undefined}
-                  {...register("email")}
-                  className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage-fill mt-2 w-full rounded-sm border px-3 py-2.5 font-mono text-[13px] tabular-nums transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                  {...emailField}
+                  ref={(el) => {
+                    // Compose: react-hook-form's registration and our focus
+                    // target are the same input.
+                    emailRef.current = el;
+                    emailField.ref(el);
+                  }}
+                  className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage-fill mt-2 w-full rounded-lg border px-3 py-2.5 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   placeholder="you@example.com"
                 />
                 {errors.email && (
@@ -182,13 +192,11 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-baseline justify-between">
                   <label htmlFor="password">
-                    <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
-                      Password
-                    </span>
+                    <span className="microcap block">Password</span>
                   </label>
                   <Link
                     href="/forgot-password"
-                    className="decoration-sage-wash text-sage hover:text-foreground font-mono text-[12px] tabular-nums underline underline-offset-[4px] transition-colors"
+                    className="decoration-sage-wash text-sage hover:text-foreground text-[12.5px] underline underline-offset-[4px] transition-colors"
                   >
                     Forgot password?
                   </Link>
@@ -202,7 +210,7 @@ export default function LoginPage() {
                     aria-invalid={errors.password ? true : undefined}
                     aria-describedby={errors.password ? "password-error" : undefined}
                     {...register("password")}
-                    className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage-fill w-full rounded-sm border px-3 py-2.5 pr-14 font-mono text-[13px] tabular-nums transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                    className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage-fill w-full rounded-lg border px-3 py-2.5 pr-14 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     placeholder="••••••••"
                   />
                   <button
@@ -232,7 +240,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50"
+                className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
               >
                 {isLoading ? (
                   <>
@@ -251,7 +259,7 @@ export default function LoginPage() {
                         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                       />
                     </svg>
-                    Opening...
+                    Signing in…
                   </>
                 ) : (
                   "Sign in"
@@ -259,15 +267,15 @@ export default function LoginPage() {
               </button>
             </form>
           )}
-          {!challenge && <ProviderButtons next={next} disabled={isLoading} />}
+          <ProviderButtons next={next} disabled={isLoading} />
 
-          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center font-mono text-[12.5px] tabular-nums">
+          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center text-[13px]">
             No vault yet?{" "}
             <Link
               href="/signup"
               className="decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors"
             >
-              Start one — free
+              Start one
             </Link>
           </div>
         </div>

@@ -70,7 +70,7 @@ export function MarketingHeader() {
                 href={item.href}
                 aria-current={current ? "page" : undefined}
                 className={`text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium transition-colors ${
-                  current ? "text-foreground" : ""
+                  current ? "text-sage hover:text-sage" : ""
                 }`}
               >
                 {item.label}

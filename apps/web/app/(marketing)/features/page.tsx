@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PrimaryCta } from "@/components/marketing";
+import { CategoryIndex } from "@/components/marketing/category-index";
+import { PrimaryCta } from "@/components/marketing/cta-button";
 
 export const metadata: Metadata = {
   title: "Features",
@@ -51,7 +52,7 @@ const CATEGORIES = [
       },
       {
         name: "Tenant isolation",
-        line: "Workspace-scoped data separation on every query; no cross-tenant access paths exist.",
+        line: "Workspace-scoped data separation on every query; no cross-workspace access paths exist.",
       },
     ],
   },
@@ -70,7 +71,7 @@ const CATEGORIES = [
       },
       {
         name: "Expiring links",
-        line: "Links carry a TTL and die on schedule; opening one is logged like any other access.",
+        line: "Links carry an expiry and die on schedule; opening one is logged like any other access.",
       },
     ],
   },
@@ -96,11 +97,11 @@ const CATEGORIES = [
   {
     id: "platform",
     title: "Platform",
-    intro: "The interfaces that exist today, and their boundaries.",
+    intro: "The interfaces that exist today.",
     features: [
       {
         name: "REST API",
-        line: "A hand-written OpenAPI 3.1 spec with Swagger UI covers every endpoint.",
+        line: "A hand-written OpenAPI 3.1 spec covers every endpoint (docs/API_SPEC.md in the source); a Swagger UI serves it outside production.",
       },
       {
         name: "Rate limiting",
@@ -119,37 +120,23 @@ export default function FeaturesPage() {
     <main id="main" className="text-foreground min-h-screen font-sans">
       {/* Header */}
       <section className="border-border border-b">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <h1 className="max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             Everything the vault does, itemized.
           </h1>
           <p className="text-faint mt-5 font-mono text-[12px] tracking-[0.1em] uppercase tabular-nums">
-            feature manifest · rev 2026-08
+            feature manifest · rev 2026-12
           </p>
           <p className="text-muted-foreground mt-6 max-w-[52ch] text-lg leading-relaxed">
-            No roadmap items dressed as features. Every line below ships in the product today — and
-            the list is organized the way a team actually uses it: store, grant, open, share, audit.
+            No roadmap items dressed as features. Every line below ships in the product today — open
+            source (AGPL-3.0), self-hosted under your own master key, and organized the way a team
+            actually uses it: store, grant, share, audit, and the platform underneath.
           </p>
         </div>
       </section>
 
-      {/* Category jump strip — sealed stock, seated under the 72px bar.
- Below lg the manifest is wider than the stock, so it scrolls;
- the right edge tears off into the hatch to say so. */}
-      <nav aria-label="Categories" className="border-border sticky top-18 z-30 border-b">
-        <div className="mx-auto flex max-w-7xl gap-6 overflow-x-auto overscroll-x-contain px-4 py-3 max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-36px),transparent)] sm:px-6 lg:px-8">
-          {CATEGORIES.map((category, i) => (
-            <a
-              key={category.id}
-              href={`#${category.id}`}
-              className="text-muted-foreground hover:text-foreground shrink-0 font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums transition-colors"
-            >
-              <span className="text-faint mr-2">{String(i + 1).padStart(2, "0")}</span>
-              {category.title}
-            </a>
-          ))}
-        </div>
-      </nav>
+      {/* The sticky index: grounded, tappable, and current. */}
+      <CategoryIndex categories={CATEGORIES} />
 
       {/* Categories, as ruled manifests */}
       {CATEGORIES.map((category, i) => (
@@ -158,7 +145,7 @@ export default function FeaturesPage() {
           id={category.id}
           className={`border-border scroll-mt-32 border-b ${i % 2 === 1 ? "bg-panel" : ""}`}
         >
-          <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
             <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
               <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
                 {category.title}
@@ -188,16 +175,16 @@ export default function FeaturesPage() {
 
       {/* Close */}
       <section>
-        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
           <div className="border-border rounded-lg border px-6 py-12 sm:px-12">
             <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto]">
               <div>
                 <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
-                  The manifest is short. The vault is free.
+                  The manifest is short. The vault is yours.
                 </h2>
                 <p className="text-muted-foreground mt-4 max-w-[48ch] leading-relaxed">
-                  One vault, twenty secrets, five members, and the full audit log — no card, two
-                  minutes.
+                  Every feature above ships on the server you choose — no tiers, no quotas, no card.
+                  Two minutes to the first secret.
                 </p>
               </div>
               <div className="flex flex-col gap-4 sm:flex-row lg:justify-end">
@@ -207,7 +194,7 @@ export default function FeaturesPage() {
                 >
                   Read the security spec
                 </Link>
-                <PrimaryCta href="/signup">Start a vault — free</PrimaryCta>
+                <PrimaryCta href="/signup">Start a vault</PrimaryCta>
               </div>
             </div>
           </div>

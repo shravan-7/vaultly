@@ -201,6 +201,7 @@ Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chip
 - **The opened value** (`OpenedSheet` / `.dawn-sweep`): panel ground, sage-line border, mono values, countdown line, "open recorded" mark. The product's thesis in one component.
 - **The gauge** (dashboard): mono 36px numeral + microcap label, warning amber when the count needs a decision.
 - **Status labels**: quiet mono or microcap words in the state's color (`expires in 3 days`, `revoked`, `waiting`).
+- **Vault badges** are identity, never state: six muted tones (indigo, lavender, rose, steel, umber, slate) — no green (sage owns it), no amber (warning owns it), no red (error owns it).
 - **Sage mark** (`public/logo.svg`, `.sage-avatar`): round pastel chip with the ink V; avatars reuse it for initials.
 
 ## Assets
@@ -218,7 +219,7 @@ All rasters are self-authored: the mark is a hand-written SVG (`public/logo.svg`
 
 ### Don't:
 - **Don't** add indicator dots, lamps, stamps, or icon-state badges — that vocabulary is retired.
-- **Don't** flood with pastel: no pastel panels, gradients, or full-accent bands; washes ≤12%, lines ≤45%.
+- **Don't** flood with pastel: no pastel panels, no gradient *fills*, no full-accent bands; washes ≤12%, lines ≤45%. One exception is sanctioned: a single ambient radial wash per page may sit behind the hero or the close (sage or lavender, ≤12% alpha, fading to transparent within ~700px) — the calm equivalent of a spotlight, never a band.
 - **Don't** exceed 600 heading weight, or put shadows on non-floating cards.
 - **Don't** invent customers, metrics, or compliance claims; no pricing — the product is open source with no live billing.
 - **Don't** animate anything beyond the reveal (and the rail's functional width change); reduced-motion users must see nothing move.

@@ -64,9 +64,10 @@ function VaultBody({ vault }: { vault: Vault }) {
                   type="button"
                   className={buttonStyles.outline}
                   onClick={() => setExporting(true)}
+                  disabled={exporting}
                 >
                   <Download size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Export
+                  {exporting ? "Exporting…" : "Export CSV"}
                 </button>
               )}
               {allowed("manage_vaults") && (
@@ -96,8 +97,7 @@ function VaultBody({ vault }: { vault: Vault }) {
       <dl className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[12px] tabular-nums">
         <div className="flex items-center gap-2">
           <dt className="sr-only">Color</dt>
-          <VaultSwatch color={vault.color} />
-          <dd>{vault.color}</dd>
+          <VaultSwatch color={vault.color} size="lg" />
         </div>
         <div className="flex gap-1.5">
           <dt>secrets</dt>

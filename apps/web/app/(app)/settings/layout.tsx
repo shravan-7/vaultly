@@ -18,7 +18,7 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
     <div className="mx-auto max-w-5xl">
       <PageHeader
         title="Settings"
-        description="Your account and your workspace: who you are, how you sign in, who belongs, and what the vault costs."
+        description="Your account and your workspace: who you are, how you sign in, and who belongs."
       />
       <div className="mt-8 grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
         <SettingsNav />

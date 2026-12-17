@@ -349,11 +349,11 @@ function MyRequests() {
           <LoadError what="your requests" onRetry={() => void mine.refetch()} />
         ) : mine.data.length === 0 ? (
           <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
-            You haven&rsquo;t asked for any vaults. Locked vaults in{" "}
+            You haven&rsquo;t asked for any vaults yet. Any locked vault shows a{" "}
             <Link href="/vaults" className="text-sage underline">
-              Vaults
+              Request access
             </Link>{" "}
-            have a &ldquo;Request access&rdquo; button.
+            button in its page.
           </p>
         ) : (
           <ul

@@ -71,23 +71,27 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
             </ul>
           </nav>
 
-          <div className="lg:col-span-3">
-            <h3 className="microcap text-[11px]">Spec</h3>
-            <dl className="mt-4 space-y-2 font-mono text-[12px] tabular-nums">
-              <div className="border-border-subtle flex justify-between gap-4 border-b pb-2">
-                <dt className="text-muted-foreground">Cipher</dt>
-                <dd className="text-foreground">AES-256-GCM</dd>
-              </div>
-              <div className="border-border-subtle flex justify-between gap-4 border-b pb-2">
-                <dt className="text-muted-foreground">Audit</dt>
-                <dd className="text-foreground">append-only</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Isolation</dt>
-                <dd className="text-foreground">workspace</dd>
-              </div>
-            </dl>
-          </div>
+          <nav className="lg:col-span-3" aria-label="Run it yourself">
+            <h3 className="microcap text-[11px]">Run it yourself</h3>
+            <ul className="mt-4 space-y-2.5">
+              <li>
+                <Link
+                  href="/#install"
+                  className="text-muted-foreground hover:text-foreground text-[13.5px] transition-colors"
+                >
+                  Install in two minutes
+                </Link>
+              </li>
+              <li>
+                <a
+                  href={`${sourceUrl}/tree/main/deploy`}
+                  className="text-muted-foreground hover:text-foreground text-[13.5px] transition-colors"
+                >
+                  The deploy directory
+                </a>
+              </li>
+            </ul>
+          </nav>
         </div>
 
         <div className="border-border-subtle mt-12 flex flex-col items-start justify-between gap-3 border-t pt-6 sm:flex-row sm:items-center">

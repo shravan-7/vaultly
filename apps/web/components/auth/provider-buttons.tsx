@@ -27,9 +27,7 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
     <div className="mt-6">
       <div className="flex items-center gap-3" aria-hidden="true">
         <span className="bg-border-subtle h-px flex-1" />
-        <span className="text-muted-foreground font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums">
-          or
-        </span>
+        <span className="microcap">or</span>
         <span className="bg-border-subtle h-px flex-1" />
       </div>
       <div className="mt-5 space-y-3">
@@ -38,7 +36,7 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
             key={provider}
             href={oauthService.signInUrl(provider, next)}
             aria-disabled={disabled || undefined}
-            className="border-border-subtle bg-card text-foreground hover:border-sage-fill inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-sm border px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="border-border-subtle bg-card text-foreground hover:border-sage-fill hover:bg-muted inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             <ProviderMark provider={provider} />
             Continue with {PROVIDER_NAMES[provider]}

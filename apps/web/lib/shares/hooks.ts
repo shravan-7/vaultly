@@ -6,12 +6,16 @@ import { shareService, type ShareInput } from "@/services/shares";
 import type { ShareStatusFilter } from "@/types";
 
 /** Share links in the current workspace (or for one secret). */
-export function useShareLinks(params: { secretId?: string; status?: ShareStatusFilter }) {
+export function useShareLinks(
+  params: { secretId?: string; status?: ShareStatusFilter },
+  refetchInterval?: number,
+) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(current?.id, "share-links", params),
     queryFn: () => shareService.list(params),
     enabled: !!current,
+    refetchInterval: refetchInterval ?? false,
   });
 }
 

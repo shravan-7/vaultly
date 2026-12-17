@@ -32,3 +32,15 @@ export function getErrorCode(error: unknown): string | null {
   const err = error as ErrorResponse;
   return err.response?.data?.error?.code ?? null;
 }
+
+/** Field-level validation details when the API sent them, for inline placement. */
+export function getErrorDetails(error: unknown): Array<{ field: string; message: string }> | null {
+  const errorData = (error as ErrorResponse).response?.data?.error;
+  if (errorData && Array.isArray(errorData.details) && errorData.details.length > 0) {
+    return errorData.details.filter(
+      (detail): detail is { field: string; message: string } =>
+        typeof detail.field === "string" && typeof detail.message === "string",
+    );
+  }
+  return null;
+}

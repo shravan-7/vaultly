@@ -18,7 +18,7 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   const dialog = page.getByRole("dialog", { name: "New vault" });
   await dialog.getByLabel("Name").fill("Production");
   await dialog.getByLabel(/Description/).fill("Payments stack");
-  await dialog.getByRole("radio", { name: "Teal" }).click();
+  await dialog.getByRole("radio", { name: "Steel" }).click();
   const created = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/api/v1/vaults"),
   );
@@ -28,7 +28,6 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   await page.waitForURL(/\/vaults\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { name: "Production" })).toBeVisible();
   await expect(page.getByText("Payments stack")).toBeVisible();
-  await expect(page.getByText("#14b8a6")).toBeVisible();
   await expect(page.getByRole("heading", { name: "No secrets yet" })).toBeVisible();
 
   // Edit name, description and color.
@@ -36,11 +35,11 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   const edit = page.getByRole("dialog", { name: "Edit vault" });
   await edit.getByLabel("Name").fill("Prod");
   await edit.getByLabel(/Description/).fill("All production creds");
-  await edit.getByRole("radio", { name: "Orange" }).click();
+  await edit.getByRole("radio", { name: "Umber" }).click();
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).toBeHidden();
   await expect(page.getByRole("heading", { name: "Prod" })).toBeVisible();
-  await expect(page.getByText("#f97316")).toBeVisible();
+  await expect(page.getByText("All production creds")).toBeVisible();
 
   // The list shows it with its secret count; a second vault, then search.
   await page.getByRole("link", { name: "Vaults" }).first().click();
