@@ -19,19 +19,22 @@ colors:
   lavender-wash: "rgba(182,174,222,0.11)"
   warning: "#D9AC62"
   error: "#D98A90"
-  # Light theme — quiet paper, deepened accents
-  light-background: "#F3F4F6"
-  light-panel: "#EAECF0"
+  # Light theme — quiet warm paper, chroma-carrying accents, ink pill
+  light-background: "#F6F6F2"
+  light-panel: "#E9E9E3"
   light-card: "#FFFFFF"
   light-foreground: "#23282E"
-  light-muted-foreground: "#5A626A"
-  light-faint: "#5C646C"
-  light-sage: "#4A6350"
+  light-muted-foreground: "#4D555E"
+  light-faint: "#636C75"
+  light-sage: "#2F6A3E"
   light-sage-fill-hover: "#9BBFA0"
-  light-sage-wash: "rgba(86,116,89,0.10)"
-  light-sage-line: "rgba(86,116,89,0.45)"
+  light-sage-wash: "rgba(47,106,62,0.12)"
+  light-sage-line: "rgba(47,106,62,0.30)"
+  light-sage-pill: "#1F3324"
+  light-sage-pill-foreground: "#CFE6D1"
+  light-sage-pill-hover: "#2A4231"
   light-lavender: "#6F66AD"
-  light-warning: "#7D5715"
+  light-warning: "#8A5A0C"
   light-error: "#B0464E"
 typography:
   scale:
@@ -109,12 +112,13 @@ components:
 
 **Creative North Star: "Kept Quietly"**
 
-Vaultly's interface is a calm registry. The ground is charcoal (or quiet paper in the light variant); surfaces are flat hairline cards; and exactly one pastel — sage — carries interaction (primary actions, selection, focus). A second pastel, lavender, whispers where information needs a mark ("open recorded", the production environment). State is **quiet text labels in the state's color** — never dots, never stamps. The whole page is still unless something genuinely happens, and when it does — a secret revealed — the product shows its thesis in one authored motion: values fade in behind a soft sage dawn, a thin line counts down to the re-seal, and the open is already recorded in the ledger.
+Vaultly's interface is a calm registry. The ground is charcoal (or quiet paper in the light variant); surfaces are flat hairline cards; and exactly one accent family — sage — carries interaction (the primary pill, selection, focus). A second pastel, lavender, whispers where information needs a mark ("open recorded", the production environment). State is **quiet text labels in the state's color** — never dots, never stamps. The whole page is still unless something genuinely happens, and when it does — a secret revealed — the product shows its thesis in one authored motion: values fade in behind a soft sage dawn, a thin line counts down to the re-seal, and the open is already recorded in the ledger.
 
 The system refuses both the SaaS-default look (gradient heroes, icon-in-tinted-square bento grids, full-accent bands) and the previous "Security Envelope" vocabulary (hatches, stamps, perforations, torn edges, evidence seals). Pastels are quiet by volume: they appear as fills on the one primary control, as 10–12% washes, and as 38–45% lines — never as floods.
 
 **Key Characteristics:**
-- Two themes, one shape: dark pastel (charcoal ground) is primary; quiet paper (light) is its exact structural twin — tokens flip, nothing else moves
+
+- Two themes, one shape: dark pastel (charcoal ground) is primary; quiet paper (light) is its structural twin — the same _relationships_ (lead color leads, two-step grays, lit edges), with tokens translated for paper: warm ground, stronger-chroma accents, an ink pill, borders that bridge card→page instead of outlining
 - One lead pastel (sage) for interaction, one support pastel (lavender) for informational marks; semantics (warning amber, error red) ride on quiet text
 - Status is words in color — "expires in 3 days", "revoked", "open recorded" — no indicator dots anywhere
 - Flat surfaces: hairline borders, near-zero shadows; depth only on floating chrome (menus, modals, toasts)
@@ -130,22 +134,28 @@ Dark is the default ground, but the app follows the OS preference: an inline scr
 Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA (4.5:1) on its ground — including `faint`, which carries microcaps, times, and counters — and on the washes they sit over.
 
 ### The lead pastel — sage
-- **Sage fill** (`#A8C5AB` in both themes): the one primary action's fill, selection chips, avatars, the countdown line. Always paired with **sage ink** (`#131A14`) text — the pastel never carries light text.
-- **Sage** (the text/icon tone): `#A8C5AB` on dark, deepened to `#4A6350` on paper for AA on white and on the sage wash. Links, active nav, "recorded" marks, focus borders.
-- **Sage wash** (12% dark / 10% light): selection backgrounds, the active nav row, quiet badges.
+
+- **Sage pill** (the primary action's fill): each theme's extreme object — the pastel `#A8C5AB` on charcoal (the lightest large thing on screen) and the deep `#1F3324` ink pill on paper (the darkest). Always paired with its foreground (`#131A14` ink / `#CFE6D1` mint). Buttons and only buttons take the pill; badges and meters stay pastel.
+- **Sage fill** (`#A8C5AB` in both themes): selection chips, avatars, the countdown line, strength meters, the pending count. Always paired with **sage ink** (`#131A14`) text — the pastel never carries light text.
+- **Sage** (the text/icon tone): `#A8C5AB` on dark, `#2F6A3E` on paper — same hue as the fill, twice the chroma, so the lead still reads green (not olive) at AA (≥4.5 on white, on the wash, on the pill). Links, active nav, "recorded" marks, focus borders.
+- **Sage wash** (12% both themes, the light tint built from the stronger sage): selection backgrounds, the active nav row, quiet badges.
 - **Sage line** (38% / 45%): focus rings, the opened-value's border, underlines.
 
 ### The support pastel — lavender
+
 `#B6AEDE` dark / `#6F66AD` light. Informational only: the "open recorded" mark, the production environment badge, informational audit tones. Never interactive, never a fill.
 
 ### Neutrals
+
 Dark: ground `#101318`, panel `#14171C` (chrome: sidebar, top bar, popovers, inputs), card `#181C22`, text `#E9EBEE` / `#A0A8AE` / `#6B7379`, hairlines `rgba(233,235,240,.075)` and `.045`.
 Light: ground `#F3F4F6`, panel `#EAECF0`, card `#FFFFFF`, text `#23282E` / `#5A626A` / `#8F979F`, hairlines `rgba(35,40,46,.11)` and `.065`.
 
 ### States
+
 One color per meaning, both themes: **success = sage** (the record color), **warning = amber** (`#D9AC62` / `#9A6F1F`), **error = soft red** (`#D98A90` / `#B0464E`), **info = lavender**. Washes exist for warning and error at 8–12%.
 
 ### Named Rules
+
 **The One Green Rule.** Sage is both the brand pastel and the positive semantic. There is no second green — if it's calm and good, it's sage.
 **The Quiet State Rule.** State is expressed as quiet text in the state's color — lowercase, often mono. Dots, lamps, stamps, and icon badges are violations; the words carry the meaning, the color carries the state.
 **The Pastel Volume Rule.** Pastels appear as: one fill (primary buttons, avatars), washes at ≤12%, lines at ≤45%. A pastel panel background or gradient is a violation.
@@ -158,6 +168,7 @@ One color per meaning, both themes: **success = sage** (the record color), **war
 **Character:** a modern grotesk at calm weights (500/600 — never 700+) beside a workhorse mono for every measured fact. The **microcap** — Inter 500, 11px, 0.16em tracking, uppercase — is the system's quietest signature (labels, eyebrows, section kicks). 11px is the floor for functional text; sentence-case quiet lines start at 12px.
 
 ### Hierarchy
+
 - **Display** (600, clamp to 3.6rem, −0.03em, balanced, ≤14ch): one per page.
 - **Headline** (600, clamp to 2.25rem, −0.02em, balanced, ≤20ch).
 - **Body** (400, 14–18px, line-height 1.6, muted-foreground): prose, ≤52ch.
@@ -165,6 +176,7 @@ One color per meaning, both themes: **success = sage** (the record color), **war
 - **Data** (mono 400, 11–13px, tabular-nums): values, serials, times, counts, code.
 
 ### Named Rules
+
 **The Measured Mono Rule.** If it can be counted, timed, versioned, or pasted into a terminal, it is Geist Mono with tabular numerals. Prose in mono, or data in Inter, are violations.
 **The Calm Weight Rule.** Headings stop at 600; UI text at 500. Heavy weights shout, and this world whispers.
 
@@ -187,17 +199,20 @@ Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chip
 ## Components
 
 ### Buttons (`components/app/styles.ts`)
+
 - **Primary:** sage fill, sage ink text, 8px radius, 40px height (56px hero CTAs on marketing). Hover brightens the fill — never scales, never glows.
 - **Outline:** hairline border, transparent ground, hover washes `muted`. Never a filled neutral button.
 - **Ghost:** muted text, hover wash. Row and menu actions.
 - **Danger:** 40% error border, error text, hover error wash. Reserved for irreversible confirmations.
 
 ### Surfaces
+
 - **Cards** (`bg-card`): 10px radius, hairline border, flat. Lists divide rows with `border-subtle`.
 - **Panels** (`bg-panel`): sidebar, top bar, popovers, inputs — one step off the ground.
 - **Inputs:** panel ground, hairline border, sage focus border, mono type.
 
 ### Signature components
+
 - **The opened value** (`OpenedSheet` / `.dawn-sweep`): panel ground, sage-line border, mono values, countdown line, "open recorded" mark. The product's thesis in one component.
 - **The gauge** (dashboard): mono 36px numeral + microcap label, warning amber when the count needs a decision.
 - **Status labels**: quiet mono or microcap words in the state's color (`expires in 3 days`, `revoked`, `waiting`).
@@ -211,6 +226,7 @@ All rasters are self-authored: the mark is a hand-written SVG (`public/logo.svg`
 ## Do's and Don'ts
 
 ### Do:
+
 - **Do** express state as quiet text labels in the state's color — the words carry meaning, the color carries state.
 - **Do** keep data in Geist Mono with tabular numerals, prose in Inter, ≤52ch.
 - **Do** support both themes via semantic tokens only; never branch on `dark` in component code.
@@ -218,8 +234,9 @@ All rasters are self-authored: the mark is a hand-written SVG (`public/logo.svg`
 - **Do** let the reveal be the only motion, and keep it honest: countdown, self-seal, recorded.
 
 ### Don't:
+
 - **Don't** add indicator dots, lamps, stamps, or icon-state badges — that vocabulary is retired.
-- **Don't** flood with pastel: no pastel panels, no gradient *fills*, no full-accent bands; washes ≤12%, lines ≤45%. One exception is sanctioned: a single ambient radial wash per page may sit behind the hero or the close (sage or lavender, ≤12% alpha, fading to transparent within ~700px) — the calm equivalent of a spotlight, never a band.
+- **Don't** flood with pastel: no pastel panels, no gradient _fills_, no full-accent bands; washes ≤12%, lines ≤45%. One exception is sanctioned: a single ambient radial wash per page may sit behind the hero or the close (sage or lavender, ≤12% alpha, fading to transparent within ~700px) — the calm equivalent of a spotlight, never a band.
 - **Don't** exceed 600 heading weight, or put shadows on non-floating cards.
 - **Don't** invent customers, metrics, or compliance claims; no pricing — the product is open source with no live billing.
 - **Don't** animate anything beyond the reveal (and the rail's functional width change); reduced-motion users must see nothing move.

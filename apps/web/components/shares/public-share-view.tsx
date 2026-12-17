@@ -232,7 +232,7 @@ function ShareBody({
             <button
               type="submit"
               disabled={busy || (share.passwordProtected && password === "")}
-              className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
               <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
               {busy ? "Opening…" : "Open the secret"}

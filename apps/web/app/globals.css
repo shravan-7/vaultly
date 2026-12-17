@@ -53,6 +53,9 @@
   --color-sage-ink: var(--sage-ink);
   --color-sage-wash: var(--sage-wash);
   --color-sage-line: var(--sage-line);
+  --color-sage-pill: var(--sage-pill);
+  --color-sage-pill-foreground: var(--sage-pill-foreground);
+  --color-sage-pill-hover: var(--sage-pill-hover);
   --color-lav: var(--lav);
   --color-lav-wash: var(--lav-wash);
   --color-warning-wash: var(--warning-wash);
@@ -78,48 +81,60 @@
  * Status is color + quiet text, never dots or stamps (DESIGN.md).
  */
 :root {
-  /* Light — quiet paper */
-  --background: #f3f4f6;
-  --panel: #eaecf0;
+  /* Light — quiet paper. Warm ground (not lab-coat gray), accents that
+     carry enough chroma to read as color at low luminance, an ink pill
+     as the page's extreme object, and borders that bridge card→page
+     (lit edges) instead of outlining. */
+  --background: #f6f6f2;
+  --panel: #e9e9e3;
   --card: #ffffff;
   --card-foreground: #23282e;
   --popover: #ffffff;
   --popover-foreground: #23282e;
   --foreground: #23282e;
-  --muted-foreground: #5a626a;
-  --faint: #5c646c;
+  --muted-foreground: #4d555e;
+  --faint: #636c75;
   --muted: rgba(35, 40, 46, 0.05);
   --accent: rgba(35, 40, 46, 0.05);
   --accent-foreground: #23282e;
-  --border: rgba(35, 40, 46, 0.11);
-  --border-subtle: rgba(35, 40, 46, 0.065);
+  --border: rgba(35, 40, 46, 0.075);
+  --border-subtle: rgba(35, 40, 46, 0.045);
   --input: #ffffff;
-  --ring: rgba(86, 116, 89, 0.45);
-  --elev: 0 12px 36px -20px rgba(23, 26, 30, 0.25);
+  --ring: rgba(47, 106, 62, 0.45);
+  --elev: 0 12px 32px -18px rgba(23, 26, 30, 0.14);
 
-  /* Sage — lead pastel. The pastel fill carries buttons in both themes;
-     the accent color is the AA-safe text/icon tone. */
-  --sage: #4a6350;
+  /* Sage — lead color. #2f6a3e keeps the fill's hue but doubles the
+     chroma, so the lead reads green on paper instead of olive-gray;
+     the pastel fill stays for badges and quiet fields, and the pill
+     (below) is the primary action. */
+  --sage: #2f6a3e;
   --sage-fill: #a8c5ab;
   --sage-fill-hover: #9bbfa0;
   --sage-ink: #17211a;
-  --sage-wash: rgba(86, 116, 89, 0.1);
-  --sage-line: rgba(86, 116, 89, 0.45);
+  --sage-wash: rgba(47, 106, 62, 0.12);
+  --sage-line: rgba(47, 106, 62, 0.3);
+
+  /* Sage pill — the primary action, each theme's extreme object:
+     the darkest large element on paper, the lightest on charcoal.
+     Badges never use it; they stay pastel. */
+  --sage-pill: #1f3324;
+  --sage-pill-foreground: #cfe6d1;
+  --sage-pill-hover: #2a4231;
 
   /* Lavender — the quiet secondary. */
   --lav: #6f66ad;
   --lav-wash: rgba(111, 102, 173, 0.09);
 
   /* States only, never decoration (one color per meaning). */
-  --success: #4a6350;
-  --warning: #7d5715;
+  --success: #2f6a3e;
+  --warning: #8a5a0c;
   --error: #b0464e;
   --info: #6f66ad;
-  --warning-wash: rgba(154, 111, 31, 0.1);
-  --error-wash: rgba(176, 70, 78, 0.08);
+  --warning-wash: rgba(138, 90, 12, 0.12);
+  --error-wash: rgba(176, 70, 78, 0.1);
 
-  --primary: var(--sage-fill);
-  --primary-foreground: var(--sage-ink);
+  --primary: var(--sage-pill);
+  --primary-foreground: var(--sage-pill-foreground);
   --secondary: var(--card);
   --secondary-foreground: var(--foreground);
   --destructive: var(--error);
@@ -166,6 +181,12 @@
   --sage-ink: #131a14;
   --sage-wash: rgba(168, 197, 171, 0.12);
   --sage-line: rgba(168, 197, 171, 0.38);
+
+  /* The pill on charcoal is the pastel fill — the lightest large
+     object on screen, the mirror of light's ink pill. */
+  --sage-pill: var(--sage-fill);
+  --sage-pill-foreground: var(--sage-ink);
+  --sage-pill-hover: var(--sage-fill-hover);
 
   --lav: #b6aede;
   --lav-wash: rgba(182, 174, 222, 0.11);

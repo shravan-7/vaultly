@@ -6,7 +6,7 @@ import { sendTwoFactorCodeRequest } from "@/lib/auth/service";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 
 const fieldClass =
-  "font-mono tabular-nums placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage-fill mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+  "font-mono tabular-nums placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * TwoFactorStep - the second sign-in step (Slice 4.2)
@@ -134,7 +134,7 @@ export function TwoFactorStep({
       <button
         type="submit"
         disabled={busy || code.trim() === ""}
-        className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-11 w-full items-center justify-center rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+        className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
       >
         {busy ? "Checking…" : "Verify"}
       </button>
@@ -143,7 +143,7 @@ export function TwoFactorStep({
           type="button"
           onClick={() => void sendCode()}
           disabled={wait > 0}
-          className="border-border-subtle text-foreground hover:border-sage-fill hover:bg-muted inline-flex h-10 w-full items-center justify-center rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:opacity-50"
+          className="border-border-subtle text-foreground hover:border-sage hover:bg-muted inline-flex h-10 w-full items-center justify-center rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:opacity-50"
         >
           {wait > 0
             ? `Send another in ${wait}s`

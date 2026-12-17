@@ -14,13 +14,13 @@ import type { PasswordStrength } from "@/lib/auth/password-policy";
  */
 
 export const authInputClass =
-  "font-mono tabular-nums mt-2 w-full rounded-lg border border-border-subtle bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage-fill disabled:cursor-not-allowed disabled:opacity-50";
+  "font-mono tabular-nums mt-2 w-full rounded-lg border border-border-subtle bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage disabled:cursor-not-allowed disabled:opacity-50";
 
 export const authLinkClass =
   "decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors";
 
 export const authPrimaryClass =
-  "bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
+  "bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 interface AuthSheetProps {
   title: string;

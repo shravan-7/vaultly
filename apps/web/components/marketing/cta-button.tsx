@@ -18,7 +18,7 @@ export function PrimaryCta({
   return (
     <Link
       href={href}
-      className={`bg-sage-fill text-sage-ink hover:bg-sage-fill-hover group inline-flex h-12 items-center justify-center gap-3 rounded-lg px-6 text-[15px] font-medium whitespace-nowrap transition-colors sm:h-14 sm:px-8 ${className}`}
+      className={`bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover group inline-flex h-12 items-center justify-center gap-3 rounded-lg px-6 text-[15px] font-medium whitespace-nowrap transition-colors sm:h-14 sm:px-8 ${className}`}
     >
       {children}
       <span aria-hidden="true">→</span>

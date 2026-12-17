@@ -98,7 +98,7 @@ export default function ProviderSignInPage() {
               </p>
               <Link
                 href="/signin"
-                className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover mt-6 inline-flex h-11 w-full items-center justify-center rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors"
+                className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover mt-6 inline-flex h-11 w-full items-center justify-center rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors"
               >
                 Back to sign in
               </Link>

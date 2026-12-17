@@ -90,7 +90,7 @@ export function MarketingHeader() {
             </Link>
             <Link
               href="/signup"
-              className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium transition-colors"
+              className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium transition-colors"
             >
               Start a vault
             </Link>
@@ -139,7 +139,7 @@ export function MarketingHeader() {
               <Link
                 href="/signup"
                 onClick={() => setOpen(false)}
-                className="bg-sage-fill text-sage-ink inline-flex h-11 items-center justify-center rounded-lg text-[14px] font-medium"
+                className="bg-sage-pill text-sage-pill-foreground inline-flex h-11 items-center justify-center rounded-lg text-[14px] font-medium"
               >
                 Start a vault
               </Link>

@@ -36,7 +36,7 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
             key={provider}
             href={oauthService.signInUrl(provider, next)}
             aria-disabled={disabled || undefined}
-            className="border-border-subtle bg-card text-foreground hover:border-sage-fill hover:bg-muted inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="border-border-subtle bg-card text-foreground hover:border-sage hover:bg-muted inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             <ProviderMark provider={provider} />
             Continue with {PROVIDER_NAMES[provider]}

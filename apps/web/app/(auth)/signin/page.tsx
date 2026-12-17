@@ -176,7 +176,7 @@ export default function LoginPage() {
                     emailRef.current = el;
                     emailField.ref(el);
                   }}
-                  className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage-fill mt-2 w-full rounded-lg border px-3 py-2.5 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   placeholder="you@example.com"
                 />
                 {errors.email && (
@@ -210,7 +210,7 @@ export default function LoginPage() {
                     aria-invalid={errors.password ? true : undefined}
                     aria-describedby={errors.password ? "password-error" : undefined}
                     {...register("password")}
-                    className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage-fill w-full rounded-lg border px-3 py-2.5 pr-14 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage w-full rounded-lg border px-3 py-2.5 pr-14 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     placeholder="••••••••"
                   />
                   <button
@@ -240,7 +240,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+                className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
               >
                 {isLoading ? (
                   <>
