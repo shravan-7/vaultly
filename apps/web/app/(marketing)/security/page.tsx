@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
+import { AuthAwareCta } from "@/components/marketing/auth-aware-cta";
 import Link from "next/link";
 import { getSourceUrl } from "@/lib/site-server";
-import { PrimaryCta } from "@/components/marketing";
 import { SECURITY_REPORT_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -262,7 +262,7 @@ export default async function SecurityPage() {
                 >
                   See the features
                 </Link>
-                <PrimaryCta href="/signup">Start a vault — free</PrimaryCta>
+                <AuthAwareCta>Start a vault</AuthAwareCta>
               </div>
             </div>
           </div>

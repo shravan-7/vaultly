@@ -1,11 +1,14 @@
 /**
  * Auth Layout - Authentication pages (signin, signup)
  *
- * Full-page structure for authentication flows, rendered as a sealed
- * envelope: hatch over ink, with the form on an opened cream sheet.
- * Pages within this route group provide only the sheet content; each
- * route carries its own metadata in its layout, so no title leaks
- * across the group.
+ * Full-page structure for authentication flows: the quiet ground with
+ * the form centered in a flat card. Pages within this route group
+ * provide only the card's content; each route carries its own
+ * metadata in its layout, so no title leaks across the group.
+ *
+ * SessionBootstrap (quiet) adopts the cookie session so the pages can
+ * send an already-signed-in visitor straight to where they were
+ * headed, instead of offering a form they don't need.
  *
  * @see apps/web/app/(auth)/signin/page.tsx - Login page
  * @see apps/web/app/(auth)/signup/page.tsx - Registration page

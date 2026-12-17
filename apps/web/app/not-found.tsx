@@ -1,11 +1,15 @@
 import Link from "next/link";
+import { SessionBootstrap } from "@/components/auth/session-bootstrap";
+import { AuthAwareSigninLink } from "@/components/marketing/auth-aware-cta";
 
 /**
  * Not Found - a URL the registry doesn't hold
  *
  * The quiet-world 404: what the user typed isn't kept here. The words
- * say what happened and offer the two ways onward (home, sign in); no
- * stamps, no scale motion.
+ * say what happened and offer the two ways onward (home, and the
+ * session's own door — sign in, or the console for a member); no
+ * stamps, no scale motion. SessionBootstrap runs because the root
+ * layout carries no marketing layout to adopt the cookie session.
  *
  * @see apps/web/app/(app)/not-found.tsx - the in-shell variant
  */
@@ -15,6 +19,7 @@ export default function NotFound() {
       id="main"
       className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center px-4 antialiased"
     >
+      <SessionBootstrap quiet />
       <div className="w-full max-w-md text-center">
         <p className="status-bad">not found</p>
         <h1 className="mt-6 text-3xl font-semibold tracking-[-0.02em] text-balance">
@@ -30,12 +35,10 @@ export default function NotFound() {
           >
             Go to the homepage
           </Link>
-          <Link
-            href="/signin"
+          <AuthAwareSigninLink
+            whenAuthed="swap"
             className="text-muted-foreground decoration-sage-line hover:text-foreground inline-flex h-11 items-center justify-center px-6 text-[14px] underline underline-offset-[6px] transition-colors"
-          >
-            Sign in
-          </Link>
+          />
         </div>
       </div>
     </main>

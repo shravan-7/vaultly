@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { CategoryIndex } from "@/components/marketing/category-index";
-import { PrimaryCta } from "@/components/marketing/cta-button";
+import { AuthAwareCta } from "@/components/marketing/auth-aware-cta";
 
 export const metadata: Metadata = {
   title: "Features",
@@ -226,7 +226,7 @@ export default function FeaturesPage() {
                 >
                   Read the security spec
                 </Link>
-                <PrimaryCta href="/signup">Start a vault</PrimaryCta>
+                <AuthAwareCta>Start a vault</AuthAwareCta>
               </div>
             </div>
           </div>

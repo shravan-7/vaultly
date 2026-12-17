@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import {
+  AuthAwareCta,
+  AuthAwareSigninLink,
+  AuthAwareSignupLink,
+} from "@/components/marketing/auth-aware-cta";
 import { DemoReveal } from "@/components/marketing/demo-reveal";
-import { PrimaryCta } from "@/components/marketing/cta-button";
 import { CopyCommand } from "@/components/marketing/copy-command";
 import { LICENSE_SPDX } from "@/lib/site";
 import { getSourceUrl } from "@/lib/site-server";
@@ -150,7 +154,7 @@ export default async function HomePage() {
                 just always know.
               </p>
               <div className="mt-10 flex flex-col gap-4 sm:flex-row sm:items-center">
-                <PrimaryCta href="/signup">Start a vault</PrimaryCta>
+                <AuthAwareCta>Start a vault</AuthAwareCta>
                 <Link
                   href="/security"
                   className="text-muted-foreground decoration-sage-line hover:text-foreground inline-flex h-12 items-center justify-center px-2 text-sm underline underline-offset-[6px] transition-colors sm:h-14"
@@ -291,12 +295,9 @@ export default async function HomePage() {
 
       {/* A quiet path forward, mid-scroll (mobile has no header CTA). */}
       <div className="border-border-subtle border-b py-8 text-center">
-        <Link
-          href="/signup"
-          className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-[6px] transition-colors"
-        >
+        <AuthAwareSignupLink className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-[6px] transition-colors">
           Start a vault
-        </Link>
+        </AuthAwareSignupLink>
       </div>
 
       {/* Open source: run it yourself. */}
@@ -372,13 +373,8 @@ export default async function HomePage() {
             minutes. No plans, no limits — every feature, on the server you choose.
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-            <PrimaryCta href="/signup">Start a vault</PrimaryCta>
-            <Link
-              href="/signin"
-              className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-[6px] transition-colors"
-            >
-              Sign in
-            </Link>
+            <AuthAwareCta>Start a vault</AuthAwareCta>
+            <AuthAwareSigninLink className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-[6px] transition-colors" />
           </div>
         </div>
       </section>
