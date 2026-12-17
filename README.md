@@ -123,7 +123,8 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 | [SELF_HOSTING](docs/SELF_HOSTING.md) | Running your own instance |
 | [ENV_VARS](docs/ENV_VARS.md) | Configuration |
 | [ADRs](docs/adr/) | Why things are the way they are |
-| [MILESTONES](docs/MILESTONES.md) | The roadmap |
+| [ROADMAP](ROADMAP.md) | Where Vaultly is going |
+| [MILESTONES](docs/MILESTONES.md) | Every milestone, slice by slice |
 
 ## Contributing
 
