@@ -13,6 +13,7 @@ import { getErrorDetails, getErrorMessage } from "@/lib/api-errors";
 import { getPasswordStrength, newPasswordSchema } from "@/lib/auth/password-policy";
 import { Logo } from "@/components/logo";
 import { ProviderButtons } from "@/components/auth/provider-buttons";
+import { StrengthMeter } from "@/components/auth/auth-sheet";
 import { safeNextPath, useLocationValue } from "@/lib/use-location";
 
 const registerSchema = z
@@ -320,19 +321,7 @@ export default function SignupPage() {
               {/* Strength: the five criteria, with length first-class */}
               {password && passwordStrength && (
                 <div aria-live="polite" className="mt-2.5 space-y-1.5">
-                  <div className="text-muted-foreground flex items-center gap-2 text-[12.5px]">
-                    <span className="flex gap-1" aria-hidden>
-                      {[1, 2, 3, 4].map((seg) => (
-                        <span
-                          key={seg}
-                          className={`h-1.5 w-6 rounded-sm ${
-                            seg <= passwordStrength.met ? "bg-sage-fill" : "bg-faint"
-                          }`}
-                        />
-                      ))}
-                    </span>
-                    {passwordStrength.label}
-                  </div>
+                  <StrengthMeter strength={passwordStrength} />
                   <ul className="text-faint flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
                     {passwordStrength.criteria.map((c) => (
                       <li key={c.hint} className={c.met ? "text-sage" : undefined}>

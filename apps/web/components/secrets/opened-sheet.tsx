@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "@/components/app";
+import { useCopied } from "@/hooks/use-copied";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
 
 /**
@@ -32,6 +33,13 @@ export function OpenedSheet({
   sealTotalMs?: number;
 }) {
   const remaining = useCountdown(sealDeadline);
+  // One polite word when the window is nearly spent — not a chatter of
+  // per-second announcements. Screen readers otherwise learn of the
+  // re-seal only when the values are already gone. The message is
+  // constant ("ten seconds"), so the live region speaks once, on mount;
+  // the ticking numeral above stays visual.
+  const sealWarning =
+    sealDeadline != null && remaining > 0 && remaining <= 10 ? "Values seal in ten seconds" : "";
 
   return (
     <div className="reveal-dawn">
@@ -44,10 +52,16 @@ export function OpenedSheet({
             multiline={!!field.multiline}
           />
         ))}
-        {/* The countdown line: quiet sage, draining to the re-seal. */}
+        {/* The countdown line: quiet sage, draining to the re-seal. The
+            timer is queryable (role=timer) but not live; the one-time
+            warning below speaks. */}
         {sealDeadline != null && (
           <div className="border-border-subtle flex items-center gap-3 border-t px-4 py-2.5">
-            <span className="text-faint font-mono text-[11px] tabular-nums">
+            <span
+              role="timer"
+              aria-live="off"
+              className="text-faint font-mono text-[11px] tabular-nums"
+            >
               {remaining > 0 ? `seals in ${remaining} s` : "sealing…"}
             </span>
             <span
@@ -63,13 +77,19 @@ export function OpenedSheet({
                 }}
               />
             </span>
-            <span className="text-lav microcap" title="Every reveal lands in the audit log">
+            <span className="text-lav microcap">
               open recorded
+              <span className="sr-only"> — every reveal lands in the audit log</span>
             </span>
           </div>
         )}
       </dl>
       <p className="text-muted-foreground mt-2 px-1 font-mono text-[12px] tabular-nums">{note}</p>
+      {sealWarning && (
+        <p role="status" className="sr-only">
+          {sealWarning}
+        </p>
+      )}
     </div>
   );
 }
@@ -94,13 +114,12 @@ function OpenedValue({
   value: string;
   multiline: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, markCopied } = useCopied(1500);
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      markCopied();
     } catch {
       toast.error("Couldn't copy", "Your browser blocked clipboard access.");
     }

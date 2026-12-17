@@ -1,23 +1,26 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useSecretSearch } from "@/lib/secrets/hooks";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
-import { Building2, KeyRound, LogOut, MonitorSmartphone, Plus, Search } from "lucide-react";
+import { Building2, KeyRound, LogOut, MonitorSmartphone, Moon, Plus, Search } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES } from "./nav-entries";
 import { toast } from "./toast";
+import { toggleTheme } from "./theme-toggle";
 
 /**
  * CommandPalette - ⌘K into the vault
  *
- * One field over everything the shell can do: the five destinations
- * and the session action. Filtering, arrow keys, and Enter behave the
- * way every palette since Quicksilver has trained people to expect.
- * Opens from the keyboard anywhere, or from the Search row in the
- * sidebar; scopes (vault:, secret:) arrive when there is data to name.
+ * One field over everything the shell can do: the destinations, the
+ * create actions (vault, and a secret when a vault is on screen), the
+ * theme flip, and the session actions. Filtering, arrow keys, and Enter
+ * behave the way every palette since Quicksilver has trained people to
+ * expect. Opens from the keyboard anywhere, or from the Search row in
+ * the sidebar; scopes (vault:, secret:) arrive when there is data to name.
  *
  * The query lives in PaletteBody, which mounts fresh with every
  * opening — the closed dialog unmounts its portal, so each open starts
@@ -87,8 +90,13 @@ interface CommandItem {
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
   const { logout, logoutEverywhere } = useSession();
   const allowed = useCan();
+
+  // A secret can only be created inside a vault: the action appears when
+  // the palette opens on a vault's own routes.
+  const onVaultRoute = pathname.match(/^\/vaults\/([0-9a-f-]{36})/);
 
   const items = useMemo<CommandItem[]>(
     () => [
@@ -108,12 +116,41 @@ export function CommandPalette() {
         icon: Building2,
         run: () => router.push("/workspaces"),
       },
+      ...(allowed("manage_vaults")
+        ? [
+            {
+              id: "new-vault",
+              label: "New vault",
+              group: "Actions",
+              icon: Plus,
+              run: () => router.push("/vaults?new=1"),
+            },
+          ]
+        : []),
+      ...(onVaultRoute && allowed("edit_secrets")
+        ? [
+            {
+              id: "new-secret",
+              label: "New secret in this vault",
+              group: "Actions",
+              icon: KeyRound,
+              run: () => router.push(`/vaults/${onVaultRoute[1]}/secrets/new`),
+            },
+          ]
+        : []),
       {
         id: "new-workspace",
         label: "New workspace",
         group: "Actions",
         icon: Plus,
         run: () => router.push("/workspaces?new=1"),
+      },
+      {
+        id: "toggle-theme",
+        label: "Toggle dark or light theme",
+        group: "Actions",
+        icon: Moon,
+        run: toggleTheme,
       },
       {
         id: "sign-out",
@@ -136,7 +173,7 @@ export function CommandPalette() {
           ),
       },
     ],
-    [router, logout, logoutEverywhere, allowed],
+    [router, onVaultRoute, logout, logoutEverywhere, allowed],
   );
 
   // ⌘K / Ctrl+K toggles from anywhere; triggers dispatch the open event.

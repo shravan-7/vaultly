@@ -10,8 +10,9 @@ const buttonBase =
   "inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-4 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50";
 
 export const buttonStyles = {
-  /** The page's one primary action: the pastel sage fill. */
-  primary: `${buttonBase} bg-sage-fill text-sage-ink hover:bg-sage-fill-hover`,
+  /** The page's one primary action: the sage pill — the extreme object,
+   * lightest on charcoal, darkest on paper (DESIGN.md). */
+  primary: `${buttonBase} bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover`,
   /** Secondary actions: hairline outline on the ground, never a filled neutral. */
   outline: `${buttonBase} border border-border text-foreground hover:bg-muted hover:border-faint`,
   /** Quiet tertiary actions inside rows and menus. */

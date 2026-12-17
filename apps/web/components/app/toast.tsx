@@ -53,7 +53,12 @@ function ToastList() {
         const Icon = TYPE_ICON[(t.type as keyof typeof TYPE_ICON) ?? "info"] ?? Info;
         return (
           <Toast.Portal key={t.id}>
-            <Toast.Positioner toast={t} side="bottom" className="fixed right-4 bottom-4 z-[70]">
+            <Toast.Positioner
+              toast={t}
+              side="bottom"
+              data-print-hide
+              className="fixed right-4 bottom-4 z-[70]"
+            >
               <Toast.Root toast={t} swipeDirection={["right", "down"]}>
                 <Toast.Content className="bg-panel border-border shadow-card flex w-80 items-start gap-3 rounded-xl border p-4">
                   <Icon

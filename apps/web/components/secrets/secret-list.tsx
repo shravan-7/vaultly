@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, Plus, Search, SlidersHorizontal, X } from "lucide-react";
-import { EmptyState, LoadError, buttonStyles, fieldStyles } from "@/components/app";
+import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
 import { formatDate, relativeDays } from "@/lib/format";
 import {
   STATUS_FILTERS,
@@ -220,11 +220,13 @@ export function SecretList({ vault }: { vault: Vault }) {
             type="search"
             aria-label="Search secrets"
             aria-keyshortcuts="/"
-            placeholder="Search label, description, tags ( / )"
+            placeholder="Search label, description, tags"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
-            className={`${fieldStyles} pl-9`}
+            className={`${fieldStyles} pr-14 pl-9`}
           />
+          {/* The "/" shortcut, visible as a key cap (it also rides aria-keyshortcuts above). */}
+          <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
         </div>
         <button
           type="button"

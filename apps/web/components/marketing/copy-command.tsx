@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { useCopied } from "@/hooks/use-copied";
 
 /**
  * CopyCommand - a quiet per-line copy affordance for install commands
@@ -11,12 +11,11 @@ import { useState } from "react";
  * button with an accessible name; "copied" is a check for two seconds.
  */
 export function CopyCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, markCopied } = useCopied(2000);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      markCopied();
     } catch {
       // Clipboard unavailable (permissions, http): the text is still selectable.
     }

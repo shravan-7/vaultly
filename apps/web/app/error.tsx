@@ -3,12 +3,14 @@
 import Link from "next/link";
 
 /**
- * Error - uncaught error boundary
+ * Error - uncaught error boundary for the public shell
  *
- * Rendered in the envelope world: a red stamp (an error is an
- * irreversible recorded fact) and a retry that reloads the route.
+ * The quiet-world crash page: what failed is said plainly, the digest
+ * is printed for support, and the two ways onward are offered. No
+ * stamps, no scale motion — retry is a normal button.
  *
- * @see apps/web/app/not-found.tsx - Missing-page boundary
+ * @see apps/web/app/(app)/error.tsx - the in-shell variant
+ * @see apps/web/app/global-error.tsx - the layout-level last resort
  */
 export default function Error({
   error,
@@ -20,29 +22,33 @@ export default function Error({
   return (
     <main
       id="main"
-      className="text-foreground flex min-h-screen flex-col items-center justify-center px-4 antialiased"
+      className="bg-background text-foreground flex min-h-screen flex-col items-center justify-center px-4 antialiased"
     >
       <div className="w-full max-w-md text-center">
-        <p className="status-bad mx-auto px-4 py-2 text-[12px]">undelivered</p>
-        <h1 className="mt-8 text-3xl font-semibold tracking-[-0.02em] text-balance">
-          This page failed to arrive.
+        <p className="status-bad">failed</p>
+        <h1 className="mt-6 text-3xl font-semibold tracking-[-0.02em] text-balance">
+          This page failed to load.
         </h1>
-        <p className="text-muted-foreground mx-auto mt-4 max-w-[40ch] font-mono text-[13px] leading-relaxed tabular-nums">
-          Something went wrong while rendering.{" "}
-          {error.digest && <span className="text-faint">ref {error.digest} · </span>}
-          The details were logged to the console.
+        <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-[14px] leading-relaxed">
+          Something went wrong while rendering it. Nothing you have stored was touched.
+          {error.digest && (
+            <span className="text-faint font-mono text-[12px] tabular-nums">
+              {" "}
+              ref {error.digest}
+            </span>
+          )}
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
           <button
             type="button"
             onClick={reset}
-            className="sage-avatar inline-flex h-12 items-center justify-center px-6 text-sm font-semibold tracking-wide transition-transform hover:scale-[1.02] active:scale-[0.99]"
+            className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 items-center justify-center rounded-lg px-6 text-[14px] font-medium transition-colors"
           >
             Try again
           </button>
           <Link
             href="/"
-            className="text-muted-foreground decoration-sage-line hover:text-foreground inline-flex h-12 items-center justify-center px-6 font-mono text-sm tabular-nums underline underline-offset-[6px] transition-colors"
+            className="text-muted-foreground decoration-sage-line hover:text-foreground inline-flex h-11 items-center justify-center px-6 text-[14px] underline underline-offset-[6px] transition-colors"
           >
             Return home
           </Link>

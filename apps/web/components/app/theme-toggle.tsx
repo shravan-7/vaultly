@@ -16,22 +16,23 @@ import { Moon, Sun } from "lucide-react";
 
 const STORAGE_KEY = "vaultly.theme";
 
-export function ThemeToggle({ className = "" }: { className?: string }) {
-  const toggle = () => {
-    const root = document.documentElement;
-    const next = !root.classList.contains("dark");
-    root.classList.toggle("dark", next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next ? "dark" : "light");
-    } catch {
-      // Private browsing: the flip still works for this visit.
-    }
-  };
+/** Flip the theme from anywhere (the toggle, the palette, future triggers). */
+export function toggleTheme() {
+  const root = document.documentElement;
+  const next = !root.classList.contains("dark");
+  root.classList.toggle("dark", next);
+  try {
+    localStorage.setItem(STORAGE_KEY, next ? "dark" : "light");
+  } catch {
+    // Private browsing: the flip still works for this visit.
+  }
+}
 
+export function ThemeToggle({ className = "" }: { className?: string }) {
   return (
     <button
       type="button"
-      onClick={toggle}
+      onClick={toggleTheme}
       aria-label="Toggle light or dark theme"
       title="Toggle theme"
       className={`text-faint hover:bg-muted hover:text-foreground flex size-11 items-center justify-center rounded-lg transition-colors sm:size-8 ${className}`}

@@ -14,14 +14,28 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: {
     default: "Vaultly - Secure Credential Sharing",
     template: "%s | Vaultly",
   },
   description:
-    "Secure, team-oriented credential and secret sharing platform. Encrypt, share, and monitor access to sensitive credentials with AES-256-GCM encryption and full audit logging.",
+    "Self-hosted credential sharing for engineering teams. Store secrets with AES-256-GCM encryption, share them with expiring links, and record every open in the audit log.",
   keywords: ["credentials", "secrets", "password manager", "team security", "AES-256"],
   authors: [{ name: "Vaultly" }],
+  openGraph: {
+    type: "website",
+    siteName: "Vaultly",
+    title: "Vaultly — Sealed credential sharing for engineering teams",
+    description:
+      "Self-hosted, open source, and honest about what it records: every open lands in the audit log.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Vaultly — Sealed credential sharing for engineering teams",
+    description:
+      "Self-hosted, open source, and honest about what it records: every open lands in the audit log.",
+  },
 };
 
 export const viewport: Viewport = {
@@ -29,7 +43,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: "#101318" },
-    { media: "(prefers-color-scheme: light)", color: "#f3f4f6" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f2" },
   ],
 };
 

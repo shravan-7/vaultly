@@ -2,9 +2,16 @@
 
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Plus, Search, Vault as VaultIcon } from "lucide-react";
-import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
+import {
+  EmptyState,
+  Kbd,
+  LoadError,
+  PageHeader,
+  buttonStyles,
+  fieldStyles,
+} from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { accessEnds, useNow } from "@/lib/access/expiry";
 import { formatDate } from "@/lib/format";
@@ -18,11 +25,18 @@ import { VaultSwatch } from "./vault-swatch";
  * VaultsView - the current workspace's vaults
  *
  * A searchable ledger: color, name and description, live secret count, and
- * when the vault was made. Each row opens the vault.
+ * when the vault was made. Each row opens the vault. `?new=1` opens the
+ * create dialog (the palette and the switcher link here).
  */
 export function VaultsView() {
-  const [creating, setCreating] = useState(false);
+  const searchParams = useSearchParams();
   const router = useRouter();
+  const [creating, setCreating] = useState(searchParams.get("new") === "1");
+
+  // Retire the flag once the dialog is done, so reload and back don't reopen it.
+  useEffect(() => {
+    if (!creating && searchParams.get("new")) router.replace("/vaults");
+  }, [creating, searchParams, router]);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -135,11 +149,13 @@ function VaultList({
           ref={searchRef}
           type="search"
           aria-label="Search vaults"
-          placeholder="Search vaults — press / to focus"
+          placeholder="Search vaults"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className={`${fieldStyles} pl-9`}
+          className={`${fieldStyles} pr-14 pl-9`}
         />
+        {/* The "/" shortcut, visible as a key cap (it also rides the aria-label above). */}
+        <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
       </div>
 
       {isPending ? (

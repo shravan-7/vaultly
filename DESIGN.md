@@ -211,6 +211,10 @@ Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chip
 - **Panels** (`bg-panel`): sidebar, top bar, popovers, inputs — one step off the ground.
 - **Inputs:** panel ground, hairline border, sage focus border, mono type.
 
+### Long registries
+
+Two pagination dialects, chosen by volume, and no third: the **secrets** list (the high-volume registry) loads pages as the end scrolls into view; the **vaults** and other low-volume lists page behind a quiet **Show more** row. Both count honestly ("N of M") and both end with a word, not a spinner.
+
 ### Signature components
 
 - **The opened value** (`OpenedSheet` / `.dawn-sweep`): panel ground, sage-line border, mono values, countdown line, "open recorded" mark. The product's thesis in one component.
