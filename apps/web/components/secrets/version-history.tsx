@@ -41,10 +41,10 @@ function fieldLabel(secret: Secret, name: string): string {
 }
 
 const STATUS_STYLE: Record<FieldStatus, string> = {
-  added: "border-env-indigo-line text-env-indigo-bright",
-  removed: "border-env-red text-env-red-ink",
-  changed: "border-amber-500/60 text-env-cream-strong bg-amber-500/10",
-  unchanged: "border-env-line text-env-cream-dim",
+  added: "border-sage-line text-sage",
+  removed: "border-error text-error",
+  changed: "border-amber-500/60 text-foreground bg-amber-500/10",
+  unchanged: "border-border text-faint",
 };
 
 /**
@@ -171,15 +171,15 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
       </div>
 
       {isPending ? (
-        <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
+        <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
       ) : isError ? (
         <LoadError what="the version history" onRetry={() => void refetch()} />
       ) : versions.length === 0 ? (
-        <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-4 text-[13.5px]">
+        <p className="text-muted-foreground border-border rounded-lg border px-5 py-4 text-[13.5px]">
           No versions match.
         </p>
       ) : (
-        <ol className="border-env-line divide-env-line-soft divide-y rounded-sm border">
+        <ol className="border-border divide-border-subtle divide-y rounded-lg border">
           {versions.map((v) => (
             <li
               key={v.id}
@@ -197,9 +197,9 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
               )}
               <span
                 aria-hidden="true"
-                className={`size-2 shrink-0 rounded-full ${v.isCurrent ? "bg-env-indigo-bright" : "bg-env-cream-dim"}`}
+                className={`size-2 shrink-0 rounded-full ${v.isCurrent ? "bg-sage" : "bg-faint"}`}
               />
-              <span className="env-num text-env-cream w-10 shrink-0 text-[13px] font-semibold tabular-nums">
+              <span className="text-foreground w-10 shrink-0 font-mono text-[13px] font-semibold tabular-nums">
                 v{v.versionNumber}
               </span>
               <div className="min-w-0 flex-1">
@@ -211,17 +211,17 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     canEdit={allowed("edit_secrets")}
                   />
                   {v.isCurrent && (
-                    <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase">
+                    <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase tabular-nums">
                       current
                     </span>
                   )}
                   {v.restoredFromVersionNumber !== null && (
-                    <span className="env-num text-env-cream-mid text-[11.5px]">
+                    <span className="text-muted-foreground font-mono text-[11.5px] tabular-nums">
                       restored from v{v.restoredFromVersionNumber}
                     </span>
                   )}
                 </div>
-                <p className="env-num text-env-cream-dim mt-0.5 text-[11.5px]">
+                <p className="text-faint mt-0.5 font-mono text-[11.5px] tabular-nums">
                   {formatDateTime(v.createdAt)}
                   {v.createdByEmail && <> · {v.createdByEmail}</>}
                 </p>
@@ -318,9 +318,11 @@ function RestorePreviewList({
           <ul aria-label="Fields that would change" className="mt-1 space-y-1">
             {data.changes.map((c) => (
               <li key={c.name} className="flex items-center gap-2">
-                <span className="env-num text-env-cream-strong">{fieldLabel(secret, c.name)}</span>
+                <span className="text-foreground font-mono tabular-nums">
+                  {fieldLabel(secret, c.name)}
+                </span>
                 <span
-                  className={`env-num rounded-sm border px-1.5 text-[10.5px] uppercase ${STATUS_STYLE[c.status]}`}
+                  className={`rounded-sm border px-1.5 font-mono text-[10.5px] uppercase tabular-nums ${STATUS_STYLE[c.status]}`}
                 >
                   {c.status}
                 </span>
@@ -351,9 +353,11 @@ function InlineLabel({
   const [value, setValue] = useState(version.versionLabel ?? "");
 
   const text = version.versionLabel ? (
-    <span className="env-num text-env-cream-strong text-[12.5px]">{version.versionLabel}</span>
+    <span className="text-foreground font-mono text-[12.5px] tabular-nums">
+      {version.versionLabel}
+    </span>
   ) : (
-    <span className="text-env-cream-dim text-[12.5px]">{canEdit ? "Add label" : "No label"}</span>
+    <span className="text-faint text-[12.5px]">{canEdit ? "Add label" : "No label"}</span>
   );
   if (!editing) {
     if (!canEdit) return text;
@@ -361,7 +365,7 @@ function InlineLabel({
       <button
         type="button"
         aria-label={`Edit label of version ${version.versionNumber}`}
-        className="hover:bg-env-cream-faint -mx-1 rounded-sm px-1 text-left"
+        className="hover:bg-muted -mx-1 rounded-sm px-1 text-left"
         onClick={() => {
           setValue(version.versionLabel ?? "");
           settled.current = false;
@@ -465,11 +469,11 @@ function CompareDialog({
       width="lg"
     >
       {error ? (
-        <p role="alert" className="text-env-red-ink text-[13px]">
+        <p role="alert" className="text-error text-[13px]">
           {error}
         </p>
       ) : !result ? (
-        <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
+        <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
       ) : (
         <div className="space-y-4">
           <table
@@ -477,14 +481,14 @@ function CompareDialog({
             aria-label="Field changes"
           >
             <thead>
-              <tr className="env-label text-[10px]">
+              <tr className="microcap text-[10px]">
                 <th className="py-2 pr-3 font-normal">Field</th>
                 <th className="py-2 pr-3 font-normal">v{from.versionNumber}</th>
                 <th className="py-2 pr-3 font-normal">v{to.versionNumber}</th>
                 <th className="py-2 font-normal">Change</th>
               </tr>
             </thead>
-            <tbody className="divide-env-line-soft divide-y">
+            <tbody className="divide-border-subtle divide-y">
               {result.fields.map((f) => (
                 <tr key={f.name} className={f.status === "unchanged" ? "" : "bg-amber-500/5"}>
                   <td className="py-2 pr-3 align-top">{fieldLabel(secret, f.name)}</td>
@@ -492,7 +496,7 @@ function CompareDialog({
                   <Cell value={f.to} revealed={result.revealed} present={f.status !== "removed"} />
                   <td className="py-2 align-top">
                     <span
-                      className={`env-num rounded-sm border px-1.5 text-[10.5px] uppercase ${STATUS_STYLE[f.status]}`}
+                      className={`rounded-sm border px-1.5 font-mono text-[10.5px] uppercase tabular-nums ${STATUS_STYLE[f.status]}`}
                     >
                       {f.status}
                     </span>
@@ -502,7 +506,9 @@ function CompareDialog({
             </tbody>
           </table>
           {result.fields.every((f) => f.status === "unchanged") && (
-            <p className="text-env-cream-mid text-[13px]">These versions hold the same values.</p>
+            <p className="text-muted-foreground text-[13px]">
+              These versions hold the same values.
+            </p>
           )}
           {!result.revealed && (
             <div className="flex justify-end">
@@ -533,13 +539,13 @@ function Cell({
   present: boolean;
 }) {
   return (
-    <td className="env-num py-2 pr-3 align-top break-all">
+    <td className="py-2 pr-3 align-top font-mono break-all tabular-nums">
       {!present ? (
-        <span className="text-env-cream-dim">—</span>
+        <span className="text-faint">—</span>
       ) : revealed ? (
-        <span className="text-env-cream-strong">{value}</span>
+        <span className="text-foreground">{value}</span>
       ) : (
-        <span className="text-env-cream-dim" aria-label="masked">
+        <span className="text-faint" aria-label="masked">
           ••••••
         </span>
       )}
@@ -586,8 +592,10 @@ function ViewVersionDialog({
           note="opened · closes with this dialog"
         />
       ) : (
-        <div className="env-hatch border-env-line flex flex-col items-center gap-4 rounded-sm border px-6 py-10">
-          <p className="text-env-cream-mid text-[14px]">This version&apos;s values are sealed.</p>
+        <div className="border-border flex flex-col items-center gap-4 rounded-sm border px-6 py-10">
+          <p className="text-muted-foreground text-[14px]">
+            This version&apos;s values are sealed.
+          </p>
           <button
             type="button"
             className={buttonStyles.outline}

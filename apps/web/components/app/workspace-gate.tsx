@@ -23,7 +23,7 @@ export function WorkspaceGate({
   const { current, isPending, isError, refetch } = useCurrentWorkspace();
 
   if (isPending) {
-    return <div className="bg-env-cream-faint h-32 animate-pulse rounded-sm" aria-busy="true" />;
+    return <div className="bg-muted h-32 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (isError) return <LoadError what="your workspaces" onRetry={() => void refetch()} />;
   if (!current) {
@@ -33,7 +33,7 @@ export function WorkspaceGate({
         title="Create your first workspace"
         description="Vaults and secrets live inside a workspace. Name one to get started."
         action={
-          <Link href="/workspaces?new=1" className={`${buttonStyles.primary} env-no-theme`}>
+          <Link href="/workspaces?new=1" className={`${buttonStyles.primary}`}>
             Create workspace
           </Link>
         }

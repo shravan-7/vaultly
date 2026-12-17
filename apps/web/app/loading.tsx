@@ -9,9 +9,9 @@ export default function Loading() {
     <div
       role="status"
       aria-label="Loading"
-      className="env-surface env-hatch flex min-h-screen items-center justify-center antialiased"
+      className="flex min-h-screen items-center justify-center antialiased"
     >
-      <p className="env-postmark">opening…</p>
+      <p className="microcap">opening…</p>
     </div>
   );
 }

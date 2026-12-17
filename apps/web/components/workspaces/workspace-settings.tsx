@@ -47,7 +47,7 @@ export function WorkspaceSettings() {
   const { current, isPending, isError, refetch } = useCurrentWorkspace();
 
   if (isPending) {
-    return <div className="bg-env-cream-faint h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (isError) return <LoadError what="this workspace" onRetry={() => void refetch()} />;
   if (!current) {
@@ -57,7 +57,7 @@ export function WorkspaceSettings() {
         title="No workspace yet"
         description="Create a workspace first; its settings live here."
         action={
-          <Link href="/workspaces?new=1" className={`${buttonStyles.primary} env-no-theme`}>
+          <Link href="/workspaces?new=1" className={`${buttonStyles.primary}`}>
             Create workspace
           </Link>
         }
@@ -123,9 +123,9 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
 
   return (
     <div className="space-y-8">
-      <section aria-labelledby="ws-general" className="border-env-line rounded-sm border">
-        <header className="border-env-line border-b px-5 py-4">
-          <h2 id="ws-general" className="text-env-cream text-[15px] font-semibold">
+      <section aria-labelledby="ws-general" className="border-border rounded-sm border">
+        <header className="border-border border-b px-5 py-4">
+          <h2 id="ws-general" className="text-foreground text-[15px] font-semibold">
             General
           </h2>
         </header>
@@ -167,7 +167,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
             <Detail term="Address" value={workspace.slug} />
             <Detail term="Created" value={formatDate(workspace.createdAt)} />
           </dl>
-          <p className="text-env-cream-dim text-[12.5px]">
+          <p className="text-faint text-[12.5px]">
             {manage
               ? "The address is fixed when the workspace is created; renaming doesn't move it."
               : "Only the owner can rename or delete this workspace."}
@@ -178,15 +178,15 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
       {workspace.role === "owner" && <TransferOwnership workspace={workspace} />}
 
       {manage && (
-        <section aria-labelledby="ws-danger" className="border-env-red/60 rounded-sm border">
-          <header className="border-env-red/40 border-b px-5 py-4">
-            <h2 id="ws-danger" className="text-env-cream text-[15px] font-semibold">
+        <section aria-labelledby="ws-danger" className="border-error/60 rounded-sm border">
+          <header className="border-error/40 border-b px-5 py-4">
+            <h2 id="ws-danger" className="text-foreground text-[15px] font-semibold">
               Delete workspace
             </h2>
           </header>
           <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <p className="text-env-cream-mid max-w-[52ch] text-[14px] leading-relaxed">
-              Deletes <span className="text-env-cream font-medium">{workspace.name}</span> with all
+            <p className="text-muted-foreground max-w-[52ch] text-[14px] leading-relaxed">
+              Deletes <span className="text-foreground font-medium">{workspace.name}</span> with all
               of its vaults ({workspace.vaultCount}) and secrets ({workspace.secretCount}). You lose
               access immediately.
             </p>
@@ -202,16 +202,16 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
       )}
 
       {canLeave && (
-        <section aria-labelledby="ws-leave" className="border-env-line rounded-sm border">
-          <header className="border-env-line border-b px-5 py-4">
-            <h2 id="ws-leave" className="text-env-cream text-[15px] font-semibold">
+        <section aria-labelledby="ws-leave" className="border-border rounded-sm border">
+          <header className="border-border border-b px-5 py-4">
+            <h2 id="ws-leave" className="text-foreground text-[15px] font-semibold">
               Leave workspace
             </h2>
           </header>
           <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-            <p className="text-env-cream-mid max-w-[52ch] text-[14px] leading-relaxed">
+            <p className="text-muted-foreground max-w-[52ch] text-[14px] leading-relaxed">
               You lose access to{" "}
-              <span className="text-env-cream font-medium">{workspace.name}</span> at once, and the
+              <span className="text-foreground font-medium">{workspace.name}</span> at once, and the
               share links you made here are revoked. To come back, someone has to invite you again.
             </p>
             <button
@@ -251,7 +251,7 @@ function Detail({ term, value }: { term: string; value: string }) {
   return (
     <div>
       <dt className={labelStyles}>{term}</dt>
-      <dd className="env-num text-env-cream-strong mt-1.5 text-[13px]">{value}</dd>
+      <dd className="text-foreground mt-1.5 font-mono text-[13px] tabular-nums">{value}</dd>
     </div>
   );
 }

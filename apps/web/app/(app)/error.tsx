@@ -29,26 +29,28 @@ export default function AppError({
         description="Something went wrong rendering the page. Your session is intact — try again."
       />
 
-      <div className="bg-env-ink-2 border-env-line mt-8 rounded-sm border p-6 sm:p-8">
+      <div className="bg-panel border-border mt-8 rounded-sm border p-6 sm:p-8">
         <div className="flex items-start gap-4">
           <span
             aria-hidden="true"
-            className="border-env-line bg-env-cream-faint text-env-cream-mid flex size-10 shrink-0 items-center justify-center rounded-sm border"
+            className="border-border bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-sm border"
           >
             <TriangleAlert size={18} strokeWidth={1.75} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-env-cream-mid text-[13px] leading-relaxed">
+            <p className="text-muted-foreground text-[13px] leading-relaxed">
               If it keeps failing, check the browser console — the error is logged there with its
               digest.
             </p>
             {error.digest && (
-              <p className="env-num text-env-cream-dim mt-2 text-[11px]">digest: {error.digest}</p>
+              <p className="text-faint mt-2 font-mono text-[11px] tabular-nums">
+                digest: {error.digest}
+              </p>
             )}
             <button
               type="button"
               onClick={reset}
-              className="text-env-cream border-env-cream-dim hover:bg-env-cream-faint mt-5 inline-flex h-10 items-center gap-2 rounded-sm border px-4 text-[13px] font-medium transition-colors"
+              className="text-foreground border-border hover:bg-muted mt-5 inline-flex h-10 items-center gap-2 rounded-sm border px-4 text-[13px] font-medium transition-colors"
             >
               <RotateCcw size={15} strokeWidth={1.75} aria-hidden="true" />
               Try again

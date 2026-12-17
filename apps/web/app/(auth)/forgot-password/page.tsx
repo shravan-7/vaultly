@@ -59,8 +59,11 @@ export default function ForgotPasswordPage() {
   if (sentTo) {
     return (
       <AuthSheet eyebrow="Reset password" title="Check your email" footer={backToSignIn}>
-        <p role="status" className="env-num text-env-ink-mid text-[12.5px] leading-relaxed">
-          If an account uses <span className="text-env-ink">{sentTo}</span>, we sent it a link to
+        <p
+          role="status"
+          className="text-muted-foreground font-mono text-[12.5px] leading-relaxed tabular-nums"
+        >
+          If an account uses <span className="text-foreground">{sentTo}</span>, we sent it a link to
           choose a new password. The link works once and expires in an hour. Nothing arrived? Check
           spam, or ask again in a minute.
         </p>

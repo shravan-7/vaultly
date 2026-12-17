@@ -54,8 +54,8 @@ export default function ProviderSignInPage() {
   }, [router]);
 
   return (
-    <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
-      <div className="border-env-cream-line rounded-sm border px-6 py-8 sm:px-8">
+    <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
+      <div className="border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
         <div className="mb-8">
           <Link
             href="/"
@@ -64,15 +64,18 @@ export default function ProviderSignInPage() {
           >
             <Logo size={36} />
           </Link>
-          <p className="env-label text-env-ink-mid mt-8">Sign in</p>
-          <h1 className="text-env-ink mt-2 text-2xl font-semibold tracking-[-0.02em]">
+          <p className="microcap text-muted-foreground mt-8">Sign in</p>
+          <h1 className="text-foreground mt-2 text-2xl font-semibold tracking-[-0.02em]">
             Continue with {providerName(provider)}
           </h1>
         </div>
 
         <div aria-live="polite">
           {phase.kind === "working" && (
-            <p className="env-num text-env-ink-mid text-[12.5px]" aria-busy="true">
+            <p
+              className="text-muted-foreground font-mono text-[12.5px] tabular-nums"
+              aria-busy="true"
+            >
               Signing you in…
             </p>
           )}
@@ -86,12 +89,15 @@ export default function ProviderSignInPage() {
           )}
           {phase.kind === "failed" && (
             <>
-              <p role="alert" className="env-num text-env-red-print text-[12px] leading-relaxed">
+              <p
+                role="alert"
+                className="text-error font-mono text-[12px] leading-relaxed tabular-nums"
+              >
                 {phase.message}
               </p>
               <Link
                 href="/signin"
-                className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-6 inline-flex h-11 w-full items-center justify-center rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors"
+                className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover mt-6 inline-flex h-11 w-full items-center justify-center rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors"
               >
                 Back to sign in
               </Link>

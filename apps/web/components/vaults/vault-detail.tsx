@@ -25,7 +25,7 @@ export function VaultDetail({ vaultId }: { vaultId: string }) {
     <div className="mx-auto max-w-5xl">
       <Link
         href="/vaults"
-        className="env-no-theme text-env-cream-mid hover:text-env-cream mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
+        className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
         Vaults
@@ -93,7 +93,7 @@ function VaultBody({ vault }: { vault: Vault }) {
           )
         }
       />
-      <dl className="env-num text-env-cream-mid mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px]">
+      <dl className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[12px] tabular-nums">
         <div className="flex items-center gap-2">
           <dt className="sr-only">Color</dt>
           <VaultSwatch color={vault.color} />
@@ -101,19 +101,19 @@ function VaultBody({ vault }: { vault: Vault }) {
         </div>
         <div className="flex gap-1.5">
           <dt>secrets</dt>
-          <dd className="text-env-cream-strong tabular-nums">{secretCount}</dd>
+          <dd className="text-foreground tabular-nums">{secretCount}</dd>
         </div>
         {vault.access === "granted" && (
           <div className="flex gap-1.5">
             <dt>access</dt>
-            <dd className="text-env-cream-strong">
+            <dd className="text-foreground">
               {vault.accessExpiresAt ? accessEnds(vault.accessExpiresAt, now) : "permanent"}
             </dd>
           </div>
         )}
         <div className="flex gap-1.5">
           <dt>created</dt>
-          <dd className="text-env-cream-strong">{formatDate(vault.createdAt)}</dd>
+          <dd className="text-foreground">{formatDate(vault.createdAt)}</dd>
         </div>
       </dl>
 

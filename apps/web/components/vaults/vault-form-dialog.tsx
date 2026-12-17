@@ -177,7 +177,7 @@ export function VaultFormDialog({
                       disabled={pending}
                       onClick={() => field.onChange(value)}
                       className={`flex size-8 items-center justify-center rounded-sm border transition-colors ${
-                        selected ? "border-env-cream" : "border-env-line hover:border-env-cream-dim"
+                        selected ? "border-foreground" : "border-border hover:border-border"
                       }`}
                     >
                       <span

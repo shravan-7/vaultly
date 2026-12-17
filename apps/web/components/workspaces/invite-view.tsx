@@ -60,13 +60,13 @@ export function InviteView() {
   return (
     <div className="w-full max-w-md">
       <div className="mb-8">
-        <Link href="/" aria-label="Vaultly home" className="env-no-theme">
+        <Link href="/" aria-label="Vaultly home" className="">
           <Logo size={30} />
         </Link>
       </div>
-      <div className="bg-env-ink-2 border-env-line rounded-sm border p-8" aria-live="polite">
+      <div className="bg-panel border-border rounded-sm border p-8" aria-live="polite">
         {token === null ? (
-          <p className="text-env-cream-mid text-[14px]" aria-busy="true">
+          <p className="text-muted-foreground text-[14px]" aria-busy="true">
             Opening your invitation…
           </p>
         ) : token === "" ? (
@@ -84,22 +84,17 @@ export function InviteView() {
 function SignedOut() {
   return (
     <>
-      <UserPlus
-        size={22}
-        strokeWidth={1.75}
-        className="text-env-indigo-bright"
-        aria-hidden="true"
-      />
-      <h1 className="text-env-cream mt-4 text-xl font-semibold">You&apos;re invited to Vaultly</h1>
-      <p className="text-env-cream-mid mt-2 text-[14px]">
+      <UserPlus size={22} strokeWidth={1.75} className="text-sage" aria-hidden="true" />
+      <h1 className="text-foreground mt-4 text-xl font-semibold">You&apos;re invited to Vaultly</h1>
+      <p className="text-muted-foreground mt-2 text-[14px]">
         Sign in, or create an account, with the email address the invitation was sent to.
         You&apos;ll come back here to accept it.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
-        <Link href="/signin?next=/invite" className={`${buttonStyles.primary} env-no-theme`}>
+        <Link href="/signin?next=/invite" className={`${buttonStyles.primary}`}>
           Sign in
         </Link>
-        <Link href="/signup?next=/invite" className={`${buttonStyles.outline} env-no-theme`}>
+        <Link href="/signup?next=/invite" className={`${buttonStyles.outline}`}>
           Create account
         </Link>
       </div>
@@ -110,13 +105,13 @@ function SignedOut() {
 function Dead({ detail }: { detail?: string }) {
   return (
     <>
-      <CircleX size={22} strokeWidth={1.75} className="text-env-cream-mid" aria-hidden="true" />
-      <h1 className="text-env-cream mt-4 text-xl font-semibold">This invite doesn&apos;t work</h1>
-      <p className="text-env-cream-mid mt-2 text-[14px]">
+      <CircleX size={22} strokeWidth={1.75} className="text-muted-foreground" aria-hidden="true" />
+      <h1 className="text-foreground mt-4 text-xl font-semibold">This invite doesn&apos;t work</h1>
+      <p className="text-muted-foreground mt-2 text-[14px]">
         {detail ??
           "It was already used, canceled or replaced by a newer one, it expired, or the link was copied incompletely. Ask whoever invited you to send it again."}
       </p>
-      <Link href="/dashboard" className={`${buttonStyles.outline} env-no-theme mt-6`}>
+      <Link href="/dashboard" className={`${buttonStyles.outline} mt-6`}>
         Go to Vaultly
       </Link>
     </>
@@ -144,7 +139,7 @@ function Invitation({ token }: { token: string }) {
 
   if (invite.isPending || !me) {
     return (
-      <p className="text-env-cream-mid text-[14px]" aria-busy="true">
+      <p className="text-muted-foreground text-[14px]" aria-busy="true">
         Opening your invitation…
       </p>
     );
@@ -158,11 +153,13 @@ function Invitation({ token }: { token: string }) {
   if (!v.forYou) {
     return (
       <>
-        <h1 className="text-env-cream text-xl font-semibold">This invite is for someone else</h1>
-        <p className="text-env-cream-mid mt-2 text-[14px]">
-          It was sent to <span className="env-num text-env-cream">{v.maskedEmail}</span>, and
-          you&apos;re signed in as <span className="env-num text-env-cream">{me.email}</span>. Sign
-          out and sign in with the invited address, then open the link again.
+        <h1 className="text-foreground text-xl font-semibold">This invite is for someone else</h1>
+        <p className="text-muted-foreground mt-2 text-[14px]">
+          It was sent to{" "}
+          <span className="text-foreground font-mono tabular-nums">{v.maskedEmail}</span>, and
+          you&apos;re signed in as{" "}
+          <span className="text-foreground font-mono tabular-nums">{me.email}</span>. Sign out and
+          sign in with the invited address, then open the link again.
         </p>
         <button
           type="button"
@@ -197,14 +194,9 @@ function Invitation({ token }: { token: string }) {
 
   return (
     <>
-      <UserPlus
-        size={22}
-        strokeWidth={1.75}
-        className="text-env-indigo-bright"
-        aria-hidden="true"
-      />
-      <h1 className="text-env-cream mt-4 text-xl font-semibold">Join {v.workspaceName}</h1>
-      <p className="text-env-cream-mid mt-2 text-[14px]">
+      <UserPlus size={22} strokeWidth={1.75} className="text-sage" aria-hidden="true" />
+      <h1 className="text-foreground mt-4 text-xl font-semibold">Join {v.workspaceName}</h1>
+      <p className="text-muted-foreground mt-2 text-[14px]">
         {v.inviterName} invited you to join as {ROLE_LABEL[v.role]}. The invitation expires{" "}
         {formatDateTime(v.expiresAt)}.
       </p>
@@ -219,10 +211,10 @@ function Invitation({ token }: { token: string }) {
           {accepting ? "Joining…" : "Accept invitation"}
         </button>
       ) : (
-        <div className="border-env-indigo-line bg-env-indigo-wash mt-6 rounded-sm border p-4">
-          <p className="text-env-cream text-[13px]">
+        <div className="border-sage-line bg-sage-wash mt-6 rounded-sm border p-4">
+          <p className="text-foreground text-[13px]">
             Verify your email address first: open the link we emailed to{" "}
-            <span className="env-num">{me.email}</span>, then come back.
+            <span className="font-mono tabular-nums">{me.email}</span>, then come back.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button
@@ -237,7 +229,7 @@ function Invitation({ token }: { token: string }) {
         </div>
       )}
       {problem && (
-        <p role="alert" className="text-env-cream-mid mt-4 text-[13px]">
+        <p role="alert" className="text-muted-foreground mt-4 text-[13px]">
           {problem}
         </p>
       )}

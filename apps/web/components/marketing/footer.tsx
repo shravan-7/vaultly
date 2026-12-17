@@ -20,31 +20,29 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="env-surface border-env-line bg-env-ink border-t">
-      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-12">
+    <footer className="border-border-subtle bg-background border-t">
+      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-12">
           <div className="lg:col-span-5">
-            <div className="flex items-center gap-3">
-              <Logo size={26} showText={false} />
-              <span className="text-env-cream text-[15px] font-semibold">Vaultly</span>
+            <div className="flex items-center gap-2.5">
+              <Logo size={24} showText={false} />
+              <span className="text-foreground text-[14.5px] font-semibold">Vaultly</span>
             </div>
-            <p className="text-env-cream-mid mt-4 max-w-[36ch] text-sm leading-relaxed">
-              Sealed credential sharing for engineering teams. Every secret encrypted, every access
-              logged, every grant revocable.
+            <p className="text-muted-foreground mt-4 max-w-[36ch] text-[13.5px] leading-relaxed">
+              Your team&apos;s secrets, kept quietly. Every value encrypted, every open recorded,
+              every grant revocable.
             </p>
           </div>
 
           {columns.map((col) => (
             <nav key={col.heading} className="lg:col-span-2" aria-label={col.heading}>
-              <h3 className="env-num text-env-cream-mid text-[10px] tracking-[0.22em] uppercase">
-                {col.heading}
-              </h3>
-              <ul className="mt-5 space-y-3">
+              <h3 className="microcap text-[10px]">{col.heading}</h3>
+              <ul className="mt-4 space-y-2.5">
                 {col.links.map((link) => (
                   <li key={link.href}>
                     <Link
                       href={link.href}
-                      className="text-env-cream-mid hover:decoration-env-indigo-line hover:text-env-cream text-sm underline decoration-transparent underline-offset-[5px] transition-colors"
+                      className="text-muted-foreground hover:text-foreground text-[13.5px] transition-colors"
                     >
                       {link.label}
                     </Link>
@@ -55,10 +53,8 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
           ))}
 
           <nav className="lg:col-span-2" aria-label="Open source">
-            <h3 className="env-num text-env-cream-mid text-[10px] tracking-[0.22em] uppercase">
-              Open source
-            </h3>
-            <ul className="mt-5 space-y-3">
+            <h3 className="microcap text-[10px]">Open source</h3>
+            <ul className="mt-4 space-y-2.5">
               {[
                 { href: sourceUrl, label: "Source code" },
                 { href: LICENSE_URL, label: "License" },
@@ -66,7 +62,7 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
                 <li key={link.label}>
                   <a
                     href={link.href}
-                    className="text-env-cream-mid hover:decoration-env-indigo-line hover:text-env-cream text-sm underline decoration-transparent underline-offset-[5px] transition-colors"
+                    className="text-muted-foreground hover:text-foreground text-[13.5px] transition-colors"
                   >
                     {link.label}
                   </a>
@@ -76,33 +72,29 @@ export function MarketingFooter({ sourceUrl }: { sourceUrl: string }) {
           </nav>
 
           <div className="lg:col-span-3">
-            <h3 className="env-num text-env-cream-mid text-[10px] tracking-[0.22em] uppercase">
-              Spec
-            </h3>
-            <dl className="env-num text-env-cream-mid mt-5 space-y-2.5 text-[11.5px]">
-              <div className="border-env-line-soft flex justify-between gap-4 border-b pb-2">
-                <dt>Cipher</dt>
-                <dd className="text-env-cream-strong">AES-256-GCM</dd>
+            <h3 className="microcap text-[10px]">Spec</h3>
+            <dl className="mt-4 space-y-2 font-mono text-[11.5px] tabular-nums">
+              <div className="border-border-subtle flex justify-between gap-4 border-b pb-2">
+                <dt className="text-muted-foreground">Cipher</dt>
+                <dd className="text-foreground">AES-256-GCM</dd>
               </div>
-              <div className="border-env-line-soft flex justify-between gap-4 border-b pb-2">
-                <dt>Audit</dt>
-                <dd className="text-env-cream-strong">append-only</dd>
+              <div className="border-border-subtle flex justify-between gap-4 border-b pb-2">
+                <dt className="text-muted-foreground">Audit</dt>
+                <dd className="text-foreground">append-only</dd>
               </div>
               <div className="flex justify-between gap-4">
-                <dt>Isolation</dt>
-                <dd className="text-env-cream-strong">workspace</dd>
+                <dt className="text-muted-foreground">Isolation</dt>
+                <dd className="text-foreground">workspace</dd>
               </div>
             </dl>
           </div>
         </div>
 
-        <div className="border-env-line-soft mt-14 flex flex-col items-start justify-between gap-4 border-t pt-6 sm:flex-row sm:items-center">
-          <p className="env-num text-env-cream-mid text-[11px]">
+        <div className="border-border-subtle mt-12 flex flex-col items-start justify-between gap-3 border-t pt-6 sm:flex-row sm:items-center">
+          <p className="text-faint font-mono text-[11px] tabular-nums">
             © {year} Vaultly contributors · {LICENSE_SPDX}
           </p>
-          <p className="env-num text-env-cream-mid text-[10px] tracking-[0.18em] uppercase">
-            every open leaves a record
-          </p>
+          <p className="microcap text-[9px]">every open leaves a record</p>
         </div>
       </div>
     </footer>

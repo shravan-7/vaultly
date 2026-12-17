@@ -19,7 +19,7 @@ export default async function ShareLinkPage({ params }: { params: Promise<{ toke
   return (
     <main
       id="main"
-      className="env-surface env-hatch bg-env-ink font-grotesk text-env-cream flex min-h-screen items-center justify-center px-4 py-12 antialiased"
+      className="bg-background text-foreground flex min-h-screen items-center justify-center px-4 py-12 font-sans antialiased"
     >
       <PublicShareView token={token} />
     </main>

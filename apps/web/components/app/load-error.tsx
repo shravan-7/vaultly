@@ -6,9 +6,9 @@ export function LoadError({ what, onRetry }: { what: string; onRetry: () => void
   return (
     <div
       role="alert"
-      className="border-env-line bg-env-ink-2 flex flex-wrap items-center justify-between gap-4 rounded-sm border p-5"
+      className="border-border bg-panel flex flex-wrap items-center justify-between gap-4 rounded-lg border p-5"
     >
-      <p className="text-env-cream-mid text-[14px]">Couldn&apos;t load {what}.</p>
+      <p className="text-muted-foreground text-[14px]">Couldn&apos;t load {what}.</p>
       <button type="button" className={buttonStyles.outline} onClick={onRetry}>
         <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />
         Try again

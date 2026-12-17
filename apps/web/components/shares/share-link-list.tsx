@@ -10,11 +10,11 @@ import type { ShareLink, ShareState, ShareStatusFilter } from "@/types";
 import { ShareLinkSheet } from "./share-link-sheet";
 
 const STATE_STYLE: Record<ShareState, string> = {
-  active: "border-env-indigo-line text-env-indigo-bright",
-  expired: "border-env-line text-env-cream-dim",
-  exhausted: "border-env-line text-env-cream-dim",
-  revoked: "border-env-red text-env-red-ink",
-  locked: "border-env-red text-env-red-ink",
+  active: "border-sage-line text-sage",
+  expired: "border-border text-faint",
+  exhausted: "border-border text-faint",
+  revoked: "border-error text-error",
+  locked: "border-error text-error",
 };
 
 /** "3 / 5 views", or "3 views" when the link has no limit. */
@@ -48,14 +48,12 @@ export function ShareLinkList({
   const links = data?.links ?? [];
 
   if (isPending) {
-    return (
-      <div className="border-env-line h-20 animate-pulse rounded-sm border" aria-busy="true" />
-    );
+    return <div className="border-border h-20 animate-pulse rounded-lg border" aria-busy="true" />;
   }
   if (isError) return <LoadError what="share links" onRetry={() => void refetch()} />;
   if (links.length === 0) {
     return (
-      <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-5 text-[13.5px]">
+      <p className="text-muted-foreground border-border rounded-lg border px-5 py-5 text-[13.5px]">
         {emptyText}
       </p>
     );
@@ -64,13 +62,13 @@ export function ShareLinkList({
   return (
     <>
       <ul
-        className="border-env-line divide-env-line-soft divide-y rounded-sm border"
+        className="border-border divide-border-subtle divide-y rounded-lg border"
         aria-label="Share links"
       >
         {links.map((l) => (
           <li key={l.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
             <span
-              className={`env-num inline-flex h-6 items-center rounded-sm border px-1.5 text-[11px] tracking-[0.1em] uppercase ${STATE_STYLE[l.state]}`}
+              className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[11px] tracking-[0.1em] uppercase tabular-nums ${STATE_STYLE[l.state]}`}
             >
               {l.state}
             </span>
@@ -78,12 +76,12 @@ export function ShareLinkList({
               {showSecret && (
                 <Link
                   href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
-                  className="text-env-cream block truncate text-[14px] font-medium"
+                  className="text-foreground block truncate text-[14px] font-medium"
                 >
                   {l.secretLabel}
                 </Link>
               )}
-              <p className="env-num text-env-cream-mid text-[12px]">
+              <p className="text-muted-foreground font-mono text-[12px] tabular-nums">
                 v{l.versionNumber} · {viewsLabel(l)} ·{" "}
                 {l.lastViewedAt ? `last viewed ${formatDateTime(l.lastViewedAt)}` : "never viewed"}{" "}
                 ·{" "}
@@ -97,7 +95,7 @@ export function ShareLinkList({
                   </span>
                 )}
               </p>
-              <p className="env-num text-env-cream-dim text-[11px]">
+              <p className="text-faint font-mono text-[11px] tabular-nums">
                 created {formatDateTime(l.createdAt)}
               </p>
             </div>

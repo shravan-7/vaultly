@@ -102,23 +102,23 @@ export function PublicShareView({ token }: { token: string }) {
   return (
     <div className="w-full max-w-xl">
       <div className="mb-8 flex items-center justify-between">
-        <Link href="/" aria-label="Vaultly home" className="env-no-theme">
+        <Link href="/" aria-label="Vaultly home" className="">
           <Logo size={30} />
         </Link>
-        <span className="env-label text-[10px]">Shared with you</span>
+        <span className="microcap text-[10px]">Shared with you</span>
       </div>
 
       {phase.kind === "loading" && (
         <div
-          className="bg-env-ink-2 border-env-line h-48 animate-pulse rounded-sm border"
+          className="bg-panel border-border h-48 animate-pulse rounded-lg border"
           aria-busy="true"
         />
       )}
 
       {phase.kind === "gone" && (
-        <div className="bg-env-ink border-env-line rounded-sm border p-8 text-center">
-          <h1 className="text-env-cream text-xl font-semibold">{phase.title}</h1>
-          <p className="text-env-cream-mid mt-2 text-[14px]">{phase.message}</p>
+        <div className="bg-background border-border rounded-sm border p-8 text-center">
+          <h1 className="text-foreground text-xl font-semibold">{phase.title}</h1>
+          <p className="text-muted-foreground mt-2 text-[14px]">{phase.message}</p>
         </div>
       )}
 
@@ -134,7 +134,7 @@ export function PublicShareView({ token }: { token: string }) {
         />
       )}
 
-      <p className="env-label mt-8 text-center text-[10px]">Every opening is recorded · Vaultly</p>
+      <p className="microcap mt-8 text-center text-[10px]">Every opening is recorded · Vaultly</p>
     </div>
   );
 }
@@ -166,20 +166,20 @@ function ShareBody({
   return (
     <section aria-labelledby="share-title">
       {share.sharedBy && share.workspaceName && (
-        <p className="text-env-cream-strong text-[13.5px]">
+        <p className="text-foreground text-[13.5px]">
           Shared by {share.sharedBy} from {share.workspaceName}
         </p>
       )}
-      <p className="env-num text-env-cream-dim mt-1 text-[12px]">
+      <p className="text-faint mt-1 font-mono text-[12px] tabular-nums">
         {spec ? spec.label : "Password protected"}
       </p>
       <h1
         id="share-title"
-        className="text-env-cream mt-1 text-2xl font-semibold tracking-[-0.02em]"
+        className="text-foreground mt-1 text-2xl font-semibold tracking-[-0.02em]"
       >
         {share.secretLabel ?? "A protected secret"}
       </h1>
-      <p className="env-num text-env-cream-mid mt-2 text-[12px]">
+      <p className="text-muted-foreground mt-2 font-mono text-[12px] tabular-nums">
         expires {formatDateTime(share.expiresAt)}
         {views && ` · ${views}`}
       </p>
@@ -189,13 +189,13 @@ function ShareBody({
           <OpenedSheet spec={spec} values={share.fields} note="opened · this view was logged" />
         ) : (
           <form
-            className="env-hatch border-env-line rounded-sm border p-6"
+            className="border-border rounded-lg border p-6"
             onSubmit={(event) => {
               event.preventDefault();
               onOpen();
             }}
           >
-            <p className="text-env-cream-strong text-[14px]">
+            <p className="text-foreground text-[14px]">
               The values are sealed.{" "}
               {share.viewsRemaining !== null
                 ? "Opening them uses one of this link's views."
@@ -203,7 +203,7 @@ function ShareBody({
             </p>
             {share.passwordProtected && (
               <div className="mt-5">
-                <label htmlFor="share-password" className="env-label block text-[10px]">
+                <label htmlFor="share-password" className="microcap block text-[10px]">
                   <LockKeyhole
                     size={11}
                     strokeWidth={1.75}
@@ -220,19 +220,19 @@ function ShareBody({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   aria-invalid={error ? true : undefined}
-                  className="env-num bg-env-ink border-env-line text-env-cream focus:border-env-indigo-bright mt-2 w-full rounded-sm border px-3 py-2.5 text-[13px] focus:outline-none"
+                  className="bg-background border-border text-foreground focus:border-sage mt-2 w-full rounded-sm border px-3 py-2.5 font-mono text-[13px] tabular-nums focus:outline-none"
                 />
               </div>
             )}
             {error && (
-              <p role="alert" className="env-num text-env-red-ink mt-2 text-[12px]">
+              <p role="alert" className="text-error mt-2 font-mono text-[12px] tabular-nums">
                 {error}
               </p>
             )}
             <button
               type="submit"
               disabled={busy || (share.passwordProtected && password === "")}
-              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
               <Eye size={15} strokeWidth={1.75} aria-hidden="true" />
               {busy ? "Opening…" : "Open the secret"}

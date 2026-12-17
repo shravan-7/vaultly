@@ -20,20 +20,21 @@ export function VerifyEmailBanner() {
     <div
       role="region"
       aria-label="Verify your email"
-      className="border-env-indigo-line bg-env-indigo-wash mb-6 rounded-sm border px-4 py-3"
+      className="border-sage-line bg-sage-wash mb-6 rounded-sm border px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <MailWarning
           size={16}
           strokeWidth={1.75}
-          className="text-env-indigo-bright shrink-0"
+          className="text-sage shrink-0"
           aria-hidden="true"
         />
-        <p className="text-env-cream min-w-0 flex-1 text-[13px]">
+        <p className="text-foreground min-w-0 flex-1 text-[13px]">
           <span className="font-semibold">Verify your email.</span>{" "}
-          <span className="text-env-cream-mid">
-            We sent a link to <span className="env-num text-env-cream">{me.email}</span>.
-            You&apos;ll need it to use workspaces.
+          <span className="text-muted-foreground">
+            We sent a link to{" "}
+            <span className="text-foreground font-mono tabular-nums">{me.email}</span>. You&apos;ll
+            need it to use workspaces.
           </span>
         </p>
         <ResendVerification className={`${buttonStyles.outline} h-8 px-3 text-[12px]`} />

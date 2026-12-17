@@ -55,12 +55,12 @@ export function SidebarNav({
             ...(onNavigate ? { onClick: onNavigate } : {}),
             "aria-current": current ? ("page" as const) : undefined,
             "aria-label": badge ? accessibleName : undefined,
-            className: `group flex h-9 items-center gap-3 rounded-sm text-[13px] font-medium transition-colors ${
+            className: `group flex h-9 items-center gap-3 rounded-lg text-[13px] font-medium transition-colors ${
               collapsed ? "w-full justify-center px-0" : "px-3"
             } ${
               current
-                ? "bg-env-indigo text-env-cream"
-                : "text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream"
+                ? "bg-sage-wash text-sage"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`,
           };
 
@@ -72,23 +72,23 @@ export function SidebarNav({
                   strokeWidth={1.75}
                   aria-hidden="true"
                   className={`transition-colors ${
-                    current ? "text-env-cream" : "text-env-cream-dim group-hover:text-env-cream-mid"
+                    current ? "text-sage" : "text-faint group-hover:text-muted-foreground"
                   }`}
                 />
                 {collapsed && badge ? (
                   <span
                     aria-hidden="true"
-                    className="bg-env-indigo-bright absolute -top-1 -right-1.5 size-1.5 rounded-full"
-                  />
+                    className="bg-sage-fill text-sage-ink absolute -top-1.5 -right-2.5 rounded-full px-1 font-mono text-[9px] leading-[13px] tabular-nums"
+                  >
+                    {badge}
+                  </span>
                 ) : null}
               </span>
               {!collapsed && label}
               {!collapsed && badge ? (
                 <span
-                  className={`env-num ml-auto rounded-sm px-1.5 text-[10px] leading-4 ${
-                    current
-                      ? "bg-env-ink/25 text-env-cream"
-                      : "bg-env-cream-faint text-env-cream-strong"
+                  className={`ml-auto rounded-full px-1.5 font-mono text-[10px] leading-4 tabular-nums ${
+                    current ? "bg-sage-fill text-sage-ink" : "bg-warning-wash text-warning"
                   }`}
                 >
                   {badge}
@@ -110,7 +110,7 @@ export function SidebarNav({
               <Tooltip.Trigger render={<Link {...linkProps}>{content}</Link>} />
               <Tooltip.Portal>
                 <Tooltip.Positioner side="right" sideOffset={8} className="z-50">
-                  <Tooltip.Popup className="bg-env-ink-2 border-env-line text-env-cream env-shadow-paper-soft rounded-sm border px-2.5 py-1.5 text-[12px]">
+                  <Tooltip.Popup className="bg-panel border-border text-foreground shadow-card rounded-lg border px-2.5 py-1.5 text-[12px]">
                     {accessibleName}
                   </Tooltip.Popup>
                 </Tooltip.Positioner>

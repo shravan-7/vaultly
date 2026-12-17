@@ -26,9 +26,11 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
   return (
     <div className="mt-6">
       <div className="flex items-center gap-3" aria-hidden="true">
-        <span className="bg-env-cream-line h-px flex-1" />
-        <span className="env-num text-env-ink-mid text-[10px] tracking-[0.18em] uppercase">or</span>
-        <span className="bg-env-cream-line h-px flex-1" />
+        <span className="bg-border-subtle h-px flex-1" />
+        <span className="text-muted-foreground font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
+          or
+        </span>
+        <span className="bg-border-subtle h-px flex-1" />
       </div>
       <div className="mt-5 space-y-3">
         {on.map((provider) => (
@@ -36,7 +38,7 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
             key={provider}
             href={oauthService.signInUrl(provider, next)}
             aria-disabled={disabled || undefined}
-            className="env-num border-env-cream-line bg-env-cream text-env-ink hover:border-env-indigo inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-sm border px-6 text-[13px] font-semibold tracking-wide transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50"
+            className="border-border-subtle bg-card text-foreground hover:border-sage-fill inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-sm border px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             <ProviderMark provider={provider} />
             Continue with {PROVIDER_NAMES[provider]}

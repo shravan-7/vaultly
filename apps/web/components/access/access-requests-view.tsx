@@ -64,12 +64,12 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
   const queue = useAccessRequests({ status: "pending" });
   return (
     <section aria-labelledby="request-queue" className="mt-8">
-      <h2 id="request-queue" className="text-env-cream text-[15px] font-semibold">
+      <h2 id="request-queue" className="text-foreground text-[15px] font-semibold">
         Waiting for a decision
       </h2>
       <div className="mt-3">
         {queue.isPending ? (
-          <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
+          <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
         ) : queue.isError ? (
           <LoadError what="the requests" onRetry={() => void queue.refetch()} />
         ) : queue.data.length === 0 ? (
@@ -80,7 +80,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
           />
         ) : (
           <ul
-            className="border-env-line divide-env-line-soft divide-y rounded-sm border"
+            className="border-border divide-border-subtle divide-y rounded-lg border"
             aria-label="Pending requests"
           >
             {queue.data.map((r) => (
@@ -98,18 +98,16 @@ function PendingRow({ request: r }: { request: AccessRequest }) {
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
       <div className="min-w-0 flex-1">
-        <p className="text-env-cream text-[14px]">
+        <p className="text-foreground text-[14px]">
           <span className="font-medium">{requesterName(r)}</span>{" "}
-          <span className="text-env-cream-mid">asks for</span>{" "}
+          <span className="text-muted-foreground">asks for</span>{" "}
           <span className="font-medium">{r.vaultName}</span>
         </p>
-        <p className="env-num text-env-cream-dim mt-0.5 text-[12px]">
+        <p className="text-faint mt-0.5 font-mono text-[12px] tabular-nums">
           {r.requesterEmail} · {relativeDays(r.createdAt)}
         </p>
         {r.message && (
-          <p className="text-env-cream-strong mt-2 text-[13px] whitespace-pre-line">
-            “{r.message}”
-          </p>
+          <p className="text-foreground mt-2 text-[13px] whitespace-pre-line">“{r.message}”</p>
         )}
       </div>
       <div className="flex shrink-0 gap-2">
@@ -341,36 +339,36 @@ function MyRequests() {
   const withdraw = useWithdrawRequest();
   return (
     <section aria-labelledby="my-requests" className="mt-10">
-      <h2 id="my-requests" className="text-env-cream text-[15px] font-semibold">
+      <h2 id="my-requests" className="text-foreground text-[15px] font-semibold">
         My requests
       </h2>
       <div className="mt-3">
         {mine.isPending ? (
-          <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
+          <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
         ) : mine.isError ? (
           <LoadError what="your requests" onRetry={() => void mine.refetch()} />
         ) : mine.data.length === 0 ? (
-          <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
             You haven&rsquo;t asked for any vaults. Locked vaults in{" "}
-            <Link href="/vaults" className="text-env-indigo-bright underline">
+            <Link href="/vaults" className="text-sage underline">
               Vaults
             </Link>{" "}
             have a &ldquo;Request access&rdquo; button.
           </p>
         ) : (
           <ul
-            className="border-env-line divide-env-line-soft divide-y rounded-sm border"
+            className="border-border divide-border-subtle divide-y rounded-lg border"
             aria-label="My requests"
           >
             {mine.data.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-env-cream text-[14px] font-medium">{r.vaultName}</p>
-                  <p className="text-env-cream-dim mt-0.5 text-[12.5px]">
+                  <p className="text-foreground text-[14px] font-medium">{r.vaultName}</p>
+                  <p className="text-faint mt-0.5 text-[12.5px]">
                     {describeMine(r)} · asked {relativeDays(r.createdAt)}
                   </p>
                 </div>
-                <span className="env-num border-env-line text-env-cream-strong rounded-sm border px-2 py-0.5 text-[11.5px] tracking-wide uppercase">
+                <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[11.5px] tracking-wide uppercase tabular-nums">
                   {STATUS_LABEL[r.status]}
                 </span>
                 {r.status === "pending" && (
@@ -393,10 +391,7 @@ function MyRequests() {
                 {(r.status === "rejected" ||
                   r.status === "expired" ||
                   r.status === "withdrawn") && (
-                  <Link
-                    href={`/vaults/${r.vaultId}`}
-                    className={`${buttonStyles.ghost} env-no-theme`}
-                  >
+                  <Link href={`/vaults/${r.vaultId}`} className={`${buttonStyles.ghost}`}>
                     Request again
                   </Link>
                 )}

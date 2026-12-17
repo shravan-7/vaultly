@@ -54,7 +54,7 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
   const back = (
     <Link
       href={`/vaults/${vault.id}`}
-      className="env-no-theme text-env-cream-mid hover:text-env-cream mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
+      className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
     >
       <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
       {vault.name}
@@ -65,7 +65,7 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
     return (
       <>
         {back}
-        <div className="bg-env-cream-faint h-40 animate-pulse rounded-sm" aria-busy="true" />
+        <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />
       </>
     );
   }
@@ -106,6 +106,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const trash = useTrashSecret(vault.id, secret.id);
   const restore = useRestoreSecret(vault.id, secret.id);
   const [values, setValues] = useState<Record<string, string> | null>(null);
+  const [sealedAt, setSealedAt] = useState(0);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [extending, setExtending] = useState(false);
@@ -123,7 +124,9 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const open = async () => {
     try {
       const revealed = await reveal.mutateAsync();
+      setSealedAt(Date.now() + RESEAL_AFTER_MS);
       setValues(revealed.fields ?? {});
+      toast.success("Open recorded", `${secret.label} — the entry is already in the audit log.`);
     } catch (err) {
       toast.error("Couldn't reveal the secret", getErrorMessage(err));
     }
@@ -167,7 +170,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
               {allowed("edit_secrets") && (
                 <Link
                   href={`/vaults/${vault.id}/secrets/${secret.id}/edit`}
-                  className={`${buttonStyles.outline} env-no-theme`}
+                  className={`${buttonStyles.outline}`}
                 >
                   <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
                   Edit
@@ -201,7 +204,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {secret.status === "expired" && secret.expiresAt && (
         <div
           role="status"
-          className="border-env-cream-dim text-env-cream-strong mt-6 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-dashed px-4 py-3 text-[13.5px]"
+          className="border-border text-foreground mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed px-4 py-3 text-[13.5px]"
         >
           <p>
             This secret expired on {formatDate(secret.expiresAt)}. It&apos;s still readable; rotate
@@ -222,9 +225,11 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {secret.expiringSoon && secret.expiresAt && (
         <div
           role="status"
-          className="text-env-cream-strong mt-6 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-amber-500/60 bg-amber-500/10 px-4 py-3 text-[13.5px]"
+          className="border-warning/40 text-warning bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px]"
         >
-          <p>Expires on {formatDate(secret.expiresAt)}. Extend or rotate it before then.</p>
+          <p className="text-foreground">
+            Expires on {formatDate(secret.expiresAt)}. Extend or rotate it before then.
+          </p>
           {allowed("edit_secrets") && (
             <button
               type="button"
@@ -240,16 +245,16 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       {trashed && (
         <p
           role="status"
-          className="border-env-cream-dim text-env-cream-strong mt-6 rounded-sm border border-dashed px-4 py-3 text-[13.5px]"
+          className="border-border text-foreground mt-6 rounded-lg border border-dashed px-4 py-3 text-[13.5px]"
         >
           This secret is in the trash. Restore it to edit it again.
         </p>
       )}
 
-      <dl className="env-num text-env-cream-mid mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 text-[12px]">
+      <dl className="text-muted-foreground mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 font-mono text-[12px] tabular-nums">
         <div className="flex items-center gap-2">
           <dt className="sr-only">Type</dt>
-          <dd className="text-env-cream-strong">{spec.label}</dd>
+          <dd className="text-foreground">{spec.label}</dd>
         </div>
         <div className="flex items-center gap-2">
           <dt className="sr-only">Environment</dt>
@@ -260,17 +265,17 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         <StatusBadge status={secret.status} />
         <div className="flex gap-1.5">
           <dt>version</dt>
-          <dd className="text-env-cream-strong tabular-nums">{secret.currentVersionNumber}</dd>
+          <dd className="text-foreground tabular-nums">{secret.currentVersionNumber}</dd>
         </div>
         {secret.expiresAt && (
           <div className="flex gap-1.5">
             <dt>{secret.status === "expired" ? "expired" : "expires"}</dt>
-            <dd className="text-env-cream-strong">{formatDate(secret.expiresAt)}</dd>
+            <dd className="text-foreground">{formatDate(secret.expiresAt)}</dd>
           </div>
         )}
         <div className="flex gap-1.5">
           <dt>updated</dt>
-          <dd className="text-env-cream-strong">{formatDateTime(secret.updatedAt)}</dd>
+          <dd className="text-foreground">{formatDateTime(secret.updatedAt)}</dd>
         </div>
       </dl>
       {secret.tags.length > 0 && (
@@ -287,7 +292,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
             Values {values ? "· opened" : "· sealed"}
           </h2>
           {!allowed("reveal_secrets") ? (
-            <span className="env-num text-env-cream-dim text-[12px]">
+            <span className="text-faint font-mono text-[12px] tabular-nums">
               Viewers can&apos;t open values
             </span>
           ) : values ? (
@@ -309,17 +314,23 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         </div>
 
         {values ? (
-          <OpenedSheet spec={spec} values={values} note="opened · re-seals in a minute" />
+          <OpenedSheet
+            spec={spec}
+            values={values}
+            note="opened · re-seals on its own"
+            sealDeadline={sealedAt}
+            sealTotalMs={RESEAL_AFTER_MS}
+          />
         ) : (
-          <dl className="env-hatch border-env-line divide-env-line-soft divide-y rounded-sm border">
+          <dl className="border-border divide-border-subtle divide-y rounded-lg border">
             {spec.fields.map((field) => (
               <div
                 key={field.name}
                 className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4"
               >
-                <dt className="env-label text-[10px] sm:pt-0.5">{field.label}</dt>
+                <dt className="microcap text-[10px] sm:pt-0.5">{field.label}</dt>
                 <dd
-                  className="env-num text-env-cream-dim text-[13px] tracking-[0.2em]"
+                  className="text-faint font-mono text-[13px] tracking-[0.2em] tabular-nums"
                   aria-label="hidden"
                 >
                   ••••••••••••

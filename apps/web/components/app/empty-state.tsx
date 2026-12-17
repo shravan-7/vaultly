@@ -16,15 +16,15 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="env-hatch border-env-line flex flex-col items-center rounded-sm border px-6 py-14 text-center">
+    <div className="border-border flex flex-col items-center rounded-lg border px-6 py-14 text-center">
       <span
         aria-hidden="true"
-        className="border-env-line bg-env-ink text-env-cream-mid flex size-11 items-center justify-center rounded-sm border"
+        className="border-border bg-background text-muted-foreground flex size-11 items-center justify-center rounded-lg border"
       >
         <Icon size={19} strokeWidth={1.75} />
       </span>
-      <h2 className="text-env-cream mt-5 text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
-      <p className="text-env-cream-mid mt-2 max-w-[44ch] text-[14px] leading-relaxed">
+      <h2 className="text-foreground mt-5 text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
+      <p className="text-muted-foreground mt-2 max-w-[44ch] text-[14px] leading-relaxed">
         {description}
       </p>
       {action && <div className="mt-6">{action}</div>}

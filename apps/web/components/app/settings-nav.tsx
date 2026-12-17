@@ -38,8 +38,8 @@ export function SettingsNav() {
             aria-current={current ? "page" : undefined}
             className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
               current
-                ? "bg-env-cream-faint text-env-cream"
-                : "text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream"
+                ? "bg-muted text-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
             <Icon
@@ -47,7 +47,7 @@ export function SettingsNav() {
               strokeWidth={1.75}
               aria-hidden="true"
               className={`shrink-0 transition-colors ${
-                current ? "text-env-cream" : "text-env-cream-dim group-hover:text-env-cream-mid"
+                current ? "text-foreground" : "text-faint group-hover:text-muted-foreground"
               }`}
             />
             {label}

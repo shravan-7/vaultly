@@ -60,7 +60,7 @@ test("an expiring secret shows a banner, is warned of by email, and extending cl
 
   // The list flags it, and the filter finds it.
   await page.goto(`/vaults/${vaultId}`);
-  await expect(page.getByText(/^Expires in \d+ days?$/)).toBeVisible();
+  await expect(page.getByText(/^expires in \d+ days?$/)).toBeVisible();
   await toggleFilter(page, "Expiring soon");
   await expect(page.getByRole("link", { name: /Billing portal login/ })).toBeVisible();
 

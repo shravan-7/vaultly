@@ -30,14 +30,12 @@ export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultNa
   const askedBefore = forVault.length > 0;
 
   if (requests.isPending) {
-    return (
-      <div className="bg-env-cream-faint h-9 w-36 animate-pulse rounded-sm" aria-busy="true" />
-    );
+    return <div className="bg-muted h-9 w-36 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (mine) {
     return (
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <span className="text-env-cream-mid text-[13px]">
+        <span className="text-muted-foreground text-[13px]">
           Requested. An owner or admin will decide.
         </span>
         <button

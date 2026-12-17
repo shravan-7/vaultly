@@ -13,12 +13,13 @@ import { getSourceUrl } from "@/lib/site-server";
  *
  * Standard product structure: a full-height sidebar of destinations
  * (brand, search, nav, session) beside the working surface, with the
- * top bar spanning the surface only - workspace switcher, plus the
- * expand control while the rail is collapsed. The bar's width never
- * changes, which is what lets it hold that control; below lg the
+ * top bar spanning the surface only - workspace switcher, theme toggle,
+ * plus the expand control while the rail is collapsed. The bar's width
+ * never changes, which is what lets it hold that control; below lg the
  * sidebar's contents move into the bar's drawer. Materials stay in the
- * committed world - ink ground, one quieter panel tone for chrome, the
- * seal for identity moments - at product register.
+ * committed world - charcoal (or paper) ground, one quieter panel tone
+ * for chrome, the sage pastel for identity moments - at product
+ * register.
  *
  * Session lifecycle (token refresh, 401 recovery) is handled by the session
  * module's request interceptor, wired at the root via <SessionProvider>, so
@@ -35,12 +36,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const sourceUrl = await getSourceUrl();
   return (
     <SourceUrlProvider sourceUrl={sourceUrl}>
-      <div className="env-surface bg-env-ink font-grotesk text-env-cream min-h-dvh">
+      <div className="bg-background text-foreground min-h-dvh font-sans">
         {/* First, so its provider is listening before anything below raises
-          a toast as it mounts (a page saying how a return from Google or
-          GitHub went): effects run in tree order, and a toast raised
-          before then is lost. It portals, so its place here is otherwise
-          free. */}
+ a toast as it mounts (a page saying how a return from Google or
+ GitHub went): effects run in tree order, and a toast raised
+ before then is lost. It portals, so its place here is otherwise
+ free. */}
         <Toaster />
         <div className="flex">
           <Sidebar />
@@ -48,7 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <TopBar />
             <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
               {/* Workspaces need a verified email (Slice 4.1), and owners and
-                admins a second factor (Slice 4.5). */}
+ admins a second factor (Slice 4.5). */}
               <VerificationGate>
                 <TwoFactorGate>{children}</TwoFactorGate>
               </VerificationGate>

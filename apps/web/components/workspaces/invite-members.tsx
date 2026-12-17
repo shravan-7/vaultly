@@ -91,16 +91,16 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
   };
 
   return (
-    <section aria-labelledby="invite-heading" className="border-env-line rounded-sm border">
-      <header className="border-env-line border-b px-5 py-4">
-        <h2 id="invite-heading" className="text-env-cream text-[15px] font-semibold">
+    <section aria-labelledby="invite-heading" className="border-border rounded-sm border">
+      <header className="border-border border-b px-5 py-4">
+        <h2 id="invite-heading" className="text-foreground text-[15px] font-semibold">
           Invite people
         </h2>
       </header>
 
       <form onSubmit={handleSubmit(onInvite)} noValidate className="space-y-3 p-5">
         {!verified && (
-          <p role="status" className="text-env-cream-mid text-[13px]">
+          <p role="status" className="text-muted-foreground text-[13px]">
             Verify your email address to invite people.
           </p>
         )}
@@ -153,20 +153,22 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
             {errors.email.message}
           </p>
         )}
-        <p className="text-env-cream-dim text-[12.5px]">
+        <p className="text-faint text-[12.5px]">
           {roles.map((r) => `${r[0]?.toUpperCase()}${r.slice(1)}: ${ROLE_HINT[r]}`).join(" · ")}.
         </p>
       </form>
 
       {invites.length > 0 && (
-        <div className="border-env-line border-t">
+        <div className="border-border border-t">
           <h3 className={`${labelStyles} px-5 pt-4`}>Open invites</h3>
-          <ul aria-label="Open invites" className="divide-env-line-soft divide-y">
+          <ul aria-label="Open invites" className="divide-border-subtle divide-y">
             {invites.map((inv) => (
               <li key={inv.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="env-num text-env-cream truncate text-[13px]">{inv.email}</p>
-                  <p className="env-num text-env-cream-dim text-[11.5px]">
+                  <p className="text-foreground truncate font-mono text-[13px] tabular-nums">
+                    {inv.email}
+                  </p>
+                  <p className="text-faint font-mono text-[11.5px] tabular-nums">
                     {inv.role} · by {inv.inviterName} ·{" "}
                     {inv.expired ? "expired" : `expires ${formatDateTime(inv.expiresAt)}`}
                   </p>

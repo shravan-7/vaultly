@@ -94,16 +94,14 @@ export function ExportDialog({
                   aria-checked={selected}
                   onClick={() => setFormat(value)}
                   className={`rounded-sm border p-3 text-left transition-colors ${
-                    selected
-                      ? "border-env-cream bg-env-cream-faint"
-                      : "border-env-line hover:border-env-cream-dim"
+                    selected ? "border-foreground bg-muted" : "border-border hover:border-border"
                   }`}
                 >
-                  <span className="text-env-cream flex items-center gap-2 text-[14px] font-medium">
+                  <span className="text-foreground flex items-center gap-2 text-[14px] font-medium">
                     <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
                     {label}
                   </span>
-                  <span className="text-env-cream-mid mt-1 block text-[12.5px] leading-relaxed">
+                  <span className="text-muted-foreground mt-1 block text-[12.5px] leading-relaxed">
                     {detail}
                   </span>
                 </button>
@@ -123,7 +121,7 @@ export function ExportDialog({
       </form>
 
       {exports.data && exports.data.length > 0 && (
-        <div className="border-env-line mt-6 border-t pt-5">
+        <div className="border-border mt-6 border-t pt-5">
           <h3 className={labelStyles}>Your exports (kept 7 days)</h3>
           <ul className="mt-3 space-y-2">
             {exports.data.map((e) => (
@@ -149,18 +147,18 @@ function ExportRow({ vaultId, item }: { vaultId: string; item: VaultExport }) {
     }
   };
   return (
-    <li className="border-env-line flex items-center justify-between gap-3 rounded-sm border px-3 py-2">
+    <li className="border-border flex items-center justify-between gap-3 rounded-sm border px-3 py-2">
       <div className="min-w-0 text-[13px]">
-        <p className="text-env-cream truncate">
+        <p className="text-foreground truncate">
           {item.format === "zip" ? "Encrypted ZIP" : ".env file"}
           {item.status === "ready" && item.secretCount != null && (
-            <span className="text-env-cream-mid">
+            <span className="text-muted-foreground">
               {" "}
               · {item.secretCount} secrets · {size(item.sizeBytes)}
             </span>
           )}
         </p>
-        <p className="env-num text-env-cream-mid text-[12px]">
+        <p className="text-muted-foreground font-mono text-[12px] tabular-nums">
           {formatDateTime(item.createdAt)}
           {item.status === "pending" && " · preparing…"}
           {item.status === "failed" && " · failed"}

@@ -39,22 +39,22 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[59] bg-black/60" />
         <Dialog.Popup
-          className={`bg-env-ink-2 border-env-line env-shadow-paper-soft fixed top-1/2 left-1/2 z-[60] max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-sm border p-6 ${WIDTHS[width]}`}
+          className={`bg-panel border-border shadow-card fixed top-1/2 left-1/2 z-[60] max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border p-6 ${WIDTHS[width]}`}
         >
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <Dialog.Title className="text-env-cream text-[17px] font-semibold tracking-[-0.01em]">
+              <Dialog.Title className="text-foreground text-[17px] font-semibold tracking-[-0.01em]">
                 {title}
               </Dialog.Title>
               {description && (
-                <Dialog.Description className="text-env-cream-mid mt-1.5 text-[13.5px] leading-relaxed">
+                <Dialog.Description className="text-muted-foreground mt-1.5 text-[13.5px] leading-relaxed">
                   {description}
                 </Dialog.Description>
               )}
             </div>
             <Dialog.Close
               aria-label="Close"
-              className="text-env-cream-dim hover:bg-env-cream-faint hover:text-env-cream -m-1.5 flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
+              className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
             >
               <X size={15} strokeWidth={1.75} aria-hidden="true" />
             </Dialog.Close>

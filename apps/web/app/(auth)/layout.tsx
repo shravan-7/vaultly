@@ -15,7 +15,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   return (
     <main
       id="main"
-      className="env-surface env-hatch bg-env-ink font-grotesk text-env-cream flex min-h-screen flex-col antialiased"
+      className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased"
     >
       <div className="relative flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-md">{children}</div>

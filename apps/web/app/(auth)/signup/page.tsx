@@ -37,7 +37,7 @@ const registerSchema = z
 type RegisterForm = z.infer<typeof registerSchema>;
 
 const inputClass =
-  "env-num mt-2 w-full rounded-sm border border-env-cream-line bg-env-cream px-3 py-2.5 text-[13px] text-env-ink transition-colors placeholder:text-env-ink-dim focus:border-env-indigo focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+  "font-mono tabular-nums mt-2 w-full rounded-sm border border-border-subtle bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage-fill focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
@@ -108,22 +108,22 @@ export default function SignupPage() {
   if (isSuccess) {
     return (
       <div>
-        <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
+        <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
           <div
             role="status"
-            className="border-env-cream-line rounded-sm border px-6 py-10 text-center sm:px-8"
+            className="border-border-subtle rounded-sm border px-6 py-10 text-center sm:px-8"
           >
-            <p className="env-stamp mx-auto px-3 py-1.5 text-[11px]">registered</p>
-            <h1 className="text-env-ink mt-6 text-2xl font-semibold tracking-[-0.02em]">
+            <p className="status-bad mx-auto px-3 py-1.5 text-[11px]">registered</p>
+            <h1 className="text-foreground mt-6 text-2xl font-semibold tracking-[-0.02em]">
               Vault requested
             </h1>
-            <p className="env-num text-env-ink-mid mx-auto mt-3 max-w-[38ch] text-[12.5px] leading-relaxed">
+            <p className="text-muted-foreground mx-auto mt-3 max-w-[38ch] font-mono text-[12.5px] leading-relaxed tabular-nums">
               Check your email to verify the address, then sign in. The vault is waiting — nothing
               expires while you do.
             </p>
             <Link
               href={signinHref}
-              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-6 inline-flex h-11 items-center justify-center rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors"
+              className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover mt-6 inline-flex h-11 items-center justify-center rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors"
             >
               Continue to sign in
             </Link>
@@ -136,19 +136,19 @@ export default function SignupPage() {
   if (!signupOpenFor(info)) {
     return (
       <div>
-        <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
-          <div className="border-env-cream-line rounded-sm border px-6 py-10 text-center sm:px-8">
-            <p className="env-label text-env-ink-mid">Sign up</p>
-            <h1 className="text-env-ink mt-3 text-2xl font-semibold tracking-[-0.02em]">
+        <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
+          <div className="border-border-subtle rounded-sm border px-6 py-10 text-center sm:px-8">
+            <p className="microcap text-muted-foreground">Sign up</p>
+            <h1 className="text-foreground mt-3 text-2xl font-semibold tracking-[-0.02em]">
               Sign-up is closed
             </h1>
-            <p className="env-num text-env-ink-mid mx-auto mt-3 max-w-[40ch] text-[12.5px] leading-relaxed">
+            <p className="text-muted-foreground mx-auto mt-3 max-w-[40ch] font-mono text-[12.5px] leading-relaxed tabular-nums">
               This Vaultly instance isn&apos;t taking new accounts. Ask whoever runs it to create
               one for you, or to invite you to a workspace.
             </p>
             <Link
               href={signinHref}
-              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright mt-6 inline-flex h-11 items-center justify-center rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors"
+              className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover mt-6 inline-flex h-11 items-center justify-center rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors"
             >
               Sign in instead
             </Link>
@@ -170,8 +170,8 @@ export default function SignupPage() {
   return (
     <div>
       {/* The opened sheet */}
-      <div className="env-cream-field env-shadow-paper env-reveal rounded-sm p-1.5">
-        <div className="border-env-cream-line rounded-sm border px-6 py-8 sm:px-8">
+      <div className="bg-card shadow-card reveal-dawn rounded-sm p-1.5">
+        <div className="border-border-subtle rounded-sm border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -181,25 +181,31 @@ export default function SignupPage() {
             >
               <Logo size={36} />
             </Link>
-            <p className="env-label text-env-ink-mid mt-8">Sign up</p>
-            <h1 className="text-env-ink mt-2 text-2xl font-semibold tracking-[-0.02em]">
+            <p className="microcap text-muted-foreground mt-8">Sign up</p>
+            <h1 className="text-foreground mt-2 text-2xl font-semibold tracking-[-0.02em]">
               Create your account
             </h1>
-            <p className="env-num text-env-ink-mid mt-2 text-[12.5px]">
+            <p className="text-muted-foreground mt-2 font-mono text-[12.5px] tabular-nums">
               open source · self-hosted · two minutes to first secret
             </p>
           </div>
 
           {notice && (
-            <p role="note" className="env-num text-env-ink mb-6 text-[12px] leading-relaxed">
+            <p
+              role="note"
+              className="text-foreground mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
+            >
               {notice}
             </p>
           )}
 
           {/* Correction ink — a retryable error is a correction, not a
-              record; red print on cream, never the irreversible stamp */}
+ record; red print on cream, never the irreversible stamp */}
           {error && (
-            <p role="alert" className="env-num text-env-red-print mb-6 text-[12px] leading-relaxed">
+            <p
+              role="alert"
+              className="text-error mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
+            >
               {error}
             </p>
           )}
@@ -208,7 +214,7 @@ export default function SignupPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label htmlFor="fullName">
-                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
                   Full name
                 </span>
               </label>
@@ -224,7 +230,10 @@ export default function SignupPage() {
                 placeholder="Jane Doe"
               />
               {errors.fullName && (
-                <p id="fullName-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
+                <p
+                  id="fullName-error"
+                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                >
                   {errors.fullName.message}
                 </p>
               )}
@@ -232,7 +241,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="email">
-                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
                   Email
                 </span>
               </label>
@@ -248,7 +257,10 @@ export default function SignupPage() {
                 placeholder="you@example.com"
               />
               {errors.email && (
-                <p id="email-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
+                <p
+                  id="email-error"
+                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                >
                   {errors.email.message}
                 </p>
               )}
@@ -256,7 +268,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="password">
-                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
                   Password · min {MIN_PASSWORD_LENGTH} chars
                 </span>
               </label>
@@ -276,7 +288,7 @@ export default function SignupPage() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   disabled={isLoading}
-                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? (
@@ -287,19 +299,22 @@ export default function SignupPage() {
                 </button>
               </div>
               {errors.password && (
-                <p id="password-error" className="env-num text-env-red-print mt-1.5 text-[11.5px]">
+                <p
+                  id="password-error"
+                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
+                >
                   {errors.password.message}
                 </p>
               )}
               {/* Strength, as filled seal segments */}
               {password && passwordStrength && (
-                <div className="env-num text-env-ink-mid mt-2.5 flex items-center gap-2 text-[11px]">
+                <div className="text-muted-foreground mt-2.5 flex items-center gap-2 font-mono text-[11px] tabular-nums">
                   <span className="flex gap-1" aria-hidden>
                     {[1, 2, 3, 4].map((seg) => (
                       <span
                         key={seg}
                         className={`h-1.5 w-6 rounded-sm ${
-                          seg <= passwordStrength.met ? "bg-env-indigo" : "bg-env-ink-faint"
+                          seg <= passwordStrength.met ? "bg-sage-fill" : "bg-faint"
                         }`}
                       />
                     ))}
@@ -311,7 +326,7 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="confirmPassword">
-                <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+                <span className="text-muted-foreground block font-mono text-[10px] tracking-[0.18em] uppercase tabular-nums">
                   Confirm password
                 </span>
               </label>
@@ -331,7 +346,7 @@ export default function SignupPage() {
                   type="button"
                   onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                   disabled={isLoading}
-                  className="text-env-ink-mid hover:text-env-ink absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   aria-label={showConfirmPassword ? "Hide password" : "Show password"}
                 >
                   {showConfirmPassword ? (
@@ -344,23 +359,23 @@ export default function SignupPage() {
               {errors.confirmPassword && (
                 <p
                   id="confirmPassword-error"
-                  className="env-num text-env-red-print mt-1.5 text-[11.5px]"
+                  className="text-error mt-1.5 font-mono text-[11.5px] tabular-nums"
                 >
                   {errors.confirmPassword.message}
                 </p>
               )}
               {/* Match check */}
               {password && confirmPassword && (
-                <div className="env-num mt-2.5 flex items-center gap-1.5 text-[11px]">
+                <div className="mt-2.5 flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
                   {password === confirmPassword ? (
                     <>
-                      <Check className="text-env-indigo size-3.5" strokeWidth={2.5} />
-                      <span className="text-env-ink-mid">passwords match</span>
+                      <Check className="text-sage size-3.5" strokeWidth={2.5} />
+                      <span className="text-muted-foreground">passwords match</span>
                     </>
                   ) : (
                     <>
-                      <X className="text-env-red size-3.5" strokeWidth={2.5} />
-                      <span className="text-env-ink-mid">passwords do not match</span>
+                      <X className="text-error size-3.5" strokeWidth={2.5} />
+                      <span className="text-muted-foreground">passwords do not match</span>
                     </>
                   )}
                 </div>
@@ -370,7 +385,7 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className="bg-sage-fill text-sage-ink hover:bg-sage-fill-hover inline-flex h-11 w-full items-center justify-center gap-2 rounded-sm px-6 font-mono text-[13px] font-semibold tracking-wide tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
               {isLoading ? (
                 <>
@@ -398,11 +413,11 @@ export default function SignupPage() {
           </form>
           <ProviderButtons next={next} disabled={isLoading} />
 
-          <div className="env-num text-env-ink-mid border-env-cream-line mt-6 border-t pt-5 text-center text-[12.5px]">
+          <div className="text-muted-foreground border-border-subtle mt-6 border-t pt-5 text-center font-mono text-[12.5px] tabular-nums">
             Already sealed in?{" "}
             <Link
               href={signinHref}
-              className="decoration-env-indigo-wash text-env-indigo hover:text-env-ink underline underline-offset-[4px] transition-colors"
+              className="decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors"
             >
               Sign in
             </Link>
@@ -410,7 +425,7 @@ export default function SignupPage() {
         </div>
       </div>
 
-      <p className="env-label mt-6 text-center">
+      <p className="microcap mt-6 text-center">
         Open source · no feature limits · audit log from the first secret
       </p>
     </div>

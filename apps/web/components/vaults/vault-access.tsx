@@ -72,13 +72,13 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
   };
 
   return (
-    <section aria-labelledby="vault-access" className="border-env-line rounded-sm border">
-      <header className="border-env-line flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+    <section aria-labelledby="vault-access" className="border-border rounded-sm border">
+      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
-          <h2 id="vault-access" className="text-env-cream text-[15px] font-semibold">
+          <h2 id="vault-access" className="text-foreground text-[15px] font-semibold">
             Access
           </h2>
-          <p className="text-env-cream-mid mt-0.5 text-[13px]">
+          <p className="text-muted-foreground mt-0.5 text-[13px]">
             Owners and admins open every vault. Members and viewers need a grant.
           </p>
         </div>
@@ -88,21 +88,21 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
         </button>
       </header>
       {access.isPending ? (
-        <div className="bg-env-cream-faint m-5 h-16 animate-pulse rounded-sm" aria-busy="true" />
+        <div className="bg-muted m-5 h-16 animate-pulse rounded-sm" aria-busy="true" />
       ) : access.isError ? (
         <div className="p-5">
           <LoadError what="who has access" onRetry={() => void access.refetch()} />
         </div>
       ) : (
-        <ul className="divide-env-line-soft divide-y" aria-label="People with access">
+        <ul className="divide-border-subtle divide-y" aria-label="People with access">
           {access.data.fullAccess.map((m) => (
             <AccessRow key={m.userId} name={personName(m)} email={m.email} role={m.role}>
-              <span className="text-env-cream-dim text-[12.5px]">Full access</span>
+              <span className="text-faint text-[12.5px]">Full access</span>
             </AccessRow>
           ))}
           {access.data.grants.map((g) => (
             <AccessRow key={g.userId} name={personName(g)} email={g.email} role={g.role}>
-              <span className="env-num text-env-cream-mid text-[12.5px]">
+              <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
                 {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
               </span>
               <button
@@ -124,7 +124,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
             </AccessRow>
           ))}
           {access.data.grants.length === 0 && (
-            <li className="text-env-cream-dim px-5 py-4 text-[13px]">
+            <li className="text-faint px-5 py-4 text-[13px]">
               No members or viewers have been granted this vault.
             </li>
           )}
@@ -163,8 +163,8 @@ function AccessRow({
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
       <span className="min-w-0 flex-1">
-        <span className="text-env-cream block truncate text-[14px]">{name}</span>
-        <span className="text-env-cream-dim block truncate text-[12.5px]">
+        <span className="text-foreground block truncate text-[14px]">{name}</span>
+        <span className="text-faint block truncate text-[12.5px]">
           {email} · {role}
         </span>
       </span>
@@ -244,11 +244,11 @@ function GrantAccessDialog({
       width="sm"
     >
       {members.isPending ? (
-        <div className="bg-env-cream-faint h-24 animate-pulse rounded-sm" aria-busy="true" />
+        <div className="bg-muted h-24 animate-pulse rounded-sm" aria-busy="true" />
       ) : members.isError ? (
         <LoadError what="the members" onRetry={() => void members.refetch()} />
       ) : candidates.length === 0 ? (
-        <p className="text-env-cream-mid text-[13.5px]">
+        <p className="text-muted-foreground text-[13.5px]">
           Every member and viewer already has access. Invite people from Settings → Members.
         </p>
       ) : (

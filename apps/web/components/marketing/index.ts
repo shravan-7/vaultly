@@ -1,3 +1,4 @@
 export { MarketingHeader } from "./header";
 export { MarketingFooter } from "./footer";
-export { SealButton } from "./seal-button";
+export { PrimaryCta } from "./cta-button";
+export { DemoReveal } from "./demo-reveal";

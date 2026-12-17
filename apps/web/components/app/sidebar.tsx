@@ -84,7 +84,7 @@ export function Sidebar() {
 
   return (
     <aside
-      className={`bg-env-ink-2 border-env-line sticky top-0 hidden h-dvh shrink-0 border-r transition-[width] duration-200 ease-out lg:flex ${
+      className={`bg-panel border-border sticky top-0 hidden h-dvh shrink-0 border-r transition-[width] duration-200 ease-out lg:flex ${
         collapsed ? "w-[72px]" : "w-64"
       }`}
     >
@@ -96,7 +96,7 @@ export function Sidebar() {
         >
           <Logo size={collapsed ? 22 : 24} showText={false} priority />
           {!collapsed && (
-            <span className="text-env-cream text-[17px] font-semibold tracking-[-0.01em]">
+            <span className="text-foreground text-[17px] font-semibold tracking-[-0.01em]">
               Vaultly
             </span>
           )}
@@ -110,7 +110,7 @@ export function Sidebar() {
         </div>
 
         <div
-          className={`border-env-line-soft flex shrink-0 border-t ${
+          className={`border-border-subtle flex shrink-0 border-t ${
             collapsed ? "justify-center p-0" : "p-3"
           }`}
         >
@@ -119,13 +119,13 @@ export function Sidebar() {
       </div>
 
       {/* The draggable seam - a hairline that surfaces on hover and a
-          col-resize cursor; see onSeamPointerDown above. */}
+ col-resize cursor; see onSeamPointerDown above. */}
       <div
         aria-hidden="true"
         onPointerDown={onSeamPointerDown}
         className="group absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize touch-none"
       >
-        <span className="group-hover:bg-env-cream-faint absolute inset-y-0 right-0 w-px bg-transparent transition-colors" />
+        <span className="group-hover:bg-muted absolute inset-y-0 right-0 w-px bg-transparent transition-colors" />
       </div>
     </aside>
   );

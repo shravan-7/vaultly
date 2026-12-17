@@ -34,7 +34,7 @@ export function openCommandPalette() {
 /**
  * The Search control that opens the palette. Two seats:
  * - "row" (default): the full-width bordered row in the sidebar (and
- *   the mobile drawer) — prompt text and the kbd chip
+ * the mobile drawer) — prompt text and the kbd chip
  * - "icon": the square icon-only seat in the collapsed rail
  */
 export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "icon" }) {
@@ -54,7 +54,7 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
       onClick={openCommandPalette}
       aria-label="Search (command palette)"
       aria-keyshortcuts="Meta+K"
-      className={`text-env-cream-dim border-env-line hover:bg-env-cream-faint hover:text-env-cream flex h-9 items-center gap-2.5 rounded-sm border transition-colors ${
+      className={`text-faint border-border hover:bg-muted hover:text-foreground flex h-9 items-center gap-2.5 rounded-lg border transition-colors ${
         bar ? "size-9 justify-center" : "w-full px-3"
       }`}
     >
@@ -64,7 +64,7 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
           <span className="flex-1 text-left text-[13px]">Search…</span>
           <kbd
             suppressHydrationWarning
-            className="env-num border-env-line text-env-cream-mid rounded-sm border px-1.5 py-0.5 text-[10px]"
+            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-mono text-[10px] tabular-nums"
           >
             {modKey}K
           </kbd>
@@ -168,7 +168,7 @@ export function CommandPalette() {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[59] bg-black/60" />
-        <Dialog.Popup className="bg-env-ink-2 border-env-line env-shadow-paper-soft fixed top-[18%] left-1/2 z-[60] w-[min(560px,92vw)] -translate-x-1/2 rounded-sm border">
+        <Dialog.Popup className="bg-panel border-border shadow-card fixed top-[18%] left-1/2 z-[60] w-[min(560px,92vw)] -translate-x-1/2 rounded-xl border">
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <PaletteBody items={items} onDismiss={() => setOpen(false)} />
         </Dialog.Popup>
@@ -234,13 +234,8 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
 
   return (
     <>
-      <div className="border-env-line-soft flex items-center gap-3 border-b px-4">
-        <Search
-          size={16}
-          strokeWidth={1.75}
-          aria-hidden="true"
-          className="text-env-cream-dim shrink-0"
-        />
+      <div className="border-border-subtle flex items-center gap-3 border-b px-4">
+        <Search size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint shrink-0" />
         <input
           value={query}
           onChange={(event) => {
@@ -254,7 +249,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
           aria-expanded="true"
           aria-controls="command-listbox"
           aria-activedescendant={filtered[highlight] ? `cmd-${filtered[highlight]?.id}` : undefined}
-          className="text-env-cream placeholder:text-env-cream-dim h-12 flex-1 bg-transparent text-[13px] outline-none"
+          className="text-foreground placeholder:text-faint h-12 flex-1 bg-transparent text-[13px] outline-none"
         />
       </div>
 
@@ -265,7 +260,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
         className="max-h-[320px] overflow-y-auto p-2"
       >
         {filtered.length === 0 ? (
-          <p className="text-env-cream-dim px-3 py-6 text-center text-[13px]">
+          <p className="text-faint px-3 py-6 text-center text-[13px]">
             {secretHits.isFetching ? "Searching…" : `No matches for “${query.trim()}”`}
           </p>
         ) : (
@@ -275,7 +270,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
             const active = i === highlight;
             return (
               <div key={item.id}>
-                {showGroup && <p className="env-label px-3 pt-2 pb-1.5">{item.group}</p>}
+                {showGroup && <p className="microcap px-3 pt-2 pb-1.5">{item.group}</p>}
                 <button
                   type="button"
                   role="option"
@@ -285,19 +280,19 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
                   onClick={() => runItem(item)}
                   className={`flex h-9 w-full items-center gap-3 rounded-sm px-3 text-left text-[13px] font-medium transition-colors ${
                     active
-                      ? "bg-env-cream-faint text-env-cream"
-                      : "text-env-cream-mid hover:text-env-cream"
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <ItemIcon
                     size={16}
                     strokeWidth={1.75}
                     aria-hidden="true"
-                    className="text-env-cream-dim shrink-0"
+                    className="text-faint shrink-0"
                   />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.detail && (
-                    <span className="env-num text-env-cream-dim shrink-0 text-[11px]">
+                    <span className="text-faint shrink-0 font-mono text-[11px] tabular-nums">
                       {item.detail}
                     </span>
                   )}
@@ -308,10 +303,10 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
         )}
       </div>
 
-      <footer className="border-env-line-soft text-env-cream-dim flex items-center gap-4 border-t px-4 py-2.5">
-        <span className="env-num text-[10px]">↑↓ navigate</span>
-        <span className="env-num text-[10px]">↵ select</span>
-        <span className="env-num text-[10px]">esc close</span>
+      <footer className="border-border-subtle text-faint flex items-center gap-4 border-t px-4 py-2.5">
+        <span className="font-mono text-[10px] tabular-nums">↑↓ navigate</span>
+        <span className="font-mono text-[10px] tabular-nums">↵ select</span>
+        <span className="font-mono text-[10px] tabular-nums">esc close</span>
       </footer>
     </>
   );

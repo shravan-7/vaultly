@@ -39,7 +39,7 @@ export function ShareLinkSheet({ id, onClose }: { id: string | null; onClose: ()
       width="lg"
     >
       {isPending ? (
-        <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
+        <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
       ) : isError ? (
         <LoadError what="this share link" onRetry={() => void refetch()} />
       ) : (
@@ -75,7 +75,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
 
   return (
     <div className="mt-5 space-y-6">
-      <dl className="env-num grid grid-cols-2 gap-x-4 gap-y-4 text-[12.5px] sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 font-mono text-[12.5px] tabular-nums sm:grid-cols-3">
         <Item label="Status" value={STATE_LABEL[link.state]} />
         <Item label="Views" value={viewsText(link)} />
         <Item label="Version" value={`v${link.versionNumber}`} />
@@ -89,22 +89,22 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
           Opened
         </h3>
         {views.length === 0 ? (
-          <p className="text-env-cream-mid border-env-line mt-2 rounded-sm border px-4 py-4 text-[13px]">
+          <p className="text-muted-foreground border-border mt-2 rounded-sm border px-4 py-4 text-[13px]">
             Nobody has opened this link yet.
           </p>
         ) : (
           <ul
             aria-label="View history"
-            className="border-env-line divide-env-line-soft mt-2 divide-y rounded-sm border"
+            className="border-border divide-border-subtle mt-2 divide-y rounded-lg border"
           >
             {views.map((v) => (
               <li
                 key={v.id}
-                className="env-num flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 text-[12.5px]"
+                className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 font-mono text-[12.5px] tabular-nums"
               >
-                <span className="text-env-cream">{formatDateTime(v.viewedAt)}</span>
-                <span className="text-env-cream-mid">{v.ip || "unknown address"}</span>
-                <span className="text-env-cream-mid" title={v.userAgent}>
+                <span className="text-foreground">{formatDateTime(v.viewedAt)}</span>
+                <span className="text-muted-foreground">{v.ip || "unknown address"}</span>
+                <span className="text-muted-foreground" title={v.userAgent}>
                   {v.browser}
                 </span>
               </li>
@@ -154,7 +154,7 @@ function Item({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className={labelStyles}>{label}</dt>
-      <dd className="text-env-cream-strong mt-1">{value}</dd>
+      <dd className="text-foreground mt-1">{value}</dd>
     </div>
   );
 }

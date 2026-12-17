@@ -105,7 +105,7 @@ function VaultList({
           size={14}
           strokeWidth={1.75}
           aria-hidden="true"
-          className="text-env-cream-dim pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+          className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
         />
         <input
           type="search"
@@ -118,15 +118,15 @@ function VaultList({
       </div>
 
       {isPending ? (
-        <div className="border-env-line h-40 animate-pulse rounded-sm border" aria-busy="true" />
+        <div className="border-border h-40 animate-pulse rounded-lg border" aria-busy="true" />
       ) : isError ? (
         <LoadError what="vaults" onRetry={() => void refetch()} />
       ) : vaults.length === 0 ? (
-        <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-8 text-center text-[14px]">
+        <p className="text-muted-foreground border-border rounded-lg border px-5 py-8 text-center text-[14px]">
           No vaults match &ldquo;{deferredSearch}&rdquo;.
         </p>
       ) : (
-        <ul className="border-env-line divide-env-line-soft divide-y rounded-sm border">
+        <ul className="border-border divide-border-subtle divide-y rounded-lg border">
           {vaults.map((vault) => (
             <li key={vault.id}>
               {vault.access === "none" ? (
@@ -134,14 +134,14 @@ function VaultList({
                 <Link
                   href={`/vaults/${vault.id}`}
                   aria-label={`${vault.name}: no access`}
-                  className="env-no-theme hover:bg-env-cream-faint flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+                  className="hover:bg-muted flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
                 </Link>
               ) : (
                 <Link
                   href={`/vaults/${vault.id}`}
-                  className="env-no-theme hover:bg-env-cream-faint group flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+                  className="hover:bg-muted group flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
                 </Link>
@@ -151,7 +151,7 @@ function VaultList({
         </ul>
       )}
       {data && data.meta.total > vaults.length && (
-        <p className="env-num text-env-cream-dim text-[12px]">
+        <p className="text-faint font-mono text-[12px] tabular-nums">
           Showing {vaults.length} of {data.meta.total} — refine the search to narrow it down.
         </p>
       )}
@@ -170,29 +170,29 @@ function VaultRowBody({ vault }: { vault: Vault }) {
     <>
       <VaultSwatch color={vault.color} size="lg" />
       <span className="min-w-0 flex-1">
-        <span className="text-env-cream block truncate text-[14px] font-medium">{vault.name}</span>
+        <span className="text-foreground block truncate text-[14px] font-medium">{vault.name}</span>
         {vault.description && (
-          <span className="text-env-cream-mid mt-0.5 block truncate text-[13px]">
+          <span className="text-muted-foreground mt-0.5 block truncate text-[13px]">
             {vault.description}
           </span>
         )}
         {vault.access === "granted" && vault.accessExpiresAt && (
-          <span className="env-num text-env-cream-dim mt-0.5 block text-[12px]">
+          <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
             {accessEndsLabel(vault.accessExpiresAt, now)}
           </span>
         )}
       </span>
       {locked ? (
-        <span className="text-env-cream-dim inline-flex shrink-0 items-center gap-1.5 text-[12.5px]">
+        <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-[12.5px]">
           <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
           No access
         </span>
       ) : (
-        <span className="env-num text-env-cream-strong shrink-0 text-right text-[12.5px] tabular-nums">
+        <span className="text-foreground shrink-0 text-right font-mono text-[12.5px] tabular-nums">
           {vault.secretCount ?? 0} {vault.secretCount === 1 ? "secret" : "secrets"}
         </span>
       )}
-      <span className="env-num text-env-cream-dim hidden w-28 shrink-0 text-right text-[12px] sm:block">
+      <span className="text-faint hidden w-28 shrink-0 text-right font-mono text-[12px] tabular-nums sm:block">
         {formatDate(vault.createdAt)}
       </span>
     </>

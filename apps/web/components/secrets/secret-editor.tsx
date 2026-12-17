@@ -41,10 +41,7 @@ function EditLoaded({ vault, secretId }: { vault: Vault; secretId: string }) {
   if (reveal.isError) return <LoadError what="this secret" onRetry={() => reveal.mutate()} />;
   if (!reveal.data) {
     return (
-      <div
-        className="bg-env-cream-faint mx-auto h-64 max-w-3xl animate-pulse rounded-sm"
-        aria-busy="true"
-      />
+      <div className="bg-muted mx-auto h-64 max-w-3xl animate-pulse rounded-sm" aria-busy="true" />
     );
   }
   if (reveal.data.status === "trashed") {

@@ -49,7 +49,7 @@ export function MembersView() {
         title="No workspace yet"
         description="Create a workspace first; its members live here."
         action={
-          <Link href="/workspaces?new=1" className={`${buttonStyles.primary} env-no-theme`}>
+          <Link href="/workspaces?new=1" className={`${buttonStyles.primary}`}>
             Create workspace
           </Link>
         }
@@ -57,7 +57,7 @@ export function MembersView() {
     );
   }
   if (workspacePending || isPending || !current) {
-    return <div className="bg-env-cream-faint h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (isError) return <LoadError what="the members" onRetry={() => void refetch()} />;
   if (data.members.length === 0) {
@@ -118,26 +118,26 @@ function MembersTable({
   };
 
   return (
-    <section aria-labelledby="members-heading" className="border-env-line rounded-sm border">
-      <header className="border-env-line flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
-        <h2 id="members-heading" className="text-env-cream text-[15px] font-semibold">
+    <section aria-labelledby="members-heading" className="border-border rounded-sm border">
+      <header className="border-border flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
+        <h2 id="members-heading" className="text-foreground text-[15px] font-semibold">
           Members of {workspace.name}
         </h2>
-        <span className="env-num text-env-cream-dim text-[12px]">
+        <span className="text-faint font-mono text-[12px] tabular-nums">
           {total} {total === 1 ? "member" : "members"}
         </span>
       </header>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-left">
           <thead>
-            <tr className="border-env-line bg-env-ink-2 border-b">
-              <th scope="col" className="env-label px-5 py-3 font-normal">
+            <tr className="border-border bg-panel border-b">
+              <th scope="col" className="microcap px-5 py-3 font-normal">
                 Member
               </th>
-              <th scope="col" className="env-label px-5 py-3 font-normal">
+              <th scope="col" className="microcap px-5 py-3 font-normal">
                 Role
               </th>
-              <th scope="col" className="env-label px-5 py-3 font-normal">
+              <th scope="col" className="microcap px-5 py-3 font-normal">
                 Joined
               </th>
               {manages && (
@@ -166,7 +166,7 @@ function MembersTable({
         </table>
       </div>
       {total > members.length && (
-        <p className="env-num text-env-cream-dim border-env-line border-t px-5 py-3 text-[12px]">
+        <p className="text-faint border-border border-t px-5 py-3 font-mono text-[12px] tabular-nums">
           Showing {members.length} of {total} members.
         </p>
       )}
@@ -204,12 +204,12 @@ function MemberRow({
   const manageable = !isYou && canManageMember(callerRole, member.role);
   const name = memberName(member);
   return (
-    <tr className="border-env-line-soft border-b last:border-b-0">
+    <tr className="border-border-subtle border-b last:border-b-0">
       <td className="px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <span className="text-env-cream truncate text-[14px] font-medium">{name}</span>
+          <span className="text-foreground truncate text-[14px] font-medium">{name}</span>
           {isYou && (
-            <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase">
+            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase tabular-nums">
               you
             </span>
           )}
@@ -218,20 +218,20 @@ function MemberRow({
             <span
               title="Two-factor authentication is on"
               aria-label="Two-factor authentication on"
-              className="env-num border-env-line text-env-cream-strong rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase"
+              className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[10px] tracking-[0.14em] uppercase tabular-nums"
             >
               2FA
             </span>
           )}
         </div>
-        <span className="env-num text-env-cream-dim mt-0.5 block text-[11.5px]">
+        <span className="text-faint mt-0.5 block font-mono text-[11.5px] tabular-nums">
           {member.email}
         </span>
         {can(callerRole, "manage_vault_access") &&
           (member.role === "member" || member.role === "viewer") && (
             <Link
               href={`/access?userId=${member.userId}`}
-              className="env-no-theme text-env-indigo-bright mt-1 inline-block text-[12px] underline"
+              className="text-sage mt-1 inline-block text-[12px] underline"
               aria-label={`${name}'s vault access`}
             >
               Vault access
@@ -255,17 +255,17 @@ function MemberRow({
           </select>
         ) : (
           <span
-            className={`env-num rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold ${
+            className={`rounded-sm border px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
               member.role === "owner"
-                ? "border-env-indigo-line bg-env-indigo-wash text-env-indigo-bright"
-                : "border-env-line text-env-cream-strong"
+                ? "border-sage-line bg-sage-wash text-sage"
+                : "border-border text-foreground"
             }`}
           >
             {ROLE_LABEL[member.role]}
           </span>
         )}
       </td>
-      <td className="env-num text-env-cream-mid px-5 py-3.5 text-[12.5px]">
+      <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
         {formatDate(member.joinedAt)}
       </td>
       {showActions && (

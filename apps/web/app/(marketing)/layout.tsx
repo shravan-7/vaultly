@@ -9,7 +9,7 @@ import { getSourceUrl } from "@/lib/site-server";
 export default async function MarketingLayout({ children }: { children: React.ReactNode }) {
   const sourceUrl = await getSourceUrl();
   return (
-    <div className="env-surface bg-env-ink text-env-cream flex min-h-screen flex-col antialiased">
+    <div className="bg-background text-foreground flex min-h-screen flex-col antialiased">
       <MarketingHeader />
       {children}
       <MarketingFooter sourceUrl={sourceUrl} />

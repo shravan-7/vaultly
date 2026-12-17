@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SealButton } from "@/components/marketing";
+import { PrimaryCta } from "@/components/marketing";
 
 export const metadata: Metadata = {
   title: "Features",
@@ -116,15 +116,15 @@ const CATEGORIES = [
 
 export default function FeaturesPage() {
   return (
-    <main id="main" className="env-surface env-hatch font-grotesk text-env-cream min-h-screen">
+    <main id="main" className="text-foreground min-h-screen font-sans">
       {/* Header */}
-      <section className="border-env-line border-b">
+      <section className="border-border border-b">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-          <p className="env-postmark">feature manifest · rev 2026-08</p>
+          <p className="microcap">feature manifest · rev 2026-08</p>
           <h1 className="mt-8 max-w-[16ch] text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-5xl lg:text-[3.6rem]">
             Everything the vault does, itemized.
           </h1>
-          <p className="text-env-cream-mid mt-6 max-w-[52ch] text-lg leading-relaxed">
+          <p className="text-muted-foreground mt-6 max-w-[52ch] text-lg leading-relaxed">
             No roadmap items dressed as features. Every line below ships in the product today — and
             the list is organized the way a team actually uses it: store, grant, open, share, audit.
           </p>
@@ -132,20 +132,17 @@ export default function FeaturesPage() {
       </section>
 
       {/* Category jump strip — sealed stock, seated under the 72px bar.
-          Below lg the manifest is wider than the stock, so it scrolls;
-          the right edge tears off into the hatch to say so. */}
-      <nav
-        aria-label="Categories"
-        className="env-hatch border-env-line sticky top-18 z-30 border-b"
-      >
+ Below lg the manifest is wider than the stock, so it scrolls;
+ the right edge tears off into the hatch to say so. */}
+      <nav aria-label="Categories" className="border-border sticky top-18 z-30 border-b">
         <div className="mx-auto flex max-w-7xl gap-6 overflow-x-auto overscroll-x-contain px-4 py-3 max-lg:[mask-image:linear-gradient(to_right,black_calc(100%-36px),transparent)] sm:px-6 lg:px-8">
           {CATEGORIES.map((category, i) => (
             <a
               key={category.id}
               href={`#${category.id}`}
-              className="env-num text-env-cream-mid hover:text-env-cream shrink-0 text-[11px] tracking-[0.18em] uppercase transition-colors"
+              className="text-muted-foreground hover:text-foreground shrink-0 font-mono text-[11px] tracking-[0.18em] uppercase tabular-nums transition-colors"
             >
-              <span className="text-env-cream-dim mr-2">{String(i + 1).padStart(2, "0")}</span>
+              <span className="text-faint mr-2">{String(i + 1).padStart(2, "0")}</span>
               {category.title}
             </a>
           ))}
@@ -157,27 +154,27 @@ export default function FeaturesPage() {
         <section
           key={category.id}
           id={category.id}
-          className={`border-env-line scroll-mt-32 border-b ${i % 2 === 1 ? "bg-env-ink-2" : ""}`}
+          className={`border-border scroll-mt-32 border-b ${i % 2 === 1 ? "bg-panel" : ""}`}
         >
           <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
             <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
               <h2 className="max-w-[16ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl lg:col-span-6">
                 {category.title}
               </h2>
-              <p className="text-env-cream-mid max-w-[52ch] leading-relaxed lg:col-span-6">
+              <p className="text-muted-foreground max-w-[52ch] leading-relaxed lg:col-span-6">
                 {category.intro}
               </p>
             </div>
-            <ul className="border-env-line mt-10 border-t">
+            <ul className="border-border mt-10 border-t">
               {category.features.map((feature) => (
                 <li
                   key={feature.name}
-                  className="border-env-line-soft grid gap-1.5 border-b py-5 sm:grid-cols-[20ch_1fr] sm:gap-8"
+                  className="border-border-subtle grid gap-1.5 border-b py-5 sm:grid-cols-[20ch_1fr] sm:gap-8"
                 >
-                  <span className="env-num text-env-cream text-[13px] font-medium tracking-[0.04em]">
+                  <span className="text-foreground font-mono text-[13px] font-medium tracking-[0.04em] tabular-nums">
                     {feature.name}
                   </span>
-                  <p className="text-env-cream-mid max-w-[52ch] text-[15px] leading-relaxed">
+                  <p className="text-muted-foreground max-w-[52ch] text-[15px] leading-relaxed">
                     {feature.line}
                   </p>
                 </li>
@@ -190,13 +187,13 @@ export default function FeaturesPage() {
       {/* Close */}
       <section>
         <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-24 lg:px-8">
-          <div className="env-hatch-strong border-env-line rounded-sm border px-6 py-12 sm:px-12">
+          <div className="border-border rounded-lg border px-6 py-12 sm:px-12">
             <div className="grid items-center gap-8 lg:grid-cols-[1fr_auto]">
               <div>
                 <h2 className="max-w-[20ch] text-2xl font-semibold tracking-[-0.02em] text-balance sm:text-3xl">
                   The manifest is short. The vault is free.
                 </h2>
-                <p className="text-env-cream-mid mt-4 max-w-[48ch] leading-relaxed">
+                <p className="text-muted-foreground mt-4 max-w-[48ch] leading-relaxed">
                   One vault, twenty secrets, five members, and the full audit log — no card, two
                   minutes.
                 </p>
@@ -204,11 +201,11 @@ export default function FeaturesPage() {
               <div className="flex flex-col gap-4 sm:flex-row lg:justify-end">
                 <Link
                   href="/security"
-                  className="border-env-cream-dim hover:bg-env-cream-faint inline-flex h-14 items-center justify-center rounded-sm border px-6 text-[15px] font-semibold tracking-wide whitespace-nowrap transition-colors"
+                  className="border-border hover:bg-muted inline-flex h-14 items-center justify-center rounded-lg border px-6 text-[15px] font-medium whitespace-nowrap transition-colors"
                 >
                   Read the security spec
                 </Link>
-                <SealButton href="/signup">Start a vault — free</SealButton>
+                <PrimaryCta href="/signup">Start a vault — free</PrimaryCta>
               </div>
             </div>
           </div>

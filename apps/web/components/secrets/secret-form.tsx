@@ -59,7 +59,7 @@ export function SecretForm({
     <div className="mx-auto max-w-3xl">
       <Link
         href={backHref}
-        className="env-no-theme text-env-cream-mid hover:text-env-cream mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
+        className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
         {secret ? secret.label : vault.name}
@@ -98,17 +98,17 @@ function TypePicker({
             type="button"
             role="listitem"
             onClick={() => onPick(type)}
-            className="border-env-line hover:border-env-cream-dim hover:bg-env-cream-faint flex items-start gap-4 rounded-sm border p-4 text-left transition-colors"
+            className="border-border hover:border-border hover:bg-muted flex items-start gap-4 rounded-sm border p-4 text-left transition-colors"
           >
             <span
               aria-hidden="true"
-              className="border-env-line text-env-cream-mid flex size-9 shrink-0 items-center justify-center rounded-sm border"
+              className="border-border text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-sm border"
             >
               <Icon size={16} strokeWidth={1.75} />
             </span>
             <span>
-              <span className="text-env-cream block text-[14px] font-semibold">{label}</span>
-              <span className="text-env-cream-mid mt-1 block text-[13px] leading-relaxed">
+              <span className="text-foreground block text-[14px] font-semibold">{label}</span>
+              <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
                 {description}
               </span>
             </span>
@@ -206,8 +206,8 @@ function SecretFields({
         }
       />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
-        <fieldset className="border-env-line space-y-5 rounded-sm border p-5">
-          <legend className="env-label px-1.5 text-[10px]">About</legend>
+        <fieldset className="border-border space-y-5 rounded-lg border p-5">
+          <legend className="microcap px-1.5 text-[10px]">About</legend>
           <div>
             <label htmlFor="secret-label" className={labelStyles}>
               Label
@@ -318,15 +318,15 @@ function SecretFields({
                 {errors.expiresOn.message}
               </p>
             ) : (
-              <p className="text-env-cream-dim mt-1.5 text-[12px]">
+              <p className="text-faint mt-1.5 text-[12px]">
                 At the end of that day it&apos;s marked expired. It stays readable.
               </p>
             )}
           </div>
         </fieldset>
 
-        <fieldset className="border-env-line space-y-5 rounded-sm border p-5">
-          <legend className="env-label px-1.5 text-[10px]">Values · encrypted</legend>
+        <fieldset className="border-border space-y-5 rounded-lg border p-5">
+          <legend className="microcap px-1.5 text-[10px]">Values · encrypted</legend>
           {spec.fields.map((field) => (
             <ValueField
               key={field.name}
@@ -339,14 +339,14 @@ function SecretFields({
               })}
             />
           ))}
-          <p className="text-env-cream-dim text-[12.5px]">
+          <p className="text-faint text-[12.5px]">
             Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
             someone reveals them.
           </p>
         </fieldset>
 
         {formError && (
-          <p role="alert" className="env-num text-env-red-ink text-[12.5px]">
+          <p role="alert" className="text-error font-mono text-[12.5px] tabular-nums">
             {formError}
           </p>
         )}
@@ -415,7 +415,7 @@ function ValueField({
               type="button"
               onClick={() => setShown(!shown)}
               aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
-              className="text-env-cream-dim hover:text-env-cream absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
+              className="text-faint hover:text-foreground absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
             >
               {shown ? (
                 <EyeOff size={15} strokeWidth={1.75} />

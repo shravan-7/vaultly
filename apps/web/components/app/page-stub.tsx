@@ -22,29 +22,26 @@ export function PageStub({ title, description, planned }: PageStubProps) {
     <div className="mx-auto max-w-3xl">
       <PageHeader title={title} description={description} />
 
-      <div className="bg-env-ink-2 border-env-line mt-8 rounded-sm border p-6 sm:p-8">
+      <div className="bg-panel border-border mt-8 rounded-lg border p-6 sm:p-8">
         <div className="flex items-start gap-4">
           <span
             aria-hidden="true"
-            className="border-env-indigo-line bg-env-indigo-wash text-env-indigo-bright flex size-10 shrink-0 items-center justify-center rounded-sm border"
+            className="border-sage-line bg-sage-wash text-sage flex size-10 shrink-0 items-center justify-center rounded-sm border"
           >
             <Construction size={18} strokeWidth={1.75} />
           </span>
           <div className="min-w-0">
-            <h2 className="text-env-cream text-[15px] font-semibold">Not built yet</h2>
-            <p className="text-env-cream-mid mt-1 max-w-[52ch] text-[13px] leading-relaxed">
+            <h2 className="text-foreground text-[15px] font-semibold">Not built yet</h2>
+            <p className="text-muted-foreground mt-1 max-w-[52ch] text-[13px] leading-relaxed">
               This surface is still under construction. What lands here:
             </p>
           </div>
         </div>
-        <ul className="border-env-line-soft mt-6 border-t">
+        <ul className="border-border-subtle mt-6 border-t">
           {planned.map((item) => (
-            <li key={item} className="border-env-line-soft flex items-center gap-3 border-b py-3">
-              <span
-                aria-hidden="true"
-                className="bg-env-indigo-bright size-1.5 shrink-0 rounded-full"
-              />
-              <span className="text-env-cream-strong text-[13px] leading-relaxed">{item}</span>
+            <li key={item} className="border-border-subtle flex items-center gap-3 border-b py-3">
+              <span aria-hidden="true" className="bg-sage size-1.5 shrink-0 rounded-full" />
+              <span className="text-foreground text-[13px] leading-relaxed">{item}</span>
             </li>
           ))}
         </ul>

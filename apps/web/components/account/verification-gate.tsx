@@ -23,7 +23,7 @@ export function VerificationGate({ children }: { children: React.ReactNode }) {
   // Until the account is known, render neither the page (its requests would
   // fail if unverified) nor the wall (it would flash for verified users).
   if (isLoading) {
-    return <div className="bg-env-cream-faint h-28 animate-pulse rounded-sm" aria-busy="true" />;
+    return <div className="bg-muted h-28 animate-pulse rounded-sm" aria-busy="true" />;
   }
   // Verified, or /users/me failed: the page (the API still enforces the gate).
   if (!me || me.emailVerified) return <>{children}</>;
@@ -43,26 +43,22 @@ function VerificationWall({ email }: { email: string }) {
   return (
     <section
       aria-labelledby="verify-wall-title"
-      className="border-env-line mx-auto mt-10 max-w-md rounded-sm border px-6 py-8 text-center"
+      className="border-border mx-auto mt-10 max-w-md rounded-sm border px-6 py-8 text-center"
     >
-      <MailCheck
-        size={28}
-        strokeWidth={1.5}
-        className="text-env-indigo-bright mx-auto"
-        aria-hidden="true"
-      />
-      <h1 id="verify-wall-title" className="text-env-cream mt-4 text-[18px] font-semibold">
+      <MailCheck size={28} strokeWidth={1.5} className="text-sage mx-auto" aria-hidden="true" />
+      <h1 id="verify-wall-title" className="text-foreground mt-4 text-[18px] font-semibold">
         Check your inbox
       </h1>
-      <p className="text-env-cream-mid mt-2 text-[13.5px]">
-        We sent a verification link to <span className="env-num text-env-cream">{email}</span>.
-        Verify your email to use workspaces. This page continues once you have.
+      <p className="text-muted-foreground mt-2 text-[13.5px]">
+        We sent a verification link to{" "}
+        <span className="text-foreground font-mono tabular-nums">{email}</span>. Verify your email
+        to use workspaces. This page continues once you have.
       </p>
       <div className="mt-6 flex justify-center">
         <ResendVerification className={buttonStyles.primary} />
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Link href="/settings/profile" className={`${buttonStyles.ghost} env-no-theme`}>
+        <Link href="/settings/profile" className={`${buttonStyles.ghost}`}>
           Account settings
         </Link>
         <button type="button" className={buttonStyles.ghost} onClick={() => void logout()}>

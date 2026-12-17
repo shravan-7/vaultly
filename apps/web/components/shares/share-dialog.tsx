@@ -192,10 +192,10 @@ export function ShareDialog({
     >
       {created ? (
         <div className="space-y-5">
-          <div className="env-cream-field rounded-sm p-1.5">
-            <div className="border-env-cream-line flex items-center gap-2 rounded-sm border px-3 py-2.5">
+          <div className="bg-card rounded-sm p-1.5">
+            <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
               <code
-                className="env-num text-env-ink min-w-0 flex-1 text-[12.5px] break-all"
+                className="text-foreground min-w-0 flex-1 font-mono text-[12.5px] break-all tabular-nums"
                 aria-label="Share link"
               >
                 {url}
@@ -204,7 +204,7 @@ export function ShareDialog({
                 type="button"
                 onClick={() => void copy()}
                 aria-label="Copy link"
-                className="text-env-ink-mid hover:text-env-ink hover:bg-env-cream-2 flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
+                className="text-muted-foreground hover:text-foreground hover:bg-card flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
               >
                 {copied ? (
                   <Check size={14} strokeWidth={2} />
@@ -214,18 +214,18 @@ export function ShareDialog({
               </button>
             </div>
           </div>
-          <dl className="env-num text-env-cream-mid grid grid-cols-3 gap-3 text-[12px]">
+          <dl className="text-muted-foreground grid grid-cols-3 gap-3 font-mono text-[12px] tabular-nums">
             <div>
               <dt className={labelStyles}>Expires</dt>
-              <dd className="text-env-cream-strong mt-1">{formatDateTime(created.expiresAt)}</dd>
+              <dd className="text-foreground mt-1">{formatDateTime(created.expiresAt)}</dd>
             </div>
             <div>
               <dt className={labelStyles}>Views</dt>
-              <dd className="text-env-cream-strong mt-1">{created.maxViews ?? "unlimited"}</dd>
+              <dd className="text-foreground mt-1">{created.maxViews ?? "unlimited"}</dd>
             </div>
             <div>
               <dt className={labelStyles}>Password</dt>
-              <dd className="text-env-cream-strong mt-1">
+              <dd className="text-foreground mt-1">
                 {created.passwordProtected ? "required" : "none"}
               </dd>
             </div>
@@ -252,10 +252,10 @@ export function ShareDialog({
                       role="radio"
                       aria-checked={field.value === t.value}
                       onClick={() => field.onChange(t.value)}
-                      className={`env-num h-10 rounded-sm border text-[12.5px] transition-colors ${
+                      className={`h-10 rounded-sm border font-mono text-[12.5px] tabular-nums transition-colors ${
                         field.value === t.value
-                          ? "border-env-cream text-env-cream bg-env-cream-faint"
-                          : "border-env-line text-env-cream-mid hover:border-env-cream-dim"
+                          ? "border-foreground text-foreground bg-muted"
+                          : "border-border text-muted-foreground hover:border-border"
                       }`}
                     >
                       {t.label}
@@ -341,11 +341,11 @@ export function ShareDialog({
             <input
               type="checkbox"
               {...register("notifyOnView")}
-              className="accent-env-cream mt-0.5 size-4"
+              className="accent-foreground mt-0.5 size-4"
             />
-            <span className="text-env-cream-mid text-[13px] leading-snug">
+            <span className="text-muted-foreground text-[13px] leading-snug">
               Email me when it&apos;s opened
-              <span className="text-env-cream-dim block text-[12px]">
+              <span className="text-faint block text-[12px]">
                 At most one email every 5 minutes per link. It never contains the secret or the
                 link.
               </span>
@@ -394,7 +394,7 @@ function SummaryLine({ control }: { control: Control<FormValues> }) {
     ...(notifyOnView ? ["email on open"] : []),
   ].join(" · ");
   return (
-    <p className="env-num text-env-cream-mid text-[12px]" aria-live="polite">
+    <p className="text-muted-foreground font-mono text-[12px] tabular-nums" aria-live="polite">
       {summary}
     </p>
   );

@@ -1,10 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono, Inter } from "next/font/google";
 import { ClientRoot } from "@/components/providers/client-root";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
 });
 
@@ -27,8 +27,19 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#16181d",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#101318" },
+    { media: "(prefers-color-scheme: light)", color: "#f3f4f6" },
+  ],
 };
+
+/**
+ * Runs before first paint: resolves the theme (saved choice, else the OS
+ * preference) and sets the `dark` class on <html>. Inline and blocking so
+ * neither theme ever flashes. The toggle (components/app/theme-toggle)
+ * writes the same key.
+ */
+const themeInit = `(function(){try{var t=localStorage.getItem("vaultly.theme");var d=t?t==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;document.documentElement.classList.toggle("dark",d);}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -38,13 +49,16 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full`}
+      className={`${inter.variable} ${geistMono.variable} h-full`}
       suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInit }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <a
           href="#main"
-          className="env-num bg-env-indigo text-env-cream sr-only rounded-sm px-4 py-2.5 text-[12px] tracking-[0.14em] uppercase focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-100"
+          className="bg-sage-fill text-sage-ink sr-only rounded-lg px-4 py-2.5 text-[12px] font-medium focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-100"
         >
           Skip to content
         </a>

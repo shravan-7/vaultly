@@ -67,19 +67,19 @@ export function SavedFiltersMenu({
       >
         <Bookmark size={14} strokeWidth={1.75} aria-hidden="true" />
         Saved
-        <span className="env-num text-[11px]">({saved.length})</span>
+        <span className="font-mono text-[11px] tabular-nums">({saved.length})</span>
       </button>
       {open && (
         <ul
           id="saved-filters-menu"
           aria-label="Saved filters"
-          className="bg-env-ink-2 border-env-line env-shadow-paper-soft absolute right-0 z-20 mt-2 w-72 divide-y rounded-sm border"
+          className="bg-panel border-border shadow-card absolute right-0 z-20 mt-2 w-72 divide-y rounded-lg border"
         >
           {saved.map((f) => (
-            <li key={f.id} className="border-env-line-soft flex items-center gap-1 px-2 py-1.5">
+            <li key={f.id} className="border-border-subtle flex items-center gap-1 px-2 py-1.5">
               <button
                 type="button"
-                className="text-env-cream hover:bg-env-cream-faint min-w-0 flex-1 truncate rounded-sm px-2 py-1.5 text-left text-[13px]"
+                className="text-foreground hover:bg-muted min-w-0 flex-1 truncate rounded-sm px-2 py-1.5 text-left text-[13px]"
                 onClick={() => {
                   onApply(toFilters(f));
                   setOpen(false);
@@ -90,7 +90,7 @@ export function SavedFiltersMenu({
               <button
                 type="button"
                 aria-label={`Rename ${f.name}`}
-                className="text-env-cream-dim hover:text-env-cream flex size-8 items-center justify-center rounded-sm"
+                className="text-faint hover:text-foreground flex size-8 items-center justify-center rounded-sm"
                 onClick={() => setRenaming(f)}
               >
                 <Pencil size={13} strokeWidth={1.75} aria-hidden="true" />
@@ -98,7 +98,7 @@ export function SavedFiltersMenu({
               <button
                 type="button"
                 aria-label={`Delete ${f.name}`}
-                className="text-env-cream-dim hover:text-env-red-ink flex size-8 items-center justify-center rounded-sm"
+                className="text-faint hover:text-error flex size-8 items-center justify-center rounded-sm"
                 onClick={() => setDeleting(f)}
               >
                 <Trash2 size={13} strokeWidth={1.75} aria-hidden="true" />

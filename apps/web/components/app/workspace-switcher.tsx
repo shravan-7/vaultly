@@ -30,7 +30,7 @@ export function WorkspaceSwitcher() {
   if (!isAuthenticated || isPending) {
     return (
       <div className="min-w-0 flex-1" aria-hidden="true">
-        <span className="bg-env-cream-faint block h-3 w-24 animate-pulse rounded-sm" />
+        <span className="bg-muted block h-3 w-24 animate-pulse rounded-sm" />
       </div>
     );
   }
@@ -40,7 +40,7 @@ export function WorkspaceSwitcher() {
     return (
       <Link
         href="/workspaces?new=1"
-        className="env-no-theme text-env-cream-mid hover:text-env-cream hover:bg-env-cream-faint flex min-w-0 flex-1 items-center gap-1.5 rounded-sm py-1.5 pr-1 transition-colors"
+        className="text-muted-foreground hover:text-foreground hover:bg-muted flex min-w-0 flex-1 items-center gap-1.5 rounded-sm py-1.5 pr-1 transition-colors"
       >
         <Plus size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
         <span className="min-w-0 flex-1 truncate text-[14px] leading-tight font-medium">
@@ -58,7 +58,7 @@ export function WorkspaceSwitcher() {
       <span
         aria-disabled="true"
         title="Workspaces couldn't load"
-        className="text-env-cream-dim flex min-w-0 flex-1 cursor-default items-center gap-1.5 py-1.5 pr-1 opacity-70"
+        className="text-faint flex min-w-0 flex-1 cursor-default items-center gap-1.5 py-1.5 pr-1 opacity-70"
       >
         <span className="min-w-0 flex-1 truncate text-[15px] leading-tight font-semibold tracking-[-0.01em]">
           Workspace
@@ -75,22 +75,22 @@ export function WorkspaceSwitcher() {
 
   return (
     <Menu.Root>
-      <Menu.Trigger className="group hover:bg-env-cream-faint flex min-w-0 flex-1 items-center gap-1.5 rounded-sm py-1.5 pr-1 text-left transition-colors">
-        <span className="text-env-cream min-w-0 flex-1 truncate text-[15px] leading-tight font-semibold tracking-[-0.01em]">
+      <Menu.Trigger className="border-border text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-left transition-colors">
+        <span className="text-foreground min-w-0 flex-1 truncate text-[12.5px] leading-tight font-medium">
           {current.name}
         </span>
         <ChevronsUpDown
-          size={14}
+          size={13}
           strokeWidth={1.75}
           aria-hidden="true"
-          className="text-env-cream-dim shrink-0"
+          className="text-faint shrink-0"
         />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="start" side="bottom" sideOffset={6} className="z-50">
-          <Menu.Popup className="bg-env-ink-2 border-env-line env-shadow-paper-soft w-64 rounded-sm border p-1.5">
+          <Menu.Popup className="bg-card border-border shadow-card w-64 rounded-lg border p-1.5">
             <Menu.Group>
-              <Menu.GroupLabel className="env-label px-3 pt-2 pb-2">Workspaces</Menu.GroupLabel>
+              <Menu.GroupLabel className="microcap px-3 pt-2 pb-2">Workspaces</Menu.GroupLabel>
               {memberships.map((workspace) => {
                 const active = workspace.id === current.id;
                 return (
@@ -98,9 +98,7 @@ export function WorkspaceSwitcher() {
                     key={workspace.id}
                     onClick={() => setWorkspace(workspace.id)}
                     className={`flex h-11 cursor-pointer items-center gap-3 rounded-sm px-3 transition-colors outline-none ${
-                      active
-                        ? "bg-env-cream-faint"
-                        : "hover:bg-env-cream-faint data-[highlighted]:bg-env-cream-faint"
+                      active ? "bg-muted" : "hover:bg-muted data-[highlighted]:bg-muted"
                     }`}
                   >
                     <span className="flex w-4 shrink-0 justify-center">
@@ -109,15 +107,15 @@ export function WorkspaceSwitcher() {
                           size={15}
                           strokeWidth={1.75}
                           aria-hidden="true"
-                          className="text-env-cream"
+                          className="text-foreground"
                         />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="text-env-cream block truncate text-[13px] leading-tight font-medium">
+                      <span className="text-foreground block truncate text-[13px] leading-tight font-medium">
                         {workspace.name}
                       </span>
-                      <span className="env-num text-env-cream-dim mt-0.5 block truncate text-[10px] leading-tight">
+                      <span className="text-faint mt-0.5 block truncate font-mono text-[10px] leading-tight tabular-nums">
                         {workspace.type} · {workspace.role}
                       </span>
                     </span>
@@ -125,29 +123,19 @@ export function WorkspaceSwitcher() {
                 );
               })}
             </Menu.Group>
-            <Menu.Separator className="bg-env-line mx-1 my-1.5 h-px" />
+            <Menu.Separator className="bg-border mx-1 my-1.5 h-px" />
             <Menu.Item
               onClick={() => router.push("/workspaces")}
-              className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
             >
-              <LayoutList
-                size={15}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="text-env-cream-dim"
-              />
+              <LayoutList size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
               All workspaces
             </Menu.Item>
             <Menu.Item
               onClick={() => router.push("/workspaces?new=1")}
-              className="text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream data-[highlighted]:bg-env-cream-faint data-[highlighted]:text-env-cream flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
+              className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
             >
-              <Plus
-                size={15}
-                strokeWidth={1.75}
-                aria-hidden="true"
-                className="text-env-cream-dim"
-              />
+              <Plus size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
               New workspace
             </Menu.Item>
           </Menu.Popup>

@@ -222,7 +222,7 @@ function Ledger() {
 
       <div className="mt-6">
         {log.isPending ? (
-          <div className="border-env-line h-64 animate-pulse rounded-sm border" aria-busy="true" />
+          <div className="border-border h-64 animate-pulse rounded-lg border" aria-busy="true" />
         ) : log.isError ? (
           <LoadError what="the audit log" onRetry={() => void log.refetch()} />
         ) : entries.length === 0 ? (
@@ -236,12 +236,12 @@ function Ledger() {
             }
           />
         ) : (
-          <div className="border-env-line overflow-x-auto rounded-sm border">
+          <div className="border-border overflow-x-auto rounded-sm border">
             <table className="w-full min-w-[860px] text-left" aria-label="Audit log entries">
               <thead>
-                <tr className="border-env-line bg-env-ink-2 border-b">
+                <tr className="border-border bg-panel border-b">
                   {["When", "Actor", "Action", "Resource", "Details", "From"].map((h) => (
-                    <th key={h} scope="col" className="env-label px-4 py-3 font-normal">
+                    <th key={h} scope="col" className="microcap px-4 py-3 font-normal">
                       {h}
                     </th>
                   ))}
@@ -269,7 +269,7 @@ function Ledger() {
           </div>
         )}
         {!hasNextPage && entries.length > 0 && (
-          <p className="env-label mt-5 text-center text-[10px]">End of the ledger</p>
+          <p className="microcap mt-5 text-center text-[10px]">End of the ledger</p>
         )}
       </div>
     </>
@@ -288,42 +288,47 @@ function Filter({ label, id, children }: { label: string; id: string; children: 
 }
 
 const TONE = {
-  red: "border-env-red text-env-red-ink",
-  indigo: "border-env-indigo-line text-env-indigo-bright",
-  neutral: "border-env-line text-env-cream-mid",
+  error: "border-error/40 text-error",
+  sage: "border-sage-line text-sage",
+  lav: "border-lav/40 text-lav",
+  neutral: "border-border text-muted-foreground",
 } as const;
 
 function Row({ entry: e }: { entry: AuditEntry }) {
   const href = resourceHref(e);
   const label = e.resourceLabel || e.resourceType;
   return (
-    <tr className="border-env-line-soft border-b align-top last:border-b-0">
-      <td className="env-num text-env-cream-mid px-4 py-3 text-[12px] whitespace-nowrap">
+    <tr className="border-border-subtle border-b align-top last:border-b-0">
+      <td className="text-muted-foreground px-4 py-3 font-mono text-[12px] whitespace-nowrap tabular-nums">
         <time dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
       </td>
-      <td className="env-num text-env-cream-strong px-4 py-3 text-[12.5px]">
+      <td className="text-foreground px-4 py-3 font-mono text-[12.5px] tabular-nums">
         {e.actorEmail || (e.actorId ? "" : "System")}
       </td>
       <td className="px-4 py-3">
         <span
-          className={`env-num inline-flex h-6 items-center rounded-sm border px-1.5 text-[11.5px] whitespace-nowrap ${TONE[actionTone(e.action)]}`}
+          className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[11.5px] whitespace-nowrap tabular-nums ${TONE[actionTone(e.action)]}`}
         >
           {e.action}
         </span>
       </td>
       <td className="px-4 py-3">
         {href ? (
-          <Link href={href} className="text-env-cream text-[13px] font-medium underline">
+          <Link href={href} className="text-foreground text-[13px] font-medium underline">
             {label}
           </Link>
         ) : (
-          <span className="text-env-cream text-[13px] font-medium">{label}</span>
+          <span className="text-foreground text-[13px] font-medium">{label}</span>
         )}
-        <span className="env-num text-env-cream-dim block text-[11px]">{e.resourceType}</span>
+        <span className="text-faint block font-mono text-[11px] tabular-nums">
+          {e.resourceType}
+        </span>
       </td>
-      <td className="env-num text-env-cream-mid px-4 py-3 text-[12px]">{describeEntry(e)}</td>
+      <td className="text-muted-foreground px-4 py-3 font-mono text-[12px] tabular-nums">
+        {describeEntry(e)}
+      </td>
       <td
-        className="env-num text-env-cream-dim px-4 py-3 text-[11.5px]"
+        className="text-faint px-4 py-3 font-mono text-[11.5px] tabular-nums"
         title={e.userAgent || undefined}
       >
         {e.ipAddress || "—"}
