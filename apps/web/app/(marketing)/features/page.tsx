@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { CategoryIndex } from "@/components/marketing/category-index";
 import { PrimaryCta } from "@/components/marketing/cta-button";
 
@@ -9,6 +10,20 @@ export const metadata: Metadata = {
     "What Vaultly does today: sealed storage with versioning, approval-gated access, cross-org share links, and an append-only audit ledger — every feature listed as a manifest.",
 };
 
+/** A flow, named as the console says it: request, then approve. */
+const FLOW_LABEL = (
+  <>
+    Request{" "}
+    <ArrowRight
+      size={11}
+      strokeWidth={1.75}
+      aria-hidden="true"
+      className="relative top-[1px] inline-block"
+    />{" "}
+    approve
+  </>
+);
+
 const CATEGORIES = [
   {
     id: "storage",
@@ -16,18 +31,22 @@ const CATEGORIES = [
     intro: "A secret is a record with a life, not a string in a file.",
     features: [
       {
+        id: "aes-256-gcm",
         name: "AES-256-GCM storage",
         line: "Every secret encrypted at the application layer before it reaches the database, one blob per version.",
       },
       {
+        id: "version-history",
         name: "Version history",
         line: "Every save creates a new version; every prior value stays retrievable, and any version can be restored.",
       },
       {
+        id: "custom-expiry",
         name: "Custom expiry",
         line: "Set an expiry date on a secret and get rotation reminders as it approaches.",
       },
       {
+        id: "trash-retention",
         name: "Trash retention",
         line: "Deleted secrets sit in the trash, restorable, before they're purged for good.",
       },
@@ -39,18 +58,22 @@ const CATEGORIES = [
     intro: "Nobody reads a secret without a grant that names them.",
     features: [
       {
-        name: "Request → approve",
+        id: "request-approve",
+        name: FLOW_LABEL,
         line: "Members request access to a vault; an admin approves, optionally scoped and time-limited.",
       },
       {
+        id: "role-based",
         name: "Role-based control",
         line: "Owner, admin, member, viewer — roles enforced at the service layer, not the UI.",
       },
       {
+        id: "time-limited",
         name: "Time-limited grants",
         line: "Approvals can expire on their own; access lapses without anyone remembering to revoke it.",
       },
       {
+        id: "tenant-isolation",
         name: "Tenant isolation",
         line: "Workspace-scoped data separation on every query; no cross-workspace access paths exist.",
       },
@@ -62,14 +85,17 @@ const CATEGORIES = [
     intro: "The secure path has to be usable by people outside the product.",
     features: [
       {
+        id: "cross-org-share-links",
         name: "Cross-org share links",
         line: "Send a secret to someone with no Vaultly account; the share page is their only surface.",
       },
       {
+        id: "optional-password",
         name: "Optional password",
         line: "Add a password requirement on top of the link for sensitive shares.",
       },
       {
+        id: "expiring-links",
         name: "Expiring links",
         line: "Links carry an expiry and die on schedule; opening one is logged like any other access.",
       },
@@ -81,14 +107,17 @@ const CATEGORIES = [
     intro: "The ledger is the product's memory, and it cannot be edited.",
     features: [
       {
+        id: "append-only-ledger",
         name: "Append-only ledger",
         line: "Every interaction with a secret lands as an immutable row: grants, retrievals, expiries, revocations.",
       },
       {
+        id: "addressed-records",
         name: "Addressed records",
         line: "Each entry names the actor, the action, the target, and the time — answerable, not anonymized.",
       },
       {
+        id: "kept-for-good",
         name: "Kept for good",
         line: "The whole history stays queryable; rows are never rewritten or deleted.",
       },
@@ -100,14 +129,17 @@ const CATEGORIES = [
     intro: "The interfaces that exist today.",
     features: [
       {
+        id: "rest-api",
         name: "REST API",
         line: "A hand-written OpenAPI 3.1 spec covers every endpoint (docs/API_SPEC.md in the source); a Swagger UI serves it outside production.",
       },
       {
+        id: "rate-limiting",
         name: "Rate limiting",
         line: "Per-user and per-IP request limits at the API edge, set by the operator.",
       },
       {
+        id: "real-time-notifications",
         name: "Real-time notifications",
         line: "WebSocket and email carry approval workflow and team activity.",
       },
@@ -157,7 +189,7 @@ export default function FeaturesPage() {
             <ul className="border-border mt-10 border-t">
               {category.features.map((feature) => (
                 <li
-                  key={feature.name}
+                  key={feature.id}
                   className="border-border-subtle grid gap-1.5 border-b py-5 sm:grid-cols-[20ch_1fr] sm:gap-8"
                 >
                   <span className="text-foreground font-mono text-[13px] font-medium tracking-[0.04em] tabular-nums">

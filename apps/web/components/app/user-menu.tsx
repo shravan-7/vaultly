@@ -1,18 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsUpDown, Code, LogOut, MonitorSmartphone, Settings } from "lucide-react";
+import { ChevronsUpDown, LogOut, MonitorSmartphone } from "lucide-react";
 import { toast } from "@/components/app/toast";
-import { useSourceUrl } from "@/components/site-context";
 import { useSession } from "@/lib/auth";
 
 /**
  * UserMenu - the session, pinned to the shell
  *
  * The initials seal (the system's one round object) next to who is signed
- * in; the menu carries the account shortcut and the way out. Signing out
+ * in; the menu carries the way out. Signing out
  * is reversible, so it stays an ordinary item - never the red stamp. That
  * includes "Sign out everywhere": every device signs in again, nothing is lost.
  */
@@ -31,7 +29,6 @@ function initialsFor(fullName: string, email: string) {
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, logout, logoutEverywhere } = useSession();
-  const sourceUrl = useSourceUrl();
   const [signingOut, setSigningOut] = useState<"here" | "everywhere" | null>(null);
 
   // Pre-hydration (persisted session not yet read): skeleton bars where
@@ -118,21 +115,6 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                 </span>
               </Menu.GroupLabel>
               <Menu.Separator className="bg-border mx-1 mb-1.5 h-px" />
-              <Menu.LinkItem
-                render={<Link href="/settings" />}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
-              >
-                <Settings size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
-                Settings
-              </Menu.LinkItem>
-              {/* AGPL §13: everyone using the instance can get its source. */}
-              <Menu.LinkItem
-                render={<a href={sourceUrl} target="_blank" rel="noopener noreferrer" />}
-                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
-              >
-                <Code size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
-                Source code
-              </Menu.LinkItem>
               <Menu.Item
                 onClick={handleSignOut}
                 disabled={signingOut !== null}

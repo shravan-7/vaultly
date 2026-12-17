@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Menu as MenuIcon, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/app/theme-toggle";
+import { useSession } from "@/lib/auth";
 
 /**
  * MarketingHeader - the calm top bar
@@ -18,6 +20,7 @@ export function MarketingHeader() {
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+  const { isAuthenticated } = useSession();
 
   // Escape closes the disclosure and returns focus to the toggle.
   useEffect(() => {
@@ -82,18 +85,29 @@ export function MarketingHeader() {
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
           <div className="hidden items-center gap-2 md:flex">
-            <Link
-              href="/signin"
-              className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium transition-colors"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/signup"
-              className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium transition-colors"
-            >
-              Start a vault
-            </Link>
+            {isAuthenticated ? (
+              <Link
+                href="/dashboard"
+                className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium transition-colors"
+              >
+                Open console
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/signin"
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium transition-colors"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/signup"
+                  className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium transition-colors"
+                >
+                  Start a vault
+                </Link>
+              </>
+            )}
           </div>
           <button
             ref={toggleRef}
@@ -102,7 +116,11 @@ export function MarketingHeader() {
             aria-expanded={open}
             aria-label={open ? "Close menu" : "Open menu"}
           >
-            {open ? "×" : "≡"}
+            {open ? (
+              <X size={16} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <MenuIcon size={16} strokeWidth={1.75} aria-hidden="true" />
+            )}
           </button>
         </div>
       </div>
@@ -129,20 +147,32 @@ export function MarketingHeader() {
               );
             })}
             <div className="mt-3 flex flex-col gap-2.5">
-              <Link
-                href="/signin"
-                onClick={() => setOpen(false)}
-                className="border-border text-foreground inline-flex h-11 items-center justify-center rounded-lg border text-[14px] font-medium"
-              >
-                Sign in
-              </Link>
-              <Link
-                href="/signup"
-                onClick={() => setOpen(false)}
-                className="bg-sage-pill text-sage-pill-foreground inline-flex h-11 items-center justify-center rounded-lg text-[14px] font-medium"
-              >
-                Start a vault
-              </Link>
+              {isAuthenticated ? (
+                <Link
+                  href="/dashboard"
+                  onClick={() => setOpen(false)}
+                  className="bg-sage-pill text-sage-pill-foreground inline-flex h-11 items-center justify-center rounded-lg text-[14px] font-medium"
+                >
+                  Open console
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/signin"
+                    onClick={() => setOpen(false)}
+                    className="border-border text-foreground inline-flex h-11 items-center justify-center rounded-lg border text-[14px] font-medium"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/signup"
+                    onClick={() => setOpen(false)}
+                    className="bg-sage-pill text-sage-pill-foreground inline-flex h-11 items-center justify-center rounded-lg text-[14px] font-medium"
+                  >
+                    Start a vault
+                  </Link>
+                </>
+              )}
             </div>
           </nav>
         </div>

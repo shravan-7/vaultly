@@ -5,7 +5,17 @@ import { usePathname } from "next/navigation";
 import { useSecretSearch } from "@/lib/secrets/hooks";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
-import { Building2, KeyRound, LogOut, MonitorSmartphone, Moon, Plus, Search } from "lucide-react";
+import {
+  ArrowUpDown,
+  Building2,
+  CornerDownLeft,
+  KeyRound,
+  LogOut,
+  MonitorSmartphone,
+  Moon,
+  Plus,
+  Search,
+} from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES } from "./nav-entries";
@@ -341,8 +351,14 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
       </div>
 
       <footer className="border-border-subtle text-faint flex items-center gap-4 border-t px-4 py-2.5">
-        <span className="font-mono text-[11px] tabular-nums">↑↓ navigate</span>
-        <span className="font-mono text-[11px] tabular-nums">↵ select</span>
+        <span className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+          <ArrowUpDown size={11} strokeWidth={1.75} aria-hidden="true" />
+          navigate
+        </span>
+        <span className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+          <CornerDownLeft size={11} strokeWidth={1.75} aria-hidden="true" />
+          select
+        </span>
         <span className="font-mono text-[11px] tabular-nums">esc close</span>
       </footer>
     </>

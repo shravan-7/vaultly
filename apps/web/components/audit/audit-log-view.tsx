@@ -16,7 +16,6 @@ import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useAuditActors, useAuditLog } from "@/lib/audit/hooks";
-import { useSourceUrl } from "@/components/site-context";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { can } from "@/lib/workspace/permissions";
@@ -82,7 +81,6 @@ function toApiFilters(f: FilterState): AuditFilters {
 }
 
 function Ledger() {
-  const sourceUrl = useSourceUrl();
   const [filters, setFilters] = useState<FilterState>(EMPTY);
   const apiFilters = useMemo(() => toApiFilters(filters), [filters]);
   const log = useAuditLog(apiFilters);
@@ -135,13 +133,6 @@ function Ledger() {
         description="Every opening and every change in this workspace, newest first. Entries are append-only: nothing here can be edited or removed."
         actions={
           <>
-            <a
-              href={`${sourceUrl}/blob/main/docs/API_SPEC.md`}
-              className={buttonStyles.ghost}
-              aria-label="The audit log's API, in the source"
-            >
-              API: /audit-logs
-            </a>
             <button
               type="button"
               className={buttonStyles.outline}

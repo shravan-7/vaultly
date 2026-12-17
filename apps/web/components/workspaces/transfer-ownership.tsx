@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -49,8 +50,18 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
         ) : list.length === 0 ? (
           <p className="text-faint text-[13px]">
             Ownership can only go to an admin. Make someone an admin in{" "}
-            <Link href="/settings/members" className="text-sage underline">
-              Settings → Members
+            <Link
+              href="/settings/members"
+              className="text-sage inline-flex items-baseline gap-1 underline"
+            >
+              Settings
+              <ArrowRight
+                size={11}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className="relative top-[1px]"
+              />
+              Members
             </Link>{" "}
             first.
           </p>

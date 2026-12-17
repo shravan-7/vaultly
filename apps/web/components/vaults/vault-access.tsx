@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
@@ -249,7 +250,14 @@ function GrantAccessDialog({
         <LoadError what="the members" onRetry={() => void members.refetch()} />
       ) : candidates.length === 0 ? (
         <p className="text-muted-foreground text-[13.5px]">
-          Every member and viewer already has access. Invite people from Settings → Members.
+          Every member and viewer already has access. Invite people from Settings{" "}
+          <ArrowRight
+            size={11}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="relative top-[1px] inline-block"
+          />{" "}
+          Members.
         </p>
       ) : (
         <form
