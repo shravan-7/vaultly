@@ -276,7 +276,7 @@ Exports are built by the worker and downloaded through the API (local storage) o
 | `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. |
 | `LOGIN_MAX_FAILED_ATTEMPTS` | `int` | No | `5` | Failed sign-ins for one email before it is locked (ADR-027). Counted in Redis, keyed by a hash of the normalized email; unknown emails lock the same way. Must be at least 1. |
 | `LOGIN_LOCKOUT_MINUTES` | `int` | No | `15` | How long a locked email stays locked, from its last failed attempt. A successful sign-in clears the count. Must be at least 1. |
-| `RATE_LIMIT_WS_CONNECTIONS` | `int` | No | `10` | Maximum concurrent WebSocket connections per user. **Not read yet:** WebSockets arrive in Milestone 7. |
+| `RATE_LIMIT_WS_CONNECTIONS` | `int` | No | `10` | Maximum concurrent real-time connections per user. **Not read yet:** live updates arrive in Slice 10.5, over server-sent events (docs/MILESTONES.md). |
 
 ---
 

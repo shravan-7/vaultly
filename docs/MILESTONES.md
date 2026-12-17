@@ -2,7 +2,7 @@
 
 **Version:** 3.0
 **Last Updated:** 2026-12-17
-**Total Timeline:** ~45 weeks to v1.0.0 (M1–M6 done)
+**Total Timeline:** ~43 weeks to v1.0.0 (19 done, 24 to go)
 
 ---
 
@@ -746,7 +746,7 @@ Each slice is a vertical cut (migration → service → API → web → tests) t
 
 **Changes from the original plan:**
 - The backend-only and UI-only share slices are recut into two vertical ones: activity (5.1) and creation options (5.2).
-- "Admins notified of every share link" becomes the creator's opt-in email on each open. Admins already have the audit log, and in-app notifications are M7.
+- "Admins notified of every share link" becomes the creator's opt-in email on each open. Admins already have the audit log, and in-app notifications are M10.
 - Branded public share pages are dropped: they need file uploads, which nothing else in Vaultly stores. The public page names the sharer and the workspace instead.
 - Links can last up to 30 days, so wrong passwords get a lifetime cap per link; 5.2 amends ADR-036 in a new ADR.
 - Expiry itself (the daily job, the date editor, the expired banner) shipped in 1.6, so 5.3 adds only the warnings, "expiring soon" and extending.
@@ -879,7 +879,7 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M6: Open Sourc
 
 **Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#150](https://github.com/shravan-7/vaultly/issues/150)
 
-No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`. The old name is still read for one release, with a warning, so an instance that set it keeps its value; `RATE_LIMIT_USER_RPM` wins when both are set. The documented WebSocket limits (`RATE_LIMIT_WS_FREE`, `RATE_LIMIT_WS_PRO`, not read by any code yet) become one `RATE_LIMIT_WS_CONNECTIONS` (default 10) for M7. The web app explains a 429 with the time to wait.
+No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`. The old name is still read for one release, with a warning, so an instance that set it keeps its value; `RATE_LIMIT_USER_RPM` wins when both are set. The documented WebSocket limits (`RATE_LIMIT_WS_FREE`, `RATE_LIMIT_WS_PRO`, not read by any code yet) become one `RATE_LIMIT_WS_CONNECTIONS` (default 10) for the real-time slice (now 10.5). The web app explains a 429 with the time to wait.
 
 **Acceptance Criteria:**
 - [x] No API response, page or email mentions a plan, tier, pricing or billing, and neither do the current docs (API_SPEC, ENV_VARS, ARCHITECTURE, DATABASE_SCHEMA, the app CONTEXT and README files, openapi.yaml). Superseded ADRs stay as history
@@ -1002,7 +1002,7 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M7: Hardening 
 - [ ] `Permissions-Policy` turns off camera, microphone, geolocation and the rest the app never uses; `Referrer-Policy` and `X-Content-Type-Options` are set by the web app too, not only by Caddy
 - [ ] The API sets `Cache-Control: no-store` on every response that carries a secret value, a token or a code
 - [ ] Every protected route redirects a signed-out visitor to sign-in (`/access` is missing from `proxy.ts` today); a test lists the `(app)` routes and fails when one isn't protected
-- [ ] An E2E test checks the headers on the main pages and that a page with an inline script from outside the nonce is blocked; docs/SECURITY.md §10 drops the CSP limitation
+- [ ] An E2E test checks the headers on the main pages and that a page with an inline script from outside the nonce is blocked; docs/SECURITY.md drops the CSP limitation (§10) and its post-v1 entry (§11)
 
 ### Slice 7.2: Account Self-Service
 
@@ -1012,7 +1012,9 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M7: Hardening 
 - [ ] A signed-in user can change their password after re-verifying (ADR-051); other sessions are signed out and a "password changed" email is sent
 - [ ] A user can change their display name
 - [ ] A user can change their email: the new address gets a verification link and the change only applies once it's followed; the old address is told of the change. Accounts linked to Google or GitHub keep working
-- [ ] A user can delete their account after re-verifying. It's refused while they own a workspace with other members (they transfer it first); workspaces they own alone are deleted with it. Their audit entries stay, with their email as recorded
+- [ ] A user can delete their account after re-verifying. It's refused while they own a workspace with other members (they transfer it first); workspaces they own alone are deleted with it
+- [ ] Deleting is a tombstone, not a row delete: what they created (vaults, secrets, immutable versions under ADR-039, share links) keeps pointing at the user row, so the row stays with `deleted_at` set and its email, name, password, two-factor, linked accounts and sessions erased. Their memberships and grants end, their pending requests are withdrawn, their share links are revoked, and the address can register again. Their audit entries keep the email as recorded. An ADR records it
+- [ ] Everywhere a deleted user is shown (creator, version author, member lists) reads "Deleted user"
 - [ ] Each change is audited, and the settings pages show them (the profile page drops "come later")
 - [ ] Integration tests for each change and refusal; E2E: change password and sign in with the new one, change email through Mailpit
 
@@ -1021,9 +1023,10 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M7: Hardening 
 **Type:** AFK · **Blocked by:** Milestone 6
 
 **Acceptance Criteria:**
-- [ ] Settings → Security lists the user's active sessions (one per refresh family, ADR-024/025): browser and OS from the user agent, IP address, when it started and when it was last used, and which one is this session
+- [ ] Settings → Security lists the user's active sessions (one per refresh family, ADR-051, migration 000024): browser and OS from the user agent, IP address, when it started and when it was last used, and which one is this session
 - [ ] A user can sign out any one session; its access tokens stop working at once (ADR-024)
 - [ ] "Sign out everywhere else" keeps the current session
+- [ ] A migration adds what the list needs and `refresh_tokens` lacks: a family's last use, and a per-browser device marker (a long-lived random cookie, stored hashed) to tell a known browser from a new one
 - [ ] A new sign-in from a browser the account hasn't used before sends an email notice (can be turned off by the user)
 - [ ] Integration tests for listing and revoking, including another user's session id being refused; E2E: two browsers, revoke one
 
@@ -1031,15 +1034,15 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M7: Hardening 
 
 **Type:** AFK · **Blocked by:** Milestone 6
 
-A self-hosted instance has no support desk, so someone who loses their authenticator and backup codes needs a way back in.
+A self-hosted instance has no support desk, so someone who loses their authenticator and backup codes needs a way back in. Two-factor belongs to the account, not to a workspace: anyone can invite anyone, so a workspace owner or admin must never be able to strip it. Recovery is the operator's, who already holds the keys to the instance; an admin area for it follows in 9.3.
 
 **Acceptance Criteria:**
-- [ ] A workspace owner can reset a member's two-factor after re-verifying; an admin can reset a member's or a viewer's, never an owner's or another admin's
-- [ ] The reset signs the member out everywhere, emails them, and (for an owner or admin) they must set up two-factor again on next sign-in (Slice 4.5)
-- [ ] A user who is a member of more than one workspace can be reset from any of them; the reset is audited in the workspace it came from
-- [ ] An operator command (`migrate reset-2fa --email ...`, run with the owner role like `rotate-keys`) resets anyone, for a sole owner locked out of their own workspace; it prints what it did and is recorded as a system audit event
-- [ ] docs/SECURITY.md §10 and the self-hosting guide describe both routes; the "contact support" wording goes
-- [ ] Integration tests for each role pair and the command; E2E: owner resets a member, member signs in without a code
+- [ ] An operator command (`migrate reset-2fa --email ...`, run with the owner role like `rotate-keys`) turns off a user's two-factor, signs them out everywhere and emails them; it asks for confirmation and prints what it did
+- [ ] On next sign-in, a user who must have two-factor (Slice 4.5) is sent straight to setting it up again
+- [ ] An instance audit log (append-only like ADR-035, with no workspace) records the reset with the operator command as the actor; 9.3's admin actions use the same log. An ADR records it
+- [ ] The workspaces the user belongs to also record a system `user.two_factor_reset` event, so their owners see it
+- [ ] docs/SECURITY.md (§4.4's "contact support" and the §10 backup-code row) and the self-hosting guide describe the procedure, including checking the person's identity out of band first
+- [ ] Integration tests for the command, the audit entries and the forced setup; the app role can't write to or change the instance audit log
 
 ### Slice 7.5: Dashboard
 
@@ -1057,6 +1060,7 @@ A self-hosted instance has no support desk, so someone who loses their authentic
 
 **Acceptance Criteria:**
 - [ ] No page or current doc says the source is unpublished or describes a hosted service (the security page's "not yet published", PRD and docs/SECURITY.md "v1" wording); superseded ADRs stay as history
+- [ ] Current docs no longer describe the WebSocket hub as planned (docs/SECURITY.md §10–11, ARCHITECTURE §6, API_SPEC §14, the apps' CONTEXT and README files); they point at 10.5 and server-sent events
 - [ ] Good first issues are labelled, and CONTRIBUTING.md explains how to find them
 - [ ] `make seed` fills a local database with a demo workspace (members of each role, vaults, secrets of each type, a share link, an access request) for contributors and screenshots
 
@@ -1070,17 +1074,18 @@ A self-hosted instance has no support desk, so someone who loses their authentic
 
 **Prerequisites:** Milestone 7 complete
 
-**Order:** 8.1 → 8.2 → 8.3. 8.4 can start at once.
+**Order:** 8.1 → 8.2 → 8.3 → 8.4. The policy text in 8.4 can be drafted early, but it closes once the CLI and the action have fixed the routes they use.
 
 ### Slice 8.1: Service Accounts
 
 **Type:** AFK · **Blocked by:** Milestone 7
 
 **Acceptance Criteria:**
-- [ ] Owners and admins create service accounts in a workspace and grant them vaults, read-only or read-write, through the existing vault grants (ADR-044)
+- [ ] Owners and admins create service accounts in a workspace. A service account is a `users` row of a new kind that can't sign in, so memberships, grants and the audit log's actor work unchanged
+- [ ] Grants stay binary (ADR-044) and the role decides what a grant allows (ADR-042). A service account holds one of two roles: `member` (reveal and write) or a new `reader` role (reveal, no write) that only service accounts can hold. An ADR amends ADR-042 and ADR-044 for it
 - [ ] A service account has one or more tokens: shown once, stored hashed, with an optional expiry and a last-used time; tokens can be revoked one by one
 - [ ] A token authenticates the API with `Authorization: Bearer`; it can never sign in to the web app, manage members, grants or other service accounts, create share links or export
-- [ ] Every read and change made with a token is audited with the service account and the token as the actor
+- [ ] Every read and change made with a token is audited with the service account as the actor and the token's id in the metadata
 - [ ] Tokens have their own rate limit, separate from users'
 - [ ] Reading one field of a secret is possible without the rest (`?field=password`), decrypting the single blob server-side (ADR-002 stays)
 - [ ] Integration tests for scope, revocation, expiry and the refused routes; E2E: create a service account and a token in the UI
@@ -1110,7 +1115,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 8.4: API Stability Policy
 
-**Type:** AFK · **Blocked by:** Milestone 7
+**Type:** AFK · **Blocked by:** 8.3
 
 **Acceptance Criteria:**
 - [ ] A documented policy for `/api/v1`: what may change in a minor release, how fields and endpoints are deprecated, and how long they stay
@@ -1169,7 +1174,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Acceptance Criteria:**
 - [ ] Any OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID) can be configured by issuer URL, client id and secret, with a display name
 - [ ] The same rules as Google: no linking by email alone, PKCE, state and ID token checks, sign-up mode applies (ADR-053)
-- [ ] `SSO_REQUIRED=true` hides password sign-in and sign-up for everyone but instance admins
+- [ ] A provider that doesn't send `email_verified` (Entra ID) is accepted only when the operator marks it as trusted for email (`OIDC_TRUST_EMAIL=true`); an ADR amends ADR-053 for it
+- [ ] `SSO_REQUIRED=true` makes new accounts come through the provider, and an account linked to it can no longer use a password. An existing account not yet linked still signs in with its password and is asked to link before anything else; the admin area (9.3) lists who hasn't. Instance admins always keep a password, so a broken provider can't lock everyone out
 - [ ] Integration tests against the fake OIDC provider; an E2E signs in through it
 
 ---
@@ -1218,7 +1224,9 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Acceptance Criteria:**
 - [ ] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
-- [ ] `AUDIT_RETENTION_DAYS` (default: keep forever) purges older entries through a definer function, like the trash purge (ADR-059); the append-only rule otherwise holds
+- [ ] `AUDIT_RETENTION_DAYS` (default: keep forever) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
+- [ ] A migration changes the purge guard (migration 000016 refuses any login role but the owner, so a definer function called by the app is refused today) to allow exactly one owner-defined purge function, which deletes only rows older than its argument and refuses an argument under 30 days
+- [ ] An integration test shows the app role still can't update or delete an audit row directly
 - [ ] Integration tests for the stream and the retention boundary
 
 ### Slice 10.5: Live Updates
@@ -1252,7 +1260,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 ### Slice 11.2: Backup and Restore
 
 **Acceptance Criteria:**
-- [ ] A `backup` command writes an encrypted, consistent dump of the database and the export volume; `restore` brings it back on an empty instance
+- [ ] A `backup` command writes a consistent dump of the database and the export volume, encrypted with a key or passphrase separate from the master keys; `restore` brings it back on an empty instance
+- [ ] Backups never contain the master keys or the JWT key. `restore` checks that the configured keys open the restored data before it finishes, and the guide says how to keep the keys and which backups older keys are still needed for (ADR-058)
 - [ ] CI restores a backup taken from the previous release and reads the data back
 - [ ] The self-hosting guide's backup section uses the commands, with an example schedule
 
@@ -1334,7 +1343,7 @@ Decided against, so they aren't re-argued without new reasons:
 | M11 | Operations & Scale | 3 weeks | M10 | v0.6.0 |
 | M12 | Road to 1.0 | 6 weeks | M11 | v1.0.0 |
 
-**Total:** 21 weeks to v0.1.0; 24 more to v1.0.0. Patch releases go out between milestones as needed.
+**Total:** 19 weeks to v0.1.0; 24 more to v1.0.0. Patch releases go out between milestones as needed.
 
 ---
 
