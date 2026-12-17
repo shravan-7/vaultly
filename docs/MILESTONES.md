@@ -1161,7 +1161,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Acceptance Criteria:**
 - [ ] An instance-admin role: the first account, plus anyone an admin promotes (or `migrate make-admin --email ...`)
-- [ ] An admin area lists users (email, sign-in methods, two-factor, last seen, workspaces), and can disable and re-enable a user (signed out at once), reset two-factor, and resend verification
+- [ ] An admin area lists users (email, sign-in methods, two-factor, last seen, workspaces), and can disable and re-enable a user (signed out at once), reset two-factor with 7.4's safeguards (re-verification, confirmation, the user emailed and signed out, the instance audit log; an admin can't reset their own or another admin's), and resend verification
 - [ ] It shows the instance settings in effect (sign-up mode, mail driver, export storage, version) without revealing secrets, and the worker's job health
 - [ ] An instance admin sees no workspace's secrets by being an admin
 - [ ] Every admin action is audited in an instance audit log
@@ -1224,7 +1224,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Acceptance Criteria:**
 - [ ] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
-- [ ] `AUDIT_RETENTION_DAYS` (default: keep forever) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
+- [ ] `AUDIT_RETENTION_DAYS` (default: keep forever; at least 30, checked at startup) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
 - [ ] A migration changes the purge guard (migration 000016 refuses any login role but the owner, so a definer function called by the app is refused today) to allow exactly one owner-defined purge function, which deletes only rows older than its argument and refuses an argument under 30 days
 - [ ] An integration test shows the app role still can't update or delete an audit row directly
 - [ ] Integration tests for the stream and the retention boundary
