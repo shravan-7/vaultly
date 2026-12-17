@@ -68,11 +68,13 @@ export function MembersView() {
 
   return (
     <div className="space-y-8">
+      {/* Both siblings are keyed to reset on workspace switch — with
+          distinct prefixes, so the two never collide as React children. */}
       {can(current.role, "manage_members") && (
-        <InviteMembers key={current.id} workspace={current} />
+        <InviteMembers key={`invite-${current.id}`} workspace={current} />
       )}
       <MembersTable
-        key={current.id}
+        key={`members-${current.id}`}
         workspace={current}
         members={data.members}
         total={data.meta.total}
