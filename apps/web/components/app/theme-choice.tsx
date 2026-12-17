@@ -8,10 +8,11 @@ import type { ThemeChoice } from "@/lib/theme-choice";
  * ThemeChoiceControl - System / Light / Dark in one pill
  *
  * A single toggle that shows all three options at once: one bordered
- * control, three segments, the worn one reading in the sage wash.
- * "System" hands the decision to the OS, live; an explicit choice
- * stands until revisited. A radiogroup of buttons — each segment is
- * tabbable and activates with Enter.
+ * control, three icon segments (monitor, sun, moon), the worn one
+ * reading in the sage wash. "System" hands the decision to the OS,
+ * live; an explicit choice stands until revisited. Icons only, so
+ * each segment's name rides its aria-label. A radiogroup of buttons —
+ * each segment is tabbable and activates with Enter.
  */
 
 export const THEME_OPTIONS: {
@@ -40,16 +41,16 @@ export function ThemeChoiceControl() {
             key={value}
             type="button"
             role="radio"
+            aria-label={label}
             aria-checked={active ? true : undefined}
             onClick={() => choose(value)}
-            className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors ${
+            className={`flex size-7 items-center justify-center rounded-md transition-colors ${
               active
                 ? "bg-sage-wash text-sage"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
-            <Icon size={12} strokeWidth={1.75} aria-hidden="true" />
-            {label}
+            <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
           </button>
         );
       })}

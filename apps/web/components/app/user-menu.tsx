@@ -132,10 +132,10 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                   <Menu.RadioItem
                     key={value}
                     value={value}
-                    className="text-muted-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground data-[checked]:bg-sage-wash data-[checked]:text-sage flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors outline-none"
+                    aria-label={label}
+                    className="text-muted-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground data-[checked]:bg-sage-wash data-[checked]:text-sage flex h-7 flex-1 cursor-pointer items-center justify-center rounded-md transition-colors outline-none"
                   >
-                    <Icon size={12} strokeWidth={1.75} aria-hidden="true" />
-                    {label}
+                    <Icon size={14} strokeWidth={1.75} aria-hidden="true" />
                   </Menu.RadioItem>
                 ))}
               </Menu.RadioGroup>
