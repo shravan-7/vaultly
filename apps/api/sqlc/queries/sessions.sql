@@ -24,6 +24,7 @@ SELECT id FROM refresh_tokens
 WHERE user_id = @user_id
   AND revoked_at IS NULL
   AND (sqlc.narg(family_id)::uuid IS NULL OR family_id = sqlc.narg(family_id)::uuid)
+ORDER BY id  -- one lock order, so two sign-outs can't deadlock
 FOR UPDATE;
 
 -- name: SignOutSession :execrows

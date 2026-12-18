@@ -59,5 +59,9 @@ access tokens working for up to their lifetime.
 - Accounts that existed before this change have no browsers on record:
   their first sign-in afterwards is quiet, and notices start from the next
   new browser.
+- Two refreshes of the same token at the same moment no longer both
+  succeed: the second gets `409 refresh_superseded` and retries, getting
+  the first one's successor (ADR-037), or another 409 if it retries before
+  that successor is stored.
 - "Last used" lags real use by up to the access-token lifetime, since it
   moves only when the session refreshes.

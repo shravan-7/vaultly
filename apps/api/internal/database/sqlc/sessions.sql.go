@@ -98,6 +98,7 @@ SELECT id FROM refresh_tokens
 WHERE user_id = $1
   AND revoked_at IS NULL
   AND ($2::uuid IS NULL OR family_id = $2::uuid)
+ORDER BY id  -- one lock order, so two sign-outs can't deadlock
 FOR UPDATE
 `
 
