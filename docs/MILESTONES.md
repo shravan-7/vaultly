@@ -1,8 +1,8 @@
 # Vaultly — Development Milestones
 
-**Version:** 2.1
-**Last Updated:** 2026-12-14
-**Total Timeline:** ~21 weeks
+**Version:** 3.0
+**Last Updated:** 2026-12-17
+**Total Timeline:** ~43 weeks to v1.0.0 (19 done, 24 to go)
 
 ---
 
@@ -14,7 +14,13 @@
 4. [Milestone 4: Security Hardening](#milestone-4-security-hardening)
 5. [Milestone 5: Advanced Features](#milestone-5-advanced-features)
 6. [Milestone 6: Open Source & Self-Hosting](#milestone-6-open-source--self-hosting)
-7. [Milestone 7: Real-Time Notifications](#milestone-7-real-time-notifications)
+7. [Milestone 7: Hardening & Self-Service](#milestone-7-hardening--self-service)
+8. [Milestone 8: Programmatic Access](#milestone-8-programmatic-access)
+9. [Milestone 9: Onboarding & Administration](#milestone-9-onboarding--administration)
+10. [Milestone 10: Notifications & Integrations](#milestone-10-notifications--integrations)
+11. [Milestone 11: Operations & Scale](#milestone-11-operations--scale)
+12. [Milestone 12: Road to 1.0](#milestone-12-road-to-10)
+13. [Out of Scope](#out-of-scope)
 
 ---
 
@@ -740,7 +746,7 @@ Each slice is a vertical cut (migration → service → API → web → tests) t
 
 **Changes from the original plan:**
 - The backend-only and UI-only share slices are recut into two vertical ones: activity (5.1) and creation options (5.2).
-- "Admins notified of every share link" becomes the creator's opt-in email on each open. Admins already have the audit log, and in-app notifications are M7.
+- "Admins notified of every share link" becomes the creator's opt-in email on each open. Admins already have the audit log, and in-app notifications are M10.
 - Branded public share pages are dropped: they need file uploads, which nothing else in Vaultly stores. The public page names the sharer and the workspace instead.
 - Links can last up to 30 days, so wrong passwords get a lifetime cap per link; 5.2 amends ADR-036 in a new ADR.
 - Expiry itself (the daily job, the date editor, the expired banner) shipped in 1.6, so 5.3 adds only the warnings, "expiring soon" and extending.
@@ -850,6 +856,8 @@ Compare two versions field by field, preview a restore, a timeline, inline label
 
 ## Milestone 6: Open Source & Self-Hosting
 
+**Status:** Complete. All seven slices shipped (issues #150–#156); v0.1.0 released 2026-12-15 and the repository made public.
+
 **Goal:** Anyone can run Vaultly on their own machine from a published release (ADR-056).
 
 **Target:** 4 weeks
@@ -871,7 +879,7 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M6: Open Sourc
 
 **Type:** AFK · **Blocked by:** Milestone 5 · **Issue:** [#150](https://github.com/shravan-7/vaultly/issues/150)
 
-No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`. The old name is still read for one release, with a warning, so an instance that set it keeps its value; `RATE_LIMIT_USER_RPM` wins when both are set. The documented WebSocket limits (`RATE_LIMIT_WS_FREE`, `RATE_LIMIT_WS_PRO`, not read by any code yet) become one `RATE_LIMIT_WS_CONNECTIONS` (default 10) for M7. The web app explains a 429 with the time to wait.
+No Free or Pro tier anywhere: the `workspaces.plan` column, the plan field in the API, the pricing and billing pages and the plan seam of the rate limiter go. One per-user limit, `RATE_LIMIT_USER_RPM` (default 300), replaces `RATE_LIMIT_FREE_RPM`. The old name is still read for one release, with a warning, so an instance that set it keeps its value; `RATE_LIMIT_USER_RPM` wins when both are set. The documented WebSocket limits (`RATE_LIMIT_WS_FREE`, `RATE_LIMIT_WS_PRO`, not read by any code yet) become one `RATE_LIMIT_WS_CONNECTIONS` (default 10) for the real-time slice (now 10.5). The web app explains a 429 with the time to wait.
 
 **Acceptance Criteria:**
 - [x] No API response, page or email mentions a plan, tier, pricing or billing, and neither do the current docs (API_SPEC, ENV_VARS, ARCHITECTURE, DATABASE_SCHEMA, the app CONTEXT and README files, openapi.yaml). Superseded ADRs stay as history
@@ -970,191 +978,373 @@ Export a vault as an encrypted ZIP or a `.env` file, stored on local disk or S3-
 
 ---
 
-## Milestone 7: Real-Time Notifications
+## Milestone 7: Hardening & Self-Service
 
-**Goal:** Real-time updates for team collaboration activities.
+**Goal:** Close the gaps a self-hoster or a new user hits first: the browser's own defences, the account settings everyone expects, and a way back in for anyone who loses their second factor. Released as v0.2.0.
 
-**Target:** 2 weeks
+**Target:** 3 weeks
 
 **Prerequisites:** Milestone 6 complete
 
-### Slice 7.1: WebSocket Hub
+Each slice is a vertical cut tracked as a GitHub issue under the "M7: Hardening & Self-Service" milestone. The issue holds the full breakdown; the acceptance criteria are repeated here.
 
-**Type:** AFK
-**Blocked by:** Milestone 6
+**Order:** All six slices can start at once. 7.2 and 7.3 touch the same settings pages, so land one before starting the other's UI.
 
-In-memory WebSocket connection manager.
+**Changes from the original plan:** The real-time WebSocket milestone that was M7 was written for a hosted service. For a self-hosted instance it is the least valuable work left, and an in-memory hub would tie the API to a single instance. It is replaced by notifications and integrations (M10), with live updates over server-sent events through Redis.
 
-**Backend (Go):**
-- Hub structure: clients map by workspace_id and user_id
-- Register/unregister channels
-- Broadcast methods: BroadcastToWorkspace, BroadcastToUser, BroadcastToRole
-- DisconnectUser: force disconnect all connections
-- Run loop: select over channels
-- Unit tests
+### Slice 7.1: Security Headers
+
+**Type:** AFK · **Blocked by:** Milestone 6
 
 **Acceptance Criteria:**
-- [ ] Hub tracks active connections per workspace
-- [ ] Clients can register on connect
-- [ ] Clients can unregister on disconnect
-- [ ] Broadcast methods target correct recipients
-- [ ] DisconnectUser closes all user connections
+- [ ] Every page carries a strict Content-Security-Policy with a per-request nonce: no `unsafe-inline` or `unsafe-eval` for scripts, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, and `connect-src` limited to the app's own origin and the configured API URL
+- [ ] No page can be framed (`frame-ancestors 'none'`, and `X-Frame-Options: DENY` for older browsers), the share page included
+- [ ] `Permissions-Policy` turns off camera, microphone, geolocation and the rest the app never uses; `Referrer-Policy` and `X-Content-Type-Options` are set by the web app too, not only by Caddy
+- [ ] The API sets `Cache-Control: no-store` on every response that carries a secret value, a token or a code
+- [ ] Every protected route redirects a signed-out visitor to sign-in (`/access` is missing from `proxy.ts` today); a test lists the `(app)` routes and fails when one isn't protected
+- [ ] An E2E test checks the headers on the main pages and that a page with an inline script from outside the nonce is blocked; docs/SECURITY.md drops the CSP limitation (§10) and its post-v1 entry (§11)
 
-**Technical Notes:** In-memory for single-instance deployment. Redis pub/sub for scale-out (future).
+### Slice 7.2: Account Self-Service
+
+**Type:** AFK · **Blocked by:** Milestone 6
+
+**Acceptance Criteria:**
+- [ ] A signed-in user can change their password after re-verifying (ADR-051); other sessions are signed out and a "password changed" email is sent
+- [ ] A user can change their display name
+- [ ] A user can change their email: the new address gets a verification link and the change only applies once it's followed; the old address is told of the change. Accounts linked to Google or GitHub keep working
+- [ ] A user can delete their account after re-verifying. It's refused while they own a workspace with other members (they transfer it first); workspaces they own alone are deleted with it
+- [ ] Deleting is a tombstone, not a row delete: what they created (vaults, secrets, immutable versions under ADR-039, share links) keeps pointing at the user row, so the row stays with `deleted_at` set and its email, name, password, two-factor, linked accounts and sessions erased. Their memberships and grants end, their pending requests are withdrawn, their share links are revoked, and the address can register again. Their audit entries keep the email as recorded. An ADR records it
+- [ ] Everywhere a deleted user is shown (creator, version author, member lists) reads "Deleted user"
+- [ ] Each change is audited, and the settings pages show them (the profile page drops "come later")
+- [ ] Integration tests for each change and refusal; E2E: change password and sign in with the new one, change email through Mailpit
+
+### Slice 7.3: Active Sessions
+
+**Type:** AFK · **Blocked by:** Milestone 6
+
+**Acceptance Criteria:**
+- [ ] Settings → Security lists the user's active sessions (one per refresh family, ADR-051, migration 000024): browser and OS from the user agent, IP address, when it started and when it was last used, and which one is this session
+- [ ] A user can sign out any one session; its access tokens stop working at once (ADR-024)
+- [ ] "Sign out everywhere else" keeps the current session
+- [ ] A migration adds what the list needs and `refresh_tokens` lacks: a family's last use, and a per-browser device marker (a long-lived random cookie, stored hashed) to tell a known browser from a new one
+- [ ] A new sign-in from a browser the account hasn't used before sends an email notice (can be turned off by the user)
+- [ ] Integration tests for listing and revoking, including another user's session id being refused; E2E: two browsers, revoke one
+
+### Slice 7.4: Two-Factor Recovery
+
+**Type:** AFK · **Blocked by:** Milestone 6
+
+A self-hosted instance has no support desk, so someone who loses their authenticator and backup codes needs a way back in. Two-factor belongs to the account, not to a workspace: anyone can invite anyone, so a workspace owner or admin must never be able to strip it. Recovery is the operator's, who already holds the keys to the instance; an admin area for it follows in 9.3.
+
+**Acceptance Criteria:**
+- [ ] An operator command (`migrate reset-2fa --email ...`, run with the owner role like `rotate-keys`) turns off a user's two-factor, signs them out everywhere and emails them; it asks for confirmation and prints what it did
+- [ ] On next sign-in, a user who must have two-factor (Slice 4.5) is sent straight to setting it up again
+- [ ] An instance audit log (append-only like ADR-035, with no workspace) records the reset with the operator command as the actor; 9.3's admin actions use the same log. An ADR records it
+- [ ] The workspaces the user belongs to also record a system `user.two_factor_reset` event, so their owners see it
+- [ ] docs/SECURITY.md (§4.4's "contact support" and the §10 backup-code row) and the self-hosting guide describe the procedure, including checking the person's identity out of band first
+- [ ] Integration tests for the command, the audit entries and the forced setup; the app role can't write to or change the instance audit log
+
+### Slice 7.5: Dashboard
+
+**Type:** AFK · **Blocked by:** Milestone 6
+
+**Acceptance Criteria:**
+- [ ] The dashboard replaces its placeholder with: counts of vaults, secrets and active share links the user can see; access requests waiting on the user (admins) or their own pending ones (members); secrets expiring soon (the existing card); recent activity from the audit log for those who may read it
+- [ ] Every number and list respects the user's role and vault grants, the same as the pages they link to
+- [ ] One API call fills the counts; each section has empty and error states
+- [ ] Integration tests for the counts per role; an E2E covers an admin's and a viewer's dashboard
+
+### Slice 7.6: Open-Source Housekeeping
+
+**Type:** AFK · **Blocked by:** Milestone 6
+
+**Acceptance Criteria:**
+- [ ] No page or current doc says the source is unpublished or describes a hosted service (the security page's "not yet published", PRD and docs/SECURITY.md "v1" wording); superseded ADRs stay as history
+- [ ] Current docs no longer describe the WebSocket hub as planned (docs/SECURITY.md §10–11, ARCHITECTURE §6, API_SPEC §14, the apps' CONTEXT and README files); they point at 10.5 and server-sent events
+- [ ] Good first issues are labelled, and CONTRIBUTING.md explains how to find them
+- [ ] `make seed` fills a local database with a demo workspace (members of each role, vaults, secrets of each type, a share link, an access request) for contributors and screenshots
 
 ---
 
-### Slice 7.2: WS Authentication
+## Milestone 8: Programmatic Access
 
-**Type:** AFK
-**Blocked by:** Slice 7.1
+**Goal:** Scripts, CI jobs and servers read secrets without a person signing in. Released as v0.3.0.
 
-WebSocket authentication and connection lifecycle.
+**Target:** 4 weeks
 
-**Backend (Go):**
-- WebSocket endpoint: GET /ws?token=<jwt>
-- JWT validation on handshake
-- Connection lifecycle: ping every 30s, expect pong
-- Disconnect on pong timeout
-- Client structure: user_id, workspace_id, send channel
-- Unit tests
+**Prerequisites:** Milestone 7 complete
 
-**Frontend (Next.js):**
-- WebSocket client: connect with token
-- Reconnect logic: exponential backoff (max 30s)
-- Ping/pong handling
-- Connection status indicator
+**Order:** 8.1 → 8.2 → 8.3 → 8.4. The policy text in 8.4 can be drafted early, but it closes once the CLI and the action have fixed the routes they use.
+
+### Slice 8.1: Service Accounts
+
+**Type:** AFK · **Blocked by:** Milestone 7
 
 **Acceptance Criteria:**
-- [ ] WebSocket requires valid JWT
-- [ ] Invalid token rejected with 401
-- [ ] Ping sent every 30 seconds
-- [ ] Connection closes if pong not received
-- [ ] Client reconnects with backoff
-- [ ] Connection status shown in UI
+- [ ] Owners and admins create service accounts in a workspace. A service account is a `users` row of a new kind that can't sign in, so memberships, grants and the audit log's actor work unchanged
+- [ ] Grants stay binary (ADR-044) and the role decides what a grant allows (ADR-042). A service account holds one of two roles: `member` (reveal and write) or a new `reader` role (reveal, no write) that only service accounts can hold. An ADR amends ADR-042 and ADR-044 for it
+- [ ] A service account has one or more tokens: shown once, stored hashed, with an optional expiry and a last-used time; tokens can be revoked one by one
+- [ ] A token authenticates the API with `Authorization: Bearer`; it can never sign in to the web app, manage members, grants or other service accounts, create share links or export
+- [ ] Every read and change made with a token is audited with the service account as the actor and the token's id in the metadata
+- [ ] Tokens have their own rate limit, separate from users'
+- [ ] Reading one field of a secret is possible without the rest (`?field=password`), decrypting the single blob server-side (ADR-002 stays)
+- [ ] Integration tests for scope, revocation, expiry and the refused routes; E2E: create a service account and a token in the UI
+
+### Slice 8.2: Command-Line Client
+
+**Type:** AFK · **Blocked by:** 8.1
+
+A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images.
+
+**Acceptance Criteria:**
+- [ ] `vaultly login` signs a person in through the browser (a device-style flow with a short code); tokens are kept in the OS keychain, with a file fallback readable only by the user
+- [ ] A service-account token works from `VAULTLY_TOKEN` with no login
+- [ ] `vaultly list`, `vaultly get <vault>/<secret> [field]`, `vaultly env <vault>` (dotenv output) and `vaultly run --vault <vault> -- <command>` (values injected as environment variables, never written to disk)
+- [ ] Output is plain text for people and `--json` for scripts; errors exit non-zero with the API's message
+- [ ] Released for Linux, macOS and Windows (amd64, arm64) with checksums and signatures on each GitHub release
+- [ ] Unit tests and an integration test against a live API
+
+### Slice 8.3: CI Integrations
+
+**Type:** AFK · **Blocked by:** 8.2
+
+**Acceptance Criteria:**
+- [ ] A GitHub Action loads chosen secrets into a job as masked environment variables or outputs, with a service-account token from the repository's secrets
+- [ ] Documented recipes for GitLab CI, Docker Compose and systemd using the CLI
+- [ ] The action is tested in this repository's CI against a live API
+
+### Slice 8.4: API Stability Policy
+
+**Type:** AFK · **Blocked by:** 8.3
+
+**Acceptance Criteria:**
+- [ ] A documented policy for `/api/v1`: what may change in a minor release, how fields and endpoints are deprecated, and how long they stay
+- [ ] CI fails when `openapi.yaml` changes incompatibly without a changelog entry
+- [ ] The OpenAPI document covers every route the CLI and the action use
 
 ---
 
-### Slice 7.3: Event Broadcasting
+## Milestone 9: Onboarding & Administration
 
-**Type:** AFK
-**Blocked by:** Slice 7.1
+**Goal:** A team can move into Vaultly from another tool, and an operator can run the instance without the database shell. Released as v0.4.0.
 
-Broadcast workspace events to connected clients.
+**Target:** 4 weeks
 
-**Backend (Go):**
-- Event types: member.*, secret.*, vault.*, access.*
-- Service integration: call hub.Broadcast* on events
-- Message envelope: type, payload, sent_at
-- Event metadata: relevant IDs, labels
-- Unit tests
+**Prerequisites:** Milestone 8 complete
+
+**Order:** 9.1 and 9.2 together (import needs the new types), 9.3 and 9.4 at once.
+
+### Slice 9.1: Import
+
+**Type:** AFK · **Blocked by:** 9.2
 
 **Acceptance Criteria:**
-- [ ] Member events broadcast to workspace
-- [ ] Secret events broadcast to vault members
-- [ ] Vault events broadcast to workspace
-- [ ] Access events broadcast to requesters and admins
-- [ ] Messages include relevant metadata
+- [ ] Import into a vault from a `.env` file, a Bitwarden JSON export (unencrypted), a 1Password CSV and a generic CSV with a column mapping
+- [ ] A preview shows what will be created, mapped to secret types, with rows that can't be imported and why; nothing is written until it's confirmed
+- [ ] The import runs in one transaction, is audited as one event with a count, and needs the write permission on the vault
+- [ ] Uploaded files are processed in memory and never stored
+- [ ] Unit tests per format with sample files; an E2E imports a `.env` file
+
+### Slice 9.2: More Secret Types and Generator
+
+**Type:** AFK · **Blocked by:** Milestone 8
+
+**Acceptance Criteria:**
+- [ ] A secure note type and custom fields (name, value, hidden or not) on every type, inside the same encrypted blob (ADR-002)
+- [ ] A password generator in the secret form: length, character sets, passphrase mode, using the browser's crypto
+- [ ] Old versions without custom fields still open and compare correctly
+- [ ] Unit and integration tests; E2E creates a note with a custom field
+
+### Slice 9.3: Instance Administration
+
+**Type:** AFK · **Blocked by:** Milestone 8
+
+**Acceptance Criteria:**
+- [ ] An instance-admin role: the first account, plus anyone an admin promotes (or `migrate make-admin --email ...`)
+- [ ] An admin area lists users (email, sign-in methods, two-factor, last seen, workspaces), and can disable and re-enable a user (signed out at once), reset two-factor with 7.4's safeguards (re-verification, confirmation, the user emailed and signed out, the instance audit log; an admin can't reset their own or another admin's), and resend verification
+- [ ] It shows the instance settings in effect (sign-up mode, mail driver, export storage, version) without revealing secrets, and the worker's job health
+- [ ] An instance admin sees no workspace's secrets by being an admin
+- [ ] Every admin action is audited in an instance audit log
+- [ ] Integration tests for each action and for an admin's lack of access to secrets
+
+### Slice 9.4: Generic OIDC Sign-In
+
+**Type:** AFK · **Blocked by:** Milestone 8
+
+**Acceptance Criteria:**
+- [ ] Any OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID) can be configured by issuer URL, client id and secret, with a display name
+- [ ] The same rules as Google: no linking by email alone, PKCE, state and ID token checks, sign-up mode applies (ADR-053)
+- [ ] A provider that doesn't send `email_verified` (Entra ID) is accepted only when the operator marks it as trusted for email (`OIDC_TRUST_EMAIL=true`); an ADR amends ADR-053 for it
+- [ ] `SSO_REQUIRED=true` makes new accounts come through the provider, and an account linked to it can no longer use a password. An existing account not yet linked still signs in with its password and is asked to link before anything else; the admin area (9.3) lists who hasn't. Instance admins always keep a password, so a broken provider can't lock everyone out
+- [ ] Integration tests against the fake OIDC provider; an E2E signs in through it
 
 ---
 
-### Slice 7.4: Frontend WS Client
+## Milestone 10: Notifications & Integrations
 
-**Type:** AFK
-**Blocked by:** Slice 7.2
+**Goal:** People hear about what needs them, inside the app and in the tools they already use. Replaces the original real-time milestone. Released as v0.5.0.
 
-Next.js WebSocket client integration.
+**Target:** 4 weeks
 
-**Frontend (Next.js):**
-- WebSocket hook: useWebSocket(workspace_id)
-- Event handlers: register callbacks for event types
-- Toast notifications: show for relevant events
-- Connection status: online/offline indicator
-- Event logging: for debugging
-- Reconnection handling: seamless on reconnect
+**Prerequisites:** Milestone 9 complete
+
+**Order:** 10.1 → 10.5; 10.2 → 10.3; 10.4 can start at once.
+
+### Slice 10.1: Notification Center
+
+**Type:** AFK · **Blocked by:** Milestone 9
 
 **Acceptance Criteria:**
-- [ ] WebSocket connects with valid token
-- [ ] Event handlers receive messages
-- [ ] Toast notifications appear for events
-- [ ] Connection status shown in UI
-- [ ] Reconnect happens automatically
-- [ ] Events logged in dev mode
+- [ ] Notifications are stored per user for: an access request to review, a request approved or rejected, a grant expiring, a secret expiring, an invitation, a role change, a two-factor reset
+- [ ] A bell in the app shows unread ones; they can be marked read one by one or all at once
+- [ ] Each user chooses per kind whether it also comes by email
+- [ ] Old notifications are purged after 90 days by the worker
+
+### Slice 10.2: Webhooks
+
+**Type:** AFK · **Blocked by:** Milestone 9
+
+**Acceptance Criteria:**
+- [ ] Owners and admins add webhooks per workspace for chosen audit event types
+- [ ] Each delivery is signed (HMAC-SHA256 with a per-webhook secret and a timestamp) and never carries a secret value
+- [ ] Deliveries run in the worker with retries and backoff; the last deliveries and their responses are shown; a webhook that keeps failing is turned off and its owner told
+- [ ] Webhook URLs can't reach the instance's private network unless the operator allows it (SSRF)
+
+### Slice 10.3: Chat Notifications
+
+**Type:** AFK · **Blocked by:** 10.2
+
+**Acceptance Criteria:**
+- [ ] Slack, Discord and Microsoft Teams incoming webhooks are a webhook format: messages are formatted for each
+- [ ] Access requests in Slack link straight to the review page
+
+### Slice 10.4: Audit Streaming and Retention
+
+**Type:** AFK · **Blocked by:** Milestone 9
+
+**Acceptance Criteria:**
+- [ ] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
+- [ ] `AUDIT_RETENTION_DAYS` (default: keep forever; at least 30, checked at startup) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
+- [ ] A migration changes the purge guard (migration 000016 refuses any login role but the owner, so a definer function called by the app is refused today) to allow exactly one owner-defined purge function, which deletes only rows older than its argument and refuses an argument under 30 days
+- [ ] An integration test shows the app role still can't update or delete an audit row directly
+- [ ] Integration tests for the stream and the retention boundary
+
+### Slice 10.5: Live Updates
+
+**Type:** AFK · **Blocked by:** 10.1
+
+**Acceptance Criteria:**
+- [ ] The web app receives notifications and changes to what's on screen over server-sent events, authenticated like any request
+- [ ] Events go through Redis pub/sub, so they reach users on any API instance
+- [ ] A user removed from a workspace, or signed out, loses the stream at once
+- [ ] The app works the same, a little later, when the stream is down (it reconnects with backoff)
+- [ ] `RATE_LIMIT_WS_CONNECTIONS` becomes the stream connection limit per user
 
 ---
 
-### Slice 7.5: Force Disconnect
+## Milestone 11: Operations & Scale
 
-**Type:** AFK
-**Blocked by:** Slice 7.1
+**Goal:** An operator can watch, back up, restore and scale an instance with standard tools. Released as v0.6.0.
 
-Force disconnect users on specific events.
+**Target:** 3 weeks
 
-**Backend (Go):**
-- Service method: DisconnectUser(user_id)
-- Hub implementation: close all connections for user
-- Trigger events: member removed, workspace deleted
-- Log disconnect events
+**Prerequisites:** Milestone 10 complete
 
-**Frontend (Next.js):**
-- Handle force disconnect gracefully
-- Redirect to home/workspace list
-- Show notification: "You have been removed from workspace"
+### Slice 11.1: Metrics and Tracing
 
 **Acceptance Criteria:**
-- [ ] DisconnectUser closes all user connections
-- [ ] Member removal triggers disconnect
-- [ ] Workspace deletion triggers disconnect
-- [ ] Client handles disconnect gracefully
-- [ ] User redirected appropriately
+- [ ] The API and worker expose Prometheus metrics on an internal address: requests by route and status, latency, rate-limit refusals, job runs and failures, queue depth, database pool use
+- [ ] OpenTelemetry tracing can be turned on with the standard `OTEL_*` variables
+- [ ] A sample Grafana dashboard ships in `deploy/`
+
+### Slice 11.2: Backup and Restore
+
+**Acceptance Criteria:**
+- [ ] A `backup` command writes a consistent dump of the database and the export volume, encrypted with a key or passphrase separate from the master keys; `restore` brings it back on an empty instance
+- [ ] Backups never contain the master keys or the JWT key. `restore` checks that the configured keys open the restored data before it finishes, and the guide says how to keep the keys and which backups older keys are still needed for (ADR-058)
+- [ ] CI restores a backup taken from the previous release and reads the data back
+- [ ] The self-hosting guide's backup section uses the commands, with an example schedule
+
+### Slice 11.3: Kubernetes
+
+**Acceptance Criteria:**
+- [ ] A Helm chart runs the API, worker and web app, with migrations as a pre-upgrade job, against an external Postgres and Redis
+- [ ] Several API and web replicas work behind one ingress; the guide says what must be shared (Redis, export storage) and what mustn't (the worker's scheduler, a single instance)
+- [ ] CI installs the chart in kind and runs the smoke test
+
+### Slice 11.4: Performance Baseline
+
+**Acceptance Criteria:**
+- [ ] A load test (k6) for sign-in, listing, search and reveal, with numbers recorded for a reference machine
+- [ ] Slow queries found by it are fixed or recorded
 
 ---
 
-## Deferred Features (Post-MVP)
+## Milestone 12: Road to 1.0
 
-The following features are explicitly out of scope for all milestones and deferred to post-MVP consideration:
+**Goal:** What a team needs to trust Vaultly with production credentials for years: keys outside the server, phishing-resistant sign-in, an outside review, and a promise of stability. Released as v1.0.0.
 
-### Authentication
-- Magic link authentication (backend exists, UI not built)
-- SAML / SSO for enterprise
+**Target:** 6 weeks
 
-### Collaboration
-- Slack / Teams bot notifications
-- IP allowlist per workspace
+**Prerequisites:** Milestone 11 complete
 
-### Secret Management
-- Secret import from 1Password/LastPass/Bitwarden
-- Field-level secret encryption (single blob model chosen)
-- CI/CD secret injection (GitHub Actions integration)
+### Slice 12.1: External Key Providers
 
-### Platform
-- A hosted Vaultly (ADR-056)
-- KMS / HSM key management
+**Acceptance Criteria:**
+- [ ] Envelope encryption: data keys sealed by AWS KMS, Google Cloud KMS or HashiCorp Vault Transit instead of a master key in the environment; the env key stays the default
+- [ ] Moving an instance from the env key to a provider, and back, uses the rotation command (ADR-058)
 
-### Infrastructure
-- Redis pub/sub for WebSocket scale-out
-- Hardware security modules
+### Slice 12.2: Passkeys
 
-### Testing
-- Penetration testing
-- Third-party security audit
+**Acceptance Criteria:**
+- [ ] WebAuthn passkeys as a second factor and as a passwordless sign-in; they count for mandatory two-factor (Slice 4.5)
+
+### Slice 12.3: IP Allowlist
+
+**Acceptance Criteria:**
+- [ ] A workspace can be limited to IP ranges, for people and service accounts separately; the trusted-proxy rules decide the client IP (ADR-020)
+
+### Slice 12.4: Assurance
+
+**Acceptance Criteria:**
+- [ ] Go fuzz tests for the crypto, the blob format, import parsers and export, run in CI
+- [ ] The OpenSSF Best Practices badge (passing)
+- [ ] A third-party security review, its findings fixed or recorded, and its report published
+- [ ] The API stability policy (8.4) applies from 1.0; upgrading from every 0.x release is tested
+
+---
+
+## Out of Scope
+
+Decided against, so they aren't re-argued without new reasons:
+
+- **Client-side (zero-knowledge) encryption.** Vaultly encrypts on the server, for an operator who is also the customer (ADR-056). It is what makes reveal permissions, share links, export, rotation and the CLI's single-field reads work as they do.
+- **Field-level encryption or a table per secret type.** One encrypted blob per version stays (ADR-002); new types and custom fields go inside it.
+- **A hosted Vaultly.** Possible later under the same license, after the security review and KMS work (ADR-056).
+- **A mobile app** and **translations** — not before 1.0.
+- **HSMs** other than through a KMS (12.1).
 
 ---
 
 ## Timeline Summary
 
-| Milestone | Goal | Duration | Dependencies |
-|-----------|------|----------|--------------|
-| M1 | MVP: Personal Password Manager | 4 weeks | None |
-| M2 | Team Collaboration | 3 weeks | M1 |
-| M3 | Access Control & Governance | 3 weeks | M2 |
-| M4 | Security Hardening | 2 weeks | M3 |
-| M5 | Advanced Features | 3 weeks | M4 |
-| M6 | Open Source & Self-Hosting | 4 weeks | M5 |
-| M7 | Real-Time Notifications | 2 weeks | M6 |
+| Milestone | Goal | Duration | Dependencies | Release |
+|-----------|------|----------|--------------|---------|
+| M1 | MVP: Personal Password Manager | 4 weeks | None | — |
+| M2 | Team Collaboration | 3 weeks | M1 | — |
+| M3 | Access Control & Governance | 3 weeks | M2 | — |
+| M4 | Security Hardening | 2 weeks | M3 | — |
+| M5 | Advanced Features | 3 weeks | M4 | — |
+| M6 | Open Source & Self-Hosting | 4 weeks | M5 | v0.1.0 |
+| M7 | Hardening & Self-Service | 3 weeks | M6 | v0.2.0 |
+| M8 | Programmatic Access | 4 weeks | M7 | v0.3.0 |
+| M9 | Onboarding & Administration | 4 weeks | M8 | v0.4.0 |
+| M10 | Notifications & Integrations | 4 weeks | M9 | v0.5.0 |
+| M11 | Operations & Scale | 3 weeks | M10 | v0.6.0 |
+| M12 | Road to 1.0 | 6 weeks | M11 | v1.0.0 |
 
-**Total:** 21 weeks
+**Total:** 19 weeks to v0.1.0; 24 more to v1.0.0. Patch releases go out between milestones as needed.
 
 ---
 
-_End of Document — Vaultly MILESTONES.md v2.1_
+_End of Document — Vaultly MILESTONES.md v3.0_
