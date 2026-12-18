@@ -10,10 +10,6 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(__dirname, "."),
   },
-  // Route aliases that resolve before any component renders. /settings is
-  // a directory of sections with no index of its own; a redirect here (not
-  // a redirect() page component) keeps the alias without rendering — and
-  // measuring — a page whose only act is to throw.
   // Headers that are the same on every response (Slice 7.1). The CSP is
   // per request, so proxy.ts sets it. Caddy sets some of these too; the app
   // sets them itself so they hold behind any proxy, or none.
@@ -50,6 +46,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // Route aliases that resolve before any component renders. /settings is
+  // a directory of sections with no index of its own; a redirect here (not
+  // a redirect() page component) keeps the alias without rendering — and
+  // measuring — a page whose only act is to throw.
   async redirects() {
     return [{ source: "/settings", destination: "/settings/profile", permanent: false }];
   },
