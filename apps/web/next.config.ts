@@ -15,9 +15,7 @@ const nextConfig: NextConfig = {
   // a redirect() page component) keeps the alias without rendering — and
   // measuring — a page whose only act is to throw.
   async redirects() {
-    return [
-      { source: "/settings", destination: "/settings/profile", permanent: false },
-    ];
+    return [{ source: "/settings", destination: "/settings/profile", permanent: false }];
   },
 };
 
