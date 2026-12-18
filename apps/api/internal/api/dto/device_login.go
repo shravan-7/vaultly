@@ -8,12 +8,13 @@ type DeviceLoginStartResponse struct {
 	DeviceCode string `json:"deviceCode"`
 	// UserCode is what the person types in the browser, e.g. BCDF-GHJK.
 	UserCode string `json:"userCode"`
-	// VerificationURI is the page where it's typed; the Complete form
-	// carries the code already.
-	VerificationURI         string `json:"verificationUri"`
-	VerificationURIComplete string `json:"verificationUriComplete"`
-	ExpiresIn               int    `json:"expiresIn"`
-	Interval                int    `json:"interval"`
+	// VerificationURI is the page where it's typed. There's deliberately
+	// no link with the code in it: the person types the code their own
+	// terminal shows, so a link someone else sent can't get their
+	// approval for a sign-in someone else started (RFC 8628 §5.4).
+	VerificationURI string `json:"verificationUri"`
+	ExpiresIn       int    `json:"expiresIn"`
+	Interval        int    `json:"interval"`
 }
 
 // DeviceLoginTokenRequest is one poll.
@@ -24,9 +25,14 @@ type DeviceLoginTokenRequest struct {
 // DeviceLoginRequestResponse is a pending sign-in as the approver sees it,
 // to tell whether it's theirs.
 type DeviceLoginRequestResponse struct {
-	UserCode  string `json:"userCode"`
+	UserCode string `json:"userCode"`
+	// Client is what the terminal says it is (its User-Agent): a hint,
+	// not proof.
 	Client    string `json:"client"`
 	IPAddress string `json:"ipAddress"`
+	// SameIP reports whether the request came from the IP address the
+	// approver is using now; when it didn't, the page warns.
+	SameIP    bool   `json:"sameIp"`
 	CreatedAt string `json:"createdAt"`
 	ExpiresAt string `json:"expiresAt"`
 }

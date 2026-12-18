@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, TerminalSquare, X } from "lucide-react";
+import { Check, TerminalSquare, TriangleAlert, X } from "lucide-react";
 import {
   PageHeader,
   buttonStyles,
@@ -25,15 +25,15 @@ function normalizeCode(raw: string): string | null {
 /**
  * DeviceApproval - sign in the command-line client (Slice 8.2, API ADR-066)
  *
- * `vaultly login` shows a short code and opens this page. The person
- * checks the request is theirs (the client, where it came from, when),
- * then approves it, which signs that terminal in like a new browser and
- * needs "Confirm it's you", or denies it.
+ * `vaultly login` shows a short code and opens this page. The person types
+ * the code from their own terminal: a link never carries it, so a link
+ * someone else sends can't get their approval for a sign-in someone else
+ * started (RFC 8628 §5.4). They check the request (what the terminal says
+ * it is, where it came from, when), then approve it, which signs that
+ * terminal in like a new browser and needs "Confirm it's you", or deny it.
  */
 export function DeviceApproval() {
-  const params = useSearchParams();
-  const fromLink = normalizeCode(params.get("code") ?? "");
-  const [code, setCode] = useState<string | null>(fromLink);
+  const [code, setCode] = useState<string | null>(null);
 
   return (
     <div className="mx-auto max-w-xl">
@@ -178,6 +178,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
       <header className="border-border flex items-center gap-3 border-b px-5 py-4">
         <TerminalSquare size={18} strokeWidth={1.75} aria-hidden="true" />
         <h2 id="device-request" className="text-foreground text-[15px] font-semibold">
+          <span className="sr-only">Sign-in request from a client that reports itself as </span>
           {r.client}
         </h2>
         <code className="text-muted-foreground ml-auto font-mono text-[13px] tracking-[0.15em]">
@@ -195,10 +196,26 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
         </div>
       </dl>
       <div className="border-border space-y-4 border-t px-5 py-4">
+        {!r.sameIp && (
+          <p
+            role="note"
+            className="text-foreground flex items-start gap-2 text-[13.5px] leading-relaxed"
+          >
+            <TriangleAlert
+              size={15}
+              strokeWidth={1.75}
+              aria-hidden="true"
+              className="mt-0.5 shrink-0"
+            />
+            This sign-in started from a different IP address than this browser. If your terminal is
+            on another machine or network, that&apos;s expected; if not, deny it.
+          </p>
+        )}
         <p className="text-muted-foreground text-[13.5px] leading-relaxed">
-          Approve only if you ran <code className="font-mono">vaultly login</code> just now and your
-          terminal shows <span className="font-mono">{r.userCode}</span>. Approving lets that
-          terminal use your account as you do here.
+          The client name is what the terminal says it is. Approve only if you ran{" "}
+          <code className="font-mono">vaultly login</code> just now and your terminal shows{" "}
+          <span className="font-mono">{r.userCode}</span>. Approving lets that terminal use your
+          account as you do here.
         </p>
         {failure && (
           <p role="alert" className={fieldErrorStyles}>

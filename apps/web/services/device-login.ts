@@ -4,9 +4,11 @@ import type { ApiResponse } from "@/types";
 /** A CLI waiting to be signed in (Slice 8.2, API ADR-066). */
 export interface DeviceLoginRequest {
   userCode: string;
-  /** "Vaultly CLI on Linux", from its user agent. */
+  /** "Vaultly CLI on Linux": what the terminal says it is, not proof. */
   client: string;
   ipAddress: string;
+  /** Whether it came from the IP address this browser is using. */
+  sameIp: boolean;
   createdAt: string;
   expiresAt: string;
 }

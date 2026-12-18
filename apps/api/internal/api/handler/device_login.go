@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"net/http"
-	"net/url"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -60,12 +59,11 @@ func (h *DeviceLoginHandler) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	response.Success(w, http.StatusOK, dto.DeviceLoginStartResponse{
-		DeviceCode:              start.DeviceCode,
-		UserCode:                start.UserCode,
-		VerificationURI:         h.verifyURL,
-		VerificationURIComplete: h.verifyURL + "?code=" + url.QueryEscape(start.UserCode),
-		ExpiresIn:               int(service.DeviceLoginTTL.Seconds()),
-		Interval:                int(start.Interval.Seconds()),
+		DeviceCode:      start.DeviceCode,
+		UserCode:        start.UserCode,
+		VerificationURI: h.verifyURL,
+		ExpiresIn:       int(service.DeviceLoginTTL.Seconds()),
+		Interval:        int(start.Interval.Seconds()),
 	})
 }
 
@@ -108,6 +106,7 @@ func (h *DeviceLoginHandler) Show(w http.ResponseWriter, r *http.Request) {
 		UserCode:  req.UserCode,
 		Client:    service.BrowserSummary(req.UserAgent),
 		IPAddress: req.IPAddress,
+		SameIP:    req.IPAddress != "" && req.IPAddress == middleware.ClientIPFromContext(r.Context()),
 		CreatedAt: formatTime(req.CreatedAt),
 		ExpiresAt: formatTime(req.ExpiresAt),
 	})

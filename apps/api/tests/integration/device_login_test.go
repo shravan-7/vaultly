@@ -27,6 +27,14 @@ func startDeviceLogin(t *testing.T) dto.DeviceLoginStartResponse {
 	return start
 }
 
+// startBody is a fresh start's raw response.
+func startBody(t *testing.T) []byte {
+	t.Helper()
+	res := app.do(t, http.MethodPost, "/api/v1/auth/device", nil, withUserAgent(cliUserAgent))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	return res.body
+}
+
 func pollDeviceLogin(t *testing.T, deviceCode string) response {
 	t.Helper()
 	return app.do(t, http.MethodPost, "/api/v1/auth/device/token",
@@ -47,7 +55,6 @@ func TestDeviceLogin_ApprovedSignsTheCLIIn(t *testing.T) {
 	start := startDeviceLogin(t)
 	assert.Regexp(t, `^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$`, start.UserCode)
 	assert.True(t, strings.HasSuffix(start.VerificationURI, "/device"), start.VerificationURI)
-	assert.Equal(t, start.VerificationURI+"?code="+start.UserCode, start.VerificationURIComplete)
 	assert.Equal(t, 600, start.ExpiresIn)
 	assert.Equal(t, 5, start.Interval)
 
@@ -66,6 +73,8 @@ func TestDeviceLogin_ApprovedSignsTheCLIIn(t *testing.T) {
 	decodeData(t, res.body, &shown)
 	assert.Equal(t, start.UserCode, shown.UserCode)
 	assert.Equal(t, "Vaultly CLI on Linux", shown.Client)
+	assert.True(t, shown.SameIP, "the test's CLI and browser share an address")
+	assert.NotContains(t, string(startBody(t)), "?code=", "no link carries a code")
 
 	// Approving signs a device in, so it needs a recent re-verification.
 	res = app.authed(t, person, http.MethodPost, "/auth/device/"+start.UserCode+"/approve", nil)
