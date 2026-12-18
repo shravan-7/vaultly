@@ -272,6 +272,7 @@ type Querier interface {
 	// Active sessions (Slice 7.3, ADR-063). A session is a refresh-token family
 	// (ADR-051); its live row is the newest, so it says when the session was
 	// last used and from where.
+	// One row per session: its newest live token.
 	ListUserSessions(ctx context.Context, userID pgtype.UUID) ([]ListUserSessionsRow, error)
 	// The requester's unexpired exports of one vault, newest first.
 	ListVaultExports(ctx context.Context, arg ListVaultExportsParams) ([]VaultExport, error)
@@ -300,6 +301,11 @@ type Querier interface {
 	// sees the outcome). notify is false when the vault or workspace is gone:
 	// the grant still ends, but there is nothing to tell anyone about.
 	LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error)
+	// Before signing sessions out: wait for any refresh of theirs in flight
+	// (rotation locks the token it rotates), so the statement after this one,
+	// with a fresh snapshot, sees and marks the token that refresh issued.
+	// family_id NULL: every session of the user's.
+	LockLiveSessionTokens(ctx context.Context, arg LockLiveSessionTokensParams) error
 	// A live membership with its person's details, locked until the transaction
 	// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 	// roles nobody else is changing at the same time.
@@ -426,7 +432,10 @@ type Querier interface {
 	// Resending: a new token and expiry; the old link stops working.
 	RotateInviteToken(ctx context.Context, arg RotateInviteTokenParams) (WorkspaceInvite, error)
 	// Revokes a token because it was just rotated. rotated_at opens the short
-	// reuse grace window for concurrent refreshes (ADR-037).
+	// reuse grace window for concurrent refreshes (ADR-037). Only a live token
+	// rotates: re-checked here, under the row lock, because the caller read it
+	// before its transaction. No row: another refresh rotated it first, or its
+	// owner signed the session out meanwhile (Slice 7.3).
 	RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	// Secrets across every vault the viewer can open (Slice 5.4), with the same
 	// filters, ranking and cursor as ListSecrets. Scoping follows

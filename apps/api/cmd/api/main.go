@@ -419,7 +419,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log, Signup: signup,
 		}),
 		signup:       signup,
-		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, log),
+		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, transactor, log),
 		twoFactor:    twoFactor,
 		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,

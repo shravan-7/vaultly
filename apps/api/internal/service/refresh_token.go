@@ -162,6 +162,13 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	var newToken *RefreshTokenData
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		if _, revokeErr := s.store.RotateOutRefreshToken(ctx, stored.ID); revokeErr != nil {
+			// Not live any more: another refresh rotated it since the read
+			// above, or its owner signed the session out (Slice 7.3). The
+			// client retries, and the retry gets the successor (ADR-037)
+			// or a plain refusal.
+			if errors.Is(revokeErr, ErrUserNotFound) {
+				return ErrRefreshTokenSuperseded
+			}
 			return revokeErr
 		}
 		issued, issueErr := s.issue(ctx, userID, stored.FamilyID, ttl, ipAddress, userAgent)

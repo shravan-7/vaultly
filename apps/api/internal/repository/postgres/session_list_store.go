@@ -52,13 +52,26 @@ func (s *sessionListStore) ListSessions(ctx context.Context, userID uuid.UUID) (
 	return out, nil
 }
 
+// SignOutSession locks the family's live tokens first, so a refresh in
+// flight finishes before the marking statement takes its snapshot. Run it
+// inside a transaction (the service does).
 func (s *sessionListStore) SignOutSession(ctx context.Context, userID, familyID uuid.UUID) (bool, error) {
-	n, err := s.queries(ctx).SignOutSession(ctx, sqlc.SignOutSessionParams{UserID: toPgUUID(userID), FamilyID: toPgUUID(familyID)})
+	q := s.queries(ctx)
+	if err := q.LockLiveSessionTokens(ctx, sqlc.LockLiveSessionTokensParams{UserID: toPgUUID(userID), FamilyID: toPgUUID(familyID)}); err != nil {
+		return false, err
+	}
+	n, err := q.SignOutSession(ctx, sqlc.SignOutSessionParams{UserID: toPgUUID(userID), FamilyID: toPgUUID(familyID)})
 	return n > 0, err
 }
 
+// SignOutOtherSessions locks every live token of the user's first, like
+// SignOutSession. Run it inside a transaction.
 func (s *sessionListStore) SignOutOtherSessions(ctx context.Context, userID, keep uuid.UUID) (int, error) {
-	families, err := s.queries(ctx).SignOutOtherSessions(ctx, sqlc.SignOutOtherSessionsParams{UserID: toPgUUID(userID), KeepFamily: toPgUUID(keep)})
+	q := s.queries(ctx)
+	if err := q.LockLiveSessionTokens(ctx, sqlc.LockLiveSessionTokensParams{UserID: toPgUUID(userID)}); err != nil {
+		return 0, err
+	}
+	families, err := q.SignOutOtherSessions(ctx, sqlc.SignOutOtherSessionsParams{UserID: toPgUUID(userID), KeepFamily: toPgUUID(keep)})
 	if err != nil {
 		return 0, err
 	}

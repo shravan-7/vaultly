@@ -3,12 +3,28 @@
 -- last used and from where.
 
 -- name: ListUserSessions :many
-SELECT family_id, session_started_at, created_at AS last_used_at, ip_address, user_agent
-FROM refresh_tokens
+-- One row per session: its newest live token.
+SELECT * FROM (
+    SELECT DISTINCT ON (family_id)
+           family_id, session_started_at, created_at AS last_used_at, ip_address, user_agent
+    FROM refresh_tokens
+    WHERE user_id = @user_id
+      AND revoked_at IS NULL
+      AND expires_at > now()
+    ORDER BY family_id, created_at DESC
+) s
+ORDER BY s.last_used_at DESC;
+
+-- name: LockLiveSessionTokens :exec
+-- Before signing sessions out: wait for any refresh of theirs in flight
+-- (rotation locks the token it rotates), so the statement after this one,
+-- with a fresh snapshot, sees and marks the token that refresh issued.
+-- family_id NULL: every session of the user's.
+SELECT id FROM refresh_tokens
 WHERE user_id = @user_id
   AND revoked_at IS NULL
-  AND expires_at > now()
-ORDER BY created_at DESC;
+  AND (sqlc.narg(family_id)::uuid IS NULL OR family_id = sqlc.narg(family_id)::uuid)
+FOR UPDATE;
 
 -- name: SignOutSession :execrows
 -- Ends one live session of the user's: its tokens are revoked (no reuse

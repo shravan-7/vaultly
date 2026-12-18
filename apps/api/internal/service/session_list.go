@@ -63,14 +63,16 @@ type SessionListService struct {
 	store    SessionListStore
 	families SessionFamilies
 	emails   *AccountEmails
+	tx       Transactor
 	log      *zap.Logger
 	now      func() time.Time
 }
 
 // NewSessionListService returns a SessionListService. families resolves
-// the session the caller's access token belongs to.
-func NewSessionListService(store SessionListStore, families SessionFamilies, emails *AccountEmails, log *zap.Logger) *SessionListService {
-	return &SessionListService{store: store, families: families, emails: emails, log: log, now: time.Now}
+// the session the caller's access token belongs to; tx holds a sign-out's
+// lock and its marking together.
+func NewSessionListService(store SessionListStore, families SessionFamilies, emails *AccountEmails, tx Transactor, log *zap.Logger) *SessionListService {
+	return &SessionListService{store: store, families: families, emails: emails, tx: tx, log: log, now: time.Now}
 }
 
 // List returns the user's live sessions, newest use first, marking the one
@@ -93,7 +95,12 @@ func (s *SessionListService) List(ctx context.Context, userID uuid.UUID, refresh
 // SignOut ends one of the user's sessions. Its refresh token stops working
 // and so, at once, do its access tokens (ADR-024).
 func (s *SessionListService) SignOut(ctx context.Context, userID, sessionID uuid.UUID) error {
-	ok, err := s.store.SignOutSession(ctx, userID, sessionID)
+	var ok bool
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var signErr error
+		ok, signErr = s.store.SignOutSession(ctx, userID, sessionID)
+		return signErr
+	})
 	if err != nil {
 		return err
 	}
@@ -114,7 +121,13 @@ func (s *SessionListService) SignOutOthers(ctx context.Context, userID uuid.UUID
 		// refuse rather than guess.
 		return 0, ErrSessionUnknown
 	}
-	return s.store.SignOutOtherSessions(ctx, userID, current)
+	var n int
+	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var signErr error
+		n, signErr = s.store.SignOutOtherSessions(ctx, userID, current)
+		return signErr
+	})
+	return n, err
 }
 
 // SetNotifyNewSignIn turns the new-browser email on or off.

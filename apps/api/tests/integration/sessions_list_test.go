@@ -5,12 +5,17 @@ package integration
 import (
 	"net/http"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
@@ -121,6 +126,9 @@ func TestSessions_SignOutEverywhereElse(t *testing.T) {
 	assert.Equal(t, 2, out["signedOut"])
 
 	assert.Equal(t, http.StatusOK, app.getMe(t, p.token).statusCode, "this session stays")
+	// Only the caller's own sessions: someone else's are untouched.
+	other := app.newPlainPerson(t)
+	assert.Equal(t, http.StatusOK, app.getMe(t, other.token).statusCode)
 	assert.Equal(t, http.StatusUnauthorized, app.getMe(t, b).statusCode)
 	assert.Equal(t, http.StatusUnauthorized, app.getMe(t, c).statusCode)
 	assert.Len(t, app.sessions(t, p.token), 1)
@@ -144,6 +152,7 @@ func TestSessions_StartOutlivesRotation(t *testing.T) {
 	require.Len(t, after, 1)
 	assert.Equal(t, before[0].ID, after[0].ID, "the same session")
 	assert.Equal(t, before[0].StartedAt, after[0].StartedAt)
+	assert.GreaterOrEqual(t, after[0].LastUsedAt, before[0].LastUsedAt, "last use moves with the refresh")
 	assert.True(t, after[0].Current)
 }
 
@@ -182,4 +191,82 @@ func TestSessions_NewBrowserNotice(t *testing.T) {
 
 	signIn() // another new browser, with the email off
 	assert.Equal(t, 1, app.newSignInNotices(p.email))
+}
+
+// A refresh in flight when its session is signed out: the sign-out waits
+// for it and marks the token it issued too, so nothing of the session
+// survives (Slice 7.3).
+func TestSessions_SignOutWaitsForARefreshInFlight(t *testing.T) {
+	app.resetTables(t)
+	p := app.newPlainPerson(t)
+	_, refreshB := app.login(t, p.email, testPassword)
+	rowB := app.refreshRow(t, refreshB)
+	ctx := t.Context()
+
+	// The refresh: rotate B's token out and issue its successor, not yet
+	// committed.
+	rotating, err := app.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = rotating.Rollback(ctx) }()
+	q := sqlc.New(rotating)
+	_, err = q.RotateOutRefreshToken(ctx, rowB.ID)
+	require.NoError(t, err)
+	successor, err := q.CreateRefreshToken(ctx, sqlc.CreateRefreshTokenParams{
+		UserID: rowB.UserID, TokenHash: "successor-" + uuid.NewString(), FamilyID: rowB.FamilyID,
+		ExpiresAt: pgtype.Timestamptz{Time: time.Now().Add(time.Hour), Valid: true},
+	})
+	require.NoError(t, err)
+
+	// The sign-out, from another goroutine: plain HTTP, no assertions there.
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
+		app.server.URL+"/api/v1/users/me/sessions/"+uuid.UUID(rowB.FamilyID.Bytes).String(), http.NoBody)
+	require.NoError(t, err)
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	type outcome struct {
+		status int
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		resp, doErr := app.client.Do(req)
+		if doErr != nil {
+			done <- outcome{err: doErr}
+			return
+		}
+		_ = resp.Body.Close()
+		done <- outcome{status: resp.StatusCode}
+	}()
+	select {
+	case o := <-done:
+		t.Fatalf("the sign-out must wait for the refresh, got %d %v", o.status, o.err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.NoError(t, rotating.Commit(ctx))
+	o := <-done
+	require.NoError(t, o.err)
+	require.Equal(t, http.StatusNoContent, o.status)
+
+	var signedOut bool
+	require.NoError(t, app.pool.QueryRow(ctx,
+		`SELECT signed_out_at IS NOT NULL FROM refresh_tokens WHERE id = $1`, successor.ID).Scan(&signedOut))
+	assert.True(t, signedOut, "the token the refresh issued is signed out too")
+}
+
+// The other order: a token whose session was signed out after it was read
+// no longer rotates; the refresh is told to retry, and the retry is
+// refused.
+func TestSessions_SignedOutTokenDoesNotRotate(t *testing.T) {
+	app.resetTables(t)
+	p := app.newPlainPerson(t)
+	_, refreshB := app.login(t, p.email, testPassword)
+	rowB := app.refreshRow(t, refreshB)
+
+	res := app.authed(t, p.token, http.MethodDelete, "/users/me/sessions/"+uuid.UUID(rowB.FamilyID.Bytes).String(), nil)
+	require.Equal(t, http.StatusNoContent, res.statusCode, string(res.body))
+
+	_, err := sqlc.New(app.pool).RotateOutRefreshToken(t.Context(), rowB.ID)
+	require.ErrorIs(t, err, pgx.ErrNoRows, "a signed-out token can't rotate")
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(refreshB))
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode)
+	assert.Equal(t, http.StatusOK, app.getMe(t, p.token).statusCode)
 }

@@ -67,7 +67,7 @@ func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswo
 const createRefreshToken = `-- name: CreateRefreshToken :one
 INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id, session_started_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-        COALESCE((SELECT min(f.session_started_at) FROM refresh_tokens f WHERE f.family_id = $6), now()))
+        COALESCE((SELECT min(f.session_started_at) FROM refresh_tokens f WHERE f.user_id = $1 AND f.family_id = $6), now()))
 RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id, session_started_at, signed_out_at
 `
 
@@ -436,11 +436,16 @@ const rotateOutRefreshToken = `-- name: RotateOutRefreshToken :one
 UPDATE refresh_tokens
 SET revoked_at = now(), rotated_at = now()
 WHERE id = $1
+  AND revoked_at IS NULL
+  AND signed_out_at IS NULL
 RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id, session_started_at, signed_out_at
 `
 
 // Revokes a token because it was just rotated. rotated_at opens the short
-// reuse grace window for concurrent refreshes (ADR-037).
+// reuse grace window for concurrent refreshes (ADR-037). Only a live token
+// rotates: re-checked here, under the row lock, because the caller read it
+// before its transaction. No row: another refresh rotated it first, or its
+// owner signed the session out meanwhile (Slice 7.3).
 func (q *Queries) RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, rotateOutRefreshToken, id)
 	var i RefreshToken

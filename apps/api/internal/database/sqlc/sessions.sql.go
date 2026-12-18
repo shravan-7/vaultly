@@ -43,12 +43,16 @@ func (q *Queries) HasOtherDevice(ctx context.Context, arg HasOtherDeviceParams) 
 
 const listUserSessions = `-- name: ListUserSessions :many
 
-SELECT family_id, session_started_at, created_at AS last_used_at, ip_address, user_agent
-FROM refresh_tokens
-WHERE user_id = $1
-  AND revoked_at IS NULL
-  AND expires_at > now()
-ORDER BY created_at DESC
+SELECT family_id, session_started_at, last_used_at, ip_address, user_agent FROM (
+    SELECT DISTINCT ON (family_id)
+           family_id, session_started_at, created_at AS last_used_at, ip_address, user_agent
+    FROM refresh_tokens
+    WHERE user_id = $1
+      AND revoked_at IS NULL
+      AND expires_at > now()
+    ORDER BY family_id, created_at DESC
+) s
+ORDER BY s.last_used_at DESC
 `
 
 type ListUserSessionsRow struct {
@@ -62,6 +66,7 @@ type ListUserSessionsRow struct {
 // Active sessions (Slice 7.3, ADR-063). A session is a refresh-token family
 // (ADR-051); its live row is the newest, so it says when the session was
 // last used and from where.
+// One row per session: its newest live token.
 func (q *Queries) ListUserSessions(ctx context.Context, userID pgtype.UUID) ([]ListUserSessionsRow, error) {
 	rows, err := q.db.Query(ctx, listUserSessions, userID)
 	if err != nil {
@@ -86,6 +91,28 @@ func (q *Queries) ListUserSessions(ctx context.Context, userID pgtype.UUID) ([]L
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockLiveSessionTokens = `-- name: LockLiveSessionTokens :exec
+SELECT id FROM refresh_tokens
+WHERE user_id = $1
+  AND revoked_at IS NULL
+  AND ($2::uuid IS NULL OR family_id = $2::uuid)
+FOR UPDATE
+`
+
+type LockLiveSessionTokensParams struct {
+	UserID   pgtype.UUID `json:"user_id"`
+	FamilyID pgtype.UUID `json:"family_id"`
+}
+
+// Before signing sessions out: wait for any refresh of theirs in flight
+// (rotation locks the token it rotates), so the statement after this one,
+// with a fresh snapshot, sees and marks the token that refresh issued.
+// family_id NULL: every session of the user's.
+func (q *Queries) LockLiveSessionTokens(ctx context.Context, arg LockLiveSessionTokensParams) error {
+	_, err := q.db.Exec(ctx, lockLiveSessionTokens, arg.UserID, arg.FamilyID)
+	return err
 }
 
 const setNotifyNewSignIn = `-- name: SetNotifyNewSignIn :one

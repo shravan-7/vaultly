@@ -26,7 +26,12 @@ access tokens working for up to their lifetime.
    `signed_out_at` is set on every row of the family, and the per-request
    revocation check (ADR-024) also refuses a token whose `rti` names a row
    so marked. No jti list is needed: the access token already names the
-   refresh token it came from.
+   refresh token it came from. A refresh and a sign-out can't interleave:
+   rotation re-checks, under the row lock, that the token is still live and
+   not signed out (a refresh that loses is told to retry, ADR-037); and
+   signing out first locks the session's live tokens, so a refresh in
+   flight finishes and the marking statement, with a fresh snapshot, marks
+   the token it issued too.
 3. **A signed-out session's refresh token is invalid, not a replay.** Its
    browser will present it once more on its next page load. Treating that
    as theft (ADR-025) would end the sessions the owner chose to keep.
@@ -51,3 +56,8 @@ access tokens working for up to their lifetime.
 - The cookie is not a security boundary; it's never checked to allow
   anything.
 - A deleted account's devices are forgotten with it (ADR-062).
+- Accounts that existed before this change have no browsers on record:
+  their first sign-in afterwards is quiet, and notices start from the next
+  new browser.
+- "Last used" lags real use by up to the access-token lifetime, since it
+  moves only when the session refreshes.

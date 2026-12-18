@@ -304,7 +304,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
 	// Active sessions and new-browser notices (Slice 7.3).
-	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, logger)
+	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, transactor, logger)
 	userHandler.WithSignInNotices(sessionListSvc)
 	reverifyMarks := mfachallenge.NewReverifyMarks(rdb)
 	reverifySvc := service.NewReverifyService(refreshSvc, reverifyMarks, twoFactorSvc)
