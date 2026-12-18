@@ -158,6 +158,9 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 
 	// API v1 routes
 	r.Route("/api/v1", func(r chi.Router) {
+		// Nothing the API returns may be cached (Slice 7.1).
+		r.Use(middleware.NoStore)
+
 		// Auth routes (no auth required for login/register/refresh)
 		r.Route("/auth", func(r chi.Router) { mountAuth(r, h, mw, limits, g) })
 

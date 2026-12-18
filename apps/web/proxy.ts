@@ -1,30 +1,12 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { API_BASE_URL } from "@/lib/api-base-url";
 import { REFRESH_COOKIE } from "@/lib/auth/constants";
-
-const authPaths = ["/signin", "/signup"];
-
-// Protected routes that require authentication
-const protectedRoutes = [
-  "/dashboard",
-  "/workspaces",
-  "/vaults",
-  "/share-links",
-  "/audit-log",
-  "/access-requests",
-  "/settings",
-];
+import { isAuthPath, isProtectedRoute } from "@/lib/auth/routes";
+import { buildCsp, newNonce } from "@/lib/security/csp";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-
-  // Check if the path is for auth pages (signin/signup)
-  const isAuthPath = authPaths.some((path) => pathname === path || pathname.startsWith(path + "/"));
-
-  // Check if accessing protected routes
-  const isProtectedRoute = protectedRoutes.some(
-    (route) => pathname === route || pathname.startsWith(route + "/"),
-  );
 
   // Check for refresh token cookie (set by backend on signin).
   // This is a presence check only — the cookie is not validated here; the API
@@ -33,20 +15,34 @@ export async function proxy(request: NextRequest) {
   const hasRefreshCookie = request.cookies.has(REFRESH_COOKIE);
 
   // Redirect authenticated users away from auth pages
-  if (isAuthPath && hasRefreshCookie) {
+  if (isAuthPath(pathname) && hasRefreshCookie) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
   // Redirect unauthenticated users from protected routes
-  if (isProtectedRoute && !hasRefreshCookie && !isAuthPath) {
+  if (isProtectedRoute(pathname) && !hasRefreshCookie) {
     const loginUrl = new URL("/signin", request.url);
     loginUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(loginUrl);
   }
 
-  // Let all other requests pass through
-  // Client-side code will handle API authentication with access token from memory
-  return NextResponse.next();
+  // A fresh nonce for this request's CSP (Slice 7.1). Next.js reads it from
+  // the request's Content-Security-Policy header and puts it on its own
+  // scripts; the root layout reads x-nonce for the theme script.
+  const nonce = newNonce();
+  const csp = buildCsp({
+    nonce,
+    apiUrl: API_BASE_URL,
+    dev: process.env.NODE_ENV === "development",
+  });
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-nonce", nonce);
+  requestHeaders.set("Content-Security-Policy", csp);
+
+  // Client-side code handles API authentication with the access token in memory.
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set("Content-Security-Policy", csp);
+  return response;
 }
 
 export const config = {

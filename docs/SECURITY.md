@@ -137,7 +137,7 @@ fields     = JSON-deserialise(plaintext)
 
 If the key isn't configured or `gcm.Open` returns an error, the service layer returns a `500 Internal Server Error` and logs the failure with the `secret_id`, and the missing key's id when that's the cause (never the plaintext or a key). This should never occur in normal operation: it indicates data corruption, a key mismatch, or a key retired before `migrate rotate-keys` finished.
 
-Decryption happens only for an explicit reveal (`GET …/secrets/:id?reveal=true`). That response carries `Cache-Control: no-store`; every other secret response has `"fields": null`. The web app keeps revealed values in component state only (never the query cache) and re-seals them after a minute.
+Decryption happens only for an explicit reveal (`GET …/secrets/:id?reveal=true`). Like every API response, it carries `Cache-Control: no-store` (§7); every other secret response has `"fields": null`. The web app keeps revealed values in component state only (never the query cache) and re-seals them after a minute.
 
 ### 2.5 What Is and Is Not Encrypted
 
@@ -543,6 +543,21 @@ User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet 
 - The `Secure` flag on the refresh token cookie ensures it is only sent over HTTPS.
 - The `SameSite=Strict` flag on the refresh token cookie prevents it from being sent in cross-site requests, mitigating CSRF attacks on the refresh endpoint.
 - CORS is restricted to the origins listed in `APP_CORS_ORIGINS` — no wildcard origins in production.
+- Every API response carries `Cache-Control: no-store`, set once for all of `/api/v1`, so no browser or shared proxy keeps a secret value, a token or a code (Slice 7.1).
+
+### 7.1 Browser Headers
+
+The web app sets these on every page itself (Slice 7.1), so they hold behind any reverse proxy. Caddy adds HSTS.
+
+| Header | Value | Why |
+| ------ | ----- | --- |
+| `Content-Security-Policy` | `script-src 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, `frame-ancestors 'none'`, `connect-src 'self'` (plus the API's origin when it's elsewhere) | An injected script has no nonce and doesn't run. `proxy.ts` makes a fresh 128-bit nonce for every request, so every page renders per request. Styles allow inline: React writes `style` attributes, and style can't run code |
+| `X-Frame-Options` | `DENY` | No framing (clickjacking), for browsers without `frame-ancestors`; the share page included |
+| `Permissions-Policy` | camera, microphone, geolocation, payment, USB and the rest off | The app uses none of them |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` | Paths, which can hold a share token, never leave the site; the share page sends none at all |
+| `X-Content-Type-Options` | `nosniff` | No MIME sniffing |
+
+`next dev` adds `'unsafe-eval'` for React's debugging aids; production builds never do.
 
 ---
 
@@ -620,7 +635,6 @@ These are accepted limitations in v1, documented for awareness:
 | In-memory WS hub                  | Single API instance; no horizontal scaling of real-time events | Sufficient for v1 scale                                        | Redis pub/sub adapter for multi-instance deployments                               |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
 | bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
-| No Content-Security-Policy header | XSS risk on the frontend                                       | Next.js default headers; SameSite=Strict cookie                | CSP headers configured in `next.config.ts` post-v1                                 |
 | Backup code recovery              | No automated recovery if all TOTP backup codes are used        | Documented manual support procedure                            | Admin-initiated 2FA reset flow                                                     |
 
 ---
@@ -631,7 +645,7 @@ In priority order:
 
 1. ~~**Encryption key rotation**~~ — shipped in Slice 6.4 (§2.2a, ADR-058).
 2. **AWS KMS integration** — replace `VAULT_MASTER_KEY` env var with a KMS data key; envelope encryption pattern.
-3. **Content-Security-Policy** — strict CSP headers on all Next.js pages.
+3. ~~**Content-Security-Policy**~~ — shipped in Slice 7.1 (§7).
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
 5. **SAML / SSO** — enterprise identity provider integration.
 6. **Automated TOTP recovery flow** — admin-triggered 2FA reset with identity verification step.
