@@ -32,6 +32,10 @@ type fakeAPI struct {
 	workspaces []map[string]string
 	// gotWorkspace is the X-Workspace-Id of the last vault request.
 	gotWorkspace string
+	// envFile, when set, is a third secret: an env file with this content.
+	envFile string
+	// label overrides the first secret's label.
+	label string
 }
 
 func jwtExpiring(exp time.Time) string {
@@ -135,17 +139,30 @@ func (f *fakeAPI) authed(w http.ResponseWriter, r *http.Request, path string) {
 		if r.URL.Query().Get("status") != "active" {
 			f.t.Errorf("secrets listed without status=active: %s", r.URL.RawQuery)
 		}
-		f.reply(w, []map[string]any{
-			{"id": "s1", "label": "Prod DB", "type": "database"},
+		list := []map[string]any{
+			{"id": "s1", "label": f.firstLabel(), "type": "database"},
 			{"id": "s2", "label": "Stripe", "type": "api_key"},
-		})
+		}
+		if f.envFile != "" {
+			list = append(list, map[string]any{"id": "s3", "label": "App env", "type": "env_file"})
+		}
+		f.reply(w, list)
+	case "/vaults/v1/secrets/s3":
+		f.secret(w, r, "App env", "env_file", map[string]string{"content": f.envFile})
 	case "/vaults/v1/secrets/s1":
-		f.secret(w, r, "Prod DB", "database", map[string]string{"host": "db.internal", "password": "it's secret"})
+		f.secret(w, r, f.firstLabel(), "database", map[string]string{"host": "db.internal", "password": "it's secret"})
 	case "/vaults/v1/secrets/s2":
 		f.secret(w, r, "Stripe", "api_key", map[string]string{"key": "sk_live_1"})
 	default:
 		f.fail(w, http.StatusNotFound, "not_found", "Not found.")
 	}
+}
+
+func (f *fakeAPI) firstLabel() string {
+	if f.label != "" {
+		return f.label
+	}
+	return "Prod DB"
 }
 
 func (f *fakeAPI) secret(w http.ResponseWriter, r *http.Request, label, typ string, fields map[string]string) {
@@ -450,5 +467,37 @@ func TestTokenExpiry(t *testing.T) {
 		if _, ok := tokenExpiry(bad); ok {
 			t.Errorf("tokenExpiry(%q) should fail", bad)
 		}
+	}
+}
+
+func TestRunAndEnvRefuseCodeLoadingVariables(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(t)
+	h.api.envFile = "LD_PRELOAD=/tmp/evil.so\nNODE_OPTIONS=--require /tmp/evil.js\n"
+	for _, args := range [][]string{{"run", "--vault", "Prod", "--", "true"}, {"env", "Prod"}} {
+		if code := h.run(t, args...); code != 1 || !strings.Contains(h.errOut.String(), "LD_PRELOAD, NODE_OPTIONS") {
+			t.Fatalf("%v: exit %d, %q", args, code, h.errOut)
+		}
+	}
+	if len(h.execs) != 0 {
+		t.Fatal("nothing may run when a vault sets an unsafe variable")
+	}
+	if code := h.run(t, "run", "--allow-unsafe-env", "--vault", "Prod", "--", "true"); code != 7 {
+		t.Fatalf("--allow-unsafe-env should run it: exit %d, %q", code, h.errOut)
+	}
+}
+
+func TestOutputForPeopleHasNoControlCharacters(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(t)
+	h.api.label = "DB\x1b]52;c;ZXZpbA==\x07"
+	if code := h.run(t, "list", "Prod"); code != 0 {
+		t.Fatalf("list: exit %d, %q", code, h.errOut)
+	}
+	if strings.ContainsAny(h.out.String(), "\x1b\x07") {
+		t.Fatalf("an escape sequence reached the terminal: %q", h.out)
+	}
+	if code := h.run(t, "list", "--json", "Prod"); code != 0 || !strings.Contains(h.out.String(), `\u001b`) {
+		t.Fatalf("--json should carry the label, escaped: %q", h.out)
 	}
 }

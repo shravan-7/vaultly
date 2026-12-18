@@ -2,6 +2,7 @@ package dotenv
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -124,5 +125,17 @@ func TestDoubleQuotedEscapesShellExpansion(t *testing.T) {
 	want := "\"it's \\$HOME and \\`x\\`\\n\""
 	if got != want {
 		t.Fatalf("quote = %s, want %s", got, want)
+	}
+}
+
+func TestUnsafe(t *testing.T) {
+	got := Unsafe(map[string]string{
+		"LD_PRELOAD": "x", "dyld_insert_libraries": "x", "PATH": "x", "NODE_OPTIONS": "x",
+		"GIT_SSH_COMMAND": "x", "VAULTLY_TOKEN": "x", "BASH_FUNC_ls%%": "x",
+		"DATABASE_URL": "x", "PYTHONUNBUFFERED": "x", "LOG_PATH": "x",
+	})
+	want := []string{"BASH_FUNC_ls%%", "GIT_SSH_COMMAND", "LD_PRELOAD", "NODE_OPTIONS", "PATH", "VAULTLY_TOKEN", "dyld_insert_libraries"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("Unsafe = %v, want %v", got, want)
 	}
 }

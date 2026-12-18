@@ -240,3 +240,34 @@ func sortedKeys(m map[string]string) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// unsafeNames are variables that make a program load or run other code:
+// the dynamic loader's, shells', and language runtimes' hooks. A vault's
+// editors aren't necessarily the people running vaultly run, so a vault
+// may not set them unless the person asks (ADR-066).
+var unsafeNames = []string{
+	"PATH", "IFS", "ENV", "BASH_ENV", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND", "CDPATH",
+	"NODE_OPTIONS", "NODE_PATH", "PERL5OPT", "PERL5LIB", "PERLLIB", "RUBYOPT", "RUBYLIB",
+	"PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONINSPECT", "PYTHONWARNINGS",
+	"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "GCONV_PATH", "LOCPATH",
+	"HOSTALIASES", "RES_OPTIONS", "EDITOR", "VISUAL", "PAGER", "SSH_ASKPASS", "SUDO_ASKPASS",
+}
+
+// unsafePrefixes cover families: the loaders (LD_, DYLD_), exported bash
+// functions, git's command hooks, and vaultly's own settings.
+var unsafePrefixes = []string{"LD_", "DYLD_", "BASH_FUNC_", "GIT_", "VAULTLY_"}
+
+// Unsafe returns the names in vars that could make a program run other
+// code, sorted.
+func Unsafe(vars map[string]string) []string {
+	var out []string
+	for _, name := range sortedKeys(vars) {
+		upper := strings.ToUpper(name) // Windows names ignore case
+		if slices.Contains(unsafeNames, upper) || slices.ContainsFunc(unsafePrefixes, func(p string) bool {
+			return strings.HasPrefix(upper, p)
+		}) {
+			out = append(out, name)
+		}
+	}
+	return out
+}

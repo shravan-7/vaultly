@@ -57,7 +57,7 @@ func (a *App) login(ctx context.Context, args []string) error {
 	if o.json {
 		return a.printJSON(identity{Server: server, Email: sess.User.Email, Stored: where})
 	}
-	fmt.Fprintf(a.Stdout, "Signed in to %s as %s.\nThe session is in %s; vaultly logout ends it.\n", server, sess.User.Email, where)
+	fmt.Fprintf(a.Stdout, "Signed in to %s as %s.\nThe session is in %s; vaultly logout ends it.\n", server, clean(sess.User.Email, false), where)
 	return nil
 }
 
@@ -71,7 +71,7 @@ func (a *App) deviceLogin(ctx context.Context, server string, browser bool) (cli
 	if err != nil {
 		return client.Session{}, err
 	}
-	fmt.Fprintf(a.Stderr, "Open %s and enter this code:\n\n    %s\n\n", start.VerificationURI, start.UserCode)
+	fmt.Fprintf(a.Stderr, "Open %s and enter this code:\n\n    %s\n\n", clean(start.VerificationURI, false), clean(start.UserCode, false))
 	if browser && a.OpenBrowser != nil && a.OpenBrowser(start.VerificationURI) == nil {
 		fmt.Fprintln(a.Stderr, "(Opened it in your browser.)")
 	}
@@ -127,7 +127,7 @@ func (a *App) logout(ctx context.Context, args []string) error {
 	if err == nil {
 		// Best effort: an ended session is the goal either way.
 		if logoutErr := s.Logout(ctx); logoutErr != nil {
-			fmt.Fprintf(a.Stderr, "vaultly: the server didn't confirm (%s); forgetting the session anyway\n", logoutErr)
+			fmt.Fprintf(a.Stderr, "vaultly: the server didn't confirm (%s); forgetting the session anyway\n", clean(logoutErr.Error(), false))
 		}
 	}
 	if err := a.Store.DeleteSession(); err != nil {
@@ -172,7 +172,7 @@ func (a *App) whoami(ctx context.Context, args []string) error {
 	if o.json {
 		return a.printJSON(identity{Server: s.server, Email: me.Email, Name: me.FullName})
 	}
-	fmt.Fprintf(a.Stdout, "%s on %s.\n", me.Email, s.server)
+	fmt.Fprintf(a.Stdout, "%s on %s.\n", clean(me.Email, false), s.server)
 	return nil
 }
 
@@ -218,7 +218,7 @@ func (a *App) printWorkspaces(all []client.Workspace, current string) error {
 		if all[i].ID == current {
 			mark = "yes"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", all[i].Name, all[i].Role, mark)
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", clean(all[i].Name, false), clean(all[i].Role, false), mark)
 	}
 	return tw.Flush()
 }
@@ -233,7 +233,7 @@ func (a *App) useWorkspace(all []client.Workspace, cfg *store.Config, name strin
 	if err := a.Store.SaveConfig(*cfg); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.Stdout, "Using %s.\n", w.Name)
+	fmt.Fprintf(a.Stdout, "Using %s.\n", clean(w.Name, false))
 	return nil
 }
 
@@ -272,7 +272,7 @@ func (a *App) list(ctx context.Context, args []string) error {
 	fmt.Fprintln(tw, "SECRET\tTYPE\tENVIRONMENT\tUPDATED")
 	for i := range secrets {
 		sec := &secrets[i]
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", sec.Label, sec.Type, sec.EnvironmentTag, sec.UpdatedAt)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", clean(sec.Label, false), clean(sec.Type, false), clean(sec.EnvironmentTag, false), clean(sec.UpdatedAt, false))
 	}
 	return tw.Flush()
 }
@@ -289,7 +289,7 @@ func (a *App) printVaults(vaults []client.Vault, asJSON bool) error {
 		if v.SecretCount != nil {
 			count = fmt.Sprint(*v.SecretCount)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\n", v.Name, count, v.Access)
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", clean(v.Name, false), count, clean(v.Access, false))
 	}
 	return tw.Flush()
 }
@@ -334,6 +334,7 @@ func (a *App) printSecret(v *client.Vault, sec *client.Secret, field string, asJ
 	case field != "" && asJSON:
 		return a.printJSON(map[string]string{"field": field, "value": sec.Fields[field]})
 	case field != "":
+		// Bare and exact: one value asked for by name, usually for a pipe.
 		fmt.Fprintln(a.Stdout, sec.Fields[field])
 		return nil
 	case asJSON:
@@ -345,7 +346,7 @@ func (a *App) printSecret(v *client.Vault, sec *client.Secret, field string, asJ
 	}
 	sort.Strings(names)
 	for _, k := range names {
-		fmt.Fprintf(a.Stdout, "%s: %s\n", k, sec.Fields[k])
+		fmt.Fprintf(a.Stdout, "%s: %s\n", clean(k, false), clean(sec.Fields[k], true))
 	}
 	return nil
 }
@@ -353,7 +354,9 @@ func (a *App) printSecret(v *client.Vault, sec *client.Secret, field string, asJ
 // env prints a vault's secrets as .env lines.
 func (a *App) env(ctx context.Context, args []string) error {
 	var o options
-	fs := a.flags("env", "VAULT", &o)
+	var allowUnsafe bool
+	fs := a.flags("env", "VAULT [--allow-unsafe-env]", &o)
+	fs.BoolVar(&allowUnsafe, "allow-unsafe-env", false, "allow variables that make programs run other code (PATH, LD_PRELOAD, …)")
 	rest, err := parse(fs, args)
 	if err != nil || len(rest) != 1 {
 		fs.Usage()
@@ -363,7 +366,7 @@ func (a *App) env(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	vars, err := a.vaultVars(ctx, s, []string{rest[0]})
+	vars, err := a.vaultVars(ctx, s, []string{rest[0]}, allowUnsafe)
 	if err != nil {
 		return err
 	}
@@ -379,8 +382,10 @@ func (a *App) env(ctx context.Context, args []string) error {
 func (a *App) run(ctx context.Context, args []string) error {
 	var o options
 	var vaults multiFlag
-	fs := a.flags("run", "--vault VAULT [--vault VAULT...] -- COMMAND [ARGS...]", &o)
+	var allowUnsafe bool
+	fs := a.flags("run", "--vault VAULT [--vault VAULT...] [--allow-unsafe-env] -- COMMAND [ARGS...]", &o)
 	fs.Var(&vaults, "vault", "a vault whose secrets to add (repeatable)")
+	fs.BoolVar(&allowUnsafe, "allow-unsafe-env", false, "allow variables that make programs run other code (PATH, LD_PRELOAD, …)")
 	rest, err := parse(fs, args)
 	if err != nil || len(vaults) == 0 || len(rest) < 2 || rest[0] != "--" {
 		fs.Usage()
@@ -391,7 +396,7 @@ func (a *App) run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	vars, err := a.vaultVars(ctx, s, vaults)
+	vars, err := a.vaultVars(ctx, s, vaults, allowUnsafe)
 	if err != nil {
 		return err
 	}
@@ -429,8 +434,10 @@ func mergeEnv(base []string, vars map[string]string) []string {
 }
 
 // vaultVars reveals every live secret in the vaults and maps them to
-// variables; a later vault can't silently override an earlier one.
-func (a *App) vaultVars(ctx context.Context, s *session, names []string) (map[string]string, error) {
+// variables; a later vault can't silently override an earlier one, and
+// without allowUnsafe no vault may set a variable that makes a program
+// run other code (dotenv.Unsafe).
+func (a *App) vaultVars(ctx context.Context, s *session, names []string, allowUnsafe bool) (map[string]string, error) {
 	vaults, err := s.Vaults(ctx)
 	if err != nil {
 		return nil, err
@@ -453,7 +460,21 @@ func (a *App) vaultVars(ctx context.Context, s *session, names []string) (map[st
 			all = append(all, dotenv.Secret{Label: revealed.Label, Type: revealed.Type, Fields: revealed.Fields})
 		}
 	}
-	return dotenv.Vars(all)
+	return checkedVars(all, allowUnsafe)
+}
+
+// checkedVars maps secrets to variables, refusing unsafe names unless
+// allowed.
+func checkedVars(all []dotenv.Secret, allowUnsafe bool) (map[string]string, error) {
+	vars, err := dotenv.Vars(all)
+	if err != nil {
+		return nil, err
+	}
+	if unsafe := dotenv.Unsafe(vars); len(unsafe) > 0 && !allowUnsafe {
+		return nil, fmt.Errorf("refusing to set %s from a vault: such variables make programs load or run other code. "+
+			"If you trust everyone who can edit these vaults, pass --allow-unsafe-env", clean(strings.Join(unsafe, ", "), false))
+	}
+	return vars, nil
 }
 
 func (a *App) findSecret(ctx context.Context, s *session, vaultName, secretName string) (client.Vault, client.Secret, error) {

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/shravan-7/vaultly/cli/internal/client"
 	"github.com/shravan-7/vaultly/cli/internal/store"
@@ -37,6 +38,9 @@ Usage:
   vaultly get VAULT/SECRET [FIELD]         print a secret's values, or one field
   vaultly env VAULT                        print a vault's secrets as a .env file
   vaultly run --vault VAULT -- COMMAND...  run COMMAND with them in its environment
+
+  env and run refuse variables that make programs run other code (PATH,
+  LD_PRELOAD, NODE_OPTIONS, ...) unless given --allow-unsafe-env.
   vaultly version
 
 Flags (any command):
@@ -109,7 +113,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 	case errors.Is(err, errUsage), errors.Is(err, flag.ErrHelp):
 		return exitUsage
 	default:
-		fmt.Fprintf(a.Stderr, "vaultly: %s\n", err)
+		fmt.Fprintf(a.Stderr, "vaultly: %s\n", clean(err.Error(), false))
 		return exitError
 	}
 }
@@ -218,4 +222,20 @@ func DefaultApp(version string) (*App, error) {
 // newClient is a client for server, without credentials.
 func (a *App) newClient(server string) (*client.Client, error) {
 	return client.New(server, a.userAgent())
+}
+
+// clean makes text from the server or a vault safe to print for a person:
+// control characters (escape sequences, carriage returns, newlines in a
+// one-line field) become U+FFFD, so a label can't rewrite the terminal,
+// its title or the clipboard. keepLines keeps \n and \t, for values.
+func clean(s string, keepLines bool) string {
+	return strings.Map(func(r rune) rune {
+		if keepLines && (r == '\n' || r == '\t') {
+			return r
+		}
+		if unicode.IsControl(r) {
+			return unicode.ReplacementChar
+		}
+		return r
+	}, s)
 }
