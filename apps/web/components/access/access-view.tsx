@@ -21,6 +21,7 @@ import { accessEndsLabel, useNow } from "@/lib/access/expiry";
 import { useAccessOverview, useMyAccess } from "@/lib/access/review";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
+import { shownEmail } from "@/lib/service-accounts/identity";
 import { useRevokeVaultAccess, useVaults } from "@/lib/vaults/hooks";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { can } from "@/lib/workspace/permissions";
@@ -283,7 +284,7 @@ function GrantRow({ grant }: { grant: GrantOverview }) {
           </Link>
         </span>
         <span className="text-faint block truncate text-[12.5px]">
-          {grant.email} · {grant.role} · granted by {grant.grantedByEmail || "someone"}{" "}
+          {shownEmail(grant.email)} · {grant.role} · granted by {grant.grantedByEmail || "someone"}{" "}
           {formatDate(grant.grantedAt)}
           {grant.accessRequestId ? " · by request" : ""}
         </span>

@@ -25,6 +25,7 @@ const ROLE_HINT: Record<WorkspaceRole, string> = {
   admin: "manages members, vaults and the audit log",
   member: "creates, edits and opens secrets",
   viewer: "sees what's stored, never the values",
+  reader: "",
 };
 
 const schema = z.object({

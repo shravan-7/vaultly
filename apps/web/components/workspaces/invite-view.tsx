@@ -16,6 +16,7 @@ import { fragmentParam, useLocationValue } from "@/lib/use-location";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import { workspaceService } from "@/services/workspaces";
+import type { WorkspaceRole } from "@/types";
 
 /** Where the token waits while the invitee signs in or signs up. */
 const PENDING_INVITE_KEY = "vaultly-pending-invite";
@@ -43,7 +44,13 @@ function useInviteToken(): string | null {
   return fromLink || stored;
 }
 
-const ROLE_LABEL = { owner: "owner", admin: "an admin", member: "a member", viewer: "a viewer" };
+const ROLE_LABEL: Record<WorkspaceRole, string> = {
+  owner: "owner",
+  admin: "an admin",
+  member: "a member",
+  viewer: "a viewer",
+  reader: "a reader",
+};
 
 /**
  * InviteView - where an invitation's link lands (Slice 2.5)

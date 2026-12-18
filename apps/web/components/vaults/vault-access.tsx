@@ -25,8 +25,10 @@ import {
 } from "@/lib/vaults/hooks";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { workspaceScopedKey } from "@/lib/workspace/resolve";
+import { shownEmail } from "@/lib/service-accounts/identity";
+import { serviceAccountService } from "@/services/service-accounts";
 import { workspaceService } from "@/services/workspaces";
-import type { Member, Vault, VaultGrant } from "@/types";
+import type { Vault, VaultGrant, WorkspaceRole } from "@/types";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
@@ -102,7 +104,12 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
             </AccessRow>
           ))}
           {access.data.grants.map((g) => (
-            <AccessRow key={g.userId} name={personName(g)} email={g.email} role={g.role}>
+            <AccessRow
+              key={g.userId}
+              name={personName(g)}
+              email={shownEmail(g.email)}
+              role={g.role}
+            >
               <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
                 {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
               </span>
@@ -174,16 +181,38 @@ function AccessRow({
   );
 }
 
-/** Members and viewers: the people a vault can be granted to. */
+/** Someone a vault can be granted to: a member, a viewer or a service account. */
+interface Grantee {
+  userId: string;
+  fullName: string;
+  email: string;
+  role: WorkspaceRole;
+}
+
+/**
+ * Members and viewers, then the service accounts (Slice 8.1): who a vault
+ * can be granted to. Owners and admins open every vault already.
+ */
 function useGrantableMembers(enabled: boolean) {
   const { current } = useCurrentWorkspace();
   const workspaceId = current?.id;
   return useQuery({
     queryKey: workspaceScopedKey(workspaceId, "members", "grantable"),
-    queryFn: () => workspaceService.members(workspaceId as string, 100),
+    queryFn: async (): Promise<Grantee[]> => {
+      const [page, accounts] = await Promise.all([
+        workspaceService.members(workspaceId as string, 100),
+        serviceAccountService.list(),
+      ]);
+      const people = page.members.filter((m) => m.role === "member" || m.role === "viewer");
+      const services = accounts.map((sa) => ({
+        userId: sa.id,
+        fullName: sa.name,
+        email: "service account",
+        role: sa.role,
+      }));
+      return [...people, ...services];
+    },
     enabled: !!workspaceId && enabled,
-    select: (page): Member[] =>
-      page.members.filter((m) => m.role === "member" || m.role === "viewer"),
   });
 }
 
@@ -250,7 +279,7 @@ function GrantAccessDialog({
         <LoadError what="the members" onRetry={() => void members.refetch()} />
       ) : candidates.length === 0 ? (
         <p className="text-muted-foreground text-[13.5px]">
-          Every member and viewer already has access. Invite people from Settings{" "}
+          Every member, viewer and service account already has access. Invite people from Settings{" "}
           <ArrowRight
             size={11}
             strokeWidth={1.75}
@@ -269,7 +298,7 @@ function GrantAccessDialog({
         >
           <div>
             <label htmlFor="grant-person" className={labelStyles}>
-              Person
+              Who
             </label>
             <select
               id="grant-person"

@@ -90,6 +90,17 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "member.left",
     ],
   },
+  {
+    group: "Service accounts",
+    actions: [
+      "service_account.created",
+      "service_account.renamed",
+      "service_account.role_changed",
+      "service_account.deleted",
+      "service_account.token_created",
+      "service_account.token_revoked",
+    ],
+  },
 ];
 
 export const AUDIT_RESOURCE_TYPES = [
@@ -101,4 +112,5 @@ export const AUDIT_RESOURCE_TYPES = [
   "member",
   "access_request",
   "vault_access",
+  "service_account",
 ] as const;

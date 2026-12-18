@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import type { AuditEntry } from "@/types";
+import { describeEntry, resourceHref } from "./describe";
+
+const entry = (
+  action: string,
+  metadata: Record<string, unknown>,
+  extra: Partial<AuditEntry> = {},
+) =>
+  ({
+    id: "e1",
+    actorId: "u1",
+    actorEmail: "ada@example.com",
+    action,
+    resourceType: "service_account",
+    resourceId: "sa1",
+    resourceLabel: "CI deploy",
+    ipAddress: "",
+    userAgent: "",
+    metadata,
+    createdAt: "2026-12-18T10:00:00Z",
+    ...extra,
+  }) satisfies AuditEntry;
+
+describe("service account entries (Slice 8.1)", () => {
+  it("describes each action from its metadata", () => {
+    expect(describeEntry(entry("service_account.created", { role: "reader" }))).toBe("as reader");
+    expect(
+      describeEntry(entry("service_account.role_changed", { from: "reader", to: "member" })),
+    ).toBe("reader → member");
+    expect(
+      describeEntry(entry("service_account.deleted", { revokedTokens: 1, revokedVaultGrants: 2 })),
+    ).toBe("1 token and 2 vault grants ended");
+    expect(describeEntry(entry("service_account.token_created", { tokenName: "GHA" }))).toBe(
+      "token “GHA” · no expiry",
+    );
+    expect(describeEntry(entry("service_account.token_revoked", { tokenName: "GHA" }))).toBe(
+      "token “GHA”",
+    );
+  });
+
+  it("says when a token read a single field", () => {
+    const viewed = (m: Record<string, unknown>) =>
+      describeEntry(entry("secret.viewed", m, { resourceType: "secret" }));
+    expect(viewed({ version: 3, field: "password" })).toBe("opened v3 · password only");
+    expect(viewed({ version: 3 })).toBe("opened v3");
+  });
+
+  it("links to the account unless it was deleted", () => {
+    expect(resourceHref(entry("service_account.created", {}))).toBe(
+      "/settings/service-accounts/sa1",
+    );
+    expect(resourceHref(entry("service_account.deleted", {}))).toBeNull();
+  });
+});

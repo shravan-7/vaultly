@@ -38,6 +38,10 @@ export function describeEntry(e: AuditEntry): string {
       return parts.join(" · ") || "no change";
     }
     case "secret.viewed":
+      // A service account may read one field (Slice 8.1).
+      return str("field")
+        ? `opened v${num("version")} · ${str("field")} only`
+        : `opened v${num("version")}`;
     case "secret.version_viewed":
       return `opened v${num("version")}`;
     case "secret.version_restored":
@@ -146,6 +150,24 @@ export function describeEntry(e: AuditEntry): string {
         revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
       }`;
     }
+    // Service accounts (Slice 8.1).
+    case "service_account.created":
+      return `as ${str("role") ?? "reader"}`;
+    case "service_account.renamed":
+      return `“${str("from")}” → “${str("to")}”`;
+    case "service_account.role_changed":
+      return `${str("from")} → ${str("to")}`;
+    case "service_account.deleted": {
+      const tokens = num("revokedTokens") ?? 0;
+      const grants = num("revokedVaultGrants") ?? 0;
+      return `${tokens} token${tokens === 1 ? "" : "s"} and ${grants} vault grant${grants === 1 ? "" : "s"} ended`;
+    }
+    case "service_account.token_created": {
+      const expires = str("expiresAt");
+      return `token “${str("tokenName") ?? ""}” · ${expires ? `expires ${formatDateTime(expires)}` : "no expiry"}`;
+    }
+    case "service_account.token_revoked":
+      return `token “${str("tokenName") ?? ""}”`;
     default:
       return "";
   }
@@ -176,6 +198,9 @@ export function resourceHref(e: AuditEntry): string | null {
   if (!e.resourceId) return null;
   if (e.resourceType === "vault" && e.action !== "vault.deleted") return `/vaults/${e.resourceId}`;
   if (e.resourceType === "access_request") return "/access-requests";
+  if (e.resourceType === "service_account" && e.action !== "service_account.deleted") {
+    return `/settings/service-accounts/${e.resourceId}`;
+  }
   if (e.resourceType === "secret" && typeof e.metadata["vaultId"] === "string") {
     return `/vaults/${e.metadata["vaultId"]}/secrets/${e.resourceId}`;
   }

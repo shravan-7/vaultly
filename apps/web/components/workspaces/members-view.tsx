@@ -24,6 +24,7 @@ const ROLE_LABEL: Record<WorkspaceRole, string> = {
   admin: "Admin",
   member: "Member",
   viewer: "Viewer",
+  reader: "Reader",
 };
 
 const memberName = (m: Member) => m.fullName || m.email;

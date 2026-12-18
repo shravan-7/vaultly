@@ -2,35 +2,50 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, ShieldCheck, User, Users } from "lucide-react";
+import { Bot, Building2, ShieldCheck, User, Users } from "lucide-react";
+import { useCan, type Permission } from "@/lib/workspace/permissions";
 
 /**
  * SettingsNav - the settings sections
  *
  * Account on top, tenancy below: profile and security are about the
- * person; workspace and members are about the org. A quiet
+ * person; workspace, members and service accounts are about the org. A
+ * section a role can't use isn't listed (its page still refuses). A quiet
  * vertical list on desktop, a horizontally scrolling strip on small
  * screens. The active section washes lighter than the sidebar's seal —
  * secondary navigation, second loudness.
  */
 
-const SECTIONS = [
+const SECTIONS: {
+  href: string;
+  label: string;
+  icon: typeof User;
+  needs?: Permission;
+}[] = [
   { href: "/settings/profile", label: "Profile", icon: User },
   { href: "/settings/security", label: "Security", icon: ShieldCheck },
   { href: "/settings/workspace", label: "Workspace", icon: Building2 },
   { href: "/settings/members", label: "Members", icon: Users },
+  // Slice 8.1: owners and admins.
+  {
+    href: "/settings/service-accounts",
+    label: "Service accounts",
+    icon: Bot,
+    needs: "manage_members",
+  },
 ];
 
 export function SettingsNav() {
   const pathname = usePathname();
+  const can = useCan();
 
   return (
     <nav
       aria-label="Settings sections"
       className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0"
     >
-      {SECTIONS.map(({ href, label, icon: Icon }) => {
-        const current = pathname === href;
+      {SECTIONS.filter((s) => !s.needs || can(s.needs)).map(({ href, label, icon: Icon }) => {
+        const current = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
             key={href}
