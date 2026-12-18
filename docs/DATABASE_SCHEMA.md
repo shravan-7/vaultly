@@ -137,6 +137,7 @@ CREATE INDEX users_deleted_at_idx ON users (deleted_at);
 - `email` uses `CITEXT` so lookups are case-insensitive without explicit `LOWER()` calls.
 - `password_hash` is NULL for users who signed up via OAuth or magic link only.
 - `totp_secret_enc` stores the TOTP secret encrypted with the master key — it is never stored plaintext.
+- A deleted account is a tombstone (Slice 7.2, ADR-062): `deleted_at` is set, `email` is emptied, `full_name` becomes "Deleted user", and the password and two-factor columns are cleared. The row stays so vaults, secrets, versions and share links keep their `created_by`; the partial unique index lets the address register again.
 
 ---
 
@@ -798,6 +799,25 @@ CREATE TABLE vault_exports (
 );
 -- One export being prepared at a time per person and vault.
 CREATE UNIQUE INDEX vault_exports_one_pending_idx ON vault_exports (vault_id, requested_by) WHERE status = 'pending';
+```
+
+### 4.15 email_change_tokens
+
+A requested email change waiting for the new address to confirm it (Slice 7.2, ADR-062). The link goes to `new_email`; only following it changes `users.email`. Single use, 24 hours, only the token's SHA-256 stored; a new request retires the old link. The worker purges expired rows, so the app role may delete them.
+
+```sql
+-- 000036_account_self_service.up.sql
+CREATE TABLE email_change_tokens (
+    id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    new_email   CITEXT      NOT NULL,
+    token_hash  TEXT        NOT NULL,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used_at     TIMESTAMPTZ,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX email_change_tokens_token_hash_idx ON email_change_tokens (token_hash);
+CREATE INDEX email_change_tokens_user_id_idx           ON email_change_tokens (user_id);
 ```
 
 ## 5. Materialized View

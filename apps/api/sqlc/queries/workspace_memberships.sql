@@ -2,8 +2,16 @@
 -- removed_at IS NULL; rows are never deleted.
 
 -- name: AddWorkspaceMembership :one
+-- Only into a live workspace, holding it (FOR SHARE) until the transaction
+-- ends: deleting the owner's account locks it FOR UPDATE, so nobody joins
+-- between that deletion's "nobody else is here" check and its delete
+-- (Slice 7.2). No row: the workspace is gone.
 INSERT INTO workspace_memberships (workspace_id, user_id, role, invited_by)
-VALUES (@workspace_id, @user_id, @role, sqlc.narg(invited_by))
+SELECT w.id, @user_id, @role, sqlc.narg(invited_by)
+FROM workspaces w
+WHERE w.id = @workspace_id
+  AND w.deleted_at IS NULL
+FOR SHARE OF w
 RETURNING *;
 
 -- name: GetLiveWorkspaceMembership :one

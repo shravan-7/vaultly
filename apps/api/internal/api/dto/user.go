@@ -78,3 +78,26 @@ type EmailVerificationRequest struct {
 type VerifyEmailRequest struct {
 	Token string `json:"token" validate:"required"`
 }
+
+// UpdateProfileRequest changes the signed-in user's display name (Slice
+// 7.2). The service trims it and caps it at 100 characters.
+type UpdateProfileRequest struct {
+	FullName string `json:"fullName" validate:"required,max=400"`
+}
+
+// ChangePasswordRequest sets a new password (Slice 7.2), behind
+// re-verification. Same bounds as registration.
+type ChangePasswordRequest struct {
+	NewPassword string `json:"newPassword" validate:"required,min=12,max=128"`
+}
+
+// ChangeEmailRequest asks to move the account to a new address (Slice 7.2).
+type ChangeEmailRequest struct {
+	Email string `json:"email" validate:"required,email,max=254"`
+}
+
+// ConfirmEmailChangeRequest carries the token from the link sent to the
+// new address.
+type ConfirmEmailChangeRequest struct {
+	Token string `json:"token" validate:"required"`
+}

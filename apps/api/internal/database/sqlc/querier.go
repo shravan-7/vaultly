@@ -17,8 +17,17 @@ type Querier interface {
 	AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
+	// Only into a live workspace, holding it (FOR SHARE) until the transaction
+	// ends: deleting the owner's account locks it FOR UPDATE, so nobody joins
+	// between that deletion's "nobody else is here" check and its delete
+	// (Slice 7.2). No row: the workspace is gone.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
+	// Live accounts only: an instance whose every account was deleted
+	// (Slice 7.2) is set up again by the next one.
 	AnyUserExists(ctx context.Context) (bool, error)
+	// Spends a live token and returns what it changes. Conditional, so two
+	// requests racing with one link can't both apply it.
+	ClaimEmailChangeToken(ctx context.Context, tokenHash string) (ClaimEmailChangeTokenRow, error)
 	// The expiry job's warning (Slice 5.3): live secrets expiring within 7 days
 	// and not yet warned of are marked warned and returned, so each is warned of
 	// once per expiry date, even if two workers run at once (SKIP LOCKED).
@@ -66,6 +75,7 @@ type Querier interface {
 	// both win.
 	CreateAccessRequest(ctx context.Context, arg CreateAccessRequestParams) (AccessRequest, error)
 	CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error
+	CreateEmailChangeToken(ctx context.Context, arg CreateEmailChangeTokenParams) error
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
 	// Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
 	// nor revoked; an open invite may still have expired.
@@ -100,9 +110,15 @@ type Querier interface {
 	// Approve or reject a pending request. No row: it isn't pending (or isn't
 	// in this workspace).
 	DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (AccessRequest, error)
+	DeleteAllSavedFiltersForUser(ctx context.Context, userID pgtype.UUID) error
 	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
+	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
+	DeleteUserOAuthAccounts(ctx context.Context, userID pgtype.UUID) error
+	// A deleted account's sessions go entirely, with the addresses and
+	// browsers they recorded.
+	DeleteUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	// A person leaving or removed from a workspace takes their filters with them.
 	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
 	DeleteVaultExport(ctx context.Context, id pgtype.UUID) error
@@ -215,6 +231,9 @@ type Querier interface {
 	ListOAuthAccounts(ctx context.Context, userID pgtype.UUID) ([]OauthAccount, error)
 	// The workspace's open invites, newest first, with who sent each.
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
+	// The live workspaces the user owns that someone else also belongs to: an
+	// account can't be deleted while it holds one (they transfer it first).
+	ListOwnedWorkspacesWithOthers(ctx context.Context, userID pgtype.UUID) ([]ListOwnedWorkspacesWithOthersRow, error)
 	// One place's filters: a vault's, or (vault_id NULL) workspace search's.
 	ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error)
 	// Who is told that a secret expires: the workspace's current owners and
@@ -277,6 +296,9 @@ type Querier interface {
 	// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 	// roles nobody else is changing at the same time.
 	LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorkspaceMemberParams) (LockLiveWorkspaceMemberRow, error)
+	// Holds the user's live workspaces against anyone joining (who takes FOR
+	// SHARE) until the account deletion commits.
+	LockOwnedWorkspaces(ctx context.Context, ownerID pgtype.UUID) error
 	// Saved filter queries (Slice 5.5). Every query is scoped by workspace and
 	// owner: a filter is private to the person who made it.
 	// Serialises a person's writes in a workspace, so the limit holds when two
@@ -324,6 +346,7 @@ type Querier interface {
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
 	// can't be redeemed any more; the audit log keeps their history (ADR-036).
 	PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.Timestamptz) (int64, error)
+	PurgeExpiredEmailChangeTokens(ctx context.Context) (int64, error)
 	// Used or not, a verification token past its expiry can't be redeemed.
 	PurgeExpiredEmailVerificationTokens(ctx context.Context) (int64, error)
 	// Used or not, a reset token past its expiry can't be redeemed.
@@ -375,6 +398,8 @@ type Querier interface {
 	// password reset or a theft response, no old token is treated as a
 	// concurrent refresh.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
+	// A new request retires the older links, so only the newest one works.
+	RevokeEmailChangeTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int64, error)
 	// Ends the open invites one person sent in a workspace, except those for a
 	// role in keep_roles: when they leave or are removed (keep nothing), or are
@@ -382,6 +407,10 @@ type Querier interface {
 	RevokeOpenInvitesBy(ctx context.Context, arg RevokeOpenInvitesByParams) (int64, error)
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	RevokeShareLink(ctx context.Context, arg RevokeShareLinkParams) (int64, error)
+	RevokeUserEmailVerifications(ctx context.Context, userID pgtype.UUID) error
+	// The links a deleted account could still follow: resets and verifications
+	// (email changes go through RevokeEmailChangeTokens).
+	RevokeUserPasswordResets(ctx context.Context, userID pgtype.UUID) error
 	RevokeVaultGrant(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Every unrevoked grant a person holds in a workspace, when they stop being
 	// a member (Slice 2.6).
@@ -409,6 +438,10 @@ type Querier interface {
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
+	// The new address is proven: the link sent to it was followed.
+	SetUserEmail(ctx context.Context, arg SetUserEmailParams) (User, error)
+	// Account self-service (Slice 7.2, ADR-062).
+	SetUserFullName(ctx context.Context, arg SetUserFullNameParams) (User, error)
 	// Extends or shortens a live grant (Slice 3.3). The warning is re-armed, so
 	// the new end is warned of too.
 	SetVaultGrantExpiry(ctx context.Context, arg SetVaultGrantExpiryParams) (VaultMembership, error)
@@ -433,6 +466,11 @@ type Querier interface {
 	// Accepts a code's step only if it is later than any accepted before, so
 	// a code (or an earlier one) can't be replayed, even by two requests at once.
 	SpendTOTPStep(ctx context.Context, arg SpendTOTPStepParams) (int64, error)
+	// Deletes an account without deleting its row (ADR-062): vaults, secrets,
+	// versions and share links keep pointing at it. What identifies the person
+	// or lets anyone sign in as them is erased; "Deleted user" is what everyone
+	// else sees from now on.
+	TombstoneUser(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Into the trash. Its share links are revoked in the same statement, so they
 	// stay dead if the secret is restored (ADR-036). trashed is 0 when there was
 	// no such untrashed secret.
@@ -445,11 +483,15 @@ type Querier interface {
 	// Partial update: a NULL argument keeps the current value.
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
 	// What the worker's emails name: the requester, the vault and workspace.
+	// A requester who deleted their account (Slice 7.2) has no address to
+	// write to: the export reads as gone.
 	VaultExportContext(ctx context.Context, id pgtype.UUID) (VaultExportContextRow, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error)
 	// The requester withdraws their own pending request. No row: not theirs,
 	// or not pending.
 	WithdrawAccessRequest(ctx context.Context, arg WithdrawAccessRequestParams) (AccessRequest, error)
+	// A deleted account's pending requests (Slice 7.2).
+	WithdrawAllAccessRequestsBy(ctx context.Context, requesterID pgtype.UUID) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

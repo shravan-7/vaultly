@@ -28,6 +28,12 @@ const (
 	TemplatePasswordReset   Template = "password_reset"
 	TemplatePasswordChanged Template = "password_changed"
 	TemplateWorkspaceInvite Template = "workspace_invite"
+	// Account self-service (Slice 7.2).
+	TemplateEmailChange  Template = "email_change"
+	TemplateEmailChanged Template = "email_changed"
+	// The current address, when a change is asked for.
+	TemplateEmailChangeRequested Template = "email_change_requested"
+	TemplateAccountDeleted       Template = "account_deleted"
 	// Access requests (Slice 3.2, ADR-045).
 	TemplateAccessRequested Template = "access_requested"
 	TemplateAccessApproved  Template = "access_approved"
@@ -53,15 +59,19 @@ const (
 // subjects holds each template's subject line. A template without one is
 // unknown.
 var subjects = map[Template]string{
-	TemplateVerifyEmail:       "Verify your email for Vaultly",
-	TemplatePasswordReset:     "Reset your Vaultly password",
-	TemplatePasswordChanged:   "Your Vaultly password was changed",
-	TemplateTwoFactorEnabled:  "Two-factor authentication was turned on",
-	TemplateTwoFactorDisabled: "Two-factor authentication was turned off",
-	TemplateGoogleLinked:      "Google was linked to your Vaultly account",
-	TemplateGoogleUnlinked:    "Google was unlinked from your Vaultly account",
-	TemplateGitHubLinked:      "GitHub was linked to your Vaultly account",
-	TemplateGitHubUnlinked:    "GitHub was unlinked from your Vaultly account",
+	TemplateVerifyEmail:          "Verify your email for Vaultly",
+	TemplatePasswordReset:        "Reset your Vaultly password",
+	TemplatePasswordChanged:      "Your Vaultly password was changed",
+	TemplateEmailChange:          "Confirm your new email for Vaultly",
+	TemplateEmailChanged:         "Your Vaultly account's email was changed",
+	TemplateEmailChangeRequested: "Someone asked to change your Vaultly email",
+	TemplateAccountDeleted:       "Your Vaultly account was deleted",
+	TemplateTwoFactorEnabled:     "Two-factor authentication was turned on",
+	TemplateTwoFactorDisabled:    "Two-factor authentication was turned off",
+	TemplateGoogleLinked:         "Google was linked to your Vaultly account",
+	TemplateGoogleUnlinked:       "Google was unlinked from your Vaultly account",
+	TemplateGitHubLinked:         "GitHub was linked to your Vaultly account",
+	TemplateGitHubUnlinked:       "GitHub was unlinked from your Vaultly account",
 	// No code in the subject: it would show on a locked phone screen.
 	TemplateTwoFactorCode: "Your Vaultly verification code",
 	// Fixed, like every subject: no user-written text goes in a header.
@@ -121,6 +131,10 @@ type Data struct {
 
 	// Two-factor codes (Slice 4.3): the code itself.
 	Code string `json:"code,omitempty"`
+
+	// Email changed (Slice 7.2): the account's new address, told to the
+	// old one. A validated address, not free text.
+	NewEmail string `json:"newEmail,omitempty"`
 
 	// Grant expiry: when access to VaultName ends, or ended.
 	EndsAt string `json:"endsAt,omitempty"`

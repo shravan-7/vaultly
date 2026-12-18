@@ -55,6 +55,11 @@ BEGIN
     IF to_regclass('public.vault_exports') IS NOT NULL THEN
         GRANT DELETE ON vault_exports TO vaultly_app;
     END IF;
+    -- Email-change links (Slice 7.2) are tokens like the others: the
+    -- worker purges expired ones.
+    IF to_regclass('public.email_change_tokens') IS NOT NULL THEN
+        GRANT DELETE ON email_change_tokens TO vaultly_app;
+    END IF;
 END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE DELETE ON TABLES FROM vaultly_app;

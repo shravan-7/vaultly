@@ -57,7 +57,7 @@ WHERE workspace_id = @workspace_id
 -- last (permanent grants first), then by name.
 SELECT g.id, g.user_id, g.granted_by, g.expires_at, g.created_at,
        u.email, u.full_name, u.avatar_url, m.role,
-       COALESCE(gb.email, '')::text AS granted_by_email
+       (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email
 FROM vault_memberships g
 JOIN users u ON u.id = g.user_id
 JOIN workspace_memberships m
@@ -163,7 +163,7 @@ FOR UPDATE;
 -- vaults, by vault then person. Optional filters: one vault, one person,
 -- and grants ending before expiring_before.
 SELECT g.id, g.vault_id, v.name AS vault_name, g.user_id, u.email, u.full_name, u.avatar_url, m.role,
-       g.granted_by, COALESCE(gb.email, '')::text AS granted_by_email, g.created_at, g.expires_at,
+       g.granted_by, (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email, g.created_at, g.expires_at,
        g.access_request_id
 FROM vault_memberships g
 JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL

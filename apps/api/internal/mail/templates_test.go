@@ -27,6 +27,8 @@ func TestRender_Golden(t *testing.T) {
 		Reason: "Use <staging> instead",
 		// Two-factor codes only.
 		Code: "123456",
+		// Email changed only.
+		NewEmail: "ada.new@example.com",
 		// Grant expiry only.
 		EndsAt: "9 Dec 2026, 10:00 UTC",
 		// Share link opened only.

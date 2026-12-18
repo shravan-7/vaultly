@@ -33,6 +33,15 @@ const (
 	AccountEmailVerify          AccountEmailKind = "verify_email"
 	AccountEmailPasswordReset   AccountEmailKind = "password_reset"
 	AccountEmailPasswordChanged AccountEmailKind = "password_changed"
+	// Account self-service (Slice 7.2): the link that confirms a new
+	// address (sent to it), the notice to the old address once it's
+	// changed, and the notice that the account was deleted.
+	AccountEmailEmailChange AccountEmailKind = "email_change"
+	// AccountEmailEmailChangeRequested tells the current address that a
+	// move was asked for, before it happens.
+	AccountEmailEmailChangeRequested AccountEmailKind = "email_change_requested"
+	AccountEmailEmailChanged         AccountEmailKind = "email_changed"
+	AccountEmailAccountDeleted       AccountEmailKind = "account_deleted"
 )
 
 // AccountEmail is one account email to deliver: who gets it and, for the
@@ -47,6 +56,9 @@ type AccountEmail struct {
 	ExpiresAt time.Time
 	// Code is a one-time code the email shows (Slice 4.3, two-factor).
 	Code string
+	// NewEmail is the address an email_changed notice names: the old
+	// address learns where the account went (Slice 7.2).
+	NewEmail string
 }
 
 // AccountMailer hands an account email to the delivery pipeline. It returns
@@ -168,6 +180,54 @@ func (a *AccountEmails) Notify(ctx context.Context, kind AccountEmailKind, user 
 		return fmt.Errorf("%w: %q carries a token; use Send", errUnknownAccountEmail, kind)
 	}
 	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: kind, To: user.Email})
+}
+
+// SendEmailChange emails a link that confirms newEmail as user's address
+// (Slice 7.2). It goes to the new address, not the account's: following it
+// proves the address is theirs. Paced like Send; store records the token.
+func (a *AccountEmails) SendEmailChange(ctx context.Context, user *User, newEmail string, store func(ctx context.Context, token *opaquetoken.Token) error) error {
+	key := cooldownKey(AccountEmailEmailChange, user.ID)
+	started, retryAfter, err := a.cooldown.Start(ctx, key, AccountEmailCooldown)
+	switch {
+	case err != nil:
+		a.log.Warn("email cooldown unavailable; sending without it", zap.String("kind", string(AccountEmailEmailChange)), zap.Error(err))
+	case !started:
+		return &EmailCooldownError{RetryAfter: retryAfter}
+	}
+	send := func() error {
+		token, err := opaquetoken.Generate(EmailChangeTTL)
+		if err != nil {
+			return err
+		}
+		if err := store(ctx, token); err != nil {
+			return err
+		}
+		return a.mailer.SendAccountEmail(ctx, &AccountEmail{
+			Kind: AccountEmailEmailChange, To: newEmail, Token: token.Plain, ExpiresAt: token.ExpiresAt,
+		})
+	}
+	if err := send(); err != nil {
+		if started {
+			if relErr := a.cooldown.Release(ctx, key); relErr != nil {
+				a.log.Warn("failed to release email cooldown", zap.String("kind", string(AccountEmailEmailChange)), zap.Error(relErr))
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+// NotifyEmailChangeRequested tells the current address that someone asked
+// to move the account to newEmail (Slice 7.2), so a stranger's request is
+// noticed while the link can still be retired.
+func (a *AccountEmails) NotifyEmailChangeRequested(ctx context.Context, user *User, newEmail string) error {
+	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: AccountEmailEmailChangeRequested, To: user.Email, NewEmail: newEmail})
+}
+
+// NotifyEmailChanged tells the old address that the account now uses
+// newEmail (Slice 7.2). user is the account as it was.
+func (a *AccountEmails) NotifyEmailChanged(ctx context.Context, user *User, newEmail string) error {
+	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: AccountEmailEmailChanged, To: user.Email, NewEmail: newEmail})
 }
 
 // SendCode emails user a one-time code of kind, paced like Send, with a

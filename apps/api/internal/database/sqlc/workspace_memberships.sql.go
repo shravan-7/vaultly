@@ -14,25 +14,33 @@ import (
 const addWorkspaceMembership = `-- name: AddWorkspaceMembership :one
 
 INSERT INTO workspace_memberships (workspace_id, user_id, role, invited_by)
-VALUES ($1, $2, $3, $4)
+SELECT w.id, $1, $2, $3
+FROM workspaces w
+WHERE w.id = $4
+  AND w.deleted_at IS NULL
+FOR SHARE OF w
 RETURNING id, workspace_id, user_id, role, invited_by, joined_at, removed_at
 `
 
 type AddWorkspaceMembershipParams struct {
-	WorkspaceID pgtype.UUID   `json:"workspace_id"`
 	UserID      pgtype.UUID   `json:"user_id"`
 	Role        WorkspaceRole `json:"role"`
 	InvitedBy   pgtype.UUID   `json:"invited_by"`
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
 }
 
 // Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 // removed_at IS NULL; rows are never deleted.
+// Only into a live workspace, holding it (FOR SHARE) until the transaction
+// ends: deleting the owner's account locks it FOR UPDATE, so nobody joins
+// between that deletion's "nobody else is here" check and its delete
+// (Slice 7.2). No row: the workspace is gone.
 func (q *Queries) AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error) {
 	row := q.db.QueryRow(ctx, addWorkspaceMembership,
-		arg.WorkspaceID,
 		arg.UserID,
 		arg.Role,
 		arg.InvitedBy,
+		arg.WorkspaceID,
 	)
 	var i WorkspaceMembership
 	err := row.Scan(

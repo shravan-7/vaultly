@@ -59,6 +59,8 @@ type Handlers struct {
 	Export *handler.VaultExportHandler
 	Invite *handler.InviteHandler
 	Member *handler.MemberHandler
+	// Account serves account self-service (Slice 7.2).
+	Account *handler.AccountHandler
 	// Instance serves GET /instance: signup mode and setup (ADR-056).
 	Instance *handler.InstanceHandler
 }
@@ -173,6 +175,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			// the authenticated user, not the IP.
 			r.Use(limits.User)
 			r.Get("/users/me", h.User.GetMe)
+			mountAccount(r, h.Account, g.reverified)
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
 			r.Post("/auth/logout-all", h.User.LogoutAll)
@@ -251,6 +254,16 @@ func mountAuth(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g ga
 	}
 }
 
+// mountAccount mounts account self-service (Slice 7.2, ADR-062). The name
+// is not sensitive; the password, the email and deleting the account are,
+// so they need a recent re-verification (ADR-051).
+func mountAccount(r chi.Router, a *handler.AccountHandler, reverified func(http.Handler) http.Handler) {
+	r.Patch("/users/me", a.UpdateProfile)
+	r.With(reverified).Post("/users/me/password", a.ChangePassword)
+	r.With(reverified).Post("/users/me/email", a.RequestEmailChange)
+	r.With(reverified).Delete("/users/me", a.Delete)
+}
+
 // mountPublicAuth mounts the /auth routes that need no session: signing in
 // (with its two-factor step), refreshing, and the emailed-token flows.
 func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
@@ -275,6 +288,9 @@ func mountPublicAuth(r chi.Router, h *Handlers, limits RateLimits) {
 		// Email verification routes (no auth required)
 		r.Post("/email-verification/request", h.User.RequestEmailVerification)
 		r.Post("/verify-email", h.User.VerifyEmail)
+		// The link sent to a new address (Slice 7.2): the token is the
+		// proof, so it works from any device.
+		r.Post("/email-change/confirm", h.Account.ConfirmEmailChange)
 
 		// The second sign-in step (Slice 4.2): a challenge from a
 		// correct password, plus a code.

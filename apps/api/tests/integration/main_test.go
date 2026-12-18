@@ -259,7 +259,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	core, logs := observer.New(zap.DebugLevel)
 	logger := zap.New(core)
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
-	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor)
+	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor).WithEmailChanges(postgres.NewAccountStore(dbPool))
 	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions, refreshsuccessor.NewRedisStore(rdb))
 	// The real Redis-backed failed-login guard (ADR-027). Tests use unique
 	// emails, so their counters never collide.
@@ -376,7 +376,18 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Store: postgres.NewVaultExportStore(dbPool), Vaults: vaultStore, Audit: auditStore, Tx: transactor,
 		Queue: exportQueue, Storage: exportFiles, Keys: secretCipher, Log: logger,
 	})
+	memberSvc := service.NewMemberService(&service.MemberDeps{
+		Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
+		SavedFilters: postgres.NewSavedFilterStore(dbPool),
+	})
+	// Account self-service (Slice 7.2).
+	accountSvc := service.NewAccountService(&service.AccountDeps{
+		Users: userStore, Accounts: postgres.NewAccountStore(dbPool), Workspaces: postgres.NewWorkspaceStore(dbPool),
+		Members: memberSvc, Links: shareLinks, Sessions: sessions, Emails: accountEmails, Hasher: hasher,
+		Audit: auditStore, Tx: transactor, Signup: signup, Log: logger,
+	})
 	handlers := router.Handlers{
+		Account:   handler.NewAccountHandler(accountSvc, userHandler),
 		Instance:  handler.NewInstanceHandler(signup),
 		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
 		Health:    healthHandler,
@@ -397,10 +408,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		SavedFilter: handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
 		Invite:      handler.NewInviteHandler(inviteSvc),
 		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
-		Member: handler.NewMemberHandler(service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
-			SavedFilters: postgres.NewSavedFilterStore(dbPool),
-		})),
+		Member:      handler.NewMemberHandler(memberSvc),
 	}
 	mw := router.Middleware{
 		Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
