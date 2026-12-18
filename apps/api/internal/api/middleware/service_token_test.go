@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -39,7 +40,7 @@ func serveTokenAuth(t *testing.T, mw *middleware.AuthMiddleware, bearer string) 
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/vaults", http.NoBody)
 	req.Header.Set("Authorization", "Bearer "+bearer)
 	rec := httptest.NewRecorder()
-	mw.RequireAuthOrServiceToken()(next).ServeHTTP(rec, req)
+	mw.RequireAuthOrServiceToken(nil)(next).ServeHTTP(rec, req)
 	return rec, seen
 }
 
@@ -167,33 +168,44 @@ func TestByPrincipal(t *testing.T) {
 	assert.Equal(t, "tokens", rec.Header().Get("X-Limit"))
 }
 
-func TestServiceTokenBearers_LimitsOnlyTokenBearers(t *testing.T) {
-	var limited int
-	limit := func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			limited++
-			next.ServeHTTP(w, r)
-		})
-	}
-	h := middleware.ServiceTokenBearers(limit)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+// Only refused tokens spend an IP's failure budget; over it, the IP's
+// tokens are refused before the checker is asked (ADR-065).
+func TestRequireAuthOrServiceToken_FailureBudget(t *testing.T) {
+	stub := &serviceTokenStub{err: service.ErrInvalidServiceToken}
+	mw := middleware.NewAuthMiddleware(&tokenValidatorStub{}, &revocationCheckerStub{}).WithServiceTokens(stub)
+	budget := middleware.NewFailureBudget(newMemoryRateStore(), "token-fail", 2, time.Minute, zap.NewNop())
+	h := mw.RequireAuthOrServiceToken(budget)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	for _, c := range []struct {
-		auth    string
-		limited bool
-	}{
-		{"Bearer vlt_anything", true},
-		{"Bearer eyJhbGciOiJIUzI1NiJ9.e30.x", false},
-		{"", false},
-	} {
-		limited = 0
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/vaults", http.NoBody)
-		if c.auth != "" {
-			req.Header.Set("Authorization", c.auth)
-		}
+	serve := func(ip string) int {
+		stub.called = false
+		ctx := middleware.WithClientIP(t.Context(), ip)
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/vaults", http.NoBody)
+		req.Header.Set("Authorization", "Bearer vlt_guess")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
-		assert.Equal(t, http.StatusNoContent, rec.Code, c.auth)
-		assert.Equal(t, c.limited, limited == 1, c.auth)
+		return rec.Code
+	}
+
+	assert.Equal(t, http.StatusUnauthorized, serve("203.0.113.1"))
+	assert.Equal(t, http.StatusUnauthorized, serve("203.0.113.1"))
+	assert.Equal(t, http.StatusTooManyRequests, serve("203.0.113.1"))
+	assert.True(t, stub.called, "the refusal that spends the budget was looked up")
+	assert.Equal(t, http.StatusTooManyRequests, serve("203.0.113.1"))
+	assert.False(t, stub.called, "once over budget, nothing is looked up")
+	assert.Equal(t, http.StatusUnauthorized, serve("198.51.100.7"), "other IPs keep theirs")
+
+	// A working token spends nothing.
+	ok := &serviceTokenStub{id: service.ServiceTokenIdentity{ServiceAccountID: uuid.New(), TokenID: uuid.New()}}
+	okBudget := middleware.NewFailureBudget(newMemoryRateStore(), "token-fail", 1, time.Minute, zap.NewNop())
+	okH := middleware.NewAuthMiddleware(&tokenValidatorStub{}, &revocationCheckerStub{}).WithServiceTokens(ok).RequireAuthOrServiceToken(okBudget)(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }),
+	)
+	for range 3 {
+		req := httptest.NewRequestWithContext(middleware.WithClientIP(t.Context(), "203.0.113.9"), http.MethodGet, "/vaults", http.NoBody)
+		req.Header.Set("Authorization", "Bearer vlt_ok")
+		rec := httptest.NewRecorder()
+		okH.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusNoContent, rec.Code)
 	}
 }

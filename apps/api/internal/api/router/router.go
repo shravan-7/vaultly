@@ -35,10 +35,9 @@ type RateLimits struct {
 	User func(http.Handler) http.Handler
 	// Token is each service token's budget (Slice 8.1); nil uses User.
 	Token func(http.Handler) http.Handler
-	// TokenIP is a per-client-IP budget for requests that present a
-	// service token, spent before the token is looked up (Slice 8.1); nil
-	// skips it.
-	TokenIP func(http.Handler) http.Handler
+	// TokenFailures is each client IP's budget of refused service tokens
+	// (Slice 8.1); nil skips it.
+	TokenFailures *middleware.FailureBudget
 }
 
 // Handlers bundles the HTTP handlers the router mounts.
@@ -237,10 +236,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 // §8, layer 2).
 func mountWorkspaceGroup(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g gates) {
 	r.Group(func(r chi.Router) {
-		if limits.TokenIP != nil {
-			r.Use(middleware.ServiceTokenBearers(limits.TokenIP))
-		}
-		r.Use(mw.Auth.RequireAuthOrServiceToken())
+		r.Use(mw.Auth.RequireAuthOrServiceToken(limits.TokenFailures))
 		r.Use(middleware.ByPrincipal(limits.User, orDefault(limits.Token, limits.User)))
 		r.Use(g.verified)
 		r.Use(mw.Workspace)

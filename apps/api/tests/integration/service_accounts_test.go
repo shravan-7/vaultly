@@ -5,10 +5,12 @@ package integration
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -335,9 +337,11 @@ func TestServiceAccounts_NotPeople(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, res.statusCode, string(res.body))
 }
 
-// Tokens have their own budget: a busy CI job doesn't spend anyone else's.
+// Tokens have their own budget: a busy CI job doesn't spend anyone else's,
+// not even another token's from the same IP.
 func TestServiceAccounts_OwnRateLimit(t *testing.T) {
 	e := newSAEnv(t, "member")
+	other := e.createToken(t, e.sa, map[string]any{"name": "Other job"}).Token
 	scoped := userLimitedServer(t, 2)
 
 	get := func(opts ...requestOpt) int {
@@ -346,5 +350,30 @@ func TestServiceAccounts_OwnRateLimit(t *testing.T) {
 	assert.Equal(t, http.StatusOK, get(withBearer(e.token)))
 	assert.Equal(t, http.StatusOK, get(withBearer(e.token)))
 	assert.Equal(t, http.StatusTooManyRequests, get(withBearer(e.token)), "the token's budget is spent")
-	assert.Equal(t, http.StatusOK, get(withBearer(e.people["owner"].token), withWorkspace(e.ws)), "the owner's isn't")
+	assert.Equal(t, http.StatusOK, get(withBearer(other)), "another token's isn't, from the same IP")
+	assert.Equal(t, http.StatusOK, get(withBearer(e.people["owner"].token), withWorkspace(e.ws)), "nor the owner's")
+}
+
+// Guessing tokens spends the guesser's IP budget of refusals; over it,
+// tokens from that IP are refused before any lookup until the window
+// resets. People's sessions aren't affected.
+func TestServiceAccounts_RefusedTokensBudget(t *testing.T) {
+	e := newSAEnv(t, "member")
+	srv := httptest.NewServer(app.buildRouter("token-fail-it-"+uuid.NewString(), 2, 100_000))
+	t.Cleanup(srv.Close)
+	scoped := *app
+	scoped.server = srv
+
+	get := func(bearer string, opts ...requestOpt) int {
+		return scoped.do(t, http.MethodGet, "/api/v1/vaults", nil, append(opts, withBearer(bearer))...).statusCode
+	}
+	guess := "vlt_" + strings.Repeat("B", 43)
+	assert.Equal(t, http.StatusOK, get(e.token), "working tokens spend nothing")
+	assert.Equal(t, http.StatusOK, get(e.token))
+	assert.Equal(t, http.StatusOK, get(e.token))
+	assert.Equal(t, http.StatusUnauthorized, get(guess))
+	assert.Equal(t, http.StatusUnauthorized, get(guess))
+	assert.Equal(t, http.StatusTooManyRequests, get(guess), "the refusal budget is spent")
+	assert.Equal(t, http.StatusTooManyRequests, get(e.token), "the IP is refused before any lookup")
+	assert.Equal(t, http.StatusOK, get(e.people["owner"].token, withWorkspace(e.ws)), "people aren't")
 }

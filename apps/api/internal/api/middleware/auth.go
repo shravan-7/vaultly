@@ -83,7 +83,9 @@ func (m *AuthMiddleware) RequireAuth() func(http.Handler) http.Handler {
 // behind it; everywhere else RequireAuth refuses a token as an invalid JWT.
 // A token puts its account's id on the context as the user, and the token
 // on the context for RequireWorkspace, the rate limit and the audit log.
-func (m *AuthMiddleware) RequireAuthOrServiceToken() func(http.Handler) http.Handler {
+// failures (nil for none) spends each refused token from the client's IP
+// budget, and refuses an IP over it before any lookup.
+func (m *AuthMiddleware) RequireAuthOrServiceToken(failures *FailureBudget) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			bearer, err := ParseBearerToken(r.Header.Get("Authorization"))
@@ -93,10 +95,15 @@ func (m *AuthMiddleware) RequireAuthOrServiceToken() func(http.Handler) http.Han
 				}
 				return
 			}
+			if failures.refuseIfBlocked(w, r) {
+				return
+			}
 			id, err := m.serviceTokens.Authenticate(r.Context(), bearer)
 			switch {
 			case errors.Is(err, service.ErrInvalidServiceToken):
-				response.Error(w, apperrors.Unauthorized("Invalid, expired or revoked token"))
+				if !failures.fail(w, r) {
+					response.Error(w, apperrors.Unauthorized("Invalid, expired or revoked token"))
+				}
 				return
 			case err != nil:
 				response.Error(w, apperrors.Internal(err, "Failed to verify the token."))
