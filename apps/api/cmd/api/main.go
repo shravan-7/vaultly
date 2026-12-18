@@ -18,6 +18,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/router"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/devicelogin"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/healthcheck"
 	"github.com/shravan-7/vaultly/internal/jobs"
@@ -186,6 +187,10 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		ServiceAccounts: handler.NewServiceAccountHandler(service.NewServiceAccountService(
 			postgres.NewServiceAccountStore(db), postgres.NewTransactor(db), postgres.NewAuditStore(db),
 		)),
+		// The CLI's browser sign-in (Slice 8.2, ADR-066).
+		DeviceLogin: handler.NewDeviceLoginHandler(
+			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb.Client)), userHandler, svcs.user, cfg.AppWebURL,
+		),
 	}
 }
 

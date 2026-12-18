@@ -44,6 +44,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/devicelogin"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
@@ -419,6 +420,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Member:      handler.NewMemberHandler(memberSvc),
 		ServiceAccounts: handler.NewServiceAccountHandler(
 			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),
+		),
+		DeviceLogin: handler.NewDeviceLoginHandler(
+			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb)), userHandler, userSvc, cfg.AppWebURL,
 		),
 	}
 	mw := router.Middleware{

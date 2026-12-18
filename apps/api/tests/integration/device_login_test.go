@@ -1,0 +1,137 @@
+//go:build integration
+
+package integration
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/api/dto"
+)
+
+// The CLI's browser sign-in (Slice 8.2, ADR-066).
+
+const cliUserAgent = "vaultly-cli/0.0.0-test (Linux; amd64)"
+
+func startDeviceLogin(t *testing.T) dto.DeviceLoginStartResponse {
+	t.Helper()
+	res := app.do(t, http.MethodPost, "/api/v1/auth/device", nil, withUserAgent(cliUserAgent))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var start dto.DeviceLoginStartResponse
+	decodeData(t, res.body, &start)
+	return start
+}
+
+func pollDeviceLogin(t *testing.T, deviceCode string) response {
+	t.Helper()
+	return app.do(t, http.MethodPost, "/api/v1/auth/device/token",
+		map[string]string{"deviceCode": deviceCode}, withUserAgent(cliUserAgent))
+}
+
+// newPerson registers and signs in someone, returning their access token.
+func newPerson(t *testing.T) string {
+	t.Helper()
+	email := uniqueEmail()
+	app.register(t, email)
+	token, _ := app.login(t, email, testPassword)
+	return token
+}
+
+func TestDeviceLogin_ApprovedSignsTheCLIIn(t *testing.T) {
+	person := newPerson(t)
+	start := startDeviceLogin(t)
+	assert.Regexp(t, `^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$`, start.UserCode)
+	assert.True(t, strings.HasSuffix(start.VerificationURI, "/device"), start.VerificationURI)
+	assert.Equal(t, start.VerificationURI+"?code="+start.UserCode, start.VerificationURIComplete)
+	assert.Equal(t, 600, start.ExpiresIn)
+	assert.Equal(t, 5, start.Interval)
+
+	// Waiting, and polled too soon.
+	res := pollDeviceLogin(t, start.DeviceCode)
+	assert.Equal(t, http.StatusBadRequest, res.statusCode)
+	assert.Contains(t, string(res.body), "authorization_pending")
+	res = pollDeviceLogin(t, start.DeviceCode)
+	assert.Contains(t, string(res.body), "slow_down")
+
+	// The person sees which CLI asks, typed however they like.
+	typed := strings.ToLower(strings.ReplaceAll(start.UserCode, "-", " "))
+	res = app.authed(t, person, http.MethodGet, "/auth/device/"+typed, nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var shown dto.DeviceLoginRequestResponse
+	decodeData(t, res.body, &shown)
+	assert.Equal(t, start.UserCode, shown.UserCode)
+	assert.Equal(t, "Vaultly CLI on Linux", shown.Client)
+
+	// Approving signs a device in, so it needs a recent re-verification.
+	res = app.authed(t, person, http.MethodPost, "/auth/device/"+start.UserCode+"/approve", nil)
+	require.Equal(t, http.StatusForbidden, res.statusCode, string(res.body))
+	assert.Contains(t, string(res.body), "reverification_required")
+	app.reverify(t, person)
+	res = app.authed(t, person, http.MethodPost, "/auth/device/"+start.UserCode+"/approve", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+
+	// Decided: the code no longer shows or decides anything.
+	res = app.authed(t, person, http.MethodGet, "/auth/device/"+start.UserCode, nil)
+	assert.Equal(t, http.StatusNotFound, res.statusCode, string(res.body))
+	res = app.authed(t, person, http.MethodPost, "/auth/device/"+start.UserCode+"/deny", nil)
+	assert.Equal(t, http.StatusNotFound, res.statusCode, string(res.body))
+
+	// The CLI's next poll, after the interval, gets a session, once.
+	time.Sleep(time.Duration(start.Interval)*time.Second + 100*time.Millisecond)
+	res = pollDeviceLogin(t, start.DeviceCode)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Empty(t, res.header.Values("Set-Cookie"), "the CLI gets no cookies")
+	var session dto.CLISessionResponse
+	decodeData(t, res.body, &session)
+	require.NotEmpty(t, session.AccessToken)
+	require.NotEmpty(t, session.RefreshToken)
+	res = pollDeviceLogin(t, start.DeviceCode)
+	assert.Contains(t, string(res.body), "expired_token", "a device code yields one session")
+
+	res = app.authed(t, session.AccessToken, http.MethodGet, "/users/me", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+
+	// It's an ordinary session: listed as the CLI.
+	res = app.authed(t, person, http.MethodGet, "/users/me/sessions", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Contains(t, string(res.body), "Vaultly CLI")
+
+	// It refreshes with the token in the body, rotating it.
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh",
+		map[string]string{"refreshToken": session.RefreshToken}, withUserAgent(cliUserAgent))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Empty(t, res.header.Values("Set-Cookie"), "a body refresh sets no cookie")
+	var refreshed dto.RefreshTokenResponse
+	decodeData(t, res.body, &refreshed)
+	require.NotEmpty(t, refreshed.RefreshToken)
+	assert.NotEqual(t, session.RefreshToken, refreshed.RefreshToken)
+	res = app.authed(t, refreshed.AccessToken, http.MethodGet, "/users/me", nil)
+	assert.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+}
+
+func TestDeviceLogin_DeniedAndUnknown(t *testing.T) {
+	person := newPerson(t)
+	start := startDeviceLogin(t)
+
+	res := app.authed(t, person, http.MethodPost, "/auth/device/"+start.UserCode+"/deny", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	res = pollDeviceLogin(t, start.DeviceCode)
+	assert.Equal(t, http.StatusBadRequest, res.statusCode)
+	assert.Contains(t, string(res.body), "access_denied")
+
+	for _, code := range []string{"BCDF-GHJK", "nope", "AAAA-AAAA", strings.Repeat("B", 200)} {
+		res = app.authed(t, person, http.MethodGet, "/auth/device/"+code, nil)
+		assert.Equalf(t, http.StatusNotFound, res.statusCode, "%s: %s", code, res.body)
+	}
+	res = pollDeviceLogin(t, "made-up")
+	assert.Contains(t, string(res.body), "expired_token")
+
+	// Seeing or deciding needs a person signed in.
+	res = app.do(t, http.MethodGet, "/api/v1/auth/device/"+start.UserCode, nil)
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode, string(res.body))
+}
