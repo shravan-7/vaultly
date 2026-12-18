@@ -35,14 +35,14 @@ function expectHardened(headers: Record<string, string>): string {
 test("public pages carry the headers, with a fresh nonce each time", async ({ page }) => {
   const violations = cspViolations(page);
   const nonces = new Set<string>();
-  for (const path of ["/", "/signin", "/signup", "/share/not-a-real-token"]) {
+  for (const path of ["/", "/signin", "/signup", "/share/not-a-real-token", "/no-such-page"]) {
     const res = await page.goto(path);
     if (!res) throw new Error(`no response for ${path}`);
     const nonce = /'nonce-([^']+)'/.exec(expectHardened(res.headers()))?.[1];
     expect(nonce, path).toBeTruthy();
     nonces.add(nonce ?? "");
   }
-  expect(nonces.size).toBe(4);
+  expect(nonces.size).toBe(5);
   // The app's own scripts, the theme script among them, all ran.
   expect(violations).toEqual([]);
 });
