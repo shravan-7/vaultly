@@ -1,0 +1,15 @@
+Hi,
+
+Your Vaultly account was just signed in to from a browser it hasn't used before:
+
+  Firefox on Linux, from 203.0.113.7, at 9 Dec 2026, 10:00 UTC
+
+If this was you, there's nothing more to do.
+
+If it wasn't, someone has your password. Sign that session out and change your password:
+https://app.vaultly.test/verify-email#token=abc123
+
+You can turn these emails off in Settings, Security.
+
+--
+Vaultly. We never ask for your password by email.

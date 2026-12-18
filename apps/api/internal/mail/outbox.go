@@ -64,6 +64,8 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	// Before the change: resetting the password ends the link (ADR-062).
 	service.AccountEmailEmailChangeRequested: {TemplateEmailChangeRequested, forgotPasswordPath},
 	service.AccountEmailAccountDeleted:       {TemplateAccountDeleted, "/"},
+	// A new browser signed in (Slice 7.3): review the sessions.
+	service.AccountEmailNewSignIn: {TemplateNewSignIn, "/settings/security"},
 	// Two-factor notices (Slice 4.2): if it wasn't you, reset the password.
 	service.AccountEmailTwoFactorEnabled:  {TemplateTwoFactorEnabled, forgotPasswordPath},
 	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},
@@ -105,6 +107,11 @@ func (o *Outbox) SendAccountEmail(ctx context.Context, e *service.AccountEmail) 
 		data.ExpiresIn = humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute))
 	}
 	data.NewEmail = e.NewEmail
+	if e.SignIn != nil {
+		data.Browser = clip(e.SignIn.Browser, inviteTextMax)
+		data.IPAddress = e.SignIn.IPAddress
+		data.OpenedAt = e.SignIn.At.UTC().Format("2 Jan 2006, 15:04 UTC")
+	}
 	if e.Code != "" {
 		data.Code = e.Code
 		data.ExpiresIn = humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute))

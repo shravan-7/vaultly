@@ -34,6 +34,8 @@ const (
 	// The current address, when a change is asked for.
 	TemplateEmailChangeRequested Template = "email_change_requested"
 	TemplateAccountDeleted       Template = "account_deleted"
+	// A new browser signed in (Slice 7.3).
+	TemplateNewSignIn Template = "new_sign_in"
 	// Access requests (Slice 3.2, ADR-045).
 	TemplateAccessRequested Template = "access_requested"
 	TemplateAccessApproved  Template = "access_approved"
@@ -66,6 +68,7 @@ var subjects = map[Template]string{
 	TemplateEmailChanged:         "Your Vaultly account's email was changed",
 	TemplateEmailChangeRequested: "Someone asked to change your Vaultly email",
 	TemplateAccountDeleted:       "Your Vaultly account was deleted",
+	TemplateNewSignIn:            "New sign-in to your Vaultly account",
 	TemplateTwoFactorEnabled:     "Two-factor authentication was turned on",
 	TemplateTwoFactorDisabled:    "Two-factor authentication was turned off",
 	TemplateGoogleLinked:         "Google was linked to your Vaultly account",
@@ -135,6 +138,10 @@ type Data struct {
 	// Email changed (Slice 7.2): the account's new address, told to the
 	// old one. A validated address, not free text.
 	NewEmail string `json:"newEmail,omitempty"`
+
+	// A new sign-in (Slice 7.3): the client's IP. Browser and OpenedAt
+	// (when) are shared with the share-link email.
+	IPAddress string `json:"ipAddress,omitempty"`
 
 	// Grant expiry: when access to VaultName ends, or ended.
 	EndsAt string `json:"endsAt,omitempty"`

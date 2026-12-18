@@ -428,16 +428,18 @@ type PasswordReset struct {
 }
 
 type RefreshToken struct {
-	ID        pgtype.UUID        `json:"id"`
-	UserID    pgtype.UUID        `json:"user_id"`
-	TokenHash string             `json:"token_hash"`
-	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
-	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
-	IpAddress *netip.Addr        `json:"ip_address"`
-	UserAgent pgtype.Text        `json:"user_agent"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	RotatedAt pgtype.Timestamptz `json:"rotated_at"`
-	FamilyID  pgtype.UUID        `json:"family_id"`
+	ID               pgtype.UUID        `json:"id"`
+	UserID           pgtype.UUID        `json:"user_id"`
+	TokenHash        string             `json:"token_hash"`
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt        pgtype.Timestamptz `json:"revoked_at"`
+	IpAddress        *netip.Addr        `json:"ip_address"`
+	UserAgent        pgtype.Text        `json:"user_agent"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	RotatedAt        pgtype.Timestamptz `json:"rotated_at"`
+	FamilyID         pgtype.UUID        `json:"family_id"`
+	SessionStartedAt pgtype.Timestamptz `json:"session_started_at"`
+	SignedOutAt      pgtype.Timestamptz `json:"signed_out_at"`
 }
 
 type RevokedAccessToken struct {
@@ -534,6 +536,7 @@ type User struct {
 	AccessTokensRevokedAt pgtype.Timestamptz `json:"access_tokens_revoked_at"`
 	TotpPendingSecretEnc  pgtype.Text        `json:"totp_pending_secret_enc"`
 	TotpLastStep          pgtype.Int8        `json:"totp_last_step"`
+	NotifyNewSignIn       bool               `json:"notify_new_sign_in"`
 }
 
 type UserBackupCode struct {
@@ -541,6 +544,13 @@ type UserBackupCode struct {
 	UserID    pgtype.UUID        `json:"user_id"`
 	CodeHash  string             `json:"code_hash"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type UserDevice struct {
+	UserID      pgtype.UUID        `json:"user_id"`
+	DeviceHash  string             `json:"device_hash"`
+	FirstSeenAt pgtype.Timestamptz `json:"first_seen_at"`
+	LastSeenAt  pgtype.Timestamptz `json:"last_seen_at"`
 }
 
 type Vault struct {

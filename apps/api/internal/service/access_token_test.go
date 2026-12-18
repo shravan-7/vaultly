@@ -26,11 +26,11 @@ func TestAccessTokenService_Revoke_DenylistsOnlyThatToken(t *testing.T) {
 	// Idempotent: a repeated logout is a no-op, not an error.
 	require.NoError(t, svc.Revoke(ctx, loggedOut, userID, time.Now().Add(15*time.Minute)))
 
-	revoked, err := svc.IsRevoked(ctx, loggedOut, userID, iat)
+	revoked, err := svc.IsRevoked(ctx, loggedOut, userID, iat, nil)
 	require.NoError(t, err)
 	assert.True(t, revoked, "the logged-out token is revoked")
 
-	revoked, err = svc.IsRevoked(ctx, otherDevice, userID, iat)
+	revoked, err = svc.IsRevoked(ctx, otherDevice, userID, iat, nil)
 	require.NoError(t, err)
 	assert.False(t, revoked, "logout ends only its own session, not the user's other devices")
 }
@@ -58,7 +58,7 @@ func TestAccessTokenService_RevokeAllForUser_CutoffSemantics(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			revoked, err := svc.IsRevoked(ctx, uuid.New(), userID, tc.iat)
+			revoked, err := svc.IsRevoked(ctx, uuid.New(), userID, tc.iat, nil)
 			require.NoError(t, err)
 			assert.Equal(t, tc.revoked, revoked)
 		})
@@ -70,6 +70,6 @@ func TestAccessTokenService_IsRevoked_PropagatesStoreError(t *testing.T) {
 	store.Err = errors.New("db down")
 	svc := service.NewAccessTokenService(store, zap.NewNop())
 
-	_, err := svc.IsRevoked(context.Background(), uuid.New(), uuid.New(), time.Now())
+	_, err := svc.IsRevoked(context.Background(), uuid.New(), uuid.New(), time.Now(), nil)
 	assert.Error(t, err, "an outage must surface, never read as 'not revoked'")
 }

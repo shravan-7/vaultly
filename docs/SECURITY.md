@@ -231,6 +231,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054).
 | ----------------------------- | --------------------------------------------------------------------------- |
 | User logs out                 | Current refresh token revoked (`revoked_at = now()`); presented access token denylisted by `jti` |
 | User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
+| User signs one session out    | `DELETE /users/me/sessions/{id}` (Slice 7.3, ADR-063): that family's refresh tokens revoked and marked `signed_out_at`; its access tokens stop at once (below). "Sign out everywhere else" does the same for every family but the caller's. The signed-out browser's next refresh is refused as invalid, not treated as a replay, so it ends nothing else |
 | User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction |
 | Admin removes member          | All sessions ended; active WS connection force-closed _(flow not built yet; must call `SessionRevoker`)_ |
 | Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh (another tab, or a response the browser never got). It gets the same successor back (kept in Redis, sealed under a key derived from the old token), or `409 refresh_superseded` if that's gone, without ending anything (ADR-037) |
@@ -256,6 +257,9 @@ authenticated request:
   revoked token until its `exp`. Logout revokes only its own token, so other
   devices stay signed in. Expired rows are removed by the worker's scheduled
   token purge (ADR-029).
+- **Signed-out session (Slice 7.3):** a token whose `rti` (the refresh
+  token it was minted with) belongs to a session its owner signed out is
+  rejected: signing out marks every row of the family `signed_out_at`.
 - **Per-user cutoff:** `users.access_tokens_revoked_at` rejects every token with
   `iat <=` the cutoff. JWT `iat` is whole seconds, so a token issued in the same
   second as the cutoff is treated as revoked (fail closed). The cutoff only ever
@@ -266,6 +270,21 @@ authenticated request:
 - **Ending all sessions:** replay detection, password change, and
   `POST /auth/logout-all` set the cutoff through `SessionRevoker` (ADR-025).
   Member removal and 2FA disable must use it too when they are built.
+
+### 3.5a Active Sessions and New Browsers (Slice 7.3, ADR-063)
+
+Settings → Security lists the account's live sessions (refresh-token
+families): browser and OS from the user agent, the IP address, when the
+session began (`session_started_at`, carried through rotation) and when it
+was last used (its latest refresh). Any other session can be signed out.
+
+A sign-in marks the browser with `vaultly_device`, a random 256-bit cookie
+(HttpOnly, SameSite=Strict, Secure outside development, 400 days) stored
+only as its SHA-256 in `user_devices`. The first sign-in from a browser
+the account hasn't used emails the owner (browser, IP, time), except for
+the account's very first browser, and unless they turned it off. The
+cookie proves nothing and unlocks nothing: deleting it only means the next
+sign-in from that browser is reported as new.
 
 ### 3.6 Account Enumeration
 

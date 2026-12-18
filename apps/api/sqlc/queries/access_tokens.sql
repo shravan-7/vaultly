@@ -27,4 +27,12 @@ SELECT (
           AND u.access_tokens_revoked_at IS NOT NULL
           AND u.access_tokens_revoked_at >= sqlc.arg(issued_at)::timestamptz
     )
+    -- Or its session was signed out (Slice 7.3): the token's rti names the
+    -- refresh token it was minted with, and signing out marks every row
+    -- of the family.
+    OR EXISTS (
+        SELECT 1 FROM refresh_tokens t
+        WHERE t.id = sqlc.narg(refresh_token_id)::uuid
+          AND t.signed_out_at IS NOT NULL
+    )
 )::boolean AS revoked;

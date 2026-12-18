@@ -46,7 +46,7 @@ type revocationCheckerStub struct {
 	issuedAt time.Time
 }
 
-func (s *revocationCheckerStub) IsRevoked(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error) {
+func (s *revocationCheckerStub) IsRevoked(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time, _ *uuid.UUID) (bool, error) {
 	s.called = true
 	s.jti, s.userID, s.issuedAt = jti, userID, issuedAt
 	return s.revoked, s.err

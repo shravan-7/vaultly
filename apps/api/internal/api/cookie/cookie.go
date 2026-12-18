@@ -76,3 +76,45 @@ func (rc *RefreshCookie) Get(r *http.Request) string {
 	}
 	return c.Value
 }
+
+// DeviceCookieName marks a browser across sign-ins (Slice 7.3): a random
+// token, stored hashed, so a sign-in from a browser the account hasn't
+// used before can be told apart and emailed about. It proves nothing and
+// unlocks nothing.
+const DeviceCookieName = "vaultly_device"
+
+// deviceCookieTTL is the longest lifetime browsers accept (400 days).
+const deviceCookieTTL = 400 * 24 * time.Hour
+
+// DeviceCookie is the device marker's policy: HttpOnly, SameSite=Strict,
+// Path "/", Secure outside development, like the refresh cookie.
+type DeviceCookie struct {
+	secure bool
+}
+
+// NewDeviceCookie builds the device cookie policy for the environment.
+func NewDeviceCookie(appEnv string) *DeviceCookie {
+	return &DeviceCookie{secure: appEnv != envDevelopment}
+}
+
+// Set writes the device marker, renewing its lifetime.
+func (dc *DeviceCookie) Set(w http.ResponseWriter, token string) {
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is derived from appEnv, as for the refresh cookie
+		Name:     DeviceCookieName,
+		Value:    token,
+		MaxAge:   int(deviceCookieTTL.Seconds()),
+		Path:     "/",
+		Secure:   dc.secure,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	})
+}
+
+// Get reads the device marker, or "".
+func (dc *DeviceCookie) Get(r *http.Request) string {
+	c, err := r.Cookie(DeviceCookieName)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}

@@ -17,9 +17,10 @@ RETURNING *;
 
 -- name: CreateRefreshToken :one
 -- family_id is the session (ADR-051): new for a sign-in, carried over on
--- rotation.
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+-- rotation, and with it when the session began (Slice 7.3).
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id, session_started_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+        COALESCE((SELECT min(f.session_started_at) FROM refresh_tokens f WHERE f.family_id = $6), now()))
 RETURNING *;
 
 -- Returns the row for a hash REGARDLESS of revoked/expired state. The

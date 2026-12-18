@@ -53,7 +53,7 @@ func (s *AccessTokenStore) RevokeAllForUser(_ context.Context, userID uuid.UUID,
 	return nil
 }
 
-func (s *AccessTokenStore) IsRevoked(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error) {
+func (s *AccessTokenStore) IsRevoked(_ context.Context, jti, userID uuid.UUID, issuedAt time.Time, _ *uuid.UUID) (bool, error) {
 	if s.Err != nil {
 		return false, s.Err
 	}

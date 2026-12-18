@@ -35,6 +35,9 @@ type UserResponse struct {
 	// HasPassword: false for an account made with Google until its owner
 	// sets one (Slice 4.6).
 	HasPassword bool `json:"hasPassword"`
+	// NotifyNewSignIn: a sign-in from a browser the account hasn't used
+	// before is emailed (Slice 7.3).
+	NotifyNewSignIn bool `json:"notifyNewSignIn"`
 }
 
 // RegisterResponse represents the successful registration response
@@ -100,4 +103,22 @@ type ChangeEmailRequest struct {
 // new address.
 type ConfirmEmailChangeRequest struct {
 	Token string `json:"token" validate:"required"`
+}
+
+// SessionResponse is one of the caller's live sessions (Slice 7.3).
+type SessionResponse struct {
+	ID string `json:"id"`
+	// Browser is "Firefox on Linux", from the user agent.
+	Browser    string `json:"browser"`
+	UserAgent  string `json:"userAgent"`
+	IPAddress  string `json:"ipAddress"`
+	StartedAt  string `json:"startedAt"`
+	LastUsedAt string `json:"lastUsedAt"`
+	// Current: the session asking.
+	Current bool `json:"current"`
+}
+
+// PreferencesRequest sets the caller's account preferences (Slice 7.3).
+type PreferencesRequest struct {
+	NotifyNewSignIn *bool `json:"notifyNewSignIn" validate:"required"`
 }

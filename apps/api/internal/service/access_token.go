@@ -55,6 +55,6 @@ func (s *AccessTokenService) RevokeAllForUser(ctx context.Context, userID uuid.U
 // as a cutoff cannot be ordered against it and is treated as revoked (fail
 // closed). In practice that only affects a token minted within one second
 // after a password reset; the client's refresh path recovers.
-func (s *AccessTokenService) IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error) {
-	return s.store.IsRevoked(ctx, jti, userID, issuedAt)
+func (s *AccessTokenService) IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error) {
+	return s.store.IsRevoked(ctx, jti, userID, issuedAt, refreshTokenID)
 }

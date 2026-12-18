@@ -99,6 +99,23 @@ type UserHandler struct {
 	log            *zap.Logger
 	// twoFactor starts the second sign-in step (Slice 4.2); nil: none.
 	twoFactor TwoFactorChallenger
+	// signIns notices browsers the account hasn't used (Slice 7.3); nil:
+	// none.
+	signIns      SignInNoter
+	deviceCookie *cookie.DeviceCookie
+}
+
+// SignInNoter records a sign-in from a browser and returns the device
+// token it should hold. *service.SessionListService satisfies it.
+type SignInNoter interface {
+	NoteSignIn(ctx context.Context, user *service.User, deviceToken, ip, userAgent string) string
+}
+
+// WithSignInNotices makes every new session note its browser, and email
+// the owner about one the account hasn't used before (Slice 7.3).
+func (h *UserHandler) WithSignInNotices(n SignInNoter) *UserHandler {
+	h.signIns = n
+	return h
 }
 
 // TwoFactorChallenger starts a two-factor sign-in challenge.
@@ -125,6 +142,7 @@ func NewUserHandler(userService UserService, refreshService RefreshService, acce
 		sessions:       sessions,
 		tokenManager:   tokenManager,
 		refreshCookie:  cookie.NewRefreshCookie(cfg.AppEnv),
+		deviceCookie:   cookie.NewDeviceCookie(cfg.AppEnv),
 		cfg:            cfg,
 		log:            log,
 	}
@@ -195,6 +213,7 @@ func userResponse(u *service.User) dto.UserResponse {
 		ID: u.ID.String(), Email: u.Email, FullName: u.FullName,
 		EmailVerified: u.EmailVerified, CreatedAt: formatTime(u.CreatedAt),
 		TwoFactorEnabled: u.TwoFactorEnabled(), HasPassword: u.HasPassword(),
+		NotifyNewSignIn: u.NotifyNewSignIn,
 	}
 }
 
@@ -229,6 +248,11 @@ func (h *UserHandler) newSession(w http.ResponseWriter, r *http.Request, user *s
 	// Set the refresh-token cookie — HttpOnly; Secure; SameSite=Strict per
 	// SECURITY.md §3.2 — through the owning cookie module.
 	h.refreshCookie.Set(w, refreshToken.Token, h.cfg.JWTRefreshTTL)
+	if h.signIns != nil {
+		device := h.signIns.NoteSignIn(r.Context(), user, h.deviceCookie.Get(r),
+			middleware.ClientIPFromContext(r.Context()), r.Header.Get("User-Agent"))
+		h.deviceCookie.Set(w, device)
+	}
 	return dto.LoginResponse{
 		AccessToken: accessToken,
 		ExpiresAt:   formatTime(refreshToken.ExpiresAt),

@@ -20,13 +20,22 @@ SELECT (
           AND u.access_tokens_revoked_at IS NOT NULL
           AND u.access_tokens_revoked_at >= $3::timestamptz
     )
+    -- Or its session was signed out (Slice 7.3): the token's rti names the
+    -- refresh token it was minted with, and signing out marks every row
+    -- of the family.
+    OR EXISTS (
+        SELECT 1 FROM refresh_tokens t
+        WHERE t.id = $4::uuid
+          AND t.signed_out_at IS NOT NULL
+    )
 )::boolean AS revoked
 `
 
 type IsAccessTokenRevokedParams struct {
-	Jti      pgtype.UUID        `json:"jti"`
-	UserID   pgtype.UUID        `json:"user_id"`
-	IssuedAt pgtype.Timestamptz `json:"issued_at"`
+	Jti            pgtype.UUID        `json:"jti"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	IssuedAt       pgtype.Timestamptz `json:"issued_at"`
+	RefreshTokenID pgtype.UUID        `json:"refresh_token_id"`
 }
 
 // The per-request check: a token is revoked if its jti is denylisted, or if it
@@ -34,7 +43,12 @@ type IsAccessTokenRevokedParams struct {
 // which JWTs carry at second precision, so a token minted in the same second as
 // the cutoff is treated as revoked (fail closed). See ADR-024.
 func (q *Queries) IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isAccessTokenRevoked, arg.Jti, arg.UserID, arg.IssuedAt)
+	row := q.db.QueryRow(ctx, isAccessTokenRevoked,
+		arg.Jti,
+		arg.UserID,
+		arg.IssuedAt,
+		arg.RefreshTokenID,
+	)
 	var revoked bool
 	err := row.Scan(&revoked)
 	return revoked, err

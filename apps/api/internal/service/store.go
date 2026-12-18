@@ -42,6 +42,9 @@ type User struct {
 	TOTPEnabled bool
 	// EmailOTPEnabled: a code by email works as the second step (4.3).
 	EmailOTPEnabled bool
+	// NotifyNewSignIn: email the owner when a browser the account hasn't
+	// used before signs in (Slice 7.3).
+	NotifyNewSignIn bool
 	CreatedAt       time.Time
 }
 
@@ -87,6 +90,9 @@ type StoredRefreshToken struct {
 	// FamilyID is the session the token belongs to: every token rotated
 	// from one sign-in shares it (ADR-051).
 	FamilyID uuid.UUID
+	// SignedOutAt is set when the owner signed the session out (Slice
+	// 7.3).
+	SignedOutAt *time.Time
 }
 
 // RefreshTokenStore is the persistence port for refresh tokens.
@@ -124,8 +130,10 @@ type AccessTokenRevocationStore interface {
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID, revokedAt time.Time) error
 
 	// IsRevoked reports whether the token (jti, issued to userID at issuedAt) is
-	// denylisted or issued at or before the user's cutoff.
-	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error)
+	// denylisted or issued at or before the user's cutoff, or whether the
+	// session it belongs to (refreshTokenID, its rti; nil: none) was signed
+	// out (Slice 7.3).
+	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error)
 }
 
 // SingleUseKind identifies a single-use opaque-token flow. Password-reset and

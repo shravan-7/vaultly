@@ -303,6 +303,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: logger,
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
+	// Active sessions and new-browser notices (Slice 7.3).
+	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, logger)
+	userHandler.WithSignInNotices(sessionListSvc)
 	reverifyMarks := mfachallenge.NewReverifyMarks(rdb)
 	reverifySvc := service.NewReverifyService(refreshSvc, reverifyMarks, twoFactorSvc)
 	secretStore := postgres.NewSecretStore(dbPool)
@@ -388,6 +391,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	handlers := router.Handlers{
 		Account:   handler.NewAccountHandler(accountSvc, userHandler),
+		Sessions:  handler.NewSessionListHandler(sessionListSvc),
 		Instance:  handler.NewInstanceHandler(signup),
 		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
 		Health:    healthHandler,

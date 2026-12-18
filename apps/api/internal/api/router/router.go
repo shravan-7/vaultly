@@ -61,6 +61,8 @@ type Handlers struct {
 	Member *handler.MemberHandler
 	// Account serves account self-service (Slice 7.2).
 	Account *handler.AccountHandler
+	// Sessions serves the caller's active sessions (Slice 7.3).
+	Sessions *handler.SessionListHandler
 	// Instance serves GET /instance: signup mode and setup (ADR-056).
 	Instance *handler.InstanceHandler
 }
@@ -176,6 +178,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			r.Use(limits.User)
 			r.Get("/users/me", h.User.GetMe)
 			mountAccount(r, h.Account, g.reverified)
+			mountSessions(r, h.Sessions)
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
 			r.Post("/auth/logout-all", h.User.LogoutAll)
@@ -262,6 +265,16 @@ func mountAccount(r chi.Router, a *handler.AccountHandler, reverified func(http.
 	r.With(reverified).Post("/users/me/password", a.ChangePassword)
 	r.With(reverified).Post("/users/me/email", a.RequestEmailChange)
 	r.With(reverified).Delete("/users/me", a.Delete)
+}
+
+// mountSessions mounts the caller's active sessions (Slice 7.3, ADR-063).
+// Signing sessions out protects the account, so it needs no
+// re-verification.
+func mountSessions(r chi.Router, s *handler.SessionListHandler) {
+	r.Get("/users/me/sessions", s.List)
+	r.Post("/users/me/sessions/sign-out-others", s.SignOutOthers)
+	r.Delete("/users/me/sessions/{id}", s.SignOut)
+	r.Put("/users/me/preferences", s.SetPreferences)
 }
 
 // mountPublicAuth mounts the /auth routes that need no session: signing in

@@ -29,6 +29,11 @@ refuses a tag without one.
   Deleting keeps what you made, shown as "Deleted user", deletes the
   workspaces you own alone, and is refused while you own one others belong
   to. Each change is recorded in your workspaces' audit logs.
+- Active sessions (Slice 7.3, ADR-063): Settings → Security lists where
+  your account is signed in (browser, IP, when it began and was last used).
+  Sign any one out, and its access ends at once, or sign out everywhere
+  else. A sign-in from a browser your account hasn't used before is
+  emailed to you; you can turn that off.
 
 ### Security
 
