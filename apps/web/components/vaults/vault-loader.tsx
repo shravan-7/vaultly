@@ -48,7 +48,7 @@ function LoadVault({
   const recheck = useCallback(() => void refetch(), [refetch]);
   useAtExpiry(vault?.access === "granted" ? vault.accessExpiresAt : null, recheck);
   if (isPending) {
-    return <div className="bg-env-cream-faint h-28 animate-pulse rounded-sm" aria-busy="true" />;
+    return <div className="bg-muted h-28 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (isError) {
     if (getErrorCode(error) === "not_found") {
@@ -58,7 +58,7 @@ function LoadVault({
           title="Vault not found"
           description="It may have been deleted, or it belongs to another workspace."
           action={
-            <Link href="/vaults" className={`${buttonStyles.outline} env-no-theme`}>
+            <Link href="/vaults" className={`${buttonStyles.outline}`}>
               Back to vaults
             </Link>
           }
@@ -78,7 +78,7 @@ function LoadVault({
         action={
           <div className="flex flex-col items-center gap-4">
             <RequestAccess vaultId={vault.id} vaultName={vault.name} />
-            <Link href="/vaults" className={`${buttonStyles.ghost} env-no-theme`}>
+            <Link href="/vaults" className={`${buttonStyles.ghost}`}>
               Back to vaults
             </Link>
           </div>

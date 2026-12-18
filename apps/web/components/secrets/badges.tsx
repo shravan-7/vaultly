@@ -1,9 +1,11 @@
 import type { EnvironmentTag, SecretStatus } from "@/types";
 
 /**
- * Small mono badges for a secret's environment and status. Production reads
- * a step louder (indigo) because mistakes there cost the most; nothing here
- * is red - red is for the irreversible.
+ * Small mono labels for a secret's environment and status — quiet text,
+ * no dots, no stamps (DESIGN.md: state is words in the state's color).
+ * Production reads a step louder (lavender, the informational pastel)
+ * because mistakes there cost the most; nothing here is red — red is for
+ * the irreversible.
  */
 const ENV_LABEL: Record<EnvironmentTag, string> = {
   production: "prod",
@@ -15,10 +17,10 @@ const ENV_LABEL: Record<EnvironmentTag, string> = {
 export function EnvBadge({ env }: { env: EnvironmentTag }) {
   return (
     <span
-      className={`env-num inline-flex h-5 shrink-0 items-center rounded-sm border px-1.5 text-[10px] tracking-[0.12em] uppercase ${
+      className={`inline-flex h-5 shrink-0 items-center rounded-md border px-1.5 font-mono text-[11px] tracking-[0.12em] uppercase tabular-nums ${
         env === "production"
-          ? "border-env-indigo-line text-env-indigo-bright"
-          : "border-env-line text-env-cream-mid"
+          ? "border-lav/40 text-lav"
+          : "border-border-subtle text-muted-foreground"
       }`}
     >
       {ENV_LABEL[env]}
@@ -26,10 +28,15 @@ export function EnvBadge({ env }: { env: EnvironmentTag }) {
   );
 }
 
+/** A state, said in its color: expired warns, trashed is gone. */
 export function StatusBadge({ status }: { status: SecretStatus }) {
   if (status === "active") return null;
   return (
-    <span className="env-num border-env-cream-dim text-env-cream-strong inline-flex h-5 shrink-0 items-center rounded-sm border border-dashed px-1.5 text-[10px] tracking-[0.12em] uppercase">
+    <span
+      className={`microcap h-5 shrink-0 items-center gap-1.5 ${
+        status === "expired" ? "text-warning" : "text-error"
+      }`}
+    >
       {status}
     </span>
   );
@@ -37,13 +44,13 @@ export function StatusBadge({ status }: { status: SecretStatus }) {
 
 export function TagChip({ tag, onClick }: { tag: string; onClick?: () => void }) {
   const className =
-    "env-num text-env-cream-mid border-env-line-soft inline-flex h-5 items-center rounded-sm border px-1.5 text-[11px]";
+    "font-mono tabular-nums text-muted-foreground border-border-subtle inline-flex h-5 items-center rounded-md border px-1.5 text-[11px]";
   if (!onClick) return <span className={className}>{tag}</span>;
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`${className} hover:border-env-cream-dim hover:text-env-cream transition-colors`}
+      className={`${className} hover:border-border hover:text-foreground transition-colors`}
       aria-label={`Filter by tag ${tag}`}
     >
       {tag}

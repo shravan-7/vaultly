@@ -26,5 +26,30 @@ Visitor mode: Persuade.
 - Chosen direction: The Security Envelope (seed 82df6b00, assigned card).
 - Memorable moment: the torn-open transfer in the first viewport — sealed
   hatch ripped back to an opened cream row, evidence strip beneath.
-- Unresolved: none for this surface. Sibling pages still carry the retired
-  emerald/shadcn look until each is migrated.
+- Unresolved: sibling pages still carry the retired look until each is migrated.
+
+## Direction contract (replacement world)
+
+- THESIS: The landing page is the machine's own documentation — the visitor
+  reads a nameplate, a spec table, and an operation manual, and starts the
+  machine; the category default (gradient hero + bento icon grid + blue
+  CTA band) is the refused rut, and the retired envelope's paper conceit is
+  the anti-reference.
+- OWN-WORLD: the Machine room world shared with the console — brushed-steel
+  dark ground (brushed-aluminum light variant), engraved inlay plates,
+  hairline seams, safety orange as the single accent, green/amber/red lamps
+  as state only, Barlow/Barlow Condensed display + Barlow Semi Condensed
+  labels + Chivo Mono data.
+- STORY: a stranger with secrets in chat understands the offer in seconds
+  (self-hosted credential registry), pulls the reveal lever once in the hero
+  to feel the mechanism, trusts the spec table and custody log, and starts a
+  free vault.
+- FIRST VIEWPORT: engraved nameplate hero — offer in display type, live demo
+  plate with the reveal lever (labeled synthetic), orange "Start a vault —
+  free", spec strip beneath.
+- FORM: spec-sheet structure (dealt lead, surface roll for the pinned
+  machine-room world). seed: none (pinned world, user-directed mockup;
+  structures 2 console-first and 7 poster-floor held as alternates).
+- FINISH: "unreviewed and undocumented is unfinished; this build ends with
+  the finish review, the verdict, DESIGN.md, and every shipping raster
+  carrying its provenance"

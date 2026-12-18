@@ -1,63 +1,80 @@
 ---
 name: Vaultly
-description: The Security Envelope — a secrets platform whose every surface is sealed mailing stock, and whose opened secrets read as evidence.
+description: Kept Quietly — a secrets platform whose every surface is a calm registry on charcoal (or quiet paper), led by a pastel sage accent, and whose one motion moment is the reveal.
 colors:
-  ink:
-    value: "oklch(0.2091 0.0104 268.24)"
-  ink-2:
-    value: "oklch(0.2435 0.0141 267.03)"
-  cream:
-    value: "oklch(0.9685 0.0041 120.89)"
-  cream-2:
-    value: "oklch(0.9346 0.0081 113.9)"
-  seal-indigo:
-    value: "oklch(0.4328 0.1356 265.57)"
-  seal-indigo-bright:
-    value: "oklch(0.5495 0.1409 265.89)"
-  stamp-red:
-    value: "oklch(0.5397 0.1829 31.22)"
-  stamp-red-ink:
-    value: "oklch(0.6861 0.1666 31.77)"
-  stamp-red-print:
-    value: "oklch(0.45 0.17 31.22)"
+  # Dark theme (primary) — charcoal ground, pastel accents
+  background: "#101318"
+  panel: "#14171C"
+  card: "#181C22"
+  foreground: "#E9EBEE"
+  muted-foreground: "#A0A8AE"
+  faint: "#8B939C"
+  sage: "#A8C5AB"
+  sage-fill: "#A8C5AB"
+  sage-fill-hover: "#B7D1BA"
+  sage-ink: "#131A14"
+  sage-wash: "rgba(168,197,171,0.12)"
+  sage-line: "rgba(168,197,171,0.38)"
+  lavender: "#B6AEDE"
+  lavender-wash: "rgba(182,174,222,0.11)"
+  warning: "#D9AC62"
+  error: "#D98A90"
+  # Light theme — quiet warm paper, chroma-carrying accents, ink pill
+  light-background: "#F6F6F2"
+  light-panel: "#EAEAE4"
+  light-card: "#FFFFFF"
+  light-foreground: "#23282E"
+  light-muted-foreground: "#4D555E"
+  light-faint: "#606A73"
+  light-sage: "#2F6A3E"
+  light-sage-fill-hover: "#9BBFA0"
+  light-sage-wash: "rgba(47,106,62,0.12)"
+  light-sage-line: "rgba(47,106,62,0.30)"
+  light-sage-pill: "#1F3324"
+  light-sage-pill-foreground: "#CFE6D1"
+  light-sage-pill-hover: "#2A4231"
+  light-lavender: "#675F9F"
+  light-warning: "#8A5A0C"
+  light-error: "#B0464E"
 typography:
   scale:
-    micro: "9px"
-    stamp: "10px"
-    caption: "11px"
-    caption-2: "11.5px"
+    microcap: "11px"
     data-sm: "12px"
     data: "12.5px"
     data-lg: "13px"
     body: "15px"
     body-lg: "17px"
   display:
-    fontFamily: "Geist Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontWeight: 600
     fontSize: "clamp(2.25rem, 3.4vw, 3.6rem)"
-    letterSpacing: "-0.02em"
+    letterSpacing: "-0.03em"
   headline:
-    fontFamily: "Geist Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontWeight: 600
     fontSize: "clamp(1.875rem, 3.2vw, 2.25rem)"
+    letterSpacing: "-0.02em"
   body:
-    fontFamily: "Geist Sans, system-ui, sans-serif"
+    fontFamily: "Inter, system-ui, sans-serif"
     fontWeight: 400
     fontSize: "15px"
     lineHeight: 1.625
-  label:
-    fontFamily: "Geist Mono, ui-monospace, monospace"
-    fontWeight: 400
+  microcap:
+    fontFamily: "Inter, system-ui, sans-serif"
+    fontWeight: 500
     fontSize: "11px"
-    letterSpacing: "0.22em"
+    letterSpacing: "0.16em"
+    textTransform: uppercase
   data:
     fontFamily: "Geist Mono, ui-monospace, monospace"
     fontWeight: 400
     fontSize: "12.5px"
     fontVariantNumeric: tabular-nums
 rounded:
-  sm: "2px"
-  seal-full: "9999px"
+  control: "8px"
+  card: "10px"
+  overlay: "12px"
+  avatar-full: "9999px"
 spacing:
   xs: "6px"
   sm: "12px"
@@ -65,139 +82,165 @@ spacing:
   lg: "40px"
   xl: "96px"
 components:
-  button-seal:
-    backgroundColor: "{colors.seal-indigo}"
-    textColor: "{colors.cream}"
-    rounded: "{rounded.sm}"
-    height: "56px"
-    padding: "0 36px"
-  button-seal-hover:
-    backgroundColor: "{colors.seal-indigo-bright}"
-  button-outline-ink:
+  button-primary:
+    backgroundColor: "{colors.sage-fill}"
+    textColor: "{colors.sage-ink}"
+    rounded: "{rounded.control}"
+    height: "40px"
+    padding: "0 16px"
+  button-primary-hover:
+    backgroundColor: "{colors.sage-fill-hover}"
+  button-outline:
     backgroundColor: "transparent"
-    textColor: "{colors.cream}"
-    rounded: "{rounded.sm}"
-    height: "48px"
-    border: "1px solid rgba(244,245,242,0.4)"
-  card-certificate:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.cream}"
-    rounded: "{rounded.sm}"
-    padding: "32px"
-  field-cream:
-    backgroundColor: "{colors.cream}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.sm}"
-    padding: "20px"
+    textColor: "{colors.foreground}"
+    rounded: "{rounded.control}"
+    height: "40px"
+    border: "1px solid border token"
+  card:
+    backgroundColor: "{colors.card}"
+    rounded: "{rounded.card}"
+    border: "1px solid border token"
+  opened-value:
+    backgroundColor: "{colors.panel}"
+    borderColor: "{colors.sage-line}"
+    rounded: "{rounded.control}"
 ---
 
 # Design System: Vaultly
 
 ## Overview
 
-**Creative North Star: "The Security Envelope"**
+**Creative North Star: "Kept Quietly"**
 
-Vaultly's interface is tamper-evident mailing stock. The page ground is ink navy printed with a fine diagonal crosshatch — the security tint inside a courier envelope — and every region is either sealed (hatch over ink) or opened (a flat cream sheet). There is no third, neutral surface: a visitor can classify any region at a glance as sealed or opened, which is the product's entire thesis made visible. Opened content is the product's proof, sealed content is its promise, and the red stamp ink marks only what is irreversible.
+Vaultly's interface is a calm registry. The ground is charcoal (or quiet paper in the light variant); surfaces are flat hairline cards; and exactly one accent family — sage — carries interaction (the primary pill, selection, focus). A second pastel, lavender, whispers where information needs a mark ("open recorded", the production environment). State is **quiet text labels in the state's color** — never dots, never stamps. The whole page is still unless something genuinely happens, and when it does — a secret revealed — the product shows its thesis in one authored motion: values fade in behind a soft sage dawn, a thin line counts down to the re-seal, and the open is already recorded in the ledger.
 
-Density is documentation-grade: mono for everything measured (fields, values, timestamps, ledger rows, prices), one grotesk for prose. The system refuses the SaaS defaults — no badge-plus-gradient hero, no icon-in-tinted-square bento, no full-accent CTA band — in favor of postal artifacts: evidence seals, VOID stamps, perforations, registry postmarks.
+The system refuses both the SaaS-default look (gradient heroes, icon-in-tinted-square bento grids, full-accent bands) and the previous "Security Envelope" vocabulary (hatches, stamps, perforations, torn edges, evidence seals). Pastels are quiet by volume: they appear as fills on the one primary control, as 10–12% washes, and as 38–45% lines — never as floods.
 
 **Key Characteristics:**
-- Two-state surfaces only: sealed hatch (ink ground) or opened cream — never a neutral in between
-- Ink navy field carries the page; cream appears only where a secret has been opened
-- Red is reserved for irreversible facts (revocations, openings logged, VOID); it never decorates
-- Mono carries all data; the grotesk carries only prose
-- Sharp 2px corners throughout — envelopes are cut, not molded
+
+- Two themes, one shape: dark pastel (charcoal ground) is primary; quiet paper (light) is its structural twin — the same _relationships_ (lead color leads, two-step grays, lit edges), with tokens translated for paper: warm ground, stronger-chroma accents, an ink pill, borders that bridge card→page instead of outlining
+- One lead pastel (sage) for interaction, one support pastel (lavender) for informational marks; semantics (warning amber, error red) ride on quiet text
+- Status is words in color — "expires in 3 days", "revoked", "open recorded" — no indicator dots anywhere
+- Flat surfaces: hairline borders, near-zero shadows; depth only on floating chrome (menus, modals, toasts)
+- Airy, calm density: roomy rows, mono only for data, Inter everywhere else
+- One motion moment in the whole product: the reveal
+
+## Theming
+
+Dark is the default ground, but the app follows the OS preference: an inline script in the root layout resolves `localStorage["vaultly.theme"]` (falling back to `prefers-color-scheme`) and sets the `dark` class on `<html>` before first paint — no flash. The choice control — one pill showing System / Light / Dark simultaneously, the worn segment reading in the sage wash — sits in the console's user menu and the marketing footer's bottom bar; the command palette keeps a quick light/dark flip. "System" is stored as the key's absence, so the OS preference keeps deciding live. All colors are CSS variables that flip with the class; components consume semantic utilities (`bg-card`, `text-muted-foreground`, `border-border`) and never branch on theme.
 
 ## Colors
 
-A restrained postal palette: one ground, one opened field, one seal blue, one stamp red. Authored in OKLCH (ink/indigo hue ≈ 268, cream ≈ 120, red ≈ 31); values are browser-exact.
+Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA (4.5:1) on its ground — including `faint`, which carries microcaps, times, and counters — and on the washes they sit over. `color-scheme` rides both classes, so native widgets (form controls, date pickers, scrollbars) follow the world. Focus outlines, text selection, and dialog scrims are tokens too: solid sage and a paper-wash selection on light, the pastel line and pastel fill on dark; scrims are a soft 35% ink on paper and 60% black on charcoal. Chrome's autofill yellow is overridden with the input token on both.
 
-### Primary
-- **Seal Indigo** (oklch(0.4328 0.1356 265.57)): the federal-seal blue of certified mail. Primary actions (evidence-seal buttons), the Pro certificate's frame and fill, positive ledger states. Hover brightens to oklch(0.5495 0.1409 265.89); it darkens, never glows.
-- **Stamp Red** (oklch(0.5397 0.1829 31.22)): irreversible ink. VOID stamps, revoked rows, "opening logged" marks, correction-red leak labels. Text-bearing red lightens to oklch(0.6861 0.1666 31.77) for contrast at small sizes; the border stays oklch(0.5397 0.1829 31.22). On cream sheets the same ink darkens to Red Print (oklch(0.45 0.17 31.22), `--env-red-print`) so small correction text holds 4.5:1 on the opened field.
+### The lead pastel — sage
 
-### Neutral
-- **Ink** (oklch(0.2091 0.0104 268.24)): the envelope stock and page ground. Slightly blue, never pure black.
-- **Ink Deep** (oklch(0.2435 0.0141 267.03)): one step up for alternate sections and panels sitting on the ground.
-- **Opened Cream** (oklch(0.9685 0.0041 120.89)): the unsealed sheet. Appears only where content has been deliberately opened — decrypted values, the leak demo, the encryption pipeline.
-- **Cream Deep** (oklch(0.9346 0.0081 113.9)): inset fields inside opened sheets.
+- **Sage pill** (the primary action's fill): each theme's extreme object — the pastel `#A8C5AB` on charcoal (the lightest large thing on screen) and the deep `#1F3324` ink pill on paper (the darkest). Always paired with its foreground (`#131A14` ink / `#CFE6D1` mint). Buttons and only buttons take the pill; badges and meters stay pastel.
+- **Sage fill** (`#A8C5AB` in both themes): selection chips, avatars, the countdown line, strength meters, the pending count. Always paired with **sage ink** (`#131A14`) text — the pastel never carries light text.
+- **Sage** (the text/icon tone): `#A8C5AB` on dark, `#2F6A3E` on paper — same hue as the fill, twice the chroma, so the lead still reads green (not olive) at AA (≥4.5 on white, on the wash, on the pill). Links, active nav, "recorded" marks, focus borders.
+- **Sage wash** (12% both themes, the light tint built from the stronger sage): selection backgrounds, the active nav row, quiet badges.
+- **Sage line** (38% / 45%): focus rings, the opened-value's border, underlines.
 
-### Alpha Ladder
-Opacity is drawn from a fixed ladder per stock — no ad-hoc alpha steps. On ink: cream at 8% (faint), 45% (dim), 70% (mid), 85% (strong). On cream: ink at 15% (faint), 40% (dim), 60% (mid), 85% (strong). Indigo contributes two: wash (14% on seal indigo, for certificate fills and quiet borders) and line (50% on bright, for underlines and rules). Exposed as Tailwind utilities (`text-env-cream-mid`, `border-env-ink-dim`, …) backed by `--env-*` tokens in globals.css.
+### The support pastel — lavender
+
+`#B6AEDE` dark / `#6F66AD` light. Informational only: the "open recorded" mark, the production environment badge, informational audit tones. Never interactive, never a fill.
+
+### Neutrals
+
+Dark: ground `#101318`, panel `#14171C` (chrome: sidebar, top bar, popovers, inputs), card `#181C22`, text `#E9EBEE` / `#A0A8AE` / `#6B7379`, hairlines `rgba(233,235,240,.075)` and `.045`.
+Light: ground `#F3F4F6`, panel `#EAECF0`, card `#FFFFFF`, text `#23282E` / `#5A626A` / `#8F979F`, hairlines `rgba(35,40,46,.11)` and `.065`.
+
+### States
+
+One color per meaning, both themes: **success = sage** (the record color), **warning = amber** (`#D9AC62` / `#9A6F1F`), **error = soft red** (`#D98A90` / `#B0464E`), **info = lavender**. Washes exist for warning and error at 8–12%.
 
 ### Named Rules
-**The Two-Envelope Rule.** Every surface is sealed (hatch over ink) or opened (cream). A neutral panel on the navy ground, or a hatched panel on cream, is a system violation — the two-state logic is the design.
-**The Irreversible Red Rule.** Red marks only what cannot be undone: revocations, VOID, logged openings. Red as decoration, emphasis, or a generic error accent empties the stamp of meaning.
+
+**The One Green Rule.** Sage is both the brand pastel and the positive semantic. There is no second green — if it's calm and good, it's sage.
+**The Quiet State Rule.** State is expressed as quiet text in the state's color — lowercase, often mono. Dots, lamps, stamps, and icon badges are violations; the words carry the meaning, the color carries the state.
+**The Pastel Volume Rule.** Pastels appear as: one fill (primary buttons, avatars), washes at ≤12%, lines at ≤45%. A pastel panel background or gradient is a violation.
 
 ## Typography
 
-**Display Font:** Geist Sans (system-ui, sans-serif fallback)
-**Body Font:** Geist Sans (system-ui, sans-serif fallback)
-**Data/Label Font:** Geist Mono (ui-monospace, monospace fallback)
+**Display/Body Font:** Inter (`--font-inter`, via next/font)
+**Data Font:** Geist Mono (`--font-geist-mono`, via next/font)
 
-**Character:** A plain-spoken grotesk for prose and a workhorse mono for every measured fact — the pairing of a spec sheet, not a marketing site. The mono's uppercase microcaps with 0.22em tracking do most of the identity work.
+**Character:** a modern grotesk at calm weights (500/600 — never 700+) beside a workhorse mono for every measured fact. The **microcap** — Inter 500, 11px, 0.16em tracking, uppercase — is the system's quietest signature (labels, eyebrows, section kicks). 11px is the floor for functional text; sentence-case quiet lines start at 12px.
 
 ### Hierarchy
-- **Display** (600, ~3.6rem at desktop, tracking −0.03em, line-height 1.05): one per page; the offer, ≤13ch, balanced.
-- **Headline** (600, clamp to 2.25rem, tracking −0.02em): section headings, ≤20ch, balanced.
-- **Body** (400, 15–18px, line-height 1.625, rgba cream at 0.7–0.8): prose blocks, ≤52ch measure.
-- **Label** (mono 400, 11px, 0.22em tracking, UPPERCASE): routing strips, evidence strips, fine print.
-- **Data** (mono 400, 11–13px, tabular-nums): ledger rows, spec values, timestamps, plan figures.
+
+- **Display** (600, clamp to 3.6rem, −0.03em, balanced, ≤14ch): one per page.
+- **Headline** (600, clamp to 2.25rem, −0.02em, balanced, ≤20ch).
+- **Body** (400, 14–18px, line-height 1.6, muted-foreground): prose, ≤52ch.
+- **Microcap** (500, 11px, 0.16em, uppercase, faint): labels, eyebrows, status words. No kicker/eyebrow directly above an h1/h2 — a document-style label goes below the heading; body copy wraps with `text-wrap: pretty` so no word straggles.
+- **Data** (mono 400, 11–13px, tabular-nums): values, serials, times, counts, code.
 
 ### Named Rules
-**The Measured Mono Rule.** If a value can be measured, counted, timestamped, or versioned, it is mono with tabular numerals. Prose in mono, or data in the grotesk, are both violations.
+
+**The Measured Mono Rule.** If it can be counted, timed, versioned, or pasted into a terminal, it is Geist Mono with tabular numerals. Prose in mono, or data in Inter, are violations.
+**The Calm Weight Rule.** Headings stop at 600; UI text at 500. Heavy weights shout, and this world whispers.
 
 ## Layout
 
-A 1440-max documentation container (`max-w-7xl`, 16–24px gutts, 96px section rhythm). Sections alternate ink ground and ink-deep panels, each separated by a 1px cream-alpha rule (0.16) — never drop shadows between sections. Two-column splits favor 5/7 or 6/6 with 40–64px gaps. Mobile collapses to single column; the ledger grid drops its 9ch actor column below `sm` but keeps time, action, and state.
+Console: a 256px (collapsible to 72px) sidebar — brand, search row, destinations, session at the foot — beside the working surface; the top bar spans the surface only (rail control, workspace pill, theme toggle). Content columns cap at ~5xl for working pages, 6xl for the marketing page; page rhythm 20–32px padding, 80–96px marketing sections. Rows are roomy (36px nav, 44–56px list rows) — the density is deliberately airy.
 
 ## Elevation & Depth
 
-One shadow role only: raised paper. The three lifted artifacts (hero envelope, leak channel, pipeline sheet) share a single value — `0 24px 60px -24px rgba(0,0,0,0.7–0.8)` — a soft ambient occlusion as if the sheet lifts off the stock. Nothing else on the page casts: sections are separated by rules and hatch density, not depth.
-
-### Shadow Vocabulary
-- **raised paper** (`box-shadow: 0 24px 60px -24px rgba(0,0,0,0.8)`): only on artifacts presented as physical sheets opened off the page ground.
-
-### Named Rules
-**The Flat Stock Rule.** The page itself is flat printed stock. Depth exists only where a sheet is deliberately lifted for inspection; a card floating for emphasis alone is a violation.
+One shadow role: the soft lift (`--elev`: `0 14px 44px -18px` black at 55% dark / `0 12px 36px -20px` at 25% light), on floating chrome only — menus, modals, toasts, command palette. Everything else is flat and separated by hairlines. A card casting a shadow to "pop" is a violation; cards are flat by definition.
 
 ## Shapes
 
-Corners are cut, not molded: 2px radius everywhere (`rounded-sm`), including buttons, fields, certificates, and stamps. Seals are the one exception — the evidence seal is a fully round pill (9999px), referencing certified-mail seals. Perforations are 14px-period punched scallops. Stamps rotate −4°; postmarks −1.2° — hand-placed, never axis-aligned.
+Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chips, rows), **10px** cards and list containers, **12px** overlays. Avatars and the mark are fully round (9999px) — the only round objects. No cut corners, no stamped rotations, no perforations.
 
-### Named Rules
-**The Cut Corner Rule.** If it isn't round like a seal, it's 2px. Intermediate radii (8–16px "friendly" corners) belong to another product.
+## Motion
+
+**One authored moment: the reveal.** Values fade in and rise (`reveal-dawn`, 0.45s) while a translucent sage wash sweeps across them once (`dawn-sweep`, 0.8s); while open, a thin sage line drains toward the re-seal and the "open recorded" mark sits in lavender. Nothing else in the product moves for decoration — hovers are color-only transitions; the rail's width change (200ms) is its own functional exception. `prefers-reduced-motion` flattens everything, including the reveal.
 
 ## Components
 
-### Buttons
-- **Shape:** primary CTAs are the round evidence seal (9999px pill — the system's one round object); all other buttons are 2px-cut rectangles, 48px height.
-- **Primary (seal):** indigo fill (oklch(0.4328 0.1356 265.57)), cream text, 56px height, hover scale 1.02 — the certified-mail seal.
-- **Secondary (outline):** 1px cream-alpha border (0.4), transparent ground, hover washes 8% cream. Never a filled neutral button. Standalone outlines run 48px; an outline seated beside a seal in a CTA pair runs 56px at 15px type, so the pair reads as one size.
-- **Tertiary:** quiet underlined links, indigo decoration, 6px offset.
+### Buttons (`components/app/styles.ts`)
 
-### Cards / Containers
-- **Certificates** (plan cards): hatch-strong ground, 1px line border, 32px padding; the premium tier takes a 2px indigo border plus an inset 5px inner rule — a double-rule certificate frame. Ruled term/value stat-grids inside (mono, 2.5px row rhythm), never icon grids.
-- **Opened sheets** (cream fields): cream ground, ink text, 20px padding, 1.5px ink-alpha inner border, raised-paper shadow.
+- **Primary:** sage fill, sage ink text, 8px radius, 40px height (56px hero CTAs on marketing). Hover brightens the fill — never scales, never glows.
+- **Outline:** hairline border, transparent ground, hover washes `muted`. Never a filled neutral button.
+- **Ghost:** muted text, hover wash. Row and menu actions.
+- **Danger:** 40% error border, error text, hover error wash. Reserved for irreversible confirmations.
 
-### Signature Components
-- **Evidence seal (`.env-seal`):** round pill, indigo radial sheen, cream text — the only round object in the system.
-- **VOID stamp (`.env-stamp`):** 2px red border, red ink (oklch(0.6861 0.1666 31.77) text on oklch(0.5397 0.1829 31.22) border), −4° rotation, mono uppercase 0.18em tracking. Immutable semantics: once stamped, part of the record.
-- **Tamper hatch (`.env-hatch` / `.env-hatch-strong`):** 1px cream-alpha diagonal crosshatch at 8–9px pitch over ink. The sealed-state material.
-- **Postmark (`.env-postmark`):** rotated registry line with block rules above and below.
-- **Ledger row:** mono grid (time / actor / action / state), sealed● / unsealed◉ states, VOID stamps for revoked rows.
+### Surfaces
+
+- **Cards** (`bg-card`): 10px radius, hairline border, flat. Lists divide rows with `border-subtle`.
+- **Panels** (`bg-panel`): sidebar, top bar, popovers, inputs — one step off the ground.
+- **Inputs:** panel ground, hairline border, sage focus border, mono type.
+
+### Long registries
+
+Two pagination dialects, chosen by volume, and no third: the **secrets** list (the high-volume registry) loads pages as the end scrolls into view; the **vaults** and other low-volume lists page behind a quiet **Show more** row. Both count honestly ("N of M") and both end with a word, not a spinner.
+
+### Signature components
+
+- **The opened value** (`OpenedSheet` / `.dawn-sweep`): panel ground, sage-line border, mono values, countdown line, "open recorded" mark. The product's thesis in one component.
+- **The gauge** (dashboard): mono 36px numeral + microcap label, warning amber when the count needs a decision.
+- **Status labels**: quiet mono or microcap words in the state's color (`expires in 3 days`, `revoked`, `waiting`).
+- **Vault badges** are identity, never state: six muted tones (indigo, lavender, rose, steel, umber, slate) — no green (sage owns it), no amber (warning owns it), no red (error owns it).
+- **Sage mark** (`public/logo.svg`, `.sage-avatar`): round pastel chip with the ink V; avatars reuse it for initials.
+
+## Assets
+
+All rasters are self-authored: the mark is a hand-written SVG (`public/logo.svg`), and `app/icon.png`, `app/apple-icon.png`, `app/favicon.ico` are rendered from it with `rsvg-convert`/ImageMagick. No third-party imagery exists in the product; demonstration data in marketing is synthetic and labeled (PRODUCT.md).
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** classify every new surface as sealed or opened before styling it — the two-state logic decides the materials.
-- **Do** keep data in mono with tabular numerals, and prose in the grotesk, ≤52ch.
-- **Do** use red only for irreversible facts, and stamp it rotated.
-- **Do** label all demonstration data as synthetic, in a visible microcap line.
+
+- **Do** express state as quiet text labels in the state's color — the words carry meaning, the color carries state.
+- **Do** keep data in Geist Mono with tabular numerals, prose in Inter, ≤52ch.
+- **Do** support both themes via semantic tokens only; never branch on `dark` in component code.
+- **Do** label all demonstration data as synthetic, in a visible microcap.
+- **Do** let the reveal be the only motion, and keep it honest: countdown, self-seal, recorded.
 
 ### Don't:
-- **Don't** add a third surface state (neutral panel, blurred glass, or gradient wash) — sealed or opened, nothing between.
-- **Don't** use the incumbent SaaS vocabulary this world replaced: gradient text, icon-in-tinted-square bento grids, badge-plus-hero templates, full-accent CTA bands.
-- **Don't** invent customers, metrics, or compliance claims (no SOC 2 — none exists); evidence only.
-- **Don't** round corners beyond 2px except the round evidence seal.
-- **Don't** animate more than the single unseal moment (`.env-reveal`, 0.7s, reduced-motion-safe); nothing else on the page moves for decoration.
+
+- **Don't** add indicator dots, lamps, stamps, or icon-state badges — that vocabulary is retired.
+- **Don't** flood with pastel: no pastel panels, no gradient _fills_, no full-accent bands; washes ≤12%, lines ≤45%. One exception is sanctioned: a single ambient radial wash per page may sit behind the hero or the close (sage or lavender, ≤12% alpha, fading to transparent within ~700px) — the calm equivalent of a spotlight, never a band.
+- **Don't** exceed 600 heading weight, or put shadows on non-floating cards.
+- **Don't** invent customers, metrics, or compliance claims; no pricing — the product is open source with no live billing.
+- **Don't** animate anything beyond the reveal (and the rail's functional width change); reduced-motion users must see nothing move.

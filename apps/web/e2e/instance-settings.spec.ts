@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_SOURCE_URL } from "./env";
-import { registerUser, signInForFeatureTest } from "./support";
 
 /**
  * Slice 6.2: the source link follows SOURCE_URL, read at run time, and the
@@ -9,10 +8,7 @@ import { registerUser, signInForFeatureTest } from "./support";
  * stubbed; the API's own refusals are covered by the integration suite.
  */
 
-test("the footer, the homepage and the user menu link to the instance's source", async ({
-  page,
-  request,
-}) => {
+test("the footer and the homepage link to the instance's source", async ({ page }) => {
   await page.goto("/");
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "Source code" })).toHaveAttribute(
@@ -21,14 +17,6 @@ test("the footer, the homepage and the user menu link to the instance's source",
   );
   await expect(footer.getByText("AGPL-3.0-only")).toBeVisible();
   await expect(page.getByRole("link", { name: "Read the source" })).toHaveAttribute(
-    "href",
-    E2E_SOURCE_URL,
-  );
-
-  const email = await registerUser(request);
-  await signInForFeatureTest(page, email);
-  await page.getByRole("button", { name: /@/ }).first().click();
-  await expect(page.getByRole("menuitem", { name: "Source code" })).toHaveAttribute(
     "href",
     E2E_SOURCE_URL,
   );

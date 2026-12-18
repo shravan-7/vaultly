@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "Secure, team-oriented credential and secret sharing platform with AES-256-GCM encryption and full audit logging.",
     start_url: "/",
     display: "standalone",
-    background_color: "#0f172a",
-    theme_color: "#10b981",
+    background_color: "#101318",
+    theme_color: "#a8c5ab",
     icons: [
       {
         src: "/icon-192.png",

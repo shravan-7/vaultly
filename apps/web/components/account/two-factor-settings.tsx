@@ -31,7 +31,7 @@ export function TwoFactorSettings() {
   >(null);
 
   if (status.isPending) {
-    return <div className="bg-env-cream-faint h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (status.isError) {
     return <LoadError what="your two-factor settings" onRetry={() => void status.refetch()} />;
@@ -41,19 +41,19 @@ export function TwoFactorSettings() {
   const close = () => setDialog(null);
 
   return (
-    <section aria-labelledby="two-factor" className="border-env-line rounded-sm border">
-      <header className="border-env-line flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+    <section aria-labelledby="two-factor" className="border-border rounded-sm border">
+      <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
-          <h2 id="two-factor" className="text-env-cream text-[15px] font-semibold">
+          <h2 id="two-factor" className="text-foreground text-[15px] font-semibold">
             Two-factor authentication
           </h2>
-          <p className="text-env-cream-mid mt-0.5 text-[13px]">
+          <p className="text-muted-foreground mt-0.5 text-[13px]">
             A code asked for after your password, from an app or by email.
           </p>
         </div>
         <StatusBadge on={on} />
       </header>
-      <ul className="divide-env-line-soft divide-y">
+      <ul className="divide-border-subtle divide-y">
         <MethodRow
           name="Authenticator app"
           description="A code from an app like 1Password, Google Authenticator or Authy."
@@ -74,8 +74,8 @@ export function TwoFactorSettings() {
         />
       </ul>
       {on && (
-        <div className="border-env-line flex flex-wrap items-center gap-3 border-t px-5 py-4">
-          <p className="text-env-cream-mid min-w-0 flex-1 text-[13px]">
+        <div className="border-border flex flex-wrap items-center gap-3 border-t px-5 py-4">
+          <p className="text-muted-foreground min-w-0 flex-1 text-[13px]">
             {backupCodesLeft} of 10 backup codes left.
           </p>
           <button
@@ -126,8 +126,8 @@ export function TwoFactorSettings() {
 function StatusBadge({ on }: { on: boolean }) {
   return (
     <span
-      className={`env-num inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11.5px] ${
-        on ? "border-env-indigo-line text-env-indigo-bright" : "border-env-line text-env-cream-mid"
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[12px] tabular-nums ${
+        on ? "border-sage-line text-sage" : "border-border text-muted-foreground"
       }`}
     >
       {on ? (
@@ -160,10 +160,10 @@ function MethodRow({
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <span className="min-w-0 flex-1">
-        <span className="text-env-cream block text-[14px]">
-          {name} <span className="text-env-cream-dim text-[12.5px]">· {on ? "on" : "off"}</span>
+        <span className="text-foreground block text-[14px]">
+          {name} <span className="text-faint text-[12.5px]">· {on ? "on" : "off"}</span>
         </span>
-        <span className="text-env-cream-mid block text-[12.5px]">{description}</span>
+        <span className="text-muted-foreground block text-[12.5px]">{description}</span>
       </span>
       {on ? (
         <button type="button" className={buttonStyles.ghost} onClick={onDisable}>
@@ -270,7 +270,7 @@ function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
             <p className={labelStyles}>Setup key</p>
             <code
               aria-label="Setup key"
-              className="env-num text-env-cream-strong mt-1.5 block text-[12.5px] break-all"
+              className="text-foreground mt-1.5 block font-mono text-[12.5px] break-all tabular-nums"
             >
               {setup.secret}
             </code>
@@ -376,7 +376,7 @@ function QRImage({ uri }: { uri: string }) {
           className="rounded-sm bg-white p-1"
         />
       ) : (
-        <div className="bg-env-cream-faint size-48 animate-pulse rounded-sm" aria-busy="true" />
+        <div className="bg-muted size-48 animate-pulse rounded-sm" aria-busy="true" />
       )}
     </div>
   );
@@ -388,10 +388,10 @@ function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void })
     <div className="space-y-4">
       <ul
         aria-label="Backup codes"
-        className="border-env-line grid grid-cols-2 gap-2 rounded-sm border p-4"
+        className="border-border grid grid-cols-2 gap-2 rounded-sm border p-4"
       >
         {codes.map((c) => (
-          <li key={c} className="env-num text-env-cream-strong text-[13px]">
+          <li key={c} className="text-foreground font-mono text-[13px] tabular-nums">
             {c}
           </li>
         ))}

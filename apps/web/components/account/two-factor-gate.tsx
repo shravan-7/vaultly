@@ -32,26 +32,21 @@ export function TwoFactorGate({ children }: { children: React.ReactNode }) {
   return (
     <section
       aria-labelledby="two-factor-gate-title"
-      className="border-env-line mx-auto mt-10 max-w-md rounded-sm border px-6 py-8 text-center"
+      className="border-border mx-auto mt-10 max-w-md rounded-sm border px-6 py-8 text-center"
     >
-      <ShieldCheck
-        size={28}
-        strokeWidth={1.5}
-        className="text-env-indigo-bright mx-auto"
-        aria-hidden="true"
-      />
-      <h1 id="two-factor-gate-title" className="text-env-cream mt-4 text-[18px] font-semibold">
+      <ShieldCheck size={28} strokeWidth={1.5} className="text-sage mx-auto" aria-hidden="true" />
+      <h1 id="two-factor-gate-title" className="text-foreground mt-4 text-[18px] font-semibold">
         Turn on two-factor authentication
       </h1>
-      <p className="text-env-cream-mid mt-2 text-[13.5px]">
-        As {as} of <span className="text-env-cream font-medium">{current.name}</span>, you must turn
-        on two-factor authentication to continue.
+      <p className="text-muted-foreground mt-2 text-[13.5px]">
+        As {as} of <span className="text-foreground font-medium">{current.name}</span>, you must
+        turn on two-factor authentication to continue.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Link href="/settings/security" className={`${buttonStyles.primary} env-no-theme`}>
+        <Link href="/settings/security" className={`${buttonStyles.primary}`}>
           Set up now
         </Link>
-        <Link href="/workspaces" className={`${buttonStyles.ghost} env-no-theme`}>
+        <Link href="/workspaces" className={`${buttonStyles.ghost}`}>
           Switch workspace
         </Link>
       </div>

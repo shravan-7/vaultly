@@ -138,21 +138,22 @@ export function describeEntry(e: AuditEntry): string {
 }
 
 /**
- * Badge ink per action. Openings and deletions are the irreversible facts the
- * design reserves red for (DESIGN.md: "logged openings", revocations); new
- * things are indigo; edits stay neutral.
+ * Tone per action, as quiet color. Openings are the ledger's heartbeat
+ * (sage, the record color); revocations and deletions are the irreversible
+ * facts (error); creations are new things (lavender); edits stay neutral.
+ * Never a dot — the color rides on words (DESIGN.md).
  */
-export function actionTone(action: string): "red" | "indigo" | "neutral" {
+export function actionTone(action: string): "error" | "sage" | "lav" | "neutral" {
   if (
     action.endsWith(".revoked") ||
-    action.endsWith(".unlock_failed") ||
-    action.endsWith(".viewed") ||
-    action.endsWith(".version_viewed") ||
-    action.endsWith(".deleted")
+    action.endsWith(".deleted") ||
+    action.endsWith(".purged") ||
+    action.endsWith(".unlock_failed")
   ) {
-    return "red";
+    return "error";
   }
-  if (action.endsWith(".created") || action.endsWith("restored")) return "indigo";
+  if (action.endsWith(".viewed")) return "sage";
+  if (action.endsWith(".created") || action.endsWith("restored")) return "lav";
   return "neutral";
 }
 

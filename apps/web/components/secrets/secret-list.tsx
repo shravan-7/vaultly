@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, Plus, Search, SlidersHorizontal, X } from "lucide-react";
-import { EmptyState, LoadError, buttonStyles, fieldStyles } from "@/components/app";
+import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
 import { formatDate, relativeDays } from "@/lib/format";
 import {
   STATUS_FILTERS,
@@ -195,7 +195,7 @@ export function SecretList({ vault }: { vault: Vault }) {
         description="Secrets you store in this vault are encrypted at rest and only decrypted when you reveal them."
         action={
           canCreate && (
-            <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
+            <Link href={newHref} className={`${buttonStyles.primary}`}>
               <Plus size={15} strokeWidth={2} aria-hidden="true" />
               New secret
             </Link>
@@ -213,18 +213,20 @@ export function SecretList({ vault }: { vault: Vault }) {
             size={14}
             strokeWidth={1.75}
             aria-hidden="true"
-            className="text-env-cream-dim pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+            className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
           />
           <input
             ref={searchRef}
             type="search"
             aria-label="Search secrets"
             aria-keyshortcuts="/"
-            placeholder="Search label, description, tags  ( / )"
+            placeholder="Search label, description, tags"
             value={typed}
             onChange={(event) => setTyped(event.target.value)}
-            className={`${fieldStyles} pl-9`}
+            className={`${fieldStyles} pr-14 pl-9`}
           />
+          {/* The "/" shortcut, visible as a key cap (it also rides aria-keyshortcuts above). */}
+          <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
         </div>
         <button
           type="button"
@@ -236,7 +238,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
           Filters
           {activeFilters.length > 0 && (
-            <span className="env-num text-[11px]">({activeFilters.length})</span>
+            <span className="font-mono text-[11px] tabular-nums">({activeFilters.length})</span>
           )}
         </button>
         <SavedFiltersMenu
@@ -249,7 +251,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           }}
         />
         {canCreate && (
-          <Link href={newHref} className={`${buttonStyles.primary} env-no-theme`}>
+          <Link href={newHref} className={`${buttonStyles.primary}`}>
             <Plus size={15} strokeWidth={2} aria-hidden="true" />
             New secret
           </Link>
@@ -260,13 +262,13 @@ export function SecretList({ vault }: { vault: Vault }) {
 
       {activeFilters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
-          <span className="env-label text-[10px]">Filters</span>
+          <span className="microcap text-[11px]">Filters</span>
           {activeFilters.map((f) => (
             <button
               key={f.key}
               type="button"
               onClick={f.clear}
-              className="env-num border-env-cream-dim text-env-cream inline-flex h-6 items-center gap-1 rounded-sm border px-2 text-[11.5px]"
+              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-[12px] tabular-nums"
               aria-label={`Remove filter ${f.label}`}
             >
               {f.label}
@@ -285,27 +287,27 @@ export function SecretList({ vault }: { vault: Vault }) {
       )}
 
       {isPending ? (
-        <div className="border-env-line h-40 animate-pulse rounded-sm border" aria-busy="true" />
+        <div className="border-border h-40 animate-pulse rounded-lg border" aria-busy="true" />
       ) : isError ? (
         <LoadError what="secrets" onRetry={() => void refetch()} />
       ) : secrets.length === 0 ? (
-        <div className="border-env-line flex flex-wrap items-center justify-between gap-3 rounded-sm border px-5 py-6">
-          <p className="text-env-cream-mid text-[14px]">No secrets match these filters.</p>
+        <div className="border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border px-5 py-6">
+          <p className="text-muted-foreground text-[14px]">No secrets match these filters.</p>
           <button type="button" className={buttonStyles.ghost} onClick={clearFilters}>
             Clear filters
           </button>
         </div>
       ) : (
-        <ul className="border-env-line divide-env-line-soft divide-y rounded-sm border">
+        <ul className="border-border divide-border-subtle divide-y rounded-lg border">
           {secrets.map((secret) => {
             const spec = secretTypeSpec(secret.type);
             const Icon = spec.icon;
             return (
-              <li key={secret.id} className="hover:bg-env-cream-faint relative transition-colors">
+              <li key={secret.id} className="hover:bg-muted relative transition-colors">
                 <div className="flex items-center gap-4 px-4 py-3.5 sm:px-5">
                   <span
                     aria-hidden="true"
-                    className="border-env-line text-env-cream-mid flex size-8 shrink-0 items-center justify-center rounded-sm border"
+                    className="border-border text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg border"
                   >
                     <Icon size={15} strokeWidth={1.75} />
                   </span>
@@ -313,20 +315,22 @@ export function SecretList({ vault }: { vault: Vault }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={`/vaults/${vault.id}/secrets/${secret.id}`}
-                        className="env-no-theme text-env-cream truncate text-[14px] font-medium after:absolute after:inset-0"
+                        className="text-foreground truncate text-[14px] font-medium after:absolute after:inset-0"
                       >
                         {secret.label}
                       </Link>
                       <EnvBadge env={secret.environmentTag} />
                       <StatusBadge status={secret.status} />
                       {secret.expiringSoon && secret.expiresAt && (
-                        <span className="env-num border-env-cream-dim text-env-cream-strong inline-flex h-5 items-center rounded-sm border border-dashed px-1.5 text-[10.5px]">
-                          Expires {relativeDays(secret.expiresAt)}
+                        <span className="text-warning inline-flex h-5 items-center font-mono text-[11px] tabular-nums">
+                          expires {relativeDays(secret.expiresAt)}
                         </span>
                       )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="env-num text-env-cream-dim text-[11.5px]">{spec.label}</span>
+                      <span className="text-faint font-mono text-[12px] tabular-nums">
+                        {spec.label}
+                      </span>
                       {secret.tags.map((tag) => (
                         // Above the row link, so a chip filters instead of opening.
                         <span key={tag} className="relative z-10">
@@ -335,12 +339,12 @@ export function SecretList({ vault }: { vault: Vault }) {
                       ))}
                     </div>
                   </div>
-                  <span className="env-num text-env-cream-dim hidden shrink-0 text-right text-[12px] sm:block">
+                  <span className="text-faint hidden shrink-0 text-right font-mono text-[12px] tabular-nums sm:block">
                     {secret.expiresAt && secret.status !== "trashed" && (
                       <span
-                        className={`block ${secret.status === "expired" ? "text-env-cream-strong" : ""}`}
+                        className={`block ${secret.status === "expired" ? "text-warning" : ""}`}
                       >
-                        {secret.status === "expired" ? "expired" : "expires"}{" "}
+                        {secret.status === "expired" ? "expired" : ""}{" "}
                         {relativeDays(secret.expiresAt)}
                       </span>
                     )}
@@ -387,7 +391,7 @@ function FilterPanel({
       id="secret-filters"
       role="group"
       aria-label="Filters"
-      className="border-env-line grid gap-5 rounded-sm border p-4 sm:grid-cols-3 sm:p-5"
+      className="border-border grid gap-5 rounded-lg border p-4 sm:grid-cols-3 sm:p-5"
     >
       <CheckGroup
         legend="Type"
@@ -408,9 +412,9 @@ function FilterPanel({
         onToggle={(v) => onChange({ ...filters, statuses: toggle(filters.statuses, v) })}
       />
       <fieldset className="sm:col-span-3">
-        <legend className="env-label text-[10px]">Tags</legend>
+        <legend className="microcap text-[11px]">Tags</legend>
         {tagChoices.length === 0 ? (
-          <p className="text-env-cream-dim mt-2 text-[12.5px]">No tags in use yet.</p>
+          <p className="text-faint mt-2 text-[12.5px]">No tags in use yet.</p>
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {tagChoices.map((tag) => (
@@ -419,10 +423,10 @@ function FilterPanel({
                 type="button"
                 aria-pressed={filters.tags.includes(tag)}
                 onClick={() => onChange({ ...filters, tags: toggle(filters.tags, tag) })}
-                className={`env-num inline-flex h-6 items-center rounded-sm border px-2 text-[11.5px] ${
+                className={`inline-flex h-6 items-center rounded-md border px-2 font-mono text-[12px] tabular-nums ${
                   filters.tags.includes(tag)
-                    ? "border-env-cream text-env-cream bg-env-cream-faint"
-                    : "border-env-line text-env-cream-mid"
+                    ? "border-foreground text-foreground bg-muted"
+                    : "border-border text-muted-foreground"
                 }`}
               >
                 #{tag}
@@ -432,7 +436,7 @@ function FilterPanel({
         )}
         <div role="radiogroup" aria-label="Tag match" className="mt-3 flex gap-4 text-[12.5px]">
           {(["all", "any"] as const).map((m) => (
-            <label key={m} className="text-env-cream-mid flex items-center gap-2">
+            <label key={m} className="text-muted-foreground flex items-center gap-2">
               <input
                 type="radio"
                 name="tag-match"
@@ -461,10 +465,13 @@ function CheckGroup<T extends string>({
 }) {
   return (
     <fieldset>
-      <legend className="env-label text-[10px]">{legend}</legend>
+      <legend className="microcap text-[11px]">{legend}</legend>
       <div className="mt-2 space-y-1.5">
         {options.map((o) => (
-          <label key={o.value} className="text-env-cream-mid flex items-center gap-2 text-[13px]">
+          <label
+            key={o.value}
+            className="text-muted-foreground flex items-center gap-2 text-[13px]"
+          >
             <input
               type="checkbox"
               checked={selected.includes(o.value)}

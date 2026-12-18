@@ -1,0 +1,20 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-17T06:15:40.521Z",
+        "reason": "Deliberate two-font system per DESIGN.md: Inter for prose and UI, Geist Mono for values, serials, times. A single family is the design, not an oversight."
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-17T06:24:31.116Z",
+        "reason": "Auth and value surfaces are deliberately mono-first: codes, emails, links, and serials set in Geist Mono per DESIGN.md (Measured Mono rule)."
+      }
+    ]
+  }
+}

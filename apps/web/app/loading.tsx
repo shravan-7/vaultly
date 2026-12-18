@@ -1,17 +1,17 @@
 /**
  * Loading - route-transition fallback
  *
- * The sealed stock with a postmark; data arrives and the page prints.
- * No spinner — the envelope world's surfaces are paper, not widgets.
+ * The quiet word while the route arrives. No spinner — the world's
+ * surfaces say what is happening, not that something is "thinking".
  */
 export default function Loading() {
   return (
     <div
       role="status"
       aria-label="Loading"
-      className="env-surface env-hatch flex min-h-screen items-center justify-center antialiased"
+      className="flex min-h-screen items-center justify-center antialiased"
     >
-      <p className="env-postmark">opening…</p>
+      <p className="microcap">opening…</p>
     </div>
   );
 }

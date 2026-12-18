@@ -419,11 +419,24 @@ const WORKSPACE = {
  * the shim once that endpoint exists.
  */
 export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic): Promise<void> {
-  // The dashboard's "expiring soon" card (Slice 5.3) asks about the pinned,
+  // The dashboard's workspace-scoped cards (Slice 5.3) ask about the pinned,
   // made-up workspace below, which the real API doesn't know. These scenarios
-  // are about auth, so it gets an empty answer and no part in the traffic.
+  // are about auth, so each gets an empty answer and no part in the traffic.
   await page.route(/\/api\/v1\/secrets\/expiring(\?.*)?$/, (route) =>
     route.fulfill({ json: { data: [], meta: null, error: null } }),
+  );
+  // The dashboard's other counts (vaults, share links, the audit feed) ask
+  // the same made-up workspace; same deal — empty, and out of the traffic.
+  await page.route(/\/api\/v1\/vaults(\?.*)?$/, (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, perPage: 100, total: 0 }, error: null } }),
+  );
+  await page.route(/\/api\/v1\/share-links(\?.*)?$/, (route) =>
+    route.fulfill({ json: { data: [], meta: { page: 1, perPage: 50, total: 0 }, error: null } }),
+  );
+  await page.route(/\/api\/v1\/audit-logs(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: { data: [], meta: { nextCursor: "", hasMore: false, limit: 50 }, error: null },
+    }),
   );
   await page.route(/\/api\/v1\/(workspaces|access-requests)(\?.*)?$/, async (route) => {
     const request = route.request();

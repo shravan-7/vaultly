@@ -57,20 +57,20 @@ export function WorkspacesView() {
             action={newButton}
           />
         ) : (
-          <div className="border-env-line overflow-x-auto rounded-sm border">
+          <div className="border-border overflow-x-auto rounded-sm border">
             <table className="w-full min-w-[640px] text-left">
               <thead>
-                <tr className="border-env-line bg-env-ink-2 border-b">
-                  <th scope="col" className="env-label px-4 py-3 font-normal">
+                <tr className="border-border bg-panel border-b">
+                  <th scope="col" className="microcap px-4 py-3 font-normal">
                     Workspace
                   </th>
-                  <th scope="col" className="env-label px-4 py-3 text-right font-normal">
+                  <th scope="col" className="microcap px-4 py-3 text-right font-normal">
                     Vaults
                   </th>
-                  <th scope="col" className="env-label px-4 py-3 text-right font-normal">
+                  <th scope="col" className="microcap px-4 py-3 text-right font-normal">
                     Secrets
                   </th>
-                  <th scope="col" className="env-label px-4 py-3 font-normal">
+                  <th scope="col" className="microcap px-4 py-3 font-normal">
                     Created
                   </th>
                   <th scope="col" className="px-4 py-3">
@@ -84,31 +84,31 @@ export function WorkspacesView() {
                   return (
                     <tr
                       key={ws.id}
-                      className="border-env-line-soft border-b last:border-b-0"
+                      className="border-border-subtle border-b last:border-b-0"
                       aria-current={isCurrent ? "true" : undefined}
                     >
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2.5">
-                          <span className="text-env-cream truncate text-[14px] font-medium">
+                          <span className="text-foreground truncate text-[14px] font-medium">
                             {ws.name}
                           </span>
                           {isCurrent && (
-                            <span className="env-num border-env-indigo-line text-env-indigo-bright rounded-sm border px-1.5 py-0.5 text-[10px] tracking-[0.14em] uppercase">
+                            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums">
                               current
                             </span>
                           )}
                         </div>
-                        <span className="env-num text-env-cream-dim mt-0.5 block text-[11.5px]">
+                        <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
                           {ws.slug}
                         </span>
                       </td>
-                      <td className="env-num text-env-cream-strong px-4 py-3.5 text-right text-[13px] tabular-nums">
+                      <td className="text-foreground px-4 py-3.5 text-right font-mono text-[13px] tabular-nums">
                         {ws.vaultCount}
                       </td>
-                      <td className="env-num text-env-cream-strong px-4 py-3.5 text-right text-[13px] tabular-nums">
+                      <td className="text-foreground px-4 py-3.5 text-right font-mono text-[13px] tabular-nums">
                         {ws.secretCount}
                       </td>
-                      <td className="env-num text-env-cream-mid px-4 py-3.5 text-[12.5px]">
+                      <td className="text-muted-foreground px-4 py-3.5 font-mono text-[12.5px] tabular-nums">
                         {formatDate(ws.createdAt)}
                       </td>
                       <td className="px-4 py-3.5">
@@ -126,7 +126,7 @@ export function WorkspacesView() {
                           <Link
                             href="/settings/workspace"
                             onClick={() => setWorkspace(ws.id)}
-                            className={`${buttonStyles.ghost} env-no-theme`}
+                            className={`${buttonStyles.ghost}`}
                             aria-label={`Settings for ${ws.name}`}
                           >
                             <Settings2 size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -150,14 +150,14 @@ export function WorkspacesView() {
 
 function WorkspaceRowsSkeleton() {
   return (
-    <div className="border-env-line rounded-sm border" aria-busy="true" aria-label="Loading">
+    <div className="border-border rounded-sm border" aria-busy="true" aria-label="Loading">
       {[0, 1, 2].map((i) => (
         <div
           key={i}
-          className="border-env-line-soft flex items-center gap-6 border-b px-4 py-4 last:border-b-0"
+          className="border-border-subtle flex items-center gap-6 border-b px-4 py-4 last:border-b-0"
         >
-          <span className="bg-env-cream-faint block h-3.5 w-40 animate-pulse rounded-sm" />
-          <span className="bg-env-cream-faint ml-auto block h-3 w-24 animate-pulse rounded-sm" />
+          <span className="bg-muted block h-3.5 w-40 animate-pulse rounded-sm" />
+          <span className="bg-muted ml-auto block h-3 w-24 animate-pulse rounded-sm" />
         </div>
       ))}
     </div>

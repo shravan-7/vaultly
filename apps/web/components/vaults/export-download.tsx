@@ -57,7 +57,7 @@ export function ExportDownload({
     <div className="mx-auto max-w-2xl">
       <Link
         href={`/vaults/${vaultId}`}
-        className="env-no-theme text-env-cream-mid hover:text-env-cream mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
+        className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
         Back to the vault
@@ -65,35 +65,35 @@ export function ExportDownload({
       <PageHeader title="Vault export" />
       <div className="mt-6 text-[14px]">
         {notMember ? (
-          <p className="text-env-cream-mid">
+          <p className="text-muted-foreground">
             This export isn&apos;t available. Exports are deleted after 7 days, and only the person
             who asked for one can download it.
           </p>
         ) : exports.isError ? (
           <LoadError what="the export" onRetry={() => void exports.refetch()} />
         ) : !exports.data ? (
-          <p className="text-env-cream-mid">Loading…</p>
+          <p className="text-muted-foreground">Loading…</p>
         ) : !item ? (
-          <p className="text-env-cream-mid">
+          <p className="text-muted-foreground">
             This export isn&apos;t available. Exports are deleted after 7 days, and only the person
             who asked for one can download it.
           </p>
         ) : item.status === "pending" ? (
-          <p className="text-env-cream-mid">
+          <p className="text-muted-foreground">
             Still being prepared. This page updates when it&apos;s ready.
           </p>
         ) : item.status === "failed" ? (
-          <p className="text-env-cream-mid">
+          <p className="text-muted-foreground">
             This export couldn&apos;t be prepared. Start a new one from the vault.
           </p>
         ) : (
           <div className="space-y-4">
-            <p className="text-env-cream">
+            <p className="text-foreground">
               {item.format === "zip"
                 ? "An encrypted ZIP of every secret. Its password is in a separate email."
                 : "A .env file of the API keys and environment files, in plain text."}
             </p>
-            <p className="env-num text-env-cream-mid text-[12.5px]">
+            <p className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
               {item.secretCount} secrets · {item.fileName} · deleted{" "}
               {formatDateTime(item.expiresAt)}
             </p>

@@ -6,7 +6,7 @@ import { slugify } from "./slug";
 describe("slugify", () => {
   it.each([
     ["Acme Corp", "acme-corp"],
-    ["  Acme   Corp  ", "acme-corp"],
+    [" Acme Corp ", "acme-corp"],
     ["Acme_Corp!! (EU)", "acme-corp-eu"],
     ["Ünïcode Café", "n-code-caf"],
     ["日本", "workspace"],

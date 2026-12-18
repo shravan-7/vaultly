@@ -51,30 +51,25 @@ export function VerifyEmailView() {
   return (
     <div className="w-full max-w-md">
       <div className="mb-8">
-        <Link href="/" aria-label="Vaultly home" className="env-no-theme">
+        <Link href="/" aria-label="Vaultly home" className="">
           <Logo size={30} />
         </Link>
       </div>
 
-      <div className="bg-env-ink-2 border-env-line rounded-sm border p-8" aria-live="polite">
+      <div className="bg-panel border-border rounded-sm border p-8" aria-live="polite">
         {phase.kind === "verifying" && (
-          <p className="text-env-cream-mid text-[14px]" aria-busy="true">
+          <p className="text-muted-foreground text-[14px]" aria-busy="true">
             Verifying your email…
           </p>
         )}
 
         {phase.kind === "verified" && (
           <>
-            <CircleCheck
-              size={22}
-              strokeWidth={1.75}
-              className="text-env-indigo-bright"
-              aria-hidden="true"
-            />
-            <h1 className="text-env-cream mt-4 text-xl font-semibold">Email verified</h1>
-            <p className="text-env-cream-mid mt-2 text-[14px]">
-              <span className="env-num text-env-cream">{phase.email}</span> is confirmed. You can
-              now join and invite teams.
+            <CircleCheck size={22} strokeWidth={1.75} className="text-sage" aria-hidden="true" />
+            <h1 className="text-foreground mt-4 text-xl font-semibold">Email verified</h1>
+            <p className="text-muted-foreground mt-2 text-[14px]">
+              <span className="text-foreground font-mono tabular-nums">{phase.email}</span> is
+              confirmed. You can now join and invite teams.
             </p>
             <Link
               href={isAuthenticated ? "/dashboard" : "/signin"}
@@ -90,13 +85,13 @@ export function VerifyEmailView() {
             <CircleX
               size={22}
               strokeWidth={1.75}
-              className="text-env-cream-mid"
+              className="text-muted-foreground"
               aria-hidden="true"
             />
-            <h1 className="text-env-cream mt-4 text-xl font-semibold">
+            <h1 className="text-foreground mt-4 text-xl font-semibold">
               This link doesn&apos;t work
             </h1>
-            <p className="text-env-cream-mid mt-2 text-[14px]">
+            <p className="text-muted-foreground mt-2 text-[14px]">
               It was already used, it expired (links last 24 hours), or it was copied incompletely.
             </p>
             <div className="mt-6">

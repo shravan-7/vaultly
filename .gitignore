@@ -46,3 +46,6 @@ Thumbs.db
 
 # Local scratch — personal working files, not part of the repo
 /scratch/
+
+# UI-audit tooling and throwaway scripts
+apps/web/scratch/

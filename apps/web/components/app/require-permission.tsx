@@ -25,10 +25,7 @@ export function RequirePermission({
   const { current, isPending } = useCurrentWorkspace();
   if (isPending) {
     return (
-      <div
-        className="bg-env-cream-faint mx-auto h-64 max-w-3xl animate-pulse rounded-sm"
-        aria-busy="true"
-      />
+      <div className="bg-muted mx-auto h-64 max-w-3xl animate-pulse rounded-sm" aria-busy="true" />
     );
   }
   if (!can(current?.role, permission)) {

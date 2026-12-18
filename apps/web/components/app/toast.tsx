@@ -53,28 +53,33 @@ function ToastList() {
         const Icon = TYPE_ICON[(t.type as keyof typeof TYPE_ICON) ?? "info"] ?? Info;
         return (
           <Toast.Portal key={t.id}>
-            <Toast.Positioner toast={t} side="bottom" className="fixed right-4 bottom-4 z-[70]">
+            <Toast.Positioner
+              toast={t}
+              side="bottom"
+              data-print-hide
+              className="fixed right-4 bottom-4 z-[70]"
+            >
               <Toast.Root toast={t} swipeDirection={["right", "down"]}>
-                <Toast.Content className="bg-env-ink-2 border-env-line env-shadow-paper-soft flex w-80 items-start gap-3 rounded-sm border p-4">
+                <Toast.Content className="bg-panel border-border shadow-card flex w-80 items-start gap-3 rounded-xl border p-4">
                   <Icon
                     size={16}
                     strokeWidth={1.75}
                     aria-hidden="true"
-                    className="text-env-cream-mid mt-0.5 shrink-0"
+                    className="text-muted-foreground mt-0.5 shrink-0"
                   />
                   <div className="min-w-0 flex-1">
-                    <Toast.Title className="text-env-cream text-[13px] leading-snug font-semibold">
+                    <Toast.Title className="text-foreground text-[13px] leading-snug font-semibold">
                       {t.title}
                     </Toast.Title>
                     {t.description ? (
-                      <Toast.Description className="text-env-cream-mid mt-0.5 text-[12.5px] leading-relaxed">
+                      <Toast.Description className="text-muted-foreground mt-0.5 text-[12.5px] leading-relaxed">
                         {t.description}
                       </Toast.Description>
                     ) : null}
                   </div>
                   <Toast.Close
                     aria-label="Dismiss"
-                    className="text-env-cream-dim hover:bg-env-cream-faint hover:text-env-cream -m-1.5 flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors"
+                    className="text-faint hover:bg-muted hover:text-foreground -m-1.5 flex size-7 shrink-0 items-center justify-center rounded-sm transition-colors"
                   >
                     <X size={14} strokeWidth={1.75} aria-hidden="true" />
                   </Toast.Close>

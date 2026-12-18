@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -31,26 +32,36 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
   const target = list.find((m) => m.userId === targetId) ?? list[0];
 
   return (
-    <section aria-labelledby="ws-transfer" className="border-env-line rounded-sm border">
-      <header className="border-env-line border-b px-5 py-4">
-        <h2 id="ws-transfer" className="text-env-cream text-[15px] font-semibold">
+    <section aria-labelledby="ws-transfer" className="border-border rounded-sm border">
+      <header className="border-border border-b px-5 py-4">
+        <h2 id="ws-transfer" className="text-foreground text-[15px] font-semibold">
           Transfer ownership
         </h2>
       </header>
       <div className="space-y-4 p-5">
-        <p className="text-env-cream-mid max-w-[60ch] text-[14px] leading-relaxed">
-          Hand <span className="text-env-cream font-medium">{workspace.name}</span> to one of its
+        <p className="text-muted-foreground max-w-[60ch] text-[14px] leading-relaxed">
+          Hand <span className="text-foreground font-medium">{workspace.name}</span> to one of its
           admins. They become the owner, with control of the workspace; you become an admin.
         </p>
         {admins.isPending ? (
-          <div className="bg-env-cream-faint h-10 animate-pulse rounded-sm" aria-busy="true" />
+          <div className="bg-muted h-10 animate-pulse rounded-sm" aria-busy="true" />
         ) : admins.isError ? (
           <LoadError what="the admins" onRetry={() => void admins.refetch()} />
         ) : list.length === 0 ? (
-          <p className="text-env-cream-dim text-[13px]">
+          <p className="text-faint text-[13px]">
             Ownership can only go to an admin. Make someone an admin in{" "}
-            <Link href="/settings/members" className="text-env-indigo-bright underline">
-              Settings → Members
+            <Link
+              href="/settings/members"
+              className="text-sage inline-flex items-baseline gap-1 underline"
+            >
+              Settings
+              <ArrowRight
+                size={11}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className="relative top-[1px]"
+              />
+              Members
             </Link>{" "}
             first.
           </p>
@@ -162,7 +173,7 @@ function TransferDialog({
         <div>
           <label htmlFor="transfer-confirm" className={labelStyles}>
             Type{" "}
-            <span className="text-env-cream tracking-normal normal-case">{workspace.name}</span> to
+            <span className="text-foreground tracking-normal normal-case">{workspace.name}</span> to
             confirm
           </label>
           <input

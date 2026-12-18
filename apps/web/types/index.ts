@@ -2,7 +2,7 @@
  * Centralized type definitions for Vaultly web app.
  *
  * Usage:
- *   import { User, LoginRequest } from "@/types";
+ * import { User, LoginRequest } from "@/types";
  */
 
 // API types

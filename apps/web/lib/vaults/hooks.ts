@@ -1,6 +1,12 @@
 "use client";
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { vaultService, type VaultInput } from "@/services/vaults";
@@ -13,6 +19,27 @@ import { vaultService, type VaultInput } from "@/services/vaults";
 
 /** Large enough to list every vault on one page for any realistic workspace. */
 export const VAULT_PAGE_SIZE = 100;
+
+/**
+ * The registry's list with append pagination: pages stack until the meta's
+ * total is reached, so no vault is silently unreachable past the first
+ * page. `hasNextPage` drives a quiet "Show more" control.
+ */
+export function useVaultsPages(search: string) {
+  const { current } = useCurrentWorkspace();
+  return useInfiniteQuery({
+    queryKey: workspaceScopedKey(current?.id, "vaults", "pages", search),
+    queryFn: ({ pageParam }) =>
+      vaultService.list({ search, page: pageParam, perPage: VAULT_PAGE_SIZE }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.page * lastPage.meta.perPage < lastPage.meta.total
+        ? lastPage.meta.page + 1
+        : undefined,
+    enabled: !!current,
+    placeholderData: keepPreviousData,
+  });
+}
 
 export function useVaults(search: string) {
   const { current } = useCurrentWorkspace();

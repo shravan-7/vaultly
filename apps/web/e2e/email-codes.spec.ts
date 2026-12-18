@@ -62,7 +62,7 @@ test("turn on email codes, then sign in with one", async ({ page, browser, reque
   await device.locator("#password").fill(PASSWORD);
   await device.getByRole("button", { name: "Sign in", exact: true }).click();
   await device.getByRole("button", { name: "Email me a code" }).click();
-  await expect(device.getByText("We emailed you a 6-digit code.")).toBeVisible();
+  await expect(device.getByText("We emailed a 6-digit code")).toBeVisible();
   const signInCode = await emailedCode(request, email, setupCode);
   await device.getByLabel("Authentication code").fill(signInCode);
   await device.getByRole("button", { name: "Verify" }).click();

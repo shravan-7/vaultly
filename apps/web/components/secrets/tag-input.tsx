@@ -58,7 +58,7 @@ export function TagInput({
         {value.map((tag) => (
           <span
             key={tag}
-            className="env-num border-env-line text-env-cream-strong inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 text-[11.5px]"
+            className="border-border text-foreground inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 font-mono text-[12px] tabular-nums"
           >
             {tag}
             <button
@@ -66,7 +66,7 @@ export function TagInput({
               aria-label={`Remove tag ${tag}`}
               disabled={disabled}
               onClick={() => onChange(value.filter((t) => t !== tag))}
-              className="text-env-cream-dim hover:text-env-cream flex size-4 items-center justify-center"
+              className="text-faint hover:text-foreground flex size-4 items-center justify-center"
             >
               <X size={11} strokeWidth={2} aria-hidden="true" />
             </button>
@@ -91,12 +91,12 @@ export function TagInput({
             }
           }}
           onBlur={() => commit(draft)}
-          className="placeholder:text-env-cream-dim min-w-24 flex-1 bg-transparent py-0.5 focus:outline-none"
+          className="placeholder:text-faint min-w-24 flex-1 bg-transparent py-0.5 focus:outline-none"
         />
       </div>
       {matches.length > 0 && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Tag suggestions">
-          <span className="env-label text-[9.5px]">Existing</span>
+          <span className="microcap text-[9.5px]">Existing</span>
           {matches.map((tag) => (
             <button
               key={tag}
@@ -104,7 +104,7 @@ export function TagInput({
               // Keep focus in the input so blur doesn't commit the draft first.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => commit(tag)}
-              className="env-num border-env-line text-env-cream-mid hover:border-env-cream-dim hover:text-env-cream rounded-sm border px-1.5 py-0.5 text-[11px] transition-colors"
+              className="border-border text-muted-foreground hover:border-border hover:text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tabular-nums transition-colors"
             >
               {tag}
             </button>
@@ -112,7 +112,7 @@ export function TagInput({
         </div>
       )}
       {error && (
-        <p role="alert" className="env-num text-env-red-ink mt-1.5 text-[11.5px]">
+        <p role="alert" className="text-error mt-1.5 font-mono text-[12px] tabular-nums">
           {error}
         </p>
       )}

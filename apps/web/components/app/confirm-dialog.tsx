@@ -80,8 +80,9 @@ export function ConfirmDialog({
         {confirmText && (
           <div>
             <label htmlFor="confirm-text" className={labelStyles}>
-              Type <span className="text-env-cream tracking-normal normal-case">{confirmText}</span>{" "}
-              to confirm
+              Type{" "}
+              <span className="text-foreground tracking-normal normal-case">{confirmText}</span> to
+              confirm
             </label>
             <input
               id="confirm-text"
@@ -95,7 +96,7 @@ export function ConfirmDialog({
           </div>
         )}
         {error && (
-          <p role="alert" className="env-num text-env-red-ink mt-4 text-[12px]">
+          <p role="alert" className="text-error mt-4 font-mono text-[12px] tabular-nums">
             {error}
           </p>
         )}

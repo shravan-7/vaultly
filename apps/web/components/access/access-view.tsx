@@ -142,8 +142,8 @@ function Overview({ workspace }: { workspace: Workspace }) {
         Overview
       </h2>
       {overview.data && overview.data.fullAccess.length > 0 && (
-        <p className="text-env-cream-mid text-[13px]">
-          <span className="text-env-cream-strong">Every vault:</span>{" "}
+        <p className="text-muted-foreground text-[13px]">
+          <span className="text-foreground">Every vault:</span>{" "}
           {overview.data.fullAccess.map((m) => `${personName(m)} (${m.role})`).join(", ")}
         </p>
       )}
@@ -184,7 +184,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
             ))}
           </select>
         </div>
-        <label className="text-env-cream-mid flex items-center gap-2 pb-2 text-[13px]">
+        <label className="text-muted-foreground flex items-center gap-2 pb-2 text-[13px]">
           <input
             type="checkbox"
             checked={filters.expiring === "7d"}
@@ -204,19 +204,19 @@ function Overview({ workspace }: { workspace: Workspace }) {
       </div>
       <div className="mt-4">
         {overview.isPending ? (
-          <div className="border-env-line h-32 animate-pulse rounded-sm border" aria-busy="true" />
+          <div className="border-border h-32 animate-pulse rounded-lg border" aria-busy="true" />
         ) : overview.isError ? (
           <LoadError what="vault access" onRetry={() => void overview.refetch()} />
         ) : overview.data.grants.length === 0 ? (
           <EmptyState
             icon={KeyRound}
             title="No grants match"
-            description={`Members and viewers of ${workspace.name} open the vaults they're granted. None match these filters.`}
+            description={`Grants in ${workspace.name} open vaults for members and viewers — owners and admins don't need one. None match these filters.`}
           />
         ) : (
           <>
             <ul
-              className="border-env-line divide-env-line-soft divide-y rounded-sm border"
+              className="border-border divide-border-subtle divide-y rounded-lg border"
               aria-label="Grants"
             >
               {overview.data.grants.map((g) => (
@@ -233,7 +233,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
                 >
                   Previous
                 </button>
-                <span className="env-num text-env-cream-mid">
+                <span className="text-muted-foreground font-mono tabular-nums">
                   {page} / {pages}
                 </span>
                 <button
@@ -276,19 +276,19 @@ function GrantRow({ grant }: { grant: GrantOverview }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
       <span className="min-w-0 flex-1">
-        <span className="text-env-cream block truncate text-[14px]">
+        <span className="text-foreground block truncate text-[14px]">
           {name} ·{" "}
-          <Link href={`/vaults/${grant.vaultId}`} className="text-env-indigo-bright underline">
+          <Link href={`/vaults/${grant.vaultId}`} className="text-sage underline">
             {grant.vaultName}
           </Link>
         </span>
-        <span className="text-env-cream-dim block truncate text-[12.5px]">
+        <span className="text-faint block truncate text-[12.5px]">
           {grant.email} · {grant.role} · granted by {grant.grantedByEmail || "someone"}{" "}
           {formatDate(grant.grantedAt)}
           {grant.accessRequestId ? " · by request" : ""}
         </span>
       </span>
-      <span className="env-num text-env-cream-mid text-[12.5px]">
+      <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
         {grant.expiresAt ? accessEndsLabel(grant.expiresAt, now) : "Permanent"}
       </span>
       <button
@@ -329,40 +329,40 @@ function MyAccessList() {
   const now = useNow();
   return (
     <section aria-labelledby="my-access" className="mt-6">
-      <h2 id="my-access" className="text-env-cream text-[15px] font-semibold">
+      <h2 id="my-access" className="text-foreground text-[15px] font-semibold">
         My access
       </h2>
       <div className="mt-3">
         {mine.isPending ? (
-          <div className="border-env-line h-24 animate-pulse rounded-sm border" aria-busy="true" />
+          <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
         ) : mine.isError ? (
           <LoadError what="your access" onRetry={() => void mine.refetch()} />
         ) : mine.data.fullAccess ? (
-          <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
             Your role opens every vault in this workspace.
           </p>
         ) : mine.data.grants.length === 0 ? (
-          <p className="text-env-cream-mid border-env-line rounded-sm border px-5 py-6 text-[13.5px]">
-            You haven&rsquo;t been granted any vaults. Locked vaults in{" "}
-            <Link href="/vaults" className="text-env-indigo-bright underline">
-              Vaults
+          <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
+            You haven&rsquo;t been granted any vaults yet. Any locked vault shows a{" "}
+            <Link href="/vaults" className="text-sage underline">
+              Request access
             </Link>{" "}
-            have a &ldquo;Request access&rdquo; button.
+            button in its page.
           </p>
         ) : (
           <ul
-            className="border-env-line divide-env-line-soft divide-y rounded-sm border"
+            className="border-border divide-border-subtle divide-y rounded-lg border"
             aria-label="Vaults you can open"
           >
             {mine.data.grants.map((g) => (
               <li key={g.vaultId} className="flex flex-wrap items-center gap-x-4 px-5 py-3">
                 <Link
                   href={`/vaults/${g.vaultId}`}
-                  className="text-env-cream min-w-0 flex-1 truncate text-[14px] font-medium"
+                  className="text-foreground min-w-0 flex-1 truncate text-[14px] font-medium"
                 >
                   {g.vaultName}
                 </Link>
-                <span className="env-num text-env-cream-mid text-[12.5px]">
+                <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
                   {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
                 </span>
               </li>

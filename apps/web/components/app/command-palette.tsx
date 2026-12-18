@@ -1,23 +1,39 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useSecretSearch } from "@/lib/secrets/hooks";
+import { useVaults } from "@/lib/vaults/hooks";
 import { useRouter } from "next/navigation";
 import { Dialog } from "@base-ui/react/dialog";
-import { Building2, KeyRound, LogOut, MonitorSmartphone, Plus, Search } from "lucide-react";
+import {
+  ArrowUpDown,
+  Building2,
+  CornerDownLeft,
+  KeyRound,
+  LogOut,
+  MonitorSmartphone,
+  Moon,
+  Plus,
+  Search,
+  Vault as VaultIcon,
+} from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES } from "./nav-entries";
 import { toast } from "./toast";
+import { toggleTheme } from "@/lib/theme-choice";
 
 /**
  * CommandPalette - ⌘K into the vault
  *
- * One field over everything the shell can do: the five destinations
- * and the session action. Filtering, arrow keys, and Enter behave the
- * way every palette since Quicksilver has trained people to expect.
- * Opens from the keyboard anywhere, or from the Search row in the
- * sidebar; scopes (vault:, secret:) arrive when there is data to name.
+ * One field over everything the shell can do: the destinations, the
+ * create actions (vault, and a secret when a vault is on screen), the
+ * theme flip, the session actions — and, once a query settles, the
+ * vaults and secrets that match it by name. Filtering, arrow keys, and Enter
+ * behave the way every palette since Quicksilver has trained people to
+ * expect. Opens from the keyboard anywhere, or from the Search row in
+ * the sidebar; scopes (vault:, secret:) arrive when there is data to name.
  *
  * The query lives in PaletteBody, which mounts fresh with every
  * opening — the closed dialog unmounts its portal, so each open starts
@@ -34,7 +50,7 @@ export function openCommandPalette() {
 /**
  * The Search control that opens the palette. Two seats:
  * - "row" (default): the full-width bordered row in the sidebar (and
- *   the mobile drawer) — prompt text and the kbd chip
+ * the mobile drawer) — prompt text and the kbd chip
  * - "icon": the square icon-only seat in the collapsed rail
  */
 export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "icon" }) {
@@ -54,7 +70,7 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
       onClick={openCommandPalette}
       aria-label="Search (command palette)"
       aria-keyshortcuts="Meta+K"
-      className={`text-env-cream-dim border-env-line hover:bg-env-cream-faint hover:text-env-cream flex h-9 items-center gap-2.5 rounded-sm border transition-colors ${
+      className={`text-faint border-border hover:bg-muted hover:text-foreground flex h-9 items-center gap-2.5 rounded-lg border transition-colors ${
         bar ? "size-9 justify-center" : "w-full px-3"
       }`}
     >
@@ -64,7 +80,7 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
           <span className="flex-1 text-left text-[13px]">Search…</span>
           <kbd
             suppressHydrationWarning
-            className="env-num border-env-line text-env-cream-mid rounded-sm border px-1.5 py-0.5 text-[10px]"
+            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-mono text-[11px] tabular-nums"
           >
             {modKey}K
           </kbd>
@@ -87,8 +103,13 @@ interface CommandItem {
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
   const { logout, logoutEverywhere } = useSession();
   const allowed = useCan();
+
+  // A secret can only be created inside a vault: the action appears when
+  // the palette opens on a vault's own routes.
+  const onVaultRoute = pathname.match(/^\/vaults\/([0-9a-f-]{36})/);
 
   const items = useMemo<CommandItem[]>(
     () => [
@@ -108,12 +129,41 @@ export function CommandPalette() {
         icon: Building2,
         run: () => router.push("/workspaces"),
       },
+      ...(allowed("manage_vaults")
+        ? [
+            {
+              id: "new-vault",
+              label: "New vault",
+              group: "Actions",
+              icon: Plus,
+              run: () => router.push("/vaults?new=1"),
+            },
+          ]
+        : []),
+      ...(onVaultRoute && allowed("edit_secrets")
+        ? [
+            {
+              id: "new-secret",
+              label: "New secret in this vault",
+              group: "Actions",
+              icon: KeyRound,
+              run: () => router.push(`/vaults/${onVaultRoute[1]}/secrets/new`),
+            },
+          ]
+        : []),
       {
         id: "new-workspace",
         label: "New workspace",
         group: "Actions",
         icon: Plus,
         run: () => router.push("/workspaces?new=1"),
+      },
+      {
+        id: "toggle-theme",
+        label: "Toggle dark or light theme",
+        group: "Actions",
+        icon: Moon,
+        run: toggleTheme,
       },
       {
         id: "sign-out",
@@ -136,7 +186,7 @@ export function CommandPalette() {
           ),
       },
     ],
-    [router, logout, logoutEverywhere, allowed],
+    [router, onVaultRoute, logout, logoutEverywhere, allowed],
   );
 
   // ⌘K / Ctrl+K toggles from anywhere; triggers dispatch the open event.
@@ -167,8 +217,8 @@ export function CommandPalette() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-[59] bg-black/60" />
-        <Dialog.Popup className="bg-env-ink-2 border-env-line env-shadow-paper-soft fixed top-[18%] left-1/2 z-[60] w-[min(560px,92vw)] -translate-x-1/2 rounded-sm border">
+        <Dialog.Backdrop className="bg-backdrop fixed inset-0 z-[59]" />
+        <Dialog.Popup className="bg-panel border-border shadow-card fixed top-[18%] left-1/2 z-[60] w-[min(560px,92vw)] -translate-x-1/2 rounded-xl border">
           <Dialog.Title className="sr-only">Command palette</Dialog.Title>
           <PaletteBody items={items} onDismiss={() => setOpen(false)} />
         </Dialog.Popup>
@@ -194,6 +244,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
     return () => clearTimeout(timer);
   }, [query]);
   const secretHits = useSecretSearch(settled);
+  const vaultHits = useVaults("");
   const router = useRouter();
   const secrets = useMemo<CommandItem[]>(
     () =>
@@ -211,7 +262,24 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
           })),
     [query, settled, secretHits.data, router],
   );
-  const filtered = useMemo(() => [...commands, ...secrets], [commands, secrets]);
+  // Vaults by name, from the workspace's first page — the registry is
+  // small enough that the palette can filter it in hand.
+  const vaults = useMemo<CommandItem[]>(
+    () =>
+      query.trim().length < 2 || settled !== query
+        ? []
+        : (vaultHits.data?.vaults ?? [])
+            .filter((v) => v.name.toLowerCase().includes(query.trim().toLowerCase()))
+            .map((v) => ({
+              id: `vault-${v.id}`,
+              label: v.name,
+              group: "Vaults",
+              icon: VaultIcon,
+              run: () => router.push(`/vaults/${v.id}`),
+            })),
+    [query, settled, vaultHits.data, router],
+  );
+  const filtered = useMemo(() => [...commands, ...vaults, ...secrets], [commands, vaults, secrets]);
 
   const runItem = (item: CommandItem) => {
     onDismiss();
@@ -234,13 +302,8 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
 
   return (
     <>
-      <div className="border-env-line-soft flex items-center gap-3 border-b px-4">
-        <Search
-          size={16}
-          strokeWidth={1.75}
-          aria-hidden="true"
-          className="text-env-cream-dim shrink-0"
-        />
+      <div className="border-border-subtle flex items-center gap-3 border-b px-4">
+        <Search size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint shrink-0" />
         <input
           value={query}
           onChange={(event) => {
@@ -254,7 +317,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
           aria-expanded="true"
           aria-controls="command-listbox"
           aria-activedescendant={filtered[highlight] ? `cmd-${filtered[highlight]?.id}` : undefined}
-          className="text-env-cream placeholder:text-env-cream-dim h-12 flex-1 bg-transparent text-[13px] outline-none"
+          className="text-foreground placeholder:text-faint h-12 flex-1 bg-transparent text-[13px] outline-none"
         />
       </div>
 
@@ -265,7 +328,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
         className="max-h-[320px] overflow-y-auto p-2"
       >
         {filtered.length === 0 ? (
-          <p className="text-env-cream-dim px-3 py-6 text-center text-[13px]">
+          <p className="text-faint px-3 py-6 text-center text-[13px]">
             {secretHits.isFetching ? "Searching…" : `No matches for “${query.trim()}”`}
           </p>
         ) : (
@@ -275,7 +338,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
             const active = i === highlight;
             return (
               <div key={item.id}>
-                {showGroup && <p className="env-label px-3 pt-2 pb-1.5">{item.group}</p>}
+                {showGroup && <p className="microcap px-3 pt-2 pb-1.5">{item.group}</p>}
                 <button
                   type="button"
                   role="option"
@@ -285,19 +348,19 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
                   onClick={() => runItem(item)}
                   className={`flex h-9 w-full items-center gap-3 rounded-sm px-3 text-left text-[13px] font-medium transition-colors ${
                     active
-                      ? "bg-env-cream-faint text-env-cream"
-                      : "text-env-cream-mid hover:text-env-cream"
+                      ? "bg-muted text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <ItemIcon
                     size={16}
                     strokeWidth={1.75}
                     aria-hidden="true"
-                    className="text-env-cream-dim shrink-0"
+                    className="text-faint shrink-0"
                   />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.detail && (
-                    <span className="env-num text-env-cream-dim shrink-0 text-[11px]">
+                    <span className="text-faint shrink-0 font-mono text-[11px] tabular-nums">
                       {item.detail}
                     </span>
                   )}
@@ -308,10 +371,16 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
         )}
       </div>
 
-      <footer className="border-env-line-soft text-env-cream-dim flex items-center gap-4 border-t px-4 py-2.5">
-        <span className="env-num text-[10px]">↑↓ navigate</span>
-        <span className="env-num text-[10px]">↵ select</span>
-        <span className="env-num text-[10px]">esc close</span>
+      <footer className="border-border-subtle text-faint flex items-center gap-4 border-t px-4 py-2.5">
+        <span className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+          <ArrowUpDown size={11} strokeWidth={1.75} aria-hidden="true" />
+          navigate
+        </span>
+        <span className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+          <CornerDownLeft size={11} strokeWidth={1.75} aria-hidden="true" />
+          select
+        </span>
+        <span className="font-mono text-[11px] tabular-nums">esc close</span>
       </footer>
     </>
   );

@@ -26,7 +26,7 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
  */
 
 const iconButton =
-  "text-env-cream-mid hover:bg-env-cream-faint hover:text-env-cream flex items-center justify-center rounded-sm transition-colors";
+  "text-muted-foreground hover:bg-muted hover:text-foreground flex items-center justify-center rounded-lg transition-colors";
 
 export function TopBar() {
   const collapsed = useSidebarCollapsed();
@@ -66,7 +66,7 @@ export function TopBar() {
 
   return (
     <>
-      <header className="bg-env-ink-2 border-env-line sticky top-0 z-40 border-b">
+      <header className="bg-panel border-border sticky top-0 z-40 border-b">
         <div className="flex h-14 items-center gap-1 px-2 sm:px-3">
           {/* Mobile: the drawer toggle */}
           <button
@@ -81,8 +81,8 @@ export function TopBar() {
           </button>
 
           {/* Desktop: the width control. This bar never animates, so the
-              control has nothing to fight - and the sidebar's seam
-              offers the same flip as a drag gesture. */}
+ control has nothing to fight - and the sidebar's seam
+ offers the same flip as a drag gesture. */}
           <button
             type="button"
             onClick={toggleSidebar}
@@ -100,9 +100,9 @@ export function TopBar() {
             <WorkspaceSwitcher />
           </div>
 
-          {/* Mobile: the session in the bar's corner. Desktop keeps the
-              session in the sidebar's foot instead. */}
-          <div className="ml-auto flex items-center gap-1 lg:hidden">
+          {/* The corner: desktop keeps the session in the sidebar's foot;
+              below lg it lives here. The theme moved to the user menu. */}
+          <div className="flex items-center gap-1 lg:hidden">
             <UserMenu compact />
           </div>
         </div>
@@ -114,7 +114,7 @@ export function TopBar() {
             type="button"
             aria-label="Close menu"
             onClick={close}
-            className="absolute inset-0 bg-black/60"
+            className="bg-backdrop absolute inset-0"
           />
           <div
             ref={drawerRef}
@@ -122,11 +122,11 @@ export function TopBar() {
             role="dialog"
             aria-modal="true"
             aria-label="Main menu"
-            className="bg-env-ink-2 border-env-line absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r outline-none"
+            className="bg-panel border-border absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r outline-none"
           >
-            <div className="border-env-line-soft flex h-14 shrink-0 items-center gap-2.5 border-b px-5">
+            <div className="border-border-subtle flex h-14 shrink-0 items-center gap-2.5 border-b px-5">
               <Logo size={24} showText={false} />
-              <span className="text-env-cream text-[15px] font-semibold tracking-[-0.01em]">
+              <span className="text-foreground text-[15px] font-semibold tracking-[-0.01em]">
                 Vaultly
               </span>
             </div>
@@ -136,7 +136,7 @@ export function TopBar() {
               </div>
               <SidebarNav onNavigate={close} />
             </div>
-            <div className="border-env-line-soft border-t p-3">
+            <div className="border-border-subtle border-t p-3">
               <WorkspaceSwitcher />
             </div>
           </div>

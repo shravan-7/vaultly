@@ -66,6 +66,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local audit tooling and throwaway scripts (gitignored).
+    "scratch/**",
     "node_modules/**",
     "public/**",
   ]),

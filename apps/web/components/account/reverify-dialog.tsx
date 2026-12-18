@@ -156,7 +156,7 @@ export function ReverifyDialog() {
           />
         </div>
         {sent && (
-          <p className="text-env-cream-mid text-[13px]">
+          <p className="text-muted-foreground text-[13px]">
             We emailed you a code. It works for 10 minutes.
           </p>
         )}

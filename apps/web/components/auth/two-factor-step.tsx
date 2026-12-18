@@ -6,7 +6,7 @@ import { sendTwoFactorCodeRequest } from "@/lib/auth/service";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 
 const fieldClass =
-  "env-num placeholder:text-env-ink-dim border-env-cream-line bg-env-cream text-env-ink focus:border-env-indigo mt-2 w-full rounded-sm border px-3 py-2.5 text-[13px] tracking-[0.12em] transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+  "font-mono tabular-nums placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * TwoFactorStep - the second sign-in step (Slice 4.2)
@@ -19,14 +19,18 @@ const fieldClass =
  */
 export function TwoFactorStep({
   mfaToken,
+  email,
   methods,
   onSignedIn,
   onExpired,
+  onUseDifferentAccount,
 }: {
   mfaToken: string;
+  email?: string;
   methods: string[];
   onSignedIn: () => void;
   onExpired: (message: string) => void;
+  onUseDifferentAccount: () => void;
 }) {
   const { verifyTwoFactor } = useSession();
   const hasApp = methods.includes("totp");
@@ -87,25 +91,28 @@ export function TwoFactorStep({
       }}
       className="space-y-5"
     >
-      <p className="env-num text-env-ink-mid text-[12.5px] leading-relaxed">
+      <p aria-live="polite" className="text-muted-foreground text-[13px] leading-relaxed">
         {useBackup
           ? "Enter one of the backup codes you saved when you turned on two-factor authentication. Each works once."
           : sent
-            ? "We emailed you a 6-digit code. It works for 10 minutes."
+            ? "We emailed a 6-digit code to your address. It works for 10 minutes."
             : hasApp && hasEmail
               ? "Enter the 6-digit code from your authenticator app, or have one emailed to you."
               : hasEmail
                 ? "We'll email you a 6-digit code."
-                : "Enter the 6-digit code from your authenticator app."}
+                : "Enter the 6-digit code from your authenticator app."}{" "}
+        {email && (
+          <span className="text-foreground font-mono text-[12.5px] tabular-nums">{email}</span>
+        )}
       </p>
       {error && (
-        <p role="alert" className="env-num text-env-red-print text-[12px] leading-relaxed">
+        <p role="alert" className="text-error font-mono text-[12px] leading-relaxed tabular-nums">
           {error}
         </p>
       )}
       <div>
         <label htmlFor="two-factor-code">
-          <span className="env-num text-env-ink-mid block text-[10px] tracking-[0.18em] uppercase">
+          <span className="microcap block">
             {useBackup ? "Backup code" : "Authentication code"}
           </span>
         </label>
@@ -127,7 +134,7 @@ export function TwoFactorStep({
       <button
         type="submit"
         disabled={busy || code.trim() === ""}
-        className="env-num bg-env-indigo text-env-cream hover:bg-env-indigo-bright inline-flex h-11 w-full items-center justify-center rounded-sm px-6 text-[13px] font-semibold tracking-wide transition-colors disabled:pointer-events-none disabled:opacity-50"
+        className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-11 w-full items-center justify-center rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
       >
         {busy ? "Checking…" : "Verify"}
       </button>
@@ -136,7 +143,7 @@ export function TwoFactorStep({
           type="button"
           onClick={() => void sendCode()}
           disabled={wait > 0}
-          className="env-num border-env-cream-line text-env-ink hover:border-env-indigo inline-flex h-10 w-full items-center justify-center rounded-sm border px-6 text-[12.5px] font-semibold transition-colors disabled:opacity-50"
+          className="border-border-subtle text-foreground hover:border-sage hover:bg-muted inline-flex h-10 w-full items-center justify-center rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:opacity-50"
         >
           {wait > 0
             ? `Send another in ${wait}s`
@@ -152,9 +159,16 @@ export function TwoFactorStep({
           setCode("");
           setError(null);
         }}
-        className="env-num decoration-env-indigo-wash text-env-indigo hover:text-env-ink block text-[12px] underline underline-offset-[4px] transition-colors"
+        className="decoration-sage-wash text-sage hover:text-foreground block text-[13px] underline underline-offset-[4px] transition-colors"
       >
         {useBackup ? "Use a 6-digit code instead" : "Use a backup code instead"}
+      </button>
+      <button
+        type="button"
+        onClick={onUseDifferentAccount}
+        className="text-muted-foreground hover:text-foreground block text-[13px] underline underline-offset-[4px] transition-colors"
+      >
+        Use a different account
       </button>
     </form>
   );

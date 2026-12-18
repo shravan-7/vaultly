@@ -82,7 +82,7 @@ export function SignInMethods() {
   });
 
   if (methods.isPending) {
-    return <div className="bg-env-cream-faint h-32 animate-pulse rounded-sm" aria-busy="true" />;
+    return <div className="bg-muted h-32 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (methods.isError) {
     return <LoadError what="your sign-in methods" onRetry={() => void methods.refetch()} />;
@@ -96,25 +96,23 @@ export function SignInMethods() {
   );
 
   return (
-    <section aria-labelledby="sign-in-methods" className="border-env-line rounded-sm border">
-      <header className="border-env-line border-b px-5 py-4">
-        <h2 id="sign-in-methods" className="text-env-cream text-[15px] font-semibold">
+    <section aria-labelledby="sign-in-methods" className="border-border rounded-sm border">
+      <header className="border-border border-b px-5 py-4">
+        <h2 id="sign-in-methods" className="text-foreground text-[15px] font-semibold">
           Sign-in methods
         </h2>
-        <p className="text-env-cream-mid mt-0.5 text-[13px]">
+        <p className="text-muted-foreground mt-0.5 text-[13px]">
           Your password, and the accounts you can sign in with.
         </p>
       </header>
-      <ul className="divide-env-line-soft divide-y">
+      <ul className="divide-border-subtle divide-y">
         <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
           <span className="min-w-0 flex-1">
-            <span className="text-env-cream block text-[14px]">
+            <span className="text-foreground block text-[14px]">
               Password{" "}
-              <span className="text-env-cream-dim text-[12.5px]">
-                · {hasPassword ? "set" : "not set"}
-              </span>
+              <span className="text-faint text-[12.5px]">· {hasPassword ? "set" : "not set"}</span>
             </span>
-            <span className="text-env-cream-mid block text-[12.5px]" aria-live="polite">
+            <span className="text-muted-foreground block text-[12.5px]" aria-live="polite">
               {hasPassword
                 ? "Sign in with your email and password."
                 : linkSent
@@ -168,16 +166,15 @@ function ProviderRow({
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <span className="min-w-0 flex-1">
-        <span className="text-env-cream block text-[14px]">
+        <span className="text-foreground block text-[14px]">
           {name}{" "}
-          <span className="text-env-cream-dim text-[12.5px]">
-            · {account ? "linked" : "not linked"}
-          </span>
+          <span className="text-faint text-[12.5px]">· {account ? "linked" : "not linked"}</span>
         </span>
-        <span className="text-env-cream-mid block text-[12.5px]">
+        <span className="text-muted-foreground block text-[12.5px]">
           {account ? (
             <>
-              Signs in as <span className="env-num text-env-cream">{account.email}</span>.
+              Signs in as{" "}
+              <span className="text-foreground font-mono tabular-nums">{account.email}</span>.
               {onlyWayIn &&
                 ` It's your only way in: set a password or link another account before unlinking it.`}
             </>

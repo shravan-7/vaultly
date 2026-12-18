@@ -21,7 +21,7 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
           {title}
         </h1>
         {description && (
-          <p className="text-env-cream-mid mt-2.5 max-w-[52ch] text-[15px] leading-relaxed">
+          <p className="text-muted-foreground mt-2.5 max-w-[52ch] text-[15px] leading-relaxed">
             {description}
           </p>
         )}

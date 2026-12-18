@@ -3,26 +3,25 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Menu as MenuIcon, X } from "lucide-react";
 import { Logo } from "@/components/logo";
+import { useSession } from "@/lib/auth";
 
 /**
- * MarketingHeader - the Manifest Bar
+ * MarketingHeader - the calm top bar
  *
- * The chrome is the top edge of the courier envelope: one sealed
- * (hatched) band zoned by vertical hairline rules like a waybill.
- * The routing strip marks the current route the way the system
- * marks every opened thing - cream-strong type over an indigo
- * registration underline. Opening the menu tears the band: the
- * manifest drawer carries a double registration rule and ends in
- * a punched perforation.
+ * One quiet band: the wordmark left, the two public pages, then the theme
+ * control, sign in, and the pastel CTA. The current route reads in the
+ * sage accent — an underline, nothing louder. The mobile menu is an
+ * in-flow disclosure; Escape closes it and hands focus back.
  */
 export function MarketingHeader() {
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+  const { isAuthenticated } = useSession();
 
-  // The drawer is an in-flow disclosure (not a modal): Escape closes it
-  // and hands focus back to the toggle that opened it.
+  // Escape closes the disclosure and returns focus to the toggle.
   useEffect(() => {
     if (!open) return;
     const onKeydown = (event: KeyboardEvent) => {
@@ -35,7 +34,7 @@ export function MarketingHeader() {
     return () => window.removeEventListener("keydown", onKeydown);
   }, [open]);
 
-  // Route changes (including browser-back) retire the manifest —
+  // Route changes (including browser-back) retire the menu —
   // adjusted during render rather than in an effect.
   const [lastPathname, setLastPathname] = useState(pathname);
   if (lastPathname !== pathname) {
@@ -51,25 +50,20 @@ export function MarketingHeader() {
   const isCurrent = (href: string) => pathname === href;
 
   return (
-    <header className="env-hatch border-env-line bg-env-ink sticky top-0 z-50 border-b">
-      <div className="mx-auto flex h-18 max-w-7xl items-stretch px-4 sm:px-6 lg:px-8">
-        {/* Zone 1 - identity, ruled off from the manifest */}
+    <header className="bg-background/85 border-border-subtle sticky top-0 z-50 border-b backdrop-blur-md">
+      <div className="mx-auto flex h-15 max-w-6xl items-center gap-6 px-4 sm:px-6">
         <Link
           href="/"
           aria-label="Vaultly home"
-          className="border-env-line hover:bg-env-cream-faint flex items-center gap-3 border-r pr-4 transition-colors lg:pr-6"
+          className="hover:bg-muted flex items-center gap-2.5 rounded-lg py-1.5 pr-3 transition-colors"
         >
-          <Logo size={30} showText={false} priority />
-          <span className="text-env-cream text-[17px] font-semibold tracking-[-0.01em]">
+          <Logo size={26} showText={false} priority />
+          <span className="text-foreground text-[15px] font-semibold tracking-[-0.01em]">
             Vaultly
           </span>
         </Link>
 
-        {/* Zone 2 - the routing strip */}
-        <nav
-          className="hidden flex-1 items-center gap-6 px-4 md:flex lg:gap-9 lg:px-6"
-          aria-label="Main"
-        >
+        <nav className="hidden flex-1 items-center gap-1 md:flex" aria-label="Main">
           {nav.map((item) => {
             const current = isCurrent(item.href);
             return (
@@ -77,10 +71,8 @@ export function MarketingHeader() {
                 key={item.href}
                 href={item.href}
                 aria-current={current ? "page" : undefined}
-                className={`env-num inline-flex h-11 items-center text-[11px] tracking-[0.22em] uppercase transition-colors ${
-                  current
-                    ? "text-env-cream decoration-env-indigo underline decoration-2 underline-offset-[6px]"
-                    : "text-env-cream-mid hover:text-env-cream"
+                className={`text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium transition-colors ${
+                  current ? "text-sage hover:text-sage" : ""
                 }`}
               >
                 {item.label}
@@ -89,36 +81,51 @@ export function MarketingHeader() {
           })}
         </nav>
 
-        {/* Zone 3 - account and seal */}
-        <div className="hidden items-center gap-3 pl-4 md:flex lg:gap-4 lg:pl-6">
-          <Link
-            href="/signin"
-            className="env-num text-env-cream-mid hover:text-env-cream inline-flex h-11 items-center text-[11px] tracking-[0.22em] transition-colors"
+        <div className="ml-auto flex items-center gap-2">
+          <div className="hidden items-center gap-2 md:flex">
+            {isAuthenticated ? (
+              <Link
+                href="/dashboard"
+                className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium transition-colors"
+              >
+                Open console
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/signin"
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-9 items-center rounded-lg px-3 text-[13px] font-medium transition-colors"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/signup"
+                  className="bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium transition-colors"
+                >
+                  Start a vault
+                </Link>
+              </>
+            )}
+          </div>
+          <button
+            ref={toggleRef}
+            onClick={() => setOpen(!open)}
+            className="border-border text-muted-foreground hover:bg-muted hover:text-foreground flex h-9 min-w-9 items-center justify-center rounded-lg border px-3 transition-colors md:hidden"
+            aria-expanded={open}
+            aria-label={open ? "Close menu" : "Open menu"}
           >
-            Sign in
-          </Link>
-          <Link
-            href="/signup"
-            className="env-seal inline-flex h-11 items-center px-5 text-[13px] font-semibold tracking-wide transition-[background-color,transform] hover:scale-[1.02] active:scale-[0.99] lg:px-6"
-          >
-            Start a vault
-          </Link>
+            {open ? (
+              <X size={16} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <MenuIcon size={16} strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
         </div>
-
-        <button
-          ref={toggleRef}
-          onClick={() => setOpen(!open)}
-          className="env-num text-env-cream-strong border-env-cream-dim hover:bg-env-cream-faint ml-auto flex h-11 min-w-11 items-center justify-center self-center rounded-sm border px-3 text-[11px] tracking-[0.22em] whitespace-nowrap uppercase transition-colors md:hidden"
-          aria-expanded={open}
-          aria-label={open ? "Close menu" : "Open menu"}
-        >
-          {open ? "close" : "menu"}
-        </button>
       </div>
 
       {open && (
-        <div className="env-hatch-strong border-env-line mt-1 border-t md:hidden">
-          <nav className="mx-auto max-w-7xl px-4 py-4 sm:px-6" aria-label="Mobile">
+        <div className="border-border-subtle border-t md:hidden">
+          <nav className="mx-auto max-w-6xl px-4 py-3 sm:px-6" aria-label="Mobile">
             {nav.map((item) => {
               const current = isCurrent(item.href);
               return (
@@ -127,34 +134,45 @@ export function MarketingHeader() {
                   href={item.href}
                   onClick={() => setOpen(false)}
                   aria-current={current ? "page" : undefined}
-                  className={`env-num flex items-center border-b py-4 text-[12px] tracking-[0.22em] uppercase last:border-0 ${
+                  className={`flex h-11 items-center rounded-lg px-3 text-[14px] font-medium transition-colors ${
                     current
-                      ? "text-env-cream border-env-line decoration-env-indigo underline decoration-2 underline-offset-[6px]"
-                      : "text-env-cream-strong border-env-line-soft"
+                      ? "bg-sage-wash text-sage"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   }`}
                 >
                   {item.label}
                 </Link>
               );
             })}
-            <div className="mt-5 mb-3 flex flex-col gap-3">
-              <Link
-                href="/signin"
-                onClick={() => setOpen(false)}
-                className="env-num text-env-cream-strong border-env-cream-dim inline-flex h-11 items-center justify-center rounded-sm border text-[12px] tracking-[0.22em] uppercase"
-              >
-                Sign in
-              </Link>
-              <Link
-                href="/signup"
-                onClick={() => setOpen(false)}
-                className="env-seal inline-flex h-11 items-center justify-center text-[13px] font-semibold tracking-wide"
-              >
-                Start a vault
-              </Link>
+            <div className="mt-3 flex flex-col gap-2.5">
+              {isAuthenticated ? (
+                <Link
+                  href="/dashboard"
+                  onClick={() => setOpen(false)}
+                  className="bg-sage-pill text-sage-pill-foreground inline-flex h-11 items-center justify-center rounded-lg text-[14px] font-medium"
+                >
+                  Open console
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/signin"
+                    onClick={() => setOpen(false)}
+                    className="border-border text-foreground inline-flex h-11 items-center justify-center rounded-lg border text-[14px] font-medium"
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/signup"
+                    onClick={() => setOpen(false)}
+                    className="bg-sage-pill text-sage-pill-foreground inline-flex h-11 items-center justify-center rounded-lg text-[14px] font-medium"
+                  >
+                    Start a vault
+                  </Link>
+                </>
+              )}
             </div>
           </nav>
-          <div className="env-perf h-3.5" aria-hidden="true" />
         </div>
       )}
     </header>
