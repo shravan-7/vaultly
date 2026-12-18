@@ -13,7 +13,8 @@
 // It goes through the services, so secrets are sealed under the instance's
 // master key and every step is in the audit log, as if done in the app. It
 // reads the API's configuration (apps/api/.env). It refuses to run with
-// APP_ENV=production, and does nothing if the demo owner already exists.
+// APP_ENV=production, does nothing if the demo is already there, and says
+// to recreate the database if an earlier run stopped partway.
 package main
 
 import (
