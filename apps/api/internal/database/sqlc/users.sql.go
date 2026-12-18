@@ -65,9 +65,10 @@ func (q *Queries) CreatePasswordResetToken(ctx context.Context, arg CreatePasswo
 }
 
 const createRefreshToken = `-- name: CreateRefreshToken :one
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id, session_started_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+        COALESCE((SELECT min(f.session_started_at) FROM refresh_tokens f WHERE f.user_id = $1 AND f.family_id = $6), now()))
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id, session_started_at, signed_out_at
 `
 
 type CreateRefreshTokenParams struct {
@@ -80,7 +81,7 @@ type CreateRefreshTokenParams struct {
 }
 
 // family_id is the session (ADR-051): new for a sign-in, carried over on
-// rotation.
+// rotation, and with it when the session began (Slice 7.3).
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, createRefreshToken,
 		arg.UserID,
@@ -102,6 +103,8 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		&i.CreatedAt,
 		&i.RotatedAt,
 		&i.FamilyID,
+		&i.SessionStartedAt,
+		&i.SignedOutAt,
 	)
 	return i, err
 }
@@ -109,7 +112,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, password_hash, full_name)
 VALUES ($1, $2, $3)
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in
 `
 
 type CreateUserParams struct {
@@ -139,6 +142,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.AccessTokensRevokedAt,
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
+		&i.NotifyNewSignIn,
 	)
 	return i, err
 }
@@ -188,7 +192,7 @@ func (q *Queries) GetPasswordResetTokenByHash(ctx context.Context, tokenHash str
 }
 
 const getRefreshTokenByHash = `-- name: GetRefreshTokenByHash :one
-SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id FROM refresh_tokens
+SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id, session_started_at, signed_out_at FROM refresh_tokens
 WHERE token_hash = $1
 LIMIT 1
 `
@@ -213,12 +217,14 @@ func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash string) (
 		&i.CreatedAt,
 		&i.RotatedAt,
 		&i.FamilyID,
+		&i.SessionStartedAt,
+		&i.SignedOutAt,
 	)
 	return i, err
 }
 
 const getRefreshTokenByID = `-- name: GetRefreshTokenByID :one
-SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id FROM refresh_tokens
+SELECT id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id, session_started_at, signed_out_at FROM refresh_tokens
 WHERE id = $1
 LIMIT 1
 `
@@ -237,12 +243,14 @@ func (q *Queries) GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (Refr
 		&i.CreatedAt,
 		&i.RotatedAt,
 		&i.FamilyID,
+		&i.SessionStartedAt,
+		&i.SignedOutAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step FROM users
+SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in FROM users
 WHERE email = $1
   AND deleted_at IS NULL
 LIMIT 1
@@ -269,12 +277,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.AccessTokensRevokedAt,
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
+		&i.NotifyNewSignIn,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step FROM users
+SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in FROM users
 WHERE id = $1
   AND deleted_at IS NULL
 LIMIT 1
@@ -301,6 +310,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.AccessTokensRevokedAt,
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
+		&i.NotifyNewSignIn,
 	)
 	return i, err
 }
@@ -399,7 +409,7 @@ const revokeRefreshToken = `-- name: RevokeRefreshToken :one
 UPDATE refresh_tokens
 SET revoked_at = now()
 WHERE id = $1
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id, session_started_at, signed_out_at
 `
 
 func (q *Queries) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error) {
@@ -416,6 +426,8 @@ func (q *Queries) RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (Refre
 		&i.CreatedAt,
 		&i.RotatedAt,
 		&i.FamilyID,
+		&i.SessionStartedAt,
+		&i.SignedOutAt,
 	)
 	return i, err
 }
@@ -424,11 +436,16 @@ const rotateOutRefreshToken = `-- name: RotateOutRefreshToken :one
 UPDATE refresh_tokens
 SET revoked_at = now(), rotated_at = now()
 WHERE id = $1
-RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id
+  AND revoked_at IS NULL
+  AND signed_out_at IS NULL
+RETURNING id, user_id, token_hash, expires_at, revoked_at, ip_address, user_agent, created_at, rotated_at, family_id, session_started_at, signed_out_at
 `
 
 // Revokes a token because it was just rotated. rotated_at opens the short
-// reuse grace window for concurrent refreshes (ADR-037).
+// reuse grace window for concurrent refreshes (ADR-037). Only a live token
+// rotates: re-checked here, under the row lock, because the caller read it
+// before its transaction. No row: another refresh rotated it first, or its
+// owner signed the session out meanwhile (Slice 7.3).
 func (q *Queries) RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error) {
 	row := q.db.QueryRow(ctx, rotateOutRefreshToken, id)
 	var i RefreshToken
@@ -443,6 +460,8 @@ func (q *Queries) RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (Re
 		&i.CreatedAt,
 		&i.RotatedAt,
 		&i.FamilyID,
+		&i.SessionStartedAt,
+		&i.SignedOutAt,
 	)
 	return i, err
 }
@@ -453,7 +472,7 @@ SET password_hash = $2,
     updated_at = now()
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in
 `
 
 type UpdateUserPasswordParams struct {
@@ -482,6 +501,7 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 		&i.AccessTokensRevokedAt,
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
+		&i.NotifyNewSignIn,
 	)
 	return i, err
 }
@@ -492,7 +512,7 @@ SET email_verified_at = now(),
     updated_at = now()
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in
 `
 
 func (q *Queries) VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error) {
@@ -516,6 +536,7 @@ func (q *Queries) VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, er
 		&i.AccessTokensRevokedAt,
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
+		&i.NotifyNewSignIn,
 	)
 	return i, err
 }

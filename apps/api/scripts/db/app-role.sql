@@ -60,6 +60,10 @@ BEGIN
     IF to_regclass('public.email_change_tokens') IS NOT NULL THEN
         GRANT DELETE ON email_change_tokens TO vaultly_app;
     END IF;
+    -- A deleted account forgets its browsers (Slices 7.2, 7.3).
+    IF to_regclass('public.user_devices') IS NOT NULL THEN
+        GRANT DELETE ON user_devices TO vaultly_app;
+    END IF;
 END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE DELETE ON TABLES FROM vaultly_app;

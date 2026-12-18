@@ -416,7 +416,7 @@ func TestUserHandler_LogoutAll_EndsEverySession(t *testing.T) {
 	w := postLogoutAll(h, userID)
 
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-	revoked, err := store.IsRevoked(context.Background(), uuid.New(), userID, issuedBefore)
+	revoked, err := store.IsRevoked(context.Background(), uuid.New(), userID, issuedBefore, nil)
 	require.NoError(t, err)
 	assert.True(t, revoked, "every access token issued before must be cut off")
 

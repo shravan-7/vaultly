@@ -42,6 +42,9 @@ const (
 	AccountEmailEmailChangeRequested AccountEmailKind = "email_change_requested"
 	AccountEmailEmailChanged         AccountEmailKind = "email_changed"
 	AccountEmailAccountDeleted       AccountEmailKind = "account_deleted"
+	// AccountEmailNewSignIn: a browser the account hasn't used before
+	// signed in (Slice 7.3).
+	AccountEmailNewSignIn AccountEmailKind = "new_sign_in"
 )
 
 // AccountEmail is one account email to deliver: who gets it and, for the
@@ -59,6 +62,8 @@ type AccountEmail struct {
 	// NewEmail is the address an email_changed notice names: the old
 	// address learns where the account went (Slice 7.2).
 	NewEmail string
+	// SignIn is what a new_sign_in notice describes (Slice 7.3).
+	SignIn *SignInNotice
 }
 
 // AccountMailer hands an account email to the delivery pipeline. It returns
@@ -222,6 +227,12 @@ func (a *AccountEmails) SendEmailChange(ctx context.Context, user *User, newEmai
 // noticed while the link can still be retired.
 func (a *AccountEmails) NotifyEmailChangeRequested(ctx context.Context, user *User, newEmail string) error {
 	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: AccountEmailEmailChangeRequested, To: user.Email, NewEmail: newEmail})
+}
+
+// NotifyNewSignIn tells the owner a browser the account hasn't used
+// before signed in (Slice 7.3).
+func (a *AccountEmails) NotifyNewSignIn(ctx context.Context, user *User, n *SignInNotice) error {
+	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: AccountEmailNewSignIn, To: user.Email, SignIn: n})
 }
 
 // NotifyEmailChanged tells the old address that the account now uses

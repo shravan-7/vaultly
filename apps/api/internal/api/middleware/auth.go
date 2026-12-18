@@ -29,7 +29,7 @@ type TokenValidator interface {
 // issued at or before a password change (ADR-024). The concrete
 // *service.AccessTokenService satisfies it; tests supply a stub.
 type RevocationChecker interface {
-	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error)
+	IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error)
 }
 
 // AuthMiddleware validates JWT tokens, rejects revoked ones, and injects user
@@ -88,7 +88,7 @@ func (m *AuthMiddleware) RequireAuth() func(http.Handler) http.Handler {
 				response.Error(w, apperrors.Unauthorized("Invalid or expired token"))
 				return
 			}
-			revoked, err := m.revocations.IsRevoked(r.Context(), jti, userID, claims.IssuedAt.Time)
+			revoked, err := m.revocations.IsRevoked(r.Context(), jti, userID, claims.IssuedAt.Time, claims.RefreshTokenID)
 			if err != nil {
 				// Fail closed, but with 500 rather than 401: the token is not
 				// known to be bad, and a 401 would push the client into a

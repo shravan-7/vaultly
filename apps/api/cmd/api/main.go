@@ -158,7 +158,7 @@ func serve() {
 func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtManager *jwt.Manager, cfg *config.Config, log *zap.Logger) router.Handlers {
 	secretHandler := handler.NewSecretHandler(svcs.secrets, log)
 	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log).
-		WithTwoFactor(svcs.twoFactor)
+		WithTwoFactor(svcs.twoFactor).WithSignInNotices(svcs.sessionList)
 	return router.Handlers{
 		Health:      handler.NewHealthHandler(db, rdb),
 		Instance:    handler.NewInstanceHandler(svcs.signup),
@@ -178,6 +178,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Invite:      handler.NewInviteHandler(svcs.invites),
 		Member:      handler.NewMemberHandler(svcs.members),
 		Account:     handler.NewAccountHandler(svcs.accounts, userHandler),
+		Sessions:    handler.NewSessionListHandler(svcs.sessionList),
 		Export:      newExportHandler(svcs.exports, log),
 	}
 }
@@ -306,6 +307,7 @@ type services struct {
 	invites      *service.InviteService
 	members      *service.MemberService
 	accounts     *service.AccountService
+	sessionList  *service.SessionListService
 	vaultAccess  *service.VaultAccessService
 	requests     *service.AccessRequestService
 	twoFactor    *service.TwoFactorService
@@ -388,8 +390,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	}
 	outbox := mail.NewOutbox(queue, cipher, cfg.AppWebURL)
 	accountEmails := service.NewAccountEmails(singleUseTokenStore, outbox, ratelimit.NewRedisCooldown(rdb.Client), log)
-	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor,
-		accountEmails, log)
+	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, accountEmails, log)
 	signup := newSignupPolicy(db, transactor, cfg, userService)
 	vaultStore := postgres.NewVaultStore(db)
 	auditStore := postgres.NewAuditStore(db)
@@ -418,6 +419,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log, Signup: signup,
 		}),
 		signup:       signup,
+		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, transactor, log),
 		twoFactor:    twoFactor,
 		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,

@@ -54,10 +54,15 @@ func (s *accessTokenStore) RevokeAllForUser(ctx context.Context, userID uuid.UUI
 	})
 }
 
-func (s *accessTokenStore) IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time) (bool, error) {
+func (s *accessTokenStore) IsRevoked(ctx context.Context, jti, userID uuid.UUID, issuedAt time.Time, refreshTokenID *uuid.UUID) (bool, error) {
+	var rti pgtype.UUID
+	if refreshTokenID != nil {
+		rti = toPgUUID(*refreshTokenID)
+	}
 	return s.queries(ctx).IsAccessTokenRevoked(ctx, sqlc.IsAccessTokenRevokedParams{
-		Jti:      toPgUUID(jti),
-		UserID:   toPgUUID(userID),
-		IssuedAt: toPgTime(issuedAt),
+		Jti:            toPgUUID(jti),
+		UserID:         toPgUUID(userID),
+		IssuedAt:       toPgTime(issuedAt),
+		RefreshTokenID: rti,
 	})
 }

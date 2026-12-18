@@ -53,6 +53,8 @@ func toStoredRefreshToken(t *sqlc.RefreshToken) service.StoredRefreshToken {
 		RevokedAt: revokedAt,
 		RotatedAt: optTime(t.RotatedAt),
 		FamilyID:  uuid.UUID(t.FamilyID.Bytes),
+		// Signed out by its owner (Slice 7.3).
+		SignedOutAt: optTime(t.SignedOutAt),
 	}
 }
 

@@ -1,0 +1,9 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Your Vaultly account was just signed in to from a browser it hasn't used before:</p>
+<p style="margin:0 0 16px;"><strong>{{.Browser}}</strong>, from <strong>{{.IPAddress}}</strong>, at {{.OpenedAt}}</p>
+<p style="margin:0 0 16px;">If this was you, there's nothing more to do.</p>
+<p style="margin:0;">If it wasn't, someone has your password. Sign that session out and change your password:</p>
+{{template "button" (button .Link "Review sessions")}}
+<p style="margin:16px 0 0;">You can turn these emails off in Settings, Security.</p>
+{{template "footer" .}}

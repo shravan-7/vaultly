@@ -51,6 +51,7 @@ func toUser(u *sqlc.User) service.User {
 		EmailVerified:   u.EmailVerifiedAt.Valid,
 		TOTPEnabled:     u.TotpEnabled,
 		EmailOTPEnabled: u.EmailOtpEnabled,
+		NotifyNewSignIn: u.NotifyNewSignIn,
 		CreatedAt:       u.CreatedAt.Time,
 	}
 }

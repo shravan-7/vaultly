@@ -12,6 +12,8 @@ export interface User {
   twoFactorEnabled?: boolean;
   /** False for an account made with Google until it sets one (Slice 4.6). */
   hasPassword?: boolean;
+  /** A sign-in from a browser the account hasn't used is emailed (Slice 7.3). */
+  notifyNewSignIn?: boolean;
 }
 
 /**

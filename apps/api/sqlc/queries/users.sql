@@ -17,9 +17,10 @@ RETURNING *;
 
 -- name: CreateRefreshToken :one
 -- family_id is the session (ADR-051): new for a sign-in, carried over on
--- rotation.
-INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id)
-VALUES ($1, $2, $3, $4, $5, $6)
+-- rotation, and with it when the session began (Slice 7.3).
+INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id, session_started_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+        COALESCE((SELECT min(f.session_started_at) FROM refresh_tokens f WHERE f.user_id = $1 AND f.family_id = $6), now()))
 RETURNING *;
 
 -- Returns the row for a hash REGARDLESS of revoked/expired state. The
@@ -41,10 +42,15 @@ RETURNING *;
 
 -- name: RotateOutRefreshToken :one
 -- Revokes a token because it was just rotated. rotated_at opens the short
--- reuse grace window for concurrent refreshes (ADR-037).
+-- reuse grace window for concurrent refreshes (ADR-037). Only a live token
+-- rotates: re-checked here, under the row lock, because the caller read it
+-- before its transaction. No row: another refresh rotated it first, or its
+-- owner signed the session out meanwhile (Slice 7.3).
 UPDATE refresh_tokens
 SET revoked_at = now(), rotated_at = now()
 WHERE id = $1
+  AND revoked_at IS NULL
+  AND signed_out_at IS NULL
 RETURNING *;
 
 -- name: RevokeAllUserRefreshTokens :exec

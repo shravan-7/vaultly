@@ -183,6 +183,8 @@ CREATE TABLE refresh_tokens (
     revoked_at  TIMESTAMPTZ,                            -- NULL = still valid
     rotated_at  TIMESTAMPTZ,                            -- set when revoked by rotation (000015, ADR-037)
     family_id   UUID        NOT NULL DEFAULT gen_random_uuid(), -- the session: new at sign-in, kept on rotation (000024, ADR-051)
+    session_started_at TIMESTAMPTZ NOT NULL DEFAULT now(), -- when the family began, carried through rotation (000037)
+    signed_out_at TIMESTAMPTZ,                          -- set on every row of a family its owner signed out (000037, ADR-063)
     ip_address  INET,
     user_agent  TEXT,
 
@@ -192,6 +194,7 @@ CREATE TABLE refresh_tokens (
 CREATE UNIQUE INDEX refresh_tokens_token_hash_idx ON refresh_tokens (token_hash);
 CREATE INDEX refresh_tokens_user_id_idx           ON refresh_tokens (user_id);
 CREATE INDEX refresh_tokens_expires_at_idx        ON refresh_tokens (expires_at);
+CREATE INDEX refresh_tokens_family_idx            ON refresh_tokens (user_id, family_id);
 ```
 
 **Notes:**
@@ -200,6 +203,21 @@ CREATE INDEX refresh_tokens_expires_at_idx        ON refresh_tokens (expires_at)
 - On refresh: look up by `token_hash`, verify `revoked_at IS NULL AND expires_at > now()`, then immediately set `revoked_at = rotated_at = now()` and insert a new row. A token with `rotated_at` under 10 seconds old is a concurrent refresh, not a replay (ADR-037); mass revocation clears `rotated_at`.
 
 ---
+
+### 4.3b user_devices
+
+The browsers an account has signed in from (Slice 7.3, ADR-063), by the `vaultly_device` cookie stored as its SHA-256. A sign-in from one not listed emails the owner when `users.notify_new_sign_in` is on (it is by default).
+
+```sql
+-- 000037_active_sessions.up.sql
+CREATE TABLE user_devices (
+    user_id       UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    device_hash   TEXT        NOT NULL,
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, device_hash)
+);
+```
 
 ### 4.3a revoked_access_tokens
 

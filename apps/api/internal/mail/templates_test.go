@@ -29,6 +29,8 @@ func TestRender_Golden(t *testing.T) {
 		Code: "123456",
 		// Email changed only.
 		NewEmail: "ada.new@example.com",
+		// New sign-in only.
+		IPAddress: "203.0.113.7",
 		// Grant expiry only.
 		EndsAt: "9 Dec 2026, 10:00 UTC",
 		// Share link opened only.

@@ -119,6 +119,7 @@ func (s *accountStore) Erase(ctx context.Context, userID uuid.UUID) error {
 		q.RevokeUserEmailVerifications,
 		q.RevokeEmailChangeTokens,
 		q.DeleteUserRefreshTokens,
+		q.DeleteUserDevices,
 	} {
 		if err := step(ctx, id); err != nil {
 			return err

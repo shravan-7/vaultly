@@ -86,7 +86,7 @@ type Querier interface {
 	CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	// family_id is the session (ADR-051): new for a sign-in, carried over on
-	// rotation.
+	// rotation, and with it when the session began (Slice 7.3).
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateSavedFilter(ctx context.Context, arg CreateSavedFilterParams) (SavedFilter, error)
 	// Secret queries (Slice 1.4). Every query is scoped by vault_id AND
@@ -115,6 +115,8 @@ type Querier interface {
 	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
 	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
+	// A deleted account forgets its browsers (Slice 7.2).
+	DeleteUserDevices(ctx context.Context, userID pgtype.UUID) error
 	DeleteUserOAuthAccounts(ctx context.Context, userID pgtype.UUID) error
 	// A deleted account's sessions go entirely, with the addresses and
 	// browsers they recorded.
@@ -189,6 +191,8 @@ type Querier interface {
 	// workspace" (404) from "not yours" (403). secret_count counts only the
 	// vaults user_id can open (ADR-044).
 	GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDParams) (GetWorkspaceByIDRow, error)
+	// Whether the account has signed in from any browser but this one.
+	HasOtherDevice(ctx context.Context, arg HasOtherDeviceParams) (bool, error)
 	// An open invitation (not accepted, revoked or expired) to a live workspace.
 	HasPendingInvite(ctx context.Context, email string) (bool, error)
 	// Whether the user is an owner or admin of any live workspace: they must
@@ -265,6 +269,11 @@ type Querier interface {
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	ListStaleSecretVersions(ctx context.Context, arg ListStaleSecretVersionsParams) ([]ListStaleSecretVersionsRow, error)
 	ListStaleTOTPSecrets(ctx context.Context, arg ListStaleTOTPSecretsParams) ([]ListStaleTOTPSecretsRow, error)
+	// Active sessions (Slice 7.3, ADR-063). A session is a refresh-token family
+	// (ADR-051); its live row is the newest, so it says when the session was
+	// last used and from where.
+	// One row per session: its newest live token.
+	ListUserSessions(ctx context.Context, userID pgtype.UUID) ([]ListUserSessionsRow, error)
 	// The requester's unexpired exports of one vault, newest first.
 	ListVaultExports(ctx context.Context, arg ListVaultExportsParams) ([]VaultExport, error)
 	// One page of live vaults, alphabetical, optionally filtered by a
@@ -292,6 +301,11 @@ type Querier interface {
 	// sees the outcome). notify is false when the vault or workspace is gone:
 	// the grant still ends, but there is nothing to tell anyone about.
 	LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error)
+	// Before signing sessions out: wait for any refresh of theirs in flight
+	// (rotation locks the token it rotates), so the statement after this one,
+	// with a fresh snapshot, sees and marks the token that refresh issued.
+	// family_id NULL: every session of the user's.
+	LockLiveSessionTokens(ctx context.Context, arg LockLiveSessionTokensParams) error
 	// A live membership with its person's details, locked until the transaction
 	// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 	// roles nobody else is changing at the same time.
@@ -418,7 +432,10 @@ type Querier interface {
 	// Resending: a new token and expiry; the old link stops working.
 	RotateInviteToken(ctx context.Context, arg RotateInviteTokenParams) (WorkspaceInvite, error)
 	// Revokes a token because it was just rotated. rotated_at opens the short
-	// reuse grace window for concurrent refreshes (ADR-037).
+	// reuse grace window for concurrent refreshes (ADR-037). Only a live token
+	// rotates: re-checked here, under the row lock, because the caller read it
+	// before its transaction. No row: another refresh rotated it first, or its
+	// owner signed the session out meanwhile (Slice 7.3).
 	RotateOutRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
 	// Secrets across every vault the viewer can open (Slice 5.4), with the same
 	// filters, ranking and cursor as ListSecrets. Scoping follows
@@ -431,6 +448,7 @@ type Querier interface {
 	// Email codes on or off (Slice 4.3). Either way the failure count starts
 	// afresh.
 	SetEmailOTPEnabled(ctx context.Context, arg SetEmailOTPEnabledParams) error
+	SetNotifyNewSignIn(ctx context.Context, arg SetNotifyNewSignInParams) (User, error)
 	SetPendingTOTPSecret(ctx context.Context, arg SetPendingTOTPSecretParams) error
 	// The label is a version's only mutable attribute; its values never change.
 	SetSecretVersionLabel(ctx context.Context, arg SetSecretVersionLabelParams) (int64, error)
@@ -458,6 +476,13 @@ type Querier interface {
 	// so a link is never made by someone whose removal has committed, and one
 	// made just before a removal is seen, and revoked, by it (Slice 2.6).
 	ShareLockLiveWorkspaceMembership(ctx context.Context, arg ShareLockLiveWorkspaceMembershipParams) (pgtype.UUID, error)
+	// Ends every live session of the user's but keep_family. Returns the
+	// families it ended.
+	SignOutOtherSessions(ctx context.Context, arg SignOutOtherSessionsParams) ([]pgtype.UUID, error)
+	// Ends one live session of the user's: its tokens are revoked (no reuse
+	// grace) and marked, so its access tokens stop at once. No rows: no such
+	// live session of theirs.
+	SignOutSession(ctx context.Context, arg SignOutSessionParams) (int64, error)
 	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
 	// A backup code works once: spending it deletes it. Codes are 80-bit random
@@ -471,6 +496,8 @@ type Querier interface {
 	// or lets anyone sign in as them is erased; "Deleted user" is what everyone
 	// else sees from now on.
 	TombstoneUser(ctx context.Context, id pgtype.UUID) (int64, error)
+	// Records a sign-in from a browser; true when it's the first from it.
+	TouchUserDevice(ctx context.Context, arg TouchUserDeviceParams) (bool, error)
 	// Into the trash. Its share links are revoked in the same statement, so they
 	// stay dead if the secret is restored (ADR-036). trashed is 0 when there was
 	// no such untrashed secret.

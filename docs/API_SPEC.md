@@ -707,6 +707,15 @@ Re-verified. `{ "email": "new@example.com" }`. **202**: a link went to the new a
 
 No session needed (the link may open on another device); under the auth rate limit. `{ "token": "…" }` from the link's `#token=`. **200** `{ "message", "email" }`: the account now uses that address, verified, and the old address is told. **400** for a used, expired or unknown link; **409** `email_taken` if another account took the address in the meantime. Sessions and linked Google or GitHub sign-ins carry on.
 
+#### Active sessions (Slice 7.3, ADR-063)
+
+- `GET /users/me/sessions`: the caller's live sessions, newest use first: `[{ id, browser, userAgent, ipAddress, startedAt, lastUsedAt, current }]`. `browser` is "Firefox on Linux"; `current` marks the session asking.
+- `DELETE /users/me/sessions/{id}`: **204**. That session's refresh token and its access tokens stop working at once. **404** for an id that isn't one of the caller's live sessions.
+- `POST /users/me/sessions/sign-out-others`: **200** `{ "signedOut": 2 }`. Every session but the caller's ends.
+- `PUT /users/me/preferences`: `{ "notifyNewSignIn": false }` turns off the email sent when a browser the account hasn't used signs in. **200** with the user (`notifyNewSignIn` is on `GET /users/me` too).
+
+None needs re-verification: signing sessions out only protects the account. Every sign-in sets the `vaultly_device` cookie.
+
 #### DELETE /users/me
 
 Re-verified. **204**, and this browser's refresh cookie is cleared. A tombstone (ADR-062): workspaces the person owns alone are deleted; every other membership ends, with its grants, share links and open invites; pending access requests are withdrawn; every session ends; the address, name, password, two-factor and linked sign-ins are erased, and the address can register again. What they made stays, shown as "Deleted user". **409** `owns_shared_workspace` (naming the workspaces) while they own one that others belong to.

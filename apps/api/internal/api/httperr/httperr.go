@@ -237,6 +237,8 @@ func fromAccountError(err error) *apperrors.AppError {
 		}
 		return apperrors.New(apperrors.ErrOwnsSharedWorkspace,
 			"You own workspaces other people belong to. Transfer them to an admin first: "+strings.Join(names, ", ")+".", http.StatusConflict)
+	case errors.Is(err, service.ErrSessionNotFound):
+		return apperrors.NotFound("Session not found.")
 	case errors.Is(err, service.ErrEmailTaken):
 		return apperrors.New(apperrors.ErrEmailTaken, "Another account already uses this email.", http.StatusConflict)
 	case errors.Is(err, service.ErrEmailUnchanged):
