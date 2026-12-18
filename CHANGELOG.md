@@ -13,6 +13,8 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 **Breaking configuration changes:** none.
 
 ### Added
@@ -51,17 +53,6 @@ refuses a tag without one.
   share link and a pending access request (Slice 7.6). CONTRIBUTING.md
   explains it and how to find good first issues.
 
-### Security
-
-- Every page carries a strict Content-Security-Policy with a fresh nonce
-  per request (no inline or eval scripts, no framing, no `<base>`), plus
-  `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy` and `nosniff`,
-  set by the web app itself rather than only by Caddy. Pages now render
-  per request (Slice 7.1).
-- Every API response is marked `Cache-Control: no-store`.
-- `/access` now sends a signed-out visitor to sign-in, and a test fails
-  when a signed-in route is left unguarded.
-
 ### Changed
 
 - Caddy no longer routes `/ws/*` to the API: there never was a WebSocket
@@ -79,6 +70,14 @@ refuses a tag without one.
 
 ### Security
 
+- Every page carries a strict Content-Security-Policy with a fresh nonce
+  per request (no inline or eval scripts, no framing, no `<base>`), plus
+  `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy` and `nosniff`,
+  set by the web app itself rather than only by Caddy. Pages now render
+  per request (Slice 7.1).
+- Every API response is marked `Cache-Control: no-store`.
+- `/access` now sends a signed-out visitor to sign-in, and a test fails
+  when a signed-in route is left unguarded.
 - The images' base images are pinned by digest, so a release is rebuilt from
   exactly the base images that were tested.
 - Development and staging logs (logfmt and the access line) escape every
@@ -146,5 +145,6 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/shravan-7/vaultly/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/shravan-7/vaultly/releases/tag/v0.1.0
