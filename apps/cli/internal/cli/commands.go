@@ -4,15 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
 
-	"github.com/shravan-7/vaultly/cli/internal/client"
-	"github.com/shravan-7/vaultly/cli/internal/dotenv"
-	"github.com/shravan-7/vaultly/cli/internal/store"
+	"github.com/shravan-7/vaultly/apps/cli/internal/client"
+	"github.com/shravan-7/vaultly/apps/cli/internal/dotenv"
+	"github.com/shravan-7/vaultly/apps/cli/internal/store"
 )
 
 // login signs a person in through the browser: the device flow (ADR-066).
@@ -35,6 +37,9 @@ func (a *App) login(ctx context.Context, args []string) error {
 	server := firstNonEmpty(o.server, a.Getenv("VAULTLY_SERVER"), cfg.Server)
 	if server == "" {
 		return errors.New("which server? pass --server https://vault.example.com")
+	}
+	if insecure(server) {
+		fmt.Fprintf(a.Stderr, "vaultly: warning: %s isn't https; your session and secrets would cross the network unencrypted\n", server)
 	}
 	sess, err := a.deviceLogin(ctx, server, !noBrowser)
 	if err != nil {
@@ -59,6 +64,20 @@ func (a *App) login(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(a.Stdout, "Signed in to %s as %s.\nThe session is in %s; vaultly logout ends it.\n", server, clean(sess.User.Email, false), where)
 	return nil
+}
+
+// insecure reports a plain-http server that isn't this machine.
+func insecure(server string) bool {
+	u, err := url.Parse(server)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	host := u.Hostname()
+	if host == "localhost" {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip == nil || !ip.IsLoopback()
 }
 
 // deviceLogin shows the code, opens the page and waits for the person.
@@ -107,7 +126,8 @@ func (a *App) awaitApproval(ctx context.Context, c *client.Client, start client.
 	}
 }
 
-// logout ends the session on the server and forgets it here.
+// logout ends the person's session on the server and forgets it here.
+// VAULTLY_TOKEN plays no part: it's the stored sign-in that's ended.
 func (a *App) logout(ctx context.Context, args []string) error {
 	var o options
 	fs := a.flags("logout", "", &o)
@@ -123,18 +143,31 @@ func (a *App) logout(ctx context.Context, args []string) error {
 		fmt.Fprintln(a.Stdout, "Not signed in.")
 		return nil
 	}
-	s, err := a.authed(ctx, &o, false)
-	if err == nil {
-		// Best effort: an ended session is the goal either way.
-		if logoutErr := s.Logout(ctx); logoutErr != nil {
-			fmt.Fprintf(a.Stderr, "vaultly: the server didn't confirm (%s); forgetting the session anyway\n", clean(logoutErr.Error(), false))
-		}
+	server := sess.Server
+	if err := a.endOnServer(ctx, sess); err != nil {
+		fmt.Fprintf(a.Stderr, "vaultly: warning: the server didn't end the session (%s); "+
+			"sign it out under Settings → Active sessions\n", clean(err.Error(), false))
 	}
 	if err := a.Store.DeleteSession(); err != nil {
 		return err
 	}
-	fmt.Fprintf(a.Stdout, "Signed out of %s.\n", sess.Server)
+	fmt.Fprintf(a.Stdout, "Signed out of %s.\n", server)
 	return nil
+}
+
+// endOnServer revokes the stored session on its server. A session that
+// had already ended is no error.
+func (a *App) endOnServer(ctx context.Context, sess *store.Session) error {
+	c, err := a.newClient(sess.Server)
+	if err != nil {
+		return err
+	}
+	c.Bearer = a.personBearer(c, sess)
+	err = c.Logout(ctx)
+	if err != nil && errors.Is(err, errSessionEnded) {
+		return nil
+	}
+	return err
 }
 
 // identity is login's and whoami's --json output.
@@ -327,6 +360,14 @@ func (a *App) get(ctx context.Context, args []string) error {
 	return a.printSecret(&v, &revealed, field, o.json)
 }
 
+// revealedJSON is get's --json output for a whole secret.
+type revealedJSON struct {
+	Vault  string            `json:"vault"`
+	Secret string            `json:"secret"`
+	Type   string            `json:"type"`
+	Fields map[string]string `json:"fields"`
+}
+
 // printSecret prints a revealed secret's fields, or the one asked for
 // (bare, so it pipes).
 func (a *App) printSecret(v *client.Vault, sec *client.Secret, field string, asJSON bool) error {
@@ -338,7 +379,7 @@ func (a *App) printSecret(v *client.Vault, sec *client.Secret, field string, asJ
 		fmt.Fprintln(a.Stdout, sec.Fields[field])
 		return nil
 	case asJSON:
-		return a.printJSON(map[string]any{"vault": v.Name, "secret": sec.Label, "type": sec.Type, "fields": sec.Fields})
+		return a.printJSON(revealedJSON{Vault: v.Name, Secret: sec.Label, Type: sec.Type, Fields: sec.Fields})
 	}
 	names := make([]string, 0, len(sec.Fields))
 	for k := range sec.Fields {

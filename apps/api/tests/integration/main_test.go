@@ -123,6 +123,8 @@ type testApp struct {
 	// rules and restore them.
 	signup *service.SignupPolicy
 	client *http.Client // no cookie jar: refresh token is ferried explicitly
+	// rdb is the stack's Redis, for tests of the stores on it.
+	rdb *redis.Client
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -457,6 +459,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 
 	return &testApp{
+		rdb:    rdb,
 		signup: signup,
 		// The suite's server: every auth request still runs through the real
 		// limiter (and gets its headers), with a budget no test reaches.

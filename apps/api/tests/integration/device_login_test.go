@@ -8,10 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/devicelogin"
+	"github.com/shravan-7/vaultly/internal/service"
 )
 
 // The CLI's browser sign-in (Slice 8.2, ADR-066).
@@ -143,4 +146,31 @@ func TestDeviceLogin_DeniedAndUnknown(t *testing.T) {
 	// Seeing or deciding needs a person signed in.
 	res = app.do(t, http.MethodGet, "/api/v1/auth/device/"+start.UserCode, nil)
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode, string(res.body))
+}
+
+// An approval is leased to the poll that collects it: handed back if the
+// session couldn't be issued, so the CLI's next poll gets it, and ended
+// once it was, so nothing collects a second session.
+func TestDeviceLogin_ApprovalIsLeasedUntilIssued(t *testing.T) {
+	logins := service.NewDeviceLoginService(devicelogin.NewRedisStore(app.rdb))
+	ctx := t.Context()
+	start, err := logins.Start(ctx, "192.0.2.1", cliUserAgent)
+	require.NoError(t, err)
+	approver := uuid.New()
+	require.NoError(t, logins.Approve(ctx, start.UserCode, approver))
+
+	got, err := logins.Poll(ctx, start.DeviceCode)
+	require.NoError(t, err)
+	assert.Equal(t, approver, got)
+	_, err = logins.Poll(ctx, start.DeviceCode)
+	require.ErrorIs(t, err, service.ErrDeviceLoginPending, "leased: another poll waits")
+
+	require.NoError(t, logins.IssueFailed(ctx, start.DeviceCode))
+	got, err = logins.Poll(ctx, start.DeviceCode)
+	require.NoError(t, err, "handed back: the next poll collects it")
+	assert.Equal(t, approver, got)
+
+	require.NoError(t, logins.Issued(ctx, start.DeviceCode))
+	_, err = logins.Poll(ctx, start.DeviceCode)
+	require.ErrorIs(t, err, service.ErrDeviceLoginExpired, "issued: nothing left to collect")
 }

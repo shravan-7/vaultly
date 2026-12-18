@@ -25,6 +25,9 @@ type Secret struct {
 	Fields map[string]string
 }
 
+// EnvFileType is the secret type whose content is a .env file.
+const EnvFileType = "env_file"
+
 // skippedFields are descriptions, not configuration.
 var skippedFields = []string{"notes", "environment"}
 
@@ -45,7 +48,7 @@ func Vars(secrets []Secret) (map[string]string, error) {
 	}
 	for i := range secrets {
 		s := &secrets[i]
-		if s.Type == "env_file" {
+		if s.Type == EnvFileType {
 			vars, err := Parse(s.Fields["content"])
 			if err != nil {
 				return nil, fmt.Errorf("secret %q: %w", s.Label, err)
@@ -112,14 +115,16 @@ func validName(name string) bool {
 
 // Parse reads .env content: NAME=value lines, with blank lines, # comments
 // and an optional "export " prefix; values may be 'single-quoted'
-// (literal), "double-quoted" (with \n, \r, \t and backslash escapes, and may
-// span lines) or bare (trailing " # comment" removed, spaces trimmed).
+// (literal), "double-quoted" (with \n, \r, \t and backslash escapes) or
+// bare (trailing " # comment" removed, spaces trimmed). Quoted values may
+// span lines, as a PEM key does, and keep their whitespace.
 func Parse(content string) (map[string]string, error) {
 	out := map[string]string{}
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	for i := 0; i < len(lines); i++ {
-		text := strings.TrimSpace(lines[i])
-		if text == "" || strings.HasPrefix(text, "#") {
+		// Only the left: a quoted value's trailing spaces are its own.
+		text := strings.TrimLeft(lines[i], " \t")
+		if strings.TrimSpace(text) == "" || strings.HasPrefix(text, "#") {
 			continue
 		}
 		text = strings.TrimPrefix(text, "export ")
@@ -143,11 +148,19 @@ func Parse(content string) (map[string]string, error) {
 func parseValue(value string, following []string) (v string, used int, err error) {
 	switch {
 	case strings.HasPrefix(value, "'"):
-		end := strings.Index(value[1:], "'")
-		if end < 0 {
-			return "", 0, errors.New("unclosed '")
+		var parts []string
+		line := value[1:]
+		for {
+			if end := strings.IndexByte(line, '\''); end >= 0 {
+				return strings.Join(append(parts, line[:end]), "\n"), used, nil
+			}
+			parts = append(parts, line)
+			if used == len(following) {
+				return "", 0, errors.New("unclosed '")
+			}
+			line = following[used]
+			used++
 		}
-		return value[1 : end+1], 0, nil
 	case strings.HasPrefix(value, `"`):
 		v, more := doubleQuoted(value[1:])
 		for more {
@@ -201,8 +214,10 @@ func unescape(c byte) byte {
 }
 
 // Format writes vars as .env lines, sorted by name. A value is bare when
-// it's plain, 'single-quoted' when it has no single quote or newline, and
-// "double-quoted" with escapes otherwise, so it reads back the same.
+// it's plain, 'single-quoted' when it has no single quote or carriage
+// return, and "double-quoted" with escapes otherwise. Newlines are written
+// as newlines. It reads back the same with Parse, and with a shell's
+// source (which expands nothing in it), but for a carriage return.
 func Format(vars map[string]string) string {
 	var b strings.Builder
 	for _, name := range sortedKeys(vars) {
@@ -218,11 +233,14 @@ func quote(v string) string {
 	switch {
 	case v != "" && strings.IndexFunc(v, notPlain) < 0:
 		return v
-	case !strings.ContainsAny(v, "'\n\r"):
+	case !strings.ContainsAny(v, "'\r"): // newlines included: single quotes may span lines
 		return "'" + v + "'"
 	default:
 		// $ and ` too, so a shell sourcing the file reads it literally.
-		r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "$", `\$`, "`", "\\`")
+		// Newlines stay real: a shell reads "\n" as a backslash and an n.
+		// A carriage return is escaped (Parse reads \r back; a shell
+		// doesn't, but a bare CR would be lost to CRLF line endings).
+		r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\r", `\r`, "$", `\$`, "`", "\\`")
 		return `"` + r.Replace(v) + `"`
 	}
 }

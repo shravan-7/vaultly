@@ -9,9 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/shravan-7/vaultly/cli/internal/client"
-	"github.com/shravan-7/vaultly/cli/internal/store"
+	"github.com/shravan-7/vaultly/apps/cli/internal/client"
+	"github.com/shravan-7/vaultly/apps/cli/internal/store"
 )
+
+// errSessionEnded: the server no longer accepts the stored session.
+var errSessionEnded = errors.New("your session ended (signed out, expired or revoked): run vaultly login")
 
 // errNotSignedIn is the advice when there is nothing to authenticate with.
 var errNotSignedIn = errors.New("not signed in: run vaultly login, or set VAULTLY_TOKEN to a service account token")
@@ -96,29 +99,55 @@ func (a *App) personBearer(c *client.Client, sess *store.Session) func(context.C
 const supersededRetries = 3
 
 func (a *App) freshAccess(ctx context.Context, c *client.Client, sess *store.Session) (string, error) {
+	retriedNetwork := false
 	for attempt := 0; ; attempt++ {
 		if a.lasts(sess.AccessToken) {
 			return sess.AccessToken, nil
 		}
 		r, err := c.Refresh(ctx, sess.RefreshToken)
+		var apiErr *client.APIError
 		switch {
 		case err == nil:
 			sess.RefreshToken, sess.AccessToken = r.RefreshToken, r.AccessToken
-			if _, saveErr := a.Store.SaveSession(sess); saveErr != nil {
-				return "", fmt.Errorf("saving the session: %w", saveErr)
-			}
+			a.keepRotated(sess)
 			return r.AccessToken, nil
+		case !errors.As(err, &apiErr) && !retriedNetwork && ctx.Err() == nil:
+			// The answer may have been lost after the server rotated the
+			// token: asking again at once falls in its grace (ADR-037) and
+			// gets the same successor, instead of a stored token that's
+			// dead.
+			retriedNetwork = true
 		case client.IsCode(err, "refresh_superseded") && attempt < supersededRetries:
 			// Another vaultly just rotated it: use what it stored.
 			if reloadErr := a.reload(ctx, sess); reloadErr != nil {
 				return "", reloadErr
 			}
 		case client.IsCode(err, "invalid_auth"), client.IsCode(err, "unauthorized"):
-			return "", errors.New("your session ended (signed out, expired or revoked): run vaultly login")
+			// Dead for good: forget it, so it isn't sent again.
+			_ = a.Store.DeleteSession() //nolint:errcheck // the error below says what to do either way
+			return "", errSessionEnded
 		default:
 			return "", err
 		}
 	}
+}
+
+// keepRotated stores a rotated session. The server already revoked the old
+// refresh token, and a later run sending it would look like a stolen token
+// replayed, ending every session the person has (ADR-037). So when the
+// save fails twice, the stored copy is deleted rather than left stale, and
+// this command goes on with the new access token.
+func (a *App) keepRotated(sess *store.Session) {
+	_, err := a.Store.SaveSession(sess)
+	if err == nil {
+		return
+	}
+	if _, err = a.Store.SaveSession(sess); err == nil {
+		return
+	}
+	_ = a.Store.DeleteSession() //nolint:errcheck // reported below
+	fmt.Fprintf(a.Stderr, "vaultly: warning: the refreshed session couldn't be saved (%s); this command goes on, "+
+		"but you'll need to run vaultly login again\n", clean(err.Error(), false))
 }
 
 // lasts reports whether an access token is good for a while yet.

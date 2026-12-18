@@ -20,8 +20,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Redirect unauthenticated users from protected routes, back to where
-  // they were going, query included (/device?code=…, Slice 8.2): sign-in
-  // follows a same-site ?next=.
+  // they were going, query included: sign-in follows a same-site ?next=.
   if (isProtectedRoute(pathname) && !hasRefreshCookie) {
     const loginUrl = new URL("/signin", request.url);
     loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);

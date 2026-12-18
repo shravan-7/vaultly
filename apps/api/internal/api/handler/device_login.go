@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -23,6 +24,8 @@ type DeviceLoginService interface {
 	Approve(ctx context.Context, userCode string, userID uuid.UUID) error
 	Deny(ctx context.Context, userCode string) error
 	Poll(ctx context.Context, deviceCode string) (uuid.UUID, error)
+	Issued(ctx context.Context, deviceCode string) error
+	IssueFailed(ctx context.Context, deviceCode string) error
 }
 
 // CLISessionIssuer issues the session an approved CLI receives.
@@ -79,17 +82,30 @@ func (h *DeviceLoginHandler) Token(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, httperr.FromService(err, "Failed to check the sign-in."))
 		return
 	}
+	// The approval is leased to this poll: handed back if issuing fails
+	// (the next poll retries), ended once the session exists.
+	ctx := context.WithoutCancel(r.Context())
 	user, err := h.users.GetUserByID(r.Context(), userID)
-	if err != nil {
+	if errors.Is(err, service.ErrUserNotFound) {
 		// Approved, then the account went away: start again.
+		_ = h.logins.Issued(ctx, req.DeviceCode) //nolint:errcheck // it expires anyway
 		response.Error(w, httperr.FromService(service.ErrDeviceLoginExpired, ""))
+		return
+	}
+	if err != nil {
+		_ = h.logins.IssueFailed(ctx, req.DeviceCode) //nolint:errcheck // it expires anyway
+		response.Error(w, apperrors.Internal(err, "Failed to sign in."))
 		return
 	}
 	session, err := h.sessions.IssueCLISession(r, &user)
 	if err != nil {
+		_ = h.logins.IssueFailed(ctx, req.DeviceCode) //nolint:errcheck // it expires anyway
 		response.Error(w, apperrors.Internal(err, "Failed to sign in."))
 		return
 	}
+	// Ended, so no later poll collects a second session. Should this fail,
+	// the lease keeps answering "pending" until the request expires.
+	_ = h.logins.Issued(ctx, req.DeviceCode) //nolint:errcheck // see above
 	w.Header().Set("Cache-Control", "no-store")
 	response.Success(w, http.StatusOK, session)
 }

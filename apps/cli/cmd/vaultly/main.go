@@ -8,7 +8,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/shravan-7/vaultly/cli/internal/cli"
+	"github.com/shravan-7/vaultly/apps/cli/internal/cli"
 )
 
 // version is set at release: -ldflags "-X main.version=1.2.3".

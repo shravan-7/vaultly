@@ -183,11 +183,11 @@ formatters:
       extra-rules: true # enable additional stricter formatting rules beyond the base set
 
     goimports:
-      local-prefixes: [github.com/shravan-7/vaultly/cli] # group this module's own imports separately
+      local-prefixes: [github.com/shravan-7/vaultly/apps/cli] # group this module's own imports separately
 
     gci:
       sections:
         - standard # stdlib imports
         - default # third-party imports
-        - prefix(github.com/shravan-7/vaultly/cli) # this module's own packages, last
+        - prefix(github.com/shravan-7/vaultly/apps/cli) # this module's own packages, last
       custom-order: true

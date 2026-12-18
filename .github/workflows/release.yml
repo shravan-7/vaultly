@@ -154,12 +154,14 @@ jobs:
       - name: Test
         run: go test ./...
       - name: Build and archive
-        # Static, reproducible builds (-trimpath, no cgo, no build id), the
-        # version stamped in. Each archive holds the binary, the license
-        # and the README.
+        # Reproducible: static binaries (-trimpath, no cgo, no build id) and
+        # archives with fixed times, owners and order (the tagged commit's
+        # time), so the same tag gives the same checksums. Each archive
+        # holds the binary, the license and the README.
         env:
           VERSION: ${{ needs.notes.outputs.version }}
         run: |
+          epoch="$(git log -1 --format=%ct)"
           mkdir -p dist
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             os="${target%/*}"; arch="${target#*/}"
@@ -169,10 +171,12 @@ jobs:
             GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -trimpath \
               -ldflags "-s -w -buildid= -X main.version=$VERSION" -o "build/$name/$exe" ./cmd/vaultly
             cp ../../LICENSE README.md "build/$name/"
+            find "build/$name" -exec touch -h -d "@$epoch" {} +
             if [ "$os" = windows ]; then
-              (cd build && zip -qr "../dist/$name.zip" "$name")
+              (cd build && find "$name" -print | LC_ALL=C sort | TZ=UTC zip -qX "../dist/$name.zip" -@)
             else
-              tar -C build -czf "dist/$name.tar.gz" "$name"
+              tar -C build --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner \
+                -cf - "$name" | gzip -9n > "dist/$name.tar.gz"
             fi
           done
           (cd dist && sha256sum -- *.tar.gz *.zip > checksums.txt)

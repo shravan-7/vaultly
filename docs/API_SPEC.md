@@ -601,7 +601,8 @@ interval). Then **200** once, with the session:
 ```
 
 or **400** `access_denied` (denied) or `expired_token` (expired, already
-collected, or unknown).
+collected, or unknown). If the session can't be issued (**500**), the
+approval stands and the next poll tries again.
 
 The rest need a session (the web app):
 

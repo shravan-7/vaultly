@@ -77,9 +77,14 @@ type DeviceLoginStore interface {
 	// Decide moves a pending request to approved (with userID) or denied.
 	Decide(ctx context.Context, userCode, state string, userID uuid.UUID) error
 	// Poll reports a request's state for the device code, refusing polls
-	// closer together than interval; an approved request is consumed, so
-	// it yields one session.
+	// closer together than interval. An approved request is leased to the
+	// poll that sees it (others see it pending) until Finish or Release,
+	// so it yields one session.
 	Poll(ctx context.Context, deviceHash []byte, interval time.Duration) (state string, userID uuid.UUID, err error)
+	// Finish ends a request whose session was issued.
+	Finish(ctx context.Context, deviceHash []byte) error
+	// Release hands a leased approval back, for the next poll.
+	Release(ctx context.Context, deviceHash []byte) error
 }
 
 // DeviceLoginService runs the flow. Issuing the session is the handler's,
@@ -170,6 +175,17 @@ func (s *DeviceLoginService) Poll(ctx context.Context, deviceCode string) (uuid.
 	default:
 		return uuid.Nil, ErrDeviceLoginPending
 	}
+}
+
+// Issued ends the sign-in behind deviceCode once its session is issued.
+func (s *DeviceLoginService) Issued(ctx context.Context, deviceCode string) error {
+	return s.store.Finish(ctx, hashDeviceCode(deviceCode))
+}
+
+// IssueFailed hands the approval back when issuing the session failed, so
+// the CLI's next poll tries again instead of starting over.
+func (s *DeviceLoginService) IssueFailed(ctx context.Context, deviceCode string) error {
+	return s.store.Release(ctx, hashDeviceCode(deviceCode))
 }
 
 func hashDeviceCode(code string) []byte {

@@ -1,4 +1,4 @@
-module github.com/shravan-7/vaultly/cli
+module github.com/shravan-7/vaultly/apps/cli
 
 go 1.26.12
 

@@ -120,11 +120,18 @@ func (s *RedisStore) Decide(ctx context.Context, userCode, state string, userID 
 }
 
 // pollScript answers one poll. Pending: too soon after the last poll is
-// slow_down. Decided: the request is deleted as it's answered, so an
-// approval yields one session.
+// slow_down. Approved: the request is leased (issuing) to this poll, which
+// ends it with Finish once the session is issued, or hands it back with
+// Release if that failed; other polls meanwhile wait as if pending, so an
+// approval yields one session. Denied: deleted as it's answered.
 var pollScript = redis.NewScript(`
 if redis.call("EXISTS", KEYS[1]) == 0 then return false end
 local state = redis.call("HGET", KEYS[1], "state")
+if state == "issuing" then return {"pending", ""} end
+if state == "approved" then
+  redis.call("HSET", KEYS[1], "state", "issuing")
+  return {state, redis.call("HGET", KEYS[1], "uid")}
+end
 if state == "pending" then
   local polled = tonumber(redis.call("HGET", KEYS[1], "polled")) or 0
   if tonumber(ARGV[1]) - polled < tonumber(ARGV[2]) then return {"slow_down", ""} end
@@ -135,6 +142,24 @@ local uid = redis.call("HGET", KEYS[1], "uid")
 redis.call("DEL", KEYS[1])
 return {state, uid}
 `)
+
+// releaseScript hands a leased approval back.
+var releaseScript = redis.NewScript(`
+if redis.call("HGET", KEYS[1], "state") == "issuing" then
+  redis.call("HSET", KEYS[1], "state", "approved")
+end
+return 1
+`)
+
+// Finish ends a request whose session was issued.
+func (s *RedisStore) Finish(ctx context.Context, deviceHash []byte) error {
+	return s.rdb.Del(ctx, deviceKey(deviceHash)).Err()
+}
+
+// Release hands a leased approval back, for the next poll to collect.
+func (s *RedisStore) Release(ctx context.Context, deviceHash []byte) error {
+	return releaseScript.Run(ctx, s.rdb, []string{deviceKey(deviceHash)}).Err()
+}
 
 // Poll reports the request's state for its device code.
 func (s *RedisStore) Poll(ctx context.Context, deviceHash []byte, interval time.Duration) (string, uuid.UUID, error) {

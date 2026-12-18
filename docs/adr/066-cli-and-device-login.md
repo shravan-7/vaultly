@@ -37,13 +37,17 @@ it into anything that asks.
      platform its User-Agent names, and the IP address.
      `POST /auth/device/{code}/approve` needs a recent re-verification
      (ADR-051), as other sign-ins of a new device do;
-     `POST /auth/device/{code}/deny` needs nothing.
+     `POST /auth/device/{code}/deny` needs only the session, no
+     re-verification.
    - The CLI polls `POST /auth/device/token` with the device code, no faster
      than every 5 seconds. A faster poll gets `slow_down`, and the CLI then
      waits 5 seconds longer. The other answers are `authorization_pending`,
      `access_denied` and `expired_token`, all 400, as RFC 8628 names them.
-   - An approved request is consumed by the poll that collects it, so it
-     yields exactly one session.
+   - An approved request is leased to the poll that collects it; other
+     polls see it pending meanwhile. Issuing the session ends it. If
+     issuing fails (a database blip), it goes back to approved for the
+     next poll, so the person needn't start over. Either way it yields at
+     most one session.
 
 2. **What the CLI receives is an ordinary session.** It gets the same
    refresh token and 15-minute access token a browser gets, for the person
@@ -84,8 +88,26 @@ it into anything that asks.
      doesn't verify the token, and doesn't need to.
    - When two `vaultly` processes refresh at once, the loser gets
      `refresh_superseded`. It reloads the session the winner stored.
-   - `vaultly logout` calls `POST /auth/logout` with the access token,
-     which revokes the session, then forgets it locally.
+   - A rotated refresh token must never be lost: the server revoked its
+     predecessor, and sending that again looks like a stolen token
+     replayed, which ends every session the person has (ADR-037). So:
+     - a refresh whose answer is lost to the network is asked for again
+       at once, inside the server's grace, which returns the same
+       successor;
+     - the session file is fsynced before it replaces the old one, and
+       each saved copy carries its time, so if the keychain takes one
+       save and refuses the next, the newer copy (in the file) wins;
+     - if the rotated session can't be saved at all, the stored copy is
+       deleted instead of being left stale, and the person is told to
+       sign in again;
+     - a session the server no longer accepts is forgotten.
+   - `vaultly logout` calls `POST /auth/logout` with the stored session
+     (never `VAULTLY_TOKEN`), which revokes it, then forgets it locally.
+     If the server can't be reached it says so, and where to sign the
+     session out instead. A keychain that keeps the session is reported,
+     not ignored.
+   - `vaultly login` warns before signing in over plain http to anything
+     but this machine.
 
 5. **Scripts use a service account token instead.** With `VAULTLY_TOKEN`
    set, the CLI sends that token and never signs in. `vaultly login`
@@ -120,10 +142,18 @@ it into anything that asks.
      escape sequences to the terminal. A field asked for by name is
      printed exactly, for pipes; `--json` escapes everything.
    - `vaultly env` writes `NAME=value`. A plain value is written bare.
-     Otherwise it goes in single quotes, unless it contains a single quote
-     or a newline; then it goes in double quotes, with `\`, `"`, `$`, a
-     backtick and newlines escaped. So `source .env` in a shell expands
-     nothing, and the CLI's own parser reads it back unchanged.
+     Otherwise it goes in single quotes, which may span lines (a PEM key),
+     unless it contains a single quote or a carriage return. Then it goes
+     in double quotes, with `\`, `"`, `$` and a backtick escaped and
+     newlines kept as newlines, and a carriage return written `\r`. So
+     `source .env` in a shell expands nothing and gets every value back
+     exactly, but for a carriage return; the CLI's own parser reads all of
+     it back unchanged.
+   - `vaultly run` waits for its command and exits with its code (128 plus
+     the signal's number if a signal killed it, as a shell reports). An
+     interrupt from the terminal reaches the command directly; a TERM or
+     HUP sent to vaultly (a container stopping, `timeout`, systemd) is
+     passed on, so the command is never left running without it.
 
 7. **The CLI is its own Go module, `apps/cli`.** Its only dependency
    beyond the standard library is `github.com/zalando/go-keyring`. It
@@ -133,7 +163,8 @@ it into anything that asks.
      stdout/stderr aren't errcheck'd.
    - Each release builds it for Linux, macOS and Windows on amd64 and
      arm64: static (`CGO_ENABLED=0`) and reproducible (`-trimpath`, no
-     build id).
+     build id; archives with the tagged commit's time, fixed owners and a
+     sorted order), so the same tag gives the same checksums.
    - The release publishes a `checksums.txt` of the archives and signs
      that file with cosign, keyless, under the release workflow's identity
      (as the images are).

@@ -15,8 +15,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/shravan-7/vaultly/cli/internal/client"
-	"github.com/shravan-7/vaultly/cli/internal/store"
+	"github.com/shravan-7/vaultly/apps/cli/internal/client"
+	"github.com/shravan-7/vaultly/apps/cli/internal/store"
 )
 
 // Exit codes: 0 done, 1 failed, 2 misused. `vaultly run` exits with its
@@ -25,6 +25,8 @@ const (
 	exitOK    = 0
 	exitError = 1
 	exitUsage = 2
+	// exitInterrupted is the shell's code for a command stopped by ^C.
+	exitInterrupted = 130
 )
 
 const usage = `vaultly: read Vaultly secrets from a terminal or a script.
@@ -112,6 +114,9 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return int(exit)
 	case errors.Is(err, errUsage), errors.Is(err, flag.ErrHelp):
 		return exitUsage
+	case errors.Is(err, context.Canceled):
+		fmt.Fprintln(a.Stderr, "vaultly: interrupted")
+		return exitInterrupted
 	default:
 		fmt.Fprintf(a.Stderr, "vaultly: %s\n", clean(err.Error(), false))
 		return exitError

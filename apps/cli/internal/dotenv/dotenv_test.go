@@ -2,6 +2,10 @@ package dotenv
 
 import (
 	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -30,7 +34,7 @@ func TestVars(t *testing.T) {
 			"host": "db.internal", "password": "p@ss", "notes": "rotate monthly", "environment": "production", "port": "",
 		}},
 		{Label: "Stripe", Type: "api_key", Fields: map[string]string{"key": "sk_live_1"}},
-		{Label: "App env", Type: "env_file", Fields: map[string]string{"content": "LOG_LEVEL=debug\nexport FEATURE='on'\n"}},
+		{Label: "App env", Type: EnvFileType, Fields: map[string]string{"content": "LOG_LEVEL=debug\nexport FEATURE='on'\n"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +60,7 @@ func TestVarsRefusesClashesAndBadNames(t *testing.T) {
 	if err == nil {
 		t.Fatal("a name starting with a digit should be refused")
 	}
-	_, err = Vars([]Secret{{Label: "Bad env", Type: "env_file", Fields: map[string]string{"content": "not a line"}}})
+	_, err = Vars([]Secret{{Label: "Bad env", Type: EnvFileType, Fields: map[string]string{"content": "not a line"}}})
 	if err == nil || !strings.Contains(err.Error(), "Bad env") {
 		t.Fatalf("a bad env file should name the secret, got %v", err)
 	}
@@ -122,24 +126,59 @@ func TestFormatRoundTrips(t *testing.T) {
 
 func TestDoubleQuotedEscapesShellExpansion(t *testing.T) {
 	got := quote("it's $HOME and `x`\n")
-	want := "\"it's \\$HOME and \\`x\\`\\n\""
+	want := "\"it's \\$HOME and \\`x\\`\n\""
 	if got != want {
 		t.Fatalf("quote = %s, want %s", got, want)
 	}
 }
 
+func TestParseMultiLineValues(t *testing.T) {
+	got, err := Parse("KEY='-----BEGIN KEY-----\nabc  \n-----END KEY-----'\nPAD=\"first  \nsecond\"\nNEXT=1\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"KEY": "-----BEGIN KEY-----\nabc  \n-----END KEY-----", "PAD": "first  \nsecond", "NEXT": "1"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("Parse = %#v, want %#v", got, want)
+	}
+}
+
+// A shell sourcing vaultly env's output gets the values exactly, newlines
+// included, and expands nothing.
+func TestFormatReadsBackInAShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sh")
+	}
+	vars := map[string]string{
+		"PEM":    "-----BEGIN KEY-----\nabc\n-----END KEY-----",
+		"QUOTED": "it's \"$HOME\" `id` \\ $(id)\nline two",
+		"SPACE":  "  padded  ",
+	}
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte(Format(vars)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range vars {
+		out, err := exec.CommandContext(t.Context(), "sh", "-c", `. "$1"; eval "printf %s \"\$$2\""`, "sh", path, name).Output() //nolint:gosec // sh with the test's own file and names
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(out) != want {
+			t.Errorf("%s through sh = %q, want %q", name, out, want)
+		}
+	}
+}
+
 func TestUnsafe(t *testing.T) {
-	got := Unsafe(map[string]string{
-		"LD_PRELOAD": "x", "dyld_insert_libraries": "x", "PATH": "x", "NODE_OPTIONS": "x",
-		"GIT_SSH_COMMAND": "x", "VAULTLY_TOKEN": "x", "BASH_FUNC_ls%%": "x",
-		"DATABASE_URL": "x", "PYTHONUNBUFFERED": "x", "LOG_PATH": "x",
-		"HOME": "x", "XDG_CONFIG_HOME": "x", "https_proxy": "x", "npm_config_script_shell": "x", "KUBECONFIG": "x",
-	})
-	want := []string{
+	unsafe := []string{
 		"BASH_FUNC_ls%%", "GIT_SSH_COMMAND", "HOME", "KUBECONFIG", "LD_PRELOAD", "NODE_OPTIONS", "PATH",
 		"VAULTLY_TOKEN", "XDG_CONFIG_HOME", "dyld_insert_libraries", "https_proxy", "npm_config_script_shell",
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("Unsafe = %v, want %v", got, want)
+	vars := map[string]string{"DATABASE_URL": "x", "PYTHONUNBUFFERED": "x", "LOG_PATH": "x"}
+	for _, name := range unsafe {
+		vars[name] = "x"
+	}
+	if got := Unsafe(vars); !slices.Equal(got, unsafe) {
+		t.Fatalf("Unsafe = %v, want %v", got, unsafe)
 	}
 }

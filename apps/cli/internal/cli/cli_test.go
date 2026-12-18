@@ -15,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/shravan-7/vaultly/cli/internal/store"
+	"github.com/shravan-7/vaultly/apps/cli/internal/dotenv"
+	"github.com/shravan-7/vaultly/apps/cli/internal/store"
 )
 
 // fakeAPI is just enough of the Vaultly API for the CLI's commands.
@@ -36,6 +37,11 @@ type fakeAPI struct {
 	envFile string
 	// label overrides the first secret's label.
 	label string
+	// dropRefreshes drops the connection on this many refreshes after
+	// rotating, as a lost answer.
+	dropRefreshes int
+	// logoutBearers are the tokens logout was called with.
+	logoutBearers []string
 }
 
 func jwtExpiring(exp time.Time) string {
@@ -113,6 +119,15 @@ func (f *fakeAPI) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.refreshes++
+	if f.dropRefreshes > 0 {
+		f.dropRefreshes--
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		_ = conn.Close()
+		return
+	}
 	f.reply(w, map[string]any{
 		"accessToken":  jwtExpiring(time.Now().Add(15 * time.Minute)),
 		"refreshToken": fmt.Sprintf("%s-rotated", body.RefreshToken),
@@ -125,6 +140,7 @@ func (f *fakeAPI) authed(w http.ResponseWriter, r *http.Request, path string) {
 		f.reply(w, map[string]string{"email": "dev@example.com", "fullName": "Dev"})
 		return
 	case "/auth/logout":
+		f.logoutBearers = append(f.logoutBearers, r.Header.Get("Authorization"))
 		f.reply(w, map[string]string{"message": "ok"})
 		return
 	case "/workspaces":
@@ -144,11 +160,11 @@ func (f *fakeAPI) authed(w http.ResponseWriter, r *http.Request, path string) {
 			{"id": "s2", "label": "Stripe", "type": "api_key"},
 		}
 		if f.envFile != "" {
-			list = append(list, map[string]any{"id": "s3", "label": "App env", "type": "env_file"})
+			list = append(list, map[string]any{"id": "s3", "label": "App env", "type": dotenv.EnvFileType})
 		}
 		f.reply(w, list)
 	case "/vaults/v1/secrets/s3":
-		f.secret(w, r, "App env", "env_file", map[string]string{"content": f.envFile})
+		f.secret(w, r, "App env", dotenv.EnvFileType, map[string]string{"content": f.envFile})
 	case "/vaults/v1/secrets/s1":
 		f.secret(w, r, f.firstLabel(), "database", map[string]string{"host": "db.internal", "password": "it's secret"})
 	case "/vaults/v1/secrets/s2":
@@ -499,5 +515,71 @@ func TestOutputForPeopleHasNoControlCharacters(t *testing.T) {
 	}
 	if code := h.run(t, "list", "--json", "Prod"); code != 0 || !strings.Contains(h.out.String(), `\u001b`) {
 		t.Fatalf("--json should carry the label, escaped: %q", h.out)
+	}
+}
+
+// expireAccess makes the stored access token due for a refresh.
+func (h *harness) expireAccess(t *testing.T) {
+	t.Helper()
+	sess, err := h.app.Store.Session()
+	if err != nil || sess == nil {
+		t.Fatalf("no session: %v", err)
+	}
+	sess.AccessToken = ""
+	if _, err = h.app.Store.SaveSession(sess); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestALostRefreshAnswerIsAskedForAgain(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(t)
+	h.expireAccess(t)
+	h.api.dropRefreshes = 1
+	if code := h.run(t, "whoami"); code != 0 {
+		t.Fatalf("whoami: exit %d, %q", code, h.errOut)
+	}
+	if h.api.refreshes != 2 {
+		t.Fatalf("refreshed %d times, want a retry after the lost answer", h.api.refreshes)
+	}
+	if sess, _ := h.app.Store.Session(); sess == nil || sess.RefreshToken != "refresh-1-rotated" {
+		t.Fatalf("the successor should be stored, got %+v", sess)
+	}
+}
+
+func TestAnEndedSessionIsForgotten(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(t)
+	h.expireAccess(t)
+	h.api.refreshErr = "invalid_auth"
+	if code := h.run(t, "whoami"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if sess, _ := h.app.Store.Session(); sess != nil {
+		t.Fatal("a dead refresh token must not be kept and sent again")
+	}
+}
+
+func TestLogoutEndsThePersonsSessionEvenWithAToken(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(t)
+	h.env["VAULTLY_TOKEN"] = "vlt_ci"
+	h.env["VAULTLY_SERVER"] = h.srv.URL
+	if code := h.run(t, "logout"); code != 0 {
+		t.Fatalf("logout: exit %d, %q", code, h.errOut)
+	}
+	if len(h.api.logoutBearers) != 1 || strings.Contains(h.api.logoutBearers[0], "vlt_ci") {
+		t.Fatalf("logout should use the person's session, not VAULTLY_TOKEN: %v", h.api.logoutBearers)
+	}
+}
+
+func TestInsecure(t *testing.T) {
+	for server, want := range map[string]bool{
+		"http://vault.example.com": true, "http://10.0.0.5:8080": true, "https://vault.example.com": false,
+		"http://localhost:8080": false, "http://127.0.0.1:8080": false, "http://[::1]:8080": false,
+	} {
+		if got := insecure(server); got != want {
+			t.Errorf("insecure(%q) = %v, want %v", server, got, want)
+		}
 	}
 }

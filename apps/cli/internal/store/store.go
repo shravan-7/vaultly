@@ -11,10 +11,12 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -24,6 +26,9 @@ const (
 	configFile     = "config.json"
 	sessionFile    = "session.json"
 )
+
+// Keychain is where SaveSession reports a session kept in the OS keychain.
+const Keychain = "the system keychain"
 
 // Config is the CLI's settings.
 type Config struct {
@@ -37,6 +42,10 @@ type Session struct {
 	Email        string `json:"email"`
 	RefreshToken string `json:"refreshToken"`
 	AccessToken  string `json:"accessToken,omitempty"`
+	// SavedAt orders copies: where both the keychain and the file hold
+	// one (a keychain that took one save and refused the next), the newer
+	// is the live one; the older holds a rotated, dead refresh token.
+	SavedAt time.Time `json:"savedAt"`
 }
 
 // Keyring is the OS keychain; keyring.* in production, a map in tests.
@@ -100,37 +109,52 @@ func (s *Store) SaveConfig(c Config) error {
 	return writeJSON(s.dir, s.path(configFile), c)
 }
 
-// Session reads the session, from the keychain or the file; none is
-// (nil, nil).
+// Session reads the session: the newer of the keychain's and the file's
+// copies; none is (nil, nil).
 func (s *Store) Session() (*Session, error) {
+	fromKeyring := s.keyringSession()
+	var fromFile *Session
 	var sess Session
-	if s.keyring != nil {
-		raw, err := s.keyring.Get(keyringService, "session")
-		switch {
-		case err == nil:
-			if jsonErr := json.Unmarshal([]byte(raw), &sess); jsonErr != nil {
-				return nil, jsonErr
-			}
-			return &sess, nil
-		case errors.Is(err, keyring.ErrNotFound):
-			// Maybe saved to the file when the keychain wasn't there.
-		default:
-			// No usable keychain: fall through to the file.
+	switch err := readJSON(s.path(sessionFile), &sess); {
+	case err == nil:
+		fromFile = &sess
+	case errors.Is(err, fs.ErrNotExist):
+	default:
+		if fromKeyring == nil {
+			return nil, err
 		}
 	}
-	err := readJSON(s.path(sessionFile), &sess)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil //nolint:nilnil // no session is not an error
+	switch {
+	case fromKeyring == nil:
+		return fromFile, nil
+	case fromFile == nil || !fromFile.SavedAt.After(fromKeyring.SavedAt):
+		return fromKeyring, nil
+	default:
+		return fromFile, nil
 	}
+}
+
+// keyringSession is the keychain's copy, if there is a keychain and it
+// holds one.
+func (s *Store) keyringSession() *Session {
+	if s.keyring == nil {
+		return nil
+	}
+	raw, err := s.keyring.Get(keyringService, "session")
 	if err != nil {
-		return nil, err
+		return nil
 	}
-	return &sess, nil
+	var sess Session
+	if json.Unmarshal([]byte(raw), &sess) != nil {
+		return nil
+	}
+	return &sess
 }
 
 // SaveSession stores the session: in the keychain if it takes it, else in
 // the file. It reports where.
 func (s *Store) SaveSession(sess *Session) (string, error) {
+	sess.SavedAt = time.Now().UTC()
 	raw, err := json.Marshal(sess) //nolint:gosec // storing the session's tokens is this function's job
 	if err != nil {
 		return "", err
@@ -141,22 +165,31 @@ func (s *Store) SaveSession(sess *Session) (string, error) {
 			if rmErr := os.Remove(s.path(sessionFile)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 				return "", rmErr
 			}
-			return "the system keychain", nil
+			return Keychain, nil
 		}
 	}
 	if err := writeJSON(s.dir, s.path(sessionFile), sess); err != nil {
 		return "", err
 	}
+	if s.keyring != nil {
+		// The keychain refused this save; an older copy there must not be
+		// used. Session prefers the newer copy anyway, so this is tidying.
+		_ = s.keyring.Delete(keyringService, "session") //nolint:errcheck // best effort, see above
+	}
 	return s.path(sessionFile), nil
 }
+
+// errStillInKeychain: the keychain kept a session it was asked to delete.
+var errStillInKeychain = errors.New("the session is still in the system keychain (is it locked?)")
 
 // DeleteSession forgets the session wherever it is.
 func (s *Store) DeleteSession() error {
 	if s.keyring != nil {
-		// Not found, or no keychain at all: either way the file below is
-		// the only other place it can be.
 		if err := s.keyring.Delete(keyringService, "session"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			s.keyring = nil
+			// No keychain at all is fine; one that kept the session isn't.
+			if s.keyringSession() != nil {
+				return fmt.Errorf("%w: %w", errStillInKeychain, err)
+			}
 		}
 	}
 	if err := os.Remove(s.path(sessionFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -173,6 +206,11 @@ func fillPrivate(f *os.File, b []byte) error {
 	}
 	if err == nil {
 		_, err = f.Write(b)
+	}
+	if err == nil {
+		// On disk before the rename makes it the session: a crash must not
+		// leave an empty file in place of a rotated token.
+		err = f.Sync()
 	}
 	if closeErr := f.Close(); err == nil {
 		err = closeErr

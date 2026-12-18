@@ -33,7 +33,7 @@ sha256sum --check --ignore-missing checksums.txt
 From source (Go, the version in `go.mod`):
 
 ```sh
-go install github.com/shravan-7/vaultly/cli/cmd/vaultly@latest
+go install github.com/shravan-7/vaultly/apps/cli/cmd/vaultly@latest
 ```
 
 ## Signing in
@@ -87,8 +87,10 @@ rename one of them. `vaultly run --vault A --vault B` combines vaults on the
 same terms. A vault's variables replace any of the same name already in
 your environment.
 
-`vaultly env` quotes values so the file reads back the same, and so a
-shell's `source` doesn't expand them.
+`vaultly env` quotes values so the file reads back exactly, newlines
+included (a PEM key spans lines in single quotes), and so a shell's
+`source` expands nothing. The one exception: a carriage return is written
+`\r`, which a shell reads literally.
 
 Some variables make a program load or run other code, or send its traffic
 elsewhere: `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `BASH_ENV`,
@@ -109,8 +111,13 @@ stored, and `--json` escapes everything.
 
 Add `--json` to any command for machine-readable output. Errors go to
 stderr in the server's words. The exit code is 0 for success, 1 for an
-error, and 2 for a misused command. `vaultly run` exits with its command's
-code.
+error, 2 for a misused command, and 130 when interrupted. `vaultly run`
+exits with its command's code (128 plus the signal's number if a signal
+killed it). An interrupt from the terminal goes straight to the command;
+a TERM or HUP sent to `vaultly` is passed on to it.
+
+`vaultly login` warns before signing in over plain `http://` to a server
+that isn't on your machine.
 
 ## Settings
 

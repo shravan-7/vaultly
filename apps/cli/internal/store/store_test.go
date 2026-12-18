@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -85,14 +86,14 @@ func TestSessionPrefersTheKeychain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if where != "the system keychain" {
+	if where != Keychain {
 		t.Fatalf("saved to %s, want the keychain", where)
 	}
 	if _, statErr := os.Stat(filepath.Join(dir, sessionFile)); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatal("the session must not also be written to a file")
 	}
 	got, err := s.Session()
-	if err != nil || got == nil || *got != *sess {
+	if err != nil || got == nil || got.RefreshToken != sess.RefreshToken || got.Server != sess.Server {
 		t.Fatalf("Session = %+v, %v", got, err)
 	}
 	if err = s.DeleteSession(); err != nil {
@@ -119,7 +120,7 @@ func TestSessionFallsBackToAPrivateFile(t *testing.T) {
 		requireMode(t, dir, 0o700)
 	}
 	got, err := s.Session()
-	if err != nil || got == nil || *got != *sess {
+	if err != nil || got == nil || got.RefreshToken != sess.RefreshToken || got.Server != sess.Server {
 		t.Fatalf("Session = %+v, %v", got, err)
 	}
 	if err = s.DeleteSession(); err != nil {
@@ -152,5 +153,52 @@ func TestSavingToTheKeychainRemovesAnOldFile(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, sessionFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("an older session file should be removed once the keychain holds the session")
+	}
+}
+
+// flakyKeyring takes the first save and refuses the rest, as a keychain
+// that locks between two runs.
+type flakyKeyring struct {
+	mapKeyring
+	sets int
+}
+
+func (f *flakyKeyring) Set(s, u, v string) error {
+	f.sets++
+	if f.sets > 1 {
+		return errNoKeychain
+	}
+	return f.mapKeyring.Set(s, u, v)
+}
+
+func (f *flakyKeyring) Delete(string, string) error { return errNoKeychain }
+
+func TestTheNewerCopyWinsWhenTheKeychainRefusesASave(t *testing.T) {
+	s, _ := open(t, &flakyKeyring{mapKeyring: mapKeyring{items: map[string]string{}}})
+	if _, err := s.SaveSession(&Session{RefreshToken: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	where, err := s.SaveSession(&Session{RefreshToken: "rotated"})
+	if err != nil || where == Keychain {
+		t.Fatalf("the second save should go to the file: %s, %v", where, err)
+	}
+	got, err := s.Session()
+	if err != nil || got == nil || got.RefreshToken != "rotated" {
+		t.Fatalf("Session = %+v, %v; the stale keychain copy must not win", got, err)
+	}
+}
+
+func TestDeleteReportsASessionTheKeychainKept(t *testing.T) {
+	k := &flakyKeyring{mapKeyring: mapKeyring{items: map[string]string{}}}
+	s, _ := open(t, k)
+	if _, err := s.SaveSession(&Session{RefreshToken: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteSession(); !errors.Is(err, errStillInKeychain) {
+		t.Fatalf("DeleteSession = %v, want errStillInKeychain", err)
+	}
+	if err := (&Store{dir: t.TempDir(), keyring: &mapKeyring{broken: true}}).DeleteSession(); err != nil {
+		t.Fatalf("no keychain at all is no error: %v", err)
 	}
 }
