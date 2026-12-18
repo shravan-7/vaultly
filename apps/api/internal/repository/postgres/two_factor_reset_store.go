@@ -33,8 +33,12 @@ func (s *twoFactorResetStore) queries(ctx context.Context) *sqlc.Queries {
 
 func (s *twoFactorResetStore) ResetTwoFactor(ctx context.Context, userID uuid.UUID) error {
 	q := s.queries(ctx)
-	if err := q.ResetUserTwoFactor(ctx, toPgUUID(userID)); err != nil {
+	n, err := q.ResetUserTwoFactor(ctx, toPgUUID(userID))
+	if err != nil {
 		return err
+	}
+	if n == 0 {
+		return service.ErrNoSecondFactor
 	}
 	return q.DeleteUserBackupCodes(ctx, toPgUUID(userID))
 }

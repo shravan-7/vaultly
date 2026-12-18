@@ -400,7 +400,9 @@ type Querier interface {
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
 	// Turns off every second factor (Slice 7.4): the authenticator, its
 	// pending setup and last step, and email codes with their failure count.
-	ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) error
+	// No row: the account is gone, or has no second factor any more (changed
+	// since the operator was shown it).
+	ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
 	// A ready export whose emails couldn't be queued: failed, so the person can

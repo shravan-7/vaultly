@@ -85,6 +85,8 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 		"instance log update":   `UPDATE instance_audit_logs SET action = 'tampered'`,
 		"instance log delete":   `DELETE FROM instance_audit_logs`,
 		"instance log truncate": `TRUNCATE instance_audit_logs`,
+		"instance log triggers": `ALTER TABLE instance_audit_logs DISABLE TRIGGER ALL`,
+		"instance log drop":     `DROP TRIGGER instance_audit_logs_no_change ON instance_audit_logs`,
 		"schema change":         `ALTER TABLE secrets ADD COLUMN sneaky TEXT`,
 		"migration table":       `DELETE FROM schema_migrations`,
 		// Nothing the app keeps a record of can be hard-deleted (ADR-039).

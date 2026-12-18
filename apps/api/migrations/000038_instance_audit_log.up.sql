@@ -33,3 +33,13 @@ CREATE TRIGGER instance_audit_logs_no_change
 CREATE TRIGGER instance_audit_logs_no_truncate
     BEFORE TRUNCATE ON instance_audit_logs
     FOR EACH STATEMENT EXECUTE FUNCTION instance_audit_logs_append_only();
+
+-- On an instance where app-role.sql already ran, its default privileges
+-- just granted the app INSERT and UPDATE on this table. Take them back here,
+-- so an upgrade that doesn't re-run the script is safe too.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'vaultly_app') THEN
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON instance_audit_logs FROM vaultly_app;
+    END IF;
+END $$;

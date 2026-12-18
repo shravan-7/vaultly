@@ -4,9 +4,11 @@
 INSERT INTO instance_audit_logs (actor_label, actor_id, action, target_user_id, target_email, metadata)
 VALUES (@actor_label, sqlc.narg(actor_id), @action, sqlc.narg(target_user_id), sqlc.narg(target_email), @metadata);
 
--- name: ResetUserTwoFactor :exec
+-- name: ResetUserTwoFactor :execrows
 -- Turns off every second factor (Slice 7.4): the authenticator, its
 -- pending setup and last step, and email codes with their failure count.
+-- No row: the account is gone, or has no second factor any more (changed
+-- since the operator was shown it).
 UPDATE users
 SET totp_secret_enc = NULL,
     totp_pending_secret_enc = NULL,
@@ -17,4 +19,5 @@ SET totp_secret_enc = NULL,
     email_otp_locked_until = NULL,
     updated_at = now()
 WHERE id = @id
-  AND deleted_at IS NULL;
+  AND deleted_at IS NULL
+  AND (totp_enabled OR email_otp_enabled);

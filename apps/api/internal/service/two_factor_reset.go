@@ -44,7 +44,8 @@ type InstanceAuditEvent struct {
 // log, so the store must run as the owner.
 type TwoFactorResetStore interface {
 	// ResetTwoFactor turns the authenticator and email codes off and
-	// deletes the backup codes.
+	// deletes the backup codes; ErrNoSecondFactor if the live account has
+	// none (any more).
 	ResetTwoFactor(ctx context.Context, userID uuid.UUID) error
 	CountBackupCodes(ctx context.Context, userID uuid.UUID) (int, error)
 	RecordInstance(ctx context.Context, e *InstanceAuditEvent) error
@@ -68,8 +69,10 @@ type TwoFactorReset struct {
 	User        User
 	BackupCodes int
 	Workspaces  []Workspace
-	// Emailed: the person was told by email.
-	Emailed bool
+	// Emailed: the person was told by email. EmailErr is why not, when
+	// sending was tried and failed.
+	Emailed  bool
+	EmailErr error
 }
 
 // TwoFactorResetService resets an account's two-factor for the operator.
@@ -148,6 +151,7 @@ func (s *TwoFactorResetService) Reset(ctx context.Context, email, actorLabel str
 	if s.d.Emails != nil {
 		if mailErr := s.d.Emails.Notify(ctx, AccountEmailTwoFactorReset, &user); mailErr != nil {
 			s.d.Log.Error("failed to queue two-factor reset notice", zap.String("user_id", user.ID.String()), zap.Error(mailErr))
+			plan.EmailErr = mailErr
 		} else {
 			plan.Emailed = true
 		}

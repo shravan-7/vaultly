@@ -39,7 +39,7 @@ func (q *Queries) InsertInstanceAuditLog(ctx context.Context, arg InsertInstance
 	return err
 }
 
-const resetUserTwoFactor = `-- name: ResetUserTwoFactor :exec
+const resetUserTwoFactor = `-- name: ResetUserTwoFactor :execrows
 UPDATE users
 SET totp_secret_enc = NULL,
     totp_pending_secret_enc = NULL,
@@ -51,11 +51,17 @@ SET totp_secret_enc = NULL,
     updated_at = now()
 WHERE id = $1
   AND deleted_at IS NULL
+  AND (totp_enabled OR email_otp_enabled)
 `
 
 // Turns off every second factor (Slice 7.4): the authenticator, its
 // pending setup and last step, and email codes with their failure count.
-func (q *Queries) ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, resetUserTwoFactor, id)
-	return err
+// No row: the account is gone, or has no second factor any more (changed
+// since the operator was shown it).
+func (q *Queries) ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, resetUserTwoFactor, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

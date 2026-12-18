@@ -51,15 +51,9 @@ func ResetTwoFactor(ctx context.Context, r TwoFactorResetter, email string, yes 
 	p.printf("Turns off:   %s\n", factors(&u, plan.BackupCodes))
 	p.printf("Signs out:   every session\n")
 	p.printf("Recorded in: the instance audit log and %d workspace audit log(s)\n", len(plan.Workspaces))
-	p.printf("Have you confirmed, out of band, that the request comes from the account's owner?\n")
 	if !yes {
-		p.printf("Type the email address to reset its two-factor: ")
-		line, readErr := bufio.NewReader(in).ReadString('\n')
-		if readErr != nil && !errors.Is(readErr, io.EOF) {
-			return readErr
-		}
-		if !strings.EqualFold(strings.TrimSpace(line), u.Email) {
-			return ErrNotConfirmed
+		if confirmErr := confirm(p, bufio.NewReader(in), u.Email); confirmErr != nil {
+			return confirmErr
 		}
 	}
 	done, err := r.Reset(ctx, u.Email, ResetActor)
@@ -67,12 +61,46 @@ func ResetTwoFactor(ctx context.Context, r TwoFactorResetter, email string, yes 
 		return err
 	}
 	p.printf("Two-factor reset for %s. They were signed out everywhere.\n", done.User.Email)
-	if done.Emailed {
+	switch {
+	case done.Emailed:
 		p.printf("They were emailed; they sign in with their password and set two-factor up again.\n")
-	} else {
+	case done.EmailErr != nil:
+		p.printf("The email to them failed (%v): tell them yourself.\n", done.EmailErr)
+	default:
 		p.printf("No email was sent (REDIS_URL, APP_WEB_URL or the master key isn't set): tell them yourself.\n")
 	}
 	return p.err
+}
+
+// confirm asks whether the request was checked out of band, then for the
+// address typed back; anything else is ErrNotConfirmed.
+func confirm(p *printer, answers *bufio.Reader, email string) error {
+	p.printf("Have you confirmed, through a channel you already trust, that the account's owner asked for this? [y/N] ")
+	checked, err := readLine(answers)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(checked, "y") && !strings.EqualFold(checked, "yes") {
+		return ErrNotConfirmed
+	}
+	p.printf("Type the email address to reset its two-factor: ")
+	typed, err := readLine(answers)
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(typed, email) {
+		return ErrNotConfirmed
+	}
+	return nil
+}
+
+// readLine reads one answer, trimmed. The end of input counts as an answer.
+func readLine(r *bufio.Reader) (string, error) {
+	line, err := r.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
 }
 
 // printer writes to the operator's terminal, keeping the first error.
