@@ -157,6 +157,8 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 404         | `not_found`            | Resource does not exist or is not visible    |
 | 409         | `conflict`             | Duplicate resource (e.g. slug already taken) |
 | 409         | `name_conflict`        | Ownership transfer would give the new owner two workspaces with one name |
+| 409         | `email_taken`          | Another account uses the address (an email change, Slice 7.2) |
+| 409         | `owns_shared_workspace` | The account owns workspaces others belong to; transfer them before deleting it (Slice 7.2) |
 | 410         | `share_link_expired`   | Share link has expired or been revoked       |
 | 410         | `share_link_exhausted` | Share link view limit reached                |
 | 422         | `secret_expired`       | Secret status is expired; action blocked     |
@@ -557,7 +559,7 @@ The start and the callback are browser navigations, so they answer with redirect
 
 #### Accounts without a password
 
-`GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with a provider re-verifies with a code emailed to it (`POST /auth/2fa/email/code`, then `POST /auth/reverify` with `code`; ADR-054), and sets its first password through the reset link (`POST /auth/password-reset/request`), which signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: setting up an authenticator, and turning two-factor off or making new backup codes.
+`GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with a provider re-verifies with a code emailed to it (`POST /auth/2fa/email/code`, then `POST /auth/reverify` with `code`; ADR-054), and sets its first password with `POST /users/me/password` (Slice 7.2) or through the reset link (`POST /auth/password-reset/request`); either signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: setting up an authenticator, and turning two-factor off or making new backup codes.
 
 ---
 
@@ -670,6 +672,7 @@ Gated actions:
 - `POST /workspaces/{id}/transfer`
 - `GET /audit-logs/export`
 - `GET /vault-access/export`
+- `POST /users/me/password`, `POST /users/me/email` and `DELETE /users/me` (Slice 7.2)
 
 Turning a second factor off and new backup codes already take the password and a code, so they aren't gated again.
 
@@ -683,6 +686,30 @@ Errors:
 - **400** for a wrong password or code. The `field` is `password` or `code`; asking for the wrong one (a password when two-factor is on) also names the field that's needed.
 - **429** when email codes are locked (ADR-050).
 - **401** `account_locked` after too many wrong answers (ADR-027).
+
+### Account (Slice 7.2, ADR-062)
+
+The signed-in person's own account. Every change is recorded in each workspace they belong to (`user.name_changed`, `user.password_changed`, `user.email_changed`, `user.deleted`).
+
+#### PATCH /users/me
+
+`{ "fullName": "Ada Lovelace" }`, trimmed, 1–100 characters. **200** with the user. The same name changes and records nothing.
+
+#### POST /users/me/password
+
+Re-verified. `{ "newPassword": "…" }` (12–128 characters). Every session ends, this one included; **200** is a fresh sign-in for this browser, like `POST /auth/login` (a new refresh cookie and `{ accessToken, expiresAt, user }`). The account is emailed. An account without a password sets its first one here.
+
+#### POST /users/me/email
+
+Re-verified. `{ "email": "new@example.com" }`. **202**: a link went to the new address; nothing changes until it's followed. Errors: **400** for the current address, **409** `email_taken`, **403** `signup_domain_not_allowed` when `SIGNUP_ALLOWED_DOMAINS` doesn't admit it, **429** within a minute of the last link (with `Retry-After`).
+
+#### POST /auth/email-change/confirm
+
+No session needed (the link may open on another device); under the auth rate limit. `{ "token": "…" }` from the link's `#token=`. **200** `{ "message", "email" }`: the account now uses that address, verified, and the old address is told. **400** for a used, expired or unknown link; **409** `email_taken` if another account took the address in the meantime. Sessions and linked Google or GitHub sign-ins carry on.
+
+#### DELETE /users/me
+
+Re-verified. **204**, and this browser's refresh cookie is cleared. A tombstone (ADR-062): workspaces the person owns alone are deleted; every other membership ends, with its grants, share links and open invites; pending access requests are withdrawn; every session ends; the address, name, password, two-factor and linked sign-ins are erased, and the address can register again. What they made stays, shown as "Deleted user". **409** `owns_shared_workspace` (naming the workspaces) while they own one that others belong to.
 
 ---
 

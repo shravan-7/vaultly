@@ -23,6 +23,12 @@ refuses a tag without one.
   a discard dialog on back and Cancel, the browser's prompt on refresh
   or close.
 - The command palette finds vaults by name, not just secrets.
+- Account self-service (Slice 7.2, ADR-062): change your name, your password
+  (other devices are signed out) and your email (once a link to the new
+  address is opened; the old address is told), or delete your account.
+  Deleting keeps what you made, shown as "Deleted user", deletes the
+  workspaces you own alone, and is refused while you own one others belong
+  to. Each change is recorded in your workspaces' audit logs.
 
 ### Security
 

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/shravan-7/vaultly/internal/service"
@@ -65,7 +66,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError,
+	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -220,6 +221,30 @@ func fromMemberError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrRateLimitExceeded, "Too many wrong passwords. Try again later, or reset your password.", http.StatusTooManyRequests)
 	case errors.Is(err, service.ErrOwnerCannotLeave):
 		return apperrors.Conflict("The owner can't leave. Transfer ownership to an admin first.")
+	default:
+		return nil
+	}
+}
+
+// fromAccountError maps the account self-service errors (Slice 7.2).
+func fromAccountError(err error) *apperrors.AppError {
+	var shared *service.OwnsSharedWorkspacesError
+	switch {
+	case errors.As(err, &shared):
+		names := make([]string, len(shared.Workspaces))
+		for i := range shared.Workspaces {
+			names[i] = shared.Workspaces[i].Name
+		}
+		return apperrors.New(apperrors.ErrOwnsSharedWorkspace,
+			"You own workspaces other people belong to. Transfer them to an admin first: "+strings.Join(names, ", ")+".", http.StatusConflict)
+	case errors.Is(err, service.ErrEmailTaken):
+		return apperrors.New(apperrors.ErrEmailTaken, "Another account already uses this email.", http.StatusConflict)
+	case errors.Is(err, service.ErrEmailUnchanged):
+		return apperrors.ValidationError("That's already your email.", "email")
+	case errors.Is(err, service.ErrInvalidFullName):
+		return apperrors.ValidationError("Enter a name of up to 100 characters.", "fullName")
+	case errors.Is(err, service.ErrInvalidEmailChangeToken):
+		return apperrors.New(apperrors.ErrBadRequest, "This link is invalid or has expired. Ask for a new one from your settings.", http.StatusBadRequest)
 	default:
 		return nil
 	}

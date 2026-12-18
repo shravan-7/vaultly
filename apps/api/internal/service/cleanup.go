@@ -12,6 +12,7 @@ type PurgeCounts struct {
 	RevokedAccessTokens int64
 	PasswordResets      int64
 	EmailVerifications  int64
+	EmailChanges        int64
 }
 
 // TokenCleanupStore is the persistence port for the scheduled token purge
@@ -46,6 +47,7 @@ func (s *TokenCleanupService) PurgeExpiredTokens(ctx context.Context) error {
 		zap.Int64("revoked_access_tokens", counts.RevokedAccessTokens),
 		zap.Int64("password_resets", counts.PasswordResets),
 		zap.Int64("email_verifications", counts.EmailVerifications),
+		zap.Int64("email_changes", counts.EmailChanges),
 	)
 	return nil
 }

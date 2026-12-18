@@ -41,6 +41,9 @@ func (s *tokenCleanupStore) PurgeExpiredTokens(ctx context.Context) (service.Pur
 	if c.EmailVerifications, err = s.queries.PurgeExpiredEmailVerificationTokens(ctx); err != nil {
 		return c, fmt.Errorf("purge email verification tokens: %w", err)
 	}
+	if c.EmailChanges, err = s.queries.PurgeExpiredEmailChangeTokens(ctx); err != nil {
+		return c, fmt.Errorf("purge email change tokens: %w", err)
+	}
 	return c, nil
 }
 

@@ -177,6 +177,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		SavedFilter: handler.NewSavedFilterHandler(svcs.savedFilters),
 		Invite:      handler.NewInviteHandler(svcs.invites),
 		Member:      handler.NewMemberHandler(svcs.members),
+		Account:     handler.NewAccountHandler(svcs.accounts, userHandler),
 		Export:      newExportHandler(svcs.exports, log),
 	}
 }
@@ -304,6 +305,7 @@ type services struct {
 	savedFilters *service.SavedFilterService
 	invites      *service.InviteService
 	members      *service.MemberService
+	accounts     *service.AccountService
 	vaultAccess  *service.VaultAccessService
 	requests     *service.AccessRequestService
 	twoFactor    *service.TwoFactorService
@@ -393,7 +395,8 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	auditStore := postgres.NewAuditStore(db)
 	secretStore := postgres.NewSecretStore(db)
 	memberships := postgres.NewMembershipStore(db)
-	workspaces := service.NewWorkspaceService(postgres.NewWorkspaceStore(db), memberships, auditStore, transactor)
+	workspaceStore := postgres.NewWorkspaceStore(db)
+	workspaces := service.NewWorkspaceService(workspaceStore, memberships, auditStore, transactor)
 	shareLinks := postgres.NewShareLinkStore(db)
 	invites := postgres.NewInviteStore(db)
 	grants := postgres.NewVaultGrantStore(db)
@@ -404,6 +407,10 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		Store: postgres.NewTwoFactorStore(db), Users: userStore, Passwords: userService, Sealer: cipher,
 		Challenges: mfachallenge.NewRedisStore(rdb.Client), EmailCodes: mfachallenge.NewEmailCodes(rdb.Client), Guard: loginGuard, Sessions: sessionRevoker,
 		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: log,
+	})
+	members := service.NewMemberService(&service.MemberDeps{
+		Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Grants: grants,
+		SavedFilters: postgres.NewSavedFilterStore(db), Passwords: userService, Audit: auditStore, Tx: transactor,
 	})
 	return services{
 		oauth: service.NewOAuthService(&service.OAuthDeps{
@@ -423,9 +430,11 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Mailer: outbox, Limiter: ratelimit.NewRedisStore(rdb.Client), Audit: auditStore, Tx: transactor,
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour,
 		}),
-		members: service.NewMemberService(&service.MemberDeps{
-			Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Grants: grants,
-			SavedFilters: postgres.NewSavedFilterStore(db), Passwords: userService, Audit: auditStore, Tx: transactor,
+		members: members,
+		accounts: service.NewAccountService(&service.AccountDeps{
+			Users: userStore, Accounts: postgres.NewAccountStore(db), Workspaces: workspaceStore, Members: members,
+			Links: shareLinks, Sessions: sessionRevoker, Emails: accountEmails, Hasher: newPasswordHasher(cfg),
+			Audit: auditStore, Tx: transactor, Signup: signup, Log: log,
 		}),
 		vaultAccess: vaultAccess,
 		requests: service.NewAccessRequestService(&service.AccessRequestDeps{
@@ -437,16 +446,9 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		audit:        service.NewAuditService(auditStore),
 		savedFilters: service.NewSavedFilterService(postgres.NewSavedFilterStore(db), vaultStore, transactor),
 		shares: service.NewShareService(&service.ShareDeps{
-			Links:    shareLinks,
-			Secrets:  secretStore,
-			Vaults:   vaultStore,
-			Cipher:   cipher,
-			Unlocks:  shareunlock.NewRedisStore(rdb.Client),
-			Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),
-			Audit:    auditStore,
-			Tx:       transactor,
-			Mailer:   outbox,
-			Log:      log,
+			Links: shareLinks, Secrets: secretStore, Vaults: vaultStore, Cipher: cipher,
+			Unlocks: shareunlock.NewRedisStore(rdb.Client), Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),
+			Audit: auditStore, Tx: transactor, Mailer: outbox, Log: log,
 		}),
 	}
 }

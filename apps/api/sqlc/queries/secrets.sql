@@ -192,7 +192,7 @@ WHERE id = @id
 -- is the number of the version a restore copied.
 SELECT v.id, v.secret_id, v.version_number, v.version_label, v.created_by, v.created_at,
        v.restored_from_version_id, src.version_number AS restored_from_number,
-       COALESCE(u.email, '')::text AS created_by_email
+       (CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(u.email, '') END)::text AS created_by_email
 FROM secret_versions v
 JOIN secrets s ON s.id = v.secret_id
 LEFT JOIN users u ON u.id = v.created_by
@@ -207,7 +207,7 @@ ORDER BY v.version_number DESC;
 
 -- name: GetSecretVersion :one
 SELECT v.*, src.version_number AS restored_from_number,
-       COALESCE(u.email, '')::text AS created_by_email
+       (CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(u.email, '') END)::text AS created_by_email
 FROM secret_versions v
 JOIN secrets s ON s.id = v.secret_id
 LEFT JOIN users u ON u.id = v.created_by

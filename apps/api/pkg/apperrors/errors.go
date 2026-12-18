@@ -50,6 +50,12 @@ const (
 	ErrSignupInviteRequired   ErrorCode = "signup_invite_required"
 	ErrSignupDomainNotAllowed ErrorCode = "signup_domain_not_allowed"
 
+	// Account self-service (Slice 7.2): an account that owns workspaces
+	// others belong to can't be deleted until they're transferred, and an
+	// email change needs an address no other account uses.
+	ErrOwnsSharedWorkspace ErrorCode = "owns_shared_workspace"
+	ErrEmailTaken          ErrorCode = "email_taken"
+
 	// Permission errors
 	ErrForbidden         ErrorCode = "forbidden"
 	ErrVaultAccessDenied ErrorCode = "vault_access_denied"

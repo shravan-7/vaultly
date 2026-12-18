@@ -1,0 +1,7 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">The Vaultly account that used this address now uses <strong>{{.NewEmail}}</strong>. Emails about it, and password resets, go there from now on.</p>
+<p style="margin:0 0 16px;">If this was you, there's nothing more to do.</p>
+<p style="margin:0;">If it wasn't, someone else may have had access to your account. Contact whoever runs your Vaultly instance right away: they can see the change in the audit log.</p>
+{{template "button" (button .Link "Open Vaultly")}}
+{{template "footer" .}}

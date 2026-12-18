@@ -8,6 +8,7 @@ const REVOKE_REASON: Record<string, string> = {
   vault_access_revoked: "its creator lost access to the vault",
   role_changed: "its creator's new role can't open the vault",
   vault_access_expired: "its creator's access to the vault expired",
+  account_deleted: "its creator deleted their account",
 };
 
 /** "until 14 Dec 2026, 10:00" for a grant's expiry, or "permanently". */
@@ -125,8 +126,17 @@ export function describeEntry(e: AuditEntry): string {
         revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
       }`;
     }
+    // Account changes (Slice 7.2), recorded in each of the person's
+    // workspaces.
+    case "user.name_changed":
+      return `name: ${str("from") || "none"} → ${str("to") ?? ""}`;
+    case "user.email_changed":
+      return `email: ${str("from") ?? ""} → ${str("to") ?? ""}`;
+    case "user.password_changed":
+      return "changed their password · other devices signed out";
     case "member.removed":
-    case "member.left": {
+    case "member.left":
+    case "user.deleted": {
       const revoked = num("revokedShareLinks") ?? 0;
       return `was ${str("role") ?? "member"}${
         revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""

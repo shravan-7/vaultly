@@ -56,6 +56,12 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	service.AccountEmailVerify:          {TemplateVerifyEmail, "/verify-email"},
 	service.AccountEmailPasswordReset:   {TemplatePasswordReset, "/reset-password"},
 	service.AccountEmailPasswordChanged: {TemplatePasswordChanged, forgotPasswordPath},
+	// Account self-service (Slice 7.2). After an email change or a
+	// deletion, a reset no longer reaches this address, so the notices
+	// point at the app instead.
+	service.AccountEmailEmailChange:    {TemplateEmailChange, "/confirm-email"},
+	service.AccountEmailEmailChanged:   {TemplateEmailChanged, "/signin"},
+	service.AccountEmailAccountDeleted: {TemplateAccountDeleted, "/"},
 	// Two-factor notices (Slice 4.2): if it wasn't you, reset the password.
 	service.AccountEmailTwoFactorEnabled:  {TemplateTwoFactorEnabled, forgotPasswordPath},
 	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},
@@ -96,6 +102,7 @@ func (o *Outbox) SendAccountEmail(ctx context.Context, e *service.AccountEmail) 
 		data.Link += "#token=" + url.QueryEscape(e.Token)
 		data.ExpiresIn = humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute))
 	}
+	data.NewEmail = e.NewEmail
 	if e.Code != "" {
 		data.Code = e.Code
 		data.ExpiresIn = humanDuration(e.ExpiresAt.Sub(o.now()).Round(time.Minute))

@@ -147,6 +147,13 @@ func (p *SignupPolicy) Status(ctx context.Context) (SignupStatus, error) {
 // domainAllowed reports whether email's domain is in domains (an exact,
 // case-insensitive match; subdomains must be listed). An empty list allows
 // every domain.
+// DomainAllowed reports whether SIGNUP_ALLOWED_DOMAINS admits email. A
+// changed address must pass it too (Slice 7.2); the mode doesn't apply to
+// an account that already exists.
+func (p *SignupPolicy) DomainAllowed(email string) bool {
+	return domainAllowed(email, p.Rules().Domains)
+}
+
 func domainAllowed(email string, domains []string) bool {
 	if len(domains) == 0 {
 		return true

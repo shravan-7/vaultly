@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { ProfileSettings } from "@/components/account/profile-settings";
 
 /**
- * Profile Settings - name, email and whether the email is verified
- * (Slice 2.1). Name editing, avatar and password change come later.
+ * Profile Settings - your name and email, and deleting the account
+ * (Slices 2.1, 7.2). The password lives on the Security page.
  */
 export const metadata: Metadata = { title: "Profile" };
 
