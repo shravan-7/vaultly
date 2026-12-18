@@ -1,0 +1,242 @@
+// Package dotenv turns a vault's secrets into environment variables, and
+// writes them as a .env file (ADR-066).
+//
+// An env_file secret contributes the variables in its content, as written.
+// Every other secret contributes one variable per value field, named
+// LABEL_FIELD in upper snake case ("Prod DB" password → PROD_DB_PASSWORD;
+// "Stripe" key → STRIPE_KEY); notes and the environment field are
+// descriptions, not configuration, and are left out. Two secrets giving
+// one name is an error rather than a silent choice.
+package dotenv
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"unicode"
+)
+
+// Secret is what the mapping needs of a revealed secret.
+type Secret struct {
+	Label  string
+	Type   string
+	Fields map[string]string
+}
+
+// skippedFields are descriptions, not configuration.
+var skippedFields = []string{"notes", "environment"}
+
+// Vars maps secrets to variables; it fails on a name two secrets share or
+// a variable name that can't be one.
+func Vars(secrets []Secret) (map[string]string, error) {
+	out := map[string]string{}
+	from := map[string]string{}
+	add := func(name, value, label string) error {
+		if !validName(name) {
+			return fmt.Errorf("secret %q gives %q, which isn't a valid variable name", label, name)
+		}
+		if prev, ok := from[name]; ok {
+			return fmt.Errorf("secrets %q and %q both give %s; rename one", prev, label, name)
+		}
+		out[name], from[name] = value, label
+		return nil
+	}
+	for i := range secrets {
+		s := &secrets[i]
+		if s.Type == "env_file" {
+			vars, err := Parse(s.Fields["content"])
+			if err != nil {
+				return nil, fmt.Errorf("secret %q: %w", s.Label, err)
+			}
+			for _, name := range sortedKeys(vars) {
+				if err := add(name, vars[name], s.Label); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		prefix := upperSnake(s.Label)
+		for _, field := range sortedKeys(s.Fields) {
+			if slices.Contains(skippedFields, field) || s.Fields[field] == "" {
+				continue
+			}
+			if err := add(prefix+"_"+upperSnake(field), s.Fields[field], s.Label); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return out, nil
+}
+
+// upperSnake turns "Prod DB" into PROD_DB and "privateKey" into
+// PRIVATE_KEY: words split on anything not a letter or digit, and before
+// an upper-case letter that follows a lower-case one.
+func upperSnake(s string) string {
+	var b strings.Builder
+	prevLower, pendingSep := false, false
+	for _, r := range s {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			if unicode.IsUpper(r) && prevLower {
+				pendingSep = true
+			}
+			if pendingSep && b.Len() > 0 {
+				b.WriteByte('_')
+			}
+			pendingSep = false
+			b.WriteRune(unicode.ToUpper(r))
+			prevLower = unicode.IsLower(r) || unicode.IsDigit(r)
+		default:
+			pendingSep, prevLower = true, false
+		}
+	}
+	return b.String()
+}
+
+// validName is a portable variable name: a letter or underscore, then
+// letters, digits and underscores, ASCII only.
+func validName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i, r := range name {
+		ok := r == '_' || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (i > 0 && r >= '0' && r <= '9')
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// Parse reads .env content: NAME=value lines, with blank lines, # comments
+// and an optional "export " prefix; values may be 'single-quoted'
+// (literal), "double-quoted" (with \n, \r, \t and backslash escapes, and may
+// span lines) or bare (trailing " # comment" removed, spaces trimmed).
+func Parse(content string) (map[string]string, error) {
+	out := map[string]string{}
+	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
+	for i := 0; i < len(lines); i++ {
+		text := strings.TrimSpace(lines[i])
+		if text == "" || strings.HasPrefix(text, "#") {
+			continue
+		}
+		text = strings.TrimPrefix(text, "export ")
+		name, value, ok := strings.Cut(text, "=")
+		name = strings.TrimSpace(name)
+		if !ok || !validName(name) {
+			return nil, fmt.Errorf("line %d isn't NAME=value", i+1)
+		}
+		v, used, err := parseValue(strings.TrimLeft(value, " \t"), lines[i+1:])
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		out[name] = v
+		i += used
+	}
+	return out, nil
+}
+
+// parseValue reads one value; a double-quoted one may go on into the
+// following lines, and used is how many of them it took.
+func parseValue(value string, following []string) (v string, used int, err error) {
+	switch {
+	case strings.HasPrefix(value, "'"):
+		end := strings.Index(value[1:], "'")
+		if end < 0 {
+			return "", 0, errors.New("unclosed '")
+		}
+		return value[1 : end+1], 0, nil
+	case strings.HasPrefix(value, `"`):
+		v, more := doubleQuoted(value[1:])
+		for more {
+			if used == len(following) {
+				return "", 0, errors.New(`unclosed "`)
+			}
+			var rest string
+			rest, more = doubleQuoted(following[used])
+			used++
+			v += "\n" + rest
+		}
+		return v, used, nil
+	default:
+		if i := strings.Index(value, " #"); i >= 0 {
+			value = value[:i]
+		}
+		return strings.TrimSpace(value), 0, nil
+	}
+}
+
+// doubleQuoted reads a double-quoted value up to its closing quote;
+// more reports that the value goes on to the next line.
+func doubleQuoted(s string) (value string, more bool) {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' && i+1 < len(s):
+			i++
+			b.WriteByte(unescape(s[i]))
+		case c == '"':
+			return b.String(), false
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String(), true
+}
+
+func unescape(c byte) byte {
+	switch c {
+	case 'n':
+		return '\n'
+	case 'r':
+		return '\r'
+	case 't':
+		return '\t'
+	default:
+		return c
+	}
+}
+
+// Format writes vars as .env lines, sorted by name. A value is bare when
+// it's plain, 'single-quoted' when it has no single quote or newline, and
+// "double-quoted" with escapes otherwise, so it reads back the same.
+func Format(vars map[string]string) string {
+	var b strings.Builder
+	for _, name := range sortedKeys(vars) {
+		b.WriteString(name)
+		b.WriteByte('=')
+		b.WriteString(quote(vars[name]))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func quote(v string) string {
+	switch {
+	case v != "" && strings.IndexFunc(v, notPlain) < 0:
+		return v
+	case !strings.ContainsAny(v, "'\n\r"):
+		return "'" + v + "'"
+	default:
+		// $ and ` too, so a shell sourcing the file reads it literally.
+		r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "$", `\$`, "`", "\\`")
+		return `"` + r.Replace(v) + `"`
+	}
+}
+
+// notPlain is a character that needs quoting.
+func notPlain(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_-./:@+,", r)
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}

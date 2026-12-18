@@ -1,0 +1,121 @@
+# vaultly
+
+The Vaultly command line: read secrets from a terminal or a script, and pass
+them to a program without writing them to disk.
+
+```sh
+vaultly login --server https://vault.example.com   # sign in through the browser
+vaultly list                                       # the vaults you can see
+vaultly list Production                            # a vault's secrets (no values)
+vaultly get Production/"Prod DB" password          # one value, bare, for pipes
+vaultly env Production > .env                      # a vault as a .env file
+vaultly run --vault Production -- ./server         # a program with the vault in its environment
+```
+
+## Install
+
+Each [release](https://github.com/shravan-7/vaultly/releases) has an archive
+for Linux, macOS and Windows on amd64 and arm64. Each archive holds one
+static binary; put it on your `PATH`.
+
+Before you run it, check the download. `checksums.txt` lists every
+archive's SHA-256, and `checksums.txt.sigstore.json` is a keyless
+[cosign](https://docs.sigstore.dev/) signature of that list, made by the
+release workflow:
+
+```sh
+cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/shravan-7/vaultly/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+sha256sum --check --ignore-missing checksums.txt
+```
+
+From source (Go, the version in `go.mod`):
+
+```sh
+go install github.com/shravan-7/vaultly/cli/cmd/vaultly@latest
+```
+
+## Signing in
+
+`vaultly login` shows a short code and opens your server's `/device` page.
+Sign in there if you aren't already, type the code, and approve. Check that
+the code on the page matches the one in your terminal. Only approve a code
+you started yourself. Anyone who has you approve their code gets your
+access.
+
+The CLI then holds a session like a browser's, with your permissions. It
+shows in **Settings → Active sessions** as "Vaultly CLI", and you can sign
+it out there. `vaultly logout` ends it too. The session goes in the system
+keychain (macOS Keychain, Windows Credential Manager, or the Secret Service
+on Linux). On a machine without one, it goes in a file that only you can
+read: `~/.config/vaultly/session.json`, mode 0600. Set `VAULTLY_NO_KEYRING=1`
+to always use the file.
+
+If you belong to more than one workspace, pick one with
+`vaultly workspaces use NAME` or `--workspace NAME`.
+
+## In CI and scripts
+
+Use a service account token instead of signing in. A workspace admin
+creates one under **Settings → Service accounts** and grants it the vaults
+it needs.
+
+```sh
+export VAULTLY_SERVER=https://vault.example.com
+export VAULTLY_TOKEN=vlt_…        # from your CI's secret store
+vaultly run --vault Production -- ./deploy.sh
+```
+
+A token belongs to one workspace, so it needs no `--workspace`.
+`vaultly run` doesn't pass `VAULTLY_TOKEN` to the command it runs.
+
+## Environment variables from secrets
+
+`vaultly env` and `vaultly run` turn a vault's active secrets into
+variables:
+
+| Secret                          | Variables                                         |
+| ------------------------------- | ------------------------------------------------- |
+| An env file                     | the variables in it, as written                   |
+| Any other type, e.g. "Prod DB"  | one per field: `PROD_DB_HOST`, `PROD_DB_PASSWORD` |
+
+Names are the label and the field in upper snake case. The notes and
+environment fields describe the secret, so they are left out. If two
+secrets give the same name, the command fails instead of picking one;
+rename one of them. `vaultly run --vault A --vault B` combines vaults on the
+same terms. A vault's variables replace any of the same name already in
+your environment.
+
+`vaultly env` quotes values so the file reads back the same, and so a
+shell's `source` doesn't expand them.
+
+## Output and exit codes
+
+Add `--json` to any command for machine-readable output. Errors go to
+stderr in the server's words. The exit code is 0 for success, 1 for an
+error, and 2 for a misused command. `vaultly run` exits with its command's
+code.
+
+## Settings
+
+| Variable / flag                     | Meaning                                                      |
+| ----------------------------------- | ------------------------------------------------------------ |
+| `--server`, `VAULTLY_SERVER`        | the server; remembered from `vaultly login`                  |
+| `--workspace`, `VAULTLY_WORKSPACE`  | a workspace by name or id; else the default, else your only one |
+| `VAULTLY_TOKEN`                     | a service account token, used instead of a sign-in           |
+| `VAULTLY_NO_KEYRING`                | keep the session in the file, not the system keychain        |
+
+Settings live in `config.json` beside the session file (`os.UserConfigDir()`
+/vaultly).
+
+## Development
+
+```sh
+go test -race ./...
+golangci-lint run ./...
+```
+
+The API's integration suite (`apps/api/tests/integration/cli_test.go`)
+builds this CLI and runs it against a real server. The design is in
+[ADR-066](../../docs/adr/066-cli-and-device-login.md).

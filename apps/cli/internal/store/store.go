@@ -1,0 +1,210 @@
+// Package store keeps the CLI's settings and a signed-in person's session.
+//
+// Settings (the server, the default workspace) are a JSON file in the
+// user's config directory. The session (a refresh token, and the access
+// token while it lasts) goes in the OS keychain; where there is none (a
+// headless Linux box without a Secret Service), in a file beside the
+// settings that only the user can read or write (0600, in a 0700
+// directory).
+package store
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"github.com/zalando/go-keyring"
+)
+
+const (
+	keyringService = "vaultly-cli"
+	configFile     = "config.json"
+	sessionFile    = "session.json"
+)
+
+// Config is the CLI's settings.
+type Config struct {
+	Server    string `json:"server,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
+}
+
+// Session is a signed-in person's tokens for one server.
+type Session struct {
+	Server       string `json:"server"`
+	Email        string `json:"email"`
+	RefreshToken string `json:"refreshToken"`
+	AccessToken  string `json:"accessToken,omitempty"`
+}
+
+// Keyring is the OS keychain; keyring.* in production, a map in tests.
+type Keyring interface {
+	Get(service, user string) (string, error)
+	Set(service, user, secret string) error
+	Delete(service, user string) error
+}
+
+type osKeyring struct{}
+
+func (osKeyring) Get(s, u string) (string, error) { return keyring.Get(s, u) }
+func (osKeyring) Set(s, u, v string) error        { return keyring.Set(s, u, v) }
+func (osKeyring) Delete(s, u string) error        { return keyring.Delete(s, u) }
+
+// Store reads and writes the settings and the session.
+type Store struct {
+	dir     string
+	keyring Keyring
+}
+
+// Open returns the store in dir, or the user's config directory
+// (~/.config/vaultly, %AppData%\vaultly, ~/Library/Application
+// Support/vaultly) when dir is empty. VAULTLY_NO_KEYRING keeps the
+// session in the file even where a keychain exists.
+func Open(dir string, useKeyring bool) (*Store, error) {
+	if dir == "" {
+		base, err := os.UserConfigDir()
+		if err != nil {
+			return nil, err
+		}
+		dir = filepath.Join(base, "vaultly")
+	}
+	s := &Store{dir: dir}
+	if useKeyring {
+		s.keyring = osKeyring{}
+	}
+	return s, nil
+}
+
+// WithKeyring swaps the keychain, for tests.
+func (s *Store) WithKeyring(k Keyring) *Store {
+	s.keyring = k
+	return s
+}
+
+func (s *Store) path(name string) string { return filepath.Join(s.dir, name) }
+
+// Config reads the settings; none yet is an empty Config.
+func (s *Store) Config() (Config, error) {
+	var c Config
+	err := readJSON(s.path(configFile), &c)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Config{}, nil
+	}
+	return c, err
+}
+
+// SaveConfig writes the settings.
+func (s *Store) SaveConfig(c Config) error {
+	return writeJSON(s.dir, s.path(configFile), c)
+}
+
+// Session reads the session, from the keychain or the file; none is
+// (nil, nil).
+func (s *Store) Session() (*Session, error) {
+	var sess Session
+	if s.keyring != nil {
+		raw, err := s.keyring.Get(keyringService, "session")
+		switch {
+		case err == nil:
+			if jsonErr := json.Unmarshal([]byte(raw), &sess); jsonErr != nil {
+				return nil, jsonErr
+			}
+			return &sess, nil
+		case errors.Is(err, keyring.ErrNotFound):
+			// Maybe saved to the file when the keychain wasn't there.
+		default:
+			// No usable keychain: fall through to the file.
+		}
+	}
+	err := readJSON(s.path(sessionFile), &sess)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil //nolint:nilnil // no session is not an error
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &sess, nil
+}
+
+// SaveSession stores the session: in the keychain if it takes it, else in
+// the file. It reports where.
+func (s *Store) SaveSession(sess *Session) (string, error) {
+	raw, err := json.Marshal(sess) //nolint:gosec // storing the session's tokens is this function's job
+	if err != nil {
+		return "", err
+	}
+	if s.keyring != nil {
+		if setErr := s.keyring.Set(keyringService, "session", string(raw)); setErr == nil {
+			// Don't leave an older copy in the file.
+			if rmErr := os.Remove(s.path(sessionFile)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+				return "", rmErr
+			}
+			return "the system keychain", nil
+		}
+	}
+	if err := writeJSON(s.dir, s.path(sessionFile), sess); err != nil {
+		return "", err
+	}
+	return s.path(sessionFile), nil
+}
+
+// DeleteSession forgets the session wherever it is.
+func (s *Store) DeleteSession() error {
+	if s.keyring != nil {
+		// Not found, or no keychain at all: either way the file below is
+		// the only other place it can be.
+		if err := s.keyring.Delete(keyringService, "session"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			s.keyring = nil
+		}
+	}
+	if err := os.Remove(s.path(sessionFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// fillPrivate makes f readable only by the user, writes b and closes it.
+func fillPrivate(f *os.File, b []byte) error {
+	var err error
+	if runtime.GOOS != "windows" {
+		err = f.Chmod(0o600)
+	}
+	if err == nil {
+		_, err = f.Write(b)
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	return err
+}
+
+func readJSON(path string, v any) error {
+	b, err := os.ReadFile(path) //nolint:gosec // the user's own config file
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(b, v)
+}
+
+// writeJSON writes v to path atomically, readable only by the user.
+func writeJSON(dir, path string, v any) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	// Gone after the rename; only a failed write leaves it to remove.
+	defer os.Remove(tmp.Name()) //nolint:errcheck // best-effort cleanup of a temp file
+	if err := fillPrivate(tmp, append(b, '\n')); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
