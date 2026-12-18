@@ -204,6 +204,8 @@ type Querier interface {
 	// survives a later rename or deletion. With no actor it is actor_label
 	// (e.g. "share link recipient"), or "system".
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
+	// The instance audit log (Slice 7.4, ADR-064).
+	InsertInstanceAuditLog(ctx context.Context, arg InsertInstanceAuditLogParams) error
 	// The per-request check: a token is revoked if its jti is denylisted, or if it
 	// was issued at or before the user's cutoff. issued_at is the token's iat,
 	// which JWTs carry at second precision, so a token minted in the same second as
@@ -396,6 +398,11 @@ type Querier interface {
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
+	// Turns off every second factor (Slice 7.4): the authenticator, its
+	// pending setup and last step, and email codes with their failure count.
+	// No row: the account is gone, or has no second factor any more (changed
+	// since the operator was shown it).
+	ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
 	// A ready export whose emails couldn't be queued: failed, so the person can

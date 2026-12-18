@@ -409,6 +409,17 @@ type EmailVerificationToken struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type InstanceAuditLog struct {
+	ID           pgtype.UUID        `json:"id"`
+	ActorLabel   string             `json:"actor_label"`
+	ActorID      pgtype.UUID        `json:"actor_id"`
+	Action       string             `json:"action"`
+	TargetUserID pgtype.UUID        `json:"target_user_id"`
+	TargetEmail  pgtype.Text        `json:"target_email"`
+	Metadata     []byte             `json:"metadata"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type OauthAccount struct {
 	ID             pgtype.UUID        `json:"id"`
 	UserID         pgtype.UUID        `json:"user_id"`

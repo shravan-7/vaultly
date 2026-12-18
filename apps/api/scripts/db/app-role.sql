@@ -64,6 +64,11 @@ BEGIN
     IF to_regclass('public.user_devices') IS NOT NULL THEN
         GRANT DELETE ON user_devices TO vaultly_app;
     END IF;
+    -- The instance audit log (Slice 7.4, ADR-064) is the operator's: the
+    -- app may read it, never write or change it.
+    IF to_regclass('public.instance_audit_logs') IS NOT NULL THEN
+        REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON instance_audit_logs FROM vaultly_app;
+    END IF;
 END $$;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vaultly_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE DELETE ON TABLES FROM vaultly_app;

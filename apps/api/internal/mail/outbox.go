@@ -66,6 +66,8 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	service.AccountEmailAccountDeleted:       {TemplateAccountDeleted, "/"},
 	// A new browser signed in (Slice 7.3): review the sessions.
 	service.AccountEmailNewSignIn: {TemplateNewSignIn, "/settings/security"},
+	// The operator reset two-factor (Slice 7.4): sign in and set it up.
+	service.AccountEmailTwoFactorReset: {TemplateTwoFactorReset, "/signin"},
 	// Two-factor notices (Slice 4.2): if it wasn't you, reset the password.
 	service.AccountEmailTwoFactorEnabled:  {TemplateTwoFactorEnabled, forgotPasswordPath},
 	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},

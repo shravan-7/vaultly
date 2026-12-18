@@ -107,7 +107,10 @@ services:
     environment:
       DATABASE_URL: postgres://vaultly:${POSTGRES_PASSWORD}@postgres:5432/vaultly?sslmode=disable
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
-      # For rotate-keys: the keys, and Redis to count queued emails.
+      # For rotate-keys and reset-2fa: the keys, and Redis to count queued
+      # emails (rotate-keys) or queue one (reset-2fa, whose link opens
+      # APP_WEB_URL).
+      APP_WEB_URL: *public-url
       VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:-}
       VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:-}
       VAULT_MASTER_KEY_ID: ${VAULT_MASTER_KEY_ID:-}

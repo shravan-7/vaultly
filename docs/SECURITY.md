@@ -473,7 +473,7 @@ enforces the same limit (ADR-026).
 - Each code is a random 10-character alphanumeric string.
 - Stored as individual bcrypt hashes in a `totp_backup_codes` table (not in `users`).
 - On use: the matching row is deleted (single-use enforced at DB level).
-- If all 8 codes are used: user must contact support to regain access (out of scope for v1 — document procedure in README).
+- Someone who has lost their authenticator and every backup code can't get back in on their own. The operator resets their two-factor with `migrate reset-2fa -email ...` (Slice 7.4, ADR-064): both factors and the backup codes are turned off, every session ends, the reset is recorded in the instance audit log and as a system event in each of the person's workspaces, and they're emailed. Owners and admins are sent straight to set two-factor up again (§4.5). Nobody in a workspace can do this: two-factor belongs to the account. **Confirm the request comes from the account's owner out of band first** (a call, a known chat, in person): whoever has the password and talks the operator into a reset gets in. The procedure is in docs/SELF_HOSTING.md §11.
 
 ---
 
@@ -654,7 +654,7 @@ These are accepted limitations in v1, documented for awareness:
 | In-memory WS hub                  | Single API instance; no horizontal scaling of real-time events | Sufficient for v1 scale                                        | Redis pub/sub adapter for multi-instance deployments                               |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
 | bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
-| Backup code recovery              | No automated recovery if all TOTP backup codes are used        | Documented manual support procedure                            | Admin-initiated 2FA reset flow                                                     |
+| Backup code recovery              | Someone who lost every second factor needs the operator        | `migrate reset-2fa` (§4.4, ADR-064), audited in the instance log | Instance admins reset it from the app (Slice 9.3)                                 |
 
 ---
 
@@ -667,7 +667,7 @@ In priority order:
 3. ~~**Content-Security-Policy**~~ — shipped in Slice 7.1 (§7).
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
 5. **SAML / SSO** — enterprise identity provider integration.
-6. **Automated TOTP recovery flow** — admin-triggered 2FA reset with identity verification step.
+6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins get it in the app in Slice 9.3.
 7. **Redis pub/sub WebSocket scale-out** — multi-instance real-time events.
 8. **Penetration test** — third-party security audit before any hosted offering (ADR-056).
 

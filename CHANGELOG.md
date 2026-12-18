@@ -34,6 +34,12 @@ refuses a tag without one.
   Sign any one out, and its access ends at once, or sign out everywhere
   else. A sign-in from a browser your account hasn't used before is
   emailed to you; you can turn that off.
+- Two-factor recovery (Slice 7.4, ADR-064): `migrate reset-2fa -email ...`
+  lets the operator turn off the two-factor of someone who lost every
+  factor. It signs them out everywhere, emails them, and is recorded in a
+  new append-only instance audit log and in their workspaces' logs; owners
+  and admins set two-factor up again at their next sign-in. See
+  docs/SELF_HOSTING.md §11.
 
 ### Security
 

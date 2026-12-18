@@ -28,6 +28,9 @@ test("change the password, then sign in with the new one", async ({ browser, pag
   await signInForFeatureTest(page, email);
 
   await page.goto("/settings/security");
+  // Typing before the page is interactive is lost (the form only sees input
+  // it has handlers for): wait for something only the running app shows.
+  await expect(page.getByRole("list", { name: "Sessions" })).toBeVisible();
   await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
   await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();

@@ -1,0 +1,11 @@
+Hi,
+
+Whoever runs your Vaultly instance turned off two-factor authentication for the account using this address, because you asked them to: your authenticator, email codes and backup codes no longer work, and every device signed in to the account was signed out.
+
+Sign in with your password, then set up two-factor again. If you own or administer a workspace, Vaultly asks you to before anything else.
+https://app.vaultly.test/verify-email#token=abc123
+
+If you didn't ask for this, tell whoever runs your instance right away, and change your password.
+
+--
+Vaultly. We never ask for your password by email.
