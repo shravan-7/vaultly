@@ -78,7 +78,6 @@ refuses a tag without one.
 - Every API response is marked `Cache-Control: no-store`.
 - `/access` now sends a signed-out visitor to sign-in, and a test fails
   when a signed-in route is left unguarded.
-
 - The images' base images are pinned by digest, so a release is rebuilt from
   exactly the base images that were tested.
 - Development and staging logs (logfmt and the access line) escape every
