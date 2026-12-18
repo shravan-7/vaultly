@@ -14,13 +14,15 @@ import (
 )
 
 // maxBlockedClients bounds the in-process list of over-budget clients;
-// past it, expired entries are pruned before another is added.
+// past it, room is made (makeRoom) so a new one is always added.
 const maxBlockedClients = 4096
 
-// FailureBudget limits how many refused service tokens each client IP may
-// present per window (Slice 8.1, ADR-065). Only refusals count, so jobs
-// sharing an egress IP never spend each other's budget; working tokens
-// are limited per token instead. Refusals are counted in the shared store,
+// FailureBudget limits how many refused service tokens (bad, revoked or
+// expired) each client IP may present per window (Slice 8.1, ADR-065).
+// Working tokens never spend it; they're limited per token instead. But an
+// IP over it is refused for every token until the window resets, so one
+// job retrying a dead token can hold up others behind the same IP, hence
+// a generous limit. Refusals are counted in the shared store,
 // and an IP over budget is remembered in process until its window resets,
 // so its further guesses are refused before any hashing or lookup.
 type FailureBudget struct {
@@ -77,20 +79,33 @@ func (b *FailureBudget) fail(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	b.mu.Lock()
-	if len(b.blocked) >= maxBlockedClients {
-		now := time.Now()
-		for k, until := range b.blocked {
-			if !now.Before(until) {
-				delete(b.blocked, k)
-			}
-		}
-	}
-	if len(b.blocked) < maxBlockedClients {
-		b.blocked[key] = resetAt
-	}
+	b.makeRoom()
+	b.blocked[key] = resetAt
 	b.mu.Unlock()
 	tooMany(w, resetAt)
 	return true
+}
+
+// makeRoom keeps the list under maxBlockedClients: expired entries go
+// first, then arbitrary ones (map order). The newest IP is always added,
+// and an evicted one costs at most one more lookup before it's blocked
+// again, since its count lives in the store. Call with mu held.
+func (b *FailureBudget) makeRoom() {
+	if len(b.blocked) < maxBlockedClients {
+		return
+	}
+	now := time.Now()
+	for k, until := range b.blocked {
+		if !now.Before(until) {
+			delete(b.blocked, k)
+		}
+	}
+	for k := range b.blocked {
+		if len(b.blocked) < maxBlockedClients {
+			break
+		}
+		delete(b.blocked, k)
+	}
 }
 
 // tooMany writes the 429 with Retry-After, as RateLimit does.

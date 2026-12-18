@@ -92,11 +92,12 @@ use the audit log can tell apart.
    `RATE_LIMIT_TOKEN_RPM` (default 600 a minute), apart from people's
    per-user budget, so a busy job neither spends nor is limited by anyone
    else's, including another token's from the same IP. Refused tokens
-   are counted apart, per client IP, against `RATE_LIMIT_AUTH_RPM`, like
-   failed sign-ins. Over that budget, every token from the IP is refused
-   with 429 before any lookup until the window resets, so guessing costs
-   the guesser, not a query each. A bearer that isn't exactly `vlt_` and
-   43 base64url characters is refused without hashing.
+   (bad, revoked or expired) are counted apart, per client IP, against
+   `RATE_LIMIT_TOKEN_FAIL_RPM` (default 120 a minute). Over it, every
+   token from the IP, working ones included, gets 429 before any lookup
+   until the minute ends, so guessing costs the guesser, not a query each.
+   A bearer that isn't exactly `vlt_` and 43 base64url characters is
+   refused without hashing.
 
 8. **One field without the rest.** `GET …/secrets/{sid}?field=password`
    opens the version's single blob on the server (ADR-002 stays) and
@@ -117,8 +118,9 @@ use the audit log can tell apart.
 - Every token request costs a lookup by hash and the membership check.
   Unlike a forged JWT, a guessed token reaches the database, so refusals
   spend a per-IP budget, and an IP over it is refused before the lookup
-  (7). Jobs sharing an IP with a guesser are refused too until the window
-  resets, as people sharing an IP are at sign-in.
+  (7). Jobs sharing an IP with a guesser, or with a job retrying a revoked
+  or expired token, are refused too until the minute ends. The budget is
+  far above sign-in's so that a stale token in one job rarely reaches it.
 - A token never expires unless given an expiry. The page shows when each
   was last used, so unused ones can be found and revoked.
 - The CLI (8.2) signs people in with their own session; service tokens are

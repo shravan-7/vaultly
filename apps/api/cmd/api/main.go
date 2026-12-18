@@ -233,17 +233,18 @@ func mustConnectRedis(cfg *config.Config, log *zap.Logger) *database.Redis {
 //   - User: per authenticated user, RATE_LIMIT_USER_RPM, the same for everyone
 //     (ADR-028, ADR-056).
 //   - Token: per service account token, RATE_LIMIT_TOKEN_RPM (Slice 8.1).
-//   - TokenFailures: per client IP, RATE_LIMIT_AUTH_RPM refused service
-//     tokens, like failed sign-ins; over it, tokens from that IP are refused
-//     before any lookup, so guessing can't turn into unbounded database
-//     work. Working tokens never spend it.
+//   - TokenFailures: per client IP, RATE_LIMIT_TOKEN_FAIL_RPM refused
+//     service tokens (bad, revoked or expired); over it, every token from
+//     that IP is refused before any lookup until the minute ends, so
+//     guessing can't turn into unbounded database work. Working tokens
+//     never spend it.
 func newRateLimits(cfg *config.Config, rdb *database.Redis, log *zap.Logger) router.RateLimits {
 	store := ratelimit.NewFallbackStore(ratelimit.NewRedisStore(rdb.Client), ratelimit.NewMemoryStore(), log)
 	return router.RateLimits{
 		Auth:          middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log),
 		User:          middleware.UserRateLimit(store, "user", cfg.RateLimitUserRPM, time.Minute, log),
 		Token:         middleware.ServiceTokenRateLimit(store, "token", cfg.RateLimitTokenRPM, time.Minute, log),
-		TokenFailures: middleware.NewFailureBudget(store, "token-fail", cfg.RateLimitAuthRPM, time.Minute, log),
+		TokenFailures: middleware.NewFailureBudget(store, "token-fail", cfg.RateLimitTokenFailRPM, time.Minute, log),
 	}
 }
 

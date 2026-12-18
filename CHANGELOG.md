@@ -14,7 +14,8 @@ refuses a tag without one.
 ## [Unreleased]
 
 **Breaking configuration changes:** none. New, optional:
-`RATE_LIMIT_TOKEN_RPM` (default 600), the per-token limit below.
+`RATE_LIMIT_TOKEN_RPM` (default 600), the per-token limit below, and
+`RATE_LIMIT_TOKEN_FAIL_RPM` (default 120), refused tokens per client IP.
 
 ### Added
 
