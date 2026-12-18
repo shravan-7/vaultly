@@ -36,6 +36,8 @@ const (
 	TemplateAccountDeleted       Template = "account_deleted"
 	// A new browser signed in (Slice 7.3).
 	TemplateNewSignIn Template = "new_sign_in"
+	// The operator reset two-factor (Slice 7.4).
+	TemplateTwoFactorReset Template = "two_factor_reset"
 	// Access requests (Slice 3.2, ADR-045).
 	TemplateAccessRequested Template = "access_requested"
 	TemplateAccessApproved  Template = "access_approved"
@@ -69,6 +71,7 @@ var subjects = map[Template]string{
 	TemplateEmailChangeRequested: "Someone asked to change your Vaultly email",
 	TemplateAccountDeleted:       "Your Vaultly account was deleted",
 	TemplateNewSignIn:            "New sign-in to your Vaultly account",
+	TemplateTwoFactorReset:       "Two-factor authentication was reset for your Vaultly account",
 	TemplateTwoFactorEnabled:     "Two-factor authentication was turned on",
 	TemplateTwoFactorDisabled:    "Two-factor authentication was turned off",
 	TemplateGoogleLinked:         "Google was linked to your Vaultly account",

@@ -57,6 +57,8 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 	require.NoError(t, asApp(`INSERT INTO audit_logs (workspace_id, actor_email, action, resource_type)
 		VALUES ($1, 'system', 'vault.updated', 'vault')`, e.ws))
 	require.NoError(t, asApp(`SELECT count(*) FROM audit_logs`))
+	// The instance audit log is readable (Slice 9.3 shows it), no more.
+	require.NoError(t, asApp(`SELECT count(*) FROM instance_audit_logs`))
 	require.NoError(t, asApp(`DELETE FROM revoked_access_tokens WHERE expires_at < now() - interval '1 day'`),
 		"the worker's token purge still works")
 	require.NoError(t, asApp(`DELETE FROM share_links WHERE expires_at < now() - interval '30 days'`),
@@ -77,8 +79,14 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 		"disable triggers": `ALTER TABLE audit_logs DISABLE TRIGGER ALL`,
 		"drop trigger":     `DROP TRIGGER audit_logs_no_update_delete ON audit_logs`,
 		"purge door":       `SET LOCAL vaultly.audit_purge = 'on'; DELETE FROM audit_logs`,
-		"schema change":    `ALTER TABLE secrets ADD COLUMN sneaky TEXT`,
-		"migration table":  `DELETE FROM schema_migrations`,
+		// The operator's log (Slice 7.4, ADR-064): the app can't write it,
+		// let alone change it.
+		"instance log insert":   `INSERT INTO instance_audit_logs (actor_label, action) VALUES ('app', 'forged')`,
+		"instance log update":   `UPDATE instance_audit_logs SET action = 'tampered'`,
+		"instance log delete":   `DELETE FROM instance_audit_logs`,
+		"instance log truncate": `TRUNCATE instance_audit_logs`,
+		"schema change":         `ALTER TABLE secrets ADD COLUMN sneaky TEXT`,
+		"migration table":       `DELETE FROM schema_migrations`,
 		// Nothing the app keeps a record of can be hard-deleted (ADR-039).
 		"delete version":   `DELETE FROM secret_versions`,
 		"delete secret":    `DELETE FROM secrets`,

@@ -134,6 +134,10 @@ export function describeEntry(e: AuditEntry): string {
       return `email: ${str("from") ?? ""} → ${str("to") ?? ""}`;
     case "user.password_changed":
       return "changed their password · other devices signed out";
+    case "user.two_factor_reset":
+      return str("email")
+        ? `the operator reset ${str("email")}'s two-factor`
+        : "the operator reset their two-factor";
     case "member.removed":
     case "member.left":
     case "user.deleted": {

@@ -15,7 +15,9 @@
 // once the database is current.
 //
 // `migrate rotate-keys` re-encrypts everything sealed with an old master key
-// under the active one (Slice 6.4, ADR-058); see rotate.go.
+// under the active one (Slice 6.4, ADR-058); see rotate.go. `migrate
+// reset-2fa -email ...` turns off a locked-out account's two-factor for
+// the operator (Slice 7.4, ADR-064); see reset_2fa.go.
 package main
 
 import (
@@ -40,6 +42,13 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "rotate-keys" {
 		if err := rotateKeys(os.Args[2:]); err != nil {
 			fmt.Fprintf(os.Stderr, "migrate rotate-keys: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "reset-2fa" {
+		if err := reset2FA(os.Args[2:]); err != nil {
+			fmt.Fprintf(os.Stderr, "migrate reset-2fa: %v\n", err)
 			os.Exit(1)
 		}
 		return

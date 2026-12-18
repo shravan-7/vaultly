@@ -245,6 +245,22 @@ AWS_S3_FORCE_PATH_STYLE=true
 
 Keep the bucket private (downloads use presigned URLs) and give the keys only `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on it.
 
+## 11. Two-factor recovery
+
+Someone who has lost their authenticator app and their backup codes can't sign in. You, the operator, can turn their two-factor off:
+
+1. **Check it's really them, out of band**: call them on a number you already have, ask in a chat you know is theirs, or see them. Anyone with their password who talks you into this gets into their account.
+2. Run, from `deploy/`:
+
+   ```sh
+   docker compose run --rm migrate reset-2fa -email person@example.com
+   ```
+
+   It shows the account and what will be turned off, and asks you to type the address back. It then turns off their authenticator, email codes and backup codes, signs them out everywhere, records the reset in the instance audit log (with the command as the actor) and in each of their workspaces' audit logs, and emails them.
+3. They sign in with their password. If they own or administer a workspace, Vaultly sends them straight to set two-factor up again.
+
+The email needs `APP_WEB_URL`, Redis and the master key, which the Compose stack gives the `migrate` service; without them the command still resets and tells you to let the person know yourself.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.

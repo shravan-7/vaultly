@@ -794,6 +794,24 @@ CREATE TRIGGER audit_logs_no_truncate
 
 ---
 
+### 4.13a instance_audit_logs
+
+What the operator, and later instance admins (Slice 9.3), do to accounts (Slice 7.4, ADR-064). No workspace. Append-only for everyone, the owner included (a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`); the app role may only read it, and the operator's commands, run as the owner, write it.
+
+```sql
+-- 000038_instance_audit_log.up.sql
+CREATE TABLE instance_audit_logs (
+    id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_label    TEXT        NOT NULL,   -- e.g. "operator (migrate reset-2fa)"
+    actor_id       UUID,                   -- an instance admin, when there is one
+    action         TEXT        NOT NULL,   -- e.g. "user.two_factor_reset"
+    target_user_id UUID,
+    target_email   TEXT,                   -- snapshot
+    metadata       JSONB       NOT NULL DEFAULT '{}',
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+```
+
 ### 4.14 vault_exports
 
 Vault export requests (Slice 6.6, ADR-060). The worker builds the file and stores it (`EXPORT_STORAGE`); the row holds where, never the contents or the ZIP's password. Rows and files are deleted 7 days after the request (`expires_at`); the app role may delete them.
