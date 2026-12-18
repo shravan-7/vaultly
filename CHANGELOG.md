@@ -30,6 +30,22 @@ refuses a tag without one.
   it does is audited under the account's name with the token's id.
 - `GET /vaults/{id}/secrets/{secretId}?field=password` reveals one field
   of a secret without the rest.
+- The `vaultly` CLI (Slice 8.2, ADR-066, `apps/cli`):
+  - `vaultly login` signs a terminal in through the browser. The terminal
+    shows a code; you type it at `/device` in the web app and approve.
+  - The terminal gets an ordinary session: listed in Active sessions as
+    "Vaultly CLI", ended there or by `vaultly logout`, and kept in the
+    system keychain, or a file only you can read.
+  - `VAULTLY_TOKEN` takes a service account token instead, for CI.
+  - `vaultly list`, `get VAULT/SECRET [FIELD]`, `env VAULT` (a .env file)
+    and `run --vault VAULT -- COMMAND`, which passes the vault's secrets
+    as environment variables without writing them to disk. Every command
+    takes `--json`.
+  - Each release attaches binaries for Linux, macOS and Windows (amd64,
+    arm64), with a SHA-256 checksums file signed with cosign.
+- Device sign-in endpoints (`POST /auth/device`, `POST /auth/device/token`,
+  `GET /auth/device/{code}` and its approve and deny). `POST /auth/refresh`
+  also takes the refresh token in the body, for clients without cookies.
 
 ## [0.2.0] - 2026-12-18
 

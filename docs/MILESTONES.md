@@ -1099,12 +1099,12 @@ A self-hosted instance has no support desk, so someone who loses their authentic
 A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images.
 
 **Acceptance Criteria:**
-- [ ] `vaultly login` signs a person in through the browser (a device-style flow with a short code); tokens are kept in the OS keychain, with a file fallback readable only by the user
-- [ ] A service-account token works from `VAULTLY_TOKEN` with no login
-- [ ] `vaultly list`, `vaultly get <vault>/<secret> [field]`, `vaultly env <vault>` (dotenv output) and `vaultly run --vault <vault> -- <command>` (values injected as environment variables, never written to disk)
-- [ ] Output is plain text for people and `--json` for scripts; errors exit non-zero with the API's message
-- [ ] Released for Linux, macOS and Windows (amd64, arm64) with checksums and signatures on each GitHub release
-- [ ] Unit tests and an integration test against a live API
+- [x] `vaultly login` signs a person in through the browser (a device-style flow with a short code); tokens are kept in the OS keychain, with a file fallback readable only by the user
+- [x] A service-account token works from `VAULTLY_TOKEN` with no login
+- [x] `vaultly list`, `vaultly get <vault>/<secret> [field]`, `vaultly env <vault>` (dotenv output) and `vaultly run --vault <vault> -- <command>` (values injected as environment variables, never written to disk)
+- [x] Output is plain text for people and `--json` for scripts; errors exit non-zero with the API's message
+- [x] Released for Linux, macOS and Windows (amd64, arm64) with checksums and signatures on each GitHub release
+- [x] Unit tests and an integration test against a live API
 
 ### Slice 8.3: CI Integrations
 
