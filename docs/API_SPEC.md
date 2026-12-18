@@ -22,7 +22,7 @@
 11. [Access Request Endpoints](#11-access-request-endpoints)
 12. [Share Link Endpoints](#12-share-link-endpoints)
 13. [Audit Log Endpoints](#13-audit-log-endpoints)
-14. [WebSocket](#14-websocket)
+14. [Live Updates](#14-live-updates)
 
 ---
 
@@ -2386,53 +2386,17 @@ guard).
 
 ---
 
-## 14. WebSocket
+## 14. Live Updates
 
-### GET /ws
+There is no WebSocket endpoint, and no live channel yet: the web app polls
+(the access-request badge and the dashboard's counts refresh every minute).
 
-**Auth required:** Yes (JWT in query param)
-
-**URL:** `ws://localhost:8080/ws?token=<accessToken>`
-
-The `token` query parameter must be a valid, non-expired JWT access token. The server rejects the upgrade with `401` if the token is invalid or expired.
-
-**Connection lifecycle:**
-
-1. Client connects with valid JWT.
-2. Server adds the connection to the workspace hub (derived from JWT claims).
-3. Server sends a `ping` frame every 30 seconds; client must respond with `pong`.
-4. Client disconnects if `pong` not received within 10 seconds.
-5. On `member.removed` event: server force-closes the connection after broadcasting the event to the client.
-
-**Client reconnect strategy:** Exponential backoff starting at 1s, doubling each attempt, capped at 30s. Reconnect indefinitely while the tab is open.
-
-**Inbound messages (client → server):**
-
-Currently the WebSocket is server-push only. Clients do not send application messages (only WebSocket-level `pong` frames).
-
-**Outbound message envelope:**
-
-```json
-{
-  "type": "access_request.approved",
-  "payload": {},
-  "sentAt": "2026-05-16T10:00:00Z"
-}
-```
-
-**Message types:**
-
-| Type                      | Payload fields                                                      |
-| ------------------------- | ------------------------------------------------------------------- |
-| `access_request.new`      | `request_id`, `vault_id`, `vault_name`, `requester_email`           |
-| `access_request.approved` | `request_id`, `vault_id`, `vault_name`, `approved_by`, `expires_at` |
-| `access_request.rejected` | `request_id`, `vault_id`, `vault_name`, `rejected_by`, `reason`     |
-| `access.revoked`          | `vault_id`, `vault_name`, `revoked_by`                              |
-| `secret.expiry_warning`   | `secret_id`, `secret_label`, `vault_id`, `expires_at`               |
-| `member.joined`           | `userId`, `fullName`, `role`                                      |
-| `member.removed`          | `userId`, `fullName`                                              |
-| `vault.updated`           | `vault_id`, `vault_name`, `updated_by`                              |
+Live updates are planned as Slice 10.5 (docs/MILESTONES.md): server-sent
+events, authenticated like any other request, published through Redis
+pub/sub so they reach a user on any API instance. This section will
+describe the endpoint and its event types when that slice ships. The
+`GET /ws` hub once specified here was dropped with the original real-time
+milestone.
 
 ---
 
-_End of Document — Vaultly API_SPEC.md v1.0_

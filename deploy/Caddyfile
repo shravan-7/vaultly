@@ -8,7 +8,7 @@
 
 	# The API on the same origin as the web app: no CORS, and one image
 	# serves any domain. /healthz and /readyz on the API stay internal.
-	@api path /api/* /ws/*
+	@api path /api/*
 	handle @api {
 		reverse_proxy api:8080
 	}

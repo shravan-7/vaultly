@@ -1,6 +1,6 @@
 # Vaultly API
 
-Go backend service for Vaultly. Handles authentication, vault management, secret encryption, WebSocket notifications, and background job processing.
+Go backend service for Vaultly. Handles authentication, vault management, secret encryption, and background job processing.
 
 ---
 
@@ -25,11 +25,11 @@ Go backend service for Vaultly. Handles authentication, vault management, secret
 ```
 apps/api/
 ├── cmd/
-│   ├── api/          # HTTP + WebSocket server entrypoint
+│   ├── api/          # HTTP server entrypoint
 │   └── worker/       # Background job consumer entrypoint
 ├── internal/
 │   ├── api/
-│   │   ├── handler/      # Gin HTTP handlers
+│   │   ├── handler/      # chi HTTP handlers
 │   │   ├── middleware/   # Auth, RBAC, rate limiting, CORS
 │   │   ├── router/       # Route registration
 │   │   └── dto/          # Request/response structs
@@ -39,7 +39,6 @@ apps/api/
 │   ├── worker/
 │   │   ├── tasks/        # asynq task definitions & handlers
 │   │   └── scheduler/    # Cron job registrations
-│   ├── websocket/        # Hub, client, message types
 │   ├── email/
 │   │   ├── templates/    # HTML email templates
 │   │   └── sender.go
@@ -198,23 +197,12 @@ PostgreSQL
 
 ---
 
-## WebSocket
+## Live updates
 
-The API server includes a WebSocket hub for real-time notifications.
-
-**Connect:** `ws://localhost:8080/ws?token=<jwt>`
-
-Events pushed to clients:
-- `access_request.new` — New access request (admins only)
-- `access_request.approved` — Request approved (requester)
-- `access_request.rejected` — Request rejected (requester)
-- `access.revoked` — Access grant revoked
-- `secret.expiry_warning` — Secret expiring soon
-- `member.joined` — New member joined workspace
-- `member.removed` — Member removed
-- `vault.updated` — Vault modified
-
-See [API_SPEC.md - WebSocket](../../docs/API_SPEC.md#14-websocket) for details.
+There is no WebSocket endpoint; the web app polls. Live updates are planned
+as server-sent events through Redis pub/sub (Slice 10.5, see
+[MILESTONES.md](../../docs/MILESTONES.md) and
+[API_SPEC.md - Live Updates](../../docs/API_SPEC.md#14-live-updates)).
 
 ---
 

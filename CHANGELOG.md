@@ -46,6 +46,10 @@ refuses a tag without one.
   admins or your own pending requests otherwise, and your active share
   links. Viewers, who can't share, no longer see a share-link count. The
   expiring count is exact past 100.
+- `make seed` fills a local database with a demo workspace: an account
+  for each role, three vaults with a secret of every type, grants, a
+  share link and a pending access request (Slice 7.6). CONTRIBUTING.md
+  explains it and how to find good first issues.
 
 ### Security
 
@@ -60,6 +64,10 @@ refuses a tag without one.
 
 ### Changed
 
+- Caddy no longer routes `/ws/*` to the API: there never was a WebSocket
+  endpoint. Live updates are planned over server-sent events under
+  `/api` (Slice 10.5), and the docs now say so instead of describing a
+  WebSocket hub, a hosted service or "v1" limits.
 - The web app is re-authored end to end in the "Kept Quietly" world: a
   dark-pastel console and marketing surface (sage lead, lavender
   secondary, quiet state words instead of status dots, reveal as the one

@@ -139,9 +139,9 @@ const CATEGORIES = [
         line: "Per-user and per-IP request limits at the API edge, set by the operator.",
       },
       {
-        id: "real-time-notifications",
-        name: "Real-time notifications",
-        line: "WebSocket and email carry approval workflow and team activity.",
+        id: "email-notifications",
+        name: "Email notifications",
+        line: "Email carries access requests and decisions, expiry warnings and new sign-ins.",
       },
     ],
   },

@@ -9,7 +9,7 @@
 
 .PHONY: dev-infra dev dev-api dev-worker dev-web \
         prod-up prod-down prod-logs docker-build smoke-test upgrade-test \
-        migrate-up migrate-down migrate-create sqlc \
+        migrate-up migrate-down migrate-create sqlc seed \
         test test-unit test-integration test-e2e \
         lint lint-api lint-web type-check fmt format-web \
         build-api build-worker build-web build \
@@ -74,6 +74,9 @@ migrate-create: ## Create a migration: make migrate-create NAME=add_users
 
 sqlc: ## Generate Go code from SQL queries
 	make -C apps/api sqlc
+
+seed: ## Fill the local database with a demo workspace (after migrate-up)
+	make -C apps/api seed
 
 # -----------------------------------------------------------------------------
 # Testing (delegates to apps/api)

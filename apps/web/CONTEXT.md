@@ -22,7 +22,7 @@ app/
 │   └── signup/page.tsx  # Registration form
 │
 ├── (app)/                 # Authenticated app shell
-│   ├── layout.tsx         # Sidebar + topbar + WS Provider (Server+Client)
+│   ├── layout.tsx         # Sidebar + topbar (Server+Client)
 │   ├── dashboard/page.tsx
 │   ├── vaults/
 │   │   ├── page.tsx       # Vault list
@@ -82,7 +82,7 @@ Used for:
 
 - Forms (signin, signup, secret create/edit)
 - Interactive lists (vaults, secrets with optimistic updates)
-- Real-time features (WebSocket integration)
+- Views that poll for changes (TanStack Query `refetchInterval`)
 
 ---
 
@@ -139,7 +139,6 @@ Used for:
 
 - **Session store** — current user + access token; internal to `lib/auth/`, consumed via `useSession()` (not imported directly)
 - **UI store** — Modals, sidebars, theme
-- **WS store** — WebSocket connection state
 
 ### TanStack Query (React Query)
 
@@ -151,27 +150,12 @@ Used for:
 
 ---
 
-## WebSocket Integration
+## Live Updates
 
-### WebSocket Provider
-
-Wraps the app layout and provides:
-
-- **Connection state** — connecting, connected, disconnected
-- **Event handlers** — Register callbacks for specific event types
-- **Reconnection logic** — Auto-reconnect with backoff
-
-### Event Types
-
-- `member.joined` — New member added to workspace
-- `member.removed` — Member removed from workspace
-- `access_request.new` — New access request (admins only)
-- `access_request.approved` — Request approved (requester)
-- `access_request.rejected` — Request rejected (requester)
-- `secret.created` — New secret created
-- `secret.updated` — Secret updated
-- `secret.expired` — Secret expired
-- `vault.exported` — Export ready for download
+None yet: views that change under you poll (the access-request badge and
+the dashboard's counts every minute) and refetch when opened again.
+Server-sent events are planned in Slice 10.5 (docs/MILESTONES.md); there is
+no WebSocket provider.
 
 ---
 
@@ -233,7 +217,6 @@ Key variables:
 
 - `NEXT_PUBLIC_API_URL` — Go API base URL
 - `NEXT_PUBLIC_APP_URL` — Frontend base URL
-- `NEXT_PUBLIC_WS_URL` — WebSocket URL
 
 ---
 

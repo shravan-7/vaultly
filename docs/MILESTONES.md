@@ -980,6 +980,8 @@ Export a vault as an encrypted ZIP or a `.env` file, stored on local disk or S3-
 
 ## Milestone 7: Hardening & Self-Service
 
+**Status:** Complete. All six slices shipped (issues #181–#186); v0.2.0 is the next release.
+
 **Goal:** Close the gaps a self-hoster or a new user hits first: the browser's own defences, the account settings everyone expects, and a way back in for anyone who loses their second factor. Released as v0.2.0.
 
 **Target:** 3 weeks
@@ -994,75 +996,75 @@ Each slice is a vertical cut tracked as a GitHub issue under the "M7: Hardening 
 
 ### Slice 7.1: Security Headers
 
-**Type:** AFK · **Blocked by:** Milestone 6
+**Type:** AFK · **Blocked by:** Milestone 6 · **Issue:** [#181](https://github.com/shravan-7/vaultly/issues/181)
 
 **Acceptance Criteria:**
-- [ ] Every page carries a strict Content-Security-Policy with a per-request nonce: no `unsafe-inline` or `unsafe-eval` for scripts, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, and `connect-src` limited to the app's own origin and the configured API URL
-- [ ] No page can be framed (`frame-ancestors 'none'`, and `X-Frame-Options: DENY` for older browsers), the share page included
-- [ ] `Permissions-Policy` turns off camera, microphone, geolocation and the rest the app never uses; `Referrer-Policy` and `X-Content-Type-Options` are set by the web app too, not only by Caddy
-- [ ] The API sets `Cache-Control: no-store` on every response that carries a secret value, a token or a code
-- [ ] Every protected route redirects a signed-out visitor to sign-in (`/access` is missing from `proxy.ts` today); a test lists the `(app)` routes and fails when one isn't protected
-- [ ] An E2E test checks the headers on the main pages and that a page with an inline script from outside the nonce is blocked; docs/SECURITY.md drops the CSP limitation (§10) and its post-v1 entry (§11)
+- [x] Every page carries a strict Content-Security-Policy with a per-request nonce: no `unsafe-inline` or `unsafe-eval` for scripts, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, and `connect-src` limited to the app's own origin and the configured API URL
+- [x] No page can be framed (`frame-ancestors 'none'`, and `X-Frame-Options: DENY` for older browsers), the share page included
+- [x] `Permissions-Policy` turns off camera, microphone, geolocation and the rest the app never uses; `Referrer-Policy` and `X-Content-Type-Options` are set by the web app too, not only by Caddy
+- [x] The API sets `Cache-Control: no-store` on every response that carries a secret value, a token or a code
+- [x] Every protected route redirects a signed-out visitor to sign-in (`/access` is missing from `proxy.ts` today); a test lists the `(app)` routes and fails when one isn't protected
+- [x] An E2E test checks the headers on the main pages and that a page with an inline script from outside the nonce is blocked; docs/SECURITY.md drops the CSP limitation (§10) and its post-v1 entry (§11)
 
 ### Slice 7.2: Account Self-Service
 
-**Type:** AFK · **Blocked by:** Milestone 6
+**Type:** AFK · **Blocked by:** Milestone 6 · **Issue:** [#182](https://github.com/shravan-7/vaultly/issues/182)
 
 **Acceptance Criteria:**
-- [ ] A signed-in user can change their password after re-verifying (ADR-051); other sessions are signed out and a "password changed" email is sent
-- [ ] A user can change their display name
-- [ ] A user can change their email: the new address gets a verification link and the change only applies once it's followed; the old address is told of the change. Accounts linked to Google or GitHub keep working
-- [ ] A user can delete their account after re-verifying. It's refused while they own a workspace with other members (they transfer it first); workspaces they own alone are deleted with it
-- [ ] Deleting is a tombstone, not a row delete: what they created (vaults, secrets, immutable versions under ADR-039, share links) keeps pointing at the user row, so the row stays with `deleted_at` set and its email, name, password, two-factor, linked accounts and sessions erased. Their memberships and grants end, their pending requests are withdrawn, their share links are revoked, and the address can register again. Their audit entries keep the email as recorded. An ADR records it
-- [ ] Everywhere a deleted user is shown (creator, version author, member lists) reads "Deleted user"
-- [ ] Each change is audited, and the settings pages show them (the profile page drops "come later")
-- [ ] Integration tests for each change and refusal; E2E: change password and sign in with the new one, change email through Mailpit
+- [x] A signed-in user can change their password after re-verifying (ADR-051); other sessions are signed out and a "password changed" email is sent
+- [x] A user can change their display name
+- [x] A user can change their email: the new address gets a verification link and the change only applies once it's followed; the old address is told of the change. Accounts linked to Google or GitHub keep working
+- [x] A user can delete their account after re-verifying. It's refused while they own a workspace with other members (they transfer it first); workspaces they own alone are deleted with it
+- [x] Deleting is a tombstone, not a row delete: what they created (vaults, secrets, immutable versions under ADR-039, share links) keeps pointing at the user row, so the row stays with `deleted_at` set and its email, name, password, two-factor, linked accounts and sessions erased. Their memberships and grants end, their pending requests are withdrawn, their share links are revoked, and the address can register again. Their audit entries keep the email as recorded. An ADR records it
+- [x] Everywhere a deleted user is shown (creator, version author, member lists) reads "Deleted user"
+- [x] Each change is audited, and the settings pages show them (the profile page drops "come later")
+- [x] Integration tests for each change and refusal; E2E: change password and sign in with the new one, change email through Mailpit
 
 ### Slice 7.3: Active Sessions
 
-**Type:** AFK · **Blocked by:** Milestone 6
+**Type:** AFK · **Blocked by:** Milestone 6 · **Issue:** [#183](https://github.com/shravan-7/vaultly/issues/183)
 
 **Acceptance Criteria:**
-- [ ] Settings → Security lists the user's active sessions (one per refresh family, ADR-051, migration 000024): browser and OS from the user agent, IP address, when it started and when it was last used, and which one is this session
-- [ ] A user can sign out any one session; its access tokens stop working at once (ADR-024)
-- [ ] "Sign out everywhere else" keeps the current session
-- [ ] A migration adds what the list needs and `refresh_tokens` lacks: a family's last use, and a per-browser device marker (a long-lived random cookie, stored hashed) to tell a known browser from a new one
-- [ ] A new sign-in from a browser the account hasn't used before sends an email notice (can be turned off by the user)
-- [ ] Integration tests for listing and revoking, including another user's session id being refused; E2E: two browsers, revoke one
+- [x] Settings → Security lists the user's active sessions (one per refresh family, ADR-051, migration 000024): browser and OS from the user agent, IP address, when it started and when it was last used, and which one is this session
+- [x] A user can sign out any one session; its access tokens stop working at once (ADR-024)
+- [x] "Sign out everywhere else" keeps the current session
+- [x] A migration adds what the list needs and `refresh_tokens` lacks: a family's last use, and a per-browser device marker (a long-lived random cookie, stored hashed) to tell a known browser from a new one
+- [x] A new sign-in from a browser the account hasn't used before sends an email notice (can be turned off by the user)
+- [x] Integration tests for listing and revoking, including another user's session id being refused; E2E: two browsers, revoke one
 
 ### Slice 7.4: Two-Factor Recovery
 
-**Type:** AFK · **Blocked by:** Milestone 6
+**Type:** AFK · **Blocked by:** Milestone 6 · **Issue:** [#184](https://github.com/shravan-7/vaultly/issues/184)
 
 A self-hosted instance has no support desk, so someone who loses their authenticator and backup codes needs a way back in. Two-factor belongs to the account, not to a workspace: anyone can invite anyone, so a workspace owner or admin must never be able to strip it. Recovery is the operator's, who already holds the keys to the instance; an admin area for it follows in 9.3.
 
 **Acceptance Criteria:**
-- [ ] An operator command (`migrate reset-2fa --email ...`, run with the owner role like `rotate-keys`) turns off a user's two-factor, signs them out everywhere and emails them; it asks for confirmation and prints what it did
-- [ ] On next sign-in, a user who must have two-factor (Slice 4.5) is sent straight to setting it up again
-- [ ] An instance audit log (append-only like ADR-035, with no workspace) records the reset with the operator command as the actor; 9.3's admin actions use the same log. An ADR records it
-- [ ] The workspaces the user belongs to also record a system `user.two_factor_reset` event, so their owners see it
-- [ ] docs/SECURITY.md (§4.4's "contact support" and the §10 backup-code row) and the self-hosting guide describe the procedure, including checking the person's identity out of band first
-- [ ] Integration tests for the command, the audit entries and the forced setup; the app role can't write to or change the instance audit log
+- [x] An operator command (`migrate reset-2fa --email ...`, run with the owner role like `rotate-keys`) turns off a user's two-factor, signs them out everywhere and emails them; it asks for confirmation and prints what it did
+- [x] On next sign-in, a user who must have two-factor (Slice 4.5) is sent straight to setting it up again
+- [x] An instance audit log (append-only like ADR-035, with no workspace) records the reset with the operator command as the actor; 9.3's admin actions use the same log. An ADR records it
+- [x] The workspaces the user belongs to also record a system `user.two_factor_reset` event, so their owners see it
+- [x] docs/SECURITY.md (§4.4's "contact support" and the §10 backup-code row) and the self-hosting guide describe the procedure, including checking the person's identity out of band first
+- [x] Integration tests for the command, the audit entries and the forced setup; the app role can't write to or change the instance audit log
 
 ### Slice 7.5: Dashboard
 
-**Type:** AFK · **Blocked by:** Milestone 6
+**Type:** AFK · **Blocked by:** Milestone 6 · **Issue:** [#185](https://github.com/shravan-7/vaultly/issues/185)
 
 **Acceptance Criteria:**
-- [ ] The dashboard replaces its placeholder with: counts of vaults, secrets and active share links the user can see; access requests waiting on the user (admins) or their own pending ones (members); secrets expiring soon (the existing card); recent activity from the audit log for those who may read it
-- [ ] Every number and list respects the user's role and vault grants, the same as the pages they link to
-- [ ] One API call fills the counts; each section has empty and error states
-- [ ] Integration tests for the counts per role; an E2E covers an admin's and a viewer's dashboard
+- [x] The dashboard replaces its placeholder with: counts of vaults, secrets and active share links the user can see; access requests waiting on the user (admins) or their own pending ones (members); secrets expiring soon (the existing card); recent activity from the audit log for those who may read it
+- [x] Every number and list respects the user's role and vault grants, the same as the pages they link to
+- [x] One API call fills the counts; each section has empty and error states
+- [x] Integration tests for the counts per role; an E2E covers an admin's and a viewer's dashboard
 
 ### Slice 7.6: Open-Source Housekeeping
 
-**Type:** AFK · **Blocked by:** Milestone 6
+**Type:** AFK · **Blocked by:** Milestone 6 · **Issue:** [#186](https://github.com/shravan-7/vaultly/issues/186)
 
 **Acceptance Criteria:**
-- [ ] No page or current doc says the source is unpublished or describes a hosted service (the security page's "not yet published", PRD and docs/SECURITY.md "v1" wording); superseded ADRs stay as history
-- [ ] Current docs no longer describe the WebSocket hub as planned (docs/SECURITY.md §10–11, ARCHITECTURE §6, API_SPEC §14, the apps' CONTEXT and README files); they point at 10.5 and server-sent events
-- [ ] Good first issues are labelled, and CONTRIBUTING.md explains how to find them
-- [ ] `make seed` fills a local database with a demo workspace (members of each role, vaults, secrets of each type, a share link, an access request) for contributors and screenshots
+- [x] No page or current doc says the source is unpublished or describes a hosted service (the security page's "not yet published", PRD and docs/SECURITY.md "v1" wording); superseded ADRs stay as history
+- [x] Current docs no longer describe the WebSocket hub as planned (docs/SECURITY.md §10–11, ARCHITECTURE §6, API_SPEC §14, the apps' CONTEXT and README files); they point at 10.5 and server-sent events
+- [x] Good first issues are labelled, and CONTRIBUTING.md explains how to find them
+- [x] `make seed` fills a local database with a demo workspace (members of each role, vaults, secrets of each type, a share link, an access request) for contributors and screenshots
 
 ---
 
@@ -1078,7 +1080,7 @@ A self-hosted instance has no support desk, so someone who loses their authentic
 
 ### Slice 8.1: Service Accounts
 
-**Type:** AFK · **Blocked by:** Milestone 7
+**Type:** AFK · **Blocked by:** Milestone 7 · **Issue:** [#187](https://github.com/shravan-7/vaultly/issues/187)
 
 **Acceptance Criteria:**
 - [ ] Owners and admins create service accounts in a workspace. A service account is a `users` row of a new kind that can't sign in, so memberships, grants and the audit log's actor work unchanged
@@ -1092,7 +1094,7 @@ A self-hosted instance has no support desk, so someone who loses their authentic
 
 ### Slice 8.2: Command-Line Client
 
-**Type:** AFK · **Blocked by:** 8.1
+**Type:** AFK · **Blocked by:** 8.1 · **Issue:** [#188](https://github.com/shravan-7/vaultly/issues/188)
 
 A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images.
 
@@ -1106,7 +1108,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 8.3: CI Integrations
 
-**Type:** AFK · **Blocked by:** 8.2
+**Type:** AFK · **Blocked by:** 8.2 · **Issue:** [#189](https://github.com/shravan-7/vaultly/issues/189)
 
 **Acceptance Criteria:**
 - [ ] A GitHub Action loads chosen secrets into a job as masked environment variables or outputs, with a service-account token from the repository's secrets
@@ -1115,7 +1117,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 8.4: API Stability Policy
 
-**Type:** AFK · **Blocked by:** 8.3
+**Type:** AFK · **Blocked by:** 8.3 · **Issue:** [#190](https://github.com/shravan-7/vaultly/issues/190)
 
 **Acceptance Criteria:**
 - [ ] A documented policy for `/api/v1`: what may change in a minor release, how fields and endpoints are deprecated, and how long they stay
@@ -1136,7 +1138,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 9.1: Import
 
-**Type:** AFK · **Blocked by:** 9.2
+**Type:** AFK · **Blocked by:** 9.2 · **Issue:** [#191](https://github.com/shravan-7/vaultly/issues/191)
 
 **Acceptance Criteria:**
 - [ ] Import into a vault from a `.env` file, a Bitwarden JSON export (unencrypted), a 1Password CSV and a generic CSV with a column mapping
@@ -1147,7 +1149,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 9.2: More Secret Types and Generator
 
-**Type:** AFK · **Blocked by:** Milestone 8
+**Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#192](https://github.com/shravan-7/vaultly/issues/192)
 
 **Acceptance Criteria:**
 - [ ] A secure note type and custom fields (name, value, hidden or not) on every type, inside the same encrypted blob (ADR-002)
@@ -1157,7 +1159,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 9.3: Instance Administration
 
-**Type:** AFK · **Blocked by:** Milestone 8
+**Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#193](https://github.com/shravan-7/vaultly/issues/193)
 
 **Acceptance Criteria:**
 - [ ] An instance-admin role: the first account, plus anyone an admin promotes (or `migrate make-admin --email ...`)
@@ -1169,7 +1171,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 9.4: Generic OIDC Sign-In
 
-**Type:** AFK · **Blocked by:** Milestone 8
+**Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#194](https://github.com/shravan-7/vaultly/issues/194)
 
 **Acceptance Criteria:**
 - [ ] Any OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID) can be configured by issuer URL, client id and secret, with a display name
@@ -1192,7 +1194,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 10.1: Notification Center
 
-**Type:** AFK · **Blocked by:** Milestone 9
+**Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#195](https://github.com/shravan-7/vaultly/issues/195)
 
 **Acceptance Criteria:**
 - [ ] Notifications are stored per user for: an access request to review, a request approved or rejected, a grant expiring, a secret expiring, an invitation, a role change, a two-factor reset
@@ -1202,7 +1204,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 10.2: Webhooks
 
-**Type:** AFK · **Blocked by:** Milestone 9
+**Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#196](https://github.com/shravan-7/vaultly/issues/196)
 
 **Acceptance Criteria:**
 - [ ] Owners and admins add webhooks per workspace for chosen audit event types
@@ -1212,7 +1214,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 10.3: Chat Notifications
 
-**Type:** AFK · **Blocked by:** 10.2
+**Type:** AFK · **Blocked by:** 10.2 · **Issue:** [#197](https://github.com/shravan-7/vaultly/issues/197)
 
 **Acceptance Criteria:**
 - [ ] Slack, Discord and Microsoft Teams incoming webhooks are a webhook format: messages are formatted for each
@@ -1220,7 +1222,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 10.4: Audit Streaming and Retention
 
-**Type:** AFK · **Blocked by:** Milestone 9
+**Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#198](https://github.com/shravan-7/vaultly/issues/198)
 
 **Acceptance Criteria:**
 - [ ] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
@@ -1231,7 +1233,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 10.5: Live Updates
 
-**Type:** AFK · **Blocked by:** 10.1
+**Type:** AFK · **Blocked by:** 10.1 · **Issue:** [#199](https://github.com/shravan-7/vaultly/issues/199)
 
 **Acceptance Criteria:**
 - [ ] The web app receives notifications and changes to what's on screen over server-sent events, authenticated like any request
@@ -1252,12 +1254,16 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 11.1: Metrics and Tracing
 
+**Issue:** [#200](https://github.com/shravan-7/vaultly/issues/200)
+
 **Acceptance Criteria:**
 - [ ] The API and worker expose Prometheus metrics on an internal address: requests by route and status, latency, rate-limit refusals, job runs and failures, queue depth, database pool use
 - [ ] OpenTelemetry tracing can be turned on with the standard `OTEL_*` variables
 - [ ] A sample Grafana dashboard ships in `deploy/`
 
 ### Slice 11.2: Backup and Restore
+
+**Issue:** [#201](https://github.com/shravan-7/vaultly/issues/201)
 
 **Acceptance Criteria:**
 - [ ] A `backup` command writes a consistent dump of the database and the export volume, encrypted with a key or passphrase separate from the master keys; `restore` brings it back on an empty instance
@@ -1267,12 +1273,16 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 11.3: Kubernetes
 
+**Issue:** [#202](https://github.com/shravan-7/vaultly/issues/202)
+
 **Acceptance Criteria:**
 - [ ] A Helm chart runs the API, worker and web app, with migrations as a pre-upgrade job, against an external Postgres and Redis
 - [ ] Several API and web replicas work behind one ingress; the guide says what must be shared (Redis, export storage) and what mustn't (the worker's scheduler, a single instance)
 - [ ] CI installs the chart in kind and runs the smoke test
 
 ### Slice 11.4: Performance Baseline
+
+**Issue:** [#203](https://github.com/shravan-7/vaultly/issues/203)
 
 **Acceptance Criteria:**
 - [ ] A load test (k6) for sign-in, listing, search and reveal, with numbers recorded for a reference machine
@@ -1290,21 +1300,29 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 ### Slice 12.1: External Key Providers
 
+**Issue:** [#204](https://github.com/shravan-7/vaultly/issues/204)
+
 **Acceptance Criteria:**
 - [ ] Envelope encryption: data keys sealed by AWS KMS, Google Cloud KMS or HashiCorp Vault Transit instead of a master key in the environment; the env key stays the default
 - [ ] Moving an instance from the env key to a provider, and back, uses the rotation command (ADR-058)
 
 ### Slice 12.2: Passkeys
 
+**Issue:** [#205](https://github.com/shravan-7/vaultly/issues/205)
+
 **Acceptance Criteria:**
 - [ ] WebAuthn passkeys as a second factor and as a passwordless sign-in; they count for mandatory two-factor (Slice 4.5)
 
 ### Slice 12.3: IP Allowlist
 
+**Issue:** [#206](https://github.com/shravan-7/vaultly/issues/206)
+
 **Acceptance Criteria:**
 - [ ] A workspace can be limited to IP ranges, for people and service accounts separately; the trusted-proxy rules decide the client IP (ADR-020)
 
 ### Slice 12.4: Assurance
+
+**Issue:** [#207](https://github.com/shravan-7/vaultly/issues/207)
 
 **Acceptance Criteria:**
 - [ ] Go fuzz tests for the crypto, the blob format, import parsers and export, run in CI

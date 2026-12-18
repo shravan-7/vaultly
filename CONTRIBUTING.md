@@ -30,7 +30,27 @@ Follow the setup instructions in:
 - [apps/api/README.md](apps/api/README.md) for backend development
 - [apps/web/README.md](apps/web/README.md) for frontend development
 
-3. **Create a branch**
+3. **Fill it with demo data** (optional)
+
+```bash
+make seed
+```
+
+This creates a demo workspace with members of every role, vaults, secrets of
+each type, a share link and a pending access request, so you can click
+through the app at once. It prints the accounts to sign in with.
+
+4. **Find something to work on**
+
+- [**Good first issues**](https://github.com/shravan-7/vaultly/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+  are small and self-contained, with what "done" means and where to look.
+- [**Help wanted**](https://github.com/shravan-7/vaultly/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22)
+  issues are larger or need someone with a particular skill.
+- The planned features are slices in [docs/MILESTONES.md](docs/MILESTONES.md),
+  each an issue with acceptance criteria. Say on the issue that you'd like to
+  take one before starting, so two people don't build the same thing.
+
+5. **Create a branch**
 
 ```bash
 git checkout -b feature/your-feature-name
