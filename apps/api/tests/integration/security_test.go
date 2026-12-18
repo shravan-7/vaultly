@@ -223,3 +223,28 @@ func TestRefresh_SignedOutTokenHasNoGrace(t *testing.T) {
 	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(refresh))
 	require.Equalf(t, http.StatusUnauthorized, res.statusCode, "%s", res.body)
 }
+
+// TestAPI_NothingIsCacheable proves Slice 7.1's rule through the real router:
+// responses that carry a token (sign-in, refresh) or nothing secret at all
+// (an error) are all marked no-store, so neither a browser nor a shared
+// proxy keeps one.
+func TestAPI_NothingIsCacheable(t *testing.T) {
+	app.resetTables(t)
+	email := uniqueEmail()
+	app.register(t, email)
+
+	signIn := app.do(t, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"email":    email,
+		"password": testPassword,
+	})
+	require.Equalf(t, http.StatusOK, signIn.statusCode, "login: %s", signIn.body)
+	assert.Equal(t, "no-store", signIn.header.Get("Cache-Control"), "sign-in")
+
+	refresh := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withRefreshCookie(signIn.refreshCookie().Value))
+	require.Equalf(t, http.StatusOK, refresh.statusCode, "refresh: %s", refresh.body)
+	assert.Equal(t, "no-store", refresh.header.Get("Cache-Control"), "refresh")
+
+	denied := app.do(t, http.MethodGet, "/api/v1/users/me", nil)
+	require.Equal(t, http.StatusUnauthorized, denied.statusCode)
+	assert.Equal(t, "no-store", denied.header.Get("Cache-Control"), "an error")
+}

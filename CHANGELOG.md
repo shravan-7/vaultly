@@ -24,6 +24,17 @@ refuses a tag without one.
   or close.
 - The command palette finds vaults by name, not just secrets.
 
+### Security
+
+- Every page carries a strict Content-Security-Policy with a fresh nonce
+  per request (no inline or eval scripts, no framing, no `<base>`), plus
+  `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy` and `nosniff`,
+  set by the web app itself rather than only by Caddy. Pages now render
+  per request (Slice 7.1).
+- Every API response is marked `Cache-Control: no-store`.
+- `/access` now sends a signed-out visitor to sign-in, and a test fails
+  when a signed-in route is left unguarded.
+
 ### Changed
 
 - The web app is re-authored end to end in the "Kept Quietly" world: a
