@@ -65,6 +65,8 @@ type Handlers struct {
 	Sessions *handler.SessionListHandler
 	// Instance serves GET /instance: signup mode and setup (ADR-056).
 	Instance *handler.InstanceHandler
+	// Dashboard serves the dashboard's counts (Slice 7.5).
+	Dashboard *handler.DashboardHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -382,6 +384,9 @@ func mountWorkspaceManagement(r chi.Router, h *Handlers, g gates) {
 func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	// Tags in use across the workspace, for autocomplete (Slice 1.6).
 	r.Get("/tags", h.Secret.Tags)
+
+	// The dashboard's counts, in one call (Slice 7.5).
+	r.Get("/dashboard", h.Dashboard.Get)
 
 	// The append-only audit log (Slice 1.7).
 	r.Get("/audit-logs", h.Audit.List)

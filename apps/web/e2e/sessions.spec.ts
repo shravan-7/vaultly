@@ -25,8 +25,11 @@ test("two browsers: one signs the other out", async ({ browser, request }) => {
   await expect(pageA.getByText("Session signed out")).toBeVisible();
   await expect(sessions.getByRole("listitem")).toHaveCount(1);
 
-  // B is out at once: its next page sends it to sign in.
-  await pageB.goto("/vaults");
+  // B is out at once: its next page sends it to sign in. The page it has
+  // open may notice first and get there before this navigation does.
+  await pageB.goto("/vaults").catch((error: unknown) => {
+    if (!String(error).includes("interrupted by another navigation")) throw error;
+  });
   await pageB.waitForURL("**/signin**");
 
   // A carries on, even after B's browser tried its old session again.

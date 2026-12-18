@@ -4,16 +4,15 @@ import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { LoadError } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
-import { usePendingRequestsCount } from "@/hooks/use-pending-requests-count";
+import { useDashboardSummary } from "@/lib/dashboard/hooks";
 import { useNow } from "@/lib/access/expiry";
 import { useAuditLog } from "@/lib/audit/hooks";
 import { formatDateTime, relativeDays } from "@/lib/format";
 import { useExpiringSecrets } from "@/lib/secrets/hooks";
 import { useShareLinks } from "@/lib/shares/hooks";
 import { can } from "@/lib/workspace/permissions";
-import { useVaults } from "@/lib/vaults/hooks";
 import { actionTone, describeEntry, resourceHref } from "@/components/audit/describe";
-import type { AuditEntry, Workspace } from "@/types";
+import type { AuditEntry, DashboardSummary, Workspace } from "@/types";
 
 /**
  * DashboardView - the workspace at a glance
@@ -21,9 +20,10 @@ import type { AuditEntry, Workspace } from "@/types";
  * Calm by construction: a count strip, the two things that actually need
  * a decision (pending requests, expiring secrets), and the newest ledger
  * entries for whoever may read them. Nothing moves, nothing is decorated —
- * if nothing needs attention, the page says so and stays quiet. Counts are
- * workspace-scoped and honest: the secrets gauge counts what this role can
- * open, and the feed only appears for roles with audit access.
+ * if nothing needs attention, the page says so and stays quiet. One call
+ * fills the counts (Slice 7.5), each under the rule of the page it links
+ * to: what this person's role and vault grants let them see. The feed only
+ * appears for roles with audit access.
  */
 
 /** A share link counts as "ending soon" inside this window. */
@@ -40,43 +40,10 @@ export function DashboardView() {
 function Overview({ workspace }: { workspace: Workspace }) {
   const mayAudit = can(workspace.role, "view_audit");
   const mayShare = can(workspace.role, "share_secrets");
-  const decider = workspace.role === "owner" || workspace.role === "admin";
-  const {
-    data: vaultsData,
-    isPending: vaultsPending,
-    isError: vaultsError,
-    refetch: refetchVaults,
-  } = useVaults("");
-  const vaults = vaultsData?.vaults ?? [];
-  const secretCount = vaults.reduce((n, v) => n + (v.secretCount ?? 0), 0);
-
-  const { count: pending, isPending: pendingLoading } = usePendingRequestsCount(true);
-  const {
-    data: shareData,
-    isError: shareError,
-    refetch: refetchShares,
-  } = useShareLinks({ status: "active" }, 60_000);
-  const activeLinks = shareData?.meta?.total ?? 0;
-  const now = useNow();
-  // Ending (not already past): a stale cache can hold an expired link.
-  const endingLinks = (shareData?.links ?? []).filter((l) => {
-    const left = new Date(l.expiresAt).getTime() - now;
-    return left > 0 && left < LINK_ENDING_MS;
-  });
-
-  // A wide window keeps the count honest; the card lists the first three.
-  const {
-    data: expiringData,
-    isPending: expiringPending,
-    isError: expiringError,
-    refetch: refetchExpiring,
-  } = useExpiringSecrets(100, 60_000);
-  const expiring = expiringData ?? [];
-  const capped = expiring.length >= 100;
-
-  const anyError = vaultsError || shareError || expiringError;
-  const settled = !vaultsPending && !expiringPending && !pendingLoading && shareData !== undefined;
-  const attention = pending > 0 || expiring.length > 0 || endingLinks.length > 0;
+  // One call fills the count strip; each number follows the rule of the
+  // page it links to (Slice 7.5).
+  const summary = useDashboardSummary();
+  const counts = summary.data;
 
   return (
     <>
@@ -100,133 +67,181 @@ function Overview({ workspace }: { workspace: Workspace }) {
       </div>
 
       {/* The count strip: what exists, what waits, what ends. */}
-      <dl className="border-border-subtle mt-8 grid grid-cols-2 gap-y-6 border-y py-6 sm:grid-cols-3 lg:grid-cols-5">
-        <Gauge label="Vaults" value={vaultsPending ? null : vaults.length} href="/vaults" />
-        <Gauge label="Secrets" value={vaultsPending ? null : secretCount} href="/vaults" />
+      <dl
+        aria-label="Counts"
+        className="border-border-subtle mt-8 grid grid-cols-2 gap-y-6 border-y py-6 sm:grid-cols-3 lg:grid-cols-5"
+      >
+        <Gauge label="Vaults" value={counts?.vaults ?? null} href="/vaults" />
+        <Gauge label="Secrets" value={counts?.secrets ?? null} href="/vaults" />
         <Gauge
-          label="Pending requests"
-          value={pendingLoading ? null : pending}
-          warn={pending > 0}
+          label={counts?.requestsScope === "queue" ? "Requests to decide" : "My pending requests"}
+          value={counts?.pendingRequests ?? null}
+          warn={(counts?.pendingRequests ?? 0) > 0}
           href="/access-requests"
         />
-        <Gauge
-          label="Active share links"
-          value={shareData ? activeLinks : null}
-          href={mayShare ? "/share-links" : undefined}
-        />
+        {mayShare && (
+          <Gauge
+            label="Active share links"
+            value={counts?.activeShareLinks ?? null}
+            href="/share-links"
+          />
+        )}
         <Gauge
           label="Expiring in 7 days"
-          value={expiringPending ? null : capped ? `${expiring.length}+` : expiring.length}
-          warn={expiring.length > 0}
+          value={counts?.expiringSoon ?? null}
+          warn={(counts?.expiringSoon ?? 0) > 0}
           href="/vaults"
         />
       </dl>
-      {anyError && (
+      {summary.isError && (
         <div className="mt-4">
-          <LoadError
-            what="the counts"
-            onRetry={() => {
-              void refetchVaults();
-              void refetchShares();
-              void refetchExpiring();
-            }}
-          />
+          <LoadError what="the counts" onRetry={() => void summary.refetch()} />
         </div>
       )}
 
-      {/* Needs attention — or the promise that nothing does. */}
-      <section aria-label="Needs attention" aria-live="polite" className="mt-10">
-        <h2 className="microcap text-[11px]">Needs attention</h2>
-        {!settled ? (
-          <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
-            Checking what needs you…
-          </p>
-        ) : !attention ? (
-          <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
-            Nothing needs you — every secret is sealed, every grant in order.
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            {pending > 0 && (
-              <div className="border-border bg-card rounded-lg border p-5">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-foreground text-[14px] font-semibold">
-                    {pending === 1 ? "One access request" : `${pending} access requests`}
-                  </span>
-                  <span className="text-warning font-mono text-[12px] tabular-nums">waiting</span>
-                </div>
-                <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
-                  {decider
-                    ? "A member asked for a vault — who, and for which, is in the queue with the decision."
-                    : "You asked for a vault — the decision is with this workspace's owners and admins."}
-                </p>
-                <Link
-                  href="/access-requests"
-                  className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
-                >
-                  {decider ? "Open the queue" : "See my requests"}
-                </Link>
+      <NeedsAttention counts={counts} countsFailed={summary.isError} mayShare={mayShare} />
+
+      {/* The ledger's newest page — for roles allowed to read it. */}
+      {mayAudit && <RecentCustody />}
+    </>
+  );
+}
+
+/**
+ * The things that need a decision: requests, links about to end, secrets
+ * about to expire — or the promise that nothing does. Each card loads and
+ * fails on its own.
+ */
+function NeedsAttention({
+  counts,
+  countsFailed,
+  mayShare,
+}: {
+  counts: DashboardSummary | undefined;
+  countsFailed: boolean;
+  mayShare: boolean;
+}) {
+  // Only roles that can share have links to end; a viewer's would be refused.
+  const links = useShareLinks({ status: "active" }, 60_000, mayShare);
+  const now = useNow();
+  // Ending (not already past): a stale cache can hold an expired link.
+  const endingLinks = (links.data?.links ?? []).filter((l) => {
+    const left = new Date(l.expiresAt).getTime() - now;
+    return left > 0 && left < LINK_ENDING_MS;
+  });
+  const expiringCount = counts?.expiringSoon ?? 0;
+  const expiring = useExpiringSecrets(3, 60_000, expiringCount > 0);
+
+  const pending = counts?.pendingRequests ?? 0;
+  const linksSettled = !mayShare || !links.isPending;
+  const settled = counts !== undefined && linksSettled;
+  const attention =
+    pending > 0 || expiringCount > 0 || endingLinks.length > 0 || (mayShare && links.isError);
+
+  return (
+    <section aria-label="Needs attention" aria-live="polite" className="mt-10">
+      <h2 className="microcap text-[11px]">Needs attention</h2>
+      {countsFailed && counts === undefined ? (
+        <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
+          Can&apos;t tell what needs you until the counts load.
+        </p>
+      ) : !settled ? (
+        <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
+          Checking what needs you…
+        </p>
+      ) : !attention ? (
+        <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
+          Nothing needs you — every secret is sealed, every grant in order.
+        </p>
+      ) : (
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {pending > 0 && (
+            <div className="border-border bg-card rounded-lg border p-5">
+              <div className="flex items-baseline gap-2">
+                <span className="text-foreground text-[14px] font-semibold">
+                  {pending === 1 ? "One access request" : `${pending} access requests`}
+                </span>
+                <span className="text-warning font-mono text-[12px] tabular-nums">waiting</span>
               </div>
-            )}
-            {endingLinks.length > 0 && (
-              <div className="border-border bg-card rounded-lg border p-5">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-foreground text-[14px] font-semibold">
-                    {endingLinks.length === 1
-                      ? "A share link ends soon"
-                      : `${endingLinks.length} share links end soon`}
-                  </span>
-                  <span className="text-warning font-mono text-[11px] tabular-nums">
-                    inside 48 h
-                  </span>
-                </div>
-                <ul className="mt-3 space-y-2">
-                  {endingLinks.slice(0, 3).map((l) => (
-                    <li
-                      key={l.id}
-                      className="text-muted-foreground flex items-baseline gap-3 text-[13px]"
-                    >
-                      <Link2
-                        size={13}
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                        className="text-faint relative top-0.5 shrink-0"
-                      />
-                      <Link
-                        href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
-                        className="text-foreground min-w-0 flex-1 truncate font-medium underline underline-offset-2"
-                      >
-                        {l.secretLabel}
-                      </Link>
-                      <span className="text-faint shrink-0 font-mono text-[12px] tabular-nums">
-                        ends {relativeDays(l.expiresAt)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  href="/share-links"
-                  className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
-                >
-                  Review links
-                </Link>
-              </div>
-            )}
-            {expiring.length > 0 && (
-              <section
-                aria-label="Expiring soon"
-                className="border-border bg-card rounded-lg border"
+              <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
+                {counts?.requestsScope === "queue"
+                  ? "A member asked for a vault — who, and for which, is in the queue with the decision."
+                  : "You asked for a vault — the decision is with this workspace's owners and admins."}
+              </p>
+              <Link
+                href="/access-requests"
+                className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
               >
-                <div className="border-border-subtle flex items-baseline gap-2 border-b px-5 py-3.5">
-                  <span className="text-foreground text-[14px] font-semibold">
-                    Secrets expiring soon
-                  </span>
-                  <span className="text-warning font-mono text-[11px] tabular-nums">
-                    inside 7 days
-                  </span>
+                {counts?.requestsScope === "queue" ? "Open the queue" : "See my requests"}
+              </Link>
+            </div>
+          )}
+          {mayShare && links.isError && (
+            <div className="border-border bg-card rounded-lg border p-5">
+              <LoadError what="share links" onRetry={() => void links.refetch()} />
+            </div>
+          )}
+          {endingLinks.length > 0 && (
+            <div className="border-border bg-card rounded-lg border p-5">
+              <div className="flex items-baseline gap-2">
+                <span className="text-foreground text-[14px] font-semibold">
+                  {endingLinks.length === 1
+                    ? "A share link ends soon"
+                    : `${endingLinks.length} share links end soon`}
+                </span>
+                <span className="text-warning font-mono text-[11px] tabular-nums">inside 48 h</span>
+              </div>
+              <ul className="mt-3 space-y-2">
+                {endingLinks.slice(0, 3).map((l) => (
+                  <li
+                    key={l.id}
+                    className="text-muted-foreground flex items-baseline gap-3 text-[13px]"
+                  >
+                    <Link2
+                      size={13}
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                      className="text-faint relative top-0.5 shrink-0"
+                    />
+                    <Link
+                      href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
+                      className="text-foreground min-w-0 flex-1 truncate font-medium underline underline-offset-2"
+                    >
+                      {l.secretLabel}
+                    </Link>
+                    <span className="text-faint shrink-0 font-mono text-[12px] tabular-nums">
+                      ends {relativeDays(l.expiresAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/share-links"
+                className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
+              >
+                Review links
+              </Link>
+            </div>
+          )}
+          {expiringCount > 0 && (
+            <section aria-label="Expiring soon" className="border-border bg-card rounded-lg border">
+              <div className="border-border-subtle flex items-baseline gap-2 border-b px-5 py-3.5">
+                <span className="text-foreground text-[14px] font-semibold">
+                  Secrets expiring soon
+                </span>
+                <span className="text-warning font-mono text-[11px] tabular-nums">
+                  inside 7 days
+                </span>
+              </div>
+              {expiring.isPending ? (
+                <div className="bg-muted h-20 animate-pulse" aria-busy="true" />
+              ) : expiring.isError ? (
+                <div className="p-4">
+                  <LoadError what="expiring secrets" onRetry={() => void expiring.refetch()} />
                 </div>
+              ) : (
                 <ul className="divide-border-subtle divide-y">
-                  {expiring.slice(0, 3).map((s) => (
+                  {expiring.data.map((s) => (
                     <li
                       key={s.id}
                       className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-3"
@@ -246,31 +261,27 @@ function Overview({ workspace }: { workspace: Workspace }) {
                     </li>
                   ))}
                 </ul>
-                <div className="border-border-subtle flex items-center justify-between border-t px-5 py-3">
-                  {expiring.length > 3 ? (
-                    <span className="text-muted-foreground text-[12.5px]">
-                      and {expiring.length - 3} more expiring
-                      {capped ? " (past a hundred, at least)" : ""}
-                    </span>
-                  ) : (
-                    <span />
-                  )}
-                  <Link
-                    href="/vaults"
-                    className="border-border text-foreground hover:bg-muted inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
-                  >
-                    Open vaults
-                  </Link>
-                </div>
-              </section>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* The ledger's newest page — for roles allowed to read it. */}
-      {mayAudit && <RecentCustody />}
-    </>
+              )}
+              <div className="border-border-subtle flex items-center justify-between border-t px-5 py-3">
+                {expiringCount > 3 ? (
+                  <span className="text-muted-foreground text-[12.5px]">
+                    and {expiringCount - 3} more expiring
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <Link
+                  href="/vaults"
+                  className="border-border text-foreground hover:bg-muted inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
+                >
+                  Open vaults
+                </Link>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

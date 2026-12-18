@@ -331,6 +331,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Mailer: expiryMail,
 	})
 	accessMail := mock.NewAccessRequestMailer()
+	requestSvc := service.NewAccessRequestService(&service.AccessRequestDeps{
+		Requests: postgres.NewAccessRequestStore(dbPool), Access: vaultAccess, Workspaces: workspaceSvc,
+		Mailer: accessMail, Audit: auditStore, Tx: transactor,
+	})
 	// Google sign-in (Slice 4.6) against a fake OpenID provider.
 	// The listener comes first: the provider needs its own URL (its
 	// issuer) before it serves anything.
@@ -390,21 +394,19 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Audit: auditStore, Tx: transactor, Signup: signup, Log: logger,
 	})
 	handlers := router.Handlers{
-		Account:   handler.NewAccountHandler(accountSvc, userHandler),
-		Sessions:  handler.NewSessionListHandler(sessionListSvc),
-		Instance:  handler.NewInstanceHandler(signup),
-		OAuth:     handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
-		Health:    healthHandler,
-		User:      userHandler,
-		TwoFactor: handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
-		Reverify:  handler.NewReverifyHandler(reverifySvc),
-		Workspace: handler.NewWorkspaceHandler(workspaceSvc),
-		Vault:     handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
-		Access:    handler.NewVaultAccessHandler(vaultAccess),
-		Requests: handler.NewAccessRequestHandler(service.NewAccessRequestService(&service.AccessRequestDeps{
-			Requests: postgres.NewAccessRequestStore(dbPool), Access: vaultAccess, Workspaces: workspaceSvc,
-			Mailer: accessMail, Audit: auditStore, Tx: transactor,
-		})),
+		Account:     handler.NewAccountHandler(accountSvc, userHandler),
+		Sessions:    handler.NewSessionListHandler(sessionListSvc),
+		Instance:    handler.NewInstanceHandler(signup),
+		OAuth:       handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
+		Health:      healthHandler,
+		User:        userHandler,
+		TwoFactor:   handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
+		Reverify:    handler.NewReverifyHandler(reverifySvc),
+		Workspace:   handler.NewWorkspaceHandler(workspaceSvc),
+		Vault:       handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
+		Access:      handler.NewVaultAccessHandler(vaultAccess),
+		Requests:    handler.NewAccessRequestHandler(requestSvc),
+		Dashboard:   handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc)),
 		Secret:      secretHandler,
 		Version:     handler.NewSecretVersionHandler(secretSvc, secretHandler),
 		Audit:       handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
