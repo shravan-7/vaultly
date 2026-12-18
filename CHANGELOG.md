@@ -40,6 +40,12 @@ refuses a tag without one.
   new append-only instance audit log and in their workspaces' logs; owners
   and admins set two-factor up again at their next sign-in. See
   docs/SELF_HOSTING.md §11.
+- The dashboard's counts come from one call, `GET /dashboard` (Slice 7.5).
+  Each number is what the page it links to shows you: secrets and expiring
+  secrets in the vaults you can open, the request queue for owners and
+  admins or your own pending requests otherwise, and your active share
+  links. Viewers, who can't share, no longer see a share-link count. The
+  expiring count is exact past 100.
 - `make seed` fills a local database with a demo workspace: an account
   for each role, three vaults with a secret of every type, grants, a
   share link and a pending access request (Slice 7.6). CONTRIBUTING.md
