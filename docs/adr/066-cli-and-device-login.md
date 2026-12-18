@@ -107,7 +107,7 @@ it into anything that asks.
      session out instead. A keychain that keeps the session is reported,
      not ignored.
    - `vaultly login` warns before signing in over plain http to anything
-     but this machine.
+     but this machine, and ends the session it replaces on its server.
 
 5. **Scripts use a service account token instead.** With `VAULTLY_TOKEN`
    set, the CLI sends that token and never signs in. `vaultly login`
@@ -133,7 +133,10 @@ it into anything that asks.
      `PERL5OPT`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, …), the locations tools
      read config from (`HOME`, `ZDOTDIR`, `XDG_*`, `KUBECONFIG`, …), the
      package managers' and git's hooks (`NPM_CONFIG_*`, `PIP_*`, `GIT_*`,
-     …), the proxies, and `VAULTLY_*`. A vault's editors aren't necessarily the people who run
+     `GOFLAGS`, …), the proxies and added CAs (`HTTPS_PROXY`,
+     `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, …), and `VAULTLY_*`. The list
+     is best effort: a variable a program reads can't all be known, which is
+     why the flag names the trust it asks for. A vault's editors aren't necessarily the people who run
      it, and without the refusal an editor could run code on their
      machines. A plain value replacing an inherited one is not code, so it
      stays allowed.

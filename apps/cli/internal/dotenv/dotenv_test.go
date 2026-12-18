@@ -171,8 +171,8 @@ func TestFormatReadsBackInAShell(t *testing.T) {
 
 func TestUnsafe(t *testing.T) {
 	unsafe := []string{
-		"BASH_FUNC_ls%%", "GIT_SSH_COMMAND", "HOME", "KUBECONFIG", "LD_PRELOAD", "NODE_OPTIONS", "PATH",
-		"VAULTLY_TOKEN", "XDG_CONFIG_HOME", "dyld_insert_libraries", "https_proxy", "npm_config_script_shell",
+		"BASH_FUNC_ls%%", "GIT_SSH_COMMAND", "HOME", "KUBECONFIG", "LD_PRELOAD", "NODE_EXTRA_CA_CERTS", "NODE_OPTIONS",
+		"PATH", "VAULTLY_TOKEN", "XDG_CONFIG_HOME", "dyld_insert_libraries", "https_proxy", "npm_config_script_shell",
 	}
 	vars := map[string]string{"DATABASE_URL": "x", "PYTHONUNBUFFERED": "x", "LOG_PATH": "x"}
 	for _, name := range unsafe {

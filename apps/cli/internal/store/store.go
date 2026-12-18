@@ -186,8 +186,10 @@ var errStillInKeychain = errors.New("the session is still in the system keychain
 func (s *Store) DeleteSession() error {
 	if s.keyring != nil {
 		if err := s.keyring.Delete(keyringService, "session"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			// No keychain at all is fine; one that kept the session isn't.
-			if s.keyringSession() != nil {
+			// No keychain at all is fine: then the session is in the file.
+			// Without a file, the keychain is the only place it can be, and
+			// one that refused (locked) still holds it.
+			if _, statErr := os.Stat(s.path(sessionFile)); errors.Is(statErr, fs.ErrNotExist) || s.keyringSession() != nil {
 				return fmt.Errorf("%w: %w", errStillInKeychain, err)
 			}
 		}

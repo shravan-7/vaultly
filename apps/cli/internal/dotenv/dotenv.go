@@ -273,8 +273,11 @@ var unsafeNames = []string{
 	"HOME", "SHELL", "ZDOTDIR", "LESSOPEN", "LESSCLOSE", "LESSKEY", "INPUTRC", "BROWSER",
 	"CLASSPATH", "PYTHONUSERBASE", "PERL5DB", "PHPRC", "PHP_INI_SCAN_DIR", "KUBECONFIG",
 	"ELECTRON_RUN_AS_NODE", "DOCKER_HOST", "DOCKER_CONFIG",
-	// Where traffic goes: a proxy sees every request, credentials included.
+	// Where traffic goes and whom it trusts: a proxy sees every request,
+	// credentials included, and an added CA lets it read TLS too.
 	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FTP_PROXY",
+	"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE",
+	"GOFLAGS", "GOPROXY", "GONOSUMDB", "GONOSUMCHECK", "GOINSECURE", "GOPRIVATE",
 }
 
 // unsafePrefixes cover families: the loaders (LD_, DYLD_), exported bash

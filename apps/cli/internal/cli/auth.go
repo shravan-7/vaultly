@@ -145,7 +145,14 @@ func (a *App) keepRotated(sess *store.Session) {
 	if _, err = a.Store.SaveSession(sess); err == nil {
 		return
 	}
-	_ = a.Store.DeleteSession() //nolint:errcheck // reported below
+	if delErr := a.Store.DeleteSession(); delErr != nil {
+		// The stale copy stays: the next command would send it. A new
+		// login replaces it (a newer copy wins), so that comes first.
+		fmt.Fprintf(a.Stderr, "vaultly: warning: the refreshed session couldn't be saved (%s), and the old one "+
+			"couldn't be removed (%s). Run vaultly login before any other vaultly command: sending the old one "+
+			"again would sign you out everywhere\n", clean(err.Error(), false), clean(delErr.Error(), false))
+		return
+	}
 	fmt.Fprintf(a.Stderr, "vaultly: warning: the refreshed session couldn't be saved (%s); this command goes on, "+
 		"but you'll need to run vaultly login again\n", clean(err.Error(), false))
 }

@@ -583,3 +583,12 @@ func TestInsecure(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginAgainEndsThePreviousSession(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(t)
+	h.signIn(t)
+	if len(h.api.logoutBearers) != 1 {
+		t.Fatalf("the replaced session should be ended on the server, got %d logouts", len(h.api.logoutBearers))
+	}
+}

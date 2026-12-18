@@ -198,7 +198,17 @@ func TestDeleteReportsASessionTheKeychainKept(t *testing.T) {
 	if err := s.DeleteSession(); !errors.Is(err, errStillInKeychain) {
 		t.Fatalf("DeleteSession = %v, want errStillInKeychain", err)
 	}
-	if err := (&Store{dir: t.TempDir(), keyring: &mapKeyring{broken: true}}).DeleteSession(); err != nil {
-		t.Fatalf("no keychain at all is no error: %v", err)
+	noKeychain, _ := open(t, &mapKeyring{broken: true})
+	if _, err := noKeychain.SaveSession(&Session{RefreshToken: "r"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := noKeychain.DeleteSession(); err != nil {
+		t.Fatalf("no keychain at all, the session in the file: no error, got %v", err)
+	}
+	// A locked keychain refuses to read as well as to delete: with no file,
+	// the session can only be in it still.
+	locked, _ := open(t, &mapKeyring{broken: true})
+	if err := locked.DeleteSession(); !errors.Is(err, errStillInKeychain) {
+		t.Fatalf("a locked keychain: DeleteSession = %v, want errStillInKeychain", err)
 	}
 }

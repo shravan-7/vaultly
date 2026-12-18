@@ -34,17 +34,19 @@ func (a *App) login(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	server := firstNonEmpty(o.server, a.Getenv("VAULTLY_SERVER"), cfg.Server)
-	if server == "" {
-		return errors.New("which server? pass --server https://vault.example.com")
+	server, err := a.loginServer(&o, cfg)
+	if err != nil {
+		return err
 	}
-	if insecure(server) {
-		fmt.Fprintf(a.Stderr, "vaultly: warning: %s isn't https; your session and secrets would cross the network unencrypted\n", server)
+	previous, err := a.Store.Session()
+	if err != nil {
+		return err
 	}
 	sess, err := a.deviceLogin(ctx, server, !noBrowser)
 	if err != nil {
 		return err
 	}
+	a.endReplaced(ctx, previous)
 	where, err := a.Store.SaveSession(&store.Session{
 		Server: server, Email: sess.User.Email, RefreshToken: sess.RefreshToken, AccessToken: sess.AccessToken,
 	})
@@ -64,6 +66,31 @@ func (a *App) login(ctx context.Context, args []string) error {
 	}
 	fmt.Fprintf(a.Stdout, "Signed in to %s as %s.\nThe session is in %s; vaultly logout ends it.\n", server, clean(sess.User.Email, false), where)
 	return nil
+}
+
+// loginServer is the server to sign in to, with a warning if the way
+// there isn't encrypted.
+func (a *App) loginServer(o *options, cfg store.Config) (string, error) {
+	server := firstNonEmpty(o.server, a.Getenv("VAULTLY_SERVER"), cfg.Server)
+	if server == "" {
+		return "", errors.New("which server? pass --server https://vault.example.com")
+	}
+	if insecure(server) {
+		fmt.Fprintf(a.Stderr, "vaultly: warning: %s isn't https; your session and secrets would cross the network unencrypted\n", server)
+	}
+	return server, nil
+}
+
+// endReplaced ends, on its server, a session a new login replaces, so it
+// isn't left valid and forgotten.
+func (a *App) endReplaced(ctx context.Context, previous *store.Session) {
+	if previous == nil {
+		return
+	}
+	if err := a.endOnServer(ctx, previous); err != nil {
+		fmt.Fprintf(a.Stderr, "vaultly: warning: the previous session on %s wasn't ended (%s); "+
+			"sign it out under Settings → Active sessions\n", previous.Server, clean(err.Error(), false))
+	}
 }
 
 // insecure reports a plain-http server that isn't this machine.
