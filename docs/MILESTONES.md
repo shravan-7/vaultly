@@ -1083,14 +1083,14 @@ A self-hosted instance has no support desk, so someone who loses their authentic
 **Type:** AFK · **Blocked by:** Milestone 7 · **Issue:** [#187](https://github.com/shravan-7/vaultly/issues/187)
 
 **Acceptance Criteria:**
-- [ ] Owners and admins create service accounts in a workspace. A service account is a `users` row of a new kind that can't sign in, so memberships, grants and the audit log's actor work unchanged
-- [ ] Grants stay binary (ADR-044) and the role decides what a grant allows (ADR-042). A service account holds one of two roles: `member` (reveal and write) or a new `reader` role (reveal, no write) that only service accounts can hold. An ADR amends ADR-042 and ADR-044 for it
-- [ ] A service account has one or more tokens: shown once, stored hashed, with an optional expiry and a last-used time; tokens can be revoked one by one
-- [ ] A token authenticates the API with `Authorization: Bearer`; it can never sign in to the web app, manage members, grants or other service accounts, create share links or export
-- [ ] Every read and change made with a token is audited with the service account as the actor and the token's id in the metadata
-- [ ] Tokens have their own rate limit, separate from users'
-- [ ] Reading one field of a secret is possible without the rest (`?field=password`), decrypting the single blob server-side (ADR-002 stays)
-- [ ] Integration tests for scope, revocation, expiry and the refused routes; E2E: create a service account and a token in the UI
+- [x] Owners and admins create service accounts in a workspace. A service account is a `users` row of a new kind that can't sign in, so memberships, grants and the audit log's actor work unchanged
+- [x] Grants stay binary (ADR-044) and the role decides what a grant allows (ADR-042). A service account holds one of two roles: `member` (reveal and write) or a new `reader` role (reveal, no write) that only service accounts can hold. An ADR amends ADR-042 and ADR-044 for it
+- [x] A service account has one or more tokens: shown once, stored hashed, with an optional expiry and a last-used time; tokens can be revoked one by one
+- [x] A token authenticates the API with `Authorization: Bearer`; it can never sign in to the web app, manage members, grants or other service accounts, create share links or export
+- [x] Every read and change made with a token is audited with the service account as the actor and the token's id in the metadata
+- [x] Tokens have their own rate limit, separate from users'
+- [x] Reading one field of a secret is possible without the rest (`?field=password`), decrypting the single blob server-side (ADR-002 stays)
+- [x] Integration tests for scope, revocation, expiry and the refused routes; E2E: create a service account and a token in the UI
 
 ### Slice 8.2: Command-Line Client
 

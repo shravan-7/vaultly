@@ -54,7 +54,7 @@ test("an owner creates a service account whose token reads only what it's grante
   await mint.getByRole("button", { name: "Create token" }).click();
   await confirmItsYou(page, owner);
   const shown = page.getByRole("dialog", { name: "Token created" });
-  const token = (await shown.getByLabel("Token").textContent())?.trim() ?? "";
+  const token = (await shown.getByLabel("Token", { exact: true }).textContent())?.trim() ?? "";
   expect(token).toMatch(/^vlt_[A-Za-z0-9_-]{43}$/);
   await shown.getByRole("button", { name: "Done" }).click();
   const row = page.getByRole("row").filter({ hasText: "GitHub Actions" });
