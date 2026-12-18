@@ -24,6 +24,7 @@ type SecretService interface {
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID, f *service.SecretFilter, limit, offset int) (service.SecretPage, error)
 	Get(ctx context.Context, ref service.SecretRef) (service.Secret, error)
 	Reveal(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, service.SecretFields, error)
+	RevealField(ctx context.Context, ref service.SecretRef, userID uuid.UUID, field string) (service.Secret, service.SecretFields, error)
 	Update(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in *service.SecretUpdate) (service.Secret, error)
 	Trash(ctx context.Context, ref service.SecretRef, userID uuid.UUID) error
 	Restore(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, error)
@@ -262,7 +263,16 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		sec, fields, err := h.secrets.Reveal(r.Context(), ref, userID)
+		var (
+			sec    service.Secret
+			fields service.SecretFields
+			err    error
+		)
+		if field := r.URL.Query().Get("field"); field != "" {
+			sec, fields, err = h.secrets.RevealField(r.Context(), ref, userID, field)
+		} else {
+			sec, fields, err = h.secrets.Reveal(r.Context(), ref, userID)
+		}
 		if err != nil {
 			h.fail(w, err, "Failed to reveal secret.", ref.SecretID)
 			return
@@ -367,7 +377,8 @@ func (h *SecretHandler) Tags(w http.ResponseWriter, r *http.Request) {
 
 // wantsReveal reports ?reveal=true: the only way values leave the server.
 func wantsReveal(r *http.Request) bool {
-	return r.URL.Query().Get("reveal") == "true"
+	q := r.URL.Query()
+	return q.Get("reveal") == "true" || q.Has("field")
 }
 
 // Extend handles POST /vaults/{id}/secrets/{sid}/extend: the expiry moves

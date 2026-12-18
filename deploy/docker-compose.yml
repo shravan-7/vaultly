@@ -47,6 +47,7 @@ x-server-env: &server-env
   GITHUB_REDIRECT_URL: ${VAULTLY_URL:-https://${VAULTLY_DOMAIN}}/api/v1/auth/oauth/github/callback
   RATE_LIMIT_USER_RPM: ${RATE_LIMIT_USER_RPM:-300}
   RATE_LIMIT_AUTH_RPM: ${RATE_LIMIT_AUTH_RPM:-10}
+  RATE_LIMIT_TOKEN_RPM: ${RATE_LIMIT_TOKEN_RPM:-600}
   # Days a secret stays in the trash before the nightly purge (Slice 6.5).
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
   # Vault exports (Slice 6.6): the exports volume, or an S3-compatible bucket.

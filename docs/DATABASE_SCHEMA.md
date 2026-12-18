@@ -27,6 +27,7 @@
    - 4.11 [access_requests](#411-access_requests)
    - 4.12 [share_links](#412-share_links)
    - 4.13 [audit_logs](#413-audit_logs)
+   - 4.16 [service_accounts and service_account_tokens](#416-service_accounts-and-service_account_tokens)
 5. [Materialized View](#5-materialized-view)
 6. [Indexes Summary](#6-indexes-summary)
 7. [Foreign Key Map](#7-foreign-key-map)
@@ -69,6 +70,7 @@ CREATE TYPE workspace_type AS ENUM ('personal', 'org');
 -- workspace_plan ('free', 'pro') was dropped by 000032 (ADR-056: no plans).
 
 CREATE TYPE workspace_role AS ENUM ('owner', 'admin', 'member', 'viewer');
+-- 000039 adds 'reader', which only service accounts hold (Slice 8.1, ADR-065).
 
 CREATE TYPE secret_type AS ENUM (
     'password',
@@ -137,6 +139,7 @@ CREATE INDEX users_deleted_at_idx ON users (deleted_at);
 - `email` uses `CITEXT` so lookups are case-insensitive without explicit `LOWER()` calls.
 - `password_hash` is NULL for users who signed up via OAuth or magic link only.
 - `totp_secret_enc` stores the TOTP secret encrypted with the master key — it is never stored plaintext.
+- `kind` (000040) is `person` or `service` (Slice 8.1, ADR-065). A service account has no password (`users_service_no_password_chk`), an address under `service-accounts.vaultly.invalid`, and is verified at creation. Lookups by email find people only.
 - A deleted account is a tombstone (Slice 7.2, ADR-062): `deleted_at` is set, `email` is emptied, `full_name` becomes "Deleted user", and the password and two-factor columns are cleared. The row stays so vaults, secrets, versions and share links keep their `created_by`; the partial unique index lets the address register again.
 
 ---
@@ -855,6 +858,43 @@ CREATE TABLE email_change_tokens (
 CREATE UNIQUE INDEX email_change_tokens_token_hash_idx ON email_change_tokens (token_hash);
 CREATE INDEX email_change_tokens_user_id_idx           ON email_change_tokens (user_id);
 ```
+
+### 4.16 service_accounts and service_account_tokens
+
+Non-person members for scripts and CI (Slice 8.1, ADR-065). The account is a `users` row of kind `service`; this table ties it to its one workspace. Its membership is an ordinary `workspace_memberships` row with role `member` or `reader`.
+
+```sql
+-- 000040_service_accounts.up.sql
+
+CREATE TABLE service_accounts (
+    user_id      UUID        PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+    workspace_id UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    created_by   UUID        REFERENCES users (id) ON DELETE SET NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at   TIMESTAMPTZ
+);
+
+CREATE TABLE service_account_tokens (
+    id                 UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    service_account_id UUID        NOT NULL REFERENCES service_accounts (user_id) ON DELETE CASCADE,
+    workspace_id       UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    name               TEXT        NOT NULL,           -- 1–100 characters
+    token_hash         BYTEA       NOT NULL,           -- SHA-256 of the token; unique
+    prefix             TEXT        NOT NULL,           -- its first 12 characters
+    expires_at         TIMESTAMPTZ,                    -- NULL: never
+    last_used_at       TIMESTAMPTZ,                    -- written at most once a minute
+    created_by         UUID        REFERENCES users (id) ON DELETE SET NULL,
+    created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    revoked_at         TIMESTAMPTZ
+);
+```
+
+**Notes:**
+
+- Neither is ever deleted by the app: an account is soft-deleted (with its `users` row, which keeps its name for the audit log), and a token is revoked.
+- `workspace_invites_role_chk` (000040) refuses `owner` and `reader`: nobody is invited as a reader.
+
+---
 
 ## 5. Materialized View
 

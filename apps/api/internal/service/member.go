@@ -131,6 +131,10 @@ func (s *MemberService) lockPair(ctx context.Context, workspaceID, callerID, tar
 			}
 			return Member{}, ErrMemberNotFound
 		}
+		if lockErr == nil && m.ServiceAccount {
+			// Service accounts are managed on their own routes (ADR-065).
+			return Member{}, ErrMemberNotFound
+		}
 		return m, lockErr
 	}
 	first, second := callerID, targetID
@@ -190,7 +194,7 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 	switch {
 	case role == RoleOwner:
 		return Member{}, ErrOwnerRoleNotAssignable
-	case !role.Valid():
+	case !role.Valid(), role == RoleReader:
 		return Member{}, ErrInvalidMemberRole
 	case callerID == targetID:
 		return Member{}, ErrCannotManageSelf

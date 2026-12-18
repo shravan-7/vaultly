@@ -660,6 +660,26 @@ func (s *SecretService) Get(ctx context.Context, ref SecretRef) (Secret, error) 
 // Reveal returns a secret's metadata and its decrypted current values. This
 // is the only path that decrypts (SECURITY.md §2.4).
 func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.UUID) (Secret, SecretFields, error) {
+	return s.reveal(ctx, ref, userID, "")
+}
+
+// ErrSecretFieldNotFound: the secret has no field by that name (Slice 8.1).
+var ErrSecretFieldNotFound = errors.New("secret field not found")
+
+// metaField is the one field a reveal returned.
+const metaField = "field"
+
+// RevealField is Reveal returning one field only (Slice 8.1): the blob is
+// opened server-side (ADR-002) and the rest of it never leaves. The audit
+// entry names the field.
+func (s *SecretService) RevealField(ctx context.Context, ref SecretRef, userID uuid.UUID, field string) (Secret, SecretFields, error) {
+	if field == "" {
+		return Secret{}, nil, ErrSecretFieldNotFound
+	}
+	return s.reveal(ctx, ref, userID, field)
+}
+
+func (s *SecretService) reveal(ctx context.Context, ref SecretRef, userID uuid.UUID, field string) (Secret, SecretFields, error) {
 	if _, err := requirePermission(ctx, ref.WorkspaceID, PermRevealSecrets); err != nil {
 		return Secret{}, nil, err
 	}
@@ -675,7 +695,16 @@ func (s *SecretService) Reveal(ctx context.Context, ref SecretRef, userID uuid.U
 	if err != nil {
 		return Secret{}, nil, err
 	}
-	if err := s.record(ctx, &secret, userID, AuditSecretViewed, map[string]any{metaVersion: version.Number}); err != nil {
+	meta := map[string]any{metaVersion: version.Number}
+	if field != "" {
+		value, ok := fields[field]
+		if !ok {
+			return Secret{}, nil, ErrSecretFieldNotFound
+		}
+		fields = SecretFields{field: value}
+		meta[metaField] = field
+	}
+	if err := s.record(ctx, &secret, userID, AuditSecretViewed, meta); err != nil {
 		return Secret{}, nil, err
 	}
 	return secret, fields, nil

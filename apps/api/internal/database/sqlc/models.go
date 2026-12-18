@@ -281,6 +281,7 @@ const (
 	WorkspaceRoleAdmin  WorkspaceRole = "admin"
 	WorkspaceRoleMember WorkspaceRole = "member"
 	WorkspaceRoleViewer WorkspaceRole = "viewer"
+	WorkspaceRoleReader WorkspaceRole = "reader"
 )
 
 func (e *WorkspaceRole) Scan(src interface{}) error {
@@ -502,6 +503,28 @@ type SecretVersion struct {
 	RestoredFromVersionID pgtype.UUID        `json:"restored_from_version_id"`
 }
 
+type ServiceAccount struct {
+	UserID      pgtype.UUID        `json:"user_id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type ServiceAccountToken struct {
+	ID               pgtype.UUID        `json:"id"`
+	ServiceAccountID pgtype.UUID        `json:"service_account_id"`
+	WorkspaceID      pgtype.UUID        `json:"workspace_id"`
+	Name             string             `json:"name"`
+	TokenHash        []byte             `json:"token_hash"`
+	Prefix           string             `json:"prefix"`
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt       pgtype.Timestamptz `json:"last_used_at"`
+	CreatedBy        pgtype.UUID        `json:"created_by"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	RevokedAt        pgtype.Timestamptz `json:"revoked_at"`
+}
+
 type ShareLink struct {
 	ID              pgtype.UUID        `json:"id"`
 	WorkspaceID     pgtype.UUID        `json:"workspace_id"`
@@ -548,6 +571,7 @@ type User struct {
 	TotpPendingSecretEnc  pgtype.Text        `json:"totp_pending_secret_enc"`
 	TotpLastStep          pgtype.Int8        `json:"totp_last_step"`
 	NotifyNewSignIn       bool               `json:"notify_new_sign_in"`
+	Kind                  string             `json:"kind"`
 }
 
 type UserBackupCode struct {

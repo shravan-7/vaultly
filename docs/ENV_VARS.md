@@ -272,6 +272,7 @@ Exports are built by the worker and downloaded through the API (local storage) o
 | --------------------- | ----- | -------- | ------- | --------------------------------------------------------------------------------------------------------------- |
 | `RATE_LIMIT_USER_RPM` | `int` | No       | `300`   | Requests per minute allowed per user on authenticated endpoints, counted in Redis (ADR-028). The same for everyone: there are no plans (ADR-056). Must be at least 1. |
 | `RATE_LIMIT_FREE_RPM` | `int` | No       | —       | **Deprecated**, read for one release: the old name of `RATE_LIMIT_USER_RPM`. Used, with a warning at startup, only when `RATE_LIMIT_USER_RPM` isn't set; ignored (with a warning) when it is. |
+| `RATE_LIMIT_TOKEN_RPM` | `int` | No       | `600`   | Requests per minute allowed per service account token on the routes tokens may use, counted in Redis apart from people's budget (Slice 8.1, ADR-065). Must be at least 1. |
 | `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. |
 | `LOGIN_MAX_FAILED_ATTEMPTS` | `int` | No | `5` | Failed sign-ins for one email before it is locked (ADR-027). Counted in Redis, keyed by a hash of the normalized email; unknown emails lock the same way. Must be at least 1. |
 | `LOGIN_LOCKOUT_MINUTES` | `int` | No | `15` | How long a locked email stays locked, from its last failed attempt. A successful sign-in clears the count. Must be at least 1. |
@@ -421,6 +422,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `RATE_LIMIT_USER_RPM`                | api         | ❌       |
 | `RATE_LIMIT_FREE_RPM` (deprecated)   | api, worker | ❌       |
 | `RATE_LIMIT_AUTH_RPM`                | api         | ❌       |
+| `RATE_LIMIT_TOKEN_RPM`               | api         | ❌       |
 | `LOGIN_MAX_FAILED_ATTEMPTS`          | api         | ❌       |
 | `LOGIN_LOCKOUT_MINUTES`              | api         | ❌       |
 | `RATE_LIMIT_WS_CONNECTIONS`          | api         | ❌       |

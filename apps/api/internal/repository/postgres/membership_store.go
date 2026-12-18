@@ -126,6 +126,7 @@ func toMember(r *sqlc.LockLiveWorkspaceMemberRow) service.Member {
 		JoinedAt: r.JoinedAt.Time,
 
 		TwoFactorEnabled: r.TwoFactorEnabled.Bool,
+		ServiceAccount:   r.Kind == userKindService,
 	}
 	if r.AvatarUrl.Valid {
 		avatar := r.AvatarUrl.String
@@ -182,3 +183,6 @@ func (s *membershipStore) Remove(ctx context.Context, workspaceID, userID uuid.U
 func (s *membershipStore) HoldsManagerRole(ctx context.Context, userID uuid.UUID) (bool, error) {
 	return s.queries(ctx).HoldsManagerRole(ctx, toPgUUID(userID))
 }
+
+// userKindService is users.kind for a service account (Slice 8.1).
+const userKindService = "service"

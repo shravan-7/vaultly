@@ -19,10 +19,17 @@ const (
 	RoleAdmin  WorkspaceRole = "admin"
 	RoleMember WorkspaceRole = "member"
 	RoleViewer WorkspaceRole = "viewer"
+	// RoleReader reveals secrets in the vaults it is granted and changes
+	// nothing. Only service accounts hold it (Slice 8.1, ADR-065).
+	RoleReader WorkspaceRole = "reader"
 )
 
 // WorkspaceRoles lists every role, most powerful first.
-var WorkspaceRoles = []WorkspaceRole{RoleOwner, RoleAdmin, RoleMember, RoleViewer}
+var WorkspaceRoles = []WorkspaceRole{RoleOwner, RoleAdmin, RoleMember, RoleViewer, RoleReader}
+
+// ServiceAccountRoles are the roles a service account may hold: member
+// (reveal and write) or reader (reveal only). ADR-065.
+var ServiceAccountRoles = []WorkspaceRole{RoleMember, RoleReader}
 
 // Valid reports whether r is a known role.
 func (r WorkspaceRole) Valid() bool { return slices.Contains(WorkspaceRoles, r) }
@@ -60,6 +67,9 @@ type Member struct {
 	JoinedAt  time.Time
 	// TwoFactorEnabled: they have a second factor on (Slice 4.5).
 	TwoFactorEnabled bool
+	// ServiceAccount: a service account, not a person (Slice 8.1). The
+	// member routes never change or remove one; it has its own.
+	ServiceAccount bool
 }
 
 // MemberPage is one page of a workspace's live members and their total.

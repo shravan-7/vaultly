@@ -25,6 +25,9 @@ type Querier interface {
 	// Live accounts only: an instance whose every account was deleted
 	// (Slice 7.2) is set up again by the next one.
 	AnyUserExists(ctx context.Context) (bool, error)
+	// The token behind a bearer value, if it still works: not revoked or
+	// expired, its account and workspace live, and its account still a member.
+	AuthenticateServiceAccountToken(ctx context.Context, tokenHash []byte) (AuthenticateServiceAccountTokenRow, error)
 	// Spends a live token and returns what it changes. Conditional, so two
 	// requests racing with one link can't both apply it.
 	ClaimEmailChangeToken(ctx context.Context, tokenHash string) (ClaimEmailChangeTokenRow, error)
@@ -58,6 +61,8 @@ type Querier interface {
 	CountSavedFilters(ctx context.Context, arg CountSavedFiltersParams) (int32, error)
 	// ListSecrets' filtered total, for a page past the end.
 	CountSecrets(ctx context.Context, arg CountSecretsParams) (int32, error)
+	// Live accounts in the workspace with this name, other than @except_id.
+	CountServiceAccountNamed(ctx context.Context, arg CountServiceAccountNamedParams) (int32, error)
 	// Master key rotation (Slice 6.4, ADR-058). Run by the owner role through
 	// `migrate rotate-keys`. "Stale" means sealed with a key other than the
 	// active one: the value doesn't start with the active key's prefix. Base64
@@ -94,6 +99,12 @@ type Querier interface {
 	// queries that need it; list and metadata reads never touch ciphertext.
 	CreateSecret(ctx context.Context, arg CreateSecretParams) (Secret, error)
 	CreateSecretVersion(ctx context.Context, arg CreateSecretVersionParams) (SecretVersion, error)
+	CreateServiceAccount(ctx context.Context, arg CreateServiceAccountParams) error
+	CreateServiceAccountToken(ctx context.Context, arg CreateServiceAccountTokenParams) (ServiceAccountToken, error)
+	// Service accounts and their tokens (Slice 8.1, ADR-065).
+	// The account's users row: no password, an address nobody receives mail
+	// at, already verified (the email gate is for people).
+	CreateServiceAccountUser(ctx context.Context, arg CreateServiceAccountUserParams) (pgtype.UUID, error)
 	// Share link queries (Slice 1.8).
 	CreateShareLink(ctx context.Context, arg CreateShareLinkParams) (ShareLink, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -172,6 +183,8 @@ type Querier interface {
 	GetSecret(ctx context.Context, arg GetSecretParams) (GetSecretRow, error)
 	GetSecretVersion(ctx context.Context, arg GetSecretVersionParams) (GetSecretVersionRow, error)
 	GetSecretVersionByID(ctx context.Context, arg GetSecretVersionByIDParams) (SecretVersion, error)
+	// One live account, with the list's columns.
+	GetServiceAccount(ctx context.Context, arg GetServiceAccountParams) (GetServiceAccountRow, error)
 	GetShareLink(ctx context.Context, arg GetShareLinkParams) (GetShareLinkRow, error)
 	// Public lookup. Also reports whether the shared secret can still be served:
 	// a trashed or expired secret, deleted vault or deleted workspace ends its
@@ -179,6 +192,8 @@ type Querier interface {
 	// its creator losing access to the vault, including a grant expiring
 	// (ADR-044): a link never serves more than its creator could open.
 	GetShareLinkByTokenHash(ctx context.Context, tokenHash string) (GetShareLinkByTokenHashRow, error)
+	// People only: a service account's address is never signed in with, reset,
+	// linked or invited (Slice 8.1).
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	// Vault access grants (Slice 3.1, ADR-044). Whether someone can open a vault
@@ -208,7 +223,8 @@ type Querier interface {
 	// delete query, and the table's triggers refuse them anyway (ADR-035).
 	// actor_email is snapshotted from users at insert time, so the record
 	// survives a later rename or deletion. With no actor it is actor_label
-	// (e.g. "share link recipient"), or "system".
+	// (e.g. "share link recipient"), or "system". A service account has no
+	// real address (Slice 8.1): its name is kept, marked as one.
 	InsertAuditLog(ctx context.Context, arg InsertAuditLogParams) error
 	// The instance audit log (Slice 7.4, ADR-064).
 	InsertInstanceAuditLog(ctx context.Context, arg InsertInstanceAuditLogParams) error
@@ -245,6 +261,7 @@ type Querier interface {
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
 	// The live workspaces the user owns that someone else also belongs to: an
 	// account can't be deleted while it holds one (they transfer it first).
+	// Service accounts don't count: they go with the workspace.
 	ListOwnedWorkspacesWithOthers(ctx context.Context, userID pgtype.UUID) ([]ListOwnedWorkspacesWithOthersRow, error)
 	// One place's filters: a vault's, or (vault_id NULL) workspace search's.
 	ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error)
@@ -264,6 +281,11 @@ type Querier interface {
 	// cursor (after_*) pages by key, page_offset by position (the legacy page
 	// parameter).
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
+	// Every token the account has had, live first, newest first.
+	ListServiceAccountTokens(ctx context.Context, arg ListServiceAccountTokensParams) ([]ListServiceAccountTokensRow, error)
+	// A workspace's live service accounts, by name, with their live tokens and
+	// live vault grants counted.
+	ListServiceAccounts(ctx context.Context, workspaceID pgtype.UUID) ([]ListServiceAccountsRow, error)
 	// A link's views, newest first; the cursor is the last row of the previous
 	// page.
 	ListShareLinkViews(ctx context.Context, arg ListShareLinkViewsParams) ([]ListShareLinkViewsRow, error)
@@ -290,7 +312,8 @@ type Querier interface {
 	// can_open and the user's grant expiry say what they may do with it, and the
 	// service hides a locked vault's secret count (ADR-044).
 	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
-	// The owner first, then by when they joined.
+	// The people, owner first, then by when they joined. Service accounts have
+	// their own list (Slice 8.1).
 	ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMembersParams) ([]ListWorkspaceMembersRow, error)
 	// Every tag in use in a workspace (live vaults the user can open, untrashed
 	// secrets) with how many secrets carry it, most used first: the tag
@@ -332,6 +355,9 @@ type Querier interface {
 	// joined version row would still be the pre-wait one, so the re-check would
 	// drop the secret. The current version is read by the next statement.
 	LockSecretForUpdate(ctx context.Context, arg LockSecretForUpdateParams) (LockSecretForUpdateRow, error)
+	// Holds the account for a change or deletion until the transaction ends,
+	// so a token isn't created for an account being deleted.
+	LockServiceAccount(ctx context.Context, arg LockServiceAccountParams) (pgtype.UUID, error)
 	// Signup policy (ADR-056).
 	// Serializes signups to the end of the transaction, so two "first accounts"
 	// on an empty instance can't both be admitted.
@@ -403,6 +429,7 @@ type Querier interface {
 	ReencryptTOTPSecrets(ctx context.Context, arg ReencryptTOTPSecretsParams) (int64, error)
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
+	RenameServiceAccount(ctx context.Context, arg RenameServiceAccountParams) error
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
 	// Turns off every second factor (Slice 7.4): the authenticator, its
 	// pending setup and last step, and email codes with their failure count.
@@ -417,6 +444,7 @@ type Querier interface {
 	// Denylist one access token by jti. Idempotent: revoking the same token twice
 	// (e.g. a repeated logout) is a no-op.
 	RevokeAccessToken(ctx context.Context, arg RevokeAccessTokenParams) error
+	RevokeAllServiceAccountTokens(ctx context.Context, serviceAccountID pgtype.UUID) (int64, error)
 	// A fresh verification link retires the older ones (ADR-040).
 	RevokeAllUserEmailVerificationTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeAllUserPasswordResetTokens(ctx context.Context, userID pgtype.UUID) error
@@ -433,6 +461,7 @@ type Querier interface {
 	// demoted (keep what the new role may still grant). Slice 2.6.
 	RevokeOpenInvitesBy(ctx context.Context, arg RevokeOpenInvitesByParams) (int64, error)
 	RevokeRefreshToken(ctx context.Context, id pgtype.UUID) (RefreshToken, error)
+	RevokeServiceAccountToken(ctx context.Context, arg RevokeServiceAccountTokenParams) (ServiceAccountToken, error)
 	RevokeShareLink(ctx context.Context, arg RevokeShareLinkParams) (int64, error)
 	RevokeUserEmailVerifications(ctx context.Context, userID pgtype.UUID) error
 	// The links a deleted account could still follow: resets and verifications
@@ -496,6 +525,10 @@ type Querier interface {
 	// grace) and marked, so its access tokens stop at once. No rows: no such
 	// live session of theirs.
 	SignOutSession(ctx context.Context, arg SignOutSessionParams) (int64, error)
+	// The users row stays, with its name, so the audit log still says who
+	// acted; it is deleted, so nothing finds it.
+	SoftDeleteServiceAccount(ctx context.Context, userID pgtype.UUID) error
+	SoftDeleteServiceAccountUser(ctx context.Context, userID pgtype.UUID) error
 	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
 	// A backup code works once: spending it deletes it. Codes are 80-bit random
@@ -509,6 +542,9 @@ type Querier interface {
 	// or lets anyone sign in as them is erased; "Deleted user" is what everyone
 	// else sees from now on.
 	TombstoneUser(ctx context.Context, id pgtype.UUID) (int64, error)
+	// Last used, at most once a minute: a write per request would be one per
+	// secret a CI job reads.
+	TouchServiceAccountToken(ctx context.Context, id pgtype.UUID) error
 	// Records a sign-in from a browser; true when it's the first from it.
 	TouchUserDevice(ctx context.Context, arg TouchUserDeviceParams) (bool, error)
 	// Into the trash. Its share links are revoked in the same statement, so they

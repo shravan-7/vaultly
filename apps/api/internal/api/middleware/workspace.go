@@ -72,6 +72,12 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 				return
 			}
 			raw := r.Header.Get(HeaderWorkspaceID)
+			token, isToken := ServiceTokenFromContext(r.Context())
+			if isToken && raw == "" {
+				// A token belongs to one workspace (ADR-065): the header
+				// is optional.
+				raw = token.WorkspaceID.String()
+			}
 			if raw == "" {
 				response.Error(w, apperrors.BadRequest("The X-Workspace-ID header is required.").WithField(HeaderWorkspaceID))
 				return
@@ -79,6 +85,11 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 			workspaceID, err := uuid.Parse(raw)
 			if err != nil {
 				response.Error(w, apperrors.BadRequest("The X-Workspace-ID header must be a workspace id.").WithField(HeaderWorkspaceID))
+				return
+			}
+
+			if isToken && workspaceID != token.WorkspaceID {
+				response.Error(w, apperrors.Forbidden("This token belongs to another workspace."))
 				return
 			}
 
@@ -95,7 +106,11 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 			ctx := WithWorkspaceScope(r.Context(), WorkspaceScope{ID: workspaceID, Role: ws.Role})
 			// The services check permissions against this actor (ADR-042);
 			// it is set only here, after the membership is verified.
-			ctx = service.WithActor(ctx, service.Actor{UserID: userID, WorkspaceID: workspaceID, Role: ws.Role})
+			a := service.Actor{UserID: userID, WorkspaceID: workspaceID, Role: ws.Role}
+			if isToken {
+				a.TokenID = &token.TokenID
+			}
+			ctx = service.WithActor(ctx, a)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

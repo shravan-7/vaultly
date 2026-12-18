@@ -66,7 +66,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError,
+	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -335,6 +335,8 @@ func fromSecretError(err error) *apperrors.AppError {
 	switch {
 	case errors.Is(err, service.ErrSecretNotFound):
 		return apperrors.NotFound("Secret not found.")
+	case errors.Is(err, service.ErrSecretFieldNotFound):
+		return apperrors.NotFound("This secret has no field by that name.").WithField("field")
 	case errors.As(err, &verr):
 		// "fields.password: is required" — the field leads, as in `details`.
 		return apperrors.ValidationError(verr.Error(), verr.Field)
@@ -426,6 +428,29 @@ func fromSignupError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrSignupInviteRequired, "This instance is invite-only. Sign up with the address your invitation was sent to.", http.StatusForbidden)
 	case errors.Is(err, service.ErrSignupDomainNotAllowed):
 		return apperrors.New(apperrors.ErrSignupDomainNotAllowed, "This instance only takes accounts from certain email domains.", http.StatusForbidden)
+	}
+	return nil
+}
+
+// fromServiceAccountError maps the service account errors (Slice 8.1).
+func fromServiceAccountError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrServiceAccountNotFound):
+		return apperrors.NotFound("Service account not found.")
+	case errors.Is(err, service.ErrServiceAccountName):
+		return apperrors.ValidationError(fmt.Sprintf("Give the service account a name of up to %d characters.", service.ServiceAccountNameMax), "name")
+	case errors.Is(err, service.ErrServiceAccountNameTaken):
+		return apperrors.Conflict("A service account with this name already exists.").WithField("name")
+	case errors.Is(err, service.ErrServiceAccountRole):
+		return apperrors.ValidationError("A service account is a member or a reader.", "role")
+	case errors.Is(err, service.ErrServiceTokenName):
+		return apperrors.ValidationError(fmt.Sprintf("Give the token a name of up to %d characters.", service.ServiceTokenNameMax), "name")
+	case errors.Is(err, service.ErrServiceTokenExpiry):
+		return apperrors.ValidationError("A token expires in the future, at most a year from now.", "expiresAt")
+	case errors.Is(err, service.ErrServiceTokenLimit):
+		return apperrors.Conflict(fmt.Sprintf("A service account has at most %d live tokens. Revoke one first.", service.ServiceTokenMaxLive))
+	case errors.Is(err, service.ErrServiceTokenNotFound):
+		return apperrors.NotFound("Token not found.")
 	}
 	return nil
 }
