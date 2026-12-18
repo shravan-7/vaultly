@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -59,7 +59,6 @@ export function SecretForm({
   const [dirty, setDirty] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const backHref = secret ? `/vaults/${vault.id}/secrets/${secret.id}` : `/vaults/${vault.id}`;
-  const onDirtyChange = useCallback(setDirty, []);
 
   // Leaving with unsaved values loses them — the browser gets its say on
   // refresh and close; in-app paths get the dialog below.
@@ -98,7 +97,7 @@ export function SecretForm({
           type={type}
           secret={secret}
           onChangeType={secret ? undefined : () => setType(null)}
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={setDirty}
           onRequestClose={() => (dirty ? setConfirmingDiscard(true) : router.back())}
         />
       ) : (

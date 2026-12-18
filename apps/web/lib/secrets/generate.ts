@@ -27,7 +27,7 @@ export function generateSecretValue(length: number = GENERATED_VALUE_LENGTH): st
     crypto.getRandomValues(bytes);
     for (const b of bytes) {
       if (b >= bound) continue;
-      chars.push(CHARSET[b % CHARSET.length]!);
+      chars.push(CHARSET.charAt(b % CHARSET.length));
       if (chars.length === length) break;
     }
   }
