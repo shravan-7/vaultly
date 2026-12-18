@@ -2,7 +2,7 @@
 
 ## Overview
 
-The API service (`apps/api/`) is a Go 1.23+ backend that provides a REST API and WebSocket server for Vaultly. It handles authentication, authorization, secret encryption/decryption, background job processing, and real-time notifications.
+The API service (`apps/api/`) is a Go 1.23+ backend that provides the REST API for Vaultly. It handles authentication, authorization, secret encryption/decryption and background job processing. Live updates are planned as server-sent events through Redis pub/sub (Slice 10.5); there is no WebSocket server.
 
 **Binary entrypoints:**
 - `cmd/api/main.go` — HTTP server on port 8080
@@ -56,10 +56,10 @@ The API service (`apps/api/`) is a Go 1.23+ backend that provides a REST API and
 
 ```
 Handler → Service → Repository → Database
-     ↓         ↓
-   Crypto   WebSocket Hub
-     ↓         ↓
-   Email    Jobs Queue
+     ↓
+   Crypto
+     ↓
+   Email · Jobs Queue
 ```
 
 ### Handler Layer (`internal/api/handler/`)
@@ -108,7 +108,6 @@ Handler → Service → Repository → Database
 ### Supporting Layers
 
 - **Crypto** (`internal/crypto/`) — AES-256-GCM encryption/decryption
-- **WebSocket Hub** (`internal/websocket/`) — In-memory connection management
 - **Mail** (`internal/mail/`) — the sealing `Outbox` (API side, queues
   `email:send`), the `Dispatcher` (worker side), templates, and the Resend and
   SMTP (local Mailpit) senders. ADR-040.
@@ -223,16 +222,11 @@ Cron jobs (registered in `internal/worker/scheduler/`):
 
 ---
 
-## WebSocket Hub
+## Live Updates
 
-In-memory fan-out for real-time updates:
-
-- `BroadcastToWorkspace(ws_id, msg)` — All connected users in workspace
-- `BroadcastToUser(user_id, msg)` — Specific user across all connections
-- `BroadcastToRole(ws_id, role, msg)` — All admins/owners in workspace
-- `DisconnectUser(user_id)` — Close all connections for a user
-
-**Scale-out path (post-v1):** Redis pub/sub adapter
+None yet: the web app polls. Slice 10.5 adds server-sent events, published
+through Redis pub/sub so any API instance can serve them. The in-memory
+WebSocket hub of the original plan was dropped (docs/MILESTONES.md).
 
 ---
 
@@ -282,7 +276,6 @@ Append-only `audit_logs` table. Every secret interaction, access change, and con
 | Services | `internal/service/` |
 | Worker tasks | `internal/worker/tasks/` |
 | Crypto | `internal/crypto/` |
-| WebSocket hub | `internal/websocket/hub.go` |
 
 ---
 

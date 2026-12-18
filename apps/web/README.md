@@ -1,6 +1,6 @@
 # Vaultly Web
 
-Next.js 15 frontend for Vaultly. Provides vault management, secret viewing, access request workflows, and real-time notifications.
+Next.js 16 frontend for Vaultly. Provides vault management, secret viewing, access request workflows, the audit log and account settings.
 
 ---
 
@@ -15,7 +15,6 @@ Next.js 15 frontend for Vaultly. Provides vault management, secret viewing, acce
 | Data Fetching    | TanStack Query + Next.js fetch |
 | Forms            | React Hook Form + Zod          |
 | HTTP Client      | Axios                          |
-| WebSocket        | Native browser WebSocket API   |
 
 ---
 
@@ -30,7 +29,7 @@ apps/web/
 │   │   ├── signin/page.tsx
 │   │   └── signup/page.tsx
 │   ├── (app)/                # Authenticated app shell
-│   │   ├── layout.tsx        # Sidebar + topbar + WS Provider
+│   │   ├── layout.tsx        # Sidebar + topbar
 │   │   ├── dashboard/
 │   │   ├── vaults/
 │   │   ├── audit-log/
@@ -44,7 +43,6 @@ apps/web/
 │   └── features/             # Domain-specific components
 ├── lib/
 │   ├── api.ts                # Axios instance + interceptors
-│   ├── websocket.ts          # WS client + reconnect logic
 │   └── store/                # Zustand stores
 ├── hooks/                    # Custom React hooks
 ├── types/                    # Shared TypeScript types
@@ -138,26 +136,17 @@ If session expired: call /auth/refresh server-side
     ↓
 Server Component fetches initial data
     ↓
-Client Component mounts with Zustand + TanStack Query + WebSocket
+Client Component mounts with Zustand + TanStack Query
 ```
 
 The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie managed by middleware. Access tokens live in memory only (Zustand store).
 
-### WebSocket Integration
+### Live updates
 
-Real-time notifications use the native WebSocket API:
-
-```typescript
-// lib/websocket.ts
-const ws = new WebSocket(`${WS_URL}/ws?token=${accessToken}`);
-
-ws.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  // Handle: access_request.approved, member.joined, etc.
-};
-```
-
-Reconnect strategy: Exponential backoff starting at 1s, capped at 30s.
+There is no live channel yet. Views that change under you poll with
+TanStack Query's `refetchInterval` (the access-request badge and the
+dashboard's counts every minute) and refetch when opened again. Server-sent
+events are planned in Slice 10.5 (docs/MILESTONES.md).
 
 ---
 
@@ -184,7 +173,7 @@ export default async function HomePage() {
 Use for:
 
 - Interactive forms (signin, secret creation)
-- Real-time data (WebSocket, polling)
+- Data that refreshes (polling)
 - User-specific state (Zustand stores)
 
 ```typescript

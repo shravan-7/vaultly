@@ -12,7 +12,7 @@
 3. [Request Lifecycle (API)](#3-request-lifecycle-api)
 4. [Layered Architecture (Go)](#4-layered-architecture-go)
 5. [Worker & Background Jobs](#5-worker--background-jobs)
-6. [WebSocket Hub Design](#6-websocket-hub-design)
+6. [Live Updates](#6-live-updates)
 7. [Tenant Isolation Strategy](#7-tenant-isolation-strategy)
 8. [Next.js Frontend Architecture](#8-nextjs-frontend-architecture)
 9. [Data Flow: Secret Create](#9-data-flow-secret-create)
@@ -30,7 +30,6 @@ graph TD
     subgraph Client["Browser Client — Next.js 15 · React · TypeScript"]
         SC["Server Components"]
         CC["Client Components"]
-        WSC["WebSocket Client"]
     end
 
     subgraph API["Go API Server — :8080"]
@@ -38,7 +37,6 @@ graph TD
         SVC["Service Layer"]
         REPO["Repository Layer"]
         CRYPTO["Crypto Layer — AES-256-GCM"]
-        WSHUB["WebSocket Hub"]
     end
 
     subgraph Data["Data Stores"]
@@ -52,7 +50,6 @@ graph TD
     end
 
     Client -- "HTTPS" --> API
-    WSC -- "WSS" --> WSHUB
     API --> PG
     API --> REDIS
     REDIS --> WORKER
@@ -65,10 +62,10 @@ graph TD
 
 | Service    | Language      | Entry Point          | Exposed Port | Role                                     |
 | ---------- | ------------- | -------------------- | ------------ | ---------------------------------------- |
-| `api`      | Go            | `cmd/api/main.go`    | `8080`       | HTTP REST API + WebSocket server         |
+| `api`      | Go            | `cmd/api/main.go`    | `8080`       | HTTP REST API                            |
 | `worker`   | Go            | `cmd/worker/main.go` | None         | Background job consumer + cron scheduler |
 | `migrate`  | Go            | `cmd/migrate/main.go` | None        | One-shot, as the DB owner: migrations and the app role (ADR-057) |
-| `caddy`    | Caddy         | `deploy/Caddyfile`   | `80`, `443`  | HTTPS, routes `/api/*` and `/ws/*` to `api`, the rest to `web` |
+| `caddy`    | Caddy         | `deploy/Caddyfile`   | `80`, `443`  | HTTPS, routes `/api/*` to `api`, the rest to `web` |
 | `web`      | Next.js       | `app/` (App Router)  | `3000`       | Frontend — SSR + client SPA              |
 | `postgres` | PostgreSQL 16 | —                    | `5432`       | Primary relational database              |
 | `redis`    | Redis 7       | —                    | `6379`       | Job queue, cache, ephemeral state        |
@@ -152,7 +149,6 @@ graph LR
     Service --> Crypto
     Service --> Storage["S3 Storage"]
     Service --> Email["Email Jobs"]
-    Service --> Hub["WebSocket Hub"]
 ```
 
 The handler never touches the repository directly. The repository never calls the service. This means:
@@ -212,49 +208,23 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 
 ---
 
-## 6. WebSocket Hub Design
+## 6. Live Updates
 
-The hub manages all active WebSocket connections in memory. Each connection is associated with a `user_id` and `workspace_id`.
+There is no live channel today. The web app polls what can change under it:
+TanStack Query refetches the access-request badge, the dashboard's counts and
+similar views on an interval (usually a minute), and every view refetches
+when it is opened again.
 
-```mermaid
-graph TD
-    subgraph HUB["WS Hub — internal/websocket/hub.go"]
-        STORE["clients: map[workspace_id]map[user_id]*Client"]
-        CH_REG["register chan *Client"]
-        CH_UNREG["unregister chan *Client"]
-        CH_BC["broadcast chan Message"]
-        LOOP["Run() — select loop\nroutes each channel event"]
-    end
+Live updates are planned as Slice 10.5 (docs/MILESTONES.md): notifications
+and on-screen changes over **server-sent events**, authenticated like any
+request, with events published through **Redis pub/sub** so they reach a
+user on any API instance. Removing someone from a workspace or signing them
+out ends their stream at once, and the app works the same, a little later,
+while the stream is down.
 
-    subgraph CLIENT["Client — per WebSocket connection"]
-        META["user_id · workspace_id"]
-        SEND["send chan []byte"]
-        CONN["conn *ws.Conn"]
-        WP["writePump() — send chan → ws write"]
-        RP["readPump() — ping/pong · disconnect detect"]
-    end
-
-    subgraph SVC["Service Layer"]
-        BC_WS["BroadcastToWorkspace(ws_id, msg)"]
-        BC_U["BroadcastToUser(user_id, msg)"]
-        BC_R["BroadcastToRole(ws_id, role, msg)"]
-        DISC["DisconnectUser(user_id)"]
-    end
-
-    CLIENT -- "register on connect" --> CH_REG
-    CLIENT -- "unregister on disconnect" --> CH_UNREG
-    SVC --> CH_BC
-    SVC --> DISC
-```
-
-**Fan-out targeting:**
-
-- `BroadcastToWorkspace(id, msg)` — sends to all connected users in a workspace (e.g. `member.joined`)
-- `BroadcastToUser(id, msg)` — sends to a specific user across all their connections (e.g. `access_request.approved`)
-- `BroadcastToRole(ws_id, role, msg)` — sends to all admins/owners in a workspace (e.g. `access_request.new`)
-- `DisconnectUser(id)` — closes all connections for a user (called on member removal)
-
-**Scale-out path (post-v1):** Replace the in-memory `clients` map with a Redis pub/sub adapter. Each API instance subscribes to its workspace channels. The service layer publishes to Redis instead of calling the hub directly. The hub receives from Redis and fans out to local connections.
+The in-memory WebSocket hub this section once described was never built: it
+was written for a hosted service and would have tied the API to a single
+instance (MILESTONES.md, "Changes from the original plan").
 
 ---
 
@@ -313,7 +283,7 @@ apps/web/app/
 │   └── signup/page.tsx       ← Client Component
 │
 ├── (app)/                    ← Route group — authenticated app shell
-│   ├── layout.tsx            ← Sidebar + topbar + WS Provider (Server+Client)
+│   ├── layout.tsx            ← Sidebar + topbar (Server+Client)
 │   ├── dashboard/page.tsx
 │   ├── vaults/
 │   │   ├── page.tsx          ← Vault list
@@ -357,7 +327,7 @@ flowchart TD
     REFRESH_OK{"Refresh\nsuccessful?"}
     LOGIN(["Redirect to /signin"])
     SC["Server Component\nfetches initial data with token"]
-    CC(["Client Component mounts\nZustand · TanStack Query · WebSocket"])
+    CC(["Client Component mounts\nZustand · TanStack Query"])
 
     NAV --> MW --> MISSING
     MISSING -- "missing" --> LOGIN
@@ -473,11 +443,11 @@ flowchart TD
 
 ## 13. Scale-Out Notes
 
-Vaultly v1 is designed for a **single-instance deployment** (one API container, one worker container). The self-hosted Compose stack (`deploy/`, [SELF_HOSTING.md](SELF_HOSTING.md); Slice 6.3) is that deployment: Caddy terminates HTTPS and routes `/api/*` and `/ws/*` to the API and everything else to the web app on the same origin; a one-shot `migrate` container applies migrations and the app role's grants as the database owner before the API and worker start as `vaultly_app` (ADR-039). The following notes document what changes if scale-out becomes necessary:
+Vaultly is designed for a **single-instance deployment** (one API container, one worker container). The self-hosted Compose stack (`deploy/`, [SELF_HOSTING.md](SELF_HOSTING.md); Slice 6.3) is that deployment: Caddy terminates HTTPS and routes `/api/*` to the API and everything else to the web app on the same origin; a one-shot `migrate` container applies migrations and the app role's grants as the database owner before the API and worker start as `vaultly_app` (ADR-039). The following notes document what changes if scale-out becomes necessary:
 
-| Concern           | v1 Approach                              | Scale-Out Path                                                                 |
+| Concern           | Today                                    | Scale-Out Path                                                                 |
 | ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| WebSocket fan-out | In-memory hub on single API instance     | Redis pub/sub adapter; each instance subscribes to workspace channels          |
+| Live updates      | None yet; the web app polls              | Slice 10.5: server-sent events through Redis pub/sub, so any instance serves them |
 | Session state     | Stateless JWT; refresh token in Postgres | No change needed — already stateless                                           |
 | Job queue         | Single asynq worker                      | Multiple worker containers; asynq handles concurrent consumers via Redis       |
 | Rate limiting     | Redis-backed (already distributed)       | No change needed                                                               |
@@ -486,4 +456,4 @@ Vaultly v1 is designed for a **single-instance deployment** (one API container, 
 
 ---
 
-_End of Document — Vaultly ARCHITECTURE.md v1.0_
+_End of Document — Vaultly ARCHITECTURE.md_

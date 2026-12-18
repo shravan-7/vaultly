@@ -334,7 +334,6 @@ None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which
 
 | Variable             | Type     | Required | Default | Visible in browser | Description                                                                                                                                                          |
 | -------------------- | -------- | -------- | ------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_WS_URL` | `string` | Yes      | —       | **Yes**            | WebSocket URL of the Go API. Example: `ws://localhost:8080/ws` (dev), `wss://api.vaultly.com/ws` (prod). Used by the browser WebSocket client in `lib/websocket.ts`. |
 
 ---
 
@@ -443,7 +442,6 @@ Quick reference — all variables, their service, and whether they are required.
 | `NEXT_PUBLIC_API_URL`                | web         | ❌       |
 | `APP_WEB_URL`                        | web         | ❌       |
 | `API_URL_INTERNAL`                   | web         | ❌       |
-| `NEXT_PUBLIC_WS_URL`                 | web         | ✅       |
 | `NEXT_PUBLIC_APP_NAME`               | web         | ❌       |
 | `NEXT_PUBLIC_APP_URL`                | web         | ✅       |
 | `SOURCE_URL`                         | web         | ❌       |

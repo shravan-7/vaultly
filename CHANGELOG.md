@@ -40,6 +40,10 @@ refuses a tag without one.
   new append-only instance audit log and in their workspaces' logs; owners
   and admins set two-factor up again at their next sign-in. See
   docs/SELF_HOSTING.md §11.
+- `make seed` fills a local database with a demo workspace: an account
+  for each role, three vaults with a secret of every type, grants, a
+  share link and a pending access request (Slice 7.6). CONTRIBUTING.md
+  explains it and how to find good first issues.
 
 ### Security
 
@@ -54,6 +58,10 @@ refuses a tag without one.
 
 ### Changed
 
+- Caddy no longer routes `/ws/*` to the API: there never was a WebSocket
+  endpoint. Live updates are planned over server-sent events under
+  `/api` (Slice 10.5), and the docs now say so instead of describing a
+  WebSocket hub, a hosted service or "v1" limits.
 - The web app is re-authored end to end in the "Kept Quietly" world: a
   dark-pastel console and marketing surface (sage lead, lavender
   secondary, quiet state words instead of status dots, reveal as the one

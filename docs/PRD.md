@@ -29,7 +29,7 @@
 10. [Secret Management](#10-secret-management)
 11. [Access Request & Approval Workflow](#11-access-request--approval-workflow)
 12. [Audit Log System](#12-audit-log-system)
-13. [Real-Time Notifications (WebSockets)](#13-real-time-notifications-websockets)
+13. [Live Updates](#13-live-updates)
 14. [Email Notifications](#14-email-notifications)
 15. [File Export & Storage](#15-file-export--storage)
 16. [Deployment & Licensing](#16-deployment--licensing)
@@ -62,19 +62,19 @@ The project is structured as a **monorepo** containing a Go API backend, a Next.
 - Provide a secure, auditable credential store for individuals and teams
 - Enforce strict tenant isolation — zero data bleed between organisations
 - Make secret lifecycle management (create, version, expire, delete) first-class
-- Deliver a real-time experience for approval workflows and team activity
+- Tell people promptly about approvals and team activity: by email today, in the app and their own tools in Milestone 10
 - Demonstrate production-grade Go backend patterns end-to-end
 - Be easy to self-host: one machine, Docker Compose, Postgres and Redis; every external service optional
 
-### Non-Goals (v1)
+### Non-Goals
 
-- Mobile app (web only)
-- Secret injection into CI/CD pipelines (e.g. GitHub Actions integration)
-- A hosted (multi-tenant SaaS) offering run by the project
-- Hardware security module (HSM) or KMS-backed encryption
-- Slack / Teams bot notifications
-- Plans, billing or usage limits by tier — every instance is unlimited (ADR-056)
+Decided against (docs/MILESTONES.md, "Out of Scope"):
+
+- Client-side (zero-knowledge) encryption: Vaultly encrypts on the server, for an operator who is also the customer (ADR-056)
 - Field-level secret encryption (single encrypted blob per version, by design)
+- A hosted Vaultly run by the project (possible later under the same license, after the security review and KMS work)
+- A mobile app and translations, not before 1.0
+- Plans, billing or usage limits by tier — every instance is unlimited (ADR-056)
 
 ---
 
@@ -139,7 +139,7 @@ graph TD
 
 **Two backend containers** share the same Go module but have different entrypoints:
 
-- `cmd/api/main.go` — HTTP + WebSocket server
+- `cmd/api/main.go` — HTTP API server
 - `cmd/worker/main.go` — asynq job consumer + cron scheduler
 
 This keeps the codebase unified (shared service, repository, and crypto layers) while allowing independent restarts of the worker without touching the API.
@@ -183,7 +183,6 @@ This keeps the codebase unified (shared service, repository, and crypto layers) 
 | Server + client data fetching | TanStack Query + Next.js `fetch` |
 | Forms                         | React Hook Form + Zod            |
 | HTTP client                   | Axios (client components)        |
-| WebSocket                     | Native browser WebSocket API     |
 
 **Why Next.js 15 over Vite + React:**
 
@@ -211,7 +210,7 @@ vaultly/                              ← repo root
 │   ├── api/                          ← Go backend
 │   │   ├── cmd/
 │   │   │   ├── api/
-│   │   │   │   └── main.go           ← HTTP + WS server entrypoint
+│   │   │   │   └── main.go           ← HTTP server entrypoint
 │   │   │   └── worker/
 │   │   │       └── main.go           ← asynq worker entrypoint
 │   │   ├── internal/
@@ -228,7 +227,6 @@ vaultly/                              ← repo root
 │   │   │   ├── worker/
 │   │   │   │   ├── tasks/            ← asynq task definitions & handlers
 │   │   │   │   └── scheduler/        ← cron job registrations
-│   │   │   ├── websocket/            ← hub, client, message types
 │   │   │   ├── email/
 │   │   │   │   ├── templates/        ← html/template files per email type
 │   │   │   │   └── sender.go
@@ -256,7 +254,7 @@ vaultly/                              ← repo root
 │       │   │   ├── page.tsx          ← homepage
 │       │   ├── (auth)/               ← login, register, magic link
 │       │   ├── (app)/                ← authenticated layout
-│       │   │   ├── layout.tsx        ← sidebar, nav, WS provider
+│       │   │   ├── layout.tsx        ← sidebar, nav
 │       │   │   ├── dashboard/
 │       │   │   ├── vaults/
 │       │   │   ├── audit-log/
@@ -272,7 +270,6 @@ vaultly/                              ← repo root
 │       │   └── features/             ← domain-specific components
 │       ├── lib/
 │       │   ├── api.ts                ← Axios instance + interceptors
-│       │   ├── websocket.ts          ← WS client + reconnect logic
 │       │   └── store/                ← Zustand stores
 │       ├── hooks/                    ← custom React hooks
 │       ├── types/                    ← shared TypeScript types
@@ -314,7 +311,7 @@ The following documents must be completed **before Milestone 1 coding begins**. 
 | **`DATABASE_SCHEMA.md`** | M1, M4  | Full SQL DDL — every table, column type, constraint, index, and FK. Drives all migrations and `sqlc` query files. Must be finalised before the first migration is written.         |
 | **`SECURITY.md`**        | M2, M4  | AES-256-GCM design (key source, nonce strategy, storage format), token lifecycle (JWT + refresh rotation), 2FA flows, share link threat model, and key rotation (M6).  |
 | **`API_SPEC.md`**        | M2–M10  | Every endpoint — method, path, auth requirement, request body, response shape, error codes. Frontend and backend must agree on this contract before either side builds against it. |
-| **`ARCHITECTURE.md`**    | M1      | Expanded system diagram, data flow narrative, WebSocket hub design, worker task flow, tenant isolation strategy, scale-out notes.                                                  |
+| **`ARCHITECTURE.md`**    | M1      | Expanded system diagram, data flow narrative, live updates (planned), worker task flow, tenant isolation strategy, scale-out notes.                                                  |
 | **`docs/adr/`**          | ongoing | Architecture Decision Records (ADRs). Individual files per decision; new entries added as major choices are made during development.                                              |
 
 **Recommended writing order:**
@@ -437,7 +434,7 @@ Common metadata on all secrets (plaintext — not sensitive, used for display an
 
 - `expires_at` optional and custom per-secret — no system default
 - Daily cron at 00:00 UTC transitions secrets past their `expires_at` to `status = expired`
-- 7 days before expiry: email + WebSocket notification to creator and vault admins
+- 7 days before expiry: email to the workspace's owners and admins (Slice 5.3); in-app notifications come with Milestone 10
 - Expired secrets remain readable by authorised users (UI shows a banner) but access requests against them are blocked
 - Expired secrets are not auto-deleted
 
@@ -483,7 +480,7 @@ stateDiagram-v2
 
 ### 11.3 Notifications Triggered
 
-| Event             | Real-time (WS)    | Email             |
+| Event             | In-app (M10)      | Email             |
 | ----------------- | ----------------- | ----------------- |
 | Request submitted | All online admins | All admins        |
 | Request approved  | Requesting member | Requesting member |
@@ -557,43 +554,18 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 
 ---
 
-## 13. Real-Time Notifications (WebSockets)
+## 13. Live Updates
 
-### 13.1 Architecture
+There is no live channel yet: the web app polls what can change under it
+(the access-request badge and the dashboard's counts every minute) and
+refetches a view when it is opened again.
 
-- Single `/ws` endpoint on the Go API server
-- Auth: JWT passed as `?token=` query param on the WebSocket handshake (Bearer header not supported by browser WebSocket API)
-- In-memory connection hub per API instance — sufficient for single-instance v1
-- Scale-out path (documented, not built): replace hub with Redis pub/sub adapter
-- Client reconnects with exponential backoff (max 30s interval)
-
-### 13.2 Events Pushed to Client
-
-| Event                     | Recipients                                                |
-| ------------------------- | --------------------------------------------------------- |
-| `access_request.new`      | All online Admins/Owners in the workspace                 |
-| `access_request.approved` | Requesting member                                         |
-| `access_request.rejected` | Requesting member                                         |
-| `access.revoked`          | Member whose grant was revoked                            |
-| `secret.expiry_warning`   | Secret creator + vault admins                             |
-| `member.joined`           | All online members in the workspace                       |
-| `member.removed`          | The removed member (triggers force-disconnect + redirect) |
-| `vault.updated`           | All members with access to that vault                     |
-
-### 13.3 Message Envelope
-
-```json
-{
-  "type": "access_request.approved",
-  "payload": {
-    "vault_id": "uuid",
-    "vault_name": "Production",
-    "approved_by": "Jane Admin",
-    "expires_at": "2026-05-17T10:00:00Z"
-  },
-  "sent_at": "2026-05-16T10:00:00Z"
-}
-```
+Live updates are planned as Slice 10.5: notifications and on-screen changes
+over **server-sent events**, authenticated like any request, published
+through **Redis pub/sub** so they reach a user on any API instance. Removing
+someone from a workspace or signing them out ends their stream at once. The
+in-memory WebSocket hub this section once specified was written for a hosted
+service and was dropped (MILESTONES.md, "Changes from the original plan").
 
 ---
 
@@ -684,7 +656,6 @@ There are **no plans, tiers or billing**. Every instance has every feature, with
 | -------------------------------------------- | ----------------- | ----------------------- |
 | All authenticated API endpoints              | 300 req/min/user  | `RATE_LIMIT_USER_RPM`   |
 | Auth endpoints (login, register, magic link) | 10 req/min per IP | `RATE_LIMIT_AUTH_RPM`   |
-| WebSocket concurrent connections             | 10 per user       | —                       |
 
 Rate limit headers on every response:
 
@@ -842,9 +813,6 @@ POST   /api/v1/share/:token/unlock     (public — password submission)
 # Audit Log
 GET    /api/v1/audit-logs
 POST   /api/v1/audit-logs/export
-
-# WebSocket
-GET    /ws?token=<jwt>
 ```
 
 ---
@@ -930,15 +898,20 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 
 ### Milestone Overview
 
-| Milestone | Goal | Duration | Status |
-|-----------|------|----------|--------|
-| **M1** | MVP: Personal Password Manager | 4 weeks | ✅ Complete |
-| **M2** | Team Collaboration | 3 weeks | 📋 Planned |
-| **M3** | Access Control & Governance | 3 weeks | 📋 Planned |
-| **M4** | Security Hardening | 2 weeks | 📋 Planned |
-| **M5** | Advanced Features | 3 weeks | 📋 Planned |
-| **M6** | Open Source & Self-Hosting | 4 weeks | 📋 Planned |
-| **M7** | Real-Time Notifications | 2 weeks | 📋 Planned |
+| Milestone | Goal | Status |
+|-----------|------|--------|
+| **M1** | MVP: Personal Password Manager | ✅ Complete |
+| **M2** | Team Collaboration | ✅ Complete |
+| **M3** | Access Control & Governance | ✅ Complete |
+| **M4** | Security Hardening | ✅ Complete |
+| **M5** | Advanced Features | ✅ Complete |
+| **M6** | Open Source & Self-Hosting | ✅ Complete (v0.1.0) |
+| **M7** | Hardening & Self-Service | 🚧 In progress (v0.2.0) |
+| **M8** | Programmatic Access | 📋 Planned (v0.3.0) |
+| **M9** | Onboarding & Administration | 📋 Planned (v0.4.0) |
+| **M10** | Notifications & Integrations | 📋 Planned (v0.5.0) |
+| **M11** | Operations & Scale | 📋 Planned (v0.6.0) |
+| **M12** | Road to 1.0 | 📋 Planned (v1.0.0) |
 
 ### Milestone 1: MVP — Personal Password Manager (4 weeks)
 
@@ -1025,18 +998,14 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 - Vault Export (encrypted ZIP, .env; local disk or S3-compatible storage)
 - Releases (versioned images, changelog, upgrade and backup guide)
 
-### Milestone 7: Real-Time Notifications (2 weeks)
+### Milestones 7–12
 
-**Goal:** Real-time updates for team collaboration activities.
-
-**Vertical Slices:**
-- WebSocket Hub (in-memory connection manager)
-- WS Authentication (JWT handshake, ping/pong)
-- Event Broadcasting (member, secret, vault, access events)
-- Frontend WS Client (reconnect logic, toast notifications)
-- Force Disconnect (close connections on member removal)
-
-**Events:** Member joined/removed, secret updated, vault created/deleted, access approved/rejected.
+The plan after the open-source release (M7 Hardening & Self-Service, M8
+Programmatic Access, M9 Onboarding & Administration, M10 Notifications &
+Integrations, M11 Operations & Scale, M12 Road to 1.0) is kept in
+[MILESTONES.md](MILESTONES.md) and ROADMAP.md, not repeated here. The
+original real-time WebSocket milestone was replaced by M10, with live
+updates over server-sent events (Slice 10.5).
 
 ### Documentation
 
@@ -1067,19 +1036,17 @@ Seed entries — full ADR format in `docs/adr/` (individual files, numbered sequ
 
 ## 24. Out of Scope
 
-Explicitly excluded from v1, documented for future consideration:
+Decided against, so they aren't re-argued without new reasons (the same list
+as [MILESTONES.md](MILESTONES.md)):
 
-- **A hosted Vaultly** — possible later under the same license, after an audit and KMS work
-- **KMS / HSM key management**
-- **CI/CD secret injection** — no GitHub Actions / GitLab CI integration
-- **Mobile app**
-- **Slack / Teams notifications**
-- **Secret import** — no CSV import from 1Password, LastPass, Bitwarden
-- **SAML / SSO** for enterprise orgs
-- **IP allowlist** per workspace
-- **Redis pub/sub WebSocket scale-out** — documented as scale path, not built
-- **Field-level secret encryption** — single blob model chosen
+- **Client-side (zero-knowledge) encryption** — Vaultly encrypts on the server (ADR-056)
+- **Field-level secret encryption or a table per secret type** — single blob model chosen (ADR-002)
+- **A hosted Vaultly** — possible later under the same license, after the security review and KMS work
+- **A mobile app** and **translations** — not before 1.0
+- **HSMs** other than through a KMS (Slice 12.1)
+
+Once listed here and now planned: KMS (12.1), CI/CD secret access (Milestone 8), secret import (9.1), chat notifications (10.3), SSO through OIDC (9.4), IP allowlists (12.3) and live updates (10.5).
 
 ---
 
-_End of Document — Vaultly PRD v1.2_
+_End of Document — Vaultly PRD_

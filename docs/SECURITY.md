@@ -17,8 +17,8 @@
 7. [Transport Security](#7-transport-security)
 8. [Tenant Isolation](#8-tenant-isolation)
 9. [Audit & Observability](#9-audit--observability)
-10. [Known Limitations (v1)](#10-known-limitations-v1)
-11. [Post-v1 Roadmap](#11-post-v1-roadmap)
+10. [Known Limitations](#10-known-limitations)
+11. [Security Roadmap](#11-security-roadmap)
 
 ---
 
@@ -49,7 +49,7 @@
 | **Insider threat**                    | Malicious admin with legitimate access                               | Immutable audit log, per-action logging, CSV export trail         |
 | **Share link interception**           | Attacker obtains a cross-org share link URL                          | Optional password protection, short TTLs, view limits, revocation |
 
-### Out of Scope for v1
+### Out of Scope
 
 - Physical access attacks
 - Supply chain attacks on Go modules or npm packages
@@ -233,7 +233,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054).
 | User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
 | User signs one session out    | `DELETE /users/me/sessions/{id}` (Slice 7.3, ADR-063): that family's refresh tokens revoked and marked `signed_out_at`; its access tokens stop at once (below). "Sign out everywhere else" does the same for every family but the caller's. The signed-out browser's next refresh is refused as invalid, not treated as a replay, so it ends nothing else |
 | User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction |
-| Admin removes member          | All sessions ended; active WS connection force-closed _(flow not built yet; must call `SessionRevoker`)_ |
+| Admin removes member          | All sessions ended _(flow not built yet; must call `SessionRevoker`)_. When live updates arrive (Slice 10.5), their stream ends too |
 | Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh (another tab, or a response the browser never got). It gets the same successor back (kept in Redis, sealed under a key derived from the old token), or `409 refresh_superseded` if that's gone, without ending anything (ADR-037) |
 | 2FA disabled                  | All sessions ended; re-login required _(flow not built yet; must call `SessionRevoker`)_ |
 
@@ -557,8 +557,8 @@ User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet 
 ## 7. Transport Security
 
 - All communication between the browser and the API must use **HTTPS** in staging and production. HTTP is only permitted in local development.
-- WebSocket connections use **WSS** (WebSocket Secure) in staging and production.
-- The Go API server itself does not terminate TLS in v1 — TLS termination is handled by the reverse proxy in front of it: Caddy in the self-hosted Compose stack (`deploy/`, automatic HTTPS), or any other (an AWS ALB, Cloudflare, etc.).
+- There is no WebSocket endpoint. Live updates (Slice 10.5) are planned as server-sent events over the same HTTPS origin, authenticated like any request.
+- The Go API server itself does not terminate TLS — TLS termination is handled by the reverse proxy in front of it: Caddy in the self-hosted Compose stack (`deploy/`, automatic HTTPS), or any other (an AWS ALB, Cloudflare, etc.).
 - The `Secure` flag on the refresh token cookie ensures it is only sent over HTTPS.
 - The `SameSite=Strict` flag on the refresh token cookie prevents it from being sent in cross-site requests, mitigating CSRF attacks on the refresh endpoint.
 - CORS is restricted to the origins listed in `APP_CORS_ORIGINS` — no wildcard origins in production.
@@ -642,23 +642,22 @@ Service methods also check the caller's role (ADR-042):
 
 ---
 
-## 10. Known Limitations (v1)
+## 10. Known Limitations
 
-These are accepted limitations in v1, documented for awareness:
+These are accepted limitations today, documented for awareness:
 
-| Limitation                        | Risk                                                           | Mitigation in v1                                               | Post-v1 Plan                                                                       |
+| Limitation                        | Risk                                                           | Mitigation today                                               | Plan                                                                               |
 | --------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Single master encryption key      | If the active master key is compromised, all secrets are at risk until rotated | Key loaded from env only; never in DB; online rotation (§2.2a, ADR-058) | KMS integration                                          |
 | Rotation doesn't reach backups    | Backups taken before a rotation still open with the old key    | Documented: destroy or protect older backups after a leak      | —                                                                                  |
 | No KMS / HSM                      | Key management is operational, not cryptographic               | Env var loaded at startup; secrets manager recommended in prod | AWS KMS or HashiCorp Vault for key derivation                                      |
-| In-memory WS hub                  | Single API instance; no horizontal scaling of real-time events | Sufficient for v1 scale                                        | Redis pub/sub adapter for multi-instance deployments                               |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
 | bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
 | Backup code recovery              | Someone who lost every second factor needs the operator        | `migrate reset-2fa` (§4.4, ADR-064), audited in the instance log | Instance admins reset it from the app (Slice 9.3)                                 |
 
 ---
 
-## 11. Post-v1 Roadmap
+## 11. Security Roadmap
 
 In priority order:
 
@@ -668,11 +667,10 @@ In priority order:
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
 5. **SAML / SSO** — enterprise identity provider integration.
 6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins get it in the app in Slice 9.3.
-7. **Redis pub/sub WebSocket scale-out** — multi-instance real-time events.
-8. **Penetration test** — third-party security audit before any hosted offering (ADR-056).
+7. **Penetration test** — a third-party security audit of the code and the self-hosted stack (ADR-056).
 
 Vulnerability reports: see the root [SECURITY.md](../SECURITY.md) policy.
 
 ---
 
-_End of Document — Vaultly SECURITY.md v1.0_
+_End of Document — Vaultly SECURITY.md_

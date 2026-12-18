@@ -17,9 +17,9 @@ All primary users work in technical environments (IDEs, terminals, dashboards) a
 
 ## Product Purpose
 
-Vaultly is a secure, team-oriented credential and secret sharing SaaS. Teams store, share, and audit access to sensitive credentials — API keys, passwords, SSH keys, environment configs, database credentials — organized in project vaults, encrypted at rest with AES-256-GCM at the application layer, with role-based permissions and immutable audit logging of every interaction.
+Vaultly is open-source (AGPL-3.0-only), self-hosted credential and secret sharing for teams. Teams store, share, and audit access to sensitive credentials — API keys, passwords, SSH keys, environment configs, database credentials — organized in project vaults, encrypted at rest with AES-256-GCM at the application layer, with role-based permissions and immutable audit logging of every interaction.
 
-Success means: teams stop moving secrets through chat, email, and unencrypted spreadsheets without losing speed. The product is a **pre-launch commercial SaaS** — it is intended for real teams and real onboarding, pricing, and trust decisions, using only evidence that actually exists today.
+Success means: teams stop moving secrets through chat, email, and unencrypted spreadsheets without losing speed. The product is **open source and self-hosted** (ADR-056): an operator runs it on their own machine under their own master key, and there are no plans, pricing or hosted offering. It is intended for real teams and real trust decisions, using only evidence that actually exists today.
 
 ## Positioning
 
@@ -30,28 +30,27 @@ Success means: teams stop moving secrets through chat, email, and unencrypted sp
 - Daily use happens inside technical workflows: IDE side-panels, terminal splits, dense dashboards on large monitors. High information density is acceptable when organized.
 - Core loops: create/version/rotate secrets; request access → admin approval (optionally time-limited) → retrieve; share via link cross-org with optional password; review audit trails for compliance.
 - Recipients of share links are outside the product's accounts entirely — the share page is their only Vaultly surface.
-- Real-time notifications (WebSocket) and email carry approval workflow and team activity.
-- Pre-launch stage: marketing, onboarding, pricing, and share pages are first-impression surfaces for teams with no prior trust in the product.
+- Email carries approval workflow and team activity today; in-app notifications and live updates (server-sent events) come in Milestone 10.
+- Early open-source stage: the marketing pages, onboarding and share pages are first-impression surfaces for teams and operators with no prior trust in the product.
 
 ## Capabilities and Constraints
 
-Confirmed (from approved PRD v1.1 and implemented repo):
+Confirmed (from docs/PRD.md and the implemented repo):
 
 - AES-256-GCM application-layer encryption; sensitive fields stored as one encrypted JSONB blob per secret version
-- Project vaults with role-based access control; multi-tenant orgs with strict tenant isolation
+- Project vaults with role-based access control; multiple workspaces per instance with strict isolation
 - Secret lifecycle as first-class: versioning, custom expiry dates, automated rotation reminders, trash retention
 - Access request → approval workflow with optional time-limited grants
 - Immutable audit logging of every secret interaction
 - Cross-org share links, optionally password-protected, requiring no Vaultly account for recipients
-- Free and Pro plans: Free is truly free (no credit card, no billing info collected); Pro upgrade UI (plan comparison, CTA) exists but **no live Stripe processing in v1**
-- API rate limiting per plan
+- No plans, tiers or billing: every instance has every feature (ADR-056); one configurable per-user rate limit
 
-Constraints (v1 non-goals): web only, no mobile app; no secret injection into CI/CD pipelines.
+Constraints: web only, no mobile app before 1.0. CI/CD access to secrets is planned (Milestone 8).
 
 Open decisions:
 
 - Brand voice and visual identity — a prior PRODUCT.md/DESIGN.md pair was deliberately discarded (recoverable from git history); nothing from it is binding until explicitly re-committed.
-- Launch timeline and go-to-market sequencing.
+- Release cadence beyond the plan in docs/MILESTONES.md.
 
 ## Brand Commitments
 
@@ -60,7 +59,7 @@ Open decisions:
 
 ## Evidence on Hand
 
-- Approved product documentation: `docs/PRD.md` (v1.1), `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_SPEC.md`, ADRs in `docs/adr/`
+- Approved product documentation: `docs/PRD.md`, `docs/MILESTONES.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_SPEC.md`, ADRs in `docs/adr/`
 - Hand-written OpenAPI 3.1 spec with Swagger UI (commit 47fd350 lineage)
 - Integration test suite covering token expiry, enumeration-safety, and exact error codes
 - Working web app: marketing, auth, app, and share surfaces under `apps/web/app/`
@@ -71,6 +70,6 @@ Absences future work must not fabricate: no customers, testimonials, case studie
 ## Product Principles
 
 1. **Security state is visible.** Encryption, permissions, and audit trails are product surfaces, not implementation details — a user can verify the security posture at a glance.
-2. **Evidence over assertion.** Pre-launch trust is earned only with what actually exists: real docs, real architecture, real specs. No invented customers, metrics, or claims.
+2. **Evidence over assertion.** Trust is earned only with what actually exists: real docs, real architecture, real specs. No invented customers, metrics, or claims.
 3. **The secure path is the fast path.** Security without bureaucracy: retrieval, request, and approval take the shortest honest path, and sharing works even for people without accounts.
 4. **Every action leaves a trace.** The audit log is a first-class surface — who did what, when, is always answerable.

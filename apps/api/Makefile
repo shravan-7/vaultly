@@ -8,7 +8,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: dev-api dev-worker \
-        migrate-up migrate-down migrate-create \
+        migrate-up migrate-down migrate-create seed \
         sqlc \
         test test-unit test-integration \
         lint fmt \
@@ -37,6 +37,10 @@ migrate-up: ## Apply all pending migrations
 	@command -v migrate >/dev/null 2>&1 || { echo "ERROR: migrate CLI not installed: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"; exit 1; }
 	@DATABASE_URL=$$(grep -E '^DATABASE_URL=' .env | cut -d= -f2-) && \
 		migrate -path migrations -database "$$DATABASE_URL" up
+
+seed: ## Fill the local database with a demo workspace (never with APP_ENV=production)
+	@[ -f .env ] || { echo "ERROR: .env not found. Run: cp .env.example .env"; exit 1; }
+	go run ./cmd/seed
 
 migrate-down: ## Rollback one migration
 	@[ -f .env ] || { echo "ERROR: .env not found. Run: cp .env.example .env"; exit 1; }
