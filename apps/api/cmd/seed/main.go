@@ -54,7 +54,35 @@ const (
 	fieldUsername    = "username"
 )
 
-var errProduction = errors.New("refusing to seed with APP_ENV=production")
+var (
+	errProduction = errors.New("refusing to seed with APP_ENV=production")
+	errIncomplete = errors.New("an earlier seed stopped partway (its audit entries can't be deleted): " +
+		"recreate your local database, run make migrate-up, then make seed")
+)
+
+// alreadySeeded reports whether a complete demo is there. Its last step is
+// the member's access request, so the owner without that request means an
+// earlier run failed partway; the audit log is append-only, so that can't
+// be cleaned up from here.
+func alreadySeeded(ctx context.Context, db *database.Pool) (bool, error) {
+	_, err := sqlc.New(db).GetUserByEmail(ctx, demoEmail("owner"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look for the demo owner: %w", err)
+	}
+	var complete bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM access_requests r JOIN users u ON u.id = r.requester_id
+		WHERE u.email = $1)`, demoEmail("member")).Scan(&complete); err != nil {
+		return false, fmt.Errorf("check the demo: %w", err)
+	}
+	if !complete {
+		return false, errIncomplete
+	}
+	fmt.Printf("The demo workspace is already there: sign in as %s (password %s).\n", demoEmail("owner"), demoPassword)
+	return true, nil
+}
 
 func main() {
 	if err := run(context.Background()); err != nil {
@@ -88,13 +116,9 @@ func run(ctx context.Context) error {
 	queue := asynq.NewClient(redisOpt)
 	defer closeOrWarn("the job queue", queue)
 
-	_, err = sqlc.New(db).GetUserByEmail(ctx, demoEmail("owner"))
-	if err == nil {
-		fmt.Printf("The demo workspace is already there: sign in as %s (password %s).\n", demoEmail("owner"), demoPassword)
-		return nil
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("look for the demo owner: %w", err)
+	done, err := alreadySeeded(ctx, db)
+	if err != nil || done {
+		return err
 	}
 
 	s, err := newSeeder(db, rdb, queue, cfg)

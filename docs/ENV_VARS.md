@@ -28,8 +28,7 @@
 4. [Web (Next.js) Variables](#4-web-nextjs-variables)
    - 4.1 [API Connection](#41-api-connection)
    - 4.2 [OAuth (Client-side)](#42-oauth-client-side)
-   - 4.3 [WebSocket](#43-websocket)
-   - 4.4 [App Config](#44-app-config)
+   - 4.3 [App Config](#43-app-config)
 5. [Variable Summary Table](#5-variable-summary-table)
 6. [.env.example (API)](#6-envexample-api)
 7. [.env.local.example (Web)](#7-envlocalexample-web)
@@ -115,7 +114,7 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 
 | Variable            | Type     | Required | Default | Description                                                                                                                                                          |
 | ------------------- | -------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REDIS_URL`         | `string` | Yes      | —       | Redis connection URL. Example: `redis://localhost:6379/0`. The API connects and pings it at startup and `/readyz` checks it. Today it backs the auth-endpoint rate limiter (ADR-026); the asynq job queue and the WebSocket hub's pub/sub adapter will use it later. DB 15 is reserved for the E2E suite. |
+| `REDIS_URL`         | `string` | Yes      | —       | Redis connection URL. Example: `redis://localhost:6379/0`. The API connects and pings it at startup and `/readyz` checks it. It backs the rate limiters and sign-in lockouts (ADR-026, ADR-027), the asynq job queue (emails, exports), share-link unlocks and two-factor challenges; live updates' pub/sub (Slice 10.5) will use it too. DB 15 is reserved for the E2E suite. |
 | `REDIS_MAX_RETRIES` | `int`    | No       | `3`     | Maximum number of retries on a failed Redis command before returning an error.                                                                                       |
 | `REDIS_POOL_SIZE`   | `int`    | No       | `10`    | Size of the Redis connection pool.                                                                                                                                   |
 
@@ -330,14 +329,7 @@ None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which
 
 ---
 
-### 4.3 WebSocket
-
-| Variable             | Type     | Required | Default | Visible in browser | Description                                                                                                                                                          |
-| -------------------- | -------- | -------- | ------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-
----
-
-### 4.4 App Config
+### 4.3 App Config
 
 | Variable                          | Type     | Required | Default   | Visible in browser | Description                                                                                                                             |
 | --------------------------------- | -------- | -------- | --------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |

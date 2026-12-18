@@ -2,7 +2,7 @@
 
 ## Overview
 
-The API service (`apps/api/`) is a Go 1.23+ backend that provides the REST API for Vaultly. It handles authentication, authorization, secret encryption/decryption and background job processing. Live updates are planned as server-sent events through Redis pub/sub (Slice 10.5); there is no WebSocket server.
+The API service (`apps/api/`) is a Go backend (version in `go.mod`) that provides the REST API for Vaultly. It handles authentication, authorization, secret encryption/decryption and background job processing. Live updates are planned as server-sent events through Redis pub/sub (Slice 10.5); there is no WebSocket server.
 
 **Binary entrypoints:**
 - `cmd/api/main.go` — HTTP server on port 8080
