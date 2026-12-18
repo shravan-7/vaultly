@@ -2,7 +2,6 @@
 
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import {
   ConfirmDialog,
@@ -23,12 +22,9 @@ import {
   useRevokeVaultAccess,
   useVaultAccess,
 } from "@/lib/vaults/hooks";
-import { useCurrentWorkspace } from "@/lib/workspace/hooks";
-import { workspaceScopedKey } from "@/lib/workspace/resolve";
+import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
-import { serviceAccountService } from "@/services/service-accounts";
-import { workspaceService } from "@/services/workspaces";
-import type { Vault, VaultGrant, WorkspaceRole } from "@/types";
+import type { Vault, VaultGrant } from "@/types";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
@@ -181,41 +177,6 @@ function AccessRow({
   );
 }
 
-/** Someone a vault can be granted to: a member, a viewer or a service account. */
-interface Grantee {
-  userId: string;
-  fullName: string;
-  email: string;
-  role: WorkspaceRole;
-}
-
-/**
- * Members and viewers, then the service accounts (Slice 8.1): who a vault
- * can be granted to. Owners and admins open every vault already.
- */
-function useGrantableMembers(enabled: boolean) {
-  const { current } = useCurrentWorkspace();
-  const workspaceId = current?.id;
-  return useQuery({
-    queryKey: workspaceScopedKey(workspaceId, "members", "grantable"),
-    queryFn: async (): Promise<Grantee[]> => {
-      const [page, accounts] = await Promise.all([
-        workspaceService.members(workspaceId as string, 100),
-        serviceAccountService.list(),
-      ]);
-      const people = page.members.filter((m) => m.role === "member" || m.role === "viewer");
-      const services = accounts.map((sa) => ({
-        userId: sa.id,
-        fullName: sa.name,
-        email: "service account",
-        role: sa.role,
-      }));
-      return [...people, ...services];
-    },
-    enabled: !!workspaceId && enabled,
-  });
-}
-
 function GrantAccessDialog({
   open,
   onOpenChange,
@@ -227,7 +188,7 @@ function GrantAccessDialog({
   vault: Vault;
   granted: VaultGrant[];
 }) {
-  const members = useGrantableMembers(open);
+  const members = useGrantees(open);
   const grant = useGrantVaultAccess(vault.id);
   const [userId, setUserId] = useState("");
   const [duration, setDuration] = useState<Duration>("permanent");

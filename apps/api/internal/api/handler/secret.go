@@ -258,7 +258,11 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if wantsReveal(r) {
+	// ?field reveals one field (ADR-065), here only: shares and versions
+	// take ?reveal=true alone. An empty ?field= names no field, so it's a
+	// 404, never the whole secret.
+	_, oneField := r.URL.Query()["field"]
+	if wantsReveal(r) || oneField {
 		userID, ok := currentUser(w, r)
 		if !ok {
 			return
@@ -268,8 +272,8 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 			fields service.SecretFields
 			err    error
 		)
-		if field := r.URL.Query().Get("field"); field != "" {
-			sec, fields, err = h.secrets.RevealField(r.Context(), ref, userID, field)
+		if oneField {
+			sec, fields, err = h.secrets.RevealField(r.Context(), ref, userID, r.URL.Query().Get("field"))
 		} else {
 			sec, fields, err = h.secrets.Reveal(r.Context(), ref, userID)
 		}
@@ -378,7 +382,7 @@ func (h *SecretHandler) Tags(w http.ResponseWriter, r *http.Request) {
 // wantsReveal reports ?reveal=true: the only way values leave the server.
 func wantsReveal(r *http.Request) bool {
 	q := r.URL.Query()
-	return q.Get("reveal") == "true" || q.Has("field")
+	return q.Get("reveal") == "true"
 }
 
 // Extend handles POST /vaults/{id}/secrets/{sid}/extend: the expiry moves

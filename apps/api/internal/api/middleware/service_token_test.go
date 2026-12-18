@@ -166,3 +166,34 @@ func TestByPrincipal(t *testing.T) {
 	h.ServeHTTP(rec, withTokenContext(req, service.ServiceTokenIdentity{TokenID: uuid.New()}))
 	assert.Equal(t, "tokens", rec.Header().Get("X-Limit"))
 }
+
+func TestServiceTokenBearers_LimitsOnlyTokenBearers(t *testing.T) {
+	var limited int
+	limit := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			limited++
+			next.ServeHTTP(w, r)
+		})
+	}
+	h := middleware.ServiceTokenBearers(limit)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, c := range []struct {
+		auth    string
+		limited bool
+	}{
+		{"Bearer vlt_anything", true},
+		{"Bearer eyJhbGciOiJIUzI1NiJ9.e30.x", false},
+		{"", false},
+	} {
+		limited = 0
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/vaults", http.NoBody)
+		if c.auth != "" {
+			req.Header.Set("Authorization", c.auth)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusNoContent, rec.Code, c.auth)
+		assert.Equal(t, c.limited, limited == 1, c.auth)
+	}
+}

@@ -39,6 +39,24 @@ func PeopleOnly(next http.Handler) http.Handler {
 	})
 }
 
+// ServiceTokenBearers sends a request whose bearer looks like a service
+// token through limit before anything hashes or looks it up, and any other
+// request straight on. With a per-IP limit, guessing tokens costs the
+// guesser their budget rather than the database a query each (ADR-065).
+func ServiceTokenBearers(limit func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		limited := limit(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			bearer, err := ParseBearerToken(r.Header.Get("Authorization"))
+			if err == nil && service.LooksLikeServiceToken(bearer) {
+				limited.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // ByPrincipal sends a request made with a service token through tokens and
 // any other through people: tokens have their own rate limit (ADR-065).
 func ByPrincipal(people, tokens func(http.Handler) http.Handler) func(http.Handler) http.Handler {

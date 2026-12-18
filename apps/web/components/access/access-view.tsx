@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { Download, KeyRound } from "lucide-react";
 import {
   ConfirmDialog,
@@ -21,13 +20,11 @@ import { accessEndsLabel, useNow } from "@/lib/access/expiry";
 import { useAccessOverview, useMyAccess } from "@/lib/access/review";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
+import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import { useRevokeVaultAccess, useVaults } from "@/lib/vaults/hooks";
-import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { can } from "@/lib/workspace/permissions";
-import { workspaceScopedKey } from "@/lib/workspace/resolve";
 import { vaultAccessService, type GrantFilters, type GrantOverview } from "@/services/vault-access";
-import { workspaceService } from "@/services/workspaces";
 import type { Workspace } from "@/types";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
@@ -83,18 +80,6 @@ function AccessTabs({ workspace }: { workspace: Workspace }) {
   );
 }
 
-/** Members and viewers, the people a grant can name. */
-function useGrantablePeople() {
-  const { current } = useCurrentWorkspace();
-  const workspaceId = current?.id;
-  return useQuery({
-    queryKey: workspaceScopedKey(workspaceId, "members", "grantable"),
-    queryFn: () => workspaceService.members(workspaceId as string, 100),
-    enabled: !!workspaceId,
-    select: (page) => page.members.filter((m) => m.role === "member" || m.role === "viewer"),
-  });
-}
-
 function Overview({ workspace }: { workspace: Workspace }) {
   const search = useSearchParams();
   const [filters, setFilters] = useState<GrantFilters>({
@@ -106,7 +91,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
   const [exporting, setExporting] = useState(false);
   const overview = useAccessOverview(filters, page);
   const vaults = useVaults("");
-  const people = useGrantablePeople();
+  const people = useGrantees();
 
   const set = (key: keyof GrantFilters) => (value: string) => {
     setFilters((f) => ({ ...f, [key]: value }));
@@ -169,7 +154,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
         </div>
         <div>
           <label htmlFor="access-person" className={labelStyles}>
-            Person
+            Who
           </label>
           <select
             id="access-person"

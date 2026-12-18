@@ -17,6 +17,10 @@ import (
 
 // Service accounts and their tokens (Slice 8.1, ADR-065).
 
+// someID stands in for a version on routes that refuse a token before any
+// lookup.
+const someID = "00000000-0000-0000-0000-000000000001"
+
 // saEnv is an access env (owner, admin, member, viewer; Production locked,
 // Staging granted to nobody) with one service account and a token for it.
 type saEnv struct {
@@ -125,6 +129,21 @@ func TestServiceAccounts_TokenReadsWhatItIsGranted(t *testing.T) {
 	assert.Equal(t, map[string]string{"password": "hunter2-hunter2"}, s.Fields)
 	res = withToken(t, e.token, e.ws, http.MethodGet, secretPath+"?field=nope", nil)
 	assert.Equal(t, http.StatusNotFound, res.statusCode, string(res.body))
+	// An empty ?field= names no field: a 404, never the whole secret.
+	res = withToken(t, e.token, e.ws, http.MethodGet, secretPath+"?field=", nil)
+	assert.Equal(t, http.StatusNotFound, res.statusCode, string(res.body))
+	assert.NotContains(t, string(res.body), "hunter2-hunter2")
+
+	// ?field is the secret read's alone: a version read ignores it, and
+	// stays without values unless ?reveal=true.
+	res = withToken(t, e.token, e.ws, http.MethodGet, secretPath+"/versions", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var versions []dto.SecretVersionResponse
+	decodeData(t, res.body, &versions)
+	require.NotEmpty(t, versions)
+	res = withToken(t, e.token, e.ws, http.MethodGet, secretPath+"/versions/"+versions[0].ID+"?field=password", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.NotContains(t, string(res.body), "hunter2-hunter2")
 
 	// Still shut: Production was never granted.
 	res = withToken(t, e.token, "", http.MethodGet, "/vaults/"+e.locked+"/secrets/"+e.lockedSecret+"?reveal=true", nil)
@@ -187,13 +206,31 @@ func TestServiceAccounts_RefusedRoutes(t *testing.T) {
 		"access requests":  {http.MethodPost, "/access-requests", map[string]any{"vaultId": e.locked}, http.StatusForbidden},
 		"create vault":     {http.MethodPost, "/vaults", map[string]any{"name": "Mine"}, http.StatusForbidden},
 		"dashboard":        {http.MethodGet, "/dashboard", nil, http.StatusForbidden},
+		// Secret routes beyond list, read and write.
+		"restore":          {http.MethodPost, sp + "/restore", nil, http.StatusForbidden},
+		"extend":           {http.MethodPost, sp + "/extend", map[string]any{"days": 30}, http.StatusForbidden},
+		"compare versions": {http.MethodGet, sp + "/versions/compare", nil, http.StatusForbidden},
+		"restore version":  {http.MethodPost, sp + "/versions/" + someID + "/restore", nil, http.StatusForbidden},
+		"restore preview":  {http.MethodGet, sp + "/versions/" + someID + "/restore-preview", nil, http.StatusForbidden},
+		"label version":    {http.MethodPatch, sp + "/versions/" + someID + "/label", map[string]any{"label": "x"}, http.StatusForbidden},
+		"expiring":         {http.MethodGet, "/secrets/expiring", nil, http.StatusForbidden},
+		"saved filters":    {http.MethodGet, "/saved-filters", nil, http.StatusForbidden},
+		"access overview":  {http.MethodGet, "/vault-access", nil, http.StatusForbidden},
+		"my access":        {http.MethodGet, "/vault-access/mine", nil, http.StatusForbidden},
+		"access export":    {http.MethodGet, "/vault-access/export", nil, http.StatusForbidden},
+		"audit export":     {http.MethodGet, "/audit-logs/export", nil, http.StatusForbidden},
 	}
 	for name, rt := range refused {
 		res := withToken(t, e.token, e.ws, rt.method, rt.path, rt.body)
 		assert.Equalf(t, rt.status, res.statusCode, "%s: %s", name, res.body)
 	}
+	// Its account can't sign in, whatever password is tried.
+	res := app.do(t, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"email": e.sa + "@service-accounts.vaultly.invalid", "password": "anything-at-all-1A!",
+	})
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode, string(res.body))
 	// The token is no refresh token either.
-	res := app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withBearer(e.token))
+	res = app.do(t, http.MethodPost, "/api/v1/auth/refresh", nil, withBearer(e.token))
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode, string(res.body))
 }
 
@@ -269,7 +306,10 @@ func TestServiceAccounts_Audited(t *testing.T) {
 	assert.Contains(t, string(res.body), "CI deploy")
 
 	// Creating and revoking tokens are recorded too.
+	res = e.as(t, "owner", http.MethodDelete, "/service-accounts/"+e.sa+"/tokens/"+created.ID, nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
 	assert.Equal(t, 2, app.auditCount(t, e.ws, "service_account.token_created"))
+	assert.Equal(t, 1, app.auditCount(t, e.ws, "service_account.token_revoked"))
 }
 
 // Service accounts aren't people: the members list leaves them out, the

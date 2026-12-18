@@ -439,7 +439,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			Auth: middleware.RateLimit(store, scope, authLimit, time.Minute, zap.NewNop()),
 			User: middleware.UserRateLimit(store, scope+"-user", userLimit, time.Minute, zap.NewNop()),
 			// Service tokens get the same budget, counted apart (Slice 8.1).
-			Token: middleware.ServiceTokenRateLimit(store, scope+"-token", userLimit, time.Minute, zap.NewNop()),
+			Token:   middleware.ServiceTokenRateLimit(store, scope+"-token", userLimit, time.Minute, zap.NewNop()),
+			TokenIP: middleware.RateLimit(store, scope+"-token-ip", userLimit, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
 			&handlers, mw, limits, zap.NewNop(),

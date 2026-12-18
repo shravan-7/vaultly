@@ -30,7 +30,8 @@ type AuthenticateServiceAccountTokenRow struct {
 }
 
 // The token behind a bearer value, if it still works: not revoked or
-// expired, its account and workspace live, and its account still a member.
+// expired, its account and workspace live. Membership is checked after,
+// by RequireWorkspace.
 func (q *Queries) AuthenticateServiceAccountToken(ctx context.Context, tokenHash []byte) (AuthenticateServiceAccountTokenRow, error) {
 	row := q.db.QueryRow(ctx, authenticateServiceAccountToken, tokenHash)
 	var i AuthenticateServiceAccountTokenRow
@@ -365,6 +366,17 @@ func (q *Queries) LockServiceAccount(ctx context.Context, arg LockServiceAccount
 	var user_id pgtype.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const lockServiceAccountNames = `-- name: LockServiceAccountNames :exec
+SELECT pg_advisory_xact_lock(hashtextextended('service_account_names:' || $1::uuid::text, 0))
+`
+
+// Serialises naming in a workspace, so two creates or renames racing for
+// one name can't both pass the check below. Released at commit.
+func (q *Queries) LockServiceAccountNames(ctx context.Context, workspaceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockServiceAccountNames, workspaceID)
+	return err
 }
 
 const renameServiceAccount = `-- name: RenameServiceAccount :exec

@@ -92,7 +92,12 @@ func (s *serviceAccountStore) Lock(ctx context.Context, workspaceID, id uuid.UUI
 	return err
 }
 
+// NameTaken locks the workspace's names for the transaction first, so the
+// answer holds until the caller's create or rename commits.
 func (s *serviceAccountStore) NameTaken(ctx context.Context, workspaceID uuid.UUID, name string, except uuid.UUID) (bool, error) {
+	if err := s.queries(ctx).LockServiceAccountNames(ctx, toPgUUID(workspaceID)); err != nil {
+		return false, err
+	}
 	n, err := s.queries(ctx).CountServiceAccountNamed(ctx, sqlc.CountServiceAccountNamedParams{
 		WorkspaceID: toPgUUID(workspaceID), FullName: name, ExceptID: toPgUUID(except),
 	})

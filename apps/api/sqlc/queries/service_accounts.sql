@@ -74,6 +74,11 @@ WHERE workspace_id = @workspace_id
   AND deleted_at IS NULL
 FOR UPDATE;
 
+-- name: LockServiceAccountNames :exec
+-- Serialises naming in a workspace, so two creates or renames racing for
+-- one name can't both pass the check below. Released at commit.
+SELECT pg_advisory_xact_lock(hashtextextended('service_account_names:' || sqlc.arg(workspace_id)::uuid::text, 0));
+
 -- name: CountServiceAccountNamed :one
 -- Live accounts in the workspace with this name, other than @except_id.
 SELECT count(*)::int
@@ -133,7 +138,8 @@ WHERE service_account_id = @service_account_id
 
 -- name: AuthenticateServiceAccountToken :one
 -- The token behind a bearer value, if it still works: not revoked or
--- expired, its account and workspace live, and its account still a member.
+-- expired, its account and workspace live. Membership is checked after,
+-- by RequireWorkspace.
 SELECT t.id, t.service_account_id, t.workspace_id, t.last_used_at
 FROM service_account_tokens t
 JOIN service_accounts sa ON sa.user_id = t.service_account_id AND sa.deleted_at IS NULL

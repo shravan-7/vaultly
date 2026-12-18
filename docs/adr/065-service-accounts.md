@@ -91,7 +91,11 @@ use the audit log can tell apart.
 7. **Its own rate limit.** Token requests count per token against
    `RATE_LIMIT_TOKEN_RPM` (default 600 a minute), apart from people's
    per-user budget, so a busy job neither spends nor is limited by anyone
-   else's.
+   else's. The same number caps each client IP across the tokens it
+   presents, counted before the token is looked up: a bearer that isn't
+   exactly `vlt_` and 43 base64url characters is refused without hashing,
+   and guessing well-formed ones spends the guesser's budget, not a query
+   each.
 
 8. **One field without the rest.** `GET …/secrets/{sid}?field=password`
    opens the version's single blob on the server (ADR-002 stays) and
@@ -109,8 +113,9 @@ use the audit log can tell apart.
   can be revoked alone.
 - The role matrix has five roles; the web app's mirror and the parity test
   carry the new row.
-- Every token request costs a lookup by hash and the membership check, the
-  same order of work as a JWT's revocation check.
+- Every token request costs a lookup by hash and the membership check.
+  Unlike a forged JWT, a guessed token reaches the database, so token
+  bearers spend a per-IP budget before the lookup (7).
 - A token never expires unless given an expiry. The page shows when each
   was last used, so unused ones can be found and revoked.
 - The CLI (8.2) signs people in with their own session; service tokens are

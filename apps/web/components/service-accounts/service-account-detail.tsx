@@ -341,7 +341,9 @@ function NewTokenDialog({
   const close = (next: boolean) => {
     if (createToken.isPending) return;
     if (!next) {
-      // The value is gone for good once the dialog closes.
+      // The value is gone for good once the dialog closes, from the
+      // mutation's result too.
+      createToken.reset();
       setCreated(null);
       setCopied(false);
       reset();
@@ -400,6 +402,9 @@ function NewTokenDialog({
             >
               {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
             </button>
+            <span role="status" className="sr-only">
+              {copied ? "Token copied" : ""}
+            </span>
           </div>
           <p className="text-muted-foreground font-mono text-[12px] tabular-nums">
             {created.expiresAt ? `Expires ${formatDateTime(created.expiresAt)}` : "No expiry"}

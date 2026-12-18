@@ -480,6 +480,25 @@ func LooksLikeServiceToken(bearer string) bool {
 	return strings.HasPrefix(bearer, ServiceTokenPrefix)
 }
 
+// serviceTokenLen is a minted value's length: the prefix and 32 bytes in
+// unpadded base64url.
+var serviceTokenLen = len(ServiceTokenPrefix) + base64.RawURLEncoding.EncodedLen(serviceTokenBytes)
+
+// wellFormedServiceToken reports whether bearer could have been minted:
+// anything else is refused without hashing or a database lookup.
+func wellFormedServiceToken(bearer string) bool {
+	if len(bearer) != serviceTokenLen || !strings.HasPrefix(bearer, ServiceTokenPrefix) {
+		return false
+	}
+	for _, c := range bearer[len(ServiceTokenPrefix):] {
+		ok := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // ServiceTokenAuthenticator checks a bearer service token on each request.
 type ServiceTokenAuthenticator struct {
 	store ServiceAccountStore
@@ -493,7 +512,7 @@ func NewServiceTokenAuthenticator(store ServiceAccountStore) *ServiceTokenAuthen
 // Authenticate returns who a working token acts as, and records its use.
 // Anything else is ErrInvalidServiceToken.
 func (a *ServiceTokenAuthenticator) Authenticate(ctx context.Context, bearer string) (ServiceTokenIdentity, error) {
-	if !LooksLikeServiceToken(bearer) || len(bearer) > 256 {
+	if !wellFormedServiceToken(bearer) {
 		return ServiceTokenIdentity{}, ErrInvalidServiceToken
 	}
 	id, err := a.store.Authenticate(ctx, HashServiceToken(bearer))

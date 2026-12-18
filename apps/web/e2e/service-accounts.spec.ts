@@ -68,7 +68,10 @@ test("an owner creates a service account whose token reads only what it's grante
   });
   expect(before.status()).toBe(403);
 
-  // The owner grants it the vault from the vault's Access panel.
+  // The owner grants it the vault from the vault's Access panel, after
+  // /access has filled the same grantee list (one cache entry, one shape).
+  await page.goto("/access");
+  await expect(page.getByLabel("Who")).toContainText("CI deploy");
   await page.goto(`/vaults/${vault}`);
   const panel = page.getByRole("region", { name: "Access" });
   await panel.getByRole("button", { name: "Grant access" }).click();
@@ -78,6 +81,15 @@ test("an owner creates a service account whose token reads only what it's grante
   await expect(page.getByText("Access granted")).toBeVisible();
   await expect(panel.getByRole("listitem").filter({ hasText: "CI deploy" })).toContainText(
     "service account",
+  );
+
+  // The account's page links to its grants in /access, filtered to it.
+  await page.goto("/settings/service-accounts");
+  await page.getByRole("link", { name: "CI deploy" }).click();
+  await page.getByRole("link", { name: "vault access" }).click();
+  await expect(page.getByLabel("Who")).toHaveValue(/[0-9a-f-]{36}/);
+  await expect(page.getByLabel("Who").locator("option:checked")).toHaveText(
+    "CI deploy (service account)",
   );
 
   // Now it reads the secret, or one field of it.

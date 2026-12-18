@@ -26,7 +26,8 @@ type Querier interface {
 	// (Slice 7.2) is set up again by the next one.
 	AnyUserExists(ctx context.Context) (bool, error)
 	// The token behind a bearer value, if it still works: not revoked or
-	// expired, its account and workspace live, and its account still a member.
+	// expired, its account and workspace live. Membership is checked after,
+	// by RequireWorkspace.
 	AuthenticateServiceAccountToken(ctx context.Context, tokenHash []byte) (AuthenticateServiceAccountTokenRow, error)
 	// Spends a live token and returns what it changes. Conditional, so two
 	// requests racing with one link can't both apply it.
@@ -358,6 +359,9 @@ type Querier interface {
 	// Holds the account for a change or deletion until the transaction ends,
 	// so a token isn't created for an account being deleted.
 	LockServiceAccount(ctx context.Context, arg LockServiceAccountParams) (pgtype.UUID, error)
+	// Serialises naming in a workspace, so two creates or renames racing for
+	// one name can't both pass the check below. Released at commit.
+	LockServiceAccountNames(ctx context.Context, workspaceID pgtype.UUID) error
 	// Signup policy (ADR-056).
 	// Serializes signups to the end of the transaction, so two "first accounts"
 	// on an empty instance can't both be admitted.
