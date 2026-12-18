@@ -277,10 +277,15 @@ var unsafeNames = []string{
 	// credentials included, and an added CA lets it read TLS too.
 	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FTP_PROXY",
 	"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE",
-	"NODE_TLS_REJECT_UNAUTHORIZED", "PYTHONHTTPSVERIFY",
+	"NODE_TLS_REJECT_UNAUTHORIZED", "PYTHONHTTPSVERIFY", "NODE_USE_ENV_PROXY", "SSLKEYLOGFILE",
+	"AWS_CA_BUNDLE", "GRPC_DEFAULT_SSL_ROOTS_FILE_PATH", "CURL_HOME", "WGETRC",
+	// Compilers, linkers and their flags: a build runs what they name.
+	"CC", "CXX", "FC", "AR", "LD", "CPP", "PKG_CONFIG", "PKG_CONFIG_PATH",
+	"CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS", "MAKEFLAGS",
 	// Go's fetch and toolchain settings, by name: a GO prefix would also
 	// refuse GOOGLE_APPLICATION_CREDENTIALS and the like.
 	"GOFLAGS", "GOPROXY", "GOSUMDB", "GONOSUMDB", "GONOPROXY", "GOINSECURE", "GOPRIVATE", "GOTOOLCHAIN", "GOENV",
+	"GOAUTH", "GOROOT", "GOEXPERIMENT",
 }
 
 // unsafePrefixes cover families: the loaders (LD_, DYLD_), exported bash
@@ -288,7 +293,7 @@ var unsafeNames = []string{
 // managers' hooks, and vaultly's own settings.
 var unsafePrefixes = []string{
 	"LD_", "DYLD_", "BASH_FUNC_", "GIT_", "VAULTLY_", "XDG_", "LUA_", "GEM_", "BUNDLE_",
-	"NPM_CONFIG_", "YARN_", "PIP_",
+	"NPM_CONFIG_", "YARN_", "PIP_", "CGO_",
 }
 
 // Unsafe returns the names in vars that could make a program run other
