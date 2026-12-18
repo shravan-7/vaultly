@@ -142,6 +142,12 @@ type Querier interface {
 	FailStalePendingExports(ctx context.Context, arg FailStalePendingExportsParams) error
 	GetAccessRequest(ctx context.Context, arg GetAccessRequestParams) (GetAccessRequestRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
+	// The dashboard's counts (Slice 7.5). The share-link and access-request
+	// counts reuse those pages' own listings; these are the rest.
+	// Live vaults (every one is listed, ADR-044); the secrets in the vaults the
+	// user can open, as the vault list counts them; and the secrets expiring
+	// within 7 days, as the expiring card lists them.
+	GetDashboardCounts(ctx context.Context, arg GetDashboardCountsParams) (GetDashboardCountsRow, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
 	// The invite a link names, with what the invitee is shown: the workspace
 	// and who invited them. Any state; the service decides what it allows.

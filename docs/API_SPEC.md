@@ -849,6 +849,38 @@ logs) require `X-Workspace-ID`:
 
 ---
 
+### GET /dashboard
+
+**Role:** any member · **Header:** `X-Workspace-ID`
+
+The dashboard's counts in one call (Slice 7.5). Each is the number the page
+it links to shows the caller:
+
+| Field | Counts |
+| --- | --- |
+| `vaults` | Live vaults. Every vault is listed, locked or not (ADR-044). |
+| `secrets` | Secrets that aren't trashed, in the vaults the caller can open. |
+| `expiringSoon` | Active secrets expiring within 7 days, in the vaults the caller can open (`GET /secrets/expiring`). |
+| `pendingRequests` | Pending access requests: everyone's for owners and admins (`requestsScope: "queue"`), the caller's own for members and viewers (`"mine"`). |
+| `activeShareLinks` | Active share links (`GET /share-links?status=active`): everyone's for owners and admins, the caller's own for members. `null` for viewers, who can't share. |
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "vaults": 4,
+    "secrets": 37,
+    "expiringSoon": 2,
+    "pendingRequests": 1,
+    "requestsScope": "queue",
+    "activeShareLinks": 3
+  }
+}
+```
+
+---
+
 ## 7. Member & Invite Endpoints
 
 ### GET /workspaces/:id/members

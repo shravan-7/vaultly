@@ -9,12 +9,13 @@ import type { ShareStatusFilter } from "@/types";
 export function useShareLinks(
   params: { secretId?: string; status?: ShareStatusFilter },
   refetchInterval?: number,
+  enabled = true,
 ) {
   const { current } = useCurrentWorkspace();
   return useQuery({
     queryKey: workspaceScopedKey(current?.id, "share-links", params),
     queryFn: () => shareService.list(params),
-    enabled: !!current,
+    enabled: enabled && !!current,
     refetchInterval: refetchInterval ?? false,
   });
 }

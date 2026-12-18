@@ -179,7 +179,9 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Member:      handler.NewMemberHandler(svcs.members),
 		Account:     handler.NewAccountHandler(svcs.accounts, userHandler),
 		Sessions:    handler.NewSessionListHandler(svcs.sessionList),
-		Export:      newExportHandler(svcs.exports, log),
+		// The dashboard counts through the pages' own listings (Slice 7.5).
+		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests)),
+		Export:    newExportHandler(svcs.exports, log),
 	}
 }
 
