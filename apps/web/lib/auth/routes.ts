@@ -15,6 +15,7 @@ export const protectedRoutes = [
   "/access-requests",
   "/audit-log",
   "/dashboard",
+  "/device",
   "/settings",
   "/share-links",
   "/vaults",
