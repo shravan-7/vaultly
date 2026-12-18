@@ -90,8 +90,8 @@ use the audit log can tell apart.
 
 7. **Its own rate limit.** Token requests count per token against
    `RATE_LIMIT_TOKEN_RPM` (default 600 a minute), apart from people's
-   per-user budget, so a busy job neither spends nor is limited by anyone
-   else's, including another token's from the same IP. Refused tokens
+   per-user budget, so a busy job never spends anyone else's budget,
+   another token's from the same IP included. Refused tokens
    (bad, revoked or expired) are counted apart, per client IP, against
    `RATE_LIMIT_TOKEN_FAIL_RPM` (default 120 a minute). Over it, every
    token from the IP, working ones included, gets 429 before any lookup
