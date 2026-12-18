@@ -39,9 +39,22 @@ WHERE id = @id
   AND deleted_at IS NULL
 RETURNING *;
 
+-- name: DeleteUserRefreshTokens :exec
+-- A deleted account's sessions go entirely, with the addresses and
+-- browsers they recorded.
+DELETE FROM refresh_tokens WHERE user_id = @user_id;
+
 -- name: PurgeExpiredEmailChangeTokens :execrows
 DELETE FROM email_change_tokens
 WHERE expires_at < now();
+
+-- name: LockOwnedWorkspaces :exec
+-- Holds the user's live workspaces against anyone joining (who takes FOR
+-- SHARE) until the account deletion commits.
+SELECT id FROM workspaces
+WHERE owner_id = @owner_id
+  AND deleted_at IS NULL
+FOR UPDATE;
 
 -- name: ListOwnedWorkspacesWithOthers :many
 -- The live workspaces the user owns that someone else also belongs to: an

@@ -55,6 +55,14 @@ func (s *accountStore) StartEmailChange(ctx context.Context, userID uuid.UUID, n
 	})
 }
 
+func (s *accountStore) RevokeEmailChanges(ctx context.Context, userID uuid.UUID) error {
+	return s.queries(ctx).RevokeEmailChangeTokens(ctx, toPgUUID(userID))
+}
+
+func (s *accountStore) LockOwnedWorkspaces(ctx context.Context, userID uuid.UUID) error {
+	return s.queries(ctx).LockOwnedWorkspaces(ctx, toPgUUID(userID))
+}
+
 func (s *accountStore) ClaimEmailChange(ctx context.Context, tokenHash string) (service.EmailChange, error) {
 	row, err := s.queries(ctx).ClaimEmailChangeToken(ctx, tokenHash)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -110,6 +118,7 @@ func (s *accountStore) Erase(ctx context.Context, userID uuid.UUID) error {
 		q.RevokeUserPasswordResets,
 		q.RevokeUserEmailVerifications,
 		q.RevokeEmailChangeTokens,
+		q.DeleteUserRefreshTokens,
 	} {
 		if err := step(ctx, id); err != nil {
 			return err

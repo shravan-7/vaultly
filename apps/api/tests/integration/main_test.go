@@ -259,7 +259,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	core, logs := observer.New(zap.DebugLevel)
 	logger := zap.New(core)
 	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
-	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor)
+	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor).WithEmailChanges(postgres.NewAccountStore(dbPool))
 	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions, refreshsuccessor.NewRedisStore(rdb))
 	// The real Redis-backed failed-login guard (ADR-027). Tests use unique
 	// emails, so their counters never collide.

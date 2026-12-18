@@ -59,9 +59,11 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	// Account self-service (Slice 7.2). After an email change or a
 	// deletion, a reset no longer reaches this address, so the notices
 	// point at the app instead.
-	service.AccountEmailEmailChange:    {TemplateEmailChange, "/confirm-email"},
-	service.AccountEmailEmailChanged:   {TemplateEmailChanged, "/signin"},
-	service.AccountEmailAccountDeleted: {TemplateAccountDeleted, "/"},
+	service.AccountEmailEmailChange:  {TemplateEmailChange, "/confirm-email"},
+	service.AccountEmailEmailChanged: {TemplateEmailChanged, "/signin"},
+	// Before the change: resetting the password ends the link (ADR-062).
+	service.AccountEmailEmailChangeRequested: {TemplateEmailChangeRequested, forgotPasswordPath},
+	service.AccountEmailAccountDeleted:       {TemplateAccountDeleted, "/"},
 	// Two-factor notices (Slice 4.2): if it wasn't you, reset the password.
 	service.AccountEmailTwoFactorEnabled:  {TemplateTwoFactorEnabled, forgotPasswordPath},
 	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},

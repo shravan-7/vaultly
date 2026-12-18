@@ -376,7 +376,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	transactor := postgres.NewTransactor(db)
 
 	accessTokenService := service.NewAccessTokenService(accessTokenStore, log)
-	sessionRevoker := service.NewSessionRevoker(refreshTokenStore, accessTokenService, transactor)
+	sessionRevoker := service.NewSessionRevoker(refreshTokenStore, accessTokenService, transactor).WithEmailChanges(postgres.NewAccountStore(db))
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker, refreshsuccessor.NewRedisStore(rdb.Client))
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)

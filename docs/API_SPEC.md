@@ -701,7 +701,7 @@ Re-verified. `{ "newPassword": "…" }` (12–128 characters). Every session end
 
 #### POST /users/me/email
 
-Re-verified. `{ "email": "new@example.com" }`. **202**: a link went to the new address; nothing changes until it's followed. Errors: **400** for the current address, **409** `email_taken`, **403** `signup_domain_not_allowed` when `SIGNUP_ALLOWED_DOMAINS` doesn't admit it, **429** within a minute of the last link (with `Retry-After`).
+Re-verified. `{ "email": "new@example.com" }`. **202**: a link went to the new address, and the current address is told that a change was asked for; nothing changes until the link is followed. Anything that ends every session (a password change or reset, signing out everywhere) retires the link. Errors: **400** for the current address, **409** `email_taken`, **403** `signup_domain_not_allowed` when `SIGNUP_ALLOWED_DOMAINS` doesn't admit it, **429** within a minute of the last link (with `Retry-After`).
 
 #### POST /auth/email-change/confirm
 

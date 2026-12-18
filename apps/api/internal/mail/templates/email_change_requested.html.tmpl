@@ -1,0 +1,7 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">Someone signed in to the Vaultly account using this address asked to move it to <strong>{{.NewEmail}}</strong>. Nothing has changed yet: it changes only if the link we sent to that address is opened.</p>
+<p style="margin:0 0 16px;">If this was you, there's nothing more to do.</p>
+<p style="margin:0;">If it wasn't, someone else is signed in to your account. Reset your password now: that signs everyone out and cancels the change.</p>
+{{template "button" (button .Link "Reset password")}}
+{{template "footer" .}}

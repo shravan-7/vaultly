@@ -36,9 +36,12 @@ const (
 	// Account self-service (Slice 7.2): the link that confirms a new
 	// address (sent to it), the notice to the old address once it's
 	// changed, and the notice that the account was deleted.
-	AccountEmailEmailChange    AccountEmailKind = "email_change"
-	AccountEmailEmailChanged   AccountEmailKind = "email_changed"
-	AccountEmailAccountDeleted AccountEmailKind = "account_deleted"
+	AccountEmailEmailChange AccountEmailKind = "email_change"
+	// AccountEmailEmailChangeRequested tells the current address that a
+	// move was asked for, before it happens.
+	AccountEmailEmailChangeRequested AccountEmailKind = "email_change_requested"
+	AccountEmailEmailChanged         AccountEmailKind = "email_changed"
+	AccountEmailAccountDeleted       AccountEmailKind = "account_deleted"
 )
 
 // AccountEmail is one account email to deliver: who gets it and, for the
@@ -212,6 +215,13 @@ func (a *AccountEmails) SendEmailChange(ctx context.Context, user *User, newEmai
 		return err
 	}
 	return nil
+}
+
+// NotifyEmailChangeRequested tells the current address that someone asked
+// to move the account to newEmail (Slice 7.2), so a stranger's request is
+// noticed while the link can still be retired.
+func (a *AccountEmails) NotifyEmailChangeRequested(ctx context.Context, user *User, newEmail string) error {
+	return a.mailer.SendAccountEmail(ctx, &AccountEmail{Kind: AccountEmailEmailChangeRequested, To: user.Email, NewEmail: newEmail})
 }
 
 // NotifyEmailChanged tells the old address that the account now uses

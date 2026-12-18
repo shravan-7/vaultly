@@ -84,6 +84,17 @@ func (q *Queries) DeleteUserOAuthAccounts(ctx context.Context, userID pgtype.UUI
 	return err
 }
 
+const deleteUserRefreshTokens = `-- name: DeleteUserRefreshTokens :exec
+DELETE FROM refresh_tokens WHERE user_id = $1
+`
+
+// A deleted account's sessions go entirely, with the addresses and
+// browsers they recorded.
+func (q *Queries) DeleteUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteUserRefreshTokens, userID)
+	return err
+}
+
 const listOwnedWorkspacesWithOthers = `-- name: ListOwnedWorkspacesWithOthers :many
 SELECT w.id, w.name
 FROM workspaces w
@@ -123,6 +134,20 @@ func (q *Queries) ListOwnedWorkspacesWithOthers(ctx context.Context, userID pgty
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockOwnedWorkspaces = `-- name: LockOwnedWorkspaces :exec
+SELECT id FROM workspaces
+WHERE owner_id = $1
+  AND deleted_at IS NULL
+FOR UPDATE
+`
+
+// Holds the user's live workspaces against anyone joining (who takes FOR
+// SHARE) until the account deletion commits.
+func (q *Queries) LockOwnedWorkspaces(ctx context.Context, ownerID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockOwnedWorkspaces, ownerID)
+	return err
 }
 
 const purgeExpiredEmailChangeTokens = `-- name: PurgeExpiredEmailChangeTokens :execrows

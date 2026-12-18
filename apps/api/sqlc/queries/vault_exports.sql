@@ -48,7 +48,9 @@ DELETE FROM vault_exports WHERE id = @id;
 -- What the worker's emails name: the requester, the vault and workspace.
 SELECT u.email AS requester_email, v.name AS vault_name, w.name AS workspace_name
 FROM vault_exports e
-JOIN users u ON u.id = e.requested_by
+-- A requester who deleted their account (Slice 7.2) has no address to
+-- write to: the export reads as gone.
+JOIN users u ON u.id = e.requested_by AND u.deleted_at IS NULL
 JOIN vaults v ON v.id = e.vault_id
 JOIN workspaces w ON w.id = e.workspace_id
 WHERE e.id = @id;

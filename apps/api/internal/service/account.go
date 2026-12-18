@@ -99,6 +99,11 @@ type AccountStore interface {
 	WithdrawAllRequests(ctx context.Context, userID uuid.UUID) (int, error)
 	// Erase tombstones the account (ADR-062).
 	Erase(ctx context.Context, userID uuid.UUID) error
+	// LockOwnedWorkspaces holds the user's live workspaces against anyone
+	// joining until the transaction ends.
+	LockOwnedWorkspaces(ctx context.Context, userID uuid.UUID) error
+	// RevokeEmailChanges retires the user's pending email-change links.
+	RevokeEmailChanges(ctx context.Context, userID uuid.UUID) error
 }
 
 // AccountDeps are the AccountService's collaborators.
@@ -200,15 +205,26 @@ func (s *AccountService) RequestEmailChange(ctx context.Context, userID uuid.UUI
 	if s.d.Signup != nil && !s.d.Signup.DomainAllowed(newEmail) {
 		return ErrSignupDomainNotAllowed
 	}
-	switch _, err := s.d.Users.GetUserByEmail(ctx, newEmail); {
-	case err == nil:
+	switch _, lookupErr := s.d.Users.GetUserByEmail(ctx, newEmail); {
+	case lookupErr == nil:
 		return ErrEmailTaken
-	case !errors.Is(err, ErrUserNotFound):
+	case !errors.Is(lookupErr, ErrUserNotFound):
+		return lookupErr
+	}
+	err = s.d.Emails.SendEmailChange(ctx, &user, newEmail, func(ctx context.Context, token *opaquetoken.Token) error {
+		return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+			return s.d.Accounts.StartEmailChange(ctx, userID, newEmail, token.Hash, token.ExpiresAt)
+		})
+	})
+	if err != nil {
 		return err
 	}
-	return s.d.Emails.SendEmailChange(ctx, &user, newEmail, func(ctx context.Context, token *opaquetoken.Token) error {
-		return s.d.Accounts.StartEmailChange(ctx, userID, newEmail, token.Hash, token.ExpiresAt)
-	})
+	// Tell the current address now, not only once it's done: if it wasn't
+	// them, changing the password (or a reset) retires the link.
+	if notifyErr := s.d.Emails.NotifyEmailChangeRequested(ctx, &user, newEmail); notifyErr != nil {
+		s.d.Log.Error("failed to queue email-change-requested notice", zap.String("user_id", userID.String()), zap.Error(notifyErr))
+	}
+	return nil
 }
 
 // ConfirmEmailChange applies the change a link carries. The new address is
@@ -225,6 +241,10 @@ func (s *AccountService) ConfirmEmailChange(ctx context.Context, plainToken stri
 		change, claimErr := s.d.Accounts.ClaimEmailChange(ctx, tokenHash)
 		if claimErr != nil {
 			return claimErr
+		}
+		// The rules may have tightened since the link was sent.
+		if s.d.Signup != nil && !s.d.Signup.DomainAllowed(change.NewEmail) {
+			return ErrSignupDomainNotAllowed
 		}
 		var getErr error
 		if before, getErr = s.d.Users.GetUserByID(ctx, change.UserID); getErr != nil {
@@ -260,6 +280,11 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 		var err error
 		if user, err = s.d.Users.GetUserByID(ctx, userID); err != nil {
 			return err
+		}
+		// Lock first, so nobody joins one of them between the check below
+		// and its deletion (joining takes FOR SHARE on the workspace).
+		if lockErr := s.d.Accounts.LockOwnedWorkspaces(ctx, userID); lockErr != nil {
+			return lockErr
 		}
 		shared, err := s.d.Accounts.OwnedWorkspacesWithOthers(ctx, userID)
 		if err != nil {

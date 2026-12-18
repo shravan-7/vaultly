@@ -44,11 +44,21 @@ workspace (ADR-035).
    signup mode doesn't apply to an account that exists. Sessions carry on,
    and Google and GitHub keep signing in: they're linked by the provider's
    subject, never by address (ADR-053).
+   The current address is told as soon as a change is asked for, and the
+   link dies with the sessions: anything that ends every session (a
+   password change or reset, signing out everywhere, theft detection) also
+   retires pending email-change links. Otherwise someone who briefly held
+   a session could ask for a link to their own address and follow it after
+   the owner had changed the password, then reset it to take the account.
+   The new address must still pass `SIGNUP_ALLOWED_DOMAINS` when the link
+   is followed.
 4. **Deleting is a tombstone, not a row delete.** The row stays, so
    everything that points at it stays valid. In one transaction:
    - It is refused (`409 owns_shared_workspace`, naming them) while the
      person owns a workspace someone else belongs to. They transfer it
-     first (Slice 2.7).
+     first (Slice 2.7). The owner's workspaces are locked `FOR UPDATE`
+     before the check, and joining a workspace takes `FOR SHARE` on it, so
+     nobody can join between the check and the delete.
    - A workspace they own alone is deleted with the account, after their
      share links in it are revoked.
    - In every other workspace their membership ends as if they'd left
@@ -79,7 +89,14 @@ workspace (ADR-035).
   app. The audit log, which keeps their address as recorded, can.
 - Vault exports they asked for stay until the worker deletes them after 7
   days; only the requester could download them, and the requester can no
-  longer sign in.
+  longer sign in. One still being built reads as gone, so no email goes to
+  the erased address.
+- In a workspace they owned alone, their own membership row isn't ended:
+  the workspace is deleted, which makes everything in it unreachable.
+- Their refresh tokens are deleted, not only revoked, so the addresses and
+  browsers their sessions recorded go too.
+- An instance whose every account was deleted is set up again by the next
+  sign-up: tombstones don't count as accounts (ADR-056).
 - The instance operator can't undo a deletion. Backups can.
 
 ## Alternatives considered

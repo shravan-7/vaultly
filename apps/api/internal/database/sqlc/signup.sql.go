@@ -10,9 +10,11 @@ import (
 )
 
 const anyUserExists = `-- name: AnyUserExists :one
-SELECT EXISTS (SELECT 1 FROM users)::boolean AS exists
+SELECT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL)::boolean AS exists
 `
 
+// Live accounts only: an instance whose every account was deleted
+// (Slice 7.2) is set up again by the next one.
 func (q *Queries) AnyUserExists(ctx context.Context) (bool, error) {
 	row := q.db.QueryRow(ctx, anyUserExists)
 	var exists bool

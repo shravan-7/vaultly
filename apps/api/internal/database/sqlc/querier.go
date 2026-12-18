@@ -17,7 +17,13 @@ type Querier interface {
 	AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
+	// Only into a live workspace, holding it (FOR SHARE) until the transaction
+	// ends: deleting the owner's account locks it FOR UPDATE, so nobody joins
+	// between that deletion's "nobody else is here" check and its delete
+	// (Slice 7.2). No row: the workspace is gone.
 	AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMembershipParams) (WorkspaceMembership, error)
+	// Live accounts only: an instance whose every account was deleted
+	// (Slice 7.2) is set up again by the next one.
 	AnyUserExists(ctx context.Context) (bool, error)
 	// Spends a live token and returns what it changes. Conditional, so two
 	// requests racing with one link can't both apply it.
@@ -110,6 +116,9 @@ type Querier interface {
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
 	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	DeleteUserOAuthAccounts(ctx context.Context, userID pgtype.UUID) error
+	// A deleted account's sessions go entirely, with the addresses and
+	// browsers they recorded.
+	DeleteUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	// A person leaving or removed from a workspace takes their filters with them.
 	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
 	DeleteVaultExport(ctx context.Context, id pgtype.UUID) error
@@ -287,6 +296,9 @@ type Querier interface {
 	// ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 	// roles nobody else is changing at the same time.
 	LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorkspaceMemberParams) (LockLiveWorkspaceMemberRow, error)
+	// Holds the user's live workspaces against anyone joining (who takes FOR
+	// SHARE) until the account deletion commits.
+	LockOwnedWorkspaces(ctx context.Context, ownerID pgtype.UUID) error
 	// Saved filter queries (Slice 5.5). Every query is scoped by workspace and
 	// owner: a filter is private to the person who made it.
 	// Serialises a person's writes in a workspace, so the limit holds when two
@@ -471,6 +483,8 @@ type Querier interface {
 	// Partial update: a NULL argument keeps the current value.
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
 	// What the worker's emails name: the requester, the vault and workspace.
+	// A requester who deleted their account (Slice 7.2) has no address to
+	// write to: the export reads as gone.
 	VaultExportContext(ctx context.Context, id pgtype.UUID) (VaultExportContextRow, error)
 	VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error)
 	// The requester withdraws their own pending request. No row: not theirs,

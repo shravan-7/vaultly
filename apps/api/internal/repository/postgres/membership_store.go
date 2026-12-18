@@ -62,6 +62,10 @@ func (s *membershipStore) Add(ctx context.Context, workspaceID, userID uuid.UUID
 		Role:        sqlc.WorkspaceRole(role),
 		InvitedBy:   by,
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The workspace was deleted (Slice 7.2: its owner's account went).
+		return service.Membership{}, service.ErrWorkspaceNotFound
+	}
 	if err != nil {
 		// A concurrent add of the same person won the live-membership index.
 		if idx, ok := uniqueViolation(err); ok && idx == membershipLiveIdx {

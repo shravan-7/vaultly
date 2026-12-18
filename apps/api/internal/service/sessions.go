@@ -30,6 +30,24 @@ type SessionRevoker struct {
 	refresh RefreshTokenStore
 	access  *AccessTokenService
 	tx      Transactor
+	// emailChanges, when set, retires pending email-change links too.
+	emailChanges EmailChangeRevoker
+}
+
+// EmailChangeRevoker retires a user's pending email-change links (Slice
+// 7.2). AccountStore satisfies it.
+type EmailChangeRevoker interface {
+	RevokeEmailChanges(ctx context.Context, userID uuid.UUID) error
+}
+
+// WithEmailChanges makes ending every session also retire the user's
+// pending email-change links (Slice 7.2, ADR-062). Whoever signs out
+// everywhere, changes or resets the password, or trips theft detection
+// suspects someone else had the account; a link that someone asked for
+// to move the account to their own address must not outlive that.
+func (r *SessionRevoker) WithEmailChanges(e EmailChangeRevoker) *SessionRevoker {
+	r.emailChanges = e
+	return r
 }
 
 // NewSessionRevoker creates a SessionRevoker over the refresh-token store, the
@@ -46,6 +64,11 @@ func (r *SessionRevoker) RevokeAllForUser(ctx context.Context, userID uuid.UUID)
 	return r.tx.RunInTx(ctx, func(ctx context.Context) error {
 		if err := r.access.RevokeAllForUser(ctx, userID); err != nil {
 			return err
+		}
+		if r.emailChanges != nil {
+			if err := r.emailChanges.RevokeEmailChanges(ctx, userID); err != nil {
+				return err
+			}
 		}
 		return r.refresh.RevokeAllUserRefreshTokens(ctx, userID)
 	})

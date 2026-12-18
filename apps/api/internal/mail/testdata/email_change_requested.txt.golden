@@ -1,0 +1,11 @@
+Hi,
+
+Someone signed in to the Vaultly account using this address asked to move it to ada.new@example.com. Nothing has changed yet: it changes only if the link we sent to that address is opened.
+
+If this was you, there's nothing more to do.
+
+If it wasn't, someone else is signed in to your account. Reset your password now: that signs everyone out and cancels the change.
+https://app.vaultly.test/verify-email#token=abc123
+
+--
+Vaultly. We never ask for your password by email.

@@ -145,8 +145,9 @@ func (q *Queries) ExpireApprovedAccessRequest(ctx context.Context, id pgtype.UUI
 
 const getAccessRequest = `-- name: GetAccessRequest :one
 SELECT r.id, r.workspace_id, r.vault_id, r.requester_id, r.message, r.status, r.reviewed_by, r.reviewed_at, r.grant_expires_at, r.rejection_reason, r.created_at, r.updated_at, v.name AS vault_name,
-       u.email AS requester_email, u.full_name AS requester_name,
-       COALESCE(rv.email, '')::text AS reviewer_email
+       (CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted user' ELSE u.email END)::text AS requester_email,
+       u.full_name AS requester_name,
+       (CASE WHEN rv.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(rv.email, '') END)::text AS reviewer_email
 FROM access_requests r
 JOIN vaults v ON v.id = r.vault_id
 JOIN users u ON u.id = r.requester_id
@@ -205,8 +206,9 @@ func (q *Queries) GetAccessRequest(ctx context.Context, arg GetAccessRequestPara
 
 const listAccessRequests = `-- name: ListAccessRequests :many
 SELECT r.id, r.workspace_id, r.vault_id, r.requester_id, r.message, r.status, r.reviewed_by, r.reviewed_at, r.grant_expires_at, r.rejection_reason, r.created_at, r.updated_at, v.name AS vault_name,
-       u.email AS requester_email, u.full_name AS requester_name,
-       COALESCE(rv.email, '')::text AS reviewer_email,
+       (CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted user' ELSE u.email END)::text AS requester_email,
+       u.full_name AS requester_name,
+       (CASE WHEN rv.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(rv.email, '') END)::text AS reviewer_email,
        count(*) OVER () AS total_count
 FROM access_requests r
 JOIN vaults v ON v.id = r.vault_id
