@@ -980,7 +980,7 @@ Export a vault as an encrypted ZIP or a `.env` file, stored on local disk or S3-
 
 ## Milestone 7: Hardening & Self-Service
 
-**Status:** Complete. All six slices shipped (issues #181–#186); v0.2.0 is the next release.
+**Status:** Complete. All six slices shipped (issues #181–#186); v0.2.0 released 2026-12-18.
 
 **Goal:** Close the gaps a self-hoster or a new user hits first: the browser's own defences, the account settings everyone expects, and a way back in for anyone who loses their second factor. Released as v0.2.0.
 

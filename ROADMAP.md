@@ -8,7 +8,7 @@ minor release; the full slices and their acceptance criteria are in
 | Milestone | Release | What it brings |
 |-----------|---------|----------------|
 | M1–M6 | v0.1.0 (done) | Encrypted vaults, versions, sharing, teams and access control, two-factor, audit log, export, key rotation, self-hosting |
-| **M7: Hardening & Self-Service** | v0.2.0 | Strict security headers (CSP, no framing); change password, name and email, delete account; active sessions; two-factor recovery; a real dashboard |
+| **M7: Hardening & Self-Service** | v0.2.0 (done) | Strict security headers (CSP, no framing); change password, name and email, delete account; active sessions; two-factor recovery; a real dashboard |
 | **M8: Programmatic Access** | v0.3.0 | Service accounts and tokens; the `vaultly` CLI (`get`, `env`, `run -- cmd`); a GitHub Action; an API stability policy |
 | **M9: Onboarding & Administration** | v0.4.0 | Import from `.env`, Bitwarden, 1Password and CSV; secure notes, custom fields and a generator; an instance admin area; any OIDC provider for sign-in |
 | **M10: Notifications & Integrations** | v0.5.0 | A notification center; signed webhooks; Slack, Discord and Teams; audit streaming and retention; live updates |
