@@ -277,7 +277,10 @@ var unsafeNames = []string{
 	// credentials included, and an added CA lets it read TLS too.
 	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FTP_PROXY",
 	"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE",
-	"GOFLAGS", "GOPROXY", "GONOSUMDB", "GONOSUMCHECK", "GOINSECURE", "GOPRIVATE",
+	"NODE_TLS_REJECT_UNAUTHORIZED", "PYTHONHTTPSVERIFY",
+	// Go's fetch and toolchain settings, by name: a GO prefix would also
+	// refuse GOOGLE_APPLICATION_CREDENTIALS and the like.
+	"GOFLAGS", "GOPROXY", "GOSUMDB", "GONOSUMDB", "GONOPROXY", "GOINSECURE", "GOPRIVATE", "GOTOOLCHAIN", "GOENV",
 }
 
 // unsafePrefixes cover families: the loaders (LD_, DYLD_), exported bash
