@@ -92,3 +92,20 @@ test("an admin and a viewer each see their own dashboard", async ({ browser, pag
   await expect(viewerPage.getByText(/Couldn.t load/)).toHaveCount(0);
   await context.close();
 });
+
+test("coming back to the dashboard shows counts changed elsewhere", async ({ page, request }) => {
+  const owner = await registerUser(request);
+  const ws = await seedWorkspace(request, owner, "Fresh Counts Co");
+  const vault = await seedVault(request, owner, ws, "Production");
+  await signInForFeatureTest(page, owner);
+  await page.goto("/dashboard");
+  await expect(gauge(page, "Secrets")).toHaveText("0");
+
+  // Added elsewhere, then back through the app (no reload): the count follows.
+  await seedSecret(request, owner, ws, vault, "Fresh DB");
+  await page.getByRole("link", { name: "Open vaults" }).first().click();
+  await page.waitForURL("**/vaults");
+  await page.goBack();
+  await page.waitForURL("**/dashboard");
+  await expect(gauge(page, "Secrets")).toHaveText("1");
+});
