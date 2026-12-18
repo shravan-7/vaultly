@@ -506,14 +506,14 @@ func TestLoad_RateLimitAuthRPM(t *testing.T) {
 	t.Setenv("RATE_LIMIT_AUTH_RPM", "10")
 	t.Setenv("RATE_LIMIT_USER_RPM", "0")
 	_, err = Load()
-	assert.ErrorIs(t, err, errInvalidRateLimit, "an explicit 0 is refused, not taken as unset")
+	require.ErrorIs(t, err, errInvalidRateLimit, "an explicit 0 is refused, not taken as unset")
 
 	// The service token budgets too (Slice 8.1).
 	t.Setenv("RATE_LIMIT_USER_RPM", "300")
 	for _, key := range []string{"RATE_LIMIT_TOKEN_RPM", "RATE_LIMIT_TOKEN_FAIL_RPM"} {
 		t.Setenv(key, "0")
 		_, err = Load()
-		assert.ErrorIs(t, err, errInvalidRateLimit, key)
+		require.ErrorIs(t, err, errInvalidRateLimit, key)
 		t.Setenv(key, "100")
 	}
 	cfg, err = Load()
