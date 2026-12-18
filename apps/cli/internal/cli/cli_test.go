@@ -490,11 +490,11 @@ func TestRunAndEnvRefuseCodeLoadingVariables(t *testing.T) {
 func TestOutputForPeopleHasNoControlCharacters(t *testing.T) {
 	h := newHarness(t)
 	h.signIn(t)
-	h.api.label = "DB\x1b]52;c;ZXZpbA==\x07"
+	h.api.label = "DB\x1b]52;c;ZXZpbA==\x07\u202egnp.exe\u2028"
 	if code := h.run(t, "list", "Prod"); code != 0 {
 		t.Fatalf("list: exit %d, %q", code, h.errOut)
 	}
-	if strings.ContainsAny(h.out.String(), "\x1b\x07") {
+	if strings.ContainsAny(h.out.String(), "\x1b\x07\u202e\u2028") {
 		t.Fatalf("an escape sequence reached the terminal: %q", h.out)
 	}
 	if code := h.run(t, "list", "--json", "Prod"); code != 0 || !strings.Contains(h.out.String(), `\u001b`) {

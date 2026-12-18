@@ -133,8 +133,12 @@ func TestUnsafe(t *testing.T) {
 		"LD_PRELOAD": "x", "dyld_insert_libraries": "x", "PATH": "x", "NODE_OPTIONS": "x",
 		"GIT_SSH_COMMAND": "x", "VAULTLY_TOKEN": "x", "BASH_FUNC_ls%%": "x",
 		"DATABASE_URL": "x", "PYTHONUNBUFFERED": "x", "LOG_PATH": "x",
+		"HOME": "x", "XDG_CONFIG_HOME": "x", "https_proxy": "x", "npm_config_script_shell": "x", "KUBECONFIG": "x",
 	})
-	want := []string{"BASH_FUNC_ls%%", "GIT_SSH_COMMAND", "LD_PRELOAD", "NODE_OPTIONS", "PATH", "VAULTLY_TOKEN", "dyld_insert_libraries"}
+	want := []string{
+		"BASH_FUNC_ls%%", "GIT_SSH_COMMAND", "HOME", "KUBECONFIG", "LD_PRELOAD", "NODE_OPTIONS", "PATH",
+		"VAULTLY_TOKEN", "XDG_CONFIG_HOME", "dyld_insert_libraries", "https_proxy", "npm_config_script_shell",
+	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Unsafe = %v, want %v", got, want)
 	}

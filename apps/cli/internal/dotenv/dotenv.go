@@ -251,11 +251,21 @@ var unsafeNames = []string{
 	"PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONINSPECT", "PYTHONWARNINGS",
 	"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "GCONV_PATH", "LOCPATH",
 	"HOSTALIASES", "RES_OPTIONS", "EDITOR", "VISUAL", "PAGER", "SSH_ASKPASS", "SUDO_ASKPASS",
+	// Where shells and tools read their startup files and config from.
+	"HOME", "SHELL", "ZDOTDIR", "LESSOPEN", "LESSCLOSE", "LESSKEY", "INPUTRC", "BROWSER",
+	"CLASSPATH", "PYTHONUSERBASE", "PERL5DB", "PHPRC", "PHP_INI_SCAN_DIR", "KUBECONFIG",
+	"ELECTRON_RUN_AS_NODE", "DOCKER_HOST", "DOCKER_CONFIG",
+	// Where traffic goes: a proxy sees every request, credentials included.
+	"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "FTP_PROXY",
 }
 
 // unsafePrefixes cover families: the loaders (LD_, DYLD_), exported bash
-// functions, git's command hooks, and vaultly's own settings.
-var unsafePrefixes = []string{"LD_", "DYLD_", "BASH_FUNC_", "GIT_", "VAULTLY_"}
+// functions, config locations (XDG_), git's, Lua's, Ruby's and the package
+// managers' hooks, and vaultly's own settings.
+var unsafePrefixes = []string{
+	"LD_", "DYLD_", "BASH_FUNC_", "GIT_", "VAULTLY_", "XDG_", "LUA_", "GEM_", "BUNDLE_",
+	"NPM_CONFIG_", "YARN_", "PIP_",
+}
 
 // Unsafe returns the names in vars that could make a program run other
 // code, sorted.

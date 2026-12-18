@@ -90,16 +90,19 @@ your environment.
 `vaultly env` quotes values so the file reads back the same, and so a
 shell's `source` doesn't expand them.
 
-Some variables make a program load or run other code: `PATH`, `LD_*`,
-`DYLD_*`, `NODE_OPTIONS`, `BASH_ENV`, `PYTHONPATH`, `GIT_*` and the like.
+Some variables make a program load or run other code, or send its traffic
+elsewhere: `PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `BASH_ENV`,
+`PYTHONPATH`, `HOME`, `XDG_*`, `KUBECONFIG`, `GIT_*`, `NPM_CONFIG_*`,
+`HTTPS_PROXY` and the like (the full list is `unsafeNames` in
+`internal/dotenv`).
 Whoever can edit a vault could use them to run code on the machine of
 whoever runs `vaultly run`. So `env` and `run` refuse them, naming the
 variables, unless you pass `--allow-unsafe-env`. Pass it only if you trust
 everyone who can edit those vaults.
 
 Text from the server, such as labels, names and error messages, is printed
-with control characters replaced, so it can't send escape sequences to
-your terminal. `vaultly get VAULT/SECRET FIELD` prints the value exactly as
+with control, bidi and zero-width characters replaced, so it can't send
+escape sequences to your terminal or disguise itself. `vaultly get VAULT/SECRET FIELD` prints the value exactly as
 stored, and `--json` escapes everything.
 
 ## Output and exit codes

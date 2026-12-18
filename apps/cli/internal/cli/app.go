@@ -227,13 +227,15 @@ func (a *App) newClient(server string) (*client.Client, error) {
 // clean makes text from the server or a vault safe to print for a person:
 // control characters (escape sequences, carriage returns, newlines in a
 // one-line field) become U+FFFD, so a label can't rewrite the terminal,
-// its title or the clipboard. keepLines keeps \n and \t, for values.
+// its title or the clipboard; so do format characters (bidi overrides,
+// zero-width ones) and the Unicode line and paragraph separators, so text
+// can't be reordered or hidden. keepLines keeps \n and \t, for values.
 func clean(s string, keepLines bool) string {
 	return strings.Map(func(r rune) rune {
 		if keepLines && (r == '\n' || r == '\t') {
 			return r
 		}
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
 			return unicode.ReplacementChar
 		}
 		return r

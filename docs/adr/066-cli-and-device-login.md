@@ -108,13 +108,15 @@ it into anything that asks.
      unless the person passes `--allow-unsafe-env`. These are the loaders'
      (`LD_*`, `DYLD_*`), shells' (`PATH`, `BASH_ENV`, `ENV`, `IFS`, `PS4`,
      exported functions), runtimes' (`NODE_OPTIONS`, `PYTHONPATH`,
-     `PERL5OPT`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, …), `GIT_*` and
-     `VAULTLY_*`. A vault's editors aren't necessarily the people who run
+     `PERL5OPT`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, …), the locations tools
+     read config from (`HOME`, `ZDOTDIR`, `XDG_*`, `KUBECONFIG`, …), the
+     package managers' and git's hooks (`NPM_CONFIG_*`, `PIP_*`, `GIT_*`,
+     …), the proxies, and `VAULTLY_*`. A vault's editors aren't necessarily the people who run
      it, and without the refusal an editor could run code on their
      machines. A plain value replacing an inherited one is not code, so it
      stays allowed.
    - Text from the server (labels, names, error messages) is printed for
-     people with control characters replaced, so a label can't send
+     people with control, bidi and zero-width characters replaced, so a label can't send
      escape sequences to the terminal. A field asked for by name is
      printed exactly, for pipes; `--json` escapes everything.
    - `vaultly env` writes `NAME=value`. A plain value is written bare.
