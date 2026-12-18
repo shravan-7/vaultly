@@ -15,6 +15,26 @@ refuses a tag without one.
 
 **Breaking configuration changes:** none.
 
+### Added
+
+- The secret editor can generate values for sensitive single-line fields
+  (24 characters from WebCrypto, rejection-sampled, without the glyphs
+  people mistype — 0/O, 1/l/I) and warns before unsaved values are lost:
+  a discard dialog on back and Cancel, the browser's prompt on refresh
+  or close.
+- The command palette finds vaults by name, not just secrets.
+
+### Changed
+
+- The web app is re-authored end to end in the "Kept Quietly" world: a
+  dark-pastel console and marketing surface (sage lead, lavender
+  secondary, quiet state words instead of status dots, reveal as the one
+  motion moment), with light mode authored as "quiet paper" rather than
+  an inversion. Tabs name the vault or secret you're in; the header and
+  calls to action are session-aware ("Open console" when signed in); the
+  theme toggle becomes a three-way System/Light/Dark choice in the
+  footer and the user menu.
+
 ### Security
 
 - The images' base images are pinned by digest, so a release is rebuilt from
