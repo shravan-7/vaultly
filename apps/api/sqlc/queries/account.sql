@@ -59,15 +59,18 @@ FOR UPDATE;
 -- name: ListOwnedWorkspacesWithOthers :many
 -- The live workspaces the user owns that someone else also belongs to: an
 -- account can't be deleted while it holds one (they transfer it first).
+-- Service accounts don't count: they go with the workspace.
 SELECT w.id, w.name
 FROM workspaces w
 WHERE w.owner_id = @user_id
   AND w.deleted_at IS NULL
   AND EXISTS (
     SELECT 1 FROM workspace_memberships m
+    JOIN users u ON u.id = m.user_id
     WHERE m.workspace_id = w.id
       AND m.user_id <> @user_id
       AND m.removed_at IS NULL
+      AND u.kind = 'person'
   )
 ORDER BY w.name;
 

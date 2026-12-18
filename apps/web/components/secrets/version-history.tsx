@@ -22,6 +22,7 @@ import {
   useSecretVersions,
 } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
+import { shownEmail } from "@/lib/service-accounts/identity";
 import { useCan } from "@/lib/workspace/permissions";
 import {
   VERSION_LABEL_MAX,
@@ -223,7 +224,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                 </div>
                 <p className="text-faint mt-0.5 font-mono text-[12px] tabular-nums">
                   {formatDateTime(v.createdAt)}
-                  {v.createdByEmail && <> · {v.createdByEmail}</>}
+                  {v.createdByEmail && <> · {shownEmail(v.createdByEmail)}</>}
                 </p>
               </div>
               <div className="flex shrink-0 gap-1">

@@ -30,6 +30,10 @@
     "manage_members",
     "manage_workspace"
   ],
+  "reader": [
+    "view",
+    "reveal_secrets"
+  ],
   "viewer": [
     "view"
   ]

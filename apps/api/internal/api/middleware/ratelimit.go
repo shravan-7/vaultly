@@ -77,6 +77,19 @@ func UserRateLimit(store RateLimitStore, scope string, limit int, window time.Du
 // rateLimitSubject returns the bucket key (within the scope) and the limit
 // for a request. An error means "count it, but don't enforce": the request is
 // allowed and the error logged.
+// ServiceTokenRateLimit is each service token's budget per window, apart
+// from people's (Slice 8.1). A request without a token falls back to the
+// client IP; ByPrincipal only sends token requests here.
+func ServiceTokenRateLimit(store RateLimitStore, scope string, limit int, window time.Duration, log *zap.Logger) func(http.Handler) http.Handler {
+	return rateLimit(store, scope, window, log,
+		func(r *http.Request) (string, int, error) {
+			if id, ok := ServiceTokenFromContext(r.Context()); ok {
+				return id.TokenID.String(), limit, nil
+			}
+			return "ip:" + rateLimitClientKey(ClientIPFromContext(r.Context())), limit, nil
+		})
+}
+
 type rateLimitSubject func(r *http.Request) (key string, limit int, err error)
 
 // rateLimit is the shared fixed-window core behind RateLimit and

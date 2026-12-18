@@ -29,6 +29,8 @@ func validConfig() *Config {
 		CORSAllowedOrigins:     []string{"http://localhost:3000"},
 		RateLimitAuthRPM:       10,
 		RateLimitUserRPM:       300,
+		RateLimitTokenRPM:      600,
+		RateLimitTokenFailRPM:  120,
 		LoginMaxFailedAttempts: 5,
 		LoginLockoutMinutes:    15,
 		EmailInviteTTLHours:    48,
@@ -415,7 +417,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"APP_ENV", "APP_PORT",
 		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_ACCESS_TOKEN_TTL_SECONDS", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
-		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_USER_RPM", "RATE_LIMIT_FREE_RPM",
+		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_USER_RPM", "RATE_LIMIT_FREE_RPM", "RATE_LIMIT_TOKEN_RPM", "RATE_LIMIT_TOKEN_FAIL_RPM",
 		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
 		"APP_WEB_URL", "MAIL_DRIVER", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "SMTP_ADDR", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_ALLOW_INSECURE", "EMAIL_INVITE_TTL_HOURS",
@@ -504,7 +506,19 @@ func TestLoad_RateLimitAuthRPM(t *testing.T) {
 	t.Setenv("RATE_LIMIT_AUTH_RPM", "10")
 	t.Setenv("RATE_LIMIT_USER_RPM", "0")
 	_, err = Load()
-	assert.ErrorIs(t, err, errInvalidRateLimit, "an explicit 0 is refused, not taken as unset")
+	require.ErrorIs(t, err, errInvalidRateLimit, "an explicit 0 is refused, not taken as unset")
+
+	// The service token budgets too (Slice 8.1).
+	t.Setenv("RATE_LIMIT_USER_RPM", "300")
+	for _, key := range []string{"RATE_LIMIT_TOKEN_RPM", "RATE_LIMIT_TOKEN_FAIL_RPM"} {
+		t.Setenv(key, "0")
+		_, err = Load()
+		require.ErrorIs(t, err, errInvalidRateLimit, key)
+		t.Setenv(key, "100")
+	}
+	cfg, err = Load()
+	require.NoError(t, err)
+	assert.Equal(t, 100, cfg.RateLimitTokenFailRPM)
 }
 
 // RATE_LIMIT_FREE_RPM, from when there were plans, is still read for one

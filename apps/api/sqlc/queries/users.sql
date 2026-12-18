@@ -1,7 +1,10 @@
 -- name: GetUserByEmail :one
+-- People only: a service account's address is never signed in with, reset,
+-- linked or invited (Slice 8.1).
 SELECT * FROM users
 WHERE email = $1
   AND deleted_at IS NULL
+  AND kind = 'person'
 LIMIT 1;
 
 -- name: GetUserByID :one

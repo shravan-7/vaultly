@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/netip"
 
 	"github.com/google/uuid"
@@ -52,10 +53,7 @@ func optNonEmpty(s string) pgtype.Text {
 }
 
 func (s *auditStore) Record(ctx context.Context, e *service.AuditEvent) error {
-	meta := e.Metadata
-	if meta == nil {
-		meta = map[string]any{}
-	}
+	meta := withTokenID(ctx, e)
 	metaJSON, err := json.Marshal(meta)
 	if err != nil {
 		return fmt.Errorf("encode audit metadata: %w", err)
@@ -77,6 +75,18 @@ func (s *auditStore) Record(ctx context.Context, e *service.AuditEvent) error {
 		UserAgent:     optNonEmpty(info.UserAgent),
 		Metadata:      metaJSON,
 	})
+}
+
+// withTokenID is e's metadata, plus the token a service account acted
+// with when it is the actor (Slice 8.1, ADR-065), so every entry it causes
+// says which of its tokens did it.
+func withTokenID(ctx context.Context, e *service.AuditEvent) map[string]any {
+	meta := make(map[string]any, len(e.Metadata)+1)
+	maps.Copy(meta, e.Metadata)
+	if a, ok := service.ActorFrom(ctx); ok && a.TokenID != nil && e.ActorID != nil && *e.ActorID == a.UserID {
+		meta[service.AuditMetaTokenID] = a.TokenID.String()
+	}
+	return meta
 }
 
 func (s *auditStore) List(ctx context.Context, workspaceID uuid.UUID, f *service.AuditFilter, after *service.AuditCursor, limit int) ([]service.AuditEntry, error) {

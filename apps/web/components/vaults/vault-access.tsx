@@ -2,7 +2,6 @@
 
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import {
   ConfirmDialog,
@@ -23,10 +22,9 @@ import {
   useRevokeVaultAccess,
   useVaultAccess,
 } from "@/lib/vaults/hooks";
-import { useCurrentWorkspace } from "@/lib/workspace/hooks";
-import { workspaceScopedKey } from "@/lib/workspace/resolve";
-import { workspaceService } from "@/services/workspaces";
-import type { Member, Vault, VaultGrant } from "@/types";
+import { useGrantees } from "@/lib/service-accounts/hooks";
+import { shownEmail } from "@/lib/service-accounts/identity";
+import type { Vault, VaultGrant } from "@/types";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
@@ -102,7 +100,12 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
             </AccessRow>
           ))}
           {access.data.grants.map((g) => (
-            <AccessRow key={g.userId} name={personName(g)} email={g.email} role={g.role}>
+            <AccessRow
+              key={g.userId}
+              name={personName(g)}
+              email={shownEmail(g.email)}
+              role={g.role}
+            >
               <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
                 {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
               </span>
@@ -174,19 +177,6 @@ function AccessRow({
   );
 }
 
-/** Members and viewers: the people a vault can be granted to. */
-function useGrantableMembers(enabled: boolean) {
-  const { current } = useCurrentWorkspace();
-  const workspaceId = current?.id;
-  return useQuery({
-    queryKey: workspaceScopedKey(workspaceId, "members", "grantable"),
-    queryFn: () => workspaceService.members(workspaceId as string, 100),
-    enabled: !!workspaceId && enabled,
-    select: (page): Member[] =>
-      page.members.filter((m) => m.role === "member" || m.role === "viewer"),
-  });
-}
-
 function GrantAccessDialog({
   open,
   onOpenChange,
@@ -198,7 +188,7 @@ function GrantAccessDialog({
   vault: Vault;
   granted: VaultGrant[];
 }) {
-  const members = useGrantableMembers(open);
+  const members = useGrantees(open);
   const grant = useGrantVaultAccess(vault.id);
   const [userId, setUserId] = useState("");
   const [duration, setDuration] = useState<Duration>("permanent");
@@ -250,7 +240,7 @@ function GrantAccessDialog({
         <LoadError what="the members" onRetry={() => void members.refetch()} />
       ) : candidates.length === 0 ? (
         <p className="text-muted-foreground text-[13.5px]">
-          Every member and viewer already has access. Invite people from Settings{" "}
+          Every member, viewer and service account already has access. Invite people from Settings{" "}
           <ArrowRight
             size={11}
             strokeWidth={1.75}
@@ -269,7 +259,7 @@ function GrantAccessDialog({
         >
           <div>
             <label htmlFor="grant-person" className={labelStyles}>
-              Person
+              Who
             </label>
             <select
               id="grant-person"

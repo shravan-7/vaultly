@@ -1,7 +1,11 @@
 import { z } from "zod";
 
-/** A role in one workspace, most powerful first (API ADR-041). */
-export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
+/**
+ * A role in one workspace, most powerful first (API ADR-041). `reader`
+ * (reveal, no write) is held only by service accounts (Slice 8.1, API
+ * ADR-065).
+ */
+export type WorkspaceRole = "owner" | "admin" | "member" | "viewer" | "reader";
 
 /**
  * Workspace entity - the tenancy boundary for vaults, secrets, and members.

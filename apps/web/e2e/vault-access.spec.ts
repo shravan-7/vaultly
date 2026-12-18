@@ -46,7 +46,7 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   await expect(panel.getByText("Full access")).toHaveCount(2); // the owner and the admin
   await panel.getByRole("button", { name: "Grant access" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Person").selectOption({ label: `E2E User (${member}) · member` });
+  await dialog.getByLabel("Who").selectOption({ label: `E2E User (${member}) · member` });
   await dialog.getByLabel("For").selectOption("1d");
   await dialog.getByRole("button", { name: "Grant access" }).click();
   await expect(page.getByText("Access granted")).toBeVisible();

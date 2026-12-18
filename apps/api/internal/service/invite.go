@@ -533,9 +533,9 @@ func inviterName(inv *Invite) string {
 }
 
 // validateInvite checks an invite's address (returned normalized) and role:
-// invites are for admin, member or viewer, never owner.
+// invites are for admin, member or viewer, never owner or reader.
 func validateInvite(email string, role WorkspaceRole) (string, error) {
-	if !role.Valid() || role == RoleOwner {
+	if !role.Valid() || role == RoleOwner || role == RoleReader {
 		return "", ErrInvalidInviteRole
 	}
 	return normalizeInviteEmail(email)

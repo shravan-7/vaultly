@@ -272,6 +272,11 @@ func clip(s string, n int) string {
 }
 
 func (o *Outbox) enqueue(ctx context.Context, env *envelope) error {
+	if service.IsServiceAccountEmail(env.To) {
+		// A service account has no inbox (Slice 8.1): its address is
+		// under .invalid. Grants to it, and their expiry, send nothing.
+		return nil
+	}
 	plain, err := json.Marshal(env)
 	if err != nil {
 		return fmt.Errorf("outbox: encode: %w", err)

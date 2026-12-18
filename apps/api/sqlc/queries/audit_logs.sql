@@ -4,12 +4,14 @@
 -- name: InsertAuditLog :exec
 -- actor_email is snapshotted from users at insert time, so the record
 -- survives a later rename or deletion. With no actor it is actor_label
--- (e.g. "share link recipient"), or "system".
+-- (e.g. "share link recipient"), or "system". A service account has no
+-- real address (Slice 8.1): its name is kept, marked as one.
 INSERT INTO audit_logs (workspace_id, actor_id, actor_email, action, resource_type,
                         resource_id, resource_label, ip_address, user_agent, metadata)
 VALUES (@workspace_id, sqlc.narg(actor_id),
         CASE WHEN sqlc.narg(actor_id)::uuid IS NULL THEN COALESCE(sqlc.narg(actor_label)::text, 'system')
-             ELSE (SELECT u.email::text FROM users u WHERE u.id = sqlc.narg(actor_id)::uuid) END,
+             ELSE (SELECT CASE WHEN u.kind = 'service' THEN u.full_name || ' (service account)' ELSE u.email::text END
+                   FROM users u WHERE u.id = sqlc.narg(actor_id)::uuid) END,
         @action, @resource_type, sqlc.narg(resource_id), sqlc.narg(resource_label),
         sqlc.narg(ip_address)::inet, sqlc.narg(user_agent), @metadata);
 

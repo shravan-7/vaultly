@@ -49,6 +49,10 @@ tags:
     description: Groups of secrets inside a workspace. Requires `X-Workspace-ID`.
   - name: Share links
     description: Cross-org sharing without an account (ADR-006, ADR-036).
+  - name: Service accounts
+    description: |
+      Non-person members for scripts and CI (Slice 8.1, ADR-065), managed by
+      owners and admins. Requires `X-Workspace-ID`; people only.
   - name: Audit
     description: The append-only audit log (ADR-035). Requires `X-Workspace-ID`.
   - name: Secrets
@@ -1546,6 +1550,7 @@ paths:
       description: Live vaults in the workspace, alphabetical, with live secret counts.
       security:
         - bearerAuth: []
+        - serviceToken: []
       parameters:
         - { name: search, in: query, schema: { type: string }, description: Case-insensitive substring of the name or description. }
         - $ref: "#/components/parameters/Page"
@@ -1608,6 +1613,7 @@ paths:
       description: A vault id from another workspace is 404.
       security:
         - bearerAuth: []
+        - serviceToken: []
       responses:
         "200":
           description: The vault.
@@ -2178,6 +2184,7 @@ paths:
       description: Metadata only, most recently updated first. Trashed secrets are left out unless `status=trashed`.
       security:
         - bearerAuth: []
+        - serviceToken: []
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
@@ -2212,6 +2219,7 @@ paths:
       description: Encrypts the fields and stores them as version 1.
       security:
         - bearerAuth: []
+        - serviceToken: []
       requestBody:
         required: true
         content:
@@ -2244,8 +2252,10 @@ paths:
       summary: Get a secret, optionally revealing its values
       security:
         - bearerAuth: []
+        - serviceToken: []
       parameters:
         - { name: reveal, in: query, description: "`true` decrypts and returns `fields` (sent with Cache-Control: no-store).", schema: { type: boolean } }
+        - { name: field, in: query, description: "Reveal one field only, e.g. `password` (implies reveal): `fields` holds just that one. 404 if the secret has no such field (Slice 8.1).", schema: { type: string } }
       responses:
         "200":
           description: The secret; `fields` is set only with reveal=true.
@@ -2269,6 +2279,7 @@ paths:
       description: Any subset of the fields. New `fields` that differ from the current values create a new version; metadata edits don't. `expiresAt` null clears it.
       security:
         - bearerAuth: []
+        - serviceToken: []
       requestBody:
         required: true
         content:
@@ -2352,6 +2363,7 @@ paths:
       description: Newest first, no values.
       security:
         - bearerAuth: []
+        - serviceToken: []
       responses:
         "200":
           description: The history.
@@ -2381,6 +2393,7 @@ paths:
       description: Read-only; never changes the secret. reveal=true responses are Cache-Control no-store.
       security:
         - bearerAuth: []
+        - serviceToken: []
       parameters:
         - { name: reveal, in: query, schema: { type: boolean } }
       responses:
@@ -2483,6 +2496,7 @@ paths:
       description: Untrashed secrets in live vaults, most used first, at most 200 (tag autocomplete).
       security:
         - bearerAuth: []
+        - serviceToken: []
       responses:
         "200":
           description: Tags with counts.
@@ -2501,6 +2515,226 @@ paths:
                         tag: { type: string }
                         secretCount: { type: integer }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/service-accounts:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Service accounts]
+      operationId: listServiceAccounts
+      summary: List the workspace's service accounts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Live service accounts, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [serviceAccounts]
+                    properties:
+                      serviceAccounts: { type: array, items: { $ref: "#/components/schemas/ServiceAccount" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Service accounts]
+      operationId: createServiceAccount
+      summary: Create a service account
+      description: It starts with no tokens and no vault grants; grant it vaults like a member (`POST /vaults/{id}/access`).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, role]
+              properties:
+                name: { type: string, maxLength: 100, description: Unique in the workspace, ignoring case. }
+                role: { type: string, enum: [member, reader], description: "`member` reveals and writes secrets; `reader` only reveals." }
+      responses:
+        "201":
+          description: The new account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ServiceAccount" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/service-accounts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Service account id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Service accounts]
+      operationId: getServiceAccount
+      summary: A service account and every token it has had
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The account; tokens never include their values.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/ServiceAccount"
+                      - type: object
+                        required: [tokens]
+                        properties:
+                          tokens: { type: array, items: { $ref: "#/components/schemas/ServiceToken" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Service accounts]
+      operationId: updateServiceAccount
+      summary: Rename a service account or change its role
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 100 }
+                role: { type: string, enum: [member, reader] }
+      responses:
+        "200":
+          description: The updated account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ServiceAccount" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Service accounts]
+      operationId: deleteServiceAccount
+      summary: Delete a service account
+      description: Its tokens stop working at once, its vault grants are revoked and it leaves the workspace. The audit log keeps its name.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/service-accounts/{id}/tokens:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Service account id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Service accounts]
+      operationId: createServiceToken
+      summary: Create a token for a service account
+      description: |
+        Needs recent re-verification (`POST /auth/reverify`). The response is the
+        only time the token's value is returned; only its SHA-256 is stored. At
+        most 25 live tokens per account.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 100 }
+                expiresAt: { type: [string, "null"], format: date-time, description: "At most a year away; omitted or null: never expires." }
+      responses:
+        "201":
+          description: The token, with its value.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/ServiceToken"
+                      - type: object
+                        required: [token]
+                        properties:
+                          token: { type: string, description: "`vlt_` and 43 base64url characters. Shown once." }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/service-accounts/{id}/tokens/{tokenId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Service account id., schema: { type: string, format: uuid } }
+      - { name: tokenId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Service accounts]
+      operationId: revokeServiceToken
+      summary: Revoke a token
+      description: It stops working at once.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2813,6 +3047,15 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: "`Authorization: Bearer <access JWT>`"
+    serviceToken:
+      type: http
+      scheme: bearer
+      bearerFormat: vlt_…
+      description: |
+        A service account's token (Slice 8.1, ADR-065): `Authorization: Bearer vlt_…`.
+        Accepted only by the operations that list it; anywhere else it is refused
+        (401, or 403 on workspace routes). `X-Workspace-ID` is optional with a
+        token: it may only name the token's own workspace.
     refreshCookie:
       type: apiKey
       in: cookie
@@ -3257,6 +3500,32 @@ components:
       properties:
         fullAccess: { type: boolean }
         grants: { type: array, items: { $ref: "#/components/schemas/GrantOverview" } }
+    ServiceAccount:
+      type: object
+      required: [id, name, role, liveTokens, vaultGrants, lastUsedAt, createdByName, createdAt]
+      properties:
+        id: { type: string, format: uuid, description: "Its user id: the actor in the audit log, and the userId for vault grants." }
+        name: { type: string }
+        role: { type: string, enum: [member, reader] }
+        liveTokens: { type: integer }
+        vaultGrants: { type: integer, description: Live vault grants. }
+        lastUsedAt: { type: [string, "null"], format: date-time, description: "When any of its tokens was last used (to the minute)." }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    ServiceToken:
+      type: object
+      required: [id, name, prefix, expiresAt, lastUsedAt, revokedAt, createdByName, createdAt]
+      properties:
+        id: { type: string, format: uuid, description: "Named as `tokenId` in the metadata of every audit entry the token causes." }
+        name: { type: string }
+        prefix: { type: string, description: The token's first 12 characters, to tell tokens apart. }
+        expiresAt: { type: [string, "null"], format: date-time }
+        lastUsedAt: { type: [string, "null"], format: date-time }
+        revokedAt: { type: [string, "null"], format: date-time }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+
     VaultGrant:
       type: object
       required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt]
@@ -3265,7 +3534,7 @@ components:
         email: { type: string, format: email }
         fullName: { type: string }
         avatarUrl: { type: [string, "null"] }
-        role: { type: string, enum: [member, viewer] }
+        role: { type: string, enum: [member, viewer, reader], description: "`reader` is a service account's (ADR-065)." }
         expiresAt: { type: [string, "null"], format: date-time, description: Null for a permanent grant. }
         grantedBy: { type: string, format: uuid }
         grantedByEmail: { type: string }

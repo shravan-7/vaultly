@@ -274,7 +274,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 
 	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
-	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc)
+	serviceAccounts := postgres.NewServiceAccountStore(dbPool)
+	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc).
+		WithServiceTokens(service.NewServiceTokenAuthenticator(serviceAccounts))
 	auditStore := postgres.NewAuditStore(dbPool)
 	memberships := postgres.NewMembershipStore(dbPool)
 	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), memberships, auditStore, transactor)
@@ -415,6 +417,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Invite:      handler.NewInviteHandler(inviteSvc),
 		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
 		Member:      handler.NewMemberHandler(memberSvc),
+		ServiceAccounts: handler.NewServiceAccountHandler(
+			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),
+		),
 	}
 	mw := router.Middleware{
 		Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
@@ -433,6 +438,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		limits := router.RateLimits{
 			Auth: middleware.RateLimit(store, scope, authLimit, time.Minute, zap.NewNop()),
 			User: middleware.UserRateLimit(store, scope+"-user", userLimit, time.Minute, zap.NewNop()),
+			// Service tokens get the same budget, counted apart (Slice 8.1).
+			Token:         middleware.ServiceTokenRateLimit(store, scope+"-token", userLimit, time.Minute, zap.NewNop()),
+			TokenFailures: middleware.NewFailureBudget(store, scope+"-token-fail", authLimit, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
 			&handlers, mw, limits, zap.NewNop(),

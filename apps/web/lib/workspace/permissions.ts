@@ -51,6 +51,8 @@ export const ROLE_PERMISSIONS: Record<WorkspaceRole, readonly Permission[]> = {
   ],
   member: ["view", "reveal_secrets", "edit_secrets", "share_secrets"],
   viewer: ["view"],
+  // Only service accounts hold it (Slice 8.1, API ADR-065).
+  reader: ["view", "reveal_secrets"],
 };
 
 /**
@@ -63,6 +65,7 @@ export const ASSIGNABLE_ROLES: Record<WorkspaceRole, readonly WorkspaceRole[]> =
   admin: ["member", "viewer"],
   member: [],
   viewer: [],
+  reader: [],
 };
 
 /**

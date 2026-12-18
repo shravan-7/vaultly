@@ -78,6 +78,8 @@ Access tokens expire in 15 minutes. Use `POST /auth/refresh` (with the refresh t
 
 The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie named `vaultly_refresh`. It is attached automatically by the browser and by Next.js middleware — it does not appear in response bodies.
 
+**Service account tokens (Slice 8.1, ADR-065).** Scripts and CI authenticate with a service account's token instead: `Authorization: Bearer vlt_…`, no refresh, no cookie. A token works only on the workspace routes marked **Tokens:** yes below (listing vaults and secrets, reading and writing secrets, their versions, tags and search); `X-Workspace-ID` is optional with one and may only name the token's own workspace. Everywhere else it is refused: 401 on the account, session and workspace management routes, 403 `forbidden` on the other workspace routes. Token requests have their own rate limit (`RATE_LIMIT_TOKEN_RPM`). See [Service accounts](#service-accounts-slice-81-adr-065).
+
 **Verified email required (Slice 4.1, ADR-048).** An unverified account can sign in, but every route that creates, reads or acts in a workspace answers 403 `email_not_verified`. This covers `/workspaces/*` except the list, and every workspace-scoped route. Still open: `/auth/*` (including verification and resend), `GET /users/me`, `GET /workspaces` (an empty list until they join one), and inspecting an invitation. The check reads the account on each request, so verifying takes effect without a new token.
 
 ---
@@ -1158,6 +1160,35 @@ and the new `ownerId`.
 
 ---
 
+### Service accounts (Slice 8.1, ADR-065)
+
+Non-person members for scripts, CI jobs and servers. Owners and admins (`manage_members`) manage them; tokens can't. All are workspace-scoped (`X-Workspace-ID`).
+
+A service account is a `member` (reveal and write) or a `reader` (reveal only), and opens only the vaults it is granted, with `POST /vaults/:id/access` like anyone (`userId` is the account's `id`). It never appears in `GET /workspaces/:id/members`, and the member routes answer 404 for it.
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /service-accounts` | | `{ serviceAccounts: ServiceAccount[] }`, by name |
+| `POST /service-accounts` | `{ name, role }` | 201 `ServiceAccount`; `name` unique in the workspace, ignoring case (409 `conflict`) |
+| `GET /service-accounts/:id` | | `ServiceAccount` with `tokens: ServiceToken[]` (never their values) |
+| `PATCH /service-accounts/:id` | `{ name?, role? }` | `ServiceAccount`; a new role applies to its next request |
+| `DELETE /service-accounts/:id` | | Its tokens stop at once, its grants are revoked, it leaves the workspace |
+| `POST /service-accounts/:id/tokens` | `{ name, expiresAt? }` | 201 `ServiceToken` with `token`, **the only time the value is returned**. Needs recent re-verification. `expiresAt` at most a year away; omitted, it never expires. At most 25 live tokens (409) |
+| `DELETE /service-accounts/:id/tokens/:token_id` | | It stops at once |
+
+```json
+// ServiceAccount
+{ "id": "uuid", "name": "CI deploy", "role": "reader", "liveTokens": 1, "vaultGrants": 2,
+  "lastUsedAt": "2026-12-18T10:04:00Z", "createdByName": "Ada", "createdAt": "2026-12-18T09:00:00Z" }
+// ServiceToken
+{ "id": "uuid", "name": "GitHub Actions", "prefix": "vlt_Q2xHb3M1", "expiresAt": null,
+  "lastUsedAt": null, "revokedAt": null, "createdByName": "Ada", "createdAt": "2026-12-18T09:01:00Z" }
+```
+
+Everything a token does is audited with the service account as the actor ("CI deploy (service account)") and `tokenId` in the metadata. Audit actions: `service_account.created`, `.renamed`, `.role_changed`, `.deleted`, `.token_created`, `.token_revoked`.
+
+---
+
 ## 8. Vault Endpoints
 
 All vault endpoints require `Authorization` + `X-Workspace-ID` (see
@@ -1174,6 +1205,8 @@ reveal hears `forbidden` either way. Workspace-wide reads (`GET /tags`,
 caller can open.
 
 ### GET /vaults
+
+**Tokens:** yes (Slice 8.1)
 
 **Role:** any member (`view`, ADR-042)
 
@@ -1242,6 +1275,8 @@ Every live vault, alphabetical by name, each with the caller's `access`:
 ---
 
 ### GET /vaults/:id
+
+**Tokens:** yes (Slice 8.1)
 
 **Role:** any member (`view`, ADR-042)
 
@@ -1544,6 +1579,8 @@ the future.
 
 ### GET /vaults/:vault_id/secrets
 
+**Tokens:** yes (Slice 8.1)
+
 **Role:** any member (`view`, ADR-042)
 
 Every secret object carries `expiringSoon`: active and expiring within 7 days.
@@ -1608,6 +1645,8 @@ there.
 
 ### GET /secrets/search
 
+**Tokens:** yes (Slice 8.1)
+
 **Role:** any member (`view`) · requires `X-Workspace-ID`
 
 Searches every vault the caller can open, with the same filters, ranking and
@@ -1618,6 +1657,8 @@ deleted vaults, and not the trash (unless `status=trashed`).
 ---
 
 ### GET /tags
+
+**Tokens:** yes (Slice 8.1)
 
 **Role:** any member (`view`, ADR-042) · requires `X-Workspace-ID`
 
@@ -1633,6 +1674,8 @@ used first, at most 200: the tag autocomplete.
 ---
 
 ### POST /vaults/:vault_id/secrets
+
+**Tokens:** yes (Slice 8.1)
 
 **Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
@@ -1666,22 +1709,27 @@ All value fields are encrypted server-side before storage.
 
 ### GET /vaults/:vault_id/secrets/:id
 
-**Role:** any member; `?reveal=true` needs `reveal_secrets` (owner, admin, member; ADR-042)
+**Role:** any member; `?reveal=true` needs `reveal_secrets` (owner, admin, member, reader; ADR-042, ADR-065)
+**Tokens:** yes
 
-**Query params:** `reveal=true` to receive the decrypted `fields`.
+**Query params:** `reveal=true` to receive the decrypted `fields`; `field=<name>` to receive one field only (implies reveal, Slice 8.1).
 
 Without `reveal`, the secret object with `fields: null`. With `reveal=true`,
 the same object with `fields` filled in, sent with `Cache-Control: no-store`.
-Trashed secrets can be read (and revealed) so they can be inspected before
-restoring.
+With `field=password`, `fields` holds only `password`: the version's blob is
+opened on the server and the rest never leaves it. Trashed secrets can be
+read (and revealed) so they can be inspected before restoring.
 
-`reveal=true` will record a `secret.viewed` audit entry (Slice 1.7).
+A reveal records a `secret.viewed` audit entry (Slice 1.7), with `field` in
+its metadata when one field was read.
 
-**Errors:** `not_found`, `internal_error` (the stored value failed to decrypt)
+**Errors:** `not_found` (no such secret, or no such field), `internal_error` (the stored value failed to decrypt)
 
 ---
 
 ### PATCH /vaults/:vault_id/secrets/:id
+
+**Tokens:** yes (Slice 8.1)
 
 **Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
@@ -1847,6 +1895,8 @@ Workspace-scoped like §9; a version is only reachable through its own secret
 
 ### GET /vaults/:vault_id/secrets/:id/versions
 
+**Tokens:** yes (Slice 8.1)
+
 **Role:** any member (`view`, ADR-042)
 
 The full history, newest first, `fields: null`. Each version carries
@@ -1910,6 +1960,8 @@ The fields restoring this version would change against the current one: names an
 
 ---
 ### GET /vaults/:vault_id/secrets/:id/versions/:version_id
+
+**Tokens:** yes (Slice 8.1)
 
 **Role:** any member; `?reveal=true` needs `reveal_secrets` (owner, admin, member; ADR-042)
 

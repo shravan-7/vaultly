@@ -112,7 +112,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, password_hash, full_name)
 VALUES ($1, $2, $3)
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind
 `
 
 type CreateUserParams struct {
@@ -143,6 +143,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -250,12 +251,15 @@ func (q *Queries) GetRefreshTokenByID(ctx context.Context, id pgtype.UUID) (Refr
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in FROM users
+SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind FROM users
 WHERE email = $1
   AND deleted_at IS NULL
+  AND kind = 'person'
 LIMIT 1
 `
 
+// People only: a service account's address is never signed in with, reset,
+// linked or invited (Slice 8.1).
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByEmail, email)
 	var i User
@@ -278,12 +282,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in FROM users
+SELECT id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind FROM users
 WHERE id = $1
   AND deleted_at IS NULL
 LIMIT 1
@@ -311,6 +316,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -472,7 +478,7 @@ SET password_hash = $2,
     updated_at = now()
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind
 `
 
 type UpdateUserPasswordParams struct {
@@ -502,6 +508,7 @@ func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPassword
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
+		&i.Kind,
 	)
 	return i, err
 }
@@ -512,7 +519,7 @@ SET email_verified_at = now(),
     updated_at = now()
 WHERE id = $1
   AND deleted_at IS NULL
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind
 `
 
 func (q *Queries) VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, error) {
@@ -537,6 +544,7 @@ func (q *Queries) VerifyUserEmail(ctx context.Context, id pgtype.UUID) (User, er
 		&i.TotpPendingSecretEnc,
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
+		&i.Kind,
 	)
 	return i, err
 }

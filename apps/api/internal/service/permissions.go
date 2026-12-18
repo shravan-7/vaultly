@@ -58,7 +58,14 @@ var rolePermissions = map[WorkspaceRole][]Permission{
 	},
 	RoleMember: {PermView, PermRevealSecrets, PermEditSecrets, PermShareSecrets},
 	RoleViewer: {PermView},
+	RoleReader: {PermView, PermRevealSecrets},
 }
+
+// tokenPermissions is everything a service account's token may ever do
+// (ADR-065), whatever its role: read the vaults it is granted, reveal and,
+// as a member, write secrets. Sharing, exporting, trash, access and member
+// management are for people.
+var tokenPermissions = []Permission{PermView, PermRevealSecrets, PermEditSecrets}
 
 // Can reports whether role r may do p. An unknown role may do nothing.
 func (r WorkspaceRole) Can(p Permission) bool {
@@ -100,6 +107,18 @@ type Actor struct {
 	UserID      uuid.UUID
 	WorkspaceID uuid.UUID
 	Role        WorkspaceRole
+	// TokenID is set when a service account acts with a token (Slice 8.1):
+	// it may then do only what tokenPermissions allows.
+	TokenID *uuid.UUID
+}
+
+// Can reports whether the actor may do p: their role allows it and, acting
+// with a token, tokens may.
+func (a Actor) Can(p Permission) bool {
+	if a.TokenID != nil && !slices.Contains(tokenPermissions, p) {
+		return false
+	}
+	return a.Role.Can(p)
 }
 
 type actorKey struct{}
@@ -128,7 +147,7 @@ func ActorFrom(ctx context.Context) (Actor, bool) {
 // comparison; production code must never do so.
 func requirePermission(ctx context.Context, workspaceID uuid.UUID, p Permission) (Actor, error) {
 	a, ok := ActorFrom(ctx)
-	if !ok || !a.Role.Can(p) {
+	if !ok || !a.Can(p) {
 		return Actor{}, ErrForbidden
 	}
 	if a.WorkspaceID != uuid.Nil && a.WorkspaceID != workspaceID {

@@ -182,6 +182,10 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		// The dashboard counts through the pages' own listings (Slice 7.5).
 		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests)),
 		Export:    newExportHandler(svcs.exports, log),
+		// Service accounts and their tokens (Slice 8.1, ADR-065).
+		ServiceAccounts: handler.NewServiceAccountHandler(service.NewServiceAccountService(
+			postgres.NewServiceAccountStore(db), postgres.NewTransactor(db), postgres.NewAuditStore(db),
+		)),
 	}
 }
 
@@ -228,11 +232,19 @@ func mustConnectRedis(cfg *config.Config, log *zap.Logger) *database.Redis {
 //     endpoints (ADR-026).
 //   - User: per authenticated user, RATE_LIMIT_USER_RPM, the same for everyone
 //     (ADR-028, ADR-056).
+//   - Token: per service account token, RATE_LIMIT_TOKEN_RPM (Slice 8.1).
+//   - TokenFailures: per client IP, RATE_LIMIT_TOKEN_FAIL_RPM refused
+//     service tokens (bad, revoked or expired); over it, every token from
+//     that IP is refused before any lookup until the minute ends, so
+//     guessing can't turn into unbounded database work. Working tokens
+//     never spend it.
 func newRateLimits(cfg *config.Config, rdb *database.Redis, log *zap.Logger) router.RateLimits {
 	store := ratelimit.NewFallbackStore(ratelimit.NewRedisStore(rdb.Client), ratelimit.NewMemoryStore(), log)
 	return router.RateLimits{
-		Auth: middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log),
-		User: middleware.UserRateLimit(store, "user", cfg.RateLimitUserRPM, time.Minute, log),
+		Auth:          middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log),
+		User:          middleware.UserRateLimit(store, "user", cfg.RateLimitUserRPM, time.Minute, log),
+		Token:         middleware.ServiceTokenRateLimit(store, "token", cfg.RateLimitTokenRPM, time.Minute, log),
+		TokenFailures: middleware.NewFailureBudget(store, "token-fail", cfg.RateLimitTokenFailRPM, time.Minute, log),
 	}
 }
 
@@ -515,7 +527,10 @@ func newMiddleware(svcs *services, db *database.Pool, jwtManager *jwt.Manager, z
 		// The auth middleware checks every signature-valid token against the
 		// revocation store, so logout and password change take effect
 		// immediately (ADR-024).
-		Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens),
+		// Service accounts' tokens are taken on the workspace routes they
+		// may use (Slice 8.1, ADR-065).
+		Auth: middleware.NewAuthMiddleware(jwtManager, svcs.accessTokens).
+			WithServiceTokens(service.NewServiceTokenAuthenticator(postgres.NewServiceAccountStore(db))),
 		// Workspace-scoped routes are authorized against the owner (ADR-030).
 		Workspace: middleware.RequireWorkspace(svcs.workspaces, zapLog),
 		// Workspaces need a verified email (Slice 4.1, ADR-048).

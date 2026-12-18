@@ -33,6 +33,11 @@ type RateLimits struct {
 	// User wraps the authenticated endpoints: a per-user budget
 	// (middleware.UserRateLimit; ADR-028).
 	User func(http.Handler) http.Handler
+	// Token is each service token's budget (Slice 8.1); nil uses User.
+	Token func(http.Handler) http.Handler
+	// TokenFailures is each client IP's budget of refused service tokens
+	// (Slice 8.1); nil skips it.
+	TokenFailures *middleware.FailureBudget
 }
 
 // Handlers bundles the HTTP handlers the router mounts.
@@ -67,6 +72,9 @@ type Handlers struct {
 	Instance *handler.InstanceHandler
 	// Dashboard serves the dashboard's counts (Slice 7.5).
 	Dashboard *handler.DashboardHandler
+	// ServiceAccounts serves /service-accounts (Slice 8.1); nil leaves the
+	// routes unmounted.
+	ServiceAccounts *handler.ServiceAccountHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -208,18 +216,9 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			// path: these routes manage workspaces rather than act in one.
 			// All but the list need a verified email (Slice 4.1, ADR-048).
 			r.Route("/workspaces", func(r chi.Router) { mountWorkspaces(r, h, g) })
-
-			// Workspace-scoped routes: a verified email (Slice 4.1), then
-			// X-Workspace-ID is verified once here, and handlers read the
-			// workspace only from the context (SECURITY.md §8, layer 2).
-			r.Group(func(r chi.Router) {
-				r.Use(g.verified)
-				r.Use(mw.Workspace)
-				// Owners and admins need a second factor (Slice 4.5).
-				r.Use(g.managerTwoFactor)
-				mountWorkspaceScoped(r, h, g.reverified)
-			})
 		})
+
+		mountWorkspaceGroup(r, h, mw, limits, g)
 
 		// Ping endpoint for testing
 		r.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
@@ -228,6 +227,23 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	})
 
 	return r, nil
+}
+
+// mountWorkspaceGroup mounts the workspace-scoped routes: a person's JWT or
+// a service account's token (Slice 8.1, ADR-065), each under its own
+// budget; a verified email (Slice 4.1), then X-Workspace-ID is verified once
+// here, and handlers read the workspace only from the context (SECURITY.md
+// §8, layer 2).
+func mountWorkspaceGroup(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g gates) {
+	r.Group(func(r chi.Router) {
+		r.Use(mw.Auth.RequireAuthOrServiceToken(limits.TokenFailures))
+		r.Use(middleware.ByPrincipal(limits.User, orDefault(limits.Token, limits.User)))
+		r.Use(g.verified)
+		r.Use(mw.Workspace)
+		// Owners and admins need a second factor (Slice 4.5).
+		r.Use(g.managerTwoFactor)
+		mountWorkspaceScoped(r, h, g.reverified)
+	})
 }
 
 // mountPublic mounts the endpoints that need no account, under the per-IP
@@ -380,11 +396,59 @@ func mountWorkspaceManagement(r chi.Router, h *Handlers, g gates) {
 
 // mountWorkspaceScoped mounts the routes that act inside the verified
 // workspace: vaults, and the secrets inside them (values only on
-// ?reveal=true). The CSV exports need recent re-verification (Slice 4.4).
+// ?reveal=true or ?field=). The CSV exports need recent re-verification
+// (Slice 4.4).
+//
+// A service account's token (Slice 8.1, ADR-065) may use only the routes
+// mounted outside middleware.PeopleOnly: listing vaults and secrets,
+// reading and writing secrets, their versions, tags and search. Everything
+// else, and any route added later unless it is put there on purpose, is
+// for people. The services check the token's permissions as well.
 func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	// Tags in use across the workspace, for autocomplete (Slice 1.6).
 	r.Get("/tags", h.Secret.Tags)
+	// Search across every vault you can open (Slice 5.4).
+	r.Get("/secrets/search", h.Secret.Search)
 
+	r.Group(func(r chi.Router) {
+		r.Use(middleware.PeopleOnly)
+		mountPeopleScoped(r, h, reverified)
+	})
+
+	r.Route("/vaults", func(r chi.Router) {
+		r.Get("/", h.Vault.List)
+		r.Get("/{id}", h.Vault.Get)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.PeopleOnly)
+			mountVaultManagement(r, h, reverified)
+		})
+
+		r.Route("/{id}/secrets", func(r chi.Router) {
+			r.Get("/", h.Secret.List)
+			r.Post("/", h.Secret.Create)
+			r.Get("/{sid}", h.Secret.Get)
+			r.Patch("/{sid}", h.Secret.Update)
+			// Version history (Slice 1.5): copy-on-restore, labels.
+			r.Get("/{sid}/versions", h.Version.List)
+			r.Get("/{sid}/versions/{vid}", h.Version.Get)
+
+			r.Group(func(r chi.Router) {
+				r.Use(middleware.PeopleOnly)
+				r.Delete("/{sid}", h.Secret.Delete)
+				r.Post("/{sid}/restore", h.Secret.Restore)
+				r.Post("/{sid}/extend", h.Secret.Extend)
+				r.Post("/{sid}/share", h.Share.Create)
+				r.Get("/{sid}/versions/compare", h.Version.Compare)
+				r.Post("/{sid}/versions/{vid}/restore", h.Version.Restore)
+				r.Get("/{sid}/versions/{vid}/restore-preview", h.Version.RestorePreview)
+				r.Patch("/{sid}/versions/{vid}/label", h.Version.SetLabel)
+			})
+		})
+	})
+}
+
+// mountPeopleScoped mounts the workspace routes only people use.
+func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	// The dashboard's counts, in one call (Slice 7.5).
 	r.Get("/dashboard", h.Dashboard.Get)
 
@@ -406,7 +470,6 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 	r.Post("/access-requests/{id}/reject", h.Requests.Reject)
 	r.Post("/access-requests/{id}/withdraw", h.Requests.Withdraw)
 
-	// Share link management (Slice 1.8).
 	// Saved filters: private to their owner (Slice 5.5).
 	r.Get("/saved-filters", h.SavedFilter.List)
 	r.Post("/saved-filters", h.SavedFilter.Create)
@@ -415,54 +478,45 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 
 	// Secrets about to expire, across the vaults you can open (Slice 5.3).
 	r.Get("/secrets/expiring", h.Secret.Expiring)
-	// Search across every vault you can open (Slice 5.4).
-	r.Get("/secrets/search", h.Secret.Search)
 
+	// Share link management (Slice 1.8).
 	r.Get("/share-links", h.Share.List)
 	r.Get("/share-links/{id}", h.Share.Detail)
 	r.Get("/share-links/{id}/views", h.Share.Views)
 	r.Delete("/share-links/{id}", h.Share.Revoke)
 
-	r.Route("/vaults", func(r chi.Router) {
-		r.Get("/", h.Vault.List)
-		r.Post("/", h.Vault.Create)
-		r.Get("/{id}", h.Vault.Get)
-		r.Patch("/{id}", h.Vault.Update)
-		r.Delete("/{id}", h.Vault.Delete)
+	// Service accounts (Slice 8.1, ADR-065): owners and admins. A new
+	// token is a credential, so minting one needs recent re-verification.
+	if h.ServiceAccounts != nil {
+		r.Get("/service-accounts", h.ServiceAccounts.List)
+		r.Post("/service-accounts", h.ServiceAccounts.Create)
+		r.Get("/service-accounts/{id}", h.ServiceAccounts.Get)
+		r.Patch("/service-accounts/{id}", h.ServiceAccounts.Update)
+		r.Delete("/service-accounts/{id}", h.ServiceAccounts.Delete)
+		r.With(reverified).Post("/service-accounts/{id}/tokens", h.ServiceAccounts.CreateToken)
+		r.Delete("/service-accounts/{id}/tokens/{tokenId}", h.ServiceAccounts.RevokeToken)
+	}
+}
 
-		// Who can open the vault (Slice 3.1, ADR-044): owners and admins.
-		r.Get("/{id}/access", h.Access.List)
-		r.Post("/{id}/access", h.Access.Grant)
-		r.Patch("/{id}/access/{userId}", h.Access.Change)
-		r.Delete("/{id}/access/{userId}", h.Access.Revoke)
+// mountVaultManagement mounts the /vaults routes only people use.
+func mountVaultManagement(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
+	r.Post("/", h.Vault.Create)
+	r.Patch("/{id}", h.Vault.Update)
+	r.Delete("/{id}", h.Vault.Delete)
 
-		// Exports (Slice 6.6, ADR-060): asking for one needs recent
-		// re-verification, like the CSV exports.
-		if h.Export != nil {
-			r.Get("/{id}/exports", h.Export.List)
-			r.With(reverified).Post("/{id}/exports", h.Export.Create)
-			r.Post("/{id}/exports/{exportId}/link", h.Export.Link)
-		}
+	// Who can open the vault (Slice 3.1, ADR-044): owners and admins.
+	r.Get("/{id}/access", h.Access.List)
+	r.Post("/{id}/access", h.Access.Grant)
+	r.Patch("/{id}/access/{userId}", h.Access.Change)
+	r.Delete("/{id}/access/{userId}", h.Access.Revoke)
 
-		r.Route("/{id}/secrets", func(r chi.Router) {
-			r.Get("/", h.Secret.List)
-			r.Post("/", h.Secret.Create)
-			r.Get("/{sid}", h.Secret.Get)
-			r.Patch("/{sid}", h.Secret.Update)
-			r.Delete("/{sid}", h.Secret.Delete)
-			r.Post("/{sid}/restore", h.Secret.Restore)
-			r.Post("/{sid}/extend", h.Secret.Extend)
-			r.Post("/{sid}/share", h.Share.Create)
-
-			// Version history (Slice 1.5): copy-on-restore, labels.
-			r.Get("/{sid}/versions", h.Version.List)
-			r.Get("/{sid}/versions/compare", h.Version.Compare)
-			r.Get("/{sid}/versions/{vid}", h.Version.Get)
-			r.Post("/{sid}/versions/{vid}/restore", h.Version.Restore)
-			r.Get("/{sid}/versions/{vid}/restore-preview", h.Version.RestorePreview)
-			r.Patch("/{sid}/versions/{vid}/label", h.Version.SetLabel)
-		})
-	})
+	// Exports (Slice 6.6, ADR-060): asking for one needs recent
+	// re-verification, like the CSV exports.
+	if h.Export != nil {
+		r.Get("/{id}/exports", h.Export.List)
+		r.With(reverified).Post("/{id}/exports", h.Export.Create)
+		r.Post("/{id}/exports/{exportId}/link", h.Export.Link)
+	}
 }
 
 // accessLog returns net/http middleware that logs each request via zap at info
@@ -508,6 +562,14 @@ func loggedPath(path string) string {
 const redactedSegment = "[redacted]"
 
 // orPass returns mw, or a middleware that passes everything if it's nil.
+// orDefault is mw, or fallback when mw is nil.
+func orDefault(mw, fallback func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	if mw == nil {
+		return fallback
+	}
+	return mw
+}
+
 func orPass(mw func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	if mw == nil {
 		return func(next http.Handler) http.Handler { return next }

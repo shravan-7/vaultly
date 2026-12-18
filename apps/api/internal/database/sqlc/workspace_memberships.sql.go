@@ -58,8 +58,10 @@ func (q *Queries) AddWorkspaceMembership(ctx context.Context, arg AddWorkspaceMe
 const countWorkspaceMembers = `-- name: CountWorkspaceMembers :one
 SELECT count(*)::int
 FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1
   AND m.removed_at IS NULL
+  AND u.kind = 'person'
   AND ($2::workspace_role IS NULL OR m.role = $2::workspace_role)
 `
 
@@ -126,11 +128,12 @@ func (q *Queries) HoldsManagerRole(ctx context.Context, userID pgtype.UUID) (boo
 
 const listWorkspaceMembers = `-- name: ListWorkspaceMembers :many
 SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
-       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled
+       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1
   AND m.removed_at IS NULL
+  AND u.kind = 'person'
   AND ($2::workspace_role IS NULL OR m.role = $2::workspace_role)
 ORDER BY (m.role = 'owner') DESC, m.joined_at, m.user_id
 LIMIT $4 OFFSET $3
@@ -151,9 +154,11 @@ type ListWorkspaceMembersRow struct {
 	FullName         string             `json:"full_name"`
 	AvatarUrl        pgtype.Text        `json:"avatar_url"`
 	TwoFactorEnabled pgtype.Bool        `json:"two_factor_enabled"`
+	Kind             string             `json:"kind"`
 }
 
-// The owner first, then by when they joined.
+// The people, owner first, then by when they joined. Service accounts have
+// their own list (Slice 8.1).
 func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMembersParams) ([]ListWorkspaceMembersRow, error) {
 	rows, err := q.db.Query(ctx, listWorkspaceMembers,
 		arg.WorkspaceID,
@@ -176,6 +181,7 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMem
 			&i.FullName,
 			&i.AvatarUrl,
 			&i.TwoFactorEnabled,
+			&i.Kind,
 		); err != nil {
 			return nil, err
 		}
@@ -189,7 +195,7 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMem
 
 const lockLiveWorkspaceMember = `-- name: LockLiveWorkspaceMember :one
 SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
-       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled
+       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1
@@ -211,6 +217,7 @@ type LockLiveWorkspaceMemberRow struct {
 	FullName         string             `json:"full_name"`
 	AvatarUrl        pgtype.Text        `json:"avatar_url"`
 	TwoFactorEnabled pgtype.Bool        `json:"two_factor_enabled"`
+	Kind             string             `json:"kind"`
 }
 
 // A live membership with its person's details, locked until the transaction
@@ -227,6 +234,7 @@ func (q *Queries) LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorks
 		&i.FullName,
 		&i.AvatarUrl,
 		&i.TwoFactorEnabled,
+		&i.Kind,
 	)
 	return i, err
 }

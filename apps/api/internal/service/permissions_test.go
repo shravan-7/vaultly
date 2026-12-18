@@ -44,6 +44,8 @@ func TestPermissionMatrix(t *testing.T) {
 		},
 		service.RoleMember: {service.PermView, service.PermRevealSecrets, service.PermEditSecrets, service.PermShareSecrets},
 		service.RoleViewer: {service.PermView},
+		// Only service accounts hold it (Slice 8.1, ADR-065).
+		service.RoleReader: {service.PermView, service.PermRevealSecrets},
 	}
 	for _, role := range service.WorkspaceRoles {
 		assert.ElementsMatchf(t, want[role], service.RolePermissions(role), "role %s", role)
@@ -71,6 +73,22 @@ func TestPermissionMatrix(t *testing.T) {
 	file, err := os.ReadFile(path) //nolint:gosec // a fixed name under testdata/
 	require.NoError(t, err, "missing testdata/permissions.json; run with -update-permissions")
 	assert.JSONEq(t, string(file), string(got), "testdata/permissions.json is stale; run with -update-permissions")
+}
+
+// A service account acting with a token may view, reveal and (as a member)
+// edit, whatever else its role allows: sharing, trash, exports, access and
+// member management are for people (ADR-065).
+func TestActor_TokenPermissions(t *testing.T) {
+	tokenID := uuid.New()
+	for _, role := range []service.WorkspaceRole{service.RoleMember, service.RoleReader, service.RoleAdmin} {
+		withToken := service.Actor{UserID: uuid.New(), Role: role, TokenID: &tokenID}
+		person := service.Actor{UserID: uuid.New(), Role: role}
+		for _, p := range service.Permissions {
+			allowed := role.Can(p) && (p == service.PermView || p == service.PermRevealSecrets || p == service.PermEditSecrets)
+			assert.Equalf(t, allowed, withToken.Can(p), "%s with a token can %s", role, p)
+			assert.Equalf(t, role.Can(p), person.Can(p), "%s as a person can %s", role, p)
+		}
+	}
 }
 
 func contains(ps []service.Permission, p service.Permission) bool {

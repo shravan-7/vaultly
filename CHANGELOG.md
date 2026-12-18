@@ -13,6 +13,24 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+**Breaking configuration changes:** none. New, optional:
+`RATE_LIMIT_TOKEN_RPM` (default 600), the per-token limit below, and
+`RATE_LIMIT_TOKEN_FAIL_RPM` (default 120), refused tokens per client IP.
+
+### Added
+
+- Service accounts (Slice 8.1, ADR-065): owners and admins create them in
+  Settings → Service accounts for scripts, CI jobs and servers. Each is a
+  `member` or a new `reader` role (reveals, never writes), opens only the
+  vaults it's granted, and has its own tokens: shown once, stored hashed,
+  with an optional expiry, a last-used time, and revoked one by one. A
+  token calls the vault and secret API with `Authorization: Bearer`, is
+  refused everywhere else (signing in, members, grants, share links,
+  exports), is limited per token (`RATE_LIMIT_TOKEN_RPM`), and everything
+  it does is audited under the account's name with the token's id.
+- `GET /vaults/{id}/secrets/{secretId}?field=password` reveals one field
+  of a secret without the rest.
+
 ## [0.2.0] - 2026-12-18
 
 **Breaking configuration changes:** none.

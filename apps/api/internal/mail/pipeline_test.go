@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -139,6 +140,23 @@ func TestOutbox_PasswordChangedNotice(t *testing.T) {
 	assert.Equal(t, TemplatePasswordChanged, env.Template)
 	assert.Equal(t, "https://app.vaultly.test/forgot-password", env.Data.Link)
 	assert.Empty(t, env.Data.ExpiresIn)
+}
+
+// A service account has no inbox (Slice 8.1): a grant to one expiring
+// queues nothing, while the same email to a person is queued.
+func TestOutbox_SkipsServiceAccounts(t *testing.T) {
+	q := &queueStub{}
+	outbox := NewOutbox(q, testCipher(t), "https://app.vaultly.test")
+	email := func(to string) *service.VaultAccessEmail {
+		return &service.VaultAccessEmail{
+			Kind: service.VaultAccessEmailEnded, To: to, VaultID: uuid.New(), VaultName: "Staging", WorkspaceName: "Acme",
+		}
+	}
+	require.NoError(t, outbox.SendVaultAccessEmail(context.Background(), email("4f1c@"+service.ServiceAccountEmailDomain)))
+	require.NoError(t, outbox.SendVaultAccessEmail(context.Background(), email("CI@SERVICE-ACCOUNTS.VAULTLY.INVALID")))
+	assert.Empty(t, q.tasks)
+	require.NoError(t, outbox.SendVaultAccessEmail(context.Background(), email("ada@example.com")))
+	assert.Len(t, q.tasks, 1)
 }
 
 func TestOutbox_UnknownKind(t *testing.T) {
