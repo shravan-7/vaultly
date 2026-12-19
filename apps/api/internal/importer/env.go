@@ -11,7 +11,7 @@ import (
 // (apps/cli/internal/dotenv): NAME=value lines, # comments, an optional
 // "export ", and 'single' or "double" quoted values that may span lines.
 func parseEnv(content string, opts *Options) (Result, error) {
-	vars, problems, err := envVars(content)
+	vars, problems, err := envVars(content, opts.EnvMode == EnvAsVariables)
 	if err != nil {
 		return Result{}, err
 	}
@@ -63,11 +63,19 @@ type envVar struct {
 
 // envVars reads every line it can; a line it can't is a problem, and
 // reading goes on at the next one.
-func envVars(content string) (vars []envVar, problems []service.ImportProblem, err error) {
+//
+// perVariable counts each variable as a secret, so more than an import
+// takes is an error. As one file there's one secret however many
+// variables; only the problems are bounded, and past the bound the file
+// is refused anyway.
+func envVars(content string, perVariable bool) (vars []envVar, problems []service.ImportProblem, err error) {
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	for i := 0; i < len(lines); i++ {
-		if len(vars)+len(problems) > service.MaxImportRows {
+		switch {
+		case perVariable && len(vars)+len(problems) > service.MaxImportRows:
 			return nil, nil, tooMany()
+		case len(problems) > service.MaxImportRows:
+			return vars, problems, nil
 		}
 		text := strings.TrimLeft(lines[i], " \t")
 		if strings.TrimSpace(text) == "" || strings.HasPrefix(text, "#") {

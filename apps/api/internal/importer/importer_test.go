@@ -1,6 +1,7 @@
 package importer_test
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -201,6 +202,19 @@ func TestBounds(t *testing.T) {
 	}
 	t.Run("env lines", func(t *testing.T) {
 		tooMany(t, importer.FormatEnv, strings.Repeat("junk\n", service.MaxImportRows+5))
+	})
+	t.Run("a big .env as one file is one secret", func(t *testing.T) {
+		var b strings.Builder
+		for i := range service.MaxImportRows + 500 {
+			fmt.Fprintf(&b, "VAR_%d=%d\n", i, i)
+		}
+		res, err := importer.Parse(importer.FormatEnv, b.String(), nil)
+		require.NoError(t, err)
+		assert.Len(t, res.Rows, 1)
+		res, err = importer.Parse(importer.FormatEnv, strings.Repeat("junk\n", 100_000), nil)
+		require.NoError(t, err, "refused as a file, with the problems bounded")
+		assert.Empty(t, res.Rows)
+		assert.Len(t, res.Problems, service.MaxImportRows+1)
 	})
 	t.Run("csv rows", func(t *testing.T) {
 		tooMany(t, importer.FormatOnePassword, "Title,Password\n"+strings.Repeat("a,b\n", service.MaxImportRows+5))

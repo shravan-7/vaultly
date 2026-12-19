@@ -443,9 +443,11 @@ function ColumnMapping({
     >
       <option value={NO_COLUMN}>{none}</option>
       {headers.map((h, i) => {
-        // Columns are mapped by name: one without a name, or with the
-        // name of an earlier one, can't be told apart.
-        const unusable = h.trim() === "" || headers.indexOf(h) !== i;
+        // Columns are mapped by name, ignoring case as the API does: one
+        // without a name, or with an earlier one's, can't be told apart.
+        const unusable =
+          h.trim() === "" ||
+          headers.findIndex((other) => other.toLowerCase() === h.toLowerCase()) !== i;
         return (
           <option key={`${i}:${h}`} value={unusable ? `#${i}` : h} disabled={unusable}>
             {h.trim() === ""
