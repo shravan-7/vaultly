@@ -212,3 +212,28 @@ func TestDeleteReportsASessionTheKeychainKept(t *testing.T) {
 		t.Fatalf("a locked keychain: DeleteSession = %v, want errStillInKeychain", err)
 	}
 }
+
+func TestNoHomeStillServesATokenUser(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("AppData", "")
+	s, err := Open("", false)
+	if err != nil {
+		t.Fatalf("Open without a home: %v", err)
+	}
+	if c, err := s.Config(); err != nil || c != (Config{}) {
+		t.Fatalf("Config = %+v, %v; want empty", c, err)
+	}
+	if got, err := s.Session(); err != nil || got != nil {
+		t.Fatalf("Session = %+v, %v; want none", got, err)
+	}
+	if err := s.SaveConfig(Config{Server: "x"}); err == nil {
+		t.Fatal("saving settings without a home should say why it can't")
+	}
+	if _, err := s.SaveSession(&Session{}); err == nil {
+		t.Fatal("saving a session without a home should say why it can't")
+	}
+	if err := s.DeleteSession(); err != nil {
+		t.Fatalf("DeleteSession: %v", err)
+	}
+}

@@ -70,6 +70,10 @@ vaultly run --vault Production -- ./deploy.sh
 A token belongs to one workspace, so it needs no `--workspace`.
 `vaultly run` doesn't pass `VAULTLY_TOKEN` to the command it runs.
 
+For GitHub Actions there's [an action](../../actions/secrets/README.md);
+for GitLab CI, Docker Compose and systemd, see
+[CI_RECIPES](../../docs/CI_RECIPES.md).
+
 ## Environment variables from secrets
 
 `vaultly env` and `vaultly run` turn a vault's active secrets into

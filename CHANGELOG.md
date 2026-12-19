@@ -43,6 +43,13 @@ refuses a tag without one.
     takes `--json`.
   - Each release attaches binaries for Linux, macOS and Windows (amd64,
     arm64), with a SHA-256 checksums file signed with cosign.
+- A GitHub Action, `shravan-7/vaultly/actions/secrets` (Slice 8.3,
+  ADR-067): loads chosen secrets or whole vaults into a job with a service
+  account token, masked in the logs, as environment variables and step
+  outputs. It runs the release's CLI, checked against its checksums.
+- Recipes for GitLab CI, Docker Compose and systemd (`docs/CI_RECIPES.md`).
+- The CLI runs without a home directory when it has a token, as a systemd
+  service often does.
 - Device sign-in endpoints (`POST /auth/device`, `POST /auth/device/token`,
   `GET /auth/device/{code}` and its approve and deny). `POST /auth/refresh`
   also takes the refresh token in the body, for clients without cookies.
