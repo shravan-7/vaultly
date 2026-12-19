@@ -42,15 +42,17 @@ installs the Linux build after checking it, in any image with `curl`,
 `tar` and `sha256sum`:
 
 ```sh
+set -eu   # stop at the first failure, above all a checksum that doesn't match
 VAULTLY_VERSION=0.3.0
 arch="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
 file="vaultly_${VAULTLY_VERSION}_linux_${arch}.tar.gz"
 base="https://github.com/shravan-7/vaultly/releases/download/v${VAULTLY_VERSION}"
 curl -fsSL -O "$base/$file" -O "$base/checksums.txt"
-grep " $file\$" checksums.txt | sha256sum -c -
+grep " $file\$" checksums.txt > vaultly.sha256   # fails if the release doesn't list it
+sha256sum -c vaultly.sha256
 tar -xzf "$file"
 install -m 0755 "${file%.tar.gz}/vaultly" /usr/local/bin/vaultly
-rm -rf "$file" "${file%.tar.gz}" checksums.txt
+rm -rf "$file" "${file%.tar.gz}" checksums.txt vaultly.sha256
 ```
 
 To check the checksums file's cosign signature as well, see the [CLI
@@ -71,12 +73,15 @@ deploy:
   before_script:
     - apk add --no-cache curl
     - |
+      set -eu
       arch="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')"
       file="vaultly_${VAULTLY_VERSION}_linux_${arch}.tar.gz"
       base="https://github.com/shravan-7/vaultly/releases/download/v${VAULTLY_VERSION}"
       curl -fsSL -O "$base/$file" -O "$base/checksums.txt"
-      grep " $file\$" checksums.txt | sha256sum -c -
-      tar -xzf "$file" && install -m 0755 "${file%.tar.gz}/vaultly" /usr/local/bin/vaultly
+      grep " $file\$" checksums.txt > vaultly.sha256
+      sha256sum -c vaultly.sha256
+      tar -xzf "$file"
+      install -m 0755 "${file%.tar.gz}/vaultly" /usr/local/bin/vaultly
   script:
     - vaultly run --vault Production -- ./deploy.sh
 ```

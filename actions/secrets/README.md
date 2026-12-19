@@ -46,7 +46,7 @@ jobs:
 | `vaults`           | no       | One vault per line: every active secret in it, named as [`vaultly env`](../../apps/cli/README.md#environment-variables-from-secrets) names them. An env-file secret contributes its own variables; any other secret gives `LABEL_FIELD`. |
 | `export-env`       | no       | `true` (default) also sets each value as an environment variable for later steps; `false` sets only outputs. |
 | `allow-unsafe-env` | no       | `true` lets a vault set variables that make programs run other code (`PATH`, `LD_PRELOAD`, `NODE_OPTIONS`, …), which the CLI otherwise refuses. |
-| `cli-version`      | no       | The vaultly CLI release to use. Defaults to the action's own tag (`@v0.3.0` uses CLI 0.3.0), or the latest release for a branch or SHA. |
+| `cli-version`      | no       | The vaultly CLI release to use, e.g. `0.3.0`. Defaults to the action's own tag when it's an exact release (`@v0.3.0` uses CLI 0.3.0); a branch, a SHA or a major tag like `@v1` gets the latest release. |
 | `cli-path`         | no       | A vaultly binary already on the runner, used instead of downloading one. |
 
 At least one of `secrets` and `vaults` must be given. If two of them give
@@ -90,8 +90,9 @@ the token's id.
 - **Exported variables reach every later step,** including third-party
   actions. Set `export-env: false` and pass outputs only to the steps that
   need them.
-- **Pin the action** to a release tag or a commit SHA. A tag pins the CLI
-  version too.
+- **Pin the action** to a release tag or a commit SHA. An exact tag
+  (`@v0.3.0`) pins the CLI version too. With a SHA, also set
+  `cli-version`, or each run gets the latest CLI.
 
 For other CI systems, Docker Compose and systemd, see
 [docs/CI_RECIPES.md](../../docs/CI_RECIPES.md).

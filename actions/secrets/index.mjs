@@ -8,12 +8,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const run$ = promisify(execFile);
 
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 /** An input as the runner passes it: INPUT_<NAME>, spaces as underscores. */
 export function input(name, env = process.env) {
@@ -43,7 +43,17 @@ export function parseSecrets(text) {
     const vault = ref.slice(0, first);
     const secret = ref.slice(first + 1, last);
     const field = ref.slice(last + 1);
-    if (eq < 0 || !NAME.test(name) || first < 0 || first === last || !vault || !secret || !field) {
+    // A leading "-" would read as one of the CLI's flags.
+    if (
+      eq < 0 ||
+      !NAME.test(name) ||
+      first < 0 ||
+      first === last ||
+      !vault ||
+      !secret ||
+      !field ||
+      vault.startsWith("-")
+    ) {
       throw new Error(`secrets, line ${i + 1}: expected NAME=VAULT/SECRET/FIELD, got "${line}"`);
     }
     return { name, vault, secret, field };
@@ -52,7 +62,10 @@ export function parseSecrets(text) {
 
 /** Parses the vaults input: one name per line. */
 export function parseVaults(text) {
-  return lines(text);
+  return lines(text).map((v, i) => {
+    if (v.startsWith("-")) throw new Error(`vaults, line ${i + 1}: a vault's name can't start with "-"`);
+    return v;
+  });
 }
 
 /** Escapes a workflow command's data (% \r \n), as the runner decodes it. */
@@ -97,10 +110,13 @@ export function assetName(version, platform = process.platform, arch = process.a
  */
 export function wantedVersion(requested, env = process.env) {
   const v = requested.replace(/^v/, "");
-  if (v) return v;
-  const ref = env.GITHUB_ACTION_REF ?? "";
-  const m = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(ref);
-  return m ? m[1] : "latest";
+  if (v === "latest") return v;
+  if (v) {
+    if (!VERSION.test(v)) throw new Error(`cli-version: expected a release like 0.3.0, got "${requested}"`);
+    return v;
+  }
+  const ref = (env.GITHUB_ACTION_REF ?? "").replace(/^v/, "");
+  return VERSION.test(ref) ? ref : "latest";
 }
 
 async function get(url) {
@@ -123,7 +139,7 @@ export async function installCli(
     // /releases/latest redirects to /releases/tag/vX.Y.Z.
     const res = await fetch(`${base}/latest`, { redirect: "manual" });
     const m = /\/tag\/v?([^/]+)$/.exec(res.headers.get("location") ?? "");
-    if (!m) throw new Error(`couldn't find the latest vaultly release at ${base}`);
+    if (!m || !VERSION.test(m[1])) throw new Error(`couldn't find the latest vaultly release at ${base}`);
     version = m[1];
   }
   const asset = assetName(version);
@@ -160,27 +176,49 @@ export async function installCli(
   return bin;
 }
 
-/** Runs the CLI with --json and parses its answer; its error is thrown in its words. */
-async function cli(bin, args, env) {
+/**
+ * Runs the CLI with --json and parses its answer; its error is thrown in its
+ * words. Its output holds secrets, so no error quotes it.
+ */
+export async function cli(bin, args, env) {
+  let stdout;
   try {
-    const { stdout } = await run$(bin, [...args, "--json"], { env, maxBuffer: 64 << 20 });
-    return JSON.parse(stdout);
+    ({ stdout } = await run$(bin, [...args, "--json"], { env, maxBuffer: 64 << 20 }));
   } catch (err) {
     const said = (err.stderr ?? "")
       .toString()
       .trim()
       .replace(/^vaultly: /, "");
-    throw new Error(said || err.message);
+    // Not err.message: on a too-long answer it's about stdout, which holds secrets.
+    throw new Error(said || `vaultly ${args[0]} failed (${err.code ?? err.signal ?? "no output"})`);
+  }
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    // Not the parse error: it quotes the output.
+    throw new Error(`vaultly ${args[0]} answered with something that isn't JSON; is cli-path a vaultly binary?`);
   }
 }
 
-/** Reads every requested secret: a map of name to value. */
-export async function load({ bin, server, token, secrets, vaults, allowUnsafe }, baseEnv = process.env) {
-  // The token goes to the CLI in its environment, never its arguments.
-  const env = { ...baseEnv, VAULTLY_SERVER: server, VAULTLY_TOKEN: token, VAULTLY_NO_KEYRING: "1" };
+/**
+ * Reads every requested secret: a map of name to value. mask is called with
+ * each value as soon as it's read, before anything else can fail and print.
+ */
+export async function load(
+  { bin, server, token, secrets, vaults, allowUnsafe },
+  baseEnv = process.env,
+  mask = () => {},
+) {
+  // The token goes to the CLI in its environment, never its arguments; the
+  // action's own inputs (the token among them) don't go at all.
+  const env = Object.fromEntries(Object.entries(baseEnv).filter(([k]) => !k.toUpperCase().startsWith("INPUT_")));
+  Object.assign(env, { VAULTLY_SERVER: server, VAULTLY_TOKEN: token, VAULTLY_NO_KEYRING: "1" });
   const values = new Map();
   const from = new Map();
   const add = (name, value, source) => {
+    if (typeof value !== "string") throw new Error(`${source} gave ${name} a value that isn't text`);
+    mask(value);
+    if (!NAME.test(name)) throw new Error(`${source} gives a variable name the action can't set`);
     if (name === "names") throw new Error(`${source} gives "names", which is this action's own output`);
     if (from.has(name)) throw new Error(`${from.get(name)} and ${source} both give ${name}`);
     values.set(name, value);
@@ -208,17 +246,20 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
   const secrets = parseSecrets(input("secrets", env));
   const vaults = parseVaults(input("vaults", env));
   if (secrets.length === 0 && vaults.length === 0) throw new Error("nothing to load: set secrets, vaults or both");
+  if (!env.GITHUB_OUTPUT || !env.GITHUB_ENV)
+    throw new Error("GITHUB_OUTPUT and GITHUB_ENV aren't set: run this as a GitHub Actions step");
+  const version = input("cli-path", env) ? "" : wantedVersion(input("cli-version", env), env);
 
   const releases =
     env.VAULTLY_ACTION_RELEASES ?? `https://github.com/${env.GITHUB_ACTION_REPOSITORY || "shravan-7/vaultly"}/releases`;
-  const bin = input("cli-path", env) || (await installCli(wantedVersion(input("cli-version", env), env), releases));
+  const bin = input("cli-path", env) || (await installCli(version, releases));
   const values = await load(
     { bin, server, token, secrets, vaults, allowUnsafe: input("allow-unsafe-env", env) === "true" },
     env,
+    // Masked as each is read, so no later line can show one.
+    (value) => maskCommands(value).forEach((cmd) => out(cmd)),
   );
 
-  // Masked first, so no later line can show a value.
-  for (const value of values.values()) for (const cmd of maskCommands(value)) out(cmd);
   const exportEnv = input("export-env", env) !== "false";
   for (const [name, value] of values) {
     appendFileSync(env.GITHUB_OUTPUT, fileEntry(name, value));
@@ -226,11 +267,4 @@ export async function main(env = process.env, out = (line) => process.stdout.wri
   }
   appendFileSync(env.GITHUB_OUTPUT, fileEntry("names", [...values.keys()].join(",")));
   out(`Loaded ${values.size} secret${values.size === 1 ? "" : "s"}: ${[...values.keys()].join(", ")}`);
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  main().catch((err) => {
-    process.stdout.write(`::error::${escapeData(err.message)}\n`);
-    process.exitCode = 1;
-  });
 }

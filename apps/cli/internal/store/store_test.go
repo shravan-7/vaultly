@@ -237,3 +237,38 @@ func TestNoHomeStillServesATokenUser(t *testing.T) {
 		t.Fatalf("DeleteSession: %v", err)
 	}
 }
+
+// A keychain without a home: the save goes there, and nothing in the
+// working directory is touched.
+func TestNoHomeKeychainSaveLeavesTheWorkingDirectoryAlone(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	s, err := Open("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(sessionFile, []byte("not ours"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.WithKeyring(&mapKeyring{items: map[string]string{}})
+	if where, err := s.SaveSession(&Session{}); err != nil || where != Keychain {
+		t.Fatalf("SaveSession = %q, %v; want the keychain", where, err)
+	}
+	if _, err := os.Stat(sessionFile); err != nil {
+		t.Fatalf("a session.json in the working directory was touched: %v", err)
+	}
+}
+
+func TestNoHomeNoKeychainLogsOutCleanly(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	s, err := Open("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.WithKeyring(&mapKeyring{broken: true})
+	if err := s.DeleteSession(); err != nil {
+		t.Fatalf("DeleteSession with no home and no keychain: %v", err)
+	}
+}

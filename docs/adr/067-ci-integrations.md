@@ -30,9 +30,11 @@ working, safe examples more than new code.
    gets the CLI's naming of variables, its refusal of variables that run
    code (`PATH`, `LD_PRELOAD`, …), its error messages and its retries. It
    also adds nothing new to the routes that Slice 8.4 must keep stable.
-   - The CLI version follows the action's tag (`@v0.3.0` uses CLI 0.3.0),
-     so pinning one pins both. A branch or SHA gets the latest release;
-     `cli-version` and `cli-path` override this.
+   - The CLI version follows the action's tag when it's an exact release
+     (`@v0.3.0` uses CLI 0.3.0), so pinning one pins both. A branch, a SHA
+     or a major tag gets the latest release; `cli-version` and `cli-path`
+     override this. `cli-version` must look like a version, since it
+     becomes part of a URL and a path.
    - The archive is checked against the release's `checksums.txt`, served
      from the same release, before it's unpacked. That catches corruption
      and a swapped asset, but not a compromised release, since the
@@ -40,14 +42,18 @@ working, safe examples more than new code.
      would need cosign on the runner, so people who want it install the
      CLI themselves and pass `cli-path`.
    - The token reaches the CLI through its environment, never its
-     arguments, and the keychain is off (`VAULTLY_NO_KEYRING`).
+     arguments, and the keychain is off (`VAULTLY_NO_KEYRING`). The
+     action's own `INPUT_*` variables aren't passed on. A vault name
+     starting with `-` is refused, since the CLI would read it as a flag.
 
 3. **Masked before anything else is printed.** The action masks the token
    first. It masks each value, and each line of a multi-line value (the
-   runner masks line by line), before writing any output or log line. Values
+   runner masks line by line), as soon as the CLI returns it. No error
+   quotes the CLI's output. Values
    are written to `GITHUB_ENV` and `GITHUB_OUTPUT` with a random
    `ghadelimiter_<uuid>` delimiter, so a value can't end its entry early
-   and set other variables. Two sources giving the same name fail the step
+   and set other variables; names are checked against
+   `[A-Za-z_][A-Za-z0-9_]*` for the same reason. Two sources giving the same name fail the step
    rather than letting one win silently. `export-env: false` keeps the
    values out of the job's environment for workflows that pass them only
    to the steps that need them.
@@ -58,9 +64,10 @@ working, safe examples more than new code.
    It uses the CLI built from the same commit and a real service account
    token, and asserts the values, the masks and their order, and the
    errors. CI also runs the action through a real runner with a stand-in
-   CLI, which checks what only the runner does: reading `action.yml`,
-   applying masks, and exporting environment variables and outputs to
-   later steps.
+   CLI, which checks what only the runner does: reading `action.yml` and
+   passing environment variables and outputs to later steps. Whether the
+   runner then hides a masked value is GitHub's part. That job doesn't
+   check it; the integration suite checks that every mask is sent, in time.
 
 5. **Other platforms get recipes, not plugins** (`docs/CI_RECIPES.md`).
    Each recipe uses `vaultly run` with the token taken from the platform's

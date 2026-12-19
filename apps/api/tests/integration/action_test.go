@@ -66,9 +66,10 @@ func runAction(t *testing.T, inputs map[string]string) actionRun {
 	envFile, outFile := filepath.Join(dir, "env"), filepath.Join(dir, "output")
 	require.NoError(t, os.WriteFile(envFile, nil, 0o600))
 	require.NoError(t, os.WriteFile(outFile, nil, 0o600))
-	env := make([]string, 0, 5+len(values))
+	// No HOME: the CLI must work with a token and nowhere to keep files.
+	env := make([]string, 0, 4+len(values))
 	env = append(env,
-		"PATH="+os.Getenv("PATH"), "HOME="+dir, "RUNNER_TEMP="+dir,
+		"PATH="+os.Getenv("PATH"), "RUNNER_TEMP="+dir,
 		"GITHUB_ENV="+envFile, "GITHUB_OUTPUT="+outFile,
 	)
 	for name, v := range values {

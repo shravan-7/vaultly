@@ -179,6 +179,9 @@ func (s *Store) SaveSession(sess *Session) (string, error) {
 	}
 	if s.keyring != nil {
 		if setErr := s.keyring.Set(keyringService, "session", string(raw)); setErr == nil {
+			if s.homeless() {
+				return Keychain, nil
+			}
 			// Don't leave an older copy in the file.
 			if rmErr := os.Remove(s.path(sessionFile)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 				return "", rmErr
@@ -209,8 +212,14 @@ func (s *Store) DeleteSession() error {
 		if err := s.keyring.Delete(keyringService, "session"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			// No keychain at all is fine: then the session is in the file.
 			// Without a file, the keychain is the only place it can be, and
-			// one that refused (locked) still holds it.
-			if _, statErr := os.Stat(s.path(sessionFile)); s.homeless() || errors.Is(statErr, fs.ErrNotExist) || s.keyringSession() != nil {
+			// one that refused (locked) still holds it. Without a home there's
+			// no file, and a keychain that isn't there holds nothing.
+			stillThere := s.keyringSession() != nil
+			if !s.homeless() {
+				_, statErr := os.Stat(s.path(sessionFile))
+				stillThere = stillThere || errors.Is(statErr, fs.ErrNotExist)
+			}
+			if stillThere {
 				return fmt.Errorf("%w: %w", errStillInKeychain, err)
 			}
 		}

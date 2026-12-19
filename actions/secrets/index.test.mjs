@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +12,8 @@ import { test } from "node:test";
 
 import {
   assetName,
+  cli,
+  load,
   escapeData,
   fileEntry,
   input,
@@ -37,10 +39,20 @@ test("secrets: NAME=VAULT/SECRET/FIELD, the label may hold slashes", () => {
       { name: "KEY", vault: "CI", secret: "stripe/live", field: "key" },
     ],
   );
-  for (const bad of ["NOEQUALS", "1X=a/b/c", "X=a/b", "X=/b/c", "X=a//c", "X=a/b/", "X=a"]) {
+  for (const bad of [
+    "NOEQUALS",
+    "1X=a/b/c",
+    "X=a/b",
+    "X=/b/c",
+    "X=a//c",
+    "X=a/b/",
+    "X=a",
+    "X=--allow-unsafe-env/b/c",
+  ]) {
     assert.throws(() => parseSecrets(bad), /NAME=VAULT\/SECRET\/FIELD/, bad);
   }
   assert.deepEqual(parseVaults("Production\n  Staging \n#x\n"), ["Production", "Staging"]);
+  assert.throws(() => parseVaults("--allow-unsafe-env"), /can't start with "-"/);
 });
 
 test("masks: the value and each of its lines, escaped", () => {
@@ -69,6 +81,9 @@ test("the CLI version follows the action's tag", () => {
   assert.equal(wantedVersion("", { GITHUB_ACTION_REF: "v0.3.0" }), "0.3.0");
   assert.equal(wantedVersion("", { GITHUB_ACTION_REF: "main" }), "latest");
   assert.equal(wantedVersion("", {}), "latest");
+  assert.equal(wantedVersion("", { GITHUB_ACTION_REF: "v1" }), "latest");
+  assert.equal(wantedVersion("latest", {}), "latest");
+  assert.throws(() => wantedVersion("../../x", {}), /cli-version/);
   assert.equal(assetName("0.3.0", "linux", "x64"), "vaultly_0.3.0_linux_amd64.tar.gz");
   assert.equal(assetName("0.3.0", "win32", "arm64"), "vaultly_0.3.0_windows_arm64.zip");
   assert.throws(() => assetName("0.3.0", "aix", "x64"), /no vaultly CLI build/);
@@ -122,3 +137,47 @@ test("refuses an archive that doesn't match the checksums", async (t) => {
   await assert.rejects(installCli("9.9.9", base, mkdtempSync(join(tmpdir(), "vaultly-install-"))), /doesn't match/);
   await assert.rejects(installCli("1.0.0", base, mkdtempSync(join(tmpdir(), "vaultly-install-"))), /HTTP 404/);
 });
+
+test("the CLI's output never reaches an error", { skip: process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "vaultly-cli-"));
+  const fake = (name, body) => {
+    const file = join(dir, name);
+    writeFileSync(file, `#!/bin/sh\n${body}\n`);
+    chmodSync(file, 0o755);
+    return file;
+  };
+  const notJSON = fake("not-json", "echo 'hunter2-not-json'");
+  const err = await cli(notJSON, ["get"], {}).catch((e) => e);
+  assert.match(err.message, /isn't JSON/);
+  assert.doesNotMatch(err.message, /hunter2/);
+
+  const said = fake("refused", "echo 'hunter2-out'; echo 'vaultly: not allowed' >&2; exit 1");
+  assert.equal((await cli(said, ["get"], {}).catch((e) => e)).message, "not allowed");
+
+  const silent = fake("silent", "echo 'hunter2-out'; exit 3");
+  const quiet = await cli(silent, ["env"], {}).catch((e) => e);
+  assert.equal(quiet.message, "vaultly env failed (3)");
+});
+
+test(
+  "the CLI gets neither the action's inputs nor names it can't set",
+  { skip: process.platform === "win32" },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vaultly-load-"));
+    const bin = join(dir, "vaultly");
+    // env answers with whether it saw INPUT_TOKEN and what VAULTLY_TOKEN was.
+    writeFileSync(
+      bin,
+      `#!/bin/sh\nif [ "$2" = Bad ]; then echo '{"A-B":"x"}'; exit; fi\nprintf '{"SAW_INPUT":"%s","TOKEN":"%s"}\\n' "\${INPUT_TOKEN:-no}" "$VAULTLY_TOKEN"\n`,
+    );
+    chmodSync(bin, 0o755);
+    const masked = [];
+    const opts = { bin, server: "http://x", token: "vlt_t", secrets: [], allowUnsafe: false };
+    const values = await load({ ...opts, vaults: ["Good"] }, { PATH: process.env.PATH, INPUT_TOKEN: "vlt_t" }, (v) =>
+      masked.push(v),
+    );
+    assert.deepEqual(Object.fromEntries(values), { SAW_INPUT: "no", TOKEN: "vlt_t" });
+    assert.deepEqual(masked, ["no", "vlt_t"]);
+    await assert.rejects(load({ ...opts, vaults: ["Bad"] }, { PATH: process.env.PATH }), /can't set/);
+  },
+);
