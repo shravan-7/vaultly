@@ -29,7 +29,7 @@ func byLabel(res importer.Result) map[string]service.SecretInput {
 }
 
 func TestEnv_AsVariables(t *testing.T) {
-	res, err := importer.Parse(importer.FormatEnv, sample(t, "sample.env"), &importer.Options{EnvMode: importer.EnvAsVariables})
+	res, err := importer.Parse(importer.FormatEnv, sample(t, "sample-env.txt"), &importer.Options{EnvMode: importer.EnvAsVariables})
 	require.NoError(t, err)
 	got := byLabel(res)
 	assert.Len(t, got, 4)
@@ -58,7 +58,7 @@ func TestEnv_AsFile(t *testing.T) {
 	assert.Equal(t, content, in.Fields["content"], "kept as written")
 
 	// A bad line would break `vaultly env` later: the file isn't taken.
-	res, err = importer.Parse(importer.FormatEnv, sample(t, "sample.env"), nil)
+	res, err = importer.Parse(importer.FormatEnv, sample(t, "sample-env.txt"), nil)
 	require.NoError(t, err)
 	assert.Empty(t, res.Rows)
 	require.Len(t, res.Problems, 1)

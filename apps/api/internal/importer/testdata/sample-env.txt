@@ -1,0 +1,9 @@
+# Checkout service
+DATABASE_URL=postgres://app:pw@db.internal/checkout
+export STRIPE_KEY="sk_live_abc\n"
+EMPTY=
+TLS_KEY='-----BEGIN KEY-----
+abc
+-----END KEY-----'
+this line is wrong
+LOG_LEVEL=debug # comment
