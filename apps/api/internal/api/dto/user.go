@@ -17,7 +17,8 @@ type LoginRequest struct {
 	Password string `json:"password" validate:"required"`
 }
 
-// RefreshTokenRequest represents the refresh token request body
+// RefreshTokenRequest carries a refresh token in the body, for clients
+// without cookies (the CLI, Slice 8.2); the browser sends its cookie.
 type RefreshTokenRequest struct {
 	RefreshToken string `json:"refreshToken" validate:"required"`
 }
@@ -59,6 +60,9 @@ type LoginResponse struct {
 type RefreshTokenResponse struct {
 	AccessToken string `json:"accessToken"`
 	ExpiresAt   string `json:"expiresAt"`
+	// RefreshToken is the rotated token, only when the old one came in the
+	// body (the CLI, Slice 8.2); the browser's stays in its cookie.
+	RefreshToken string `json:"refreshToken,omitempty"`
 }
 
 // PasswordResetRequest represents the password reset request body

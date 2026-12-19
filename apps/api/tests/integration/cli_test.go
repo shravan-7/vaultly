@@ -1,0 +1,225 @@
+//go:build integration
+
+package integration
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// The vaultly CLI (Slice 8.2, ADR-066), built from apps/cli and run against
+// this stack as a person and as a service account would.
+
+var (
+	cliOnce sync.Once
+	cliPath string
+	cliErr  error
+)
+
+// cliBinary builds the CLI once per run.
+func cliBinary(t *testing.T) string {
+	t.Helper()
+	cliOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "vaultly-cli-*")
+		if err != nil {
+			cliErr = err
+			return
+		}
+		cliPath = filepath.Join(dir, "vaultly")
+		build := exec.CommandContext(context.Background(), "go", "build", "-ldflags", "-X main.version=0.0.0-it", "-o", cliPath, "./cmd/vaultly") //nolint:gosec // builds this repo's CLI into a temp dir
+		build.Dir = filepath.Join("..", "..", "..", "cli")
+		if out, buildErr := build.CombinedOutput(); buildErr != nil {
+			cliErr = &buildError{out: string(out), err: buildErr}
+		}
+	})
+	require.NoError(t, cliErr)
+	return cliPath
+}
+
+type buildError struct {
+	out string
+	err error
+}
+
+func (e *buildError) Error() string { return "building the CLI: " + e.err.Error() + "\n" + e.out }
+
+// cliEnv is a clean environment for the CLI: its own config directory, no
+// keychain, and nothing inherited that could change what it does.
+func cliEnv(t *testing.T, extra ...string) []string {
+	t.Helper()
+	home := t.TempDir()
+	return append([]string{
+		"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"),
+		"PATH=" + os.Getenv("PATH"), "VAULTLY_NO_KEYRING=1",
+	}, extra...)
+}
+
+type cliResult struct {
+	code           int
+	stdout, stderr string
+}
+
+func runCLI(t *testing.T, env []string, args ...string) cliResult {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), cliBinary(t), args...) //nolint:gosec // the CLI just built, with the test's arguments
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	code := 0
+	if exitErr, ok := err.(*exec.ExitError); ok { //nolint:errorlint // Run returns *ExitError itself
+		code = exitErr.ExitCode()
+	} else {
+		require.NoError(t, err)
+	}
+	return cliResult{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+func TestCLI_ServiceAccountToken(t *testing.T) {
+	e := newSAEnv(t, "reader")
+	app.grantVault(t, e.people["owner"].token, e.ws, e.vault, e.sa, nil)
+	res := e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/secrets", map[string]any{
+		"type": "env_file", "label": "App env", "fields": map[string]string{"content": "LOG_LEVEL=debug\nGREETING='hello world'\n"},
+	})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	env := cliEnv(t, "VAULTLY_TOKEN="+e.token, "VAULTLY_SERVER="+app.server.URL)
+
+	out := runCLI(t, env, "list")
+	require.Equal(t, 0, out.code, out.stderr)
+	assert.Contains(t, out.stdout, "Staging")
+
+	out = runCLI(t, env, "get", "Staging/staging db", "password")
+	require.Equal(t, 0, out.code, out.stderr)
+	assert.Equal(t, "hunter2-hunter2\n", out.stdout)
+
+	out = runCLI(t, env, "env", "Staging")
+	require.Equal(t, 0, out.code, out.stderr)
+	assert.Equal(t, "GREETING='hello world'\nLOG_LEVEL=debug\nSTAGING_DB_PASSWORD=hunter2-hunter2\n", out.stdout)
+
+	out = runCLI(t, env, "run", "--vault", "Staging", "--", "sh", "-c", `printf '%s|%s' "$STAGING_DB_PASSWORD" "${VAULTLY_TOKEN:-unset}"; exit 3`)
+	assert.Equal(t, 3, out.code, "run passes the command's exit code on: %s", out.stderr)
+	assert.Equal(t, "hunter2-hunter2|unset", out.stdout, "the secret is passed in; the token isn't")
+
+	// Never granted: the API's refusal, in its words.
+	out = runCLI(t, env, "list", "Production")
+	assert.Equal(t, 1, out.code)
+	assert.Contains(t, out.stderr, "vaultly: ")
+
+	out = runCLI(t, cliEnv(t, "VAULTLY_TOKEN=vlt_"+strings.Repeat("A", 43), "VAULTLY_SERVER="+app.server.URL), "list")
+	assert.Equal(t, 1, out.code)
+}
+
+// userCodePattern finds the code in login's instructions.
+var userCodePattern = regexp.MustCompile(`\b[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}\b`)
+
+func TestCLI_PersonSignsInThroughTheBrowser(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits out a poll interval")
+	}
+	e := newAccessEnv(t)
+	owner := e.people["owner"]
+	env := cliEnv(t)
+
+	login := exec.CommandContext(t.Context(), cliBinary(t), "login", "--server", app.server.URL, "--no-browser") //nolint:gosec // the CLI just built
+	login.Env = env
+	stderr, err := login.StderrPipe()
+	require.NoError(t, err)
+	var stdout bytes.Buffer
+	login.Stdout = &stdout
+	require.NoError(t, login.Start())
+
+	// The person reads the code off the terminal and approves it.
+	code := readUserCode(t, stderr)
+	res := app.authed(t, owner.token, http.MethodGet, "/auth/device/"+code, nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Contains(t, string(res.body), "Vaultly CLI")
+	res = app.authed(t, owner.token, http.MethodPost, "/auth/device/"+code+"/approve", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+
+	done := make(chan error, 1)
+	go func() {
+		_, _ = io.Copy(io.Discard, stderr)
+		done <- login.Wait()
+	}()
+	select {
+	case waitErr := <-done:
+		require.NoError(t, waitErr, stdout.String())
+	case <-time.After(30 * time.Second):
+		t.Fatal("login didn't finish after approval")
+	}
+	assert.Contains(t, stdout.String(), "Signed in to")
+
+	// The session file is the user's alone.
+	info, err := os.Stat(filepath.Join(envValue(env, "XDG_CONFIG_HOME"), "vaultly", "session.json"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	out := runCLI(t, env, "whoami", "--json")
+	require.Equal(t, 0, out.code, out.stderr)
+	var who map[string]any
+	require.NoError(t, json.Unmarshal([]byte(out.stdout), &who))
+	assert.NotEmpty(t, who["email"])
+
+	// The person's own access: the vaults they can open.
+	out = runCLI(t, env, "get", "Production/Prod DB", "password")
+	require.Equal(t, 0, out.code, out.stderr)
+	assert.Equal(t, "hunter2-hunter2\n", out.stdout)
+
+	// It's a session like any other: listed, and ended by logout.
+	res = app.authed(t, owner.token, http.MethodGet, "/users/me/sessions", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Contains(t, string(res.body), "Vaultly CLI")
+
+	out = runCLI(t, env, "logout")
+	require.Equal(t, 0, out.code, out.stderr)
+	out = runCLI(t, env, "list")
+	assert.Equal(t, 1, out.code)
+	assert.Contains(t, out.stderr, "not signed in")
+}
+
+func readUserCode(t *testing.T, r io.Reader) string {
+	t.Helper()
+	found := make(chan string, 1)
+	go func() {
+		sc := bufio.NewScanner(r)
+		for sc.Scan() {
+			if m := userCodePattern.FindString(sc.Text()); m != "" {
+				found <- m
+				return
+			}
+		}
+		close(found)
+	}()
+	select {
+	case code, ok := <-found:
+		require.True(t, ok, "login ended without showing a code")
+		return code
+	case <-time.After(15 * time.Second):
+		t.Fatal("login didn't show a code")
+		return ""
+	}
+}
+
+func envValue(env []string, name string) string {
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, name+"="); ok {
+			return v
+		}
+	}
+	return ""
+}

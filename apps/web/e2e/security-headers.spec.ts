@@ -82,5 +82,5 @@ test("an inline script without the nonce is refused", async ({ page }) => {
 
 test("a signed-out visitor is sent to sign-in from /access", async ({ page }) => {
   await page.goto("/access");
-  await expect(page).toHaveURL(/\/signin\?redirect=%2Faccess$/);
+  await expect(page).toHaveURL(/\/signin\?next=%2Faccess$/);
 });

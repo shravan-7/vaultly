@@ -51,6 +51,14 @@ instance holds.
 - Rotating refresh tokens and session management
 - An append-only audit log, enforced by the database
 
+**Scripts, CI and the terminal**
+
+- Service accounts with their own revocable tokens, limited to the vaults
+  they're granted
+- The `vaultly` CLI: sign in through the browser, then `get` a value, write
+  a `.env` file, or `run` a program with a vault's secrets in its
+  environment ([apps/cli](apps/cli/README.md))
+
 ## Architecture
 
 ```mermaid
@@ -122,6 +130,7 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 | [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Tables, indexes and constraints |
 | [SELF_HOSTING](docs/SELF_HOSTING.md) | Running your own instance |
 | [ENV_VARS](docs/ENV_VARS.md) | Configuration |
+| [CLI](apps/cli/README.md) | Installing and using `vaultly` |
 | [ADRs](docs/adr/) | Why things are the way they are |
 | [ROADMAP](ROADMAP.md) | Where Vaultly is going |
 | [MILESTONES](docs/MILESTONES.md) | Every milestone, slice by slice |

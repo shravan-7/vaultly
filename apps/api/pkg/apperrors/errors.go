@@ -56,6 +56,13 @@ const (
 	ErrOwnsSharedWorkspace ErrorCode = "owns_shared_workspace"
 	ErrEmailTaken          ErrorCode = "email_taken"
 
+	// Device login polling (Slice 8.2, ADR-066), as RFC 8628 names them:
+	// keep polling, poll less often, the person said no, start again.
+	ErrAuthorizationPending ErrorCode = "authorization_pending"
+	ErrSlowDown             ErrorCode = "slow_down"
+	ErrAccessDenied         ErrorCode = "access_denied"
+	ErrExpiredToken         ErrorCode = "expired_token"
+
 	// Permission errors
 	ErrForbidden         ErrorCode = "forbidden"
 	ErrVaultAccessDenied ErrorCode = "vault_access_denied"

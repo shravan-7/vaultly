@@ -275,14 +275,27 @@ paths:
         Reads the `vaultly_refresh` cookie, validates it, rotates it (revoking
         the old token and issuing a new one), and returns a fresh access token.
 
+        A client without cookies (the CLI, Slice 8.2, ADR-066) sends the refresh
+        token in the body instead; the rotated one then comes back in the body
+        (`refreshToken`) and no cookie is set. The cookie wins when both are sent.
+
         Note: Swagger UI's "Try it out" cannot send the HttpOnly refresh cookie,
         so this operation returns 401 when invoked from the UI. Exercise it with
         `curl` (with `-b`/`-c` cookie jars) or through the web app instead.
       security:
         - refreshCookie: []
+        - {}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken: { type: string, description: Only when no cookie is sent. }
       responses:
         "200":
-          description: New access token issued; the refresh cookie is rotated.
+          description: New access token issued; the refresh cookie (or, for a body token, the body's refreshToken) is rotated.
           headers:
             Set-Cookie:
               description: A fresh `vaultly_refresh` cookie replacing the presented one.
@@ -299,6 +312,129 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "401": { $ref: "#/components/responses/InvalidAuth" }
+
+  /api/v1/auth/device:
+    post:
+      tags: [Auth]
+      operationId: startDeviceLogin
+      summary: Start the CLI's browser sign-in
+      description: |
+        Device sign-in (Slice 8.2, ADR-066; RFC 8628). Returns a pair of codes:
+        the CLI polls with `deviceCode`, and the person types `userCode` at
+        `verificationUri`, signed in. The User-Agent names the client shown to
+        them. Under the auth rate limit.
+      security: []
+      responses:
+        "200":
+          description: The codes, valid for `expiresIn` seconds.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DeviceLoginStart" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/device/token:
+    post:
+      tags: [Auth]
+      operationId: pollDeviceLogin
+      summary: Poll for the CLI's sign-in
+      description: |
+        Until the person decides: 400 `authorization_pending`, or `slow_down`
+        when polled sooner than `interval` (wait 5 seconds longer). Then the
+        session, once; or 400 `access_denied` (denied) or `expired_token`
+        (expired, collected, or unknown).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceCode]
+              properties:
+                deviceCode: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: Approved; an ordinary session, both tokens in the body.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/CLISession" }
+        "400":
+          description: "`authorization_pending`, `slow_down`, `access_denied` or `expired_token`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/device/{code}:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        description: The user code, in any case, with or without the dash.
+        schema: { type: string }
+    get:
+      tags: [Auth]
+      operationId: showDeviceLogin
+      summary: See which CLI is asking to sign in
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The pending request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DeviceLoginRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+  /api/v1/auth/device/{code}/approve:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Auth]
+      operationId: approveDeviceLogin
+      summary: Let the CLI sign in as you
+      description: Needs a recent re-verification (403 `reverification_required`, ADR-051).
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: Approved; the CLI's next poll collects its session. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+  /api/v1/auth/device/{code}/deny:
+    parameters:
+      - name: code
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Auth]
+      operationId: denyDeviceLogin
+      summary: Turn the CLI away
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { description: Denied; the CLI's next poll gets `access_denied`. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
 
   /api/v1/auth/logout:
     post:
@@ -3274,6 +3410,34 @@ components:
         expiresAt:
           type: string
           format: date-time
+        refreshToken: { type: string, description: The rotated refresh token; only when it was sent in the body. }
+    DeviceLoginStart:
+      type: object
+      required: [deviceCode, userCode, verificationUri, expiresIn, interval]
+      properties:
+        deviceCode: { type: string, description: The CLI's secret for polling; never shown. }
+        userCode: { type: string, pattern: "^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$", example: BCDF-GHJK }
+        verificationUri: { type: string, format: uri, description: "The web app's /device page. Deliberately no link with the code in it (RFC 8628 §5.4)." }
+        expiresIn: { type: integer, example: 600 }
+        interval: { type: integer, example: 5, description: Seconds between polls. }
+    DeviceLoginRequest:
+      type: object
+      required: [userCode, client, ipAddress, sameIp, createdAt, expiresAt]
+      properties:
+        userCode: { type: string }
+        client: { type: string, description: "What the terminal says it is, from its User-Agent: a hint, not proof.", example: Vaultly CLI on Linux }
+        ipAddress: { type: string }
+        sameIp: { type: boolean, description: Whether the request came from the caller's IP address. }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    CLISession:
+      type: object
+      required: [accessToken, refreshToken, expiresAt, user]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: "#/components/schemas/UserResponse" }
     MFAChallenge:
       type: object
       required: [mfaRequired, mfaToken, methods]

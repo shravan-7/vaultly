@@ -44,6 +44,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
+	"github.com/shravan-7/vaultly/internal/devicelogin"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
@@ -122,6 +123,8 @@ type testApp struct {
 	// rules and restore them.
 	signup *service.SignupPolicy
 	client *http.Client // no cookie jar: refresh token is ferried explicitly
+	// rdb is the stack's Redis, for tests of the stores on it.
+	rdb *redis.Client
 
 	// base64-PEM keypair the server validates with. Tests build a second
 	// jwt.Manager from these (e.g. a negative-TTL one to mint already-expired
@@ -420,6 +423,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		ServiceAccounts: handler.NewServiceAccountHandler(
 			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),
 		),
+		DeviceLogin: handler.NewDeviceLoginHandler(
+			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb)), userHandler, userSvc, cfg.AppWebURL,
+		),
 	}
 	mw := router.Middleware{
 		Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
@@ -453,6 +459,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 
 	return &testApp{
+		rdb:    rdb,
 		signup: signup,
 		// The suite's server: every auth request still runs through the real
 		// limiter (and gets its headers), with a budget no test reaches.

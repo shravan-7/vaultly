@@ -78,6 +78,8 @@ Access tokens expire in 15 minutes. Use `POST /auth/refresh` (with the refresh t
 
 The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie named `vaultly_refresh`. It is attached automatically by the browser and by Next.js middleware — it does not appear in response bodies.
 
+**The CLI (Slice 8.2, ADR-066).** `vaultly login` signs in through the browser ([Device sign-in](#device-sign-in-for-the-cli-slice-82-adr-066)) and receives the same session a browser does, with both tokens in the response body. Having no cookies, it refreshes with `{ "refreshToken": "…" }` in the body of `POST /auth/refresh`, and gets the rotated one back in the body.
+
 **Service account tokens (Slice 8.1, ADR-065).** Scripts and CI authenticate with a service account's token instead: `Authorization: Bearer vlt_…`, no refresh, no cookie. A token works only on the workspace routes marked **Tokens:** yes below (listing vaults and secrets, reading and writing secrets, their versions, tags and search); `X-Workspace-ID` is optional with one and may only name the token's own workspace. Everywhere else it is refused: 401 on the account, session and workspace management routes, 403 `forbidden` on the other workspace routes. Token requests have their own rate limit (`RATE_LIMIT_TOKEN_RPM`). See [Service accounts](#service-accounts-slice-81-adr-065).
 
 **Verified email required (Slice 4.1, ADR-048).** An unverified account can sign in, but every route that creates, reads or acts in a workspace answers 403 `email_not_verified`. This covers `/workspaces/*` except the list, and every workspace-scoped route. Still open: `/auth/*` (including verification and resend), `GET /users/me`, `GET /workspaces` (an empty list until they join one), and inspecting an invitation. The check reads the account on each request, so verifying takes effect without a new token.
@@ -157,6 +159,10 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 403         | `workspace_access_denied` | Not (or no longer) a member of the workspace |
 | 403         | `vault_access_denied`  | The vault is in your workspace, but you hold no live grant for it (ADR-044) |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
+| 400         | `authorization_pending` | Device sign-in: not approved yet; poll again (RFC 8628) |
+| 400         | `slow_down`            | Device sign-in: polled sooner than `interval`; wait 5 s longer |
+| 400         | `access_denied`        | Device sign-in: denied in the browser        |
+| 400         | `expired_token`        | Device sign-in: the codes expired            |
 | 409         | `conflict`             | Duplicate resource (e.g. slug already taken) |
 | 409         | `name_conflict`        | Ownership transfer would give the new owner two workspaces with one name |
 | 409         | `email_taken`          | Another account uses the address (an email change, Slice 7.2) |
@@ -315,9 +321,11 @@ call, and clears this browser's refresh cookie. All devices must sign in again.
 
 ### POST /auth/refresh
 
-**Auth required:** No (refresh token in cookie)
+**Auth required:** No (refresh token in cookie, or in the body)
 
-**Request:** _(empty body — refresh token read from cookie)_
+**Request:** _(empty body — refresh token read from cookie)_. A client without
+cookies (the CLI, ADR-066) sends `{ "refreshToken": "…" }` instead; the
+cookie wins when both are sent.
 
 **Response `200`:**
 
@@ -328,6 +336,8 @@ call, and clears this browser's refresh cookie. All devices must sign in again.
 ```
 
 New refresh token set as `HttpOnly` cookie. Old refresh token immediately revoked.
+When the token came in the body, the new one comes back in the body
+(`"refreshToken"`) and no cookie is set.
 
 **Errors:** `invalid_auth` (missing/invalid/expired/revoked refresh token; a
 replayed token also ends every session). A token rotated by another request
@@ -564,6 +574,46 @@ The start and the callback are browser navigations, so they answer with redirect
 `GET /users/me` (and the sign-in responses) carry `hasPassword`. An account made with a provider re-verifies with a code emailed to it (`POST /auth/2fa/email/code`, then `POST /auth/reverify` with `code`; ADR-054), and sets its first password with `POST /users/me/password` (Slice 7.2) or through the reset link (`POST /auth/password-reset/request`); either signs out every session. Until then, whatever asks for the password answers **409** `password_not_set`: setting up an authenticator, and turning two-factor off or making new backup codes.
 
 ---
+
+### Device sign-in for the CLI (Slice 8.2, ADR-066)
+
+`vaultly login` signs a terminal in through the browser, as in RFC 8628.
+The CLI asks for codes, the person approves in the web app at `/device`
+(signed in), and the CLI's polling collects a session.
+
+**`POST /auth/device`** — no session; under the auth rate limit. No body.
+The User-Agent names the client shown to the approver.
+
+```json
+{ "data": { "deviceCode": "…", "userCode": "BCDF-GHJK", "verificationUri": "https://vault.example.com/device", "expiresIn": 600, "interval": 5 } }
+```
+
+`deviceCode` is the CLI's secret. `userCode` is what the person types at
+`verificationUri`. There is deliberately no link with the code in it.
+
+**`POST /auth/device/token`** — no session; under the per-user rate limit.
+`{ "deviceCode": "…" }`. Until a decision: **400** `authorization_pending`,
+or `slow_down` when polled sooner than `interval` (add 5 seconds to the
+interval). Then **200** once, with the session:
+
+```json
+{ "data": { "accessToken": "eyJ…", "refreshToken": "…", "expiresAt": "2026-12-18T10:15:00Z", "user": { "id": "…", "email": "…", "fullName": "…" } } }
+```
+
+or **400** `access_denied` (denied) or `expired_token` (expired, already
+collected, or unknown). If the session can't be issued (**500**), the
+approval stands and the next poll tries again.
+
+The rest need a session (the web app):
+
+| Route | What it does |
+| --- | --- |
+| `GET /auth/device/:code` | The pending request: `{ userCode, client, ipAddress, sameIp, createdAt, expiresAt }`. `client` is what the terminal says it is ("Vaultly CLI on Linux"); `sameIp` is whether it came from the caller's IP address. The code may be typed in any case, with or without the dash. **404** if no request is pending under it. |
+| `POST /auth/device/:code/approve` | Lets the CLI sign in as the caller. Needs a recent re-verification (403 `reverification_required`, ADR-051). **404** if not pending. |
+| `POST /auth/device/:code/deny` | Turns the CLI away; its next poll gets `access_denied`. **404** if not pending. |
+
+The session is an ordinary one: listed in active sessions as "Vaultly CLI
+on <OS>", revocable there, and announced by the new-sign-in email.
 
 ### Two-factor authentication (Slice 4.2, ADR-049)
 

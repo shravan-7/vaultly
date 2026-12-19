@@ -46,6 +46,9 @@ type Handlers struct {
 	User   *handler.UserHandler
 	// TwoFactor serves /auth/2fa (Slice 4.2).
 	TwoFactor *handler.TwoFactorHandler
+	// DeviceLogin serves /auth/device, the CLI's browser sign-in (Slice
+	// 8.2); nil leaves it unmounted.
+	DeviceLogin *handler.DeviceLoginHandler
 	// Reverify serves POST /auth/reverify (Slice 4.4).
 	Reverify *handler.ReverifyHandler
 	// OAuth serves /auth/oauth: provider sign-in, linking, unlinking and
@@ -273,6 +276,27 @@ func mountAuth(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g ga
 	if h.OAuth != nil {
 		mountOAuth(r, h.OAuth, limits, chi.Chain(mw.Auth.RequireAuth(), limits.User), g.reverified)
 	}
+	if h.DeviceLogin != nil {
+		mountDeviceLogin(r, h.DeviceLogin, limits, chi.Chain(mw.Auth.RequireAuth(), limits.User), g.reverified)
+	}
+}
+
+// mountDeviceLogin mounts /auth/device (Slice 8.2, ADR-066). Starting one
+// shares the per-IP budget of the other unauthenticated entry points.
+// Polling needs the 256-bit device code and is paced by the flow itself
+// (slow_down), so it gets the larger per-user budget, which keys an
+// unauthenticated caller by IP. Seeing and deciding a request is for a
+// signed-in person; approving signs a new device in, so it needs a recent
+// re-verification (ADR-051).
+func mountDeviceLogin(r chi.Router, h *handler.DeviceLoginHandler, limits RateLimits, signedIn chi.Middlewares, reverified func(http.Handler) http.Handler) {
+	r.With(limits.Auth).Post("/device", h.Start)
+	r.With(limits.User).Post("/device/token", h.Token)
+	r.Group(func(r chi.Router) {
+		r.Use(signedIn...)
+		r.Get("/device/{code}", h.Show)
+		r.With(reverified).Post("/device/{code}/approve", h.Approve)
+		r.Post("/device/{code}/deny", h.Deny)
+	})
 }
 
 // mountAccount mounts account self-service (Slice 7.2, ADR-062). The name

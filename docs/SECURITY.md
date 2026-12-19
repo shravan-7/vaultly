@@ -296,6 +296,20 @@ Scripts and CI use a service account's token, never a person's session.
 - **Accountability.** Every entry a token causes names the service account and carries the token's id. Tokens have their own rate limit (`RATE_LIMIT_TOKEN_RPM`, per token). Refused tokens (bad, revoked or expired) spend the client IP's `RATE_LIMIT_TOKEN_FAIL_RPM` budget, and an IP over it is refused for every token before any lookup until the minute ends; a malformed bearer is refused without one.
 - **No mail.** A service account's address is under `.invalid`; the outbox drops anything addressed there.
 
+### 3.5c The CLI's Browser Sign-in (Slice 8.2, ADR-066)
+
+`vaultly login` signs a terminal in through the browser, as in RFC 8628.
+The terminal never sees a password or a second factor.
+
+- **Codes.** The CLI gets a device code (32 random bytes, its secret, kept in Redis only as a SHA-256) and a user code (`XXXX-XXXX`, 20 consonants: about 2.6 × 10¹⁰ codes). Both expire in 10 minutes. Looking a code up needs a signed-in person, under the per-user rate limit; polling faster than every 5 seconds is refused with `slow_down`.
+- **Approval.** Only a signed-in person approves, on the web app's `/device` page, and approving needs recent re-verification (ADR-051). An approved request yields at most one session: it is leased to the poll that collects it, ended once the session is issued, and handed back only if issuing failed.
+- **Phishing.** An attacker could start a sign-in and talk someone into approving it. So the code is always typed, never carried in a link (the page ignores `?code=`, and there is no `verification_uri_complete`). The page labels the client name as what the terminal claims, and warns when the request came from another IP address than the approving browser. The sign-in also raises the new-sign-in email (§3.5a).
+- **The session.** An ordinary refresh-token session for the approver (§3.5a), listed as "Vaultly CLI on <OS>" and revocable there, ended by a password change or "sign out everywhere". The CLI refreshes by sending the token in the request body (`POST /auth/refresh`), which works exactly as the cookie does, rotation and reuse detection included.
+- **Keeping the rotated token.** Losing a rotated refresh token would, on the next run, replay its revoked predecessor and end every session the person has (ADR-037). The CLI retries a refresh whose answer was lost (inside the server's grace), fsyncs the session file, keeps the newer of the keychain's and the file's copies, and deletes a copy it couldn't update rather than leave it stale.
+- **At rest.** The CLI stores the session in the OS keychain. Without one, it uses a 0600 file in a 0700 directory under the user's config directory. `vaultly run` passes secrets to the child's environment, never to disk, and keeps `VAULTLY_TOKEN` out of it.
+- **Vault editors vs. the people who run.** `vaultly env` and `run` refuse variables that make programs load or run other code (`PATH`, `LD_*`, `DYLD_*`, `NODE_OPTIONS`, `BASH_ENV`, `GIT_*`, …) unless given `--allow-unsafe-env`, so editing a vault isn't a way to run code on its readers' machines. Text from the server is printed with control characters replaced, so it can't send terminal escape sequences.
+- **Releases.** The binaries are built in CI from the tag. A `checksums.txt` lists them, signed with cosign, keyless, under the release workflow's identity.
+
 ### 3.6 Account Enumeration
 
 Unauthenticated endpoints that take an email address must not reveal whether an

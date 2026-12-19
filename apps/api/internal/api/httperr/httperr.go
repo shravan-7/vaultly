@@ -66,7 +66,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError,
+	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromDeviceLoginError,
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -451,6 +451,24 @@ func fromServiceAccountError(err error) *apperrors.AppError {
 		return apperrors.Conflict(fmt.Sprintf("A service account has at most %d live tokens. Revoke one first.", service.ServiceTokenMaxLive))
 	case errors.Is(err, service.ErrServiceTokenNotFound):
 		return apperrors.NotFound("Token not found.")
+	}
+	return nil
+}
+
+// fromDeviceLoginError maps the CLI's browser sign-in (Slice 8.2, ADR-066).
+// Polling answers are 400s with RFC 8628's codes, which the CLI acts on.
+func fromDeviceLoginError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrDeviceLoginNotFound):
+		return apperrors.NotFound("This code doesn't match a sign-in waiting for approval. It may have expired: run vaultly login again.")
+	case errors.Is(err, service.ErrDeviceLoginPending):
+		return apperrors.New(apperrors.ErrAuthorizationPending, "Waiting for approval in the browser.", http.StatusBadRequest)
+	case errors.Is(err, service.ErrDeviceLoginSlowDown):
+		return apperrors.New(apperrors.ErrSlowDown, "Polling too often; wait longer between requests.", http.StatusBadRequest)
+	case errors.Is(err, service.ErrDeviceLoginDenied):
+		return apperrors.New(apperrors.ErrAccessDenied, "The sign-in was denied in the browser.", http.StatusBadRequest)
+	case errors.Is(err, service.ErrDeviceLoginExpired):
+		return apperrors.New(apperrors.ErrExpiredToken, "The sign-in code expired. Run vaultly login again.", http.StatusBadRequest)
 	}
 	return nil
 }

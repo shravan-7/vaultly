@@ -2,7 +2,9 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -260,11 +262,47 @@ func (h *UserHandler) newSession(w http.ResponseWriter, r *http.Request, user *s
 	}, nil
 }
 
+// IssueCLISession signs user in for the CLI after a device login (Slice
+// 8.2, ADR-066): an ordinary session, listed and revocable like a
+// browser's, with both tokens in the body since the CLI has no cookies.
+// A CLI is always a new device, so the person is told by email as for any
+// sign-in from somewhere new.
+func (h *UserHandler) IssueCLISession(r *http.Request, user *service.User) (dto.CLISessionResponse, error) {
+	ip, ua := middleware.ClientIPFromContext(r.Context()), r.Header.Get("User-Agent")
+	refreshToken, err := h.refreshService.Issue(r.Context(), user.ID, h.cfg.JWTRefreshTTL, ip, ua)
+	if err != nil {
+		return dto.CLISessionResponse{}, err
+	}
+	accessToken, err := h.tokenManager.GenerateAccessToken(user.ID, &refreshToken.ID)
+	if err != nil {
+		return dto.CLISessionResponse{}, err
+	}
+	if h.signIns != nil {
+		h.signIns.NoteSignIn(r.Context(), user, "", ip, ua)
+	}
+	return dto.CLISessionResponse{
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken.Token,
+		ExpiresAt:    formatTime(refreshToken.ExpiresAt),
+		User:         userResponse(user),
+	}, nil
+}
+
 // Refresh handles POST /api/v1/auth/refresh
 // Implements token rotation: validates old token from cookie, revokes it, issues new tokens
 func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
-	// Read the refresh token from the HttpOnly cookie.
+	// Read the refresh token from the HttpOnly cookie, or for the CLI,
+	// which has no cookies (Slice 8.2), from the body. A body token is
+	// no ambient credential, so it needs no CSRF defense; it's answered
+	// in the body and no cookie is touched.
 	refreshToken := h.refreshCookie.Get(r)
+	inBody := false
+	if refreshToken == "" {
+		var req dto.RefreshTokenRequest
+		if r.Body != nil && json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&req) == nil && req.RefreshToken != "" {
+			refreshToken, inBody = req.RefreshToken, true
+		}
+	}
 	if refreshToken == "" {
 		response.Error(w, apperrors.InvalidAuth("Missing refresh token cookie."))
 		return
@@ -286,7 +324,7 @@ func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		// may still be valid. So does a superseded token (ADR-037): the request
 		// that won the race may already have set the new cookie, and clearing
 		// here would delete it.
-		if errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused) {
+		if !inBody && (errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused)) {
 			h.refreshCookie.Clear(w)
 		}
 		response.Error(w, httperr.FromService(err, "Failed to refresh token."))
@@ -300,13 +338,17 @@ func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Rotate the refresh-token cookie with the newly issued token.
-	h.refreshCookie.Set(w, newRefreshToken.Token, h.cfg.JWTRefreshTTL)
-
-	response.Success(w, http.StatusOK, dto.RefreshTokenResponse{
+	out := dto.RefreshTokenResponse{
 		AccessToken: newAccessToken,
 		ExpiresAt:   formatTime(newRefreshToken.ExpiresAt),
-	})
+	}
+	if inBody {
+		out.RefreshToken = newRefreshToken.Token
+	} else {
+		// Rotate the refresh-token cookie with the newly issued token.
+		h.refreshCookie.Set(w, newRefreshToken.Token, h.cfg.JWTRefreshTTL)
+	}
+	response.Success(w, http.StatusOK, out)
 }
 
 // GetMe handles GET /api/v1/users/me

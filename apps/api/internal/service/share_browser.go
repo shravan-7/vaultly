@@ -6,6 +6,8 @@ import "strings"
 // and Opera also say Chrome, and Chrome also says Safari.
 var (
 	browserTokens = [...]struct{ token, name string }{
+		// The command-line client (Slice 8.2): "vaultly-cli/1.0.0 (Linux; amd64)".
+		{"vaultly-cli/", "Vaultly CLI"},
 		{"Edg/", "Edge"},
 		{"OPR/", "Opera"},
 		{"Firefox/", "Firefox"},
