@@ -1819,6 +1819,76 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/vaults/{id}/imports/preview:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Vaults]
+      operationId: previewImport
+      summary: Preview an import
+      description: |
+        What a file would create in the vault, mapped to secret types, and the rows that can't be
+        imported and why (Slice 9.1, ADR-070). Writes nothing; the file is read in memory and not
+        kept. Names only, never values. For csv without a mapping, only the headers.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRequest" }
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ImportPlan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/imports:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Vaults]
+      operationId: importSecrets
+      summary: Import a file into the vault
+      description: |
+        The preview's body again: creates every row that passes, in one transaction, audited as one
+        vault.imported event with the format and the counts. Rows that fail are skipped, as the
+        preview listed. Needs edit_secrets on the vault. A csv needs its mapping.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRequest" }
+      responses:
+        "201":
+          description: What was created and skipped.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ImportPlan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/vaults/{id}/exports:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3686,6 +3756,52 @@ components:
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     AccessRequestStatus: { type: string, enum: [pending, approved, rejected, withdrawn, expired] }
+    ImportRequest:
+      type: object
+      required: [format, content]
+      properties:
+        format: { type: string, enum: [env, bitwarden, 1password, csv] }
+        content: { type: string, description: "The file's text, UTF-8, at most 4 MiB; at most 1000 secrets." }
+        envMode: { type: string, enum: [file, variables], description: "env: one environment-file secret (default) or an API key per variable." }
+        label: { type: string, maxLength: 128, description: "env as a file: its label (default \"Imported .env\")." }
+        mapping:
+          type: [object, "null"]
+          description: csv only.
+          required: [type, label]
+          properties:
+            type: { $ref: "#/components/schemas/SecretType" }
+            label: { type: string, description: The column holding the label. }
+            fields: { type: object, additionalProperties: { type: string }, description: "The type's field names to columns." }
+            description: { type: string }
+            tags: { type: string, description: A column of comma- or semicolon-separated tags. }
+            rest: { type: boolean, description: Every other column becomes a custom field. }
+    ImportPlan:
+      type: object
+      required: [headers, planned, problems, created]
+      properties:
+        headers: { type: [array, "null"], items: { type: string }, description: "csv formats: the columns." }
+        planned:
+          type: array
+          items:
+            type: object
+            required: [row, label, type, fields, customFields, tags]
+            properties:
+              row: { type: integer, description: "The line or item number in the file." }
+              label: { type: string }
+              type: { $ref: "#/components/schemas/SecretType" }
+              fields: { type: array, items: { type: string }, description: The type's fields that have a value. }
+              customFields: { type: array, items: { type: string } }
+              tags: { type: array, items: { type: string } }
+        problems:
+          type: array
+          items:
+            type: object
+            required: [row, label, reason]
+            properties:
+              row: { type: integer }
+              label: { type: string }
+              reason: { type: string }
+        created: { type: [integer, "null"], description: "How many were created; null on a preview." }
     VaultExport:
       type: object
       required: [id, vaultId, format, status, createdAt, expiresAt]

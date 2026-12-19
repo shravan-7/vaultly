@@ -1505,6 +1505,74 @@ Audited as `vault.access_revoked` with `userId`, `email` and
 
 ---
 
+### Vault imports (Slice 9.1, ADR-070)
+
+Secrets come in from a file the browser reads and sends as text. The API
+reads it in memory and keeps nothing of it: the preview and the import each
+get the whole body.
+
+**Body (both routes):**
+
+```json
+{
+  "format": "env",
+  "content": "DATABASE_URL=postgres://…\nSTRIPE_KEY=sk_live_…\n",
+  "envMode": "variables",
+  "label": "Checkout .env",
+  "mapping": null
+}
+```
+
+| Format      | Reads                                   | Becomes                                                                                                                                                                |
+| ----------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `env`       | `NAME=value` lines, as `vaultly env` writes them | `envMode: file` (default): one `env_file` secret labelled `label`, refused whole if a line can't be read; `variables`: an `api_key` per variable, labelled with its name |
+| `bitwarden` | an unencrypted JSON export              | logins → `password` (first URL; more URLs and TOTP as custom fields), notes → `secure_note`, SSH keys → `ssh_key`; item fields → custom fields; the folder → a tag. Cards and identities are listed as problems |
+| `1password` | a CSV export (Title, Url, Username, Password, OTPAuth, Tags, Notes, …) | `password`, or `secure_note` when a row has only notes; OTPAuth and other columns → custom fields                                                                         |
+| `csv`       | any CSV with a header row               | through `mapping`: `{type, label, fields: {field: column}, description, tags, rest}`; `rest` keeps the other columns as custom fields                                    |
+
+Limits: the file is UTF-8, at most 4 MiB and 1000 secrets; the body at
+most 8 MiB. A custom field name that clashes is renamed (`URL 2`).
+
+**Response (both):**
+
+```json
+{
+  "data": {
+    "headers": null,
+    "planned": [{ "row": 2, "label": "DATABASE_URL", "type": "api_key", "fields": ["key"], "customFields": [], "tags": [] }],
+    "problems": [{ "row": 4, "label": "", "reason": "isn't NAME=value" }],
+    "created": null
+  }
+}
+```
+
+`row` is the file's line, or the item's position in a Bitwarden export.
+Names only, never values. A file that can't be read at all is a
+`validation_error` on `content`, with the reason.
+
+### POST /vaults/:id/imports/preview
+
+**Role:** owner, admin, member (`edit_secrets`), with access to the vault. Not tokens.
+
+What the file would create and what it can't, checked exactly as if each
+row were created by hand; writes nothing. For `csv` without a `mapping`,
+only `headers`.
+
+### POST /vaults/:id/imports
+
+**Role:** as the preview.
+
+Creates every row that passes, in one transaction, and records one
+`vault.imported` audit event (`format`, `created`, `skipped`), not one per
+secret. Rows that fail are skipped, as the preview listed them.
+**Response `201`:** the plan, with `created`.
+
+**Errors:** `validation_error` (`content`: unreadable, or nothing can be
+imported; `mapping`: missing for `csv`, or a column that isn't there),
+`forbidden`, `not_found` (vault)
+
+---
+
 ### Vault exports (Slice 6.6, ADR-060)
 
 An export is built by the worker: an AES-256 encrypted ZIP of every secret

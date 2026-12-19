@@ -29,6 +29,7 @@ instance holds.
 - Six types: password, API key, environment file, SSH key, database credential, secure note
 - Custom fields on any secret, hidden or not, encrypted with its values
 - A password and passphrase generator in the form
+- Import from `.env` files, Bitwarden, 1Password or any CSV, with a preview first
 - Full version history, comparing any two versions, and restoring an old one
 - Expiry dates, with an email warning a week before
 - Search, filters and saved filters across every vault you can open

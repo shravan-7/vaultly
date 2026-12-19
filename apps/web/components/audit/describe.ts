@@ -2,6 +2,14 @@ import { formatDateTime } from "@/lib/format";
 import type { AuditEntry } from "@/types";
 
 /** Why a share link was revoked when it wasn't revoked by hand (Slice 2.6). */
+/** Where an import came from (Slice 9.1). */
+const IMPORT_SOURCES: Record<string, string> = {
+  env: "a .env file",
+  bitwarden: "a Bitwarden export",
+  "1password": "a 1Password export",
+  csv: "a CSV",
+};
+
 const REVOKE_REASON: Record<string, string> = {
   member_removed: "its creator was removed",
   member_left: "its creator left",
@@ -68,6 +76,13 @@ export function describeEntry(e: AuditEntry): string {
     }
     case "vault.exported":
       return str("format") === "env" ? "as a .env file" : "as an encrypted ZIP";
+    case "vault.imported": {
+      const skipped = num("skipped") ?? 0;
+      const created = num("created") ?? 0;
+      return `${created} secret${created === 1 ? "" : "s"} from ${IMPORT_SOURCES[str("format") ?? ""] ?? "a file"}${
+        skipped ? ` · ${skipped} skipped` : ""
+      }`;
+    }
     case "vault.deleted":
       return `with ${num("secretCount") ?? 0} secrets`;
     case "share_link.created": {

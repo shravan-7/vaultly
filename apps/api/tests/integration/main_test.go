@@ -419,6 +419,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		SavedFilter: handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
 		Invite:      handler.NewInviteHandler(inviteSvc),
 		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
+		Import:      handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor), logger),
 		Member:      handler.NewMemberHandler(memberSvc),
 		ServiceAccounts: handler.NewServiceAccountHandler(
 			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),

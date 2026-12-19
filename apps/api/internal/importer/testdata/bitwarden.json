@@ -1,0 +1,26 @@
+{
+  "encrypted": false,
+  "folders": [{ "id": "f1", "name": "Work / Servers" }],
+  "items": [
+    {
+      "id": "i1", "type": 1, "name": "Admin console", "notes": "rotate monthly", "folderId": "f1",
+      "fields": [
+        { "name": "PIN", "value": "1234", "type": 1 },
+        { "name": "Region", "value": "eu", "type": 0 },
+        { "name": "password", "value": "clash", "type": 0 },
+        { "name": "Linked", "value": null, "type": 3, "linkedId": 100 }
+      ],
+      "login": {
+        "username": "admin", "password": "hunter2", "totp": "otpauth://totp/x?secret=ABC",
+        "uris": [{ "match": null, "uri": "https://admin.test" }, { "match": null, "uri": "https://backup.test" }]
+      }
+    },
+    { "id": "i2", "type": 2, "name": "Office safe", "notes": "12-34-56", "folderId": null, "secureNote": { "type": 0 } },
+    { "id": "i3", "type": 3, "name": "Company card", "card": { "number": "4111" } },
+    {
+      "id": "i4", "type": 5, "name": "Bastion", "notes": "ubuntu@10.0.0.1",
+      "sshKey": { "privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nx", "publicKey": "ssh-ed25519 AAAA", "keyFingerprint": "SHA256:abc" }
+    },
+    { "id": "i5", "type": 1, "name": "No password", "login": { "username": "u" } }
+  ]
+}

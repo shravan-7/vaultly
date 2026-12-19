@@ -44,7 +44,13 @@ const maxJSONBodyBytes = 1 << 20
 func bindJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	// Cap every JSON body: the largest legitimate one is a secret with a few
 	// 64 KiB fields. A bigger body fails to decode like any malformed one.
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	return bindJSONUpTo(w, r, dst, maxJSONBodyBytes)
+}
+
+// bindJSONUpTo is bindJSON with its own cap, for the one body that carries
+// a whole file (an import).
+func bindJSONUpTo(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
 		response.ValidationError(w, validationDetails(err))
 		return false

@@ -138,3 +138,9 @@ func lookupField(f SecretFields, name string) (value string, found bool, err err
 	}
 	return "", false, nil
 }
+
+// SecretTypeFields is a type's own field names, in order (nil for an
+// unknown type): an importer keeps custom fields clear of them.
+func SecretTypeFields(t SecretType) []string {
+	return slices.Clone(secretSchemas[t].fields)
+}

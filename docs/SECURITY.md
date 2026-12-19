@@ -101,6 +101,14 @@ Versions stay immutable for the app (ADR-039): the `secret_versions` trigger let
 - Download links last an hour: presigned URLs for S3-compatible storage, or for local storage an HMAC-SHA256 signature under a key derived (HKDF) from the active master key. Files and their rows are deleted after 7 days.
 - Known limits: the `.env` format is plain text, at rest in the volume or bucket until it's deleted and wherever it's downloaded; an unzipped archive is plain text too. A link works for whoever holds it during its hour.
 
+### 2.2c Vault Imports (Slice 9.1, ADR-070)
+
+- An import needs `edit_secrets` and access to the vault, like creating one secret, and is audited once (`vault.imported`, with the format and counts). Each row is checked by the same code as a secret created by hand and encrypted the same way.
+- The file is read in the browser and sent as the request body. The API parses it in memory and never writes it anywhere: not to disk, the database, a queue or the logs (errors carry reasons and row numbers, never values). Confirming sends it again.
+- The preview returns labels, types and field names, never values. Labels and custom field names are the file's own, so they're as sensitive as the export they came from.
+- Bodies are capped (8 MiB; the file 4 MiB and 1000 secrets), and an encrypted Bitwarden export is refused rather than guessed at.
+- Known limit: the export file a person imports from is plain text on their machine; Vaultly can't delete it.
+
 ### 2.3 Encryption Operation (per secret version save)
 
 ```

@@ -183,6 +183,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		// The dashboard counts through the pages' own listings (Slice 7.5).
 		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests)),
 		Export:    newExportHandler(svcs.exports, log),
+		Import:    handler.NewImportHandler(svcs.secrets, svcs.vaults, log),
 		// Service accounts and their tokens (Slice 8.1, ADR-065).
 		ServiceAccounts: handler.NewServiceAccountHandler(service.NewServiceAccountService(
 			postgres.NewServiceAccountStore(db), postgres.NewTransactor(db), postgres.NewAuditStore(db),
