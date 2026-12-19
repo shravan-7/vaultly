@@ -65,6 +65,8 @@ type Handlers struct {
 	SavedFilter *handler.SavedFilterHandler
 	// Export serves vault exports (Slice 6.6); nil turns the routes off.
 	Export *handler.VaultExportHandler
+	// Import serves imports into a vault (Slice 9.1).
+	Import *handler.ImportHandler
 	Invite *handler.InviteHandler
 	Member *handler.MemberHandler
 	// Account serves account self-service (Slice 7.2).
@@ -541,6 +543,11 @@ func mountVaultManagement(r chi.Router, h *Handlers, reverified func(http.Handle
 		r.With(reverified).Post("/{id}/exports", h.Export.Create)
 		r.Post("/{id}/exports/{exportId}/link", h.Export.Link)
 	}
+
+	// Imports (Slice 9.1, ADR-070): a file read in memory, previewed, then
+	// imported in one transaction; needs edit_secrets on the vault.
+	r.Post("/{id}/imports/preview", h.Import.Preview)
+	r.Post("/{id}/imports", h.Import.Create)
 }
 
 // accessLog returns net/http middleware that logs each request via zap at info

@@ -1,0 +1,4 @@
+Name,Host,Port,User,Pass,Owner,Comment
+Orders DB,db.internal,5432,app,pw1,team-a,primary
+"Reports, read-only",reports.internal,5432,ro,pw2,team-b,
+No password,x.internal,5432,u,,team-c,

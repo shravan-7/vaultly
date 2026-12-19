@@ -18,6 +18,14 @@ refuses a tag without one.
 
 ### Added
 
+- Import (Slice 9.1, ADR-070): bring secrets into a vault from a `.env`
+  file (whole, or a secret per variable), a Bitwarden JSON export
+  (unencrypted), a 1Password CSV, or any CSV with a column mapping. A
+  preview lists what will be created and the rows that can't be, with
+  why; confirming creates the rest in one transaction, audited once
+  (`vault.imported`). The file is read in memory and never stored. API:
+  `POST /vaults/{id}/imports/preview` and `POST /vaults/{id}/imports`.
+
 - Secure notes and custom fields (Slice 9.2, ADR-069): a `secure_note`
   type for text to keep safe, and up to 20 custom fields (name, value,
   hidden or not) on a secret of any type. They're encrypted in the same

@@ -13,6 +13,8 @@ import type {
   VersionFilter,
   SecretType,
   CustomField,
+  ImportPlan,
+  ImportRequest,
 } from "@/types";
 
 export interface SecretListParams {
@@ -71,6 +73,24 @@ const base = (vaultId: string) => `/vaults/${vaultId}/secrets`;
  * state, never in the query cache.
  */
 export const secretService = {
+  /** What a file would import (Slice 9.1); writes nothing. */
+  async previewImport(vaultId: string, req: ImportRequest): Promise<ImportPlan> {
+    const response = await apiClient.post<ApiResponse<ImportPlan>>(
+      `/vaults/${vaultId}/imports/preview`,
+      req,
+    );
+    return response.data.data as ImportPlan;
+  },
+
+  /** Imports the file: every row that passes, in one go. */
+  async runImport(vaultId: string, req: ImportRequest): Promise<ImportPlan> {
+    const response = await apiClient.post<ApiResponse<ImportPlan>>(
+      `/vaults/${vaultId}/imports`,
+      req,
+    );
+    return response.data.data as ImportPlan;
+  },
+
   async list(
     vaultId: string,
     { tags, ...params }: SecretListParams = {},

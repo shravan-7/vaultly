@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { NO_FILTERS, type SecretFilters } from "./filters";
-import type { VersionFilter } from "@/types";
+import type { ImportRequest, VersionFilter } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { secretService, type SecretInput, type SecretPatch } from "@/services/secrets";
@@ -81,6 +81,21 @@ export function useCreateSecret(vaultId: string) {
   const invalidate = useInvalidateSecrets();
   return useMutation({
     mutationFn: (input: SecretInput) => secretService.create(vaultId, input),
+    onSuccess: invalidate,
+  });
+}
+
+/** A file's import plan; a mutation, since each file and option asks anew. */
+export function usePreviewImport(vaultId: string) {
+  return useMutation({
+    mutationFn: (req: ImportRequest) => secretService.previewImport(vaultId, req),
+  });
+}
+
+export function useImportSecrets(vaultId: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: (req: ImportRequest) => secretService.runImport(vaultId, req),
     onSuccess: invalidate,
   });
 }

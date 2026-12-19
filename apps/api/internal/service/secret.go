@@ -464,44 +464,8 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 	if err := openVault(ctx, s.vaults, workspaceID, vaultID, PermEditSecrets); err != nil {
 		return Secret{}, err
 	}
-	schema, ok := secretSchemas[in.Type]
-	if !ok {
-		return Secret{}, invalidField("type", "must be one of: %s", oneOf(SecretTypes))
-	}
-	label, err := normalizeSecretLabel(in.Label)
+	rec, err := s.prepare(workspaceID, vaultID, userID, in)
 	if err != nil {
-		return Secret{}, err
-	}
-	description, err := normalizeSecretDescription(in.Description)
-	if err != nil {
-		return Secret{}, err
-	}
-	tags, err := NormalizeTags(in.Tags)
-	if err != nil {
-		return Secret{}, err
-	}
-	env, err := s.newSecretEnvironment(in)
-	if err != nil {
-		return Secret{}, err
-	}
-	fields, err := normalizeFields(schema, in.Fields)
-	if err != nil {
-		return Secret{}, err
-	}
-	custom, err := normalizeCustomFields(schema, in.CustomFields)
-	if err != nil {
-		return Secret{}, err
-	}
-	if fields, err = withCustom(fields, custom); err != nil {
-		return Secret{}, err
-	}
-
-	rec := &NewSecretRecord{
-		ID: uuid.New(), VaultID: vaultID, WorkspaceID: workspaceID, Type: in.Type,
-		Label: label, Description: description, Tags: tags, EnvironmentTag: env,
-		ExpiresAt: in.ExpiresAt, CreatedBy: userID, VersionID: uuid.New(),
-	}
-	if rec.FieldsEnc, err = s.seal(rec.ID, rec.VersionID, fields); err != nil {
 		return Secret{}, err
 	}
 	var created Secret
@@ -515,6 +479,52 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 		})
 	})
 	return created, err
+}
+
+// prepare checks a new secret and seals its values: everything Create does
+// short of storing it, so an import checks each row the same way.
+func (s *SecretService) prepare(workspaceID, vaultID, userID uuid.UUID, in *SecretInput) (*NewSecretRecord, error) {
+	schema, ok := secretSchemas[in.Type]
+	if !ok {
+		return nil, invalidField("type", "must be one of: %s", oneOf(SecretTypes))
+	}
+	label, err := normalizeSecretLabel(in.Label)
+	if err != nil {
+		return nil, err
+	}
+	description, err := normalizeSecretDescription(in.Description)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := NormalizeTags(in.Tags)
+	if err != nil {
+		return nil, err
+	}
+	env, err := s.newSecretEnvironment(in)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := normalizeFields(schema, in.Fields)
+	if err != nil {
+		return nil, err
+	}
+	custom, err := normalizeCustomFields(schema, in.CustomFields)
+	if err != nil {
+		return nil, err
+	}
+	if fields, err = withCustom(fields, custom); err != nil {
+		return nil, err
+	}
+
+	rec := &NewSecretRecord{
+		ID: uuid.New(), VaultID: vaultID, WorkspaceID: workspaceID, Type: in.Type,
+		Label: label, Description: description, Tags: tags, EnvironmentTag: env,
+		ExpiresAt: in.ExpiresAt, CreatedBy: userID, VersionID: uuid.New(),
+	}
+	if rec.FieldsEnc, err = s.seal(rec.ID, rec.VersionID, fields); err != nil {
+		return nil, err
+	}
+	return rec, nil
 }
 
 // List returns one page of a vault's secrets: metadata only.

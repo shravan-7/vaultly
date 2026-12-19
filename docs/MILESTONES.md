@@ -1143,11 +1143,11 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** 9.2 · **Issue:** [#191](https://github.com/shravan-7/vaultly/issues/191)
 
 **Acceptance Criteria:**
-- [ ] Import into a vault from a `.env` file, a Bitwarden JSON export (unencrypted), a 1Password CSV and a generic CSV with a column mapping
-- [ ] A preview shows what will be created, mapped to secret types, with rows that can't be imported and why; nothing is written until it's confirmed
-- [ ] The import runs in one transaction, is audited as one event with a count, and needs the write permission on the vault
-- [ ] Uploaded files are processed in memory and never stored
-- [ ] Unit tests per format with sample files; an E2E imports a `.env` file
+- [x] Import into a vault from a `.env` file, a Bitwarden JSON export (unencrypted), a 1Password CSV and a generic CSV with a column mapping (ADR-070)
+- [x] A preview shows what will be created, mapped to secret types, with rows that can't be imported and why; nothing is written until it's confirmed
+- [x] The import runs in one transaction, is audited as one event with a count, and needs the write permission on the vault
+- [x] Uploaded files are processed in memory and never stored
+- [x] Unit tests per format with sample files; an E2E imports a `.env` file
 
 ### Slice 9.2: More Secret Types and Generator
 

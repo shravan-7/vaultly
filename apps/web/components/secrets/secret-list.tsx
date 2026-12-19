@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { KeyRound, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { FileUp, KeyRound, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
 import { formatDate, relativeDays } from "@/lib/format";
 import {
@@ -195,10 +195,16 @@ export function SecretList({ vault }: { vault: Vault }) {
         description="Secrets you store in this vault are encrypted at rest and only decrypted when you reveal them."
         action={
           canCreate && (
-            <Link href={newHref} className={`${buttonStyles.primary}`}>
-              <Plus size={15} strokeWidth={2} aria-hidden="true" />
-              New secret
-            </Link>
+            <span className="flex flex-wrap justify-center gap-3">
+              <Link href={newHref} className={`${buttonStyles.primary}`}>
+                <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                New secret
+              </Link>
+              <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
+                <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
+                Import
+              </Link>
+            </span>
           )
         }
       />
@@ -250,6 +256,12 @@ export function SecretList({ vault }: { vault: Vault }) {
             setPanelOpen(true);
           }}
         />
+        {canCreate && (
+          <Link href={`/vaults/${vault.id}/import`} className={buttonStyles.outline}>
+            <FileUp size={15} strokeWidth={1.75} aria-hidden="true" />
+            Import
+          </Link>
+        )}
         {canCreate && (
           <Link href={newHref} className={`${buttonStyles.primary}`}>
             <Plus size={15} strokeWidth={2} aria-hidden="true" />
