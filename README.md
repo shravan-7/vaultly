@@ -58,6 +58,9 @@ instance holds.
 - The `vaultly` CLI: sign in through the browser, then `get` a value, write
   a `.env` file, or `run` a program with a vault's secrets in its
   environment ([apps/cli](apps/cli/README.md))
+- A GitHub Action that loads secrets into a job, masked
+  ([actions/secrets](actions/secrets/README.md)), and recipes for GitLab CI,
+  Docker Compose and systemd ([CI_RECIPES](docs/CI_RECIPES.md))
 
 ## Architecture
 
@@ -131,6 +134,7 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 | [SELF_HOSTING](docs/SELF_HOSTING.md) | Running your own instance |
 | [ENV_VARS](docs/ENV_VARS.md) | Configuration |
 | [CLI](apps/cli/README.md) | Installing and using `vaultly` |
+| [CI_RECIPES](docs/CI_RECIPES.md) | The GitHub Action, GitLab CI, Docker Compose, systemd |
 | [ADRs](docs/adr/) | Why things are the way they are |
 | [ROADMAP](ROADMAP.md) | Where Vaultly is going |
 | [MILESTONES](docs/MILESTONES.md) | Every milestone, slice by slice |

@@ -37,10 +37,14 @@ test("a person approves the CLI's sign-in from the link it opens", async ({ page
   // A link with a code is ignored: the code is always typed.
   await page.goto(`/device?code=${userCode}`);
   await expect(page.getByLabel("Code from your terminal")).toHaveValue("");
-  await page.getByLabel("Code from your terminal").fill(userCode.toLowerCase().replace("-", ""));
-  await page.getByRole("button", { name: "Continue" }).click();
-
   const request_ = page.getByRole("region", { name: /reports itself as Vaultly CLI on Linux/ });
+  // Typed before React hydrates, the code is lost: the form submits
+  // natively and reloads the page. Type it again until the request shows.
+  await expect(async () => {
+    await page.getByLabel("Code from your terminal").fill(userCode.toLowerCase().replace("-", ""));
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(request_).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(request_).toContainText(userCode);
   await expect(request_.getByRole("note")).toHaveCount(0); // same machine, same IP
   await request_.getByRole("button", { name: "Approve" }).click();

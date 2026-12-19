@@ -1111,9 +1111,9 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** 8.2 · **Issue:** [#189](https://github.com/shravan-7/vaultly/issues/189)
 
 **Acceptance Criteria:**
-- [ ] A GitHub Action loads chosen secrets into a job as masked environment variables or outputs, with a service-account token from the repository's secrets
-- [ ] Documented recipes for GitLab CI, Docker Compose and systemd using the CLI
-- [ ] The action is tested in this repository's CI against a live API
+- [x] A GitHub Action loads chosen secrets into a job as masked environment variables or outputs, with a service-account token from the repository's secrets
+- [x] Documented recipes for GitLab CI, Docker Compose and systemd using the CLI
+- [x] The action is tested in this repository's CI against a live API
 
 ### Slice 8.4: API Stability Policy
 

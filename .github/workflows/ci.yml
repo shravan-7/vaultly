@@ -50,6 +50,7 @@ jobs:
       api: ${{ github.event_name != 'pull_request' || steps.filter.outputs.api == 'true' || steps.filter.outputs.ci == 'true' }}
       web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' || steps.filter.outputs.ci == 'true' }}
       cli: ${{ github.event_name != 'pull_request' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.ci == 'true' }}
+      action: ${{ github.event_name != 'pull_request' || steps.filter.outputs.action == 'true' || steps.filter.outputs.ci == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -65,6 +66,8 @@ jobs:
               - '.nvmrc'
             cli:
               - 'apps/cli/**'
+            action:
+              - 'actions/**'
             ci:
               - '.github/workflows/**'
               - '.github/actions/**'
@@ -177,14 +180,56 @@ jobs:
       - name: govulncheck (CLI)
         run: go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
 
+  # The GitHub Action (actions/secrets, Slice 8.3): its unit tests, then
+  # the action itself through this runner, with a stand-in CLI, to check
+  # what only a runner does: inputs, masks, GITHUB_ENV and outputs. Its
+  # run against a live API is in the API's integration suite.
+  action:
+    name: Action · unit tests, run on a runner
+    needs: changes
+    if: needs.changes.outputs.action == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Unit tests
+        run: node --test actions/secrets/index.test.mjs
+      - name: Run the action
+        id: load
+        uses: ./actions/secrets
+        with:
+          server: https://vault.example.invalid
+          token: vlt_fake
+          cli-path: actions/secrets/testdata/fake-vaultly
+          secrets: DB_PASSWORD=Production/Prod DB/password
+          vaults: Production
+      - name: Check what it loaded
+        # Outputs are named by the workflow, so they're read by name from
+        # the whole set (action.yml can only declare the fixed "names").
+        env:
+          OUTPUTS: ${{ toJSON(steps.load.outputs) }}
+          NAMES: ${{ steps.load.outputs.names }}
+        run: |
+          test "$DB_PASSWORD" = s3cret-from-get
+          test "$REGION" = eu-west-1
+          test "$MULTI" = "$(printf 'line-one\nline-two')"
+          test "$(jq -r .DB_PASSWORD <<<"$OUTPUTS")" = s3cret-from-get
+          test "$(jq -r .MULTI <<<"$OUTPUTS")" = "$MULTI"
+          test "$NAMES" = "MULTI,REGION,DB_PASSWORD"
+          # A masked value is printed as ***.
+          echo "masked: $DB_PASSWORD"
+
   # The HTTP end-to-end suite (tests/integration) and the store-level suite
   # (internal/repository/postgres), against Postgres and Redis started by
-  # testcontainers-go. It builds and runs the CLI too (cli_test.go), so a
-  # CLI change runs it.
+  # testcontainers-go. It builds and runs the CLI (cli_test.go) and the
+  # GitHub Action (action_test.go) too, so a change to either runs it.
   api-integration:
     name: API · integration tests
     needs: changes
-    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.cli == 'true'
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.cli == 'true' || needs.changes.outputs.action == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -198,6 +243,10 @@ jobs:
           cache-dependency-path: |
             apps/api/go.sum
             apps/cli/go.sum
+      # The action's runtime, for action_test.go.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
       - name: Integration tests
         run: go test -tags=integration ./tests/integration/... ./internal/repository/postgres/... ./internal/dbsetup/... ./internal/export/...
 
@@ -341,7 +390,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, web, api, api-lint, cli, api-integration, audit, e2e]
+    needs: [changes, web, api, api-lint, cli, action, api-integration, audit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

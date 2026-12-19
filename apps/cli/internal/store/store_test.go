@@ -212,3 +212,63 @@ func TestDeleteReportsASessionTheKeychainKept(t *testing.T) {
 		t.Fatalf("a locked keychain: DeleteSession = %v, want errStillInKeychain", err)
 	}
 }
+
+func TestNoHomeStillServesATokenUser(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("AppData", "")
+	s, err := Open("", false)
+	if err != nil {
+		t.Fatalf("Open without a home: %v", err)
+	}
+	if c, err := s.Config(); err != nil || c != (Config{}) {
+		t.Fatalf("Config = %+v, %v; want empty", c, err)
+	}
+	if got, err := s.Session(); err != nil || got != nil {
+		t.Fatalf("Session = %+v, %v; want none", got, err)
+	}
+	if err := s.SaveConfig(Config{Server: "x"}); err == nil {
+		t.Fatal("saving settings without a home should say why it can't")
+	}
+	if _, err := s.SaveSession(&Session{}); err == nil {
+		t.Fatal("saving a session without a home should say why it can't")
+	}
+	if err := s.DeleteSession(); err != nil {
+		t.Fatalf("DeleteSession: %v", err)
+	}
+}
+
+// A keychain without a home: the save goes there, and nothing in the
+// working directory is touched.
+func TestNoHomeKeychainSaveLeavesTheWorkingDirectoryAlone(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	s, err := Open("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile(sessionFile, []byte("not ours"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.WithKeyring(&mapKeyring{items: map[string]string{}})
+	if where, err := s.SaveSession(&Session{}); err != nil || where != Keychain {
+		t.Fatalf("SaveSession = %q, %v; want the keychain", where, err)
+	}
+	if _, err := os.Stat(sessionFile); err != nil {
+		t.Fatalf("a session.json in the working directory was touched: %v", err)
+	}
+}
+
+func TestNoHomeNoKeychainLogsOutCleanly(t *testing.T) {
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	s, err := Open("", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.WithKeyring(&mapKeyring{broken: true})
+	if err := s.DeleteSession(); err != nil {
+		t.Fatalf("DeleteSession with no home and no keychain: %v", err)
+	}
+}

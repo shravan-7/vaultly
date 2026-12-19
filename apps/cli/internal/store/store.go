@@ -65,6 +65,8 @@ func (osKeyring) Delete(s, u string) error        { return keyring.Delete(s, u) 
 type Store struct {
 	dir     string
 	keyring Keyring
+	// noDir is why there is no config directory, if there isn't.
+	noDir error
 }
 
 // Open returns the store in dir, or the user's config directory
@@ -72,14 +74,18 @@ type Store struct {
 // Support/vaultly) when dir is empty. VAULTLY_NO_KEYRING keeps the
 // session in the file even where a keychain exists.
 func Open(dir string, useKeyring bool) (*Store, error) {
+	s := &Store{dir: dir}
 	if dir == "" {
+		// No home (a system service without User=, a bare container): a
+		// service token needs no files, so that still works; only keeping
+		// settings or a sign-in fails, and says why.
 		base, err := os.UserConfigDir()
 		if err != nil {
-			return nil, err
+			s.noDir = fmt.Errorf("%w (set HOME or XDG_CONFIG_HOME)", err)
+		} else {
+			s.dir = filepath.Join(base, "vaultly")
 		}
-		dir = filepath.Join(base, "vaultly")
 	}
-	s := &Store{dir: dir}
 	if useKeyring {
 		s.keyring = osKeyring{}
 	}
@@ -92,10 +98,16 @@ func (s *Store) WithKeyring(k Keyring) *Store {
 	return s
 }
 
+// homeless reports that there's no config directory, so no files.
+func (s *Store) homeless() bool { return s.noDir != nil }
+
 func (s *Store) path(name string) string { return filepath.Join(s.dir, name) }
 
 // Config reads the settings; none yet is an empty Config.
 func (s *Store) Config() (Config, error) {
+	if s.homeless() {
+		return Config{}, nil
+	}
 	var c Config
 	err := readJSON(s.path(configFile), &c)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -106,6 +118,9 @@ func (s *Store) Config() (Config, error) {
 
 // SaveConfig writes the settings.
 func (s *Store) SaveConfig(c Config) error {
+	if s.noDir != nil {
+		return s.noDir
+	}
 	return writeJSON(s.dir, s.path(configFile), c)
 }
 
@@ -113,6 +128,9 @@ func (s *Store) SaveConfig(c Config) error {
 // copies; none is (nil, nil).
 func (s *Store) Session() (*Session, error) {
 	fromKeyring := s.keyringSession()
+	if s.homeless() {
+		return fromKeyring, nil
+	}
 	var fromFile *Session
 	var sess Session
 	switch err := readJSON(s.path(sessionFile), &sess); {
@@ -161,12 +179,18 @@ func (s *Store) SaveSession(sess *Session) (string, error) {
 	}
 	if s.keyring != nil {
 		if setErr := s.keyring.Set(keyringService, "session", string(raw)); setErr == nil {
+			if s.homeless() {
+				return Keychain, nil
+			}
 			// Don't leave an older copy in the file.
 			if rmErr := os.Remove(s.path(sessionFile)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 				return "", rmErr
 			}
 			return Keychain, nil
 		}
+	}
+	if s.noDir != nil {
+		return "", s.noDir
 	}
 	if err := writeJSON(s.dir, s.path(sessionFile), sess); err != nil {
 		return "", err
@@ -188,11 +212,20 @@ func (s *Store) DeleteSession() error {
 		if err := s.keyring.Delete(keyringService, "session"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 			// No keychain at all is fine: then the session is in the file.
 			// Without a file, the keychain is the only place it can be, and
-			// one that refused (locked) still holds it.
-			if _, statErr := os.Stat(s.path(sessionFile)); errors.Is(statErr, fs.ErrNotExist) || s.keyringSession() != nil {
+			// one that refused (locked) still holds it. Without a home there's
+			// no file, and a keychain that isn't there holds nothing.
+			stillThere := s.keyringSession() != nil
+			if !s.homeless() {
+				_, statErr := os.Stat(s.path(sessionFile))
+				stillThere = stillThere || errors.Is(statErr, fs.ErrNotExist)
+			}
+			if stillThere {
 				return fmt.Errorf("%w: %w", errStillInKeychain, err)
 			}
 		}
+	}
+	if s.homeless() {
+		return nil
 	}
 	if err := os.Remove(s.path(sessionFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
