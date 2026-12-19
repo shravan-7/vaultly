@@ -4,6 +4,8 @@
 **Last Updated:** 2026-05-16
 **Base URL:** `http://localhost:8080/api/v1` (development)
 **Format:** REST over HTTPS · JSON request/response bodies
+**Stability:** what may change, and how things are deprecated:
+[API_STABILITY](API_STABILITY.md)
 
 ---
 

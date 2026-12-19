@@ -1120,9 +1120,9 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** 8.3 · **Issue:** [#190](https://github.com/shravan-7/vaultly/issues/190)
 
 **Acceptance Criteria:**
-- [ ] A documented policy for `/api/v1`: what may change in a minor release, how fields and endpoints are deprecated, and how long they stay
-- [ ] CI fails when `openapi.yaml` changes incompatibly without a changelog entry
-- [ ] The OpenAPI document covers every route the CLI and the action use
+- [x] A documented policy for `/api/v1`: what may change in a minor release, how fields and endpoints are deprecated, and how long they stay
+- [x] CI fails when `openapi.yaml` changes incompatibly without a changelog entry
+- [x] The OpenAPI document covers every route the CLI and the action use
 
 ---
 

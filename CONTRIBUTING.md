@@ -140,7 +140,7 @@ test: add integration tests for access request flow
 
 - **Scope**: What area does this change affect? (auth, vaults, secrets, etc.)
 - **Why**: Why is this change necessary?
-- **Breaking changes**: Does this change existing behavior? If so, document how to migrate.
+- **Breaking changes**: Does this change existing behavior? If so, document how to migrate. For the API, the CLI and the GitHub Action, follow [docs/API_STABILITY.md](docs/API_STABILITY.md): deprecate first, and list removals under `### Breaking API changes` in `CHANGELOG.md` (CI checks `openapi.yaml`).
 
 ---
 
@@ -279,7 +279,8 @@ Versions follow Semantic Versioning (ADR-061). To release:
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`,
    start a new empty `## [Unreleased]` above it, and make sure the section
    opens with its **breaking configuration changes** (or says there are
-   none). Update the version in `docs/SELF_HOSTING.md`'s examples.
+   none). Breaking API changes, if any, have their own `### Breaking API
+   changes` subsection. Update the version in `docs/SELF_HOSTING.md`'s examples.
 2. Run the upgrade test from the previous release:
    `make upgrade-test FROM=vX.Y.(Z-1)`.
 3. Merge, then tag the merge commit and push the tag:

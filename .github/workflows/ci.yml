@@ -123,6 +123,37 @@ jobs:
       - name: Build
         run: go build ./...
 
+  # The API stability policy (docs/API_STABILITY.md, Slice 8.4): a pull
+  # request that changes openapi.yaml incompatibly must say so in
+  # CHANGELOG.md, under [Unreleased] "### Breaking API changes". Compared
+  # with the base branch by oasdiff; pull requests only (a push has no
+  # base to compare). Cheap, so it runs whatever changed.
+  api-compat:
+    name: API · compatibility
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/api/go.mod
+          cache: false
+      - name: Install oasdiff
+        run: GOBIN="$RUNNER_TEMP/bin" go install github.com/oasdiff/oasdiff@v1.46.0
+      - name: Test the check
+        run: OASDIFF="$RUNNER_TEMP/bin/oasdiff" .github/scripts/api-compat.test.sh
+      - name: Compare with the base branch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          SPEC: apps/api/internal/api/swagger/openapi.yaml
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          git show "$BASE:$SPEC" > "$RUNNER_TEMP/base.yaml" 2>/dev/null || : > "$RUNNER_TEMP/base.yaml"
+          git show "$BASE:CHANGELOG.md" > "$RUNNER_TEMP/base-changelog.md"
+          OASDIFF="$RUNNER_TEMP/bin/oasdiff" .github/scripts/api-compat.sh \
+            "$RUNNER_TEMP/base.yaml" "$SPEC" "$RUNNER_TEMP/base-changelog.md" CHANGELOG.md
+
   # Lint runs beside the unit tests rather than after them.
   api-lint:
     name: API · lint
@@ -390,7 +421,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, web, api, api-lint, cli, action, api-integration, audit, e2e]
+    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, audit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
