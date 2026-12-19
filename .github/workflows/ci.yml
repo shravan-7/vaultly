@@ -125,9 +125,11 @@ jobs:
 
   # The API stability policy (docs/API_STABILITY.md, Slice 8.4): a pull
   # request that changes openapi.yaml incompatibly must say so in
-  # CHANGELOG.md, under [Unreleased] "### Breaking API changes". Compared
-  # with the base branch by oasdiff; pull requests only (a push has no
-  # base to compare). Cheap, so it runs whatever changed.
+  # CHANGELOG.md, under [Unreleased] "### Breaking API changes", and may
+  # only remove what was deprecated and is past its x-sunset. Compared by
+  # oasdiff with the base as it is now (the merge commit's first parent,
+  # not the base when the pull request opened); pull requests only (a push
+  # has no base to compare). Cheap, so it runs whatever changed.
   api-compat:
     name: API · compatibility
     if: github.event_name == 'pull_request'
@@ -135,6 +137,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and its parents
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: apps/api/go.mod
@@ -145,12 +149,11 @@ jobs:
         run: OASDIFF="$RUNNER_TEMP/bin/oasdiff" .github/scripts/api-compat.test.sh
       - name: Compare with the base branch
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
           SPEC: apps/api/internal/api/swagger/openapi.yaml
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE"
-          git show "$BASE:$SPEC" > "$RUNNER_TEMP/base.yaml" 2>/dev/null || : > "$RUNNER_TEMP/base.yaml"
-          git show "$BASE:CHANGELOG.md" > "$RUNNER_TEMP/base-changelog.md"
+          base="$(git rev-parse HEAD^1)"
+          git show "$base:$SPEC" > "$RUNNER_TEMP/base.yaml" 2>/dev/null || : > "$RUNNER_TEMP/base.yaml"
+          git show "$base:CHANGELOG.md" > "$RUNNER_TEMP/base-changelog.md" 2>/dev/null || : > "$RUNNER_TEMP/base-changelog.md"
           OASDIFF="$RUNNER_TEMP/bin/oasdiff" .github/scripts/api-compat.sh \
             "$RUNNER_TEMP/base.yaml" "$SPEC" "$RUNNER_TEMP/base-changelog.md" CHANGELOG.md
 

@@ -4,24 +4,36 @@
 #   api-compat.sh BASE_SPEC HEAD_SPEC BASE_CHANGELOG HEAD_CHANGELOG
 #
 # Compares a pull request's openapi.yaml with its base branch's using
-# oasdiff. A breaking change passes only if the pull request also adds to
-# CHANGELOG.md's "### Breaking API changes" under [Unreleased]: the entry
-# that tells API clients what broke and what to do. Exits 1 otherwise.
+# oasdiff, and exits 1 when:
 #
-# OASDIFF names the oasdiff binary (default: oasdiff on PATH).
+# - the change breaks clients (any oasdiff warning or error, anything
+#   removed at any level, or a deleted path or operation, which oasdiff
+#   doesn't report once its x-sunset has passed) and the pull request
+#   doesn't add an entry under CHANGELOG.md's [Unreleased]
+#   "### Breaking API changes": what broke and what to do instead;
+# - something is removed without being deprecated first, or before its
+#   x-sunset date. An entry doesn't excuse that; only an entry marked
+#   "- **Security:**" does (the policy's one exception);
+# - this branch's openapi.yaml doesn't load.
+#
+# OASDIFF names the oasdiff binary (default: oasdiff on PATH). Needs jq.
 set -euo pipefail
 
 base_spec=$1 head_spec=$2 base_log=$3 head_log=$4
 oasdiff=${OASDIFF:-oasdiff}
+spec_path=apps/api/internal/api/swagger/openapi.yaml
 
-# The lines of [Unreleased]'s "### Breaking API changes", blank lines out.
-breaking_entry() {
+# The entries of [Unreleased]'s "### Breaking API changes": list items
+# with something to say, one per line.
+breaking_entries() {
 	awk '
 		/^## / { unreleased = ($0 ~ /^## \[Unreleased\]/); section = 0; next }
 		/^### / { section = unreleased && ($0 ~ /^### Breaking API changes[[:space:]]*$/); next }
-		section && NF { print }
-	' "$1"
+		section && /^[-*] .{10,}/ { print }
+	' "$1" | sort -u
 }
+
+loads() { "$oasdiff" diff "$1" "$1" --format json >/dev/null 2>&1; }
 
 if [ ! -s "$base_spec" ]; then
 	echo "The base branch has no OpenAPI document; nothing to compare."
@@ -31,35 +43,41 @@ if cmp -s "$base_spec" "$head_spec"; then
 	echo "openapi.yaml is unchanged."
 	exit 0
 fi
-
-report=$(mktemp)
-trap 'rm -f "$report"' EXIT
-status=0
-"$oasdiff" breaking "$base_spec" "$head_spec" --fail-on ERR --format text >"$report" 2>&1 || status=$?
-cat "$report"
-
-case $status in
-0)
-	echo "No breaking changes to the API."
-	exit 0
-	;;
-1) ;;
-*)
-	# oasdiff couldn't load a document. If it's the base's, there's
-	# nothing to compare with; if it's this branch's, that's an error.
-	if "$oasdiff" breaking "$head_spec" "$head_spec" >/dev/null 2>&1; then
-		echo "::warning::The base branch's openapi.yaml doesn't load, so this change can't be checked against it."
-		exit 0
-	fi
-	echo "::error file=apps/api/internal/api/swagger/openapi.yaml::openapi.yaml doesn't load (see above)."
+if ! loads "$head_spec"; then
+	"$oasdiff" diff "$head_spec" "$head_spec" >/dev/null || true
+	echo "::error file=$spec_path::openapi.yaml doesn't load (above)."
 	exit 1
-	;;
-esac
-
-added=$(diff <(breaking_entry "$base_log") <(breaking_entry "$head_log") | grep -c '^>' || true)
-if [ "$added" -gt 0 ]; then
-	echo "Breaking changes above; CHANGELOG.md's [Unreleased] \"Breaking API changes\" describes them."
+fi
+if ! loads "$base_spec"; then
+	echo "::warning::The base branch's openapi.yaml doesn't load, so this change can't be checked against it."
 	exit 0
 fi
-echo "::error file=CHANGELOG.md::This changes the API incompatibly (above). Add what broke, and what clients should do instead, under \"### Breaking API changes\" in [Unreleased] (docs/API_STABILITY.md), or keep the old shape."
-exit 1
+
+changes=$("$oasdiff" changelog "$base_spec" "$head_spec" --format json)
+deleted=$("$oasdiff" diff "$base_spec" "$head_spec" --format json |
+	jq -r '[(.paths.deleted // [])[], ((.endpoints.deleted // [])[] | "\(.method) \(.path)")] | .[]')
+"$oasdiff" changelog "$base_spec" "$head_spec" --format text || true
+if [ -n "$deleted" ]; then
+	echo "Deleted:"
+	# shellcheck disable=SC2001 # indents each line
+	sed 's/^/  /' <<<"$deleted"
+fi
+
+needs_entry=$(jq -r '[.[] | select(.level >= 2 or (.id | test("removed")))] | length' <<<"$changes")
+early=$(jq -r '[.[] | select(.id | test("removed-(without-deprecation|before-sunset)"))] | length' <<<"$changes")
+if [ "$needs_entry" = 0 ] && [ -z "$deleted" ]; then
+	echo "No breaking changes to the API."
+	exit 0
+fi
+
+added=$(comm -13 <(breaking_entries "$base_log") <(breaking_entries "$head_log"))
+if [ -z "$added" ]; then
+	echo "::error file=CHANGELOG.md::This changes the API incompatibly (above). Add what broke, and what clients should do instead, as a new item under \"### Breaking API changes\" in [Unreleased] (docs/API_STABILITY.md), or keep the old shape."
+	exit 1
+fi
+if [ "$early" != 0 ] && ! grep -q '^[-*] \*\*Security:\*\*' <<<"$added"; then
+	echo "::error file=$spec_path::This removes something that wasn't deprecated, or before its x-sunset date. Deprecate it first and remove it in a later release (docs/API_STABILITY.md); for a security fix, mark the changelog item \"- **Security:**\"."
+	exit 1
+fi
+echo "Breaking changes above; CHANGELOG.md's [Unreleased] \"Breaking API changes\" describes them:"
+printf '%s\n' "$added"

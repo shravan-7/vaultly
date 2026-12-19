@@ -141,6 +141,7 @@ func TestCLI_PersonSignsInThroughTheBrowser(t *testing.T) {
 	e := newAccessEnv(t)
 	owner := e.people["owner"]
 	env := cliEnv(t)
+	called := cliRoutes.tap()
 
 	login := exec.CommandContext(t.Context(), cliBinary(t), "login", "--server", app.server.URL, "--no-browser") //nolint:gosec // the CLI just built
 	login.Env = env
@@ -207,9 +208,9 @@ func TestCLI_PersonSignsInThroughTheBrowser(t *testing.T) {
 	out = runCLI(t, env, "logout")
 	require.Equal(t, 0, out.code, out.stderr)
 
-	// Every route the CLI has, called and recorded (so the check at the
-	// end of this test has them all to check).
-	assert.Subset(t, recordedCLIRoutes(), []string{
+	// Every route the CLI has, called by this test and recorded (so the
+	// check at the end of it has them all to check).
+	assert.Subset(t, called(), []string{
 		"POST /api/v1/auth/device", "POST /api/v1/auth/device/token", "POST /api/v1/auth/refresh",
 		"POST /api/v1/auth/logout", "GET /api/v1/users/me", "GET /api/v1/workspaces", "GET /api/v1/vaults",
 		"GET /api/v1/vaults/{id}/secrets", "GET /api/v1/vaults/{id}/secrets/{sid}",

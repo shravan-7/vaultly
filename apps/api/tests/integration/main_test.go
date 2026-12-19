@@ -465,7 +465,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		// limiter (and gets its headers), with a budget no test reaches.
 		// TestAuthRateLimit_* builds its own tight-limit server via buildRouter.
 		// It also records the routes the CLI calls (openapi_test.go).
-		server:         httptest.NewServer(recordCLIRoutes(buildRouter("auth", 100_000, 100_000))),
+		server:         httptest.NewServer(cliRoutes.wrap(buildRouter("auth", 100_000, 100_000))),
 		buildRouter:    buildRouter,
 		pool:           pool,
 		redis:          rdb,

@@ -35,12 +35,19 @@ Versioning allows anything, but people already depend on it.
 
 4. **CI enforces the spec side.**
    - The `API · compatibility` job runs oasdiff (pinned, v1.46.0) against
-     the pull request's base branch.
-   - A breaking change passes only if the pull request adds to the
-     `### Breaking API changes` subsection of `[Unreleased]`. An entry left
-     by an earlier pull request doesn't count.
-   - oasdiff also knows `x-sunset`, so removing something early is
-     breaking too.
+     the base as it is when the job runs (the merge commit's first parent).
+   - oasdiff's error level alone is too narrow. It reports a removed
+     optional response field or status code as `info`, and a deleted path
+     whose `x-sunset` has passed not at all. So the script also counts
+     every warning, every `*-removed` change at any level, and the paths
+     and operations `oasdiff diff` reports deleted.
+   - A breaking change passes only if the pull request adds a new item to
+     the `### Breaking API changes` subsection of `[Unreleased]`. Items
+     are compared as a set, so an item left by an earlier pull request, a
+     reordering, or a placeholder such as `- None.` doesn't count.
+   - Removing something undeprecated, or before its `x-sunset`, fails even
+     with an item, unless the item is marked `- **Security:**`. The
+     changelog can't waive the deprecation period.
    - If the base's spec doesn't load, the job warns and passes. That
      happens with this pull request, which fixes the spec: it referred to a
      `Message` response that didn't exist, so no tool could load it.
@@ -58,6 +65,8 @@ Versioning allows anything, but people already depend on it.
   changelog entry, or a deprecation first.
 - oasdiff checks the spec, not the code. A handler that changes behaviour
   without changing `openapi.yaml` is caught only by review and by tests.
+  It checks the `x-sunset` date but can't count releases, so the "two
+  minor releases" half of the period is a reviewer's check.
 - The CLI and the Action are covered by the policy, but no tool checks
   them. Their own tests are the guard.
 - Deprecation shows only in the spec and the changelog. Responses carry no

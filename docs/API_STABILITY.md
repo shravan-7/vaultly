@@ -38,9 +38,11 @@ Every release may make **compatible changes**:
 - accept input it used to refuse;
 - deprecate something (see below).
 
-So a client must **ignore response fields it doesn't know, and handle
-error codes and listed values it doesn't know** (go by the HTTP status
-for an unknown error code). The CLI and the Action do both.
+So a client must **ignore response fields it doesn't know, and cope with
+error codes and listed values it doesn't know**: go by the HTTP status,
+or fail safely. The CLI ignores unknown fields, and stops with the
+server's message on an error code it doesn't know. The Action reports the
+CLI's error.
 
 **Breaking changes** need everything in the next section first:
 
@@ -75,11 +77,21 @@ at least six months.
 
 - **CI compares every pull request's `openapi.yaml` with its base
   branch** ([oasdiff](https://github.com/oasdiff/oasdiff), the
-  `API · compatibility` job). A breaking change fails the check unless the
-  pull request also adds an entry under `### Breaking API changes` in
-  `CHANGELOG.md`'s `[Unreleased]` section, saying what broke and what
-  clients should do instead. Removing something before its `x-sunset`
-  date is itself a breaking change.
+  `API · compatibility` job, `.github/scripts/api-compat.sh`). It fails:
+  - when the change is breaking and the pull request doesn't add a new
+    item under `### Breaking API changes` in `CHANGELOG.md`'s
+    `[Unreleased]` section, saying what broke and what clients should do
+    instead. Breaking means anything oasdiff warns about or flags as an
+    error, anything removed (a path, an operation, a field, a status code),
+    and a deleted path whose `x-sunset` has passed. An item that was
+    already there doesn't count;
+  - when something is removed that wasn't deprecated, or before its
+    `x-sunset` date, even with a changelog item. A security fix
+    (above) marks its item `- **Security:**`.
+- **What the check can't see** is left to review: behaviour that changes
+  without changing `openapi.yaml`, error codes named only in descriptions,
+  and the "two minor releases" half of the deprecation period. oasdiff
+  checks only the `x-sunset` date.
 - **The spec covers everything the CLI calls**, and so everything the
   Action calls. The integration suite records each route the CLI uses while
   it runs and fails if `openapi.yaml` doesn't describe it
