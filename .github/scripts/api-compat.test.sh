@@ -71,6 +71,11 @@ expect() {
 }
 
 spec "$dir/plain.yaml"
+sed 's/description: ok/description: fine/' "$dir/plain.yaml" >"$dir/plain-reworded.yaml"
+{
+	cat "$dir/plain.yaml"
+	printf 'components:\n  schemas:\n    Unused: { type: string }\n'
+} >"$dir/plain-component.yaml"
 spec "$dir/field.yaml" "$field"
 spec "$dir/old.yaml" "" "$old"
 spec "$dir/old-sunset.yaml" "" "$old_sunset"
@@ -85,6 +90,8 @@ changelog "$dir/security.md" "$(section '- **Security:** `GET /api/v1/old` leake
 changelog "$dir/two.md" "$(section $'- `GET /api/v1/old` is gone; use `GET /api/v1/vaults`.\n- The `extra` field is gone from `GET /api/v1/vaults`.')"
 
 p=$dir
+expect 0 "only a description changed" "$p/plain.yaml" "$p/plain-reworded.yaml" "$p/none.md" "$p/none.md"
+expect 0 "an unused schema component removed" "$p/plain-component.yaml" "$p/plain.yaml" "$p/none.md" "$p/none.md"
 expect 0 "unchanged" "$p/old.yaml" "$p/old.yaml" "$p/none.md" "$p/none.md"
 expect 0 "an added path" "$p/plain.yaml" "$p/old.yaml" "$p/none.md" "$p/none.md"
 expect 0 "an added response field" "$p/plain.yaml" "$p/field.yaml" "$p/none.md" "$p/none.md"

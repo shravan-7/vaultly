@@ -87,7 +87,8 @@ at least six months.
     already there doesn't count;
   - when something is removed that wasn't deprecated, or before its
     `x-sunset` date, even with a changelog item. A security fix
-    (above) marks its item `- **Security:**`.
+    (above) marks its item `- **Security:**`; the reviewer confirms it is
+    one.
 - **What the check can't see** is left to review: behaviour that changes
   without changing `openapi.yaml`, error codes named only in descriptions,
   and the "two minor releases" half of the deprecation period. oasdiff

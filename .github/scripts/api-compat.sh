@@ -29,7 +29,7 @@ breaking_entries() {
 	awk '
 		/^## / { unreleased = ($0 ~ /^## \[Unreleased\]/); section = 0; next }
 		/^### / { section = unreleased && ($0 ~ /^### Breaking API changes[[:space:]]*$/); next }
-		section && /^[-*] .{10,}/ { print }
+		section && /^[-*] / && length($0) >= 12 { print }
 	' "$1" | sort -u
 }
 
@@ -63,9 +63,11 @@ if [ -n "$deleted" ]; then
 	sed 's/^/  /' <<<"$deleted"
 fi
 
-needs_entry=$(jq -r '[.[] | select(.level >= 2 or (.id | test("removed")))] | length' <<<"$changes")
-early=$(jq -r '[.[] | select(.id | test("removed-(without-deprecation|before-sunset)"))] | length' <<<"$changes")
-if [ "$needs_entry" = 0 ] && [ -z "$deleted" ]; then
+# Removing a schema component or a tag changes no request or response by
+# itself (a change that does is reported on the operation).
+needs_entry=$(jq -r '[(. // [])[] | select(.level >= 2 or ((.id | test("removed")) and (.id | test("^api-(schema|tag)-removed$") | not)))] | length' <<<"$changes")
+early=$(jq -r '[(. // [])[] | select(.id | test("removed-(without-deprecation|before-sunset)"))] | length' <<<"$changes")
+if [ "${needs_entry:-0}" = 0 ] && [ -z "$deleted" ]; then
 	echo "No breaking changes to the API."
 	exit 0
 fi
@@ -75,7 +77,7 @@ if [ -z "$added" ]; then
 	echo "::error file=CHANGELOG.md::This changes the API incompatibly (above). Add what broke, and what clients should do instead, as a new item under \"### Breaking API changes\" in [Unreleased] (docs/API_STABILITY.md), or keep the old shape."
 	exit 1
 fi
-if [ "$early" != 0 ] && ! grep -q '^[-*] \*\*Security:\*\*' <<<"$added"; then
+if [ "${early:-0}" != 0 ] && ! grep -q '^[-*] \*\*Security:\*\*' <<<"$added"; then
 	echo "::error file=$spec_path::This removes something that wasn't deprecated, or before its x-sunset date. Deprecate it first and remove it in a later release (docs/API_STABILITY.md); for a security fix, mark the changelog item \"- **Security:**\"."
 	exit 1
 fi
