@@ -543,11 +543,11 @@ func (a *App) vaultVars(ctx context.Context, s *session, names []string, allowUn
 			all = append(all, ds)
 		}
 	}
-	vars, skipped, err := checkedVars(all, allowUnsafe)
+	vars, skipped, checkErr := checkedVars(all, allowUnsafe)
 	for _, s := range skipped {
 		fmt.Fprintf(a.Stderr, "vaultly: skipping custom field %s: it gives no usable variable name\n", clean(s, false))
 	}
-	return vars, err
+	return vars, checkErr
 }
 
 // checkedVars maps secrets to variables, refusing unsafe names unless
