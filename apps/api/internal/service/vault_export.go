@@ -383,11 +383,19 @@ func (s *VaultExportService) buildFile(ctx context.Context, e *VaultExport, info
 		if openErr != nil {
 			return nil, "", 0, openErr
 		}
-		secrets = append(secrets, export.Secret{
+		standard, custom, splitErr := SplitSecretFields(fields)
+		if splitErr != nil {
+			return nil, "", 0, splitErr
+		}
+		out := export.Secret{
 			Label: sec.Label, Type: sec.Type, Description: sec.Description, Tags: sec.Tags,
 			EnvironmentTag: sec.EnvironmentTag, Status: sec.Status, ExpiresAt: sec.ExpiresAt,
-			Version: sec.VersionNumber, Fields: fields,
-		})
+			Version: sec.VersionNumber, Fields: standard,
+		}
+		for i := range custom {
+			out.CustomFields = append(out.CustomFields, export.CustomField(custom[i]))
+		}
+		secrets = append(secrets, out)
 	}
 	if e.Format == ExportFormatEnv {
 		return export.BuildEnv(info.VaultName, secrets, now), "", len(secrets), nil

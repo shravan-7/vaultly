@@ -12,6 +12,7 @@ import type {
   VersionComparison,
   VersionFilter,
   SecretType,
+  CustomField,
 } from "@/types";
 
 export interface SecretListParams {
@@ -33,6 +34,8 @@ export interface SecretInput {
   environmentTag: EnvironmentTag;
   expiresAt?: string | null;
   fields: Record<string, string>;
+  /** On a patch, replaces them all; [] removes them, absent keeps them. */
+  customFields?: CustomField[];
 }
 
 export type SecretPatch = Partial<Omit<SecretInput, "type">>;

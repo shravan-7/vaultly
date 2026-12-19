@@ -32,6 +32,8 @@ ${3:-}
 EOF
 }
 field='                  extra: { type: string }'
+status_enum='                  status: { type: string, enum: [active] }'
+status_enum_more='                  status: { type: string, enum: [active, trashed] }'
 old='  /api/v1/old:
     get:
       responses:
@@ -77,6 +79,8 @@ sed 's/description: ok/description: fine/' "$dir/plain.yaml" >"$dir/plain-reword
 	printf 'components:\n  schemas:\n    Unused: { type: string }\n'
 } >"$dir/plain-component.yaml"
 spec "$dir/field.yaml" "$field"
+spec "$dir/enum.yaml" "$status_enum"
+spec "$dir/enum-more.yaml" "$status_enum_more"
 spec "$dir/old.yaml" "" "$old"
 spec "$dir/old-sunset.yaml" "" "$old_sunset"
 spec "$dir/old-future.yaml" "" "$old_future"
@@ -101,6 +105,8 @@ expect 0 "a path removed undeprecated, for security" "$p/old.yaml" "$p/plain.yam
 expect 1 "a path removed before its sunset, with an entry" "$p/old-future.yaml" "$p/plain.yaml" "$p/none.md" "$p/entry.md"
 expect 1 "a path removed after its sunset, no entry" "$p/old-sunset.yaml" "$p/plain.yaml" "$p/none.md" "$p/none.md"
 expect 0 "a path removed after its sunset, with an entry" "$p/old-sunset.yaml" "$p/plain.yaml" "$p/none.md" "$p/entry.md"
+expect 0 "a value added to a response's list of values" "$p/enum.yaml" "$p/enum-more.yaml" "$p/none.md" "$p/none.md"
+expect 1 "a value removed from a response's list of values" "$p/enum-more.yaml" "$p/enum.yaml" "$p/none.md" "$p/none.md"
 expect 1 "a response field removed, no entry" "$p/field.yaml" "$p/plain.yaml" "$p/none.md" "$p/none.md"
 expect 1 "a response field removed, the entry already there" "$p/field.yaml" "$p/plain.yaml" "$p/entry.md" "$p/entry.md"
 expect 1 "a response field removed, a placeholder entry" "$p/field.yaml" "$p/plain.yaml" "$p/none.md" "$p/placeholder.md"

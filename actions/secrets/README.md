@@ -43,7 +43,7 @@ jobs:
 | `server`           | yes      | The Vaultly server, e.g. `https://vault.example.com`. |
 | `token`            | yes      | A service account token (`vlt_…`). |
 | `secrets`          | no       | One per line, `NAME=VAULT/SECRET/FIELD`: that field as `NAME`. The vault is up to the first `/`, the field after the last, and the secret's label is everything between, so a label may contain slashes. |
-| `vaults`           | no       | One vault per line: every active secret in it, named as [`vaultly env`](../../apps/cli/README.md#environment-variables-from-secrets) names them. An env-file secret contributes its own variables; any other secret gives `LABEL_FIELD`. |
+| `vaults`           | no       | One vault per line: every active secret in it, named as [`vaultly env`](../../apps/cli/README.md#environment-variables-from-secrets) names them. An env-file secret contributes its own variables; a secure note none; any other secret gives `LABEL_FIELD`, custom fields included. |
 | `export-env`       | no       | `true` (default) also sets each value as an environment variable for later steps; `false` sets only outputs. |
 | `allow-unsafe-env` | no       | `true` lets a vault set variables that make programs run other code (`PATH`, `LD_PRELOAD`, `NODE_OPTIONS`, …), which the CLI otherwise refuses. |
 | `cli-version`      | no       | The vaultly CLI release to use, e.g. `0.3.0`. Defaults to the action's own tag when it's an exact release (`@v0.3.0` uses CLI 0.3.0); a branch, a SHA or a major tag like `@v1` gets the latest release. |

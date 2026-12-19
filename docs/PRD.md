@@ -409,6 +409,9 @@ Each type has a defined field schema. All value fields are encrypted together as
 | **Environment File**    | `label`, `environment`, `content` (full `.env` file body)                        |
 | **SSH Key**             | `label`, `private_key`, `public_key`, `passphrase`, `host`, `username`           |
 | **Database Credential** | `label`, `host`, `port`, `database`, `username`, `password`, `ssl_mode`, `notes` |
+| **Secure Note**         | `label`, `content` (Slice 9.2)                                                   |
+
+Any type can also carry custom fields (name, value, hidden), encrypted with its values (Slice 9.2, ADR-069).
 
 Common metadata on all secrets (plaintext — not sensitive, used for display and search): `tags[]`, `description`, `environment_tag` (prod / staging / dev / other), `expires_at`, `status`, `created_by`, `created_at`, `updated_at`, `deleted_at`.
 

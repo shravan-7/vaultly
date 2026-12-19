@@ -34,14 +34,28 @@ func TestVars(t *testing.T) {
 			"host": "db.internal", "password": "p@ss", "notes": "rotate monthly", "environment": "production", "port": "",
 		}},
 		{Label: "Stripe", Type: "api_key", Fields: map[string]string{"key": "sk_live_1"}},
-		{Label: "App env", Type: EnvFileType, Fields: map[string]string{"content": "LOG_LEVEL=debug\nexport FEATURE='on'\n"}},
+		{
+			Label: "App env", Type: EnvFileType, Fields: map[string]string{"content": "LOG_LEVEL=debug\nexport FEATURE='on'\n"},
+			Custom: []Field{{Name: "Region", Value: "eu-west-1"}},
+		},
+		{
+			Label: "Mail", Type: "api_key", Fields: map[string]string{"key": "mk_1"},
+			Custom: []Field{{Name: "Sender domain", Value: "mail.test"}, {Name: "Notes", Value: "kept"}, {Name: "Empty", Value: ""}},
+		},
+		{
+			Label: "Office safe", Type: SecureNoteType, Fields: map[string]string{"content": "behind the painting"},
+			Custom: []Field{{Name: "Combination", Value: "12-34"}},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{
 		"PROD_DB_HOST": "db.internal", "PROD_DB_PASSWORD": "p@ss", "STRIPE_KEY": "sk_live_1",
-		"LOG_LEVEL": "debug", "FEATURE": "on",
+		"LOG_LEVEL": "debug", "FEATURE": "on", "APP_ENV_REGION": "eu-west-1",
+		// A custom field named Notes is a value someone chose to add; secure
+		// notes give nothing.
+		"MAIL_KEY": "mk_1", "MAIL_SENDER_DOMAIN": "mail.test", "MAIL_NOTES": "kept",
 	}
 	if !maps.Equal(got, want) {
 		t.Fatalf("Vars = %v, want %v", got, want)

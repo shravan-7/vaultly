@@ -164,11 +164,12 @@ func (f *fakeAPI) authed(w http.ResponseWriter, r *http.Request, path string) {
 		}
 		f.reply(w, list)
 	case "/vaults/v1/secrets/s3":
-		f.secret(w, r, "App env", dotenv.EnvFileType, map[string]string{"content": f.envFile})
+		f.secret(w, r, "App env", dotenv.EnvFileType, map[string]string{"content": f.envFile}, nil)
 	case "/vaults/v1/secrets/s1":
-		f.secret(w, r, f.firstLabel(), "database", map[string]string{"host": "db.internal", "password": "it's secret"})
+		f.secret(w, r, f.firstLabel(), "database", map[string]string{"host": "db.internal", "password": "it's secret"}, nil)
 	case "/vaults/v1/secrets/s2":
-		f.secret(w, r, "Stripe", "api_key", map[string]string{"key": "sk_live_1"})
+		f.secret(w, r, "Stripe", "api_key", map[string]string{"key": "sk_live_1"},
+			[]map[string]any{{"name": "Account", "value": "acct_9", "hidden": true}})
 	default:
 		f.fail(w, http.StatusNotFound, "not_found", "Not found.")
 	}
@@ -181,14 +182,24 @@ func (f *fakeAPI) firstLabel() string {
 	return "Prod DB"
 }
 
-func (f *fakeAPI) secret(w http.ResponseWriter, r *http.Request, label, typ string, fields map[string]string) {
+func (f *fakeAPI) secret(w http.ResponseWriter, r *http.Request, label, typ string, fields map[string]string, custom []map[string]any) {
 	q := r.URL.Query()
-	if field := q.Get("field"); field != "" {
-		fields = map[string]string{field: fields[field]}
-	} else if q.Get("reveal") != "true" {
-		fields = nil
+	switch field := q.Get("field"); {
+	case field != "":
+		// Like the API: the type's fields first, then custom ones by name.
+		value, ok := fields[field]
+		for _, c := range custom {
+			if !ok && c["name"] == field {
+				value, _ = c["value"].(string)
+			}
+		}
+		fields, custom = map[string]string{field: value}, nil
+	case q.Get("reveal") != "true":
+		fields, custom = nil, nil
+	case custom == nil:
+		custom = []map[string]any{}
 	}
-	f.reply(w, map[string]any{"label": label, "type": typ, "fields": fields})
+	f.reply(w, map[string]any{"label": label, "type": typ, "fields": fields, "customFields": custom})
 }
 
 type harness struct {
@@ -358,13 +369,37 @@ func TestGet(t *testing.T) {
 	}
 }
 
+// Custom fields: after the type's own, by name, and in --json (API 0.4).
+func TestGetCustomFields(t *testing.T) {
+	h := newHarness(t)
+	h.signIn(t)
+	if code := h.run(t, "get", "Prod/stripe"); code != 0 || h.out.String() != "key: sk_live_1\nAccount: acct_9\n" {
+		t.Fatalf("get with custom fields: exit %d, out %q", code, h.out)
+	}
+	if code := h.run(t, "get", "Prod/stripe", "Account"); code != 0 || h.out.String() != "acct_9\n" {
+		t.Fatalf("get custom field: exit %d, out %q", code, h.out)
+	}
+	if code := h.run(t, "get", "Prod/stripe", "--json"); code != 0 {
+		t.Fatalf("get --json: exit %d: %s", code, h.errOut)
+	}
+	var got struct {
+		CustomFields []map[string]any `json:"customFields"`
+	}
+	if err := json.Unmarshal(h.out.Bytes(), &got); err != nil || len(got.CustomFields) != 1 || got.CustomFields[0]["hidden"] != true {
+		t.Fatalf("get --json = %s (%v)", h.out, err)
+	}
+	if code := h.run(t, "get", "Prod/Prod DB", "--json"); code != 0 || !strings.Contains(h.out.String(), `"customFields": []`) {
+		t.Fatalf("get --json without custom fields should give [], got %s", h.out)
+	}
+}
+
 func TestEnv(t *testing.T) {
 	h := newHarness(t)
 	h.signIn(t)
 	if code := h.run(t, "env", "Prod"); code != 0 {
 		t.Fatalf("env: exit %d: %s", code, h.errOut)
 	}
-	want := "PROD_DB_HOST=db.internal\nPROD_DB_PASSWORD=\"it's secret\"\nSTRIPE_KEY=sk_live_1\n"
+	want := "PROD_DB_HOST=db.internal\nPROD_DB_PASSWORD=\"it's secret\"\nSTRIPE_ACCOUNT=acct_9\nSTRIPE_KEY=sk_live_1\n"
 	if h.out.String() != want {
 		t.Fatalf("env =\n%s\nwant\n%s", h.out, want)
 	}

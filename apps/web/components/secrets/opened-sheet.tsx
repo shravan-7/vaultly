@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { toast } from "@/components/app";
 import { useCopied } from "@/hooks/use-copied";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
+import type { CustomField } from "@/types";
+
+/** A secret's (or version's) values, once opened. */
+export interface OpenedValues {
+  fields: Record<string, string>;
+  customFields: CustomField[];
+}
 
 /**
  * OpenedSheet - decrypted values under the pastel dawn
@@ -16,16 +23,21 @@ import type { SecretTypeSpec } from "@/lib/secrets/types";
  * recorded in the audit log, so the sheet says so. `note` is the quiet
  * line under the values. Surfaces without a re-seal timer (version
  * history, public shares) pass no deadline and get no countdown.
+ *
+ * Custom fields (Slice 9.2) follow the type's own, under their own names;
+ * hidden ones stay masked until shown, one at a time, and copy either way.
  */
 export function OpenedSheet({
   spec,
   values,
+  customFields = [],
   note,
   sealDeadline,
   sealTotalMs,
 }: {
   spec: SecretTypeSpec;
   values: Record<string, string>;
+  customFields?: CustomField[] | null | undefined;
   note: string;
   /** Epoch ms when the parent re-seals the values; omit if it doesn't. */
   sealDeadline?: number;
@@ -50,6 +62,15 @@ export function OpenedSheet({
             label={field.label}
             value={values[field.name] ?? ""}
             multiline={!!field.multiline}
+          />
+        ))}
+        {(customFields ?? []).map((field) => (
+          <OpenedValue
+            key={`custom:${field.name}`}
+            label={field.name}
+            value={field.value}
+            multiline={field.value.includes("\n")}
+            hidden={field.hidden}
           />
         ))}
         {/* The countdown line: quiet sage, draining to the re-seal. The
@@ -109,12 +130,16 @@ function OpenedValue({
   label,
   value,
   multiline,
+  hidden = false,
 }: {
   label: string;
   value: string;
   multiline: boolean;
+  /** A hidden custom field: masked until shown. */
+  hidden?: boolean;
 }) {
   const { copied, markCopied } = useCopied(1500);
+  const [shown, setShown] = useState(!hidden);
 
   const copy = async () => {
     try {
@@ -127,21 +152,45 @@ function OpenedValue({
 
   return (
     <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-      <dt className="microcap text-[11px] sm:pt-1">{label}</dt>
+      <dt className="microcap text-[11px] break-words sm:pt-1">{label}</dt>
       <dd
         className={`text-foreground min-w-0 font-mono text-[13px] break-all tabular-nums ${multiline ? "whitespace-pre-wrap" : ""}`}
       >
-        {value === "" ? <span className="text-faint">—</span> : value}
+        {value === "" ? (
+          <span className="text-faint">—</span>
+        ) : shown ? (
+          value
+        ) : (
+          <span className="text-faint tracking-[0.2em]" aria-label="hidden">
+            ••••••••••••
+          </span>
+        )}
       </dd>
       {value !== "" && (
-        <button
-          type="button"
-          onClick={() => void copy()}
-          aria-label={`Copy ${label}`}
-          className="text-muted-foreground hover:text-foreground hover:bg-muted -my-1 flex size-8 items-center justify-center justify-self-start rounded-lg transition-colors"
-        >
-          {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-        </button>
+        <span className="flex items-center gap-1 justify-self-start">
+          {hidden && (
+            <button
+              type="button"
+              onClick={() => setShown(!shown)}
+              aria-label={shown ? `Hide ${label}` : `Show ${label}`}
+              className="text-muted-foreground hover:text-foreground hover:bg-muted -my-1 flex size-8 items-center justify-center rounded-lg transition-colors"
+            >
+              {shown ? (
+                <EyeOff size={14} strokeWidth={1.75} />
+              ) : (
+                <Eye size={14} strokeWidth={1.75} />
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void copy()}
+            aria-label={`Copy ${label}`}
+            className="text-muted-foreground hover:text-foreground hover:bg-muted -my-1 flex size-8 items-center justify-center rounded-lg transition-colors"
+          >
+            {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
+          </button>
+        </span>
       )}
     </div>
   );

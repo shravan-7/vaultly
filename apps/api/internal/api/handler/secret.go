@@ -59,11 +59,11 @@ func toSecretResponse(s *service.Secret, fields service.SecretFields) dto.Secret
 		Status:               string(s.Status),
 		ExpiringSoon:         s.ExpiringSoon(time.Now()),
 		CurrentVersionNumber: s.CurrentVersion,
-		Fields:               fields,
 		CreatedBy:            s.CreatedBy.String(),
 		CreatedAt:            formatTime(s.CreatedAt),
 		UpdatedAt:            formatTime(s.UpdatedAt),
 	}
+	out.Fields, out.CustomFields = wireFields(fields)
 	if s.ExpiresAt != nil {
 		at := formatTime(*s.ExpiresAt)
 		out.ExpiresAt = &at
@@ -243,6 +243,7 @@ func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
 	sec, err := h.secrets.Create(r.Context(), ref.WorkspaceID, ref.VaultID, userID, &service.SecretInput{
 		Type: service.SecretType(req.Type), Label: req.Label, Description: req.Description, Tags: req.Tags,
 		EnvironmentTag: service.EnvironmentTag(req.EnvironmentTag), ExpiresAt: req.ExpiresAt, Fields: req.Fields,
+		CustomFields: serviceCustomFields(req.CustomFields),
 	})
 	if err != nil {
 		h.fail(w, err, "Failed to create secret.", uuid.Nil)
@@ -314,6 +315,13 @@ func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 	in := &service.SecretUpdate{
 		Label: req.Label, Description: req.Description, EnvironmentTag: (*service.EnvironmentTag)(req.EnvironmentTag),
 		SetExpiresAt: req.ExpiresAt.Set, ExpiresAt: req.ExpiresAt.Value, Fields: req.Fields,
+	}
+	if req.CustomFields != nil {
+		custom := serviceCustomFields(*req.CustomFields)
+		if custom == nil {
+			custom = []service.CustomField{} // `[]` removes them all
+		}
+		in.CustomFields = &custom
 	}
 	if req.Tags != nil {
 		in.TagsSet, in.Tags = true, *req.Tags

@@ -83,9 +83,12 @@ variables:
 | ------------------------------- | ------------------------------------------------- |
 | An env file                     | the variables in it, as written                   |
 | Any other type, e.g. "Prod DB"  | one per field: `PROD_DB_HOST`, `PROD_DB_PASSWORD` |
+| A secure note                   | none                                              |
 
-Names are the label and the field in upper snake case. The notes and
-environment fields describe the secret, so they are left out. If two
+Names are the label and the field in upper snake case. Custom fields count
+as fields ("Region" on "Prod DB" gives `PROD_DB_REGION`). The notes and
+environment fields describe the secret, so they are left out, and so is a
+secure note. If two
 secrets give the same name, the command fails instead of picking one;
 rename one of them. `vaultly run --vault A --vault B` combines vaults on the
 same terms. A vault's variables replace any of the same name already in

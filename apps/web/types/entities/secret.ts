@@ -2,7 +2,8 @@
  * Secret entity - metadata plus, only when explicitly revealed, decrypted
  * value fields. `fields` is null everywhere else (lists, plain GETs).
  */
-export type SecretType = "password" | "api_key" | "env_file" | "ssh_key" | "db_credential";
+export type SecretType =
+  "password" | "api_key" | "env_file" | "ssh_key" | "db_credential" | "secure_note";
 export type EnvironmentTag = "production" | "staging" | "development" | "other";
 export type SecretStatus = "active" | "expired" | "trashed";
 
@@ -21,10 +22,27 @@ export interface Secret {
   expiringSoon: boolean;
   currentVersionNumber: number;
   fields: Record<string, string> | null;
+  /** Fields the user named, in order; null unless revealed (Slice 9.2). */
+  customFields: CustomField[] | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
 }
+
+/**
+ * A field the user names, on a secret of any type, kept in the same
+ * encrypted blob as the type's own fields. Hidden ones are masked until
+ * someone asks to see them.
+ */
+export interface CustomField {
+  name: string;
+  value: string;
+  hidden: boolean;
+}
+
+/** Custom field rules, mirrored from the API. */
+export const SECRET_MAX_CUSTOM_FIELDS = 20;
+export const CUSTOM_FIELD_NAME_MAX = 64;
 
 /** A secret about to expire, as the dashboard lists it. */
 export interface ExpiringSecret {
@@ -60,6 +78,7 @@ export interface SecretVersion {
   versionLabel: string | null;
   isCurrent: boolean;
   fields: Record<string, string> | null;
+  customFields: CustomField[] | null;
   createdBy: string;
   createdByEmail: string;
   createdAt: string;
@@ -76,6 +95,10 @@ export interface FieldDiff {
   status: FieldStatus;
   from: string | null;
   to: string | null;
+  /** A custom field, compared by name. */
+  custom: boolean;
+  /** A custom field that's masked. */
+  hidden: boolean;
 }
 
 export interface VersionComparison {
@@ -89,7 +112,7 @@ export interface VersionComparison {
 export interface RestorePreview {
   source: SecretVersion;
   current: SecretVersion;
-  changes: { name: string; status: FieldStatus }[];
+  changes: { name: string; status: FieldStatus; custom: boolean }[];
 }
 
 /** Narrows a version history: a label, and a date range (yyyy-mm-dd). */

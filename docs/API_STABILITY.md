@@ -83,7 +83,9 @@ at least six months.
     `[Unreleased]` section, saying what broke and what clients should do
     instead. Breaking means anything oasdiff warns about or flags as an
     error, anything removed (a path, an operation, a field, a status code),
-    and a deleted path whose `x-sunset` has passed. An item that was
+    and a deleted path whose `x-sunset` has passed. A value added to a
+    response's list of values is compatible here, though oasdiff calls it
+    an error. An item that was
     already there doesn't count;
   - when something is removed that wasn't deprecated, or before its
     `x-sunset` date, even with a changelog item. A security fix

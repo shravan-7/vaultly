@@ -1,4 +1,4 @@
-import type { SecretType } from "./secret";
+import type { CustomField, SecretType } from "./secret";
 
 export type ShareTTL = "1h" | "24h" | "7d";
 /** `locked`: too many wrong passwords over the link's life (ADR-055). */
@@ -62,6 +62,7 @@ export interface PublicShare {
   expiresAt: string;
   viewsRemaining: number | null;
   fields: Record<string, string> | null;
+  customFields: CustomField[] | null;
 }
 
 export const SHARE_TTLS: { value: ShareTTL; label: string }[] = [

@@ -79,14 +79,16 @@ const (
 	fieldNotes       = "notes"
 	fieldHost        = "host"
 	fieldEnvironment = "environment"
+	fieldContent     = "content"
 )
 
 var secretSchemas = map[SecretType]secretSchema{
 	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, "url", fieldNotes}, required: []string{fieldPassword}},
 	SecretTypeAPIKey:       {fields: []string{"service", "key", fieldEnvironment, fieldNotes}, required: []string{"key"}},
-	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, "content"}, required: []string{"content"}},
+	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, fieldContent}, required: []string{fieldContent}},
 	SecretTypeSSHKey:       {fields: []string{"privateKey", "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{"privateKey"}},
 	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}},
+	SecretTypeSecureNote:   {fields: []string{fieldContent}, required: []string{fieldContent}},
 }
 
 // Secret is a secret's metadata. Its values are never part of it: they are
@@ -409,11 +411,16 @@ type SecretInput struct {
 	EnvironmentTag EnvironmentTag
 	ExpiresAt      *time.Time
 	Fields         SecretFields
+	// CustomFields are named by the user, on any type (Slice 9.2).
+	CustomFields []CustomField
 }
 
 // SecretUpdate is a partial edit. Nil fields are unchanged; SetExpiresAt
 // with a nil ExpiresAt clears the expiry. Fields, when given, replace the
 // values and create a new version if they differ from the current one.
+// CustomFields, when not nil, replace the custom fields the same way (an
+// empty list removes them); nil keeps them, so a client that doesn't know
+// about custom fields can't drop them by editing.
 type SecretUpdate struct {
 	Label          *string
 	Description    *string
@@ -423,6 +430,7 @@ type SecretUpdate struct {
 	SetExpiresAt   bool
 	ExpiresAt      *time.Time
 	Fields         SecretFields
+	CustomFields   *[]CustomField
 }
 
 // sealedV2Prefix marks the blob format: sealed with the version-bound
@@ -478,6 +486,13 @@ func (s *SecretService) Create(ctx context.Context, workspaceID, vaultID, userID
 	}
 	fields, err := normalizeFields(schema, in.Fields)
 	if err != nil {
+		return Secret{}, err
+	}
+	custom, err := normalizeCustomFields(schema, in.CustomFields)
+	if err != nil {
+		return Secret{}, err
+	}
+	if fields, err = withCustom(fields, custom); err != nil {
 		return Secret{}, err
 	}
 
@@ -697,7 +712,10 @@ func (s *SecretService) reveal(ctx context.Context, ref SecretRef, userID uuid.U
 	}
 	meta := map[string]any{metaVersion: version.Number}
 	if field != "" {
-		value, ok := fields[field]
+		value, ok, lookupErr := lookupField(fields, field)
+		if lookupErr != nil {
+			return Secret{}, nil, lookupErr
+		}
 		if !ok {
 			return Secret{}, nil, ErrSecretFieldNotFound
 		}
@@ -730,8 +748,8 @@ func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.U
 		if getErr != nil {
 			return getErr
 		}
-		if in.Fields != nil {
-			versionID, versionErr := s.versionIfChanged(ctx, ref, userID, &locked, in.Fields)
+		if in.Fields != nil || in.CustomFields != nil {
+			versionID, versionErr := s.versionIfChanged(ctx, ref, userID, &locked, in.Fields, in.CustomFields)
 			if versionErr != nil {
 				return versionErr
 			}
@@ -752,14 +770,17 @@ func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.U
 	return s.store.Get(ctx, ref)
 }
 
-// versionIfChanged appends a version when fields differ from the locked
-// secret's current values, returning its id (nil when unchanged).
-func (s *SecretService) versionIfChanged(ctx context.Context, ref SecretRef, userID uuid.UUID, locked *LockedSecret, fields SecretFields) (*uuid.UUID, error) {
-	next, err := normalizeFields(secretSchemas[locked.Type], fields)
+// versionIfChanged appends a version when the values differ from the
+// locked secret's current ones, returning its id (nil when unchanged). A
+// nil fields or custom keeps the current ones.
+func (s *SecretService) versionIfChanged(
+	ctx context.Context, ref SecretRef, userID uuid.UUID, locked *LockedSecret, fields SecretFields, custom *[]CustomField,
+) (*uuid.UUID, error) {
+	current, err := s.open(ref.SecretID, locked.CurrentVersionID, locked.CurrentFieldsEnc)
 	if err != nil {
 		return nil, err
 	}
-	current, err := s.open(ref.SecretID, locked.CurrentVersionID, locked.CurrentFieldsEnc)
+	next, err := nextValues(secretSchemas[locked.Type], current, fields, custom)
 	if err != nil {
 		return nil, err
 	}
@@ -776,6 +797,28 @@ func (s *SecretService) versionIfChanged(ctx context.Context, ref SecretRef, use
 		return nil, err
 	}
 	return &v.ID, nil
+}
+
+// nextValues is a new version's values: the given fields and custom fields,
+// or the current ones where none are given.
+func nextValues(schema secretSchema, current, fields SecretFields, custom *[]CustomField) (SecretFields, error) {
+	if fields == nil {
+		fields = current.Standard()
+	}
+	next, err := normalizeFields(schema, fields)
+	if err != nil {
+		return nil, err
+	}
+	var customs []CustomField
+	if custom != nil {
+		customs = *custom
+	} else if customs, err = current.Custom(); err != nil {
+		return nil, err
+	}
+	if customs, err = normalizeCustomFields(schema, customs); err != nil {
+		return nil, err
+	}
+	return withCustom(next, customs)
 }
 
 // secretChanges describes an edit for the audit record: which metadata
@@ -932,6 +975,11 @@ func openSecretFields(c SecretCipher, secretID, versionID uuid.UUID, enc string)
 	var fields SecretFields
 	if err := json.Unmarshal(plaintext, &fields); err != nil {
 		return nil, fmt.Errorf("%w: secret %s: malformed payload", ErrSecretDecrypt, secretID)
+	}
+	// Checked here, so every reader after can split the blob without an
+	// error path.
+	if _, err := fields.Custom(); err != nil {
+		return nil, fmt.Errorf("%w: secret %s", err, secretID)
 	}
 	return fields, nil
 }

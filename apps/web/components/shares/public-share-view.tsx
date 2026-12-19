@@ -186,7 +186,12 @@ function ShareBody({
 
       <div className="mt-6">
         {opened && share.fields && spec ? (
-          <OpenedSheet spec={spec} values={share.fields} note="opened · this view was logged" />
+          <OpenedSheet
+            spec={spec}
+            values={share.fields}
+            customFields={share.customFields}
+            note="opened · this view was logged"
+          />
         ) : (
           <form
             className="border-border rounded-lg border p-6"

@@ -13,6 +13,30 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+**Breaking configuration changes:** none. Migration 000041 adds the
+`secure_note` secret type.
+
+### Added
+
+- Secure notes and custom fields (Slice 9.2, ADR-069): a `secure_note`
+  type for text to keep safe, and up to 20 custom fields (name, value,
+  hidden or not) on a secret of any type. They're encrypted in the same
+  blob as the type's own values, so they version, compare, share and
+  export with them. Versions from before have none and compare as before.
+  API: `customFields` on secrets, versions and share links, on create and
+  update; comparisons mark custom fields. The CLI's `get` prints them and
+  `env` and `run` make them variables; secure notes give no variables.
+- A password generator in the secret form: length and character sets
+  (with at least one of each chosen set), or a passphrase from the EFF
+  long wordlist, generated in the browser. The wand still fills a strong
+  value at once; the panel under the field changes how it's made.
+
+### Changed
+
+- The API compatibility check treats a new value in a response's list of
+  values (here, `secure_note` in `SecretType`) as compatible, as
+  docs/API_STABILITY.md always said; oasdiff alone calls it breaking.
+
 ## [0.3.0] - 2026-12-19
 
 **Breaking configuration changes:** none. New, optional:

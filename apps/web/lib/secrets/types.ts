@@ -1,9 +1,9 @@
-import { Database, FileCode2, KeyRound, LockKeyhole, Terminal } from "lucide-react";
+import { Database, FileCode2, KeyRound, LockKeyhole, NotebookPen, Terminal } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { SecretType } from "@/types";
 
 /**
- * The five secret types and their value fields, mirroring the API's schemas
+ * The secret types and their value fields, mirroring the API's schemas
  * (internal/service/secret.go). `sensitive` fields are masked until
  * revealed; `multiline` ones render as textareas.
  */
@@ -106,6 +106,23 @@ export const SECRET_TYPES: SecretTypeSpec[] = [
       { name: "password", label: "Password", required: true, sensitive: true },
       { name: "sslMode", label: "SSL mode", placeholder: "require" },
       { name: "notes", label: "Notes", multiline: true },
+    ],
+  },
+  {
+    type: "secure_note",
+    example: "Office safe",
+    label: "Secure note",
+    description: "Text to keep safe: a recovery plan, a combination, a procedure.",
+    icon: NotebookPen,
+    fields: [
+      {
+        name: "content",
+        label: "Note",
+        required: true,
+        sensitive: true,
+        multiline: true,
+        placeholder: "Write anything that shouldn't sit in plain text.",
+      },
     ],
   },
 ];

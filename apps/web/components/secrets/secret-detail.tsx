@@ -23,7 +23,7 @@ import { useCan } from "@/lib/workspace/permissions";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { ExtendSecretDialog } from "./extend-secret-dialog";
-import { OpenedSheet } from "./opened-sheet";
+import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
 import { VersionHistory } from "./version-history";
@@ -109,7 +109,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const reveal = useRevealSecret(vault.id, secret.id);
   const trash = useTrashSecret(vault.id, secret.id);
   const restore = useRestoreSecret(vault.id, secret.id);
-  const [values, setValues] = useState<Record<string, string> | null>(null);
+  const [values, setValues] = useState<OpenedValues | null>(null);
   const [sealedAt, setSealedAt] = useState(0);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -129,7 +129,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
     try {
       const revealed = await reveal.mutateAsync();
       setSealedAt(Date.now() + RESEAL_AFTER_MS);
-      setValues(revealed.fields ?? {});
+      setValues({ fields: revealed.fields ?? {}, customFields: revealed.customFields ?? [] });
       toast.success("Open recorded", `${secret.label} — the entry is already in the audit log.`);
     } catch (err) {
       toast.error("Couldn't reveal the secret", getErrorMessage(err));
@@ -320,7 +320,8 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         {values ? (
           <OpenedSheet
             spec={spec}
-            values={values}
+            values={values.fields}
+            customFields={values.customFields}
             note="opened · re-seals on its own"
             sealDeadline={sealedAt}
             sealTotalMs={RESEAL_AFTER_MS}
