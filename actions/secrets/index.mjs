@@ -3,9 +3,9 @@
 // sees them. No dependencies: the runner's Node and its file commands
 // (GITHUB_ENV, GITHUB_OUTPUT) are all it needs.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -119,6 +119,21 @@ export function wantedVersion(requested, env = process.env) {
   return VERSION.test(ref) ? ref : "latest";
 }
 
+/** Runs tar with the archive on its stdin. */
+function untar(tar, args, archive) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(tar, args, { stdio: ["pipe", "ignore", "pipe"] });
+    let stderr = "";
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", reject);
+    child.on("close", (code) =>
+      code === 0 ? resolve() : reject(new Error(`unpacking the CLI failed (${code}): ${stderr.trim()}`)),
+    );
+    child.stdin.on("error", () => {}); // tar may exit early; close reports it
+    child.stdin.end(archive);
+  });
+}
+
 async function get(url) {
   const res = await fetch(url, { redirect: "follow" });
   if (!res.ok) throw new Error(`downloading ${url}: HTTP ${res.status}`);
@@ -162,13 +177,12 @@ export async function installCli(
     throw new Error(`${asset} doesn't match the release's checksums.txt (want ${want ?? "none"}, got ${got})`);
   }
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, asset);
-  writeFileSync(file, archive);
-  // Windows' own tar (bsdtar) reads the .zip; Git's GNU tar, which may come
-  // first on a runner's PATH, can't.
+  // The checked bytes go straight to tar, so what's unpacked is what was
+  // checked. Windows' own tar (bsdtar) reads the .zip; Git's GNU tar, which
+  // may come first on a runner's PATH, can't. GNU tar needs -z on a pipe.
   const tar =
     process.platform === "win32" ? join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
-  await run$(tar, ["-xf", file, "-C", dir]);
+  await untar(tar, [asset.endsWith(".zip") ? "-xf" : "-xzf", "-", "-C", dir], archive);
   const stem = asset.replace(/\.(tar\.gz|zip)$/, "");
   const bin = join(dir, stem, asset.endsWith(".zip") ? "vaultly.exe" : "vaultly");
   if (!existsSync(bin)) throw new Error(`${asset} has no vaultly binary`);
