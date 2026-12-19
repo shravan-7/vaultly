@@ -78,6 +78,7 @@ type PublicShareResponse struct {
 	ExpiresAt         string            `json:"expiresAt"`
 	ViewsRemaining    *int              `json:"viewsRemaining"`
 	Fields            map[string]string `json:"fields"`
+	CustomFields      []CustomField     `json:"customFields"`
 }
 
 // UnlockShareRequest is the POST /share/{token}/unlock body.

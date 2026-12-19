@@ -2548,6 +2548,90 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}/versions/compare:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Secrets]
+      operationId: compareSecretVersions
+      summary: Compare two versions, field by field
+      description: |
+        The type's own fields, then custom fields by name (Slice 9.2). A version from before custom
+        fields has none. Values only with reveal=true, which is audited and Cache-Control no-store.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: to, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: reveal, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: The comparison.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [from, to, revealed, fields]
+                    properties:
+                      from: { $ref: "#/components/schemas/SecretVersion" }
+                      to: { $ref: "#/components/schemas/SecretVersion" }
+                      revealed: { type: boolean }
+                      fields: { type: array, items: { $ref: "#/components/schemas/FieldDiff" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}/versions/{vid}/restore-preview:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+      - { name: vid, in: path, required: true, description: Version id., schema: { type: string, format: uuid } }
+    get:
+      tags: [Secrets]
+      operationId: previewSecretVersionRestore
+      summary: What restoring a version would change
+      description: Field names only, never values; custom fields are marked.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [source, current, changes]
+                    properties:
+                      source: { $ref: "#/components/schemas/SecretVersion" }
+                      current: { $ref: "#/components/schemas/SecretVersion" }
+                      changes:
+                        type: array
+                        items:
+                          type: object
+                          required: [name, status, custom]
+                          properties:
+                            name: { type: string }
+                            status: { type: string, enum: [added, removed, changed] }
+                            custom: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/vaults/{id}/secrets/{sid}/versions/{vid}/restore:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3726,11 +3810,41 @@ components:
       properties:
         userId: { type: string, format: uuid }
         expiresAt: { type: [string, "null"], format: date-time, description: Omitted or null for permanent access. }
-    SecretType: { type: string, enum: [password, api_key, env_file, ssh_key, db_credential] }
+    SecretType:
+      type: string
+      enum: [password, api_key, env_file, ssh_key, db_credential, secure_note]
+      description: secure_note (Slice 9.2) has one field, content. More types may be added (docs/API_STABILITY.md).
+    CustomField:
+      type: object
+      description: |
+        A field the user names, on a secret of any type (Slice 9.2, ADR-069). Kept inside the
+        version's encrypted blob with the type's own fields. Hidden ones are masked until revealed.
+      required: [name, value, hidden]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64, description: "One line; unique on the secret ignoring case, and not one of the type's own field names." }
+        value: { type: string, maxLength: 65536 }
+        hidden: { type: boolean }
+    CustomFields:
+      type: [array, "null"]
+      maxItems: 20
+      items: { $ref: "#/components/schemas/CustomField" }
+      description: |
+        In the order given; [] when there are none. null unless values are revealed, and null on a
+        one-field reveal (field=), which returns the field asked for, custom or not, in `fields`.
+    FieldDiff:
+      type: object
+      required: [name, status, from, to, custom, hidden]
+      properties:
+        name: { type: string }
+        status: { type: string, enum: [added, removed, changed, unchanged] }
+        from: { type: [string, "null"], description: null unless the comparison revealed values. }
+        to: { type: [string, "null"] }
+        custom: { type: boolean, description: A custom field (compared by name). }
+        hidden: { type: boolean, description: "A custom field that's masked, as of the later version that has it; a change to it alone is `changed`." }
     EnvironmentTag: { type: string, enum: [production, staging, development, other] }
     Secret:
       type: object
-      required: [id, vaultId, workspaceId, type, label, description, tags, environmentTag, status, expiresAt, currentVersionNumber, fields, createdBy, createdAt, updatedAt]
+      required: [id, vaultId, workspaceId, type, label, description, tags, environmentTag, status, expiresAt, currentVersionNumber, fields, customFields, createdBy, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         vaultId: { type: string, format: uuid }
@@ -3750,12 +3864,13 @@ components:
           type: [object, "null"]
           additionalProperties: { type: string }
           description: Decrypted values; only present with reveal=true.
+        customFields: { $ref: "#/components/schemas/CustomFields" }
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     SecretVersion:
       type: object
-      required: [id, secretId, versionNumber, versionLabel, isCurrent, fields, createdBy, createdByEmail, createdAt]
+      required: [id, secretId, versionNumber, versionLabel, isCurrent, fields, customFields, createdBy, createdByEmail, createdAt]
       properties:
         id: { type: string, format: uuid }
         secretId: { type: string, format: uuid }
@@ -3763,6 +3878,7 @@ components:
         versionLabel: { type: [string, "null"], maxLength: 64 }
         isCurrent: { type: boolean }
         fields: { type: [object, "null"], additionalProperties: { type: string } }
+        customFields: { $ref: "#/components/schemas/CustomFields" }
         createdBy: { type: string, format: uuid }
         createdByEmail: { type: string }
         createdAt: { type: string, format: date-time }
@@ -3800,7 +3916,7 @@ components:
         createdAt: { type: string, format: date-time }
     PublicShare:
       type: object
-      required: [secretType, secretLabel, passwordProtected, expiresAt, viewsRemaining, fields]
+      required: [secretType, secretLabel, passwordProtected, expiresAt, viewsRemaining, fields, customFields]
       properties:
         secretType: { $ref: "#/components/schemas/SecretType" }
         secretLabel: { type: string }
@@ -3810,6 +3926,7 @@ components:
         expiresAt: { type: string, format: date-time }
         viewsRemaining: { type: [integer, "null"] }
         fields: { type: [object, "null"], additionalProperties: { type: string } }
+        customFields: { $ref: "#/components/schemas/CustomFields" }
     PageMeta:
       type: object
       required: [page, perPage, total]
@@ -3840,6 +3957,11 @@ components:
           type: object
           additionalProperties: { type: string, maxLength: 65536 }
           description: Type-specific values (API_SPEC §9); unknown fields are rejected.
+        customFields:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/CustomField" }
+          description: Fields the user names (Slice 9.2); names are trimmed. A request body is at most 1 MiB in all.
     UpdateSecretRequest:
       type: object
       minProperties: 1
@@ -3850,6 +3972,11 @@ components:
         environmentTag: { $ref: "#/components/schemas/EnvironmentTag" }
         expiresAt: { type: [string, "null"], format: date-time, description: null clears the expiry. }
         fields: { type: object, additionalProperties: { type: string } }
+        customFields:
+          type: [array, "null"]
+          maxItems: 20
+          items: { $ref: "#/components/schemas/CustomField" }
+          description: Replaces the custom fields (a new version if they differ); [] removes them. Absent or null keeps them.
     UpdateVaultRequest:
       type: object
       minProperties: 1

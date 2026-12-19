@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Controller, useForm, useWatch } from "react-hook-form";
-import { ArrowLeft, Eye, EyeOff, WandSparkles } from "lucide-react";
+import { Controller, useFieldArray, useForm, useWatch, type Control } from "react-hook-form";
+import { ArrowLeft, Eye, EyeOff, Plus, WandSparkles, X } from "lucide-react";
 import {
   ConfirmDialog,
   PageHeader,
@@ -20,14 +20,18 @@ import { endOfLocalDay, toDateInput, todayDateInput } from "@/lib/format";
 import { useCreateSecret, useUpdateSecret, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec, type SecretFieldSpec } from "@/lib/secrets/types";
 import {
+  CUSTOM_FIELD_NAME_MAX,
   ENVIRONMENT_TAGS,
   SECRET_DESCRIPTION_MAX,
   SECRET_LABEL_MAX,
+  SECRET_MAX_CUSTOM_FIELDS,
+  type CustomField,
   type EnvironmentTag,
   type Secret,
   type SecretType,
   type Vault,
 } from "@/types";
+import { GeneratorPanel } from "./generator-panel";
 import { TagInput } from "./tag-input";
 
 interface FormValues {
@@ -38,6 +42,7 @@ interface FormValues {
   /** yyyy-mm-dd, or "" for no expiry. */
   expiresOn: string;
   fields: Record<string, string>;
+  customFields: CustomField[];
 }
 
 /**
@@ -194,6 +199,7 @@ function SecretFields({
       tags: secret?.tags ?? [],
       expiresOn: toDateInput(secret?.expiresAt),
       fields: Object.fromEntries(spec.fields.map((f) => [f.name, secret?.fields?.[f.name] ?? ""])),
+      customFields: secret?.customFields ?? [],
     },
   });
 
@@ -214,6 +220,7 @@ function SecretFields({
       environmentTag: values.environmentTag,
       tags: values.tags,
       fields: values.fields,
+      customFields: values.customFields.map((c) => ({ ...c, name: c.name.trim() })),
       // Only send the expiry when it changed, so an unchanged past date on
       // an expired secret doesn't fail the "must be in the future" check.
       ...(expiryChanged ? { expiresAt } : {}),
@@ -379,10 +386,10 @@ function SecretFields({
               field={field}
               disabled={pending}
               error={errors.fields?.[field.name]?.message}
-              onGenerate={
+              onGenerated={
                 field.sensitive && !field.multiline
-                  ? () =>
-                      setValue(`fields.${field.name}`, generateSecretValue(), {
+                  ? (value) =>
+                      setValue(`fields.${field.name}`, value, {
                         shouldDirty: true,
                         shouldValidate: true,
                       })
@@ -399,6 +406,14 @@ function SecretFields({
             someone reveals them.
           </p>
         </fieldset>
+
+        <CustomFieldsEditor
+          control={control}
+          register={register}
+          errors={errors}
+          disabled={pending}
+          reserved={spec.fields.flatMap((f) => [f.name, f.label])}
+        />
 
         {formError && (
           <p role="alert" className="text-error font-mono text-[12.5px] tabular-nums">
@@ -427,17 +442,18 @@ function ValueField({
   field,
   disabled,
   error,
-  onGenerate,
+  onGenerated,
   registration,
 }: {
   field: SecretFieldSpec;
   disabled: boolean;
   error: string | undefined;
   /** Sensitive single-line fields can be filled by the generator. */
-  onGenerate?: (() => void) | undefined;
+  onGenerated?: ((value: string) => void) | undefined;
   registration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
 }) {
   const [shown, setShown] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const id = `field-${field.name}`;
   const common = {
     id,
@@ -466,17 +482,22 @@ function ValueField({
           <input
             {...common}
             type={field.sensitive && !shown ? "password" : "text"}
-            className={`${fieldStyles} ${field.sensitive ? (onGenerate ? "pr-22" : "pr-12") : ""}`}
+            className={`${fieldStyles} ${field.sensitive ? (onGenerated ? "pr-22" : "pr-12") : ""}`}
           />
-          {onGenerate && (
+          {onGenerated && (
             <button
               type="button"
               onClick={() => {
-                onGenerate();
+                // The quick reflex: a strong value at once; the panel
+                // under the field changes how it's made.
+                onGenerated(generateSecretValue());
                 setShown(true); // a generated value is worth seeing once
+                setGenerating(true);
               }}
               disabled={disabled}
               aria-label={`Generate ${field.label.toLowerCase()}`}
+              aria-expanded={generating}
+              aria-controls={generating ? `${id}-generator` : undefined}
               className="text-faint hover:text-foreground absolute top-1/2 right-10 flex size-9 -translate-y-1/2 items-center justify-center transition-colors"
             >
               <WandSparkles size={15} strokeWidth={1.75} />
@@ -498,11 +519,195 @@ function ValueField({
           )}
         </div>
       )}
+      {onGenerated && generating && !disabled && (
+        <GeneratorPanel
+          id={`${id}-generator`}
+          fieldLabel={field.label}
+          onValue={onGenerated}
+          onClose={() => setGenerating(false)}
+        />
+      )}
       {error && (
         <p role="alert" className={fieldErrorStyles}>
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * CustomFieldsEditor - fields the user names, on any type (Slice 9.2)
+ *
+ * Kept in the same encrypted blob as the type's own values. A hidden one is
+ * masked wherever it's shown until someone asks to see it. Names follow the
+ * API's rules: one line, at most 64 characters, unique ignoring case, and
+ * not one of the type's own fields.
+ */
+function CustomFieldsEditor({
+  control,
+  register,
+  errors,
+  disabled,
+  reserved,
+}: {
+  control: Control<FormValues>;
+  register: ReturnType<typeof useForm<FormValues>>["register"];
+  errors: ReturnType<typeof useForm<FormValues>>["formState"]["errors"];
+  disabled: boolean;
+  /** The type's own field names and labels, which a custom field can't take. */
+  reserved: string[];
+}) {
+  const { fields, append, remove } = useFieldArray({ control, name: "customFields" });
+  const current = useWatch({ control, name: "customFields" });
+  const taken = new Set(reserved.map((r) => r.toLowerCase()));
+  const full = fields.length >= SECRET_MAX_CUSTOM_FIELDS;
+
+  return (
+    <fieldset className="border-border space-y-4 rounded-lg border p-5">
+      <legend className="microcap px-1.5 text-[11px]">Custom fields · encrypted</legend>
+      {fields.length === 0 && (
+        <p className="text-faint text-[12.5px]">
+          Anything this type doesn&apos;t have a place for: a PIN, a recovery code, an account
+          number.
+        </p>
+      )}
+      {fields.map((row, index) => (
+        <CustomFieldRow
+          key={row.id}
+          index={index}
+          hidden={current?.[index]?.hidden ?? row.hidden}
+          disabled={disabled}
+          nameError={errors.customFields?.[index]?.name?.message}
+          onRemove={() => remove(index)}
+          nameRegistration={register(`customFields.${index}.name`, {
+            validate: (raw) => {
+              const name = raw.trim();
+              if (name === "") return "Name the field";
+              if ([...name].length > CUSTOM_FIELD_NAME_MAX)
+                return `At most ${CUSTOM_FIELD_NAME_MAX} characters`;
+              if (taken.has(name.toLowerCase()))
+                return "This type already has a field by that name";
+              const twice = (current ?? []).some(
+                (other, i) => i < index && other.name.trim().toLowerCase() === name.toLowerCase(),
+              );
+              return !twice || "Another custom field has this name";
+            },
+          })}
+          valueRegistration={register(`customFields.${index}.value`)}
+          hiddenRegistration={register(`customFields.${index}.hidden`)}
+        />
+      ))}
+      <button
+        type="button"
+        className={buttonStyles.ghost}
+        disabled={disabled || full}
+        onClick={() => append({ name: "", value: "", hidden: false })}
+      >
+        <Plus size={14} strokeWidth={1.75} aria-hidden="true" />
+        {full ? `At most ${SECRET_MAX_CUSTOM_FIELDS} custom fields` : "Add custom field"}
+      </button>
+    </fieldset>
+  );
+}
+
+function CustomFieldRow({
+  index,
+  hidden,
+  disabled,
+  nameError,
+  onRemove,
+  nameRegistration,
+  valueRegistration,
+  hiddenRegistration,
+}: {
+  index: number;
+  hidden: boolean;
+  disabled: boolean;
+  nameError: string | undefined;
+  onRemove: () => void;
+  nameRegistration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
+  valueRegistration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
+  hiddenRegistration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
+}) {
+  const [shown, setShown] = useState(false);
+  const n = index + 1;
+  const masked = hidden && !shown;
+  const valueProps = {
+    "aria-label": `Custom field ${n} value`,
+    autoComplete: "off",
+    spellCheck: false,
+    disabled,
+    placeholder: "Value",
+    ...valueRegistration,
+  } as const;
+
+  return (
+    <div className="grid gap-2 sm:grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto] sm:items-start">
+      <div>
+        <input
+          aria-label={`Custom field ${n} name`}
+          autoComplete="off"
+          maxLength={CUSTOM_FIELD_NAME_MAX}
+          placeholder="Name"
+          disabled={disabled}
+          aria-invalid={nameError ? true : undefined}
+          {...nameRegistration}
+          className={fieldStyles}
+        />
+        {nameError && (
+          <p role="alert" className={fieldErrorStyles}>
+            {nameError}
+          </p>
+        )}
+      </div>
+      <div className="relative">
+        {masked ? (
+          // Not an input: a password input drops newlines, and the form
+          // would save the flattened value. The value stays in the form's
+          // state while the textarea is unmounted.
+          <div
+            role="textbox"
+            aria-label={`Custom field ${n} value (hidden)`}
+            aria-readonly="true"
+            className={`${fieldStyles} text-faint pr-12 tracking-[0.2em]`}
+          >
+            ••••••••
+          </div>
+        ) : (
+          <textarea {...valueProps} rows={1} className={`${fieldStyles} resize-y pr-12`} />
+        )}
+        {hidden && (
+          <button
+            type="button"
+            onClick={() => setShown(!shown)}
+            aria-label={shown ? `Hide custom field ${n}` : `Show custom field ${n}`}
+            className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
+          >
+            {shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
+          </button>
+        )}
+      </div>
+      <div className="flex items-center gap-1 sm:pt-1.5">
+        <label className="text-muted-foreground flex items-center gap-2 px-2 text-[12.5px]">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            {...hiddenRegistration}
+            className="accent-foreground size-4"
+          />
+          Hidden
+        </label>
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={disabled}
+          aria-label={`Remove custom field ${n}`}
+          className="text-faint hover:text-foreground hover:bg-muted flex size-9 items-center justify-center rounded-lg transition-colors"
+        >
+          <X size={15} strokeWidth={1.75} />
+        </button>
+      </div>
     </div>
   );
 }

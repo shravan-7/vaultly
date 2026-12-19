@@ -17,11 +17,23 @@ type CreateSecretRequest struct {
 	EnvironmentTag string            `json:"environmentTag"`
 	ExpiresAt      *time.Time        `json:"expiresAt"`
 	Fields         map[string]string `json:"fields" validate:"required"`
+	// CustomFields are named by the user, on any type (Slice 9.2).
+	CustomFields []CustomField `json:"customFields"`
+}
+
+// CustomField is a field the user names. Hidden ones are masked until
+// revealed. On the wire both ways.
+type CustomField struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Hidden bool   `json:"hidden"`
 }
 
 // UpdateSecretRequest is the PATCH body: any subset. Omitted fields are
 // unchanged; `"expiresAt": null` clears the expiry. Fields, when present,
-// replace the values (a new version if they differ).
+// replace the values (a new version if they differ). CustomFields, when
+// present, replace the custom fields (`[]` removes them); absent or null
+// keeps them.
 type UpdateSecretRequest struct {
 	Label          *string           `json:"label" validate:"omitempty,max=128"`
 	Description    *string           `json:"description" validate:"omitempty,max=1000"`
@@ -29,12 +41,13 @@ type UpdateSecretRequest struct {
 	EnvironmentTag *string           `json:"environmentTag"`
 	ExpiresAt      OptionalTime      `json:"expiresAt"`
 	Fields         map[string]string `json:"fields"`
+	CustomFields   *[]CustomField    `json:"customFields"`
 }
 
 // Empty reports whether the patch changes nothing.
 func (r *UpdateSecretRequest) Empty() bool {
 	return r.Label == nil && r.Description == nil && r.Tags == nil && r.EnvironmentTag == nil &&
-		!r.ExpiresAt.Set && r.Fields == nil
+		!r.ExpiresAt.Set && r.Fields == nil && r.CustomFields == nil
 }
 
 // OptionalTime tells an absent JSON field (Set false) from an explicit null
@@ -59,8 +72,8 @@ func (o *OptionalTime) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// SecretResponse is a secret on the wire. Fields is null unless the request
-// asked to reveal; list responses never carry it.
+// SecretResponse is a secret on the wire. Fields and CustomFields are null
+// unless the request asked to reveal; list responses never carry them.
 type SecretResponse struct {
 	ID             string   `json:"id"`
 	VaultID        string   `json:"vaultId"`
@@ -76,6 +89,7 @@ type SecretResponse struct {
 	ExpiringSoon         bool              `json:"expiringSoon"`
 	CurrentVersionNumber int               `json:"currentVersionNumber"`
 	Fields               map[string]string `json:"fields"`
+	CustomFields         []CustomField     `json:"customFields"`
 	CreatedBy            string            `json:"createdBy"`
 	CreatedAt            string            `json:"createdAt"`
 	UpdatedAt            string            `json:"updatedAt"`
@@ -111,6 +125,7 @@ type SecretVersionResponse struct {
 	VersionLabel   *string           `json:"versionLabel"`
 	IsCurrent      bool              `json:"isCurrent"`
 	Fields         map[string]string `json:"fields"`
+	CustomFields   []CustomField     `json:"customFields"`
 	CreatedBy      string            `json:"createdBy"`
 	CreatedByEmail string            `json:"createdByEmail"`
 	CreatedAt      string            `json:"createdAt"`
@@ -127,6 +142,9 @@ type FieldDiffResponse struct {
 	Status string  `json:"status"`
 	From   *string `json:"from"`
 	To     *string `json:"to"`
+	// Custom: a field the user named; Hidden: it's masked (Slice 9.2).
+	Custom bool `json:"custom"`
+	Hidden bool `json:"hidden"`
 }
 
 // VersionComparisonResponse is GET …/versions/compare.
@@ -141,6 +159,7 @@ type VersionComparisonResponse struct {
 type RestoreChangeResponse struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
+	Custom bool   `json:"custom"`
 }
 
 // RestorePreviewResponse is GET …/versions/{vid}/restore-preview: field

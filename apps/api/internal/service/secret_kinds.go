@@ -20,11 +20,15 @@ const (
 	SecretTypeEnvFile      SecretType = "env_file"
 	SecretTypeSSHKey       SecretType = "ssh_key"
 	SecretTypeDBCredential SecretType = "db_credential"
+	// SecretTypeSecureNote is text to keep safe, with nothing else to it
+	// (Slice 9.2).
+	SecretTypeSecureNote SecretType = "secure_note"
 )
 
 // SecretTypes lists every secret type, in display order.
 var SecretTypes = []SecretType{
 	SecretTypePassword, SecretTypeAPIKey, SecretTypeEnvFile, SecretTypeSSHKey, SecretTypeDBCredential,
+	SecretTypeSecureNote,
 }
 
 // Valid reports whether t is a known secret type.

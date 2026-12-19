@@ -5,8 +5,9 @@
 // Every other secret contributes one variable per value field, named
 // LABEL_FIELD in upper snake case ("Prod DB" password → PROD_DB_PASSWORD;
 // "Stripe" key → STRIPE_KEY); notes and the environment field are
-// descriptions, not configuration, and are left out. Two secrets giving
-// one name is an error rather than a silent choice.
+// descriptions, not configuration, and are left out, as are secure notes
+// whole. Custom fields give LABEL_NAME too, on any other type. Two secrets
+// giving one name is an error rather than a silent choice.
 package dotenv
 
 import (
@@ -23,17 +24,32 @@ type Secret struct {
 	Label  string
 	Type   string
 	Fields map[string]string
+	// Custom are the fields its people named, in order: each gives a
+	// variable like a type's own field does, none skipped.
+	Custom []Field
+}
+
+// Field is one named value.
+type Field struct {
+	Name  string
+	Value string
 }
 
 // EnvFileType is the secret type whose content is a .env file.
 const EnvFileType = "env_file"
 
+// SecureNoteType is the secret type that's prose: it gives no variables.
+const SecureNoteType = "secure_note"
+
 // skippedFields are descriptions, not configuration.
 var skippedFields = []string{"notes", "environment"}
 
 // Vars maps secrets to variables; it fails on a name two secrets share or
-// a variable name that can't be one.
-func Vars(secrets []Secret) (map[string]string, error) {
+// a variable name that can't be one. A custom field that can't give a
+// variable (its name makes no valid one, or the same one as another field
+// of its secret) is skipped instead, and named in skipped: one teammate's
+// "Código" mustn't stop every job that reads the vault.
+func Vars(secrets []Secret) (vars map[string]string, skipped []string, err error) {
 	out := map[string]string{}
 	from := map[string]string{}
 	add := func(name, value, label string) error {
@@ -48,29 +64,57 @@ func Vars(secrets []Secret) (map[string]string, error) {
 	}
 	for i := range secrets {
 		s := &secrets[i]
-		if s.Type == EnvFileType {
-			vars, err := Parse(s.Fields["content"])
-			if err != nil {
-				return nil, fmt.Errorf("secret %q: %w", s.Label, err)
-			}
-			for _, name := range sortedKeys(vars) {
-				if err := add(name, vars[name], s.Label); err != nil {
-					return nil, err
-				}
-			}
+		if s.Type == SecureNoteType {
 			continue
 		}
-		prefix := upperSnake(s.Label)
-		for _, field := range sortedKeys(s.Fields) {
-			if slices.Contains(skippedFields, field) || s.Fields[field] == "" {
-				continue
-			}
-			if err := add(prefix+"_"+upperSnake(field), s.Fields[field], s.Label); err != nil {
-				return nil, err
+		own, skip, err := secretVars(s)
+		if err != nil {
+			return nil, nil, err
+		}
+		skipped = append(skipped, skip...)
+		for j := range own {
+			if err := add(own[j].Name, own[j].Value, s.Label); err != nil {
+				return nil, nil, err
 			}
 		}
 	}
-	return out, nil
+	return out, skipped, nil
+}
+
+// secretVars are one secret's variables, in a stable order: an env file's
+// own, or LABEL_FIELD for each other field with a value, then LABEL_NAME
+// for each custom field with one.
+func secretVars(s *Secret) (out []Field, skipped []string, err error) {
+	prefix := upperSnake(s.Label)
+	if s.Type == EnvFileType {
+		vars, err := Parse(s.Fields["content"])
+		if err != nil {
+			return nil, nil, fmt.Errorf("secret %q: %w", s.Label, err)
+		}
+		for _, name := range sortedKeys(vars) {
+			out = append(out, Field{Name: name, Value: vars[name]})
+		}
+	} else {
+		for _, field := range sortedKeys(s.Fields) {
+			if !slices.Contains(skippedFields, field) && s.Fields[field] != "" {
+				out = append(out, Field{Name: prefix + "_" + upperSnake(field), Value: s.Fields[field]})
+			}
+		}
+	}
+	for i := range s.Custom {
+		c := &s.Custom[i]
+		if c.Value == "" {
+			continue
+		}
+		name := prefix + "_" + upperSnake(c.Name)
+		taken := slices.ContainsFunc(out, func(f Field) bool { return f.Name == name })
+		if upperSnake(c.Name) == "" || !validName(name) || taken {
+			skipped = append(skipped, fmt.Sprintf("%q field %q", s.Label, c.Name))
+			continue
+		}
+		out = append(out, Field{Name: name, Value: c.Value})
+	}
+	return out, skipped, nil
 }
 
 // upperSnake turns "Prod DB" into PROD_DB and "privateKey" into

@@ -237,6 +237,7 @@ const (
 	SecretTypeEnvFile      SecretType = "env_file"
 	SecretTypeSshKey       SecretType = "ssh_key"
 	SecretTypeDbCredential SecretType = "db_credential"
+	SecretTypeSecureNote   SecretType = "secure_note"
 )
 
 func (e *SecretType) Scan(src interface{}) error {

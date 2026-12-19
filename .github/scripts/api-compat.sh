@@ -63,9 +63,12 @@ if [ -n "$deleted" ]; then
 	sed 's/^/  /' <<<"$deleted"
 fi
 
-# Removing a schema component or a tag changes no request or response by
-# itself (a change that does is reported on the operation).
-needs_entry=$(jq -r '[(. // [])[] | select(.level >= 2 or ((.id | test("removed")) and (.id | test("^api-(schema|tag)-removed$") | not)))] | length' <<<"$changes")
+# What the policy calls compatible, oasdiff doesn't always: a new value in
+# a response's list of values (clients must handle ones they don't know).
+# And removing a schema component or a tag changes no request or response
+# by itself (a change that does is reported on the operation).
+compatible='^(response-property-enum-value-added|api-schema-removed|api-tag-removed)$'
+needs_entry=$(jq -r --arg ok "$compatible" '[(. // [])[] | select(.id | test($ok) | not) | select(.level >= 2 or (.id | test("removed")))] | length' <<<"$changes")
 early=$(jq -r '[(. // [])[] | select(.id | test("removed-(without-deprecation|before-sunset)"))] | length' <<<"$changes")
 if [ "${needs_entry:-0}" = 0 ] && [ -z "$deleted" ]; then
 	echo "No breaking changes to the API."

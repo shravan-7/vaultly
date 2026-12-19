@@ -1154,10 +1154,10 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#192](https://github.com/shravan-7/vaultly/issues/192)
 
 **Acceptance Criteria:**
-- [ ] A secure note type and custom fields (name, value, hidden or not) on every type, inside the same encrypted blob (ADR-002)
-- [ ] A password generator in the secret form: length, character sets, passphrase mode, using the browser's crypto
-- [ ] Old versions without custom fields still open and compare correctly
-- [ ] Unit and integration tests; E2E creates a note with a custom field
+- [x] A secure note type and custom fields (name, value, hidden or not) on every type, inside the same encrypted blob (ADR-002, ADR-069)
+- [x] A password generator in the secret form: length, character sets, passphrase mode, using the browser's crypto
+- [x] Old versions without custom fields still open and compare correctly
+- [x] Unit and integration tests; E2E creates a note with a custom field
 
 ### Slice 9.3: Instance Administration
 

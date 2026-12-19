@@ -389,10 +389,11 @@ func (a *App) get(ctx context.Context, args []string) error {
 
 // revealedJSON is get's --json output for a whole secret.
 type revealedJSON struct {
-	Vault  string            `json:"vault"`
-	Secret string            `json:"secret"`
-	Type   string            `json:"type"`
-	Fields map[string]string `json:"fields"`
+	Vault        string               `json:"vault"`
+	Secret       string               `json:"secret"`
+	Type         string               `json:"type"`
+	Fields       map[string]string    `json:"fields"`
+	CustomFields []client.CustomField `json:"customFields"`
 }
 
 // printSecret prints a revealed secret's fields, or the one asked for
@@ -406,7 +407,11 @@ func (a *App) printSecret(v *client.Vault, sec *client.Secret, field string, asJ
 		fmt.Fprintln(a.Stdout, sec.Fields[field])
 		return nil
 	case asJSON:
-		return a.printJSON(revealedJSON{Vault: v.Name, Secret: sec.Label, Type: sec.Type, Fields: sec.Fields})
+		custom := sec.CustomFields
+		if custom == nil {
+			custom = []client.CustomField{}
+		}
+		return a.printJSON(revealedJSON{Vault: v.Name, Secret: sec.Label, Type: sec.Type, Fields: sec.Fields, CustomFields: custom})
 	}
 	names := make([]string, 0, len(sec.Fields))
 	for k := range sec.Fields {
@@ -415,6 +420,11 @@ func (a *App) printSecret(v *client.Vault, sec *client.Secret, field string, asJ
 	sort.Strings(names)
 	for _, k := range names {
 		fmt.Fprintf(a.Stdout, "%s: %s\n", clean(k, false), clean(sec.Fields[k], true))
+	}
+	// Then the custom fields, in their order.
+	for i := range sec.CustomFields {
+		c := &sec.CustomFields[i]
+		fmt.Fprintf(a.Stdout, "%s: %s\n", clean(c.Name, false), clean(c.Value, true))
 	}
 	return nil
 }
@@ -525,24 +535,33 @@ func (a *App) vaultVars(ctx context.Context, s *session, names []string, allowUn
 			if err != nil {
 				return nil, fmt.Errorf("%s/%s: %w", v.Name, list[i].Label, err)
 			}
-			all = append(all, dotenv.Secret{Label: revealed.Label, Type: revealed.Type, Fields: revealed.Fields})
+			ds := dotenv.Secret{Label: revealed.Label, Type: revealed.Type, Fields: revealed.Fields}
+			for j := range revealed.CustomFields {
+				c := &revealed.CustomFields[j]
+				ds.Custom = append(ds.Custom, dotenv.Field{Name: c.Name, Value: c.Value})
+			}
+			all = append(all, ds)
 		}
 	}
-	return checkedVars(all, allowUnsafe)
+	vars, skipped, checkErr := checkedVars(all, allowUnsafe)
+	for _, s := range skipped {
+		fmt.Fprintf(a.Stderr, "vaultly: skipping custom field %s: it gives no usable variable name\n", clean(s, false))
+	}
+	return vars, checkErr
 }
 
 // checkedVars maps secrets to variables, refusing unsafe names unless
 // allowed.
-func checkedVars(all []dotenv.Secret, allowUnsafe bool) (map[string]string, error) {
-	vars, err := dotenv.Vars(all)
+func checkedVars(all []dotenv.Secret, allowUnsafe bool) (vars map[string]string, skipped []string, err error) {
+	vars, skipped, err = dotenv.Vars(all)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if unsafe := dotenv.Unsafe(vars); len(unsafe) > 0 && !allowUnsafe {
-		return nil, fmt.Errorf("refusing to set %s from a vault: such variables make programs load or run other code. "+
+		return nil, nil, fmt.Errorf("refusing to set %s from a vault: such variables make programs load or run other code. "+
 			"If you trust everyone who can edit these vaults, pass --allow-unsafe-env", clean(strings.Join(unsafe, ", "), false))
 	}
-	return vars, nil
+	return vars, skipped, nil
 }
 
 func (a *App) findSecret(ctx context.Context, s *session, vaultName, secretName string) (client.Vault, client.Secret, error) {

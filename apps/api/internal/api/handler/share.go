@@ -231,8 +231,8 @@ func toPublicShare(l *service.ShareLink, fields service.SecretFields) dto.Public
 	out := dto.PublicShareResponse{
 		PasswordProtected: l.PasswordProtected(),
 		ExpiresAt:         formatTime(l.ExpiresAt),
-		Fields:            fields,
 	}
+	out.Fields, out.CustomFields = wireFields(fields)
 	if l.SecretType != "" {
 		secretType := string(l.SecretType)
 		out.SecretType, out.SecretLabel = &secretType, &l.SecretLabel

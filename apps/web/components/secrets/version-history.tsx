@@ -32,12 +32,13 @@ import {
   type VersionComparison,
   type Vault,
 } from "@/types";
-import { OpenedSheet } from "./opened-sheet";
+import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 
 const NO_VERSION_FILTER = { q: "", from: "", to: "" };
 
 /** A field's display name for a secret's type ("Private key", not "privateKey"). */
-function fieldLabel(secret: Secret, name: string): string {
+function fieldLabel(secret: Secret, name: string, custom = false): string {
+  if (custom) return name; // a custom field is called what its author called it
   return secretTypeSpec(secret.type).fields.find((f) => f.name === name)?.label ?? name;
 }
 
@@ -318,10 +319,14 @@ function RestorePreviewList({
           <span className="block">These fields would change:</span>
           <ul aria-label="Fields that would change" className="mt-1 space-y-1">
             {data.changes.map((c) => (
-              <li key={c.name} className="flex items-center gap-2">
+              <li
+                key={`${c.custom ? "custom" : "field"}:${c.name}`}
+                className="flex items-center gap-2"
+              >
                 <span className="text-foreground font-mono tabular-nums">
-                  {fieldLabel(secret, c.name)}
+                  {fieldLabel(secret, c.name, c.custom)}
                 </span>
+                {c.custom && <CustomMark />}
                 <span
                   className={`rounded-sm border px-1.5 font-mono text-[11px] uppercase tabular-nums ${STATUS_STYLE[c.status]}`}
                 >
@@ -491,8 +496,18 @@ function CompareDialog({
             </thead>
             <tbody className="divide-border-subtle divide-y">
               {result.fields.map((f) => (
-                <tr key={f.name} className={f.status === "unchanged" ? "" : "bg-amber-500/5"}>
-                  <td className="py-2 pr-3 align-top">{fieldLabel(secret, f.name)}</td>
+                <tr
+                  key={`${f.custom ? "custom" : "field"}:${f.name}`}
+                  className={f.status === "unchanged" ? "" : "bg-amber-500/5"}
+                >
+                  <td className="py-2 pr-3 align-top break-words">
+                    {fieldLabel(secret, f.name, f.custom)}
+                    {f.custom && (
+                      <span className="ml-2">
+                        <CustomMark hidden={f.hidden} />
+                      </span>
+                    )}
+                  </td>
                   <Cell value={f.from} revealed={result.revealed} present={f.status !== "added"} />
                   <Cell value={f.to} revealed={result.revealed} present={f.status !== "removed"} />
                   <td className="py-2 align-top">
@@ -527,6 +542,15 @@ function CompareDialog({
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Marks a custom field (Slice 9.2) among the type's own. */
+function CustomMark({ hidden = false }: { hidden?: boolean }) {
+  return (
+    <span className="text-faint font-mono text-[10.5px] tracking-normal normal-case">
+      {hidden ? "custom · hidden" : "custom"}
+    </span>
   );
 }
 
@@ -567,12 +591,12 @@ function ViewVersionDialog({
   onClose: () => void;
 }) {
   const reveal = useRevealVersion(vaultId, secret.id);
-  const [values, setValues] = useState<Record<string, string> | null>(null);
+  const [values, setValues] = useState<OpenedValues | null>(null);
 
   const open = async () => {
     try {
       const revealed = await reveal.mutateAsync(version.id);
-      setValues(revealed.fields ?? {});
+      setValues({ fields: revealed.fields ?? {}, customFields: revealed.customFields ?? [] });
     } catch (err) {
       toast.error("Couldn't open this version", getErrorMessage(err));
     }
@@ -589,7 +613,8 @@ function ViewVersionDialog({
       {values ? (
         <OpenedSheet
           spec={secretTypeSpec(secret.type)}
-          values={values}
+          values={values.fields}
+          customFields={values.customFields}
           note="opened · closes with this dialog"
         />
       ) : (

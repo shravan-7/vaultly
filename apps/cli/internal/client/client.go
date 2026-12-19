@@ -263,6 +263,16 @@ type Secret struct {
 	Status         string            `json:"status"`
 	UpdatedAt      string            `json:"updatedAt"`
 	Fields         map[string]string `json:"fields,omitempty"`
+	// CustomFields are the fields its people named (API 0.4), in order.
+	CustomFields []CustomField `json:"customFields,omitempty"`
+}
+
+// CustomField is a field a secret's people named; Hidden ones are masked in
+// the web app, which the CLI, printing only what it's asked for, ignores.
+type CustomField struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Hidden bool   `json:"hidden"`
 }
 
 // perPage is how many items one list request asks for: the API's most.

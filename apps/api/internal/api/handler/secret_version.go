@@ -43,11 +43,11 @@ func toVersionResponse(v *service.SecretVersionView, fields service.SecretFields
 		VersionNumber:  v.Number,
 		VersionLabel:   v.Label,
 		IsCurrent:      v.IsCurrent,
-		Fields:         fields,
 		CreatedBy:      v.CreatedBy.String(),
 		CreatedByEmail: v.CreatedByEmail,
 		CreatedAt:      formatTime(v.CreatedAt),
 	}
+	out.Fields, out.CustomFields = wireFields(fields)
 	if v.RestoredFromID != nil {
 		id := v.RestoredFromID.String()
 		out.RestoredFromVersionID, out.RestoredFromVersionNumber = &id, v.RestoredFromNumber
@@ -217,7 +217,9 @@ func (h *SecretVersionHandler) Compare(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range cmp.Fields {
 		f := &cmp.Fields[i]
-		out.Fields[i] = dto.FieldDiffResponse{Name: f.Name, Status: string(f.Status), From: f.From, To: f.To}
+		out.Fields[i] = dto.FieldDiffResponse{
+			Name: f.Name, Status: string(f.Status), From: f.From, To: f.To, Custom: f.Custom, Hidden: f.Hidden,
+		}
 	}
 	response.Success(w, http.StatusOK, out)
 }
@@ -240,7 +242,8 @@ func (h *SecretVersionHandler) RestorePreview(w http.ResponseWriter, r *http.Req
 		Changes: make([]dto.RestoreChangeResponse, len(preview.Changes)),
 	}
 	for i := range preview.Changes {
-		out.Changes[i] = dto.RestoreChangeResponse{Name: preview.Changes[i].Name, Status: string(preview.Changes[i].Status)}
+		c := &preview.Changes[i]
+		out.Changes[i] = dto.RestoreChangeResponse{Name: c.Name, Status: string(c.Status), Custom: c.Custom}
 	}
 	response.Success(w, http.StatusOK, out)
 }

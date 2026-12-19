@@ -28,7 +28,7 @@
 
 | Asset                                               | Sensitivity | Where Stored                                         |
 | --------------------------------------------------- | ----------- | ---------------------------------------------------- |
-| Secret values (passwords, API keys, SSH keys, etc.) | Critical    | `secret_versions.fields_enc` — AES-256-GCM encrypted |
+| Secret values (passwords, API keys, SSH keys, notes, custom fields) | Critical    | `secret_versions.fields_enc` — AES-256-GCM encrypted; custom field names too (ADR-069) |
 | TOTP secrets                                        | Critical    | `users.totp_secret_enc` — AES-256-GCM encrypted      |
 | OAuth tokens                                        | High        | `oauth_accounts.*_token_enc` — AES-256-GCM encrypted |
 | Master encryption key                               | Critical    | Environment variable only — never in DB              |

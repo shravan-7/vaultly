@@ -193,6 +193,10 @@ type FieldDiff struct {
 	Name     string
 	Status   FieldStatus
 	From, To *string
+	// Custom marks a field the user named (Slice 9.2); Hidden is whether
+	// it's masked, as of the later version that has it. A custom field
+	// whose value is the same but is now hidden, or shown, has changed.
+	Custom, Hidden bool
 }
 
 // VersionComparison is two versions of a secret, field by field.
@@ -247,14 +251,75 @@ func diffField(name string, from, to SecretFields, withValues bool) FieldDiff {
 	return d
 }
 
-// diffFields compares two versions' values, field by field.
-func diffFields(secretType SecretType, from, to SecretFields, withValues bool) []FieldDiff {
-	names := diffNames(secretType, from, to)
-	out := make([]FieldDiff, len(names))
+// diffFields compares two versions' values, field by field: the type's
+// own fields, then the custom ones. A version from before custom fields
+// has none.
+func diffFields(secretType SecretType, from, to SecretFields, withValues bool) ([]FieldDiff, error) {
+	fromStd, fromCustom, err := SplitSecretFields(from)
+	if err != nil {
+		return nil, err
+	}
+	toStd, toCustom, err := SplitSecretFields(to)
+	if err != nil {
+		return nil, err
+	}
+	names := diffNames(secretType, fromStd, toStd)
+	out := make([]FieldDiff, len(names), len(names)+len(fromCustom)+len(toCustom))
 	for i, n := range names {
-		out[i] = diffField(n, from, to, withValues)
+		out[i] = diffField(n, fromStd, toStd, withValues)
+	}
+	return append(out, diffCustom(fromCustom, toCustom, withValues)...), nil
+}
+
+// diffCustom compares custom fields by name, in the earlier version's
+// order, then the later one's new names.
+func diffCustom(from, to []CustomField, withValues bool) []FieldDiff {
+	find := func(list []CustomField, name string) (CustomField, bool) {
+		i := slices.IndexFunc(list, func(c CustomField) bool { return c.Name == name })
+		if i < 0 {
+			return CustomField{}, false
+		}
+		return list[i], true
+	}
+	var names []string
+	for _, list := range [][]CustomField{from, to} {
+		for i := range list {
+			if !slices.Contains(names, list[i].Name) {
+				names = append(names, list[i].Name)
+			}
+		}
+	}
+	out := make([]FieldDiff, 0, len(names))
+	for _, name := range names {
+		f, inFrom := find(from, name)
+		t, inTo := find(to, name)
+		d := FieldDiff{Name: name, Custom: true, Hidden: t.Hidden, Status: customStatus(&f, &t, inFrom, inTo)}
+		if !inTo {
+			d.Hidden = f.Hidden
+		}
+		if withValues && inFrom {
+			d.From = &f.Value
+		}
+		if withValues && inTo {
+			d.To = &t.Value
+		}
+		out = append(out, d)
 	}
 	return out
+}
+
+// customStatus is how one custom field changed; showing or hiding it is a
+// change too.
+func customStatus(f, t *CustomField, inFrom, inTo bool) FieldStatus {
+	switch {
+	case inFrom && !inTo:
+		return FieldRemoved
+	case !inFrom && inTo:
+		return FieldAdded
+	case f.Value != t.Value || f.Hidden != t.Hidden:
+		return FieldChanged
+	}
+	return FieldUnchanged
 }
 
 // CompareVersions compares two versions of a secret, field by field (Slice
@@ -278,10 +343,14 @@ func (s *SecretService) CompareVersions(ctx context.Context, ref SecretRef, from
 	if err != nil {
 		return VersionComparison{}, err
 	}
+	diffs, err := diffFields(secret.Type, fromFields, toFields, reveal)
+	if err != nil {
+		return VersionComparison{}, err
+	}
 	cmp := VersionComparison{
 		From:     SecretVersionView{SecretVersion: from, IsCurrent: from.Number == secret.CurrentVersion},
 		To:       SecretVersionView{SecretVersion: to, IsCurrent: to.Number == secret.CurrentVersion},
-		Fields:   diffFields(secret.Type, fromFields, toFields, reveal),
+		Fields:   diffs,
 		Revealed: reveal,
 	}
 	cmp.From.FieldsEnc, cmp.To.FieldsEnc = "", ""
@@ -305,6 +374,7 @@ func (s *SecretService) openVersion(ctx context.Context, ref SecretRef, id uuid.
 type RestoreChange struct {
 	Name   string
 	Status FieldStatus
+	Custom bool
 }
 
 // RestorePreview is what restoring a version would change against the
@@ -351,10 +421,13 @@ func (s *SecretService) PreviewRestore(ctx context.Context, ref SecretRef, versi
 	preview.Source.FieldsEnc, preview.Current.FieldsEnc = "", ""
 	// Restoring turns the current values into the source's: a field only the
 	// source has is added, one only the current has is removed.
-	diffs := diffFields(secret.Type, currentFields, sourceFields, false)
+	diffs, err := diffFields(secret.Type, currentFields, sourceFields, false)
+	if err != nil {
+		return RestorePreview{}, err
+	}
 	for i := range diffs {
 		if d := &diffs[i]; d.Status != FieldUnchanged {
-			preview.Changes = append(preview.Changes, RestoreChange{Name: d.Name, Status: d.Status})
+			preview.Changes = append(preview.Changes, RestoreChange{Name: d.Name, Status: d.Status, Custom: d.Custom})
 		}
 	}
 	return preview, nil

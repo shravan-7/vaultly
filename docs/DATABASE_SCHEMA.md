@@ -79,6 +79,7 @@ CREATE TYPE secret_type AS ENUM (
     'ssh_key',
     'db_credential'
 );
+-- 000041 adds 'secure_note' (Slice 9.2, ADR-069).
 
 CREATE TYPE secret_status AS ENUM ('active', 'expired', 'trashed');
 
@@ -603,6 +604,14 @@ The `fields_enc` column stores `"v2:k<key id>:" + base64(12-byte-nonce || cipher
 
 // type = db_credential
 { "host": "db.example.com", "port": "5432", "database": "myapp", "username": "app_user", "password": "s3cr3t", "sslMode": "require", "notes": "" }
+
+// type = secure_note
+{ "content": "Safe combination: ..." }
+
+// any type, with custom fields (Slice 9.2, ADR-069): the list rides in the
+// same map under "$custom", as a JSON string; absent when there are none
+{ "password": "s3cr3t", "username": "admin", "url": "", "notes": "",
+  "$custom": "[{\"name\":\"PIN\",\"value\":\"1234\",\"hidden\":true}]" }
 ```
 
 ---

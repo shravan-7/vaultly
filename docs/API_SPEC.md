@@ -1603,13 +1603,14 @@ that vault (else `404`). Implemented in Slice 1.4 (ADR-032).
   "expiresAt": "2026-12-01T00:00:00Z",
   "currentVersionNumber": 3,
   "fields": null,
+  "customFields": null,
   "createdBy": "uuid",
   "createdAt": "2026-05-16T10:00:00Z",
   "updatedAt": "2026-05-16T10:00:00Z"
 }
 ```
 
-`fields` is `null` in every response except a reveal. `status` is the
+`fields` and `customFields` are `null` in every response except a reveal. `status` is the
 effective status: `expired` as soon as `expiresAt` passes (ADR-034).
 
 **Fields per type** (unknown fields are rejected; absent optional fields are
@@ -1622,7 +1623,22 @@ stored as `""`; each value ≤ 64 KiB):
 | `env_file`      | `environment`, `content`                                               | `content`            |
 | `ssh_key`       | `privateKey`, `publicKey`, `passphrase`, `host`, `username`            | `privateKey`         |
 | `db_credential` | `host`, `port`, `database`, `username`, `password`, `sslMode`, `notes` | `host`, `password`   |
+| `secure_note`   | `content`                                                              | `content`            |
 
+`secure_note` was added in 0.4.0 (Slice 9.2). More types may come; a client
+should show a type it doesn't know rather than fail (API_STABILITY.md).
+
+**Custom fields** (Slice 9.2, ADR-069): any secret can also carry up to 20
+fields its people name, `customFields: [{"name", "value", "hidden"}]`, in
+the order given. They're encrypted in the same blob as `fields`, so they
+version, compare, share and export with it. A name is trimmed, 1–64
+characters on one line, unique on the secret ignoring case, and not one of
+the type's own field names (ignoring case); a value is ≤ 64 KiB of UTF-8.
+`hidden` asks clients to mask the value until someone chooses to see it;
+the API returns it either way. On reveal, a secret without custom fields
+gives `[]`; a one-field reveal (`field=`) gives `null`, with the field in
+`fields`. A request body is at most 1 MiB in all, so not every value can be at
+its maximum at once. Errors name the offender, e.g. `customFields[1].name`.
 **Metadata rules:** `label` 1–128 characters on one line; `description` ≤
 1000; `tags` ≤ 20, each lowercased, trimmed, deduplicated and matching
 `^[a-z0-9][a-z0-9._-]{0,31}$`; `environmentTag` one of `production`,
@@ -1748,7 +1764,8 @@ All value fields are encrypted server-side before storage.
     "key": "sk_live_...",
     "environment": "production",
     "notes": ""
-  }
+  },
+  "customFields": [{ "name": "Account ID", "value": "acct_123", "hidden": false }]
 }
 ```
 
@@ -1764,7 +1781,7 @@ All value fields are encrypted server-side before storage.
 **Role:** any member; `?reveal=true` needs `reveal_secrets` (owner, admin, member, reader; ADR-042, ADR-065)
 **Tokens:** yes
 
-**Query params:** `reveal=true` to receive the decrypted `fields`; `field=<name>` to receive one field only (implies reveal, Slice 8.1).
+**Query params:** `reveal=true` to receive the decrypted `fields` and `customFields`; `field=<name>` to receive one field only (implies reveal, Slice 8.1): the type's own field of that name, else the custom field of exactly that name, returned in `fields`.
 
 Without `reveal`, the secret object with `fields: null`. With `reveal=true`,
 the same object with `fields` filled in, sent with `Cache-Control: no-store`.
@@ -1786,8 +1803,10 @@ its metadata when one field was read.
 **Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
 Any subset of `label`, `description`, `tags`, `environmentTag`, `expiresAt`
-(`null` clears it) and `fields`. `fields` replaces the values: if they differ
-from the current version, a new version is created (the type can't change).
+(`null` clears it), `fields` and `customFields`. `fields` replaces the
+values and `customFields` the custom fields (`[]` removes them; absent or
+`null` keeps them): if the result differs from the current version, a new
+version is created (the type can't change).
 Metadata-only edits don't create versions. An empty body is a
 `validation_error`.
 
@@ -1981,14 +2000,18 @@ the response. An empty value counts as an absent field.
     "to": { "id": "uuid", "versionNumber": 3 },
     "revealed": false,
     "fields": [
-      { "name": "password", "status": "changed", "from": null, "to": null },
-      { "name": "notes", "status": "added", "from": null, "to": null }
+      { "name": "password", "status": "changed", "from": null, "to": null, "custom": false, "hidden": false },
+      { "name": "notes", "status": "added", "from": null, "to": null, "custom": false, "hidden": false },
+      { "name": "PIN", "status": "changed", "from": null, "to": null, "custom": true, "hidden": true }
     ]
   }
 }
 ```
 
-`status` is `added`, `removed`, `changed` or `unchanged`. With `reveal=true`,
+`status` is `added`, `removed`, `changed` or `unchanged`. The type's own fields
+come first, then custom fields (`custom: true`), compared by name; a version from
+before custom fields has none. `hidden` is the custom field's, from the later
+version that has it, and hiding or showing a field alone is `changed`. With `reveal=true`,
 `from` and `to` hold the values (null on a side that lacks the field) and the
 response is `no-store`. Each comparison is audited once as
 `secret.versions_compared` (both version numbers, whether values were revealed),
@@ -2004,7 +2027,7 @@ The fields restoring this version would change against the current one: names an
 `added`/`removed`/`changed` only, never values.
 
 ```json
-{ "data": { "source": { }, "current": { }, "changes": [{ "name": "password", "status": "changed" }] } }
+{ "data": { "source": { }, "current": { }, "changes": [{ "name": "password", "status": "changed", "custom": false }] } }
 ```
 
 **Errors:** `404` (not a version of this secret, or the secret is trashed), `409`

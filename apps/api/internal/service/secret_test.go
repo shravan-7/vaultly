@@ -86,6 +86,7 @@ func TestSecret_AllTypesRoundTrip(t *testing.T) {
 		service.SecretTypeEnvFile:      {"environment": "staging", "content": "A=1\nB=2\n"},
 		service.SecretTypeSSHKey:       {"privateKey": "-----BEGIN OPENSSH PRIVATE KEY-----\nxyz", "host": "10.0.0.1"},
 		service.SecretTypeDBCredential: {"host": "db.test", "port": "5432", "username": "app", "password": "dbpw"},
+		service.SecretTypeSecureNote:   {"content": "Safe combination: 12-34-56\nBehind the painting."},
 	}
 	for typ, fields := range cases {
 		t.Run(string(typ), func(t *testing.T) {

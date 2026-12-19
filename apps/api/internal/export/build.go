@@ -23,6 +23,16 @@ type Secret struct {
 	ExpiresAt      *time.Time        `json:"expiresAt,omitempty"`
 	Version        int               `json:"version"`
 	Fields         map[string]string `json:"fields"`
+	// CustomFields are the fields the user named (Slice 9.2), in order;
+	// left out when there are none.
+	CustomFields []CustomField `json:"customFields,omitempty"`
+}
+
+// CustomField is a field the user named; Hidden ones are masked in the app.
+type CustomField struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Hidden bool   `json:"hidden"`
 }
 
 // Document is the JSON inside the ZIP.
