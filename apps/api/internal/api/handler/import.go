@@ -18,6 +18,7 @@ import (
 
 // ImportService is the consumer-owned port for imports (Slice 9.1).
 type ImportService interface {
+	CanImport(ctx context.Context, workspaceID, vaultID uuid.UUID) error
 	PreviewImport(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, rows []service.ImportRow, problems []service.ImportProblem) (service.ImportPlan, error)
 	Import(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, vaultName, format string, rows []service.ImportRow, problems []service.ImportProblem) (service.ImportPlan, error)
 }
@@ -109,6 +110,11 @@ func (h *ImportHandler) read(w http.ResponseWriter, r *http.Request) (importInpu
 		return in, false
 	}
 	in.workspaceID, in.userID = ws.ID, userID
+	// Who may import is known before the body is read or parsed.
+	if err = h.imports.CanImport(r.Context(), in.workspaceID, in.vaultID); err != nil {
+		h.fail(w, err)
+		return in, false
+	}
 	if !bindJSONUpTo(w, r, &in.req, maxImportBodyBytes) {
 		return in, false
 	}

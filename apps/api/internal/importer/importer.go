@@ -84,6 +84,15 @@ func fail(format string, args ...any) error { return &Error{Reason: fmt.Sprintf(
 // fieldContent is the content field of env files and secure notes.
 const fieldContent = "content"
 
+// MaxColumns is the most columns a CSV may have.
+const MaxColumns = 200
+
+// tooMany is the error for a file with more secrets than an import takes,
+// raised while reading so a huge file stops early.
+func tooMany() error {
+	return fail("the file holds more than %d secrets; split it", service.MaxImportRows)
+}
+
 // MaxContentBytes is the largest file Parse takes.
 const MaxContentBytes = 4 << 20
 
@@ -126,38 +135,39 @@ func IsError(err error) (*Error, bool) {
 // clash: with one of the type's own fields, or another custom field
 // (ignoring case, as the service does). A clash gets " 2", " 3"… rather
 // than failing the row over a name.
+//
+// It stops collecting one past the service's limit: that row is refused
+// anyway ("can hold at most 20"), and a file with thousands of columns
+// costs no more than one with 21.
 type customFields struct {
-	taken []string
+	taken map[string]bool // lowercased
 	list  []service.CustomField
 }
 
 func newCustomFields(t service.SecretType) *customFields {
-	return &customFields{taken: service.SecretTypeFields(t)}
+	c := &customFields{taken: map[string]bool{}}
+	for _, f := range service.SecretTypeFields(t) {
+		c.taken[strings.ToLower(f)] = true
+	}
+	return c
 }
 
 func (c *customFields) add(name, value string, hidden bool) {
-	if value == "" {
+	if value == "" || len(c.list) > service.SecretMaxCustomFields {
 		return
 	}
-	name = oneLine(name, service.CustomFieldNameMaxLen-3)
+	// Room for a suffix: with at most 21 fields and a type's handful, it's
+	// never past " 99".
+	name = oneLine(name, service.CustomFieldNameMaxLen-4)
 	if name == "" {
 		name = "Field"
 	}
 	unique := name
-	for n := 2; c.has(unique); n++ {
+	for n := 2; c.taken[strings.ToLower(unique)]; n++ {
 		unique = fmt.Sprintf("%s %d", name, n)
 	}
-	c.taken = append(c.taken, unique)
+	c.taken[strings.ToLower(unique)] = true
 	c.list = append(c.list, service.CustomField{Name: unique, Value: value, Hidden: hidden})
-}
-
-func (c *customFields) has(name string) bool {
-	for _, t := range c.taken {
-		if strings.EqualFold(t, name) {
-			return true
-		}
-	}
-	return false
 }
 
 // oneLine is s trimmed, on one line, cut to at most n runes.

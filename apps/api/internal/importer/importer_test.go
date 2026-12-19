@@ -189,3 +189,49 @@ func TestUnknownFormat(t *testing.T) {
 	_, ok := importer.IsError(err)
 	assert.True(t, ok)
 }
+
+// Hostile files stop early and cost little (review of #231).
+func TestBounds(t *testing.T) {
+	tooMany := func(t *testing.T, format importer.Format, content string) {
+		t.Helper()
+		_, err := importer.Parse(format, content, &importer.Options{EnvMode: importer.EnvAsVariables})
+		e, ok := importer.IsError(err)
+		require.True(t, ok, "%v", err)
+		assert.Contains(t, e.Reason, "more than")
+	}
+	t.Run("env lines", func(t *testing.T) {
+		tooMany(t, importer.FormatEnv, strings.Repeat("junk\n", service.MaxImportRows+5))
+	})
+	t.Run("csv rows", func(t *testing.T) {
+		tooMany(t, importer.FormatOnePassword, "Title,Password\n"+strings.Repeat("a,b\n", service.MaxImportRows+5))
+	})
+	t.Run("csv columns", func(t *testing.T) {
+		tooMany(t, importer.FormatCSV, strings.Repeat("a,", importer.MaxColumns+1)+"a\n")
+	})
+	t.Run("bitwarden items", func(t *testing.T) {
+		items := strings.TrimSuffix(strings.Repeat(`{"type":2,"name":"n","notes":"x"},`, service.MaxImportRows+1), ",")
+		tooMany(t, importer.FormatBitwarden, `{"items":[`+items+`]}`)
+	})
+
+	t.Run("a long multi-line value is linear", func(t *testing.T) {
+		content := "A=\"" + strings.Repeat("line\n", 500_000) + "\"\n"
+		res, err := importer.Parse(importer.FormatEnv, content, &importer.Options{EnvMode: importer.EnvAsVariables})
+		require.NoError(t, err)
+		require.Len(t, res.Rows, 1)
+		assert.Len(t, res.Rows[0].Input.Fields["key"], 500_000*5)
+	})
+
+	t.Run("duplicate names stay within the limit", func(t *testing.T) {
+		long := strings.Repeat("n", service.CustomFieldNameMaxLen)
+		header := "Title,Password" + strings.Repeat(","+long, 30)
+		row := "x,y" + strings.Repeat(",v", 30)
+		res, err := importer.Parse(importer.FormatOnePassword, header+"\n"+row+"\n", nil)
+		require.NoError(t, err)
+		custom := res.Rows[0].Input.CustomFields
+		assert.Len(t, custom, service.SecretMaxCustomFields+1, "one past the limit, so the service refuses the row")
+		for _, c := range custom {
+			assert.LessOrEqual(t, len([]rune(c.Name)), service.CustomFieldNameMaxLen)
+		}
+		assert.True(t, strings.HasSuffix(custom[12].Name, " 13"))
+	})
+}

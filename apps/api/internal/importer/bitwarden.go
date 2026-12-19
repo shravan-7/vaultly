@@ -75,6 +75,9 @@ func parseBitwarden(content string) (Result, error) {
 	if doc.Items == nil {
 		return Result{}, fail("this isn't a Bitwarden JSON export: it has no items")
 	}
+	if len(*doc.Items) > service.MaxImportRows {
+		return Result{}, tooMany()
+	}
 	folders := map[string]string{}
 	for i := range doc.Folders {
 		folders[doc.Folders[i].ID] = doc.Folders[i].Name

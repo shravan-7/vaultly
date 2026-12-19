@@ -138,6 +138,7 @@ function ImportForm({ vault }: { vault: Vault }) {
   }, [mutateAsync, req]);
 
   const pickFormat = (next: ImportFormat) => {
+    asked.current++; // a preview still on its way is for the old choice
     setFormat(next);
     setContent(null);
     setFileName("");
@@ -148,6 +149,7 @@ function ImportForm({ vault }: { vault: Vault }) {
   };
 
   const pickFile = async (file: File | undefined) => {
+    asked.current++;
     setFileError(null);
     setPlan(null);
     setPlanError(null);
@@ -163,7 +165,7 @@ function ImportForm({ vault }: { vault: Vault }) {
       return;
     }
     setFileName(file.name);
-    if (format === "env" && !label) setLabel(file.name);
+    if (format === "env" && !label) setLabel(file.name.slice(0, 128));
     setContent(await file.text());
   };
 
@@ -440,11 +442,20 @@ function ColumnMapping({
       className={`${fieldStyles} mt-2`}
     >
       <option value={NO_COLUMN}>{none}</option>
-      {headers.map((h, i) => (
-        <option key={`${i}:${h}`} value={h}>
-          {h || `Column ${i + 1}`}
-        </option>
-      ))}
+      {headers.map((h, i) => {
+        // Columns are mapped by name: one without a name, or with the
+        // name of an earlier one, can't be told apart.
+        const unusable = h.trim() === "" || headers.indexOf(h) !== i;
+        return (
+          <option key={`${i}:${h}`} value={unusable ? `#${i}` : h} disabled={unusable}>
+            {h.trim() === ""
+              ? `Column ${i + 1} (no name)`
+              : unusable
+                ? `${h} (column ${i + 1}, a repeated name)`
+                : h}
+          </option>
+        );
+      })}
     </select>
   );
 

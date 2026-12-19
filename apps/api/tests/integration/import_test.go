@@ -83,6 +83,8 @@ func TestImport_RefusesAndLimits(t *testing.T) {
 
 	res := e.as(t, "viewer", http.MethodPost, path+"/preview", ok)
 	assert.Equal(t, http.StatusForbidden, res.statusCode, "needs edit_secrets")
+	res = e.as(t, "viewer", http.MethodPost, path+"/preview", map[string]any{"format": "bitwarden", "content": "not read"})
+	assert.Equal(t, http.StatusForbidden, res.statusCode, "refused before the file is read")
 
 	res = e.as(t, "owner", http.MethodPost, path, map[string]any{"format": "bitwarden", "content": `{"encrypted": true}`})
 	require.Equal(t, http.StatusBadRequest, res.statusCode)

@@ -53,8 +53,10 @@ bulk, in a plain-text file.
      renamed (`URL 2`), not refused.
 
 5. **Limits.** `edit_secrets` and access to the vault, as for one secret;
-   people only, not tokens. UTF-8, 4 MiB, 1000 secrets; an 8 MiB body for
-   these two routes only.
+   people only, not tokens, checked before the body is read. UTF-8, 4 MiB,
+   1000 secrets, 200 CSV columns; an 8 MiB body for these two routes only.
+   The parsers stop as soon as a limit is passed and do linear work per
+   byte, so a hostile file costs no more than a large honest one.
 
 ## Consequences
 

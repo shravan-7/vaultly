@@ -11,7 +11,10 @@ import (
 // (apps/cli/internal/dotenv): NAME=value lines, # comments, an optional
 // "export ", and 'single' or "double" quoted values that may span lines.
 func parseEnv(content string, opts *Options) (Result, error) {
-	vars, problems := envVars(content)
+	vars, problems, err := envVars(content)
+	if err != nil {
+		return Result{}, err
+	}
 	switch opts.EnvMode {
 	case EnvAsFile, "":
 		label := oneLine(opts.Label, 128)
@@ -60,9 +63,12 @@ type envVar struct {
 
 // envVars reads every line it can; a line it can't is a problem, and
 // reading goes on at the next one.
-func envVars(content string) (vars []envVar, problems []service.ImportProblem) {
+func envVars(content string) (vars []envVar, problems []service.ImportProblem, err error) {
 	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
 	for i := 0; i < len(lines); i++ {
+		if len(vars)+len(problems) > service.MaxImportRows {
+			return nil, nil, tooMany()
+		}
 		text := strings.TrimLeft(lines[i], " \t")
 		if strings.TrimSpace(text) == "" || strings.HasPrefix(text, "#") {
 			continue
@@ -82,7 +88,7 @@ func envVars(content string) (vars []envVar, problems []service.ImportProblem) {
 		vars = append(vars, envVar{line: i + 1, name: name, value: v})
 		i += used
 	}
-	return vars, problems
+	return vars, problems, nil
 }
 
 func validEnvName(name string) bool {
@@ -115,17 +121,17 @@ func envValue(value string, following []string) (v string, used int, err error) 
 			used++
 		}
 	case strings.HasPrefix(value, `"`):
-		v, more := envDoubleQuoted(value[1:])
+		part, more := envDoubleQuoted(value[1:])
+		parts := []string{part}
 		for more {
 			if used == len(following) {
 				return "", 0, errDoubleQuote
 			}
-			var rest string
-			rest, more = envDoubleQuoted(following[used])
+			part, more = envDoubleQuoted(following[used])
+			parts = append(parts, part)
 			used++
-			v += "\n" + rest
 		}
-		return v, used, nil
+		return strings.Join(parts, "\n"), used, nil
 	}
 	if i := strings.Index(value, " #"); i >= 0 {
 		value = value[:i]

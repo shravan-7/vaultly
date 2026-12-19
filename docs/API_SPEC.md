@@ -1530,8 +1530,9 @@ get the whole body.
 | `1password` | a CSV export (Title, Url, Username, Password, OTPAuth, Tags, Notes, …) | `password`, or `secure_note` when a row has only notes; OTPAuth and other columns → custom fields                                                                         |
 | `csv`       | any CSV with a header row               | through `mapping`: `{type, label, fields: {field: column}, description, tags, rest}`; `rest` keeps the other columns as custom fields                                    |
 
-Limits: the file is UTF-8, at most 4 MiB and 1000 secrets; the body at
-most 8 MiB. A custom field name that clashes is renamed (`URL 2`).
+Limits: the file is UTF-8, at most 4 MiB, 1000 secrets and (a CSV) 200
+columns, and reading stops as soon as one is passed; the body at most
+8 MiB. The vault permission is checked before the file is read. A custom field name that clashes is renamed (`URL 2`).
 
 **Response (both):**
 

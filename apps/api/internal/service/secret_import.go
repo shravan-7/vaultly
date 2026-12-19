@@ -52,6 +52,12 @@ type ImportPlan struct {
 // ErrImportEmpty: nothing in the file can be imported.
 var ErrImportEmpty = errors.New("nothing to import")
 
+// CanImport reports whether the caller may import into the vault: checked
+// before a file is parsed, so parsing costs nothing to someone who can't.
+func (s *SecretService) CanImport(ctx context.Context, workspaceID, vaultID uuid.UUID) error {
+	return openVault(ctx, s.vaults, workspaceID, vaultID, PermEditSecrets)
+}
+
 // PreviewImport checks rows without writing anything. problems are the
 // rows the importer already refused; they're listed with the rest.
 func (s *SecretService) PreviewImport(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, rows []ImportRow, problems []ImportProblem) (ImportPlan, error) {

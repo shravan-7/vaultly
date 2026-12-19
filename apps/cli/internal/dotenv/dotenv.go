@@ -206,17 +206,17 @@ func parseValue(value string, following []string) (v string, used int, err error
 			used++
 		}
 	case strings.HasPrefix(value, `"`):
-		v, more := doubleQuoted(value[1:])
+		part, more := doubleQuoted(value[1:])
+		parts := []string{part}
 		for more {
 			if used == len(following) {
 				return "", 0, errors.New(`unclosed "`)
 			}
-			var rest string
-			rest, more = doubleQuoted(following[used])
+			part, more = doubleQuoted(following[used])
+			parts = append(parts, part)
 			used++
-			v += "\n" + rest
 		}
-		return v, used, nil
+		return strings.Join(parts, "\n"), used, nil
 	default:
 		if i := strings.Index(value, " #"); i >= 0 {
 			value = value[:i]

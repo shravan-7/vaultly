@@ -34,6 +34,12 @@ func readCSV(content string) (csvTable, error) {
 		if err != nil {
 			return csvTable{}, fail("the CSV can't be read")
 		}
+		if len(rec) > MaxColumns {
+			return csvTable{}, fail("the CSV has more than %d columns", MaxColumns)
+		}
+		if len(t.rows) > service.MaxImportRows {
+			return csvTable{}, tooMany()
+		}
 		line, _ := r.FieldPos(0)
 		if t.headers == nil {
 			for i := range rec {
