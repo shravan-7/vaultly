@@ -6,6 +6,8 @@ import { registerUser, seedVault, seedWorkspace, signInForFeatureTest } from "./
  * them hidden, and the generator's passphrase mode.
  */
 
+const COMBINATION = "e2e_combo_12-34-56\nturn twice";
+
 test("a secure note with custom fields: stored, revealed, edited", async ({ page, request }) => {
   const email = await registerUser(request);
   const ws = await seedWorkspace(request, email, "Acme");
@@ -20,10 +22,14 @@ test("a secure note with custom fields: stored, revealed, edited", async ({ page
 
   await page.getByRole("button", { name: "Add custom field" }).click();
   await page.getByLabel("Custom field 1 name").fill("Combination");
-  await page.getByLabel("Custom field 1 value").fill("e2e_combo_12-34-56");
+  await page.getByLabel("Custom field 1 value").fill(COMBINATION);
   await page.getByRole("checkbox", { name: "Hidden" }).first().check();
-  // Hidden while typed, too.
-  await expect(page.getByLabel("Custom field 1 value")).toHaveAttribute("type", "password");
+  // Masked in the form too, value kept (newlines and all) until shown.
+  await expect(page.getByLabel("Custom field 1 value (hidden)")).toBeVisible();
+  await expect(page.getByText("e2e_combo_12-34-56")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show custom field 1" }).click();
+  await expect(page.getByLabel("Custom field 1 value", { exact: true })).toHaveValue(COMBINATION);
+  await page.getByRole("button", { name: "Hide custom field 1" }).click();
   await page.getByRole("button", { name: "Add custom field" }).click();
   await page.getByLabel("Custom field 2 name").fill("Floor");
   await page.getByLabel("Custom field 2 value").fill("B1");
@@ -59,6 +65,11 @@ test("a secure note with custom fields: stored, revealed, edited", async ({ page
   await page.getByRole("button", { name: "Reveal" }).click();
   await expect(page.getByText("Behind the painting, e2e_note_body.")).toBeVisible();
   await expect(page.getByText("B1", { exact: true })).toHaveCount(0);
+
+  // The hidden value, untouched through that edit, kept its second line.
+  await page.getByRole("link", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Show custom field 1" }).click();
+  await expect(page.getByLabel("Custom field 1 value", { exact: true })).toHaveValue(COMBINATION);
 });
 
 test("the generator makes a passphrase from the wordlist", async ({ page, request }) => {

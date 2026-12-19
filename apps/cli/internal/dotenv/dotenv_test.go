@@ -29,7 +29,7 @@ func TestUpperSnake(t *testing.T) {
 }
 
 func TestVars(t *testing.T) {
-	got, err := Vars([]Secret{
+	got, skipped, err := Vars([]Secret{
 		{Label: "Prod DB", Type: "database", Fields: map[string]string{
 			"host": "db.internal", "password": "p@ss", "notes": "rotate monthly", "environment": "production", "port": "",
 		}},
@@ -40,7 +40,16 @@ func TestVars(t *testing.T) {
 		},
 		{
 			Label: "Mail", Type: "api_key", Fields: map[string]string{"key": "mk_1"},
-			Custom: []Field{{Name: "Sender domain", Value: "mail.test"}, {Name: "Notes", Value: "kept"}, {Name: "Empty", Value: ""}},
+			Custom: []Field{
+				{Name: "Sender domain", Value: "mail.test"},
+				{Name: "Notes", Value: "kept"},
+				{Name: "Empty", Value: ""},
+				// Skipped, not fatal: no valid name, nothing usable, or the
+				// variable another field of this secret already gives.
+				{Name: "Código", Value: "x"},
+				{Name: "***", Value: "x"},
+				{Name: "sender_domain", Value: "x"},
+			},
 		},
 		{
 			Label: "Office safe", Type: SecureNoteType, Fields: map[string]string{"content": "behind the painting"},
@@ -60,21 +69,25 @@ func TestVars(t *testing.T) {
 	if !maps.Equal(got, want) {
 		t.Fatalf("Vars = %v, want %v", got, want)
 	}
+	wantSkipped := []string{`"Mail" field "Código"`, `"Mail" field "***"`, `"Mail" field "sender_domain"`}
+	if !slices.Equal(skipped, wantSkipped) {
+		t.Fatalf("skipped = %q, want %q", skipped, wantSkipped)
+	}
 }
 
 func TestVarsRefusesClashesAndBadNames(t *testing.T) {
-	_, err := Vars([]Secret{
+	_, _, err := Vars([]Secret{
 		{Label: "Stripe", Type: "api_key", Fields: map[string]string{"key": "a"}},
 		{Label: "stripe", Type: "api_key", Fields: map[string]string{"key": "b"}},
 	})
 	if err == nil || !strings.Contains(err.Error(), "STRIPE_KEY") {
 		t.Fatalf("a clash should name the variable, got %v", err)
 	}
-	_, err = Vars([]Secret{{Label: "1password", Type: "api_key", Fields: map[string]string{"key": "a"}}})
+	_, _, err = Vars([]Secret{{Label: "1password", Type: "api_key", Fields: map[string]string{"key": "a"}}})
 	if err == nil {
 		t.Fatal("a name starting with a digit should be refused")
 	}
-	_, err = Vars([]Secret{{Label: "Bad env", Type: EnvFileType, Fields: map[string]string{"content": "not a line"}}})
+	_, _, err = Vars([]Secret{{Label: "Bad env", Type: EnvFileType, Fields: map[string]string{"content": "not a line"}}})
 	if err == nil || !strings.Contains(err.Error(), "Bad env") {
 		t.Fatalf("a bad env file should name the secret, got %v", err)
 	}

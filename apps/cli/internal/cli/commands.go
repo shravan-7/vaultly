@@ -543,21 +543,25 @@ func (a *App) vaultVars(ctx context.Context, s *session, names []string, allowUn
 			all = append(all, ds)
 		}
 	}
-	return checkedVars(all, allowUnsafe)
+	vars, skipped, err := checkedVars(all, allowUnsafe)
+	for _, s := range skipped {
+		fmt.Fprintf(a.Stderr, "vaultly: skipping custom field %s: it gives no usable variable name\n", clean(s, false))
+	}
+	return vars, err
 }
 
 // checkedVars maps secrets to variables, refusing unsafe names unless
 // allowed.
-func checkedVars(all []dotenv.Secret, allowUnsafe bool) (map[string]string, error) {
-	vars, err := dotenv.Vars(all)
+func checkedVars(all []dotenv.Secret, allowUnsafe bool) (vars map[string]string, skipped []string, err error) {
+	vars, skipped, err = dotenv.Vars(all)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if unsafe := dotenv.Unsafe(vars); len(unsafe) > 0 && !allowUnsafe {
-		return nil, fmt.Errorf("refusing to set %s from a vault: such variables make programs load or run other code. "+
+		return nil, nil, fmt.Errorf("refusing to set %s from a vault: such variables make programs load or run other code. "+
 			"If you trust everyone who can edit these vaults, pass --allow-unsafe-env", clean(strings.Join(unsafe, ", "), false))
 	}
-	return vars, nil
+	return vars, skipped, nil
 }
 
 func (a *App) findSecret(ctx context.Context, s *session, vaultName, secretName string) (client.Vault, client.Secret, error) {

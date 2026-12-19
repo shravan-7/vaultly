@@ -45,8 +45,11 @@ const SecureNoteType = "secure_note"
 var skippedFields = []string{"notes", "environment"}
 
 // Vars maps secrets to variables; it fails on a name two secrets share or
-// a variable name that can't be one.
-func Vars(secrets []Secret) (map[string]string, error) {
+// a variable name that can't be one. A custom field that can't give a
+// variable (its name makes no valid one, or the same one as another field
+// of its secret) is skipped instead, and named in skipped: one teammate's
+// "Código" mustn't stop every job that reads the vault.
+func Vars(secrets []Secret) (vars map[string]string, skipped []string, err error) {
 	out := map[string]string{}
 	from := map[string]string{}
 	add := func(name, value, label string) error {
@@ -64,29 +67,29 @@ func Vars(secrets []Secret) (map[string]string, error) {
 		if s.Type == SecureNoteType {
 			continue
 		}
-		vars, err := secretVars(s)
+		own, skip, err := secretVars(s)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		for j := range vars {
-			if err := add(vars[j].Name, vars[j].Value, s.Label); err != nil {
-				return nil, err
+		skipped = append(skipped, skip...)
+		for j := range own {
+			if err := add(own[j].Name, own[j].Value, s.Label); err != nil {
+				return nil, nil, err
 			}
 		}
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 // secretVars are one secret's variables, in a stable order: an env file's
 // own, or LABEL_FIELD for each other field with a value, then LABEL_NAME
 // for each custom field with one.
-func secretVars(s *Secret) ([]Field, error) {
-	var out []Field
+func secretVars(s *Secret) (out []Field, skipped []string, err error) {
 	prefix := upperSnake(s.Label)
 	if s.Type == EnvFileType {
 		vars, err := Parse(s.Fields["content"])
 		if err != nil {
-			return nil, fmt.Errorf("secret %q: %w", s.Label, err)
+			return nil, nil, fmt.Errorf("secret %q: %w", s.Label, err)
 		}
 		for _, name := range sortedKeys(vars) {
 			out = append(out, Field{Name: name, Value: vars[name]})
@@ -99,11 +102,19 @@ func secretVars(s *Secret) ([]Field, error) {
 		}
 	}
 	for i := range s.Custom {
-		if c := &s.Custom[i]; c.Value != "" {
-			out = append(out, Field{Name: prefix + "_" + upperSnake(c.Name), Value: c.Value})
+		c := &s.Custom[i]
+		if c.Value == "" {
+			continue
 		}
+		name := prefix + "_" + upperSnake(c.Name)
+		taken := slices.ContainsFunc(out, func(f Field) bool { return f.Name == name })
+		if upperSnake(c.Name) == "" || !validName(name) || taken {
+			skipped = append(skipped, fmt.Sprintf("%q field %q", s.Label, c.Name))
+			continue
+		}
+		out = append(out, Field{Name: name, Value: c.Value})
 	}
-	return out, nil
+	return out, skipped, nil
 }
 
 // upperSnake turns "Prod DB" into PROD_DB and "privateKey" into

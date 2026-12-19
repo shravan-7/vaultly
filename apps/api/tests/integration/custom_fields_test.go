@@ -51,6 +51,7 @@ func TestCustomFields_ThroughTheAPI(t *testing.T) {
 	// One field by name, custom ones included (what `vaultly get` asks for).
 	one := e.revealed(t, note.ID, "&field=Combination")
 	assert.Equal(t, map[string]string{"Combination": "12-34-56"}, one.Fields)
+	assert.Nil(t, one.CustomFields, "not a claim that there are none")
 	res := e.do(t, http.MethodGet, "/"+note.ID+"?reveal=true&field=$custom", nil)
 	assert.Equal(t, http.StatusNotFound, res.statusCode, "never the raw list")
 

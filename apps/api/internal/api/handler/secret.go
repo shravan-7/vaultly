@@ -283,7 +283,13 @@ func (h *SecretHandler) Get(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Cache-Control", "no-store")
-		response.Success(w, http.StatusOK, toSecretResponse(&sec, fields))
+		out := toSecretResponse(&sec, fields)
+		if oneField {
+			// The one field asked for is in fields, custom or not; an empty
+			// list here would claim the secret has no custom fields.
+			out.CustomFields = nil
+		}
+		response.Success(w, http.StatusOK, out)
 		return
 	}
 	sec, err := h.secrets.Get(r.Context(), ref)

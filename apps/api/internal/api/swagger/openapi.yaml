@@ -3828,7 +3828,9 @@ components:
       type: [array, "null"]
       maxItems: 20
       items: { $ref: "#/components/schemas/CustomField" }
-      description: In the order given; null unless values are revealed.
+      description: |
+        In the order given; [] when there are none. null unless values are revealed, and null on a
+        one-field reveal (field=), which returns the field asked for, custom or not, in `fields`.
     FieldDiff:
       type: object
       required: [name, status, from, to, custom, hidden]
@@ -3842,7 +3844,7 @@ components:
     EnvironmentTag: { type: string, enum: [production, staging, development, other] }
     Secret:
       type: object
-      required: [id, vaultId, workspaceId, type, label, description, tags, environmentTag, status, expiresAt, currentVersionNumber, fields, createdBy, createdAt, updatedAt]
+      required: [id, vaultId, workspaceId, type, label, description, tags, environmentTag, status, expiresAt, currentVersionNumber, fields, customFields, createdBy, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         vaultId: { type: string, format: uuid }
@@ -3868,7 +3870,7 @@ components:
         updatedAt: { type: string, format: date-time }
     SecretVersion:
       type: object
-      required: [id, secretId, versionNumber, versionLabel, isCurrent, fields, createdBy, createdByEmail, createdAt]
+      required: [id, secretId, versionNumber, versionLabel, isCurrent, fields, customFields, createdBy, createdByEmail, createdAt]
       properties:
         id: { type: string, format: uuid }
         secretId: { type: string, format: uuid }
@@ -3914,7 +3916,7 @@ components:
         createdAt: { type: string, format: date-time }
     PublicShare:
       type: object
-      required: [secretType, secretLabel, passwordProtected, expiresAt, viewsRemaining, fields]
+      required: [secretType, secretLabel, passwordProtected, expiresAt, viewsRemaining, fields, customFields]
       properties:
         secretType: { $ref: "#/components/schemas/SecretType" }
         secretLabel: { type: string }
@@ -3959,7 +3961,7 @@ components:
           type: array
           maxItems: 20
           items: { $ref: "#/components/schemas/CustomField" }
-          description: Fields the user names (Slice 9.2); names are trimmed.
+          description: Fields the user names (Slice 9.2); names are trimmed. A request body is at most 1 MiB in all.
     UpdateSecretRequest:
       type: object
       minProperties: 1

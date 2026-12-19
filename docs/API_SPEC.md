@@ -1636,7 +1636,9 @@ characters on one line, unique on the secret ignoring case, and not one of
 the type's own field names (ignoring case); a value is ≤ 64 KiB of UTF-8.
 `hidden` asks clients to mask the value until someone chooses to see it;
 the API returns it either way. On reveal, a secret without custom fields
-gives `[]`. Errors name the offender, e.g. `customFields[1].name`.
+gives `[]`; a one-field reveal (`field=`) gives `null`, with the field in
+`fields`. A request body is at most 1 MiB in all, so not every value can be at
+its maximum at once. Errors name the offender, e.g. `customFields[1].name`.
 **Metadata rules:** `label` 1–128 characters on one line; `description` ≤
 1000; `tags` ≤ 20, each lowercased, trimmed, deduplicated and matching
 `^[a-z0-9][a-z0-9._-]{0,31}$`; `environmentTag` one of `production`,

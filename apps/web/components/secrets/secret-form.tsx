@@ -663,7 +663,17 @@ function CustomFieldRow({
       </div>
       <div className="relative">
         {masked ? (
-          <input {...valueProps} type="password" className={`${fieldStyles} pr-12`} />
+          // Not an input: a password input drops newlines, and the form
+          // would save the flattened value. The value stays in the form's
+          // state while the textarea is unmounted.
+          <div
+            role="textbox"
+            aria-label={`Custom field ${n} value (hidden)`}
+            aria-readonly="true"
+            className={`${fieldStyles} text-faint pr-12 tracking-[0.2em]`}
+          >
+            ••••••••
+          </div>
         ) : (
           <textarea {...valueProps} rows={1} className={`${fieldStyles} resize-y pr-12`} />
         )}
