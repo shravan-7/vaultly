@@ -3340,6 +3340,17 @@ components:
                   message: A user with this email already exists.,
                 },
             }
+    Message:
+      description: Done. The `data` is a short message saying so.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data: { $ref: "#/components/schemas/MessageOK" }
+              meta: { type: [object, "null"] }
+              error: { type: [object, "null"] }
 
   schemas:
     # --- success payloads (the `data` field of the envelope) ---

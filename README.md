@@ -129,6 +129,7 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 | [PRD](docs/PRD.md) | What Vaultly does and for whom |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | System design and data flows |
 | [API_SPEC](docs/API_SPEC.md) | Every API endpoint |
+| [API_STABILITY](docs/API_STABILITY.md) | What may change in a release, and how things are deprecated |
 | [SECURITY](docs/SECURITY.md) | Threat model, encryption design, known limitations |
 | [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Tables, indexes and constraints |
 | [SELF_HOSTING](docs/SELF_HOSTING.md) | Running your own instance |

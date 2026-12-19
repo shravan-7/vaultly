@@ -31,9 +31,13 @@ var (
 	cliErr  error
 )
 
-// cliBinary builds the CLI once per run.
+// cliBinary builds the CLI once per run. A test that runs it checks, as it
+// ends, that every route the CLI called is in openapi.yaml (Slice 8.4).
 func cliBinary(t *testing.T) string {
 	t.Helper()
+	if _, checking := cliRouteChecks.LoadOrStore(t, true); !checking {
+		t.Cleanup(func() { assertCLIRoutesDocumented(t) })
+	}
 	cliOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "vaultly-cli-*")
 		if err != nil {
@@ -50,6 +54,9 @@ func cliBinary(t *testing.T) string {
 	require.NoError(t, cliErr)
 	return cliPath
 }
+
+// cliRouteChecks: the tests that have registered the route check.
+var cliRouteChecks sync.Map
 
 type buildError struct {
 	out string
@@ -134,6 +141,7 @@ func TestCLI_PersonSignsInThroughTheBrowser(t *testing.T) {
 	e := newAccessEnv(t)
 	owner := e.people["owner"]
 	env := cliEnv(t)
+	called := cliRoutes.tap()
 
 	login := exec.CommandContext(t.Context(), cliBinary(t), "login", "--server", app.server.URL, "--no-browser") //nolint:gosec // the CLI just built
 	login.Env = env
@@ -175,6 +183,18 @@ func TestCLI_PersonSignsInThroughTheBrowser(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(out.stdout), &who))
 	assert.NotEmpty(t, who["email"])
 
+	// Without its access token, the CLI refreshes the session first.
+	sessionPath := filepath.Join(envValue(env, "XDG_CONFIG_HOME"), "vaultly", "session.json")
+	raw, err := os.ReadFile(sessionPath) //nolint:gosec // the test's own session file
+	require.NoError(t, err)
+	var saved map[string]any
+	require.NoError(t, json.Unmarshal(raw, &saved))
+	require.NotEmpty(t, saved["accessToken"])
+	delete(saved, "accessToken")
+	raw, err = json.Marshal(saved)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(sessionPath, raw, 0o600))
+
 	// The person's own access: the vaults they can open.
 	out = runCLI(t, env, "get", "Production/Prod DB", "password")
 	require.Equal(t, 0, out.code, out.stderr)
@@ -187,6 +207,14 @@ func TestCLI_PersonSignsInThroughTheBrowser(t *testing.T) {
 
 	out = runCLI(t, env, "logout")
 	require.Equal(t, 0, out.code, out.stderr)
+
+	// Every route the CLI has, called by this test and recorded (so the
+	// check at the end of it has them all to check).
+	assert.Subset(t, called(), []string{
+		"POST /api/v1/auth/device", "POST /api/v1/auth/device/token", "POST /api/v1/auth/refresh",
+		"POST /api/v1/auth/logout", "GET /api/v1/users/me", "GET /api/v1/workspaces", "GET /api/v1/vaults",
+		"GET /api/v1/vaults/{id}/secrets", "GET /api/v1/vaults/{id}/secrets/{sid}",
+	})
 	out = runCLI(t, env, "list")
 	assert.Equal(t, 1, out.code)
 	assert.Contains(t, out.stderr, "not signed in")

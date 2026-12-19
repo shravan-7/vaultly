@@ -50,9 +50,21 @@ refuses a tag without one.
 - Recipes for GitLab CI, Docker Compose and systemd (`docs/CI_RECIPES.md`).
 - The CLI runs without a home directory when it has a token, as a systemd
   service often does.
+- An API stability policy (Slice 8.4, ADR-068, `docs/API_STABILITY.md`):
+  what `/api/v1`, the CLI and the GitHub Action may change in a release,
+  and how things are deprecated (`deprecated: true` and `x-sunset` in the
+  spec, kept two minor releases and six months). CI compares each pull
+  request's `openapi.yaml` with its base and fails on a breaking change
+  without an entry under `### Breaking API changes`; the integration
+  suite checks the spec describes every route the CLI calls.
 - Device sign-in endpoints (`POST /auth/device`, `POST /auth/device/token`,
   `GET /auth/device/{code}` and its approve and deny). `POST /auth/refresh`
   also takes the refresh token in the body, for clients without cookies.
+
+### Fixed
+
+- `openapi.yaml` loads in OpenAPI tools again: removing a member and
+  leaving a workspace referred to a `Message` response that wasn't defined.
 
 ## [0.2.0] - 2026-12-18
 
