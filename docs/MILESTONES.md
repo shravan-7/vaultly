@@ -1072,6 +1072,8 @@ A self-hosted instance has no support desk, so someone who loses their authentic
 
 **Goal:** Scripts, CI jobs and servers read secrets without a person signing in. Released as v0.3.0.
 
+**Status:** Complete. All four slices shipped (issues #187–#190); v0.3.0 released 2026-12-19.
+
 **Target:** 4 weeks
 
 **Prerequisites:** Milestone 7 complete
