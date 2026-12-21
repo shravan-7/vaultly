@@ -48,5 +48,8 @@ test("import a .env file: preview, then one secret per variable", async ({ page,
   await expect(page.getByText("Imported 2 secrets")).toBeVisible();
   const rows = page.getByRole("region", { name: "Secrets" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
-  await expect(rows).toContainText(["DATABASE_URL", "STRIPE_KEY"]);
+  // Made in one transaction, so in no particular order.
+  for (const name of ["DATABASE_URL", "STRIPE_KEY"]) {
+    await expect(rows.filter({ hasText: name })).toHaveCount(1);
+  }
 });
