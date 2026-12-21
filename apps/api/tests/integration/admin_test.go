@@ -1,0 +1,250 @@
+//go:build integration
+
+package integration
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/api/dto"
+	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/repository/postgres"
+	"github.com/shravan-7/vaultly/internal/service"
+)
+
+// Instance administration (Slice 9.3, ADR-071).
+
+// adminEnv is an empty instance's first account (the admin, with a second
+// factor) and a second person.
+type adminEnv struct {
+	a      *testApp
+	admin  person
+	person person
+}
+
+func newAdminEnv(t *testing.T) *adminEnv {
+	t.Helper()
+	a := app
+	a.truncateAll(t)
+	a.resetTables(t)
+	return &adminEnv{a: a, admin: a.newPerson(t), person: a.newPerson(t)}
+}
+
+func (e *adminEnv) call(t *testing.T, p *person, method, path string) response {
+	t.Helper()
+	return e.a.authed(t, p.token, method, "/admin"+path, nil)
+}
+
+// instanceLog is the instance audit log's actions and actors, newest first.
+func (e *adminEnv) instanceLog(t *testing.T) []dto.InstanceAuditEntryResponse {
+	t.Helper()
+	res := e.call(t, &e.admin, http.MethodGet, "/audit")
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var out dto.InstanceAuditListResponse
+	decodeData(t, res.body, &out)
+	return out.Entries
+}
+
+func (e *adminEnv) me(t *testing.T, p *person) dto.UserResponse {
+	t.Helper()
+	var me dto.UserResponse
+	decodeData(t, e.a.authed(t, p.token, http.MethodGet, "/users/me", nil).body, &me)
+	return me
+}
+
+func TestAdmin_FirstAccountAndGate(t *testing.T) {
+	e := newAdminEnv(t)
+	assert.True(t, e.me(t, &e.admin).IsInstanceAdmin, "the instance's first account is its admin")
+	assert.False(t, e.me(t, &e.person).IsInstanceAdmin)
+
+	res := e.call(t, &e.person, http.MethodGet, "/users")
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	requireErrorCode(t, res.body, "forbidden")
+
+	// An admin without two-factor is sent to set it up first.
+	_, err := e.a.pool.Exec(t.Context(), `UPDATE users SET email_otp_enabled = false WHERE id = $1`, e.admin.id)
+	require.NoError(t, err)
+	res = e.call(t, &e.admin, http.MethodGet, "/users")
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	requireErrorCode(t, res.body, "two_factor_required")
+	e.a.giveSecondFactor(t, e.admin.id)
+
+	res = e.call(t, &e.admin, http.MethodGet, "/users")
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var list dto.AdminUserListResponse
+	decodeData(t, res.body, &list)
+	assert.Equal(t, 2, list.Total)
+	require.Len(t, list.Users, 2)
+	assert.Equal(t, e.person.email, list.Users[0].Email, "newest first")
+	assert.Equal(t, []string{"password"}, list.Users[0].SignInMethods)
+	assert.True(t, list.Users[0].EmailOTPEnabled)
+	assert.NotNil(t, list.Users[0].LastSeenAt)
+	assert.True(t, list.Users[1].IsInstanceAdmin)
+	assert.NotContains(t, string(res.body), "password_hash")
+
+	res = e.call(t, &e.admin, http.MethodGet, "/users?q="+strings.Split(e.person.email, "@")[0])
+	decodeData(t, res.body, &list)
+	assert.Equal(t, 1, list.Total, "searches by address")
+	res = e.call(t, &e.admin, http.MethodGet, "/users?q=%25")
+	decodeData(t, res.body, &list)
+	assert.Equal(t, 0, list.Total, "% matches itself, not everything")
+}
+
+func TestAdmin_DisableAndEnable(t *testing.T) {
+	e := newAdminEnv(t)
+	path := "/users/" + e.person.id
+
+	res := e.call(t, &e.admin, http.MethodPost, path+"/disable")
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	requireErrorCode(t, res.body, "reverification_required")
+	e.a.reverify(t, e.admin.token)
+
+	res = e.call(t, &e.admin, http.MethodPost, path+"/disable")
+	require.Equal(t, http.StatusNoContent, res.statusCode, string(res.body))
+
+	// Out at once: the token they hold, their sessions, and signing in.
+	res = e.a.authed(t, e.person.token, http.MethodGet, "/users/me", nil)
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode)
+	var live int
+	require.NoError(t, e.a.pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL`, e.person.id).Scan(&live))
+	assert.Zero(t, live)
+	res = e.a.do(t, http.MethodPost, "/api/v1/auth/login", map[string]string{"email": e.person.email, "password": testPassword})
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	requireErrorCode(t, res.body, "account_disabled")
+	e.a.clearLoginFailures(t, e.person.email)
+	// No session can be made for them by any path.
+	store := postgres.NewRefreshTokenStore(&database.Pool{Pool: e.a.pool})
+	_, err := store.CreateRefreshToken(t.Context(), uuid.MustParse(e.person.id), uuid.New(), "not-a-real-hash", time.Now().Add(time.Hour), nil, "")
+	require.ErrorIs(t, err, service.ErrAccountDisabled)
+
+	res = e.call(t, &e.admin, http.MethodPost, path+"/disable")
+	assert.Equal(t, http.StatusConflict, res.statusCode, "already disabled")
+	res = e.call(t, &e.admin, http.MethodPost, "/users/"+e.admin.id+"/disable")
+	assert.Equal(t, http.StatusForbidden, res.statusCode, "not yourself")
+
+	res = e.call(t, &e.admin, http.MethodPost, path+"/enable")
+	require.Equal(t, http.StatusNoContent, res.statusCode, string(res.body))
+	res = e.a.do(t, http.MethodPost, "/api/v1/auth/login", map[string]string{"email": e.person.email, "password": testPassword})
+	assert.Equal(t, http.StatusOK, res.statusCode, "signs in again")
+
+	log := e.instanceLog(t)
+	require.GreaterOrEqual(t, len(log), 2)
+	assert.Equal(t, service.AuditUserEnabled, log[0].Action)
+	assert.Equal(t, service.AuditUserDisabled, log[1].Action)
+	assert.Equal(t, "instance admin "+e.admin.email, log[1].Actor)
+	assert.Equal(t, e.person.email, log[1].TargetEmail)
+}
+
+func TestAdmin_AdminsAreProtected(t *testing.T) {
+	e := newAdminEnv(t)
+	e.a.reverify(t, e.admin.token)
+	path := "/users/" + e.person.id
+
+	res := e.call(t, &e.admin, http.MethodPut, path+"/admin")
+	require.Equal(t, http.StatusNoContent, res.statusCode, string(res.body))
+	res = e.call(t, &e.person, http.MethodGet, "/users")
+	assert.Equal(t, http.StatusOK, res.statusCode, "a promoted admin has the area")
+
+	// Another admin can't be disabled or reset: demote them first.
+	res = e.call(t, &e.admin, http.MethodPost, path+"/disable")
+	assert.Equal(t, http.StatusConflict, res.statusCode)
+	res = e.call(t, &e.admin, http.MethodPost, path+"/two-factor-reset")
+	assert.Equal(t, http.StatusConflict, res.statusCode)
+	// Nobody demotes themselves, so the acting admin stays.
+	res = e.call(t, &e.admin, http.MethodDelete, "/users/"+e.admin.id+"/admin")
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+
+	res = e.call(t, &e.admin, http.MethodDelete, path+"/admin")
+	require.Equal(t, http.StatusNoContent, res.statusCode, string(res.body))
+	res = e.call(t, &e.person, http.MethodGet, "/users")
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+
+	// Append-only, even across tests: the newest two are this test's.
+	log := e.instanceLog(t)
+	require.GreaterOrEqual(t, len(log), 2)
+	assert.Equal(t, service.AuditUserAdminRevoked, log[0].Action)
+	assert.Equal(t, service.AuditUserAdminGranted, log[1].Action)
+
+	// The log's function takes nobody's word: only a live admin is an actor.
+	_, err := e.a.pool.Exec(t.Context(), `SELECT record_instance_admin_action($1, 'user.disabled', $1, '{}')`, e.person.id)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not an instance admin")
+}
+
+func TestAdmin_ResetTwoFactor(t *testing.T) {
+	e := newAdminEnv(t)
+	ws := e.a.createWorkspace(t, e.person.token, "Person's team")
+	e.a.reverify(t, e.admin.token)
+
+	res := e.call(t, &e.admin, http.MethodPost, "/users/"+e.person.id+"/two-factor-reset")
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var out dto.AdminTwoFactorResetResponse
+	decodeData(t, res.body, &out)
+	assert.True(t, out.EmailCodes)
+	assert.True(t, out.Emailed)
+
+	var on bool
+	require.NoError(t, e.a.pool.QueryRow(t.Context(),
+		`SELECT totp_enabled OR email_otp_enabled FROM users WHERE id = $1`, e.person.id).Scan(&on))
+	assert.False(t, on)
+	res = e.a.authed(t, e.person.token, http.MethodGet, "/users/me", nil)
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode, "signed out everywhere")
+	_, mailed := e.a.mail.Last(service.AccountEmailTwoFactorReset, e.person.email)
+	assert.True(t, mailed)
+
+	log := e.instanceLog(t)
+	require.NotEmpty(t, log)
+	assert.Equal(t, service.AuditUserTwoFactorReset, log[0].Action)
+	assert.Equal(t, "instance admin "+e.admin.email, log[0].Actor)
+	var by string
+	require.NoError(t, e.a.pool.QueryRow(t.Context(),
+		`SELECT metadata->>'by' FROM audit_logs WHERE workspace_id = $1 AND action = $2`, ws.ID, service.AuditUserTwoFactorReset).Scan(&by))
+	assert.Equal(t, "instance admin", by, "their workspace sees it")
+
+	res = e.call(t, &e.admin, http.MethodPost, "/users/"+e.person.id+"/two-factor-reset")
+	assert.Equal(t, http.StatusConflict, res.statusCode, "nothing left to reset")
+	res = e.call(t, &e.admin, http.MethodPost, "/users/"+e.admin.id+"/two-factor-reset")
+	assert.Equal(t, http.StatusForbidden, res.statusCode, "not your own")
+}
+
+func TestAdmin_ResendVerification(t *testing.T) {
+	e := newAdminEnv(t)
+	unverified := e.a.newUnverifiedPerson(t)
+	before := len(e.a.mail.Sent())
+	e.a.cooldown.Clear()
+
+	res := e.call(t, &e.admin, http.MethodPost, "/users/"+unverified.id+"/verification")
+	require.Equal(t, http.StatusNoContent, res.statusCode, string(res.body))
+	assert.Len(t, e.a.mail.Sent(), before+1)
+	res = e.call(t, &e.admin, http.MethodPost, "/users/"+e.person.id+"/verification")
+	assert.Equal(t, http.StatusConflict, res.statusCode, "already verified")
+	assert.Equal(t, service.AuditUserVerificationResent, e.instanceLog(t)[0].Action)
+}
+
+// Being an instance admin opens no workspace, vault or secret.
+func TestAdmin_SeesNoSecrets(t *testing.T) {
+	e := newAdminEnv(t)
+	ws := e.a.createWorkspace(t, e.person.token, "Private")
+	res := e.a.do(t, http.MethodGet, "/api/v1/vaults", nil, withBearer(e.admin.token), withWorkspace(ws.ID))
+	assert.Equal(t, http.StatusForbidden, res.statusCode, string(res.body))
+	res = e.a.authed(t, e.admin.token, http.MethodGet, "/workspaces/"+ws.ID, nil)
+	assert.NotEqual(t, http.StatusOK, res.statusCode)
+}
+
+func TestAdmin_Settings(t *testing.T) {
+	e := newAdminEnv(t)
+	res := e.call(t, &e.admin, http.MethodGet, "/settings")
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var s dto.InstanceSettingsResponse
+	decodeData(t, res.body, &s)
+	assert.Equal(t, "test", s.Version)
+	assert.Contains(t, s.SignInProviders, "password")
+	assert.Empty(t, s.Jobs.Error, "Redis is reachable")
+}

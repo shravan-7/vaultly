@@ -264,6 +264,14 @@ paths:
                           message: "Too many failed sign-in attempts. Try again later, or reset your password.",
                         },
                     }
+        "403":
+          description: |
+            `account_disabled`: an instance admin disabled the account
+            (Slice 9.3, ADR-071). Said only after the password is right; no
+            session can be made for it by any route.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/refresh:
@@ -3545,6 +3553,9 @@ components:
         hasPassword:
           type: boolean
           description: False for an account made with Google or GitHub until it sets one (ADR-053).
+        isInstanceAdmin:
+          type: boolean
+          description: The account manages this instance's accounts in the admin area (ADR-071). Grants nothing in any workspace.
         createdAt:
           type: string
           format: date-time

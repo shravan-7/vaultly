@@ -246,6 +246,18 @@ ALTER TABLE users
     ADD COLUMN access_tokens_revoked_at TIMESTAMPTZ;    -- per-user cutoff; NULL = none
 ```
 
+Instance administration (Slice 9.3, ADR-071, migration 000042) adds two more:
+
+```sql
+ALTER TABLE users
+    ADD COLUMN is_instance_admin BOOLEAN NOT NULL DEFAULT FALSE,  -- the first live account; then whoever an admin promotes
+    ADD COLUMN disabled_at       TIMESTAMPTZ,                     -- set: no session can be made, every token is refused
+    ADD CONSTRAINT users_admin_is_person CHECK (NOT is_instance_admin OR kind = 'person'),
+    ADD CONSTRAINT users_disabled_is_person CHECK (disabled_at IS NULL OR kind = 'person');
+```
+
+A disabled account is refused by the per-request revocation query, and `CreateRefreshToken` inserts nothing for it.
+
 **Notes:**
 
 - A row is only needed until `expires_at`. After that, signature validation rejects the token anyway. Expired rows are removed by the worker's scheduled token purge (`CRON_PURGE_SCHEDULE`, ADR-029), along with expired password-reset and email-verification tokens. Expired refresh tokens are kept while their user still has a live session (reuse detection needs them), with a 90-day cap.
@@ -808,7 +820,7 @@ CREATE TRIGGER audit_logs_no_truncate
 
 ### 4.13a instance_audit_logs
 
-What the operator, and later instance admins (Slice 9.3), do to accounts (Slice 7.4, ADR-064). No workspace. Append-only for everyone, the owner included (a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`); the app role may only read it, and the operator's commands, run as the owner, write it.
+What the operator and instance admins do to accounts (Slices 7.4 and 9.3, ADR-064, ADR-071). No workspace. Append-only for everyone, the owner included (a trigger refuses `UPDATE`, `DELETE` and `TRUNCATE`). The operator's commands, run as the owner, insert into it; the app role may only read it, and records an admin's act through `record_instance_admin_action(actor, action, target, metadata)` (migration 000042), an owner-defined `SECURITY DEFINER` function that refuses an actor who isn't a live, enabled instance admin and takes the actor's label and the target's email from `users`.
 
 ```sql
 -- 000038_instance_audit_log.up.sql

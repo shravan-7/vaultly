@@ -190,6 +190,12 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 // session, or with two-factor on (Slice 4.2) no session yet, only a
 // short-lived challenge the second step completes.
 func (h *UserHandler) signIn(w http.ResponseWriter, r *http.Request, user *service.User) {
+	// A disabled account (Slice 9.3) is told so only once it has proved
+	// who it is; the session insert refuses it anyway.
+	if user.Disabled {
+		response.Error(w, httperr.FromService(service.ErrAccountDisabled, ""))
+		return
+	}
 	if user.TwoFactorEnabled() && h.twoFactor != nil {
 		token, chErr := h.twoFactor.Challenge(r.Context(), user.ID)
 		if chErr != nil {
@@ -215,7 +221,7 @@ func userResponse(u *service.User) dto.UserResponse {
 		ID: u.ID.String(), Email: u.Email, FullName: u.FullName,
 		EmailVerified: u.EmailVerified, CreatedAt: formatTime(u.CreatedAt),
 		TwoFactorEnabled: u.TwoFactorEnabled(), HasPassword: u.HasPassword(),
-		NotifyNewSignIn: u.NotifyNewSignIn,
+		NotifyNewSignIn: u.NotifyNewSignIn, IsInstanceAdmin: u.IsInstanceAdmin,
 	}
 }
 
@@ -224,7 +230,7 @@ func userResponse(u *service.User) dto.UserResponse {
 func (h *UserHandler) issueSession(w http.ResponseWriter, r *http.Request, user *service.User) {
 	session, err := h.newSession(w, r, user)
 	if err != nil {
-		response.Error(w, apperrors.Internal(err, "Failed to sign in."))
+		response.Error(w, httperr.FromService(err, "Failed to sign in."))
 		return
 	}
 	response.Success(w, http.StatusOK, session)
@@ -288,6 +294,12 @@ func (h *UserHandler) IssueCLISession(r *http.Request, user *service.User) (dto.
 	}, nil
 }
 
+// deadRefreshToken: the refresh failed because the token will never work
+// again (unknown, expired, reused, or its account disabled, Slice 9.3).
+func deadRefreshToken(err error) bool {
+	return errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused) || errors.Is(err, service.ErrAccountDisabled)
+}
+
 // Refresh handles POST /api/v1/auth/refresh
 // Implements token rotation: validates old token from cookie, revokes it, issues new tokens
 func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
@@ -324,7 +336,7 @@ func (h *UserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		// may still be valid. So does a superseded token (ADR-037): the request
 		// that won the race may already have set the new cookie, and clearing
 		// here would delete it.
-		if !inBody && (errors.Is(err, service.ErrInvalidRefreshToken) || errors.Is(err, service.ErrRefreshTokenReused)) {
+		if !inBody && deadRefreshToken(err) {
 			h.refreshCookie.Clear(w)
 		}
 		response.Error(w, httperr.FromService(err, "Failed to refresh token."))

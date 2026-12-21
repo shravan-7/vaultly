@@ -66,7 +66,26 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromDeviceLoginError,
+	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromDeviceLoginError, fromInstanceAdminError,
+}
+
+// fromInstanceAdminError maps the admin area's errors (Slice 9.3, ADR-071).
+func fromInstanceAdminError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrAccountDisabled):
+		return apperrors.New(apperrors.ErrAccountDisabled, "This account is disabled. Ask an administrator of this Vaultly instance.", http.StatusForbidden)
+	case errors.Is(err, service.ErrNotInstanceAdmin):
+		return apperrors.Forbidden("Only an instance admin can do this.")
+	case errors.Is(err, service.ErrAdminSelf):
+		return apperrors.Forbidden("You can't do this to your own account. Another admin can.")
+	case errors.Is(err, service.ErrTargetIsAdmin):
+		return apperrors.Conflict("This person is an instance admin. Remove their admin role first.")
+	case errors.Is(err, service.ErrNoChange):
+		return apperrors.Conflict("The account is already so.")
+	case errors.Is(err, service.ErrNoSecondFactor):
+		return apperrors.Conflict("This account has no two-factor to reset.")
+	}
+	return nil
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A

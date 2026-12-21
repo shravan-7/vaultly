@@ -505,9 +505,19 @@ enforces the same limit (ADR-026).
 - Each code is a random 10-character alphanumeric string.
 - Stored as individual bcrypt hashes in a `totp_backup_codes` table (not in `users`).
 - On use: the matching row is deleted (single-use enforced at DB level).
-- Someone who has lost their authenticator and every backup code can't get back in on their own. The operator resets their two-factor with `migrate reset-2fa -email ...` (Slice 7.4, ADR-064): both factors and the backup codes are turned off, every session ends, the reset is recorded in the instance audit log and as a system event in each of the person's workspaces, and they're emailed. Owners and admins are sent straight to set two-factor up again (§4.5). Nobody in a workspace can do this: two-factor belongs to the account. **Confirm the request comes from the account's owner out of band first** (a call, a known chat, in person): whoever has the password and talks the operator into a reset gets in. The procedure is in docs/SELF_HOSTING.md §11.
+- Someone who has lost their authenticator and every backup code can't get back in on their own. The operator resets their two-factor with `migrate reset-2fa -email ...` (Slice 7.4, ADR-064): both factors and the backup codes are turned off, every session ends, the reset is recorded in the instance audit log and as a system event in each of the person's workspaces, and they're emailed. Owners and admins are sent straight to set two-factor up again (ADR-052). Nobody in a workspace can do this: two-factor belongs to the account. **Confirm the request comes from the account's owner out of band first** (a call, a known chat, in person): whoever has the password and talks the operator into a reset gets in. The procedure is in docs/SELF_HOSTING.md §11.
 
 ---
+
+
+### 4.5 Instance Admins (Slice 9.3, ADR-071)
+
+- An instance admin manages accounts: lists them, disables and enables them, resets two-factor, resends verification, and promotes or demotes admins. The first account is one; `migrate make-admin` makes another as the owner.
+- **Being one grants nothing in a workspace.** The flag isn't read by any workspace or vault permission check; an admin sees accounts and workspace names, never a vault or a secret, unless they're a member like anyone else (integration-tested).
+- The admin area is people-only and needs two-factor on the admin's account; changing an account needs a recent re-verification, and a two-factor reset asks for the address typed back. An admin can't act on their own account there, nor disable or reset another admin without demoting them first.
+- **Disabling is immediate:** every session ends in the same transaction, the per-request revocation check refuses the account's access tokens whatever their age, and no session can be created for it (the refresh-token insert checks `disabled_at`), by any sign-in route.
+- Every act is in the instance audit log. The app writes it only through `record_instance_admin_action`, an owner-defined `SECURITY DEFINER` function that refuses an actor who isn't a live, enabled admin and fills in the actor's and target's addresses itself; `vaultly_app` still can't `INSERT`, update or delete it.
+- The settings view is an allowlist of fields with nothing secret in them (unit-tested with every secret set); job health reads queue counts and schedules, never task payloads.
 
 ## 5. Share Link Security
 
@@ -685,7 +695,7 @@ These are accepted limitations today, documented for awareness:
 | No KMS / HSM                      | Key management is operational, not cryptographic               | Env var loaded at startup; secrets manager recommended in prod | AWS KMS or HashiCorp Vault for key derivation                                      |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
 | bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
-| Backup code recovery              | Someone who lost every second factor needs the operator        | `migrate reset-2fa` (§4.4, ADR-064), audited in the instance log | Instance admins reset it from the app (Slice 9.3)                                 |
+| Backup code recovery              | Someone who lost every second factor needs the operator or an admin | `migrate reset-2fa` (§4.4, ADR-064) or the admin area (§4.5, ADR-071), audited in the instance log | Confirm the request out of band first                                 |
 
 ---
 
@@ -698,7 +708,7 @@ In priority order:
 3. ~~**Content-Security-Policy**~~ — shipped in Slice 7.1 (§7).
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
 5. **SAML / SSO** — enterprise identity provider integration.
-6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins get it in the app in Slice 9.3.
+6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins reset it in the app (Slice 9.3, §4.5).
 7. **Penetration test** — a third-party security audit of the code and the self-hosted stack (ADR-056).
 
 Vulnerability reports: see the root [SECURITY.md](../SECURITY.md) policy.

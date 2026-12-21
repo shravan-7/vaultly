@@ -11,6 +11,8 @@
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
+# The release, shown in the admin area (Slice 9.3); "dev" for a local build.
+ARG VERSION=dev
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=auto
 COPY go.mod go.sum ./
@@ -18,7 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/api ./cmd/worker ./cmd/migrate
+    go build -trimpath -ldflags="-s -w -X github.com/shravan-7/vaultly/internal/buildinfo.Version=${VERSION}" -o /out/ ./cmd/api ./cmd/worker ./cmd/migrate
 # The export volume's mount point, owned by the runtime user so a new named
 # volume starts out writable (Slice 6.6).
 RUN mkdir -p /rootfs/var/lib/vaultly/exports

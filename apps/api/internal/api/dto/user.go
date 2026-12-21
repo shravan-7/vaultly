@@ -39,6 +39,8 @@ type UserResponse struct {
 	// NotifyNewSignIn: a sign-in from a browser the account hasn't used
 	// before is emailed (Slice 7.3).
 	NotifyNewSignIn bool `json:"notifyNewSignIn"`
+	// IsInstanceAdmin: the admin area is theirs (Slice 9.3).
+	IsInstanceAdmin bool `json:"isInstanceAdmin"`
 }
 
 // RegisterResponse represents the successful registration response

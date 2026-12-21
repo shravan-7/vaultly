@@ -99,6 +99,17 @@ BEGIN
     END IF;
 END $$;
 
+-- Instance admins' actions (Slice 9.3, ADR-071): the app writes the
+-- instance audit log only through this owner-defined function, which
+-- checks the actor is a live instance admin. EXECUTE is revoked from PUBLIC
+-- by its migration.
+DO $$
+BEGIN
+    IF to_regprocedure('public.record_instance_admin_action(uuid, text, uuid, jsonb)') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.record_instance_admin_action(uuid, text, uuid, jsonb) TO vaultly_app;
+    END IF;
+END $$;
+
 -- Migration bookkeeping belongs to the owner.
 DO $$
 BEGIN

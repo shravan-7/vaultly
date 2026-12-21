@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
@@ -46,6 +47,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/devicelogin"
 	"github.com/shravan-7/vaultly/internal/export"
+	"github.com/shravan-7/vaultly/internal/jobs"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -398,6 +400,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Members: memberSvc, Links: shareLinks, Sessions: sessions, Emails: accountEmails, Hasher: hasher,
 		Audit: auditStore, Tx: transactor, Signup: signup, Log: logger,
 	})
+	adminSettings := handler.InstanceSettings(cfg, "test")
 	handlers := router.Handlers{
 		Account:     handler.NewAccountHandler(accountSvc, userHandler),
 		Sessions:    handler.NewSessionListHandler(sessionListSvc),
@@ -421,6 +424,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
 		Import:      handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor), logger),
 		Member:      handler.NewMemberHandler(memberSvc),
+		// The admin area (Slice 9.3): its store on the app's pool, as in
+		// production.
+		Admin: handler.NewAdminHandler(newInstanceAdmin(dbPool, userStore, auditStore, sessions, accountEmails, userSvc, transactor, logger), userSvc,
+			&adminSettings, func() jobs.Health { return jobs.ReadHealth(asynq.NewInspectorFromRedisClient(rdb)) }, logger),
 		ServiceAccounts: handler.NewServiceAccountHandler(
 			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),
 		),
@@ -856,4 +863,17 @@ func (q *exportQueueStub) last() (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	return q.ids[len(q.ids)-1], true
+}
+
+// newInstanceAdmin builds the admin area's service as cmd/api does.
+func newInstanceAdmin(db *database.Pool, users service.UserStore, audit service.AuditRecorder, sessions *service.SessionRevoker,
+	emails *service.AccountEmails, verification service.VerificationResender, tx service.Transactor, logger *zap.Logger,
+) *service.InstanceAdminService {
+	store := postgres.NewInstanceAdminStore(db)
+	return service.NewInstanceAdminService(&service.InstanceAdminDeps{
+		Users: users, Store: store, Sessions: sessions, Verification: verification, Tx: tx,
+		TwoFactor: service.NewTwoFactorResetService(&service.TwoFactorResetDeps{
+			Users: users, Store: store, Workspaces: postgres.NewWorkspaceStore(db), Sessions: sessions, Audit: audit, Tx: tx, Emails: emails, Log: logger,
+		}),
+	})
 }

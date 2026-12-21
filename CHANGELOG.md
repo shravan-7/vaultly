@@ -14,9 +14,24 @@ refuses a tag without one.
 ## [Unreleased]
 
 **Breaking configuration changes:** none. Migration 000041 adds the
-`secure_note` secret type.
+`secure_note` secret type; migration 000042 makes the instance's oldest
+account its admin (see below). If you run `app-role.sql` yourself rather
+than through the Compose stack's `migrate`, run it again: it grants the
+app the instance log's new function.
 
 ### Added
+
+- Instance administration (Slice 9.3, ADR-071): the instance's first
+  account is its admin, and admins make others (or the operator, with
+  `migrate make-admin -email ...`). **Instance admin** in the sidebar lists
+  every account (how it signs in, two-factor, last seen, workspaces) and
+  can disable and enable one (signed out at once; no way back in until
+  enabled), reset two-factor, resend verification and make or unmake
+  admins; it shows the settings in effect (nothing secret) and the
+  worker's job health, and the instance audit log. Admins need two-factor,
+  and changes need re-verification. Being an admin opens no workspace.
+  API: `/admin/*`; `GET /users/me` gains `isInstanceAdmin`; sign-in can
+  answer `403 account_disabled`. The server images report their version.
 
 - Import (Slice 9.1, ADR-070): bring secrets into a vault from a `.env`
   file (whole, or a secret per variable), a Bitwarden JSON export

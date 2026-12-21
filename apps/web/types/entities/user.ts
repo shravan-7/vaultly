@@ -14,6 +14,8 @@ export interface User {
   hasPassword?: boolean;
   /** A sign-in from a browser the account hasn't used is emailed (Slice 7.3). */
   notifyNewSignIn?: boolean;
+  /** Manages this instance's accounts in the admin area (Slice 9.3). */
+  isInstanceAdmin?: boolean;
 }
 
 /**

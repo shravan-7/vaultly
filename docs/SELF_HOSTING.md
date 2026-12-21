@@ -261,6 +261,18 @@ Someone who has lost their authenticator app and their backup codes can't sign i
 
 The email needs `APP_WEB_URL`, Redis and the master key, which the Compose stack gives the `migrate` service; without them the command still resets and tells you to let the person know yourself.
 
+## 12. Instance admins
+
+The first account on the instance is its admin (on an instance upgraded to 0.4.0, its oldest account). An admin opens **Instance admin** in the sidebar to see every account, disable and enable them, reset someone's two-factor, resend a verification email, and make or unmake other admins; the same page shows the settings in effect and whether the worker is running. Being an admin opens no workspace: it shows accounts, never secrets. Admins need two-factor on their own account to use it.
+
+If no admin is left (the last one deleted their account), make one from `deploy/`:
+
+```sh
+docker compose run --rm migrate make-admin -email person@example.com
+```
+
+It asks you to type the address back, enables the account if it was disabled, and records it in the instance audit log.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.

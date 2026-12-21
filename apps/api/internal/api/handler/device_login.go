@@ -100,7 +100,7 @@ func (h *DeviceLoginHandler) Token(w http.ResponseWriter, r *http.Request) {
 	session, err := h.sessions.IssueCLISession(r, &user)
 	if err != nil {
 		_ = h.logins.IssueFailed(ctx, req.DeviceCode) //nolint:errcheck // it expires anyway
-		response.Error(w, apperrors.Internal(err, "Failed to sign in."))
+		response.Error(w, httperr.FromService(err, "Failed to sign in."))
 		return
 	}
 	// Ended, so no later poll collects a second session. Should this fail,

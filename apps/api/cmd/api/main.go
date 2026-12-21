@@ -16,6 +16,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
+	"github.com/shravan-7/vaultly/internal/buildinfo"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/devicelogin"
@@ -157,6 +158,7 @@ func serve() {
 // newHandlers builds the HTTP handlers. The health handler takes the DB pool
 // and Redis so /readyz can ping both; /healthz stays dependency-free.
 func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtManager *jwt.Manager, cfg *config.Config, log *zap.Logger) router.Handlers {
+	settings := handler.InstanceSettings(cfg, buildinfo.Version)
 	secretHandler := handler.NewSecretHandler(svcs.secrets, log)
 	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log).
 		WithTwoFactor(svcs.twoFactor).WithSignInNotices(svcs.sessionList)
@@ -184,6 +186,10 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests)),
 		Export:    newExportHandler(svcs.exports, log),
 		Import:    handler.NewImportHandler(svcs.secrets, svcs.vaults, log),
+		// The admin area (Slice 9.3, ADR-071). Job health is read from the
+		// worker's queues in Redis, through the API's own client.
+		Admin: handler.NewAdminHandler(svcs.admin, svcs.user, &settings,
+			func() jobs.Health { return jobs.ReadHealth(asynq.NewInspectorFromRedisClient(rdb.Client)) }, log),
 		// Service accounts and their tokens (Slice 8.1, ADR-065).
 		ServiceAccounts: handler.NewServiceAccountHandler(service.NewServiceAccountService(
 			postgres.NewServiceAccountStore(db), postgres.NewTransactor(db), postgres.NewAuditStore(db),
@@ -193,6 +199,21 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb.Client)), userHandler, svcs.user, cfg.AppWebURL,
 		),
 	}
+}
+
+// newInstanceAdmin builds the admin area's service (Slice 9.3). Its store
+// writes the instance audit log only through the owner's function, so it
+// runs on the app's pool like everything else here.
+func newInstanceAdmin(db *database.Pool, users service.UserStore, workspaces service.WorkspaceStore, audit service.AuditRecorder,
+	sessions *service.SessionRevoker, emails *service.AccountEmails, verification service.VerificationResender, tx service.Transactor, log *zap.Logger,
+) *service.InstanceAdminService {
+	store := postgres.NewInstanceAdminStore(db)
+	return service.NewInstanceAdminService(&service.InstanceAdminDeps{
+		Users: users, Store: store, Sessions: sessions, Verification: verification, Tx: tx,
+		TwoFactor: service.NewTwoFactorResetService(&service.TwoFactorResetDeps{
+			Users: users, Store: store, Workspaces: workspaces, Sessions: sessions, Audit: audit, Tx: tx, Emails: emails, Log: log,
+		}),
+	})
 }
 
 // newExportHandler serves exports; local files only with local storage.
@@ -333,6 +354,7 @@ type services struct {
 	twoFactor    *service.TwoFactorService
 	reverify     *service.ReverifyService
 	oauth        *service.OAuthService
+	admin        *service.InstanceAdminService
 	exports      vaultExports
 }
 
@@ -394,10 +416,9 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
-	accessTokenStore := postgres.NewAccessTokenStore(db)
 	transactor := postgres.NewTransactor(db)
 
-	accessTokenService := service.NewAccessTokenService(accessTokenStore, log)
+	accessTokenService := service.NewAccessTokenService(postgres.NewAccessTokenStore(db), log)
 	sessionRevoker := service.NewSessionRevoker(refreshTokenStore, accessTokenService, transactor).WithEmailChanges(postgres.NewAccountStore(db))
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker, refreshsuccessor.NewRedisStore(rdb.Client))
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
@@ -440,6 +461,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		}),
 		signup:       signup,
 		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, transactor, log),
+		admin:        newInstanceAdmin(db, userStore, workspaceStore, auditStore, sessionRevoker, accountEmails, userService, transactor, log),
 		twoFactor:    twoFactor,
 		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,

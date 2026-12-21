@@ -573,6 +573,8 @@ type User struct {
 	TotpLastStep          pgtype.Int8        `json:"totp_last_step"`
 	NotifyNewSignIn       bool               `json:"notify_new_sign_in"`
 	Kind                  string             `json:"kind"`
+	IsInstanceAdmin       bool               `json:"is_instance_admin"`
+	DisabledAt            pgtype.Timestamptz `json:"disabled_at"`
 }
 
 type UserBackupCode struct {
