@@ -266,15 +266,21 @@ func (s *InstanceAdminService) SetAdmin(ctx context.Context, adminID, userID uui
 // ResetTwoFactor turns another person's two-factor off, as the operator's
 // command does (ADR-064): every session ends, the instance log and the
 // person's workspaces record it, and they're emailed. Not another admin's.
+//
+// It runs under the admin lock like the other changes, so a promotion
+// racing it can't have its new admin's two-factor removed. The reset's
+// transaction joins this one; its email is queued as the last step.
 func (s *InstanceAdminService) ResetTwoFactor(ctx context.Context, adminID, userID uuid.UUID) (TwoFactorReset, error) {
-	user, err := s.target(ctx, adminID, userID)
-	if err != nil {
-		return TwoFactorReset{}, err
-	}
-	if user.IsInstanceAdmin {
-		return TwoFactorReset{}, ErrTargetIsAdmin
-	}
-	return s.d.TwoFactor.ResetBy(ctx, user.Email, ResetActor{ID: actor(adminID), By: "instance admin"})
+	var res TwoFactorReset
+	err := s.change(ctx, adminID, userID, func(ctx context.Context, user *User) error {
+		if user.IsInstanceAdmin {
+			return ErrTargetIsAdmin
+		}
+		var resetErr error
+		res, resetErr = s.d.TwoFactor.ResetBy(ctx, user.Email, ResetActor{ID: actor(adminID), By: "instance admin"})
+		return resetErr
+	})
+	return res, err
 }
 
 // ResendVerification emails an unverified account a new verification link.
@@ -306,30 +312,43 @@ type OperatorGrant struct {
 // first if it was disabled, and records it with actorLabel as the actor.
 // ErrNoChange if it already is one.
 func (g *OperatorGrant) Grant(ctx context.Context, email, actorLabel string) (User, error) {
-	user, err := g.Users.GetUserByEmail(ctx, strings.TrimSpace(email))
-	if err != nil {
-		return User{}, err
-	}
-	if user.IsInstanceAdmin && !user.Disabled {
-		return user, ErrNoChange
-	}
-	err = g.Tx.RunInTx(ctx, func(ctx context.Context) error {
+	var user User
+	err := g.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		if lockErr := g.Store.LockAdmins(ctx); lockErr != nil {
 			return lockErr
 		}
+		// Read under the lock, so what's recorded is what changed.
+		var getErr error
+		user, getErr = g.Users.GetUserByEmail(ctx, strings.TrimSpace(email))
+		if getErr != nil {
+			return getErr
+		}
+		if user.IsInstanceAdmin && !user.Disabled {
+			return ErrNoChange
+		}
+		// Each update must land as the read said it would, or nothing is
+		// recorded: the account changed (or went) under us.
 		if user.Disabled {
-			if _, enableErr := g.Store.SetDisabled(ctx, user.ID, false); enableErr != nil {
+			enabled, enableErr := g.Store.SetDisabled(ctx, user.ID, false)
+			if enableErr != nil {
 				return enableErr
 			}
+			if !enabled {
+				return ErrNoChange
+			}
 		}
-		// Already an admin (a disabled one, from before the lock): enabling
-		// it was the change.
-		if _, setErr := g.Store.SetAdmin(ctx, user.ID, true); setErr != nil {
-			return setErr
+		if !user.IsInstanceAdmin {
+			promoted, setErr := g.Store.SetAdmin(ctx, user.ID, true)
+			if setErr != nil {
+				return setErr
+			}
+			if !promoted {
+				return ErrNoChange
+			}
 		}
 		return g.Store.RecordInstance(ctx, &InstanceAuditEvent{
 			ActorLabel: actorLabel, Action: AuditUserAdminGranted, TargetUserID: actor(user.ID), TargetEmail: user.Email,
-			Metadata: map[string]any{"enabled": user.Disabled},
+			Metadata: map[string]any{"enabled": user.Disabled, "wasAdmin": user.IsInstanceAdmin},
 		})
 	})
 	return user, err

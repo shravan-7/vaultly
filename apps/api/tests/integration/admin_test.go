@@ -310,3 +310,33 @@ func TestAdmin_ConcurrentChanges(t *testing.T) {
 	res = e.call(t, &e.admin, http.MethodGet, "/audit?cursor=99999999999999999.00000000-0000-0000-0000-000000000000")
 	assert.Equal(t, http.StatusBadRequest, res.statusCode, "a cursor out of range")
 }
+
+// The operator's `migrate make-admin`, on the owner's pool: a promotion, a
+// no-op, and a disabled admin brought back.
+func TestAdmin_OperatorGrant(t *testing.T) {
+	e := newAdminEnv(t)
+	pool := &database.Pool{Pool: e.a.pool}
+	grant := &service.OperatorGrant{
+		Users: postgres.NewUserStore(pool), Store: postgres.NewInstanceAdminStore(pool), Tx: postgres.NewTransactor(pool),
+	}
+	_, err := grant.Grant(t.Context(), e.person.email, "operator (test)")
+	require.NoError(t, err)
+	_, err = grant.Grant(t.Context(), e.person.email, "operator (test)")
+	require.ErrorIs(t, err, service.ErrNoChange)
+
+	_, err = e.a.pool.Exec(t.Context(), `UPDATE users SET disabled_at = now() WHERE id = $1`, e.person.id)
+	require.NoError(t, err)
+	_, err = grant.Grant(t.Context(), e.person.email, "operator (test)")
+	require.NoError(t, err)
+	var admin, disabled bool
+	require.NoError(t, e.a.pool.QueryRow(t.Context(),
+		`SELECT is_instance_admin, disabled_at IS NOT NULL FROM users WHERE id = $1`, e.person.id).Scan(&admin, &disabled))
+	assert.True(t, admin)
+	assert.False(t, disabled)
+
+	log := e.instanceLog(t)
+	require.GreaterOrEqual(t, len(log), 2)
+	assert.Equal(t, "operator (test)", log[0].Actor)
+	assert.Equal(t, map[string]any{"enabled": true, "wasAdmin": true}, log[0].Metadata)
+	assert.Equal(t, map[string]any{"enabled": false, "wasAdmin": false}, log[1].Metadata)
+}
