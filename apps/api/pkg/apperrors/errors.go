@@ -49,6 +49,7 @@ const (
 	// Signup refusals (ADR-056): the instance is closed, invite-only, or
 	// limited to some email domains.
 	ErrSignupClosed           ErrorCode = "signup_closed"
+	ErrSSORequired            ErrorCode = "sso_required"
 	ErrSignupInviteRequired   ErrorCode = "signup_invite_required"
 	ErrSignupDomainNotAllowed ErrorCode = "signup_domain_not_allowed"
 

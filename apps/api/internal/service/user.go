@@ -49,6 +49,18 @@ type UserService struct {
 	log      *zap.Logger
 	// signup decides who may register (ADR-056). Nil admits everyone.
 	signup *SignupPolicy
+	// sso refuses a password to an account that signs in through single
+	// sign-on (ADR-072). Nil: off.
+	sso *SSOPolicy
+}
+
+// MethodPassword names signing in (or up) with a password, beside the
+// providers' names.
+const MethodPassword = "password"
+
+// SetSSOPolicy sets the single sign-on policy (ADR-072).
+func (s *UserService) SetSSOPolicy(p *SSOPolicy) {
+	s.sso = p
 }
 
 // NewUserService creates a UserService over the given stores, the session
@@ -103,7 +115,7 @@ func (s *UserService) RegisterUser(ctx context.Context, email, plainPassword, fu
 		return createErr
 	}
 	if s.signup != nil {
-		err = s.signup.Admit(ctx, email, create)
+		err = s.signup.Admit(ctx, email, MethodPassword, create)
 	} else {
 		err = create(ctx)
 	}
@@ -140,6 +152,11 @@ func (s *UserService) Login(ctx context.Context, email, plainPassword string) (U
 
 	if !s.hasher.Check(plainPassword, user.PasswordHash) {
 		return User{}, ErrInvalidCredentials
+	}
+	// Only once the password is right, so this says nothing about an
+	// account to someone who doesn't know it.
+	if err := s.sso.CheckSignIn(ctx, &user, MethodPassword); err != nil {
+		return User{}, err
 	}
 
 	// With two-factor on, the password is only half a sign-in: the counter

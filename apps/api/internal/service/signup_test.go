@@ -33,8 +33,13 @@ func (s *signupStoreStub) HasPendingInvite(_ context.Context, email string) (boo
 
 // admit runs the policy and reports whether create ran.
 func admit(p *service.SignupPolicy, email string) (bool, error) {
+	return admitVia(p, email, service.MethodPassword)
+}
+
+// admitVia is admit for a sign-up with method.
+func admitVia(p *service.SignupPolicy, email, method string) (bool, error) {
 	created := false
-	err := p.Admit(context.Background(), email, func(context.Context) error {
+	err := p.Admit(context.Background(), email, method, func(context.Context) error {
 		created = true
 		return nil
 	})
@@ -99,4 +104,32 @@ func TestSignupPolicy_Status(t *testing.T) {
 	st, err = p.Status(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, service.SignupStatus{Mode: service.SignupOpen}, st)
+}
+
+// With single sign-on required, only the provider makes accounts, except
+// the instance's first (ADR-072).
+func TestSignupPolicy_SSORequired(t *testing.T) {
+	store := &signupStoreStub{anyUser: true}
+	p := service.NewSignupPolicy(store, mock.Transactor{}, service.SignupRules{Mode: service.SignupOpen})
+	p.SetSSO(service.NewSSOPolicy(nil, true))
+
+	for _, method := range []string{service.MethodPassword, service.ProviderGoogle, service.ProviderGitHub} {
+		created, err := admitVia(p, "ada@example.com", method)
+		require.ErrorIs(t, err, service.ErrSSORequired, method)
+		assert.False(t, created, method)
+	}
+	created, err := admitVia(p, "ada@example.com", service.ProviderOIDC)
+	require.NoError(t, err)
+	assert.True(t, created)
+
+	store.anyUser = false
+	created, err = admitVia(p, "ada@example.com", service.MethodPassword)
+	require.NoError(t, err, "the first account sets the instance up")
+	assert.True(t, created)
+
+	// Invite-only still applies to the provider.
+	store.anyUser = true
+	p.SetRules(service.SignupRules{Mode: service.SignupInvite})
+	_, err = admitVia(p, "ada@example.com", service.ProviderOIDC)
+	require.ErrorIs(t, err, service.ErrSignupInviteRequired)
 }

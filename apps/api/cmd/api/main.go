@@ -397,12 +397,16 @@ func newExportStorage(cfg *config.Config) (export.Storage, *export.LocalStorage,
 }
 
 // newSignupPolicy decides who may create an account (ADR-056), for password
-// registration and social sign-up alike; it's set on users.
+// registration and social sign-up alike, holding new accounts and sign-ins
+// to single sign-on when it's required (ADR-072); both are set on users.
 func newSignupPolicy(db *database.Pool, tx service.Transactor, cfg *config.Config, users *service.UserService) *service.SignupPolicy {
 	signup := service.NewSignupPolicy(postgres.NewSignupStore(db), tx, service.SignupRules{
 		Mode: cfg.SignupMode, Domains: cfg.SignupAllowedDomains,
 	})
+	sso := service.NewSSOPolicy(postgres.NewOAuthStore(db), cfg.SSORequired)
+	signup.SetSSO(sso)
 	users.SetSignupPolicy(signup)
+	users.SetSSOPolicy(sso)
 	return signup
 }
 
@@ -457,7 +461,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	return services{
 		oauth: service.NewOAuthService(&service.OAuthDeps{
 			Providers: newOAuthProviders(cfg), Flows: oauth.NewFlows(rdb.Client), Accounts: postgres.NewOAuthStore(db),
-			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log, Signup: signup,
+			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log, Signup: signup, SSO: signup.SSO(),
 		}),
 		signup:       signup,
 		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, transactor, log),
@@ -503,13 +507,20 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 // therefore never reach unrelated secrets such as the vault master key or the
 // database URL. Mirrors newPasswordHasher as the config→component seam.
 // newOAuthProviders returns the configured sign-in providers: Google
-// (Slice 4.6) and GitHub (Slice 4.7), each when its client is set.
+// (Slice 4.6), GitHub (Slice 4.7) and the operator's OpenID Connect
+// provider (Slice 9.4), each when its client is set.
 func newOAuthProviders(cfg *config.Config) map[string]service.OAuthProvider {
 	providers := map[string]service.OAuthProvider{}
 	if cfg.GoogleEnabled() {
-		providers[service.ProviderGoogle] = oauth.NewOIDC(oauth.Config{
+		providers[service.ProviderGoogle] = oauth.NewOIDC(&oauth.Config{
 			Issuer: cfg.GoogleIssuerURL, ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
-			RedirectURL: cfg.GoogleRedirectURL,
+			RedirectURL: cfg.GoogleRedirectURL, Prompt: "select_account",
+		})
+	}
+	if cfg.OIDCEnabled() {
+		providers[service.ProviderOIDC] = oauth.NewOIDC(&oauth.Config{
+			Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL: cfg.OIDCRedirectURL, TrustEmail: cfg.OIDCTrustEmail,
 		})
 	}
 	if cfg.GitHubEnabled() {

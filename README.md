@@ -49,7 +49,7 @@ instance holds.
 
 **Accounts and audit**
 
-- Email and password (Argon2id), Google and GitHub sign-in
+- Email and password (Argon2id), Google and GitHub sign-in, and single sign-on with any OpenID Connect provider (optionally required)
 - Two-factor authentication by authenticator app or email code, mandatory for
   owners and admins
 - Rotating refresh tokens and session management

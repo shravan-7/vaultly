@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -676,6 +677,61 @@ func TestValidate_GitHubSettings(t *testing.T) {
 				require.NoError(t, err)
 				assert.NotEmpty(t, cfg.GitHubURL)
 				assert.NotEmpty(t, cfg.GitHubAPIURL)
+				return
+			}
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}
+
+func TestValidate_OIDCSettings(t *testing.T) {
+	prod := func(c *Config) {
+		c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
+		c.EmailFromAddress = "no-reply@vaultly.com"
+	}
+	on := func(c *Config) {
+		c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret = "https://sso.example.com/realms/acme", "id", "secret"
+		c.OIDCDisplayName = "Acme SSO"
+	}
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+		want   error
+	}{
+		{"off", func(*Config) {}, nil},
+		{"on with the local callback", on, nil},
+		{"the issuer alone", func(c *Config) { c.OIDCIssuerURL = "https://sso.example.com" }, errOIDCHalfConfigured},
+		{"no secret", func(c *Config) { on(c); c.OIDCClientSecret = "" }, errOIDCHalfConfigured},
+		{"production over https", func(c *Config) {
+			prod(c)
+			on(c)
+			c.OIDCRedirectURL = "https://api.vaultly.com" + OIDCCallbackPath
+		}, nil},
+		{"an http issuer outside development", func(c *Config) {
+			prod(c)
+			on(c)
+			c.OIDCIssuerURL = "http://sso.example.com"
+			c.OIDCRedirectURL = "https://api.vaultly.com" + OIDCCallbackPath
+		}, errInvalidOIDCIssuer},
+		{"an http issuer in development", func(c *Config) { on(c); c.OIDCIssuerURL = "http://localhost:18090" }, nil},
+		{"an issuer with a query", func(c *Config) { on(c); c.OIDCIssuerURL = "https://sso.example.com/?x=1" }, errInvalidOIDCIssuer},
+		{"github's callback", func(c *Config) { on(c); c.OIDCRedirectURL = DefaultGitHubRedirectURL }, errInvalidOIDCRedirect},
+		{"a blank name", func(c *Config) { on(c); c.OIDCDisplayName = "  " }, errInvalidOIDCName},
+		{"a long name", func(c *Config) { on(c); c.OIDCDisplayName = strings.Repeat("x", 41) }, errInvalidOIDCName},
+		{"a control character in the name", func(c *Config) { on(c); c.OIDCDisplayName = "Acme\nSSO" }, errInvalidOIDCName},
+		{"SSO required without a provider", func(c *Config) { c.SSORequired = true }, errSSONeedsOIDC},
+		{"SSO required with one", func(c *Config) { on(c); c.SSORequired = true }, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			tc.mutate(cfg)
+			err := validate(cfg)
+			if tc.want == nil {
+				require.NoError(t, err)
+				if cfg.OIDCEnabled() {
+					assert.NotEmpty(t, cfg.OIDCRedirectURL)
+				}
 				return
 			}
 			require.ErrorIs(t, err, tc.want)

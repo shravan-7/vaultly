@@ -88,6 +88,8 @@ CREATE TYPE environment_tag AS ENUM ('production', 'staging', 'development', 'ot
 CREATE TYPE access_request_status AS ENUM ('pending', 'approved', 'rejected', 'expired');
 
 CREATE TYPE oauth_provider AS ENUM ('google', 'github');
+-- 000043 (Slice 9.4, ADR-072): the operator's OpenID Connect provider.
+ALTER TYPE oauth_provider ADD VALUE 'oidc';
 ```
 
 ---
@@ -155,7 +157,7 @@ Links a user to a sign-in identity at a provider (Slice 4.6, ADR-053). Matching 
 CREATE TABLE oauth_accounts (
     id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id           UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    provider          oauth_provider NOT NULL,          -- enum from 000002: google, github
+    provider          oauth_provider NOT NULL,          -- enum from 000002: google, github; oidc (000043)
     provider_user_id  TEXT        NOT NULL,             -- the provider's subject (stable)
     email             CITEXT      NOT NULL,             -- the identity's email when linked (display only)
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),

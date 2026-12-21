@@ -113,6 +113,13 @@ export default defineConfig({
         GOOGLE_CLIENT_SECRET,
         GOOGLE_ISSUER_URL: FAKE_OIDC_ORIGIN,
         GOOGLE_REDIRECT_URL: `${API_BASE}/auth/oauth/google/callback`,
+        // Any OpenID Connect provider (Slice 9.4): the same fake, as the
+        // instance's single sign-on.
+        OIDC_ISSUER_URL: FAKE_OIDC_ORIGIN,
+        OIDC_CLIENT_ID: GOOGLE_CLIENT_ID,
+        OIDC_CLIENT_SECRET: GOOGLE_CLIENT_SECRET,
+        OIDC_DISPLAY_NAME: "Acme SSO",
+        OIDC_REDIRECT_URL: `${API_BASE}/auth/oauth/oidc/callback`,
         FAKE_OIDC_ADDR: `127.0.0.1:${FAKE_OIDC_PORT}`,
         FAKE_OIDC_ISSUER: FAKE_OIDC_ORIGIN,
         // Sign in with GitHub against the fake (Slice 4.7).

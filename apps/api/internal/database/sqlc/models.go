@@ -149,6 +149,7 @@ type OauthProvider string
 const (
 	OauthProviderGoogle OauthProvider = "google"
 	OauthProviderGithub OauthProvider = "github"
+	OauthProviderOidc   OauthProvider = "oidc"
 )
 
 func (e *OauthProvider) Scan(src interface{}) error {

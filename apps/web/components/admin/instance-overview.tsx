@@ -65,6 +65,20 @@ function Settings({ settings: s }: { settings: InstanceSettings }) {
       s.signupMode + (s.signupDomains.length > 0 ? ` (${s.signupDomains.join(", ")})` : ""),
     ],
     ["Sign-in", s.signInProviders.join(", ")],
+    ...(s.oidc
+      ? ([
+          [
+            "Single sign-on",
+            `${s.oidc.displayName}: ${s.oidc.issuer} (client ${s.oidc.clientId})${s.oidc.trustEmail ? ", email trusted without email_verified" : ""}`,
+          ],
+          [
+            "Single sign-on required",
+            s.oidc.ssoRequired
+              ? "Yes: new accounts come through it, and linked accounts sign in only through it. Instance admins keep their password."
+              : "No",
+          ],
+        ] as [string, string][])
+      : []),
     [
       "Email",
       `${s.mail.driver}${s.mail.smtpServer ? ` via ${s.mail.smtpServer}` : ""}, from ${s.mail.fromName ? `${s.mail.fromName} <${s.mail.fromAddress}>` : s.mail.fromAddress}`,

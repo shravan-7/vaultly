@@ -194,7 +194,9 @@ paths:
         "403":
           description: |
             The signup policy refused the email (ADR-056): `signup_closed`,
-            `signup_invite_required` or `signup_domain_not_allowed`.
+            `signup_invite_required` or `signup_domain_not_allowed`; or
+            `sso_required`: new accounts come through single sign-on
+            (ADR-072).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -268,7 +270,9 @@ paths:
           description: |
             `account_disabled`: an instance admin disabled the account
             (Slice 9.3, ADR-071). Said only after the password is right; no
-            session can be made for it by any route.
+            session can be made for it by any route. Or `sso_required`: the
+            account signs in through single sign-on (ADR-072), also said
+            only after the password is right.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -922,7 +926,7 @@ paths:
       tags: [Auth]
       operationId: oauthProviders
       summary: The sign-in providers that are on
-      description: Slices 4.6, 4.7. Empty when none is configured.
+      description: Slices 4.6, 4.7, 9.4. Empty when none is configured.
       responses:
         "200":
           description: Providers.
@@ -934,14 +938,23 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [providers]
+                    required: [providers, ssoRequired]
                     properties:
-                      providers: { type: array, items: { type: string, enum: [github, google] } }
+                      providers: { type: array, items: { type: string, enum: [github, google, oidc] } }
+                      oidcName:
+                        type: string
+                        description: The OpenID Connect provider's name on its button (OIDC_DISPLAY_NAME), when it's on.
+                      ssoRequired:
+                        type: boolean
+                        description: |
+                          SSO_REQUIRED (ADR-072): new accounts come through the
+                          OpenID Connect provider, and an account linked to it
+                          signs in only through it.
   /api/v1/auth/oauth/{provider}:
     get:
       tags: [Auth]
       operationId: oauthStart
-      summary: Sign in (or sign up) with Google or GitHub
+      summary: Sign in (or sign up) with Google, GitHub or the OpenID Connect provider
       description: |
         Slices 4.6, 4.7 (ADR-053, ADR-054). A browser navigation: sets the
         `vaultly_oauth` binding cookie and redirects to the provider with
@@ -951,7 +964,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [google, github] }
+          schema: { type: string, enum: [google, github, oidc] }
         - name: next
           in: query
           required: false
@@ -974,7 +987,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [google, github] }
+          schema: { type: string, enum: [google, github, oidc] }
       responses:
         "200": { description: Unlinked; a notice is emailed. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -998,7 +1011,7 @@ paths:
         `oauth_error` and `provider`: unavailable, expired, canceled, failed,
         email_unverified, account_exists, identity_taken, already_linked.
       parameters:
-        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github] } }
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github, oidc] } }
         - { name: state, in: query, schema: { type: string } }
         - { name: code, in: query, schema: { type: string } }
         - { name: error, in: query, schema: { type: string } }
@@ -1060,16 +1073,19 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [hasPassword, accounts]
+                    required: [hasPassword, accounts, ssoLinkRequired]
                     properties:
                       hasPassword: { type: boolean }
+                      ssoLinkRequired:
+                        type: boolean
+                        description: Single sign-on is required and this account must link it before anything else (ADR-072). Never for instance admins.
                       accounts:
                         type: array
                         items:
                           type: object
                           required: [provider, email, linkedAt]
                           properties:
-                            provider: { type: string, enum: [google, github] }
+                            provider: { type: string, enum: [google, github, oidc] }
                             email: { type: string, format: email }
                             linkedAt: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1088,7 +1104,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [google, github] }
+          schema: { type: string, enum: [google, github, oidc] }
       responses:
         "200":
           description: Where to send the browser.

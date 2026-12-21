@@ -26,4 +26,11 @@ describe("oauthService (Slices 4.6, 4.7)", () => {
     expect(providerName("github")).toBe("GitHub");
     expect(providerName("<b>")).toBe("the provider");
   });
+
+  it("names single sign-on until the instance names it", () => {
+    expect(providerName("oidc")).toBe("single sign-on");
+    expect(oauthErrorMessage("sso_required", "google")).toBe(
+      "This instance signs in through single sign-on. Use that button instead.",
+    );
+  });
 });

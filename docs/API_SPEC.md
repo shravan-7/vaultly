@@ -510,11 +510,12 @@ Refresh token set as `HttpOnly` cookie.
 
 ---
 
-### Sign in with Google and GitHub (Slices 4.6, 4.7; ADR-053, ADR-054)
+### Sign in with Google, GitHub and single sign-on (Slices 4.6, 4.7, 9.4; ADR-053, ADR-054, ADR-072)
 
-`{provider}` is `google` or `github`; each is on when the API has its client id and secret (`GOOGLE_*`, `GITHUB_*`). An unknown provider is **404**. The authorization-code flow runs with PKCE (S256), a `state` and a nonce, kept server-side, single-use, for 10 minutes. The flow is bound to the browser that started it by an HttpOnly cookie (`vaultly_oauth`, SameSite=Lax, path `/api/v1/auth/oauth`), so a callback link from someone else's flow does nothing in another browser. A flow belongs to its provider: another provider's callback can't finish it. Provider tokens aren't kept.
+`{provider}` is `google`, `github` or `oidc` (the operator's OpenID Connect provider); each is on when the API has its client id and secret (`GOOGLE_*`, `GITHUB_*`, `OIDC_*`). An unknown provider is **404**. The authorization-code flow runs with PKCE (S256), a `state` and a nonce, kept server-side, single-use, for 10 minutes. The flow is bound to the browser that started it by an HttpOnly cookie (`vaultly_oauth`, SameSite=Lax, path `/api/v1/auth/oauth`), so a callback link from someone else's flow does nothing in another browser. A flow belongs to its provider: another provider's callback can't finish it. Provider tokens aren't kept.
 
 - **Google** (OpenID Connect): the ID token's signature, issuer, audience, expiry, nonce and `email_verified` are checked; the subject is the identity.
+- **`oidc`** (any OpenID Connect provider, Slice 9.4): as Google, found by discovery from `OIDC_ISSUER_URL`. A token with no `email_verified` claim at all is accepted only with `OIDC_TRUST_EMAIL=true`; a `false` claim never is.
 - **GitHub** (OAuth app, scopes `read:user user:email`, PKCE too): there's no ID token. The identity is the numeric `id` from `GET /user`, and the email is the **primary** address from `GET /user/emails`, only if GitHub verified it.
 
 Account matching:
@@ -525,11 +526,18 @@ Account matching:
 
 Two-factor still applies: a provider sign-in for an account with two-factor on gets the same challenge as a password (`POST /auth/2fa/verify`).
 
-The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`, and, when a new account would be created, the signup refusals `signup_closed`, `signup_invite_required`, `signup_domain_not_allowed` (ADR-056).
+The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`, and, when a new account would be created, the signup refusals `signup_closed`, `signup_invite_required`, `signup_domain_not_allowed` (ADR-056); and `sso_required` (below).
+
+**Single sign-on required** (`SSO_REQUIRED=true`, ADR-072):
+
+- A new account must come through `oidc` (the instance's first excepted): `POST /auth/register`, and Google or GitHub sign-up, answer `403 sso_required`.
+- An account linked to `oidc` signs in only through it: `POST /auth/login` (after the password is right) and the other providers answer `403 sso_required`, and `DELETE /auth/oauth/oidc` is `403 sso_required`.
+- An account not linked yet signs in as before; `GET /auth/oauth/accounts` gives `ssoLinkRequired: true` and the web app asks it to link before anything else. The admin area lists them (`GET /admin/users?sso=unlinked`).
+- Instance admins are exempt from all of it.
 
 #### GET /auth/oauth/providers
 
-**Auth required:** No. The providers that are on: `{ "providers": ["github", "google"] }` (empty when none is configured). The web app shows a button for each.
+**Auth required:** No. The providers that are on, the name of the OpenID Connect provider (`OIDC_DISPLAY_NAME`) when it's on, and whether single sign-on is required: `{ "providers": ["github", "google", "oidc"], "oidcName": "Acme SSO", "ssoRequired": false }` (`providers` is empty when none is configured). The web app shows a button for each.
 
 #### GET /auth/oauth/{provider}
 
@@ -556,7 +564,7 @@ The start and the callback are browser navigations, so they answer with redirect
 **Auth required:** Yes. How the account signs in.
 
 ```json
-{ "hasPassword": false, "accounts": [{ "provider": "google", "email": "jane@gmail.com", "linkedAt": "2026-12-08T10:00:00Z" }] }
+{ "hasPassword": false, "accounts": [{ "provider": "google", "email": "jane@gmail.com", "linkedAt": "2026-12-08T10:00:00Z" }], "ssoLinkRequired": false }
 ```
 
 #### POST /auth/oauth/{provider}/link
@@ -750,7 +758,7 @@ workspace: nothing here returns a vault or a secret.
 
 | Route | What |
 | --- | --- |
-| `GET /admin/users?q=&page=` | 50 accounts a page, newest first; `q` matches part of the email or name |
+| `GET /admin/users?q=&page=&sso=` | 50 accounts a page, newest first; `q` matches part of the email or name; `sso=unlinked` keeps who must still link single sign-on (Slice 9.4) |
 | `POST /admin/users/:id/disable` | Disable: every session ends, every token is refused, no new session can be made ✱ |
 | `POST /admin/users/:id/enable` | Enable again ✱ |
 | `POST /admin/users/:id/two-factor-reset` | Turn off the authenticator, email codes and backup codes, end every session, email them ✱ |
@@ -787,7 +795,9 @@ verified is `409`. Each is recorded in the instance audit log.
 **`GET /admin/settings` response:** `version`, `webUrl`, `signupMode`,
 `signupDomains`, `signInProviders`, `mail` (`driver`, `fromAddress`,
 `fromName`, `smtpServer` as host:port), `exportStorage`, `exportBucket`,
-`trashRetentionDays`, `masterKeyId`, and `jobs`: `workers` (started,
+`trashRetentionDays`, `masterKeyId`, `oidc` when single sign-on is set up
+(`issuer`, `clientId`, `displayName`, `trustEmail`, `ssoRequired`; never
+the secret), and `jobs`: `workers` (started,
 status, concurrency, busy), `queues` (pending, active, scheduled, retry,
 archived — failed every retry —, processed and failed today, latency,
 paused), `schedules` (task, spec, last and next run), or `error` when Redis

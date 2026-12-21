@@ -1176,11 +1176,11 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#194](https://github.com/shravan-7/vaultly/issues/194)
 
 **Acceptance Criteria:**
-- [ ] Any OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID) can be configured by issuer URL, client id and secret, with a display name
-- [ ] The same rules as Google: no linking by email alone, PKCE, state and ID token checks, sign-up mode applies (ADR-053)
-- [ ] A provider that doesn't send `email_verified` (Entra ID) is accepted only when the operator marks it as trusted for email (`OIDC_TRUST_EMAIL=true`); an ADR amends ADR-053 for it
-- [ ] `SSO_REQUIRED=true` makes new accounts come through the provider, and an account linked to it can no longer use a password. An existing account not yet linked still signs in with its password and is asked to link before anything else; the admin area (9.3) lists who hasn't. Instance admins always keep a password, so a broken provider can't lock everyone out
-- [ ] Integration tests against the fake OIDC provider; an E2E signs in through it
+- [x] Any OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID) can be configured by issuer URL, client id and secret, with a display name (ADR-072)
+- [x] The same rules as Google: no linking by email alone, PKCE, state and ID token checks, sign-up mode applies (ADR-053)
+- [x] A provider that doesn't send `email_verified` (Entra ID) is accepted only when the operator marks it as trusted for email (`OIDC_TRUST_EMAIL=true`); an ADR amends ADR-053 for it
+- [x] `SSO_REQUIRED=true` makes new accounts come through the provider, and an account linked to it can no longer use a password. An existing account not yet linked still signs in with its password and is asked to link before anything else; the admin area (9.3) lists who hasn't. Instance admins always keep a password, so a broken provider can't lock everyone out
+- [x] Integration tests against the fake OIDC provider; an E2E signs in through it
 
 ---
 

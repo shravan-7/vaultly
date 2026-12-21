@@ -10,7 +10,6 @@ import { getErrorMessage } from "@/lib/api-errors";
 import { authService } from "@/services/auth";
 import {
   PROVIDERS,
-  PROVIDER_NAMES,
   oauthErrorMessage,
   oauthService,
   providerName,
@@ -18,11 +17,13 @@ import {
   type Provider,
 } from "@/services/oauth";
 
-const METHODS_KEY = ["sign-in-methods"] as const;
+/** The sign-in methods' query key, shared with the SSO gate. */
+export const SIGN_IN_METHODS_KEY = ["sign-in-methods"] as const;
+const METHODS_KEY = SIGN_IN_METHODS_KEY;
 
 /**
  * SignInMethods - how you get in: a password, and connected accounts
- * (Slices 4.6, 4.7)
+ * (Slices 4.6, 4.7, 9.4)
  *
  * Google and GitHub can be linked (it's how "Continue with …" lands in this
  * account) and unlinked, both after "Confirm it's you". An account made
@@ -41,10 +42,12 @@ export function SignInMethods() {
   });
   const [linkSent, setLinkSent] = useState(false);
 
-  // Back from a provider after linking: say how it went, once.
+  // Back from a provider after linking: say how it went, once, when the
+  // providers (and so the instance's name for its own) are known.
   const announced = useRef(false);
+  const providersSettled = !providers.isPending;
   useEffect(() => {
-    if (announced.current) return;
+    if (announced.current || !providersSettled) return;
     announced.current = true;
     const params = new URLSearchParams(window.location.search);
     const linked = params.get("linked");
@@ -58,22 +61,22 @@ export function SignInMethods() {
       return;
     }
     window.history.replaceState(null, "", window.location.pathname);
-  }, []);
+  }, [providersSettled]);
 
   const link = useMutation({
     mutationFn: (provider: Provider) => oauthService.link(provider),
     onSuccess: (url) => window.location.assign(url),
     onError: (err, provider) =>
-      toast.error(`Couldn't link ${PROVIDER_NAMES[provider]}`, getErrorMessage(err)),
+      toast.error(`Couldn't link ${providerName(provider)}`, getErrorMessage(err)),
   });
   const unlink = useMutation({
     mutationFn: (provider: Provider) => oauthService.unlink(provider),
     onSuccess: (_, provider) => {
-      toast.success(`${PROVIDER_NAMES[provider]} unlinked`);
+      toast.success(`${providerName(provider)} unlinked`);
       void queryClient.invalidateQueries({ queryKey: METHODS_KEY });
     },
     onError: (err, provider) =>
-      toast.error(`Couldn't unlink ${PROVIDER_NAMES[provider]}`, getErrorMessage(err)),
+      toast.error(`Couldn't unlink ${providerName(provider)}`, getErrorMessage(err)),
   });
   const setPassword = useMutation({
     mutationFn: (email: string) => authService.requestPasswordReset(email),
@@ -92,8 +95,11 @@ export function SignInMethods() {
   // The last way in: no password, and a single connected account.
   const onlyWayIn = !hasPassword && accounts.length === 1;
   const rows = PROVIDERS.filter(
-    (p) => providers.data?.includes(p) || accounts.some((a) => a.provider === p),
+    (p) => providers.data?.providers.includes(p) || accounts.some((a) => a.provider === p),
   );
+  // Under single sign-on, a linked account (not an admin's) keeps it.
+  const ssoLocked = (provider: Provider) =>
+    provider === "oidc" && !!providers.data?.ssoRequired && !me.data?.isInstanceAdmin;
 
   return (
     <section aria-labelledby="sign-in-methods" className="border-border rounded-sm border">
@@ -137,6 +143,7 @@ export function SignInMethods() {
             provider={provider}
             account={accounts.find((a) => a.provider === provider)}
             onlyWayIn={onlyWayIn}
+            ssoLocked={ssoLocked(provider)}
             busy={link.isPending || unlink.isPending}
             onLink={() => link.mutate(provider)}
             onUnlink={() => unlink.mutate(provider)}
@@ -151,6 +158,7 @@ function ProviderRow({
   provider,
   account,
   onlyWayIn,
+  ssoLocked,
   busy,
   onLink,
   onUnlink,
@@ -158,11 +166,12 @@ function ProviderRow({
   provider: Provider;
   account: LinkedAccount | undefined;
   onlyWayIn: boolean;
+  ssoLocked: boolean;
   busy: boolean;
   onLink: () => void;
   onUnlink: () => void;
 }) {
-  const name = PROVIDER_NAMES[provider];
+  const name = providerName(provider);
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <span className="min-w-0 flex-1">
@@ -177,6 +186,7 @@ function ProviderRow({
               <span className="text-foreground font-mono tabular-nums">{account.email}</span>.
               {onlyWayIn &&
                 ` It's your only way in: set a password or link another account before unlinking it.`}
+              {ssoLocked && ` This instance signs in through it, so it stays linked.`}
             </>
           ) : (
             `Sign in with “Continue with ${name}”.`
@@ -187,7 +197,7 @@ function ProviderRow({
         <button
           type="button"
           className={buttonStyles.ghost}
-          disabled={onlyWayIn || busy}
+          disabled={onlyWayIn || ssoLocked || busy}
           onClick={onUnlink}
         >
           Unlink {name}

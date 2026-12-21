@@ -24,15 +24,16 @@ func NewInstanceAdminStore(pool *database.Pool) service.InstanceAdminStore {
 	return &instanceAdminStore{twoFactorResetStore: &twoFactorResetStore{pool: pool}}
 }
 
-func (s *instanceAdminStore) ListUsers(ctx context.Context, q string, limit, offset int) (service.InstanceUserPage, error) {
+func (s *instanceAdminStore) ListUsers(ctx context.Context, filter service.InstanceUserFilter, limit, offset int) (service.InstanceUserPage, error) {
 	qs := s.queries(ctx)
 	rows, err := qs.ListInstanceUsers(ctx, sqlc.ListInstanceUsersParams{
-		Q: q, PageSize: int32(min(limit, 1000)), PageOffset: int32(min(offset, 1<<30)), //nolint:gosec // bounded
+		Q: filter.Q, SsoUnlinked: filter.SSOUnlinked,
+		PageSize: int32(min(limit, 1000)), PageOffset: int32(min(offset, 1<<30)), //nolint:gosec // bounded
 	})
 	if err != nil {
 		return service.InstanceUserPage{}, err
 	}
-	total, err := qs.CountInstanceUsers(ctx, q)
+	total, err := qs.CountInstanceUsers(ctx, sqlc.CountInstanceUsersParams{Q: filter.Q, SsoUnlinked: filter.SSOUnlinked})
 	if err != nil {
 		return service.InstanceUserPage{}, err
 	}

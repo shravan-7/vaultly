@@ -91,7 +91,7 @@ type InstanceAuditCursor struct {
 
 // InstanceAdminStore is the admin area's persistence.
 type InstanceAdminStore interface {
-	ListUsers(ctx context.Context, q string, limit, offset int) (InstanceUserPage, error)
+	ListUsers(ctx context.Context, filter InstanceUserFilter, limit, offset int) (InstanceUserPage, error)
 	// SetDisabled reports false if nothing changed (gone, or already so).
 	SetDisabled(ctx context.Context, userID uuid.UUID, disabled bool) (bool, error)
 	// SetAdmin reports false if nothing changed (gone, disabled for a
@@ -152,13 +152,23 @@ func (s *InstanceAdminService) requireAdmin(ctx context.Context, userID uuid.UUI
 	return nil
 }
 
-// ListUsers is one page (from 1) of the instance's people matching q.
-func (s *InstanceAdminService) ListUsers(ctx context.Context, adminID uuid.UUID, q string, page int) (InstanceUserPage, error) {
+// InstanceUserFilter narrows the list of accounts.
+type InstanceUserFilter struct {
+	// Q matches part of the email or name.
+	Q string
+	// SSOUnlinked keeps the accounts that must still link single sign-on
+	// (ADR-072): not admins, and not linked.
+	SSOUnlinked bool
+}
+
+// ListUsers is one page (from 1) of the instance's people matching filter.
+func (s *InstanceAdminService) ListUsers(ctx context.Context, adminID uuid.UUID, filter InstanceUserFilter, page int) (InstanceUserPage, error) {
 	if err := s.requireAdmin(ctx, adminID); err != nil {
 		return InstanceUserPage{}, err
 	}
 	page = max(page, 1)
-	return s.d.Store.ListUsers(ctx, likeEscape(strings.TrimSpace(q)), InstanceUserPageSize, (page-1)*InstanceUserPageSize)
+	filter.Q = likeEscape(strings.TrimSpace(filter.Q))
+	return s.d.Store.ListUsers(ctx, filter, InstanceUserPageSize, (page-1)*InstanceUserPageSize)
 }
 
 // likeEscape makes q match itself literally inside ILIKE '%…%'.
