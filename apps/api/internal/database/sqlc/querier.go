@@ -349,6 +349,8 @@ type Querier interface {
 	// sees the outcome). notify is false when the vault or workspace is gone:
 	// the grant still ends, but there is nothing to tell anyone about.
 	LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error)
+	// Serializes admin changes to the end of the transaction (ADR-071).
+	LockInstanceAdmins(ctx context.Context) error
 	// Before signing sessions out: wait for any refresh of theirs in flight
 	// (rotation locks the token it rotates), so the statement after this one,
 	// with a fresh snapshot, sees and marks the token that refresh issued.
@@ -523,8 +525,8 @@ type Querier interface {
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
-	// Disables or enables a live person. No row: gone, a service account, or
-	// already in that state.
+	// Disables or enables a live person. No row: gone, a service account,
+	// already in that state, or an admin to disable (demoted first).
 	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) (int64, error)
 	// The new address is proven: the link sent to it was followed.
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) (User, error)

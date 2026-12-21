@@ -106,6 +106,10 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	if err != nil || page < 1 {
 		page = 1
 	}
+	if page > maxAdminPage {
+		response.Error(w, apperrors.ValidationError("There aren't that many pages.", "page"))
+		return
+	}
 	q := r.URL.Query().Get("q")
 	if len(q) > 200 {
 		response.Error(w, apperrors.ValidationError("The search is too long.", "q"))
@@ -251,6 +255,15 @@ func (h *AdminHandler) Audit(w http.ResponseWriter, r *http.Request) {
 
 var errBadCursor = errors.New("bad cursor")
 
+// maxAdminPage bounds the users page, so its offset can't overflow.
+const maxAdminPage = 1_000_000
+
+// The cursor's time must be one Postgres can hold and the log can have.
+var (
+	cursorMin = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	cursorMax = time.Date(3000, 1, 1, 0, 0, 0, 0, time.UTC)
+)
+
 // parseInstanceCursor reads "<unix microseconds>.<id>", the last entry
 // of the previous page.
 func parseInstanceCursor(s string) (*service.InstanceAuditCursor, error) {
@@ -269,7 +282,11 @@ func parseInstanceCursor(s string) (*service.InstanceAuditCursor, error) {
 	if err != nil {
 		return nil, errBadCursor
 	}
-	return &service.InstanceAuditCursor{At: time.UnixMicro(micros), ID: uid}, nil
+	at2 := time.UnixMicro(micros)
+	if at2.Before(cursorMin) || at2.After(cursorMax) {
+		return nil, errBadCursor
+	}
+	return &service.InstanceAuditCursor{At: at2, ID: uid}, nil
 }
 
 func optUUID(id *uuid.UUID) *string {

@@ -98,6 +98,8 @@ type InstanceAdminStore interface {
 	// promotion, or already so).
 	SetAdmin(ctx context.Context, userID uuid.UUID, admin bool) (bool, error)
 	ListAudit(ctx context.Context, before *InstanceAuditCursor, limit int) ([]InstanceAuditEntry, error)
+	// LockAdmins serializes admin changes until the transaction ends.
+	LockAdmins(ctx context.Context) error
 	TwoFactorResetStore
 }
 
@@ -190,22 +192,39 @@ func (s *InstanceAdminService) record(ctx context.Context, adminID uuid.UUID, ac
 	})
 }
 
+// change runs do in a transaction holding the instance-admin lock, with
+// the actor and the target read again under it. Admin changes therefore run
+// one at a time and each sees the last: a disable racing a promotion can't
+// leave a disabled admin, and two admins demoting each other can't leave
+// none (each must still be an admin, and nobody demotes themselves).
+func (s *InstanceAdminService) change(ctx context.Context, adminID, userID uuid.UUID, do func(ctx context.Context, user *User) error) error {
+	if _, err := s.target(ctx, adminID, userID); err != nil {
+		return err // refused without taking the lock
+	}
+	return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if err := s.d.Store.LockAdmins(ctx); err != nil {
+			return err
+		}
+		user, err := s.target(ctx, adminID, userID)
+		if err != nil {
+			return err
+		}
+		return do(ctx, &user)
+	})
+}
+
 // SetDisabled disables an account (ending every session and refusing its
 // tokens at once) or enables it again. Another admin must be demoted
 // first.
 func (s *InstanceAdminService) SetDisabled(ctx context.Context, adminID, userID uuid.UUID, disabled bool) error {
-	user, err := s.target(ctx, adminID, userID)
-	if err != nil {
-		return err
-	}
-	if disabled && user.IsInstanceAdmin {
-		return ErrTargetIsAdmin
-	}
 	action := AuditUserEnabled
 	if disabled {
 		action = AuditUserDisabled
 	}
-	return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+	return s.change(ctx, adminID, userID, func(ctx context.Context, user *User) error {
+		if disabled && user.IsInstanceAdmin {
+			return ErrTargetIsAdmin
+		}
 		changed, err := s.d.Store.SetDisabled(ctx, userID, disabled)
 		if err != nil {
 			return err
@@ -218,25 +237,21 @@ func (s *InstanceAdminService) SetDisabled(ctx context.Context, adminID, userID 
 				return err
 			}
 		}
-		return s.record(ctx, adminID, action, &user, nil)
+		return s.record(ctx, adminID, action, user, nil)
 	})
 }
 
 // SetAdmin promotes an enabled account to instance admin, or demotes one.
 // Nobody demotes themselves, so an instance keeps the admin acting.
 func (s *InstanceAdminService) SetAdmin(ctx context.Context, adminID, userID uuid.UUID, admin bool) error {
-	user, err := s.target(ctx, adminID, userID)
-	if err != nil {
-		return err
-	}
-	if admin && user.Disabled {
-		return ErrAccountDisabled
-	}
 	action := AuditUserAdminRevoked
 	if admin {
 		action = AuditUserAdminGranted
 	}
-	return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+	return s.change(ctx, adminID, userID, func(ctx context.Context, user *User) error {
+		if admin && user.Disabled {
+			return ErrAccountDisabled
+		}
 		changed, err := s.d.Store.SetAdmin(ctx, userID, admin)
 		if err != nil {
 			return err
@@ -244,7 +259,7 @@ func (s *InstanceAdminService) SetAdmin(ctx context.Context, adminID, userID uui
 		if !changed {
 			return ErrNoChange
 		}
-		return s.record(ctx, adminID, action, &user, nil)
+		return s.record(ctx, adminID, action, user, nil)
 	})
 }
 
@@ -295,21 +310,22 @@ func (g *OperatorGrant) Grant(ctx context.Context, email, actorLabel string) (Us
 	if err != nil {
 		return User{}, err
 	}
-	if user.IsInstanceAdmin {
+	if user.IsInstanceAdmin && !user.Disabled {
 		return user, ErrNoChange
 	}
 	err = g.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if lockErr := g.Store.LockAdmins(ctx); lockErr != nil {
+			return lockErr
+		}
 		if user.Disabled {
 			if _, enableErr := g.Store.SetDisabled(ctx, user.ID, false); enableErr != nil {
 				return enableErr
 			}
 		}
-		changed, setErr := g.Store.SetAdmin(ctx, user.ID, true)
-		if setErr != nil {
+		// Already an admin (a disabled one, from before the lock): enabling
+		// it was the change.
+		if _, setErr := g.Store.SetAdmin(ctx, user.ID, true); setErr != nil {
 			return setErr
-		}
-		if !changed {
-			return ErrNoChange
 		}
 		return g.Store.RecordInstance(ctx, &InstanceAuditEvent{
 			ActorLabel: actorLabel, Action: AuditUserAdminGranted, TargetUserID: actor(user.ID), TargetEmail: user.Email,

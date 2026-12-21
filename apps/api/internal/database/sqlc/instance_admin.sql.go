@@ -157,6 +157,16 @@ func (q *Queries) ListInstanceUsers(ctx context.Context, arg ListInstanceUsersPa
 	return items, nil
 }
 
+const lockInstanceAdmins = `-- name: LockInstanceAdmins :exec
+SELECT pg_advisory_xact_lock(hashtextextended('vaultly:instance-admins', 0))
+`
+
+// Serializes admin changes to the end of the transaction (ADR-071).
+func (q *Queries) LockInstanceAdmins(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockInstanceAdmins)
+	return err
+}
+
 const recordInstanceAdminAction = `-- name: RecordInstanceAdminAction :exec
 SELECT record_instance_admin_action($1::uuid, $2::text, $3::uuid, $4::jsonb)
 `
@@ -213,6 +223,7 @@ WHERE id = $2
   AND deleted_at IS NULL
   AND kind = 'person'
   AND (disabled_at IS NOT NULL) <> $1::boolean
+  AND (NOT $1::boolean OR NOT is_instance_admin)
 `
 
 type SetUserDisabledParams struct {
@@ -220,8 +231,8 @@ type SetUserDisabledParams struct {
 	ID       pgtype.UUID `json:"id"`
 }
 
-// Disables or enables a live person. No row: gone, a service account, or
-// already in that state.
+// Disables or enables a live person. No row: gone, a service account,
+// already in that state, or an admin to disable (demoted first).
 func (q *Queries) SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setUserDisabled, arg.Disabled, arg.ID)
 	if err != nil {

@@ -37,6 +37,10 @@ without the people who do it gaining access to anyone's secrets.
    web app asks for a typed confirmation before a two-factor reset. An
    admin can't act on their own account here, and can't disable or reset
    another admin: they demote them first, so it takes two recorded steps.
+   Admin changes take a transaction-scoped advisory lock and read the
+   actor and target again under it, so they run one at a time: a disable
+   racing a promotion can't leave a disabled admin, and two admins demoting
+   each other leave one.
 
 4. **Disabling is immediate and total.** `users.disabled_at` is set in the
    same transaction that ends every session. The per-request revocation
@@ -80,4 +84,8 @@ without the people who do it gaining access to anyone's secrets.
   Workspace names aren't secret here; their contents stay closed.
 - If every admin is deleted, the operator restores one with
   `migrate make-admin`.
+- If every account is deleted, the instance is set up again by the next
+  one to register, whatever the sign-up mode (ADR-056), and that account
+  is its admin. There's nobody left for it to administer, but an operator
+  who means to keep an instance closed should keep an account on it.
 - The instance log still has no retention; 10.4's will cover it.

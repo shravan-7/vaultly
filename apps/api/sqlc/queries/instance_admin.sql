@@ -35,15 +35,20 @@ WHERE u.deleted_at IS NULL
        OR u.full_name ILIKE '%' || sqlc.arg(q)::text || '%');
 
 -- name: SetUserDisabled :execrows
--- Disables or enables a live person. No row: gone, a service account, or
--- already in that state.
+-- Disables or enables a live person. No row: gone, a service account,
+-- already in that state, or an admin to disable (demoted first).
 UPDATE users
 SET disabled_at = CASE WHEN sqlc.arg(disabled)::boolean THEN now() ELSE NULL END,
     updated_at = now()
 WHERE id = @id
   AND deleted_at IS NULL
   AND kind = 'person'
-  AND (disabled_at IS NOT NULL) <> sqlc.arg(disabled)::boolean;
+  AND (disabled_at IS NOT NULL) <> sqlc.arg(disabled)::boolean
+  AND (NOT sqlc.arg(disabled)::boolean OR NOT is_instance_admin);
+
+-- name: LockInstanceAdmins :exec
+-- Serializes admin changes to the end of the transaction (ADR-071).
+SELECT pg_advisory_xact_lock(hashtextextended('vaultly:instance-admins', 0));
 
 -- name: SetInstanceAdmin :execrows
 -- Promotes or demotes a live person. No row: gone, a service account, or

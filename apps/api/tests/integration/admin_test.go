@@ -3,8 +3,10 @@
 package integration
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,6 +41,19 @@ func newAdminEnv(t *testing.T) *adminEnv {
 func (e *adminEnv) call(t *testing.T, p *person, method, path string) response {
 	t.Helper()
 	return e.a.authed(t, p.token, method, "/admin"+path, nil)
+}
+
+// raw makes a request with no assertions, for use off the test's
+// goroutine; the caller checks the outcome in the database.
+func (e *adminEnv) raw(token, method, path string) {
+	req, err := http.NewRequestWithContext(context.Background(), method, e.a.server.URL+"/api/v1/admin"+path, http.NoBody)
+	if err != nil {
+		return
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	if res, err := e.a.client.Do(req); err == nil {
+		_ = res.Body.Close()
+	}
 }
 
 // instanceLog is the instance audit log's actions and actors, newest first.
@@ -247,4 +262,51 @@ func TestAdmin_Settings(t *testing.T) {
 	assert.Equal(t, "test", s.Version)
 	assert.Contains(t, s.SignInProviders, "password")
 	assert.Empty(t, s.Jobs.Error, "Redis is reachable")
+}
+
+// Admin changes run one at a time: two admins demoting each other at once
+// leave one, and a disable racing a promotion never leaves a disabled admin
+// (review of #234).
+func TestAdmin_ConcurrentChanges(t *testing.T) {
+	e := newAdminEnv(t)
+	e.a.reverify(t, e.admin.token)
+	require.Equal(t, http.StatusNoContent, e.call(t, &e.admin, http.MethodPut, "/users/"+e.person.id+"/admin").statusCode)
+	e.a.reverify(t, e.person.token)
+
+	for range 5 {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); e.raw(e.admin.token, http.MethodDelete, "/users/"+e.person.id+"/admin") }()
+		go func() { defer wg.Done(); e.raw(e.person.token, http.MethodDelete, "/users/"+e.admin.id+"/admin") }()
+		wg.Wait()
+		var admins int
+		require.NoError(t, e.a.pool.QueryRow(t.Context(),
+			`SELECT count(*) FROM users WHERE is_instance_admin AND disabled_at IS NULL AND deleted_at IS NULL`).Scan(&admins))
+		require.Equal(t, 1, admins, "never zero")
+		// Put both back for the next round.
+		_, err := e.a.pool.Exec(t.Context(), `UPDATE users SET is_instance_admin = true WHERE id IN ($1, $2)`, e.admin.id, e.person.id)
+		require.NoError(t, err)
+	}
+
+	third := e.a.newPerson(t)
+	_, err := e.a.pool.Exec(t.Context(), `UPDATE users SET is_instance_admin = false WHERE id = $1`, e.person.id)
+	require.NoError(t, err)
+	for range 5 {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); e.raw(e.admin.token, http.MethodPost, "/users/"+third.id+"/disable") }()
+		go func() { defer wg.Done(); e.raw(e.admin.token, http.MethodPut, "/users/"+third.id+"/admin") }()
+		wg.Wait()
+		var bad bool
+		require.NoError(t, e.a.pool.QueryRow(t.Context(),
+			`SELECT is_instance_admin AND disabled_at IS NOT NULL FROM users WHERE id = $1`, third.id).Scan(&bad))
+		require.False(t, bad, "a disabled admin")
+		_, err := e.a.pool.Exec(t.Context(), `UPDATE users SET is_instance_admin = false, disabled_at = NULL WHERE id = $1`, third.id)
+		require.NoError(t, err)
+	}
+
+	res := e.call(t, &e.admin, http.MethodGet, "/users?page=99999999999")
+	assert.Equal(t, http.StatusBadRequest, res.statusCode, "a page past the bound")
+	res = e.call(t, &e.admin, http.MethodGet, "/audit?cursor=99999999999999999.00000000-0000-0000-0000-000000000000")
+	assert.Equal(t, http.StatusBadRequest, res.statusCode, "a cursor out of range")
 }

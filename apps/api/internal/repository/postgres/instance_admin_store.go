@@ -54,6 +54,10 @@ func (s *instanceAdminStore) SetDisabled(ctx context.Context, userID uuid.UUID, 
 	return n > 0, err
 }
 
+func (s *instanceAdminStore) LockAdmins(ctx context.Context) error {
+	return s.queries(ctx).LockInstanceAdmins(ctx)
+}
+
 func (s *instanceAdminStore) SetAdmin(ctx context.Context, userID uuid.UUID, admin bool) (bool, error) {
 	n, err := s.queries(ctx).SetInstanceAdmin(ctx, sqlc.SetInstanceAdminParams{ID: toPgUUID(userID), Admin: admin})
 	return n > 0, err
