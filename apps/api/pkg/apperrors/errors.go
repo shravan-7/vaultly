@@ -27,6 +27,8 @@ const (
 	Err2FARequired      ErrorCode = "2fa_required"
 	ErrInvalid2FACode   ErrorCode = "invalid_2fa_code"
 	ErrAccountLocked    ErrorCode = "account_locked"
+	// ErrAccountDisabled: an instance admin disabled the account (Slice 9.3).
+	ErrAccountDisabled ErrorCode = "account_disabled"
 	// ErrReverificationRequired: a sensitive action needs the password or a
 	// code again (Slice 4.4, ADR-051).
 	ErrReverificationRequired ErrorCode = "reverification_required"

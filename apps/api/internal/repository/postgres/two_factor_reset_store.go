@@ -14,7 +14,10 @@ import (
 
 // twoFactorResetStore is the postgres adapter for
 // service.TwoFactorResetStore (Slice 7.4). It writes the instance audit
-// log, which only the database owner may: build it on the owner's pool.
+// log: an instance admin's act through the owner's function, which any
+// pool may call (Slice 9.3); the operator's, with no actor id, by INSERT,
+// which only the database owner may, so the operator's commands build it
+// on the owner's pool.
 type twoFactorResetStore struct {
 	pool *database.Pool
 }
@@ -58,11 +61,13 @@ func (s *twoFactorResetStore) RecordInstance(ctx context.Context, e *service.Ins
 		return err
 	}
 	var actorID, target pgtype.UUID
-	if e.ActorID != nil {
-		actorID = toPgUUID(*e.ActorID)
-	}
 	if e.TargetUserID != nil {
 		target = toPgUUID(*e.TargetUserID)
+	}
+	if e.ActorID != nil {
+		return s.queries(ctx).RecordInstanceAdminAction(ctx, sqlc.RecordInstanceAdminActionParams{
+			Actor: toPgUUID(*e.ActorID), Act: e.Action, Target: target, Meta: metaJSON,
+		})
 	}
 	return s.queries(ctx).InsertInstanceAuditLog(ctx, sqlc.InsertInstanceAuditLogParams{
 		ActorLabel: e.ActorLabel, ActorID: actorID, Action: e.Action, TargetUserID: target,

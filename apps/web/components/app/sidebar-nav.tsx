@@ -9,7 +9,7 @@ import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { workspaceService } from "@/services/workspaces";
 import { usePendingRequestsCount } from "@/hooks/use-pending-requests-count";
 import { useCan } from "@/lib/workspace/permissions";
-import { NAV_ENTRIES, isCurrentPath } from "./nav-entries";
+import { NAV_ENTRIES, isCurrentPath, showNavEntry } from "./nav-entries";
 
 /**
  * SidebarNav - the primary destinations
@@ -29,7 +29,7 @@ export function SidebarNav({
   collapsed?: boolean;
 }) {
   const pathname = usePathname();
-  const { isAuthenticated } = useSession();
+  const { isAuthenticated, user } = useSession();
 
   // Badges are workspace-scoped; until memberships resolve the header
   // that scopes them doesn't exist, so the count stays 0 (no badge).
@@ -44,7 +44,7 @@ export function SidebarNav({
 
   return (
     <nav className="flex flex-col gap-1" aria-label="Main">
-      {NAV_ENTRIES.filter((e) => !e.permission || allowed(e.permission)).map(
+      {NAV_ENTRIES.filter((e) => showNavEntry(e, allowed, user?.isInstanceAdmin === true)).map(
         ({ href, label, icon: Icon }) => {
           const current = isCurrentPath(pathname, href);
           const badge = href === "/access-requests" && pendingCount > 0 ? pendingCount : null;

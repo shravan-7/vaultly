@@ -209,7 +209,7 @@ SET email = $1,
     updated_at = now()
 WHERE id = $2
   AND deleted_at IS NULL
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind, is_instance_admin, disabled_at
 `
 
 type SetUserEmailParams struct {
@@ -241,6 +241,8 @@ func (q *Queries) SetUserEmail(ctx context.Context, arg SetUserEmailParams) (Use
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
 		&i.Kind,
+		&i.IsInstanceAdmin,
+		&i.DisabledAt,
 	)
 	return i, err
 }
@@ -252,7 +254,7 @@ SET full_name = $1,
     updated_at = now()
 WHERE id = $2
   AND deleted_at IS NULL
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind, is_instance_admin, disabled_at
 `
 
 type SetUserFullNameParams struct {
@@ -284,6 +286,8 @@ func (q *Queries) SetUserFullName(ctx context.Context, arg SetUserFullNameParams
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
 		&i.Kind,
+		&i.IsInstanceAdmin,
+		&i.DisabledAt,
 	)
 	return i, err
 }

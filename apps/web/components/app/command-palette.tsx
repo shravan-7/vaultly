@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
-import { NAV_ENTRIES } from "./nav-entries";
+import { NAV_ENTRIES, showNavEntry } from "./nav-entries";
 import { toast } from "./toast";
 import { toggleTheme } from "@/lib/theme-choice";
 
@@ -104,7 +104,7 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
-  const { logout, logoutEverywhere } = useSession();
+  const { logout, logoutEverywhere, user } = useSession();
   const allowed = useCan();
 
   // A secret can only be created inside a vault: the action appears when
@@ -113,7 +113,7 @@ export function CommandPalette() {
 
   const items = useMemo<CommandItem[]>(
     () => [
-      ...NAV_ENTRIES.filter((e) => !e.permission || allowed(e.permission)).map(
+      ...NAV_ENTRIES.filter((e) => showNavEntry(e, allowed, user?.isInstanceAdmin === true)).map(
         ({ href, label, icon }) => ({
           id: href,
           label,
@@ -186,7 +186,7 @@ export function CommandPalette() {
           ),
       },
     ],
-    [router, onVaultRoute, logout, logoutEverywhere, allowed],
+    [router, onVaultRoute, logout, logoutEverywhere, allowed, user?.isInstanceAdmin],
   );
 
   // ⌘K / Ctrl+K toggles from anywhere; triggers dispatch the open event.

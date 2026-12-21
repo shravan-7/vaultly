@@ -26,8 +26,9 @@ WHERE user_id = @user_id
 -- name: CreateOAuthUser :one
 -- An account made by signing up with a provider: its email is verified
 -- (the provider vouched for it) and it has no password.
-INSERT INTO users (email, full_name, email_verified_at)
-VALUES (@email, @full_name, now())
+-- The first live account is the instance's admin, as in CreateUser.
+INSERT INTO users (email, full_name, email_verified_at, is_instance_admin)
+VALUES (@email, @full_name, now(), NOT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL))
 RETURNING *;
 
 -- name: LockUserSignIn :one

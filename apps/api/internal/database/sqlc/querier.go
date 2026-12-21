@@ -56,6 +56,7 @@ type Querier interface {
 	// statement, which this row lock serialises against.
 	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
+	CountInstanceUsers(ctx context.Context, q_ string) (int32, error)
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.
 	CountRecentAccessRequests(ctx context.Context, arg CountRecentAccessRequestsParams) (int32, error)
@@ -89,10 +90,14 @@ type Querier interface {
 	CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccountParams) (OauthAccount, error)
 	// An account made by signing up with a provider: its email is verified
 	// (the provider vouched for it) and it has no password.
+	// The first live account is the instance's admin, as in CreateUser.
 	CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	// family_id is the session (ADR-051): new for a sign-in, carried over on
 	// rotation, and with it when the session began (Slice 7.3).
+	// A disabled account (Slice 9.3) gets no session: no row is inserted, so
+	// every way in (password, a provider, two-factor, the CLI, refresh) stops
+	// here.
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateSavedFilter(ctx context.Context, arg CreateSavedFilterParams) (SavedFilter, error)
 	// Secret queries (Slice 1.4). Every query is scoped by vault_id AND
@@ -108,6 +113,8 @@ type Querier interface {
 	CreateServiceAccountUser(ctx context.Context, arg CreateServiceAccountUserParams) (pgtype.UUID, error)
 	// Share link queries (Slice 1.8).
 	CreateShareLink(ctx context.Context, arg CreateShareLinkParams) (ShareLink, error)
+	// The instance's first live account is its admin (Slice 9.3, ADR-071).
+	// Signups are serialized (LockSignups), so two can't both be first.
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	// Vault queries (Slice 1.3). Every query is scoped by workspace_id
 	// (SECURITY.md §8, layer 1): a vault id from another workspace matches
@@ -254,6 +261,15 @@ type Querier interface {
 	// The workspace's live owner and admins, who open every vault: the owner
 	// first, then by name.
 	ListFullAccessMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListFullAccessMembersRow, error)
+	// Newest first, a page at a time (keyset on created_at, id).
+	ListInstanceAuditLogs(ctx context.Context, arg ListInstanceAuditLogsParams) ([]InstanceAuditLog, error)
+	// Instance administration (Slice 9.3, ADR-071). People only: service
+	// accounts belong to their workspace, not to the instance's admins.
+	// One page of live accounts, newest first, matching q (part of the email
+	// or name) when given, with what an admin needs to help someone: how they
+	// sign in, their second factors, when they were last seen (their latest
+	// session refresh or sign-in) and their workspaces. Never a secret.
+	ListInstanceUsers(ctx context.Context, arg ListInstanceUsersParams) ([]ListInstanceUsersRow, error)
 	// Who holds a live grant for a vault, with who granted it, soonest expiry
 	// last (permanent grants first), then by name.
 	ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGrantsParams) ([]ListLiveVaultGrantsRow, error)
@@ -333,6 +349,8 @@ type Querier interface {
 	// sees the outcome). notify is false when the vault or workspace is gone:
 	// the grant still ends, but there is nothing to tell anyone about.
 	LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error)
+	// Serializes admin changes to the end of the transaction (ADR-071).
+	LockInstanceAdmins(ctx context.Context) error
 	// Before signing sessions out: wait for any refresh of theirs in flight
 	// (rotation locks the token it rotates), so the statement after this one,
 	// with a fresh snapshot, sees and marks the token that refresh issued.
@@ -420,6 +438,8 @@ type Querier interface {
 	// A wrong email code (Slice 4.3). The fifth in a row locks email codes for
 	// 15 minutes and starts the count again.
 	RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) (pgtype.Timestamptz, error)
+	// Through the owner's function (000042): the app can't INSERT the log.
+	RecordInstanceAdminAction(ctx context.Context, arg RecordInstanceAdminActionParams) error
 	// Counts one wrong password against the link's lifetime cap, atomically. No
 	// row means the cap was already reached: the link takes no more guesses.
 	RecordShareLinkFailedUnlock(ctx context.Context, arg RecordShareLinkFailedUnlockParams) (int32, error)
@@ -494,6 +514,9 @@ type Querier interface {
 	// Email codes on or off (Slice 4.3). Either way the failure count starts
 	// afresh.
 	SetEmailOTPEnabled(ctx context.Context, arg SetEmailOTPEnabledParams) error
+	// Promotes or demotes a live person. No row: gone, a service account, or
+	// already so. Only an enabled account is promoted.
+	SetInstanceAdmin(ctx context.Context, arg SetInstanceAdminParams) (int64, error)
 	SetNotifyNewSignIn(ctx context.Context, arg SetNotifyNewSignInParams) (User, error)
 	SetPendingTOTPSecret(ctx context.Context, arg SetPendingTOTPSecretParams) error
 	// The label is a version's only mutable attribute; its values never change.
@@ -502,6 +525,9 @@ type Querier interface {
 	// GREATEST keeps the cutoff monotonic, so an out-of-order write can never
 	// re-validate tokens an earlier revocation killed.
 	SetUserAccessTokensRevokedAt(ctx context.Context, arg SetUserAccessTokensRevokedAtParams) error
+	// Disables or enables a live person. No row: gone, a service account,
+	// already in that state, or an admin to disable (demoted first).
+	SetUserDisabled(ctx context.Context, arg SetUserDisabledParams) (int64, error)
 	// The new address is proven: the link sent to it was followed.
 	SetUserEmail(ctx context.Context, arg SetUserEmailParams) (User, error)
 	// Account self-service (Slice 7.2, ADR-062).

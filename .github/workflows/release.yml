@@ -121,6 +121,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # The admin area shows it (Slice 9.3); the web image ignores it.
+          build-args: |
+            VERSION=${{ needs.notes.outputs.version }}
           sbom: true
           provenance: mode=max
           cache-from: type=gha,scope=${{ matrix.image }}

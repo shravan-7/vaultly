@@ -67,6 +67,8 @@ type Handlers struct {
 	Export *handler.VaultExportHandler
 	// Import serves imports into a vault (Slice 9.1).
 	Import *handler.ImportHandler
+	// Admin serves the admin area, /admin (Slice 9.3, ADR-071).
+	Admin  *handler.AdminHandler
 	Invite *handler.InviteHandler
 	Member *handler.MemberHandler
 	// Account serves account self-service (Slice 7.2).
@@ -193,6 +195,9 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			r.Use(limits.User)
 			r.Get("/users/me", h.User.GetMe)
 			mountAccount(r, h.Account, g.reverified)
+			if h.Admin != nil {
+				r.Route("/admin", func(r chi.Router) { mountAdmin(r, h.Admin, g.reverified) })
+			}
 			mountSessions(r, h.Sessions)
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
@@ -309,6 +314,26 @@ func mountAccount(r chi.Router, a *handler.AccountHandler, reverified func(http.
 	r.With(reverified).Post("/users/me/password", a.ChangePassword)
 	r.With(reverified).Post("/users/me/email", a.RequestEmailChange)
 	r.With(reverified).Delete("/users/me", a.Delete)
+}
+
+// mountAdmin mounts the admin area (Slice 9.3, ADR-071): people only, an
+// enabled instance admin with two-factor on. What changes an account needs
+// a recent re-verification, as resetting someone's two-factor did for the
+// operator (ADR-064).
+func mountAdmin(r chi.Router, a *handler.AdminHandler, reverified func(http.Handler) http.Handler) {
+	r.Use(a.RequireAdmin)
+	r.Get("/users", a.ListUsers)
+	r.Get("/settings", a.Settings)
+	r.Get("/audit", a.Audit)
+	r.Post("/users/{id}/verification", a.ResendVerification)
+	r.Group(func(r chi.Router) {
+		r.Use(reverified)
+		r.Post("/users/{id}/disable", a.Disable)
+		r.Post("/users/{id}/enable", a.Enable)
+		r.Post("/users/{id}/two-factor-reset", a.ResetTwoFactor)
+		r.Put("/users/{id}/admin", a.Promote)
+		r.Delete("/users/{id}/admin", a.Demote)
+	})
 }
 
 // mountSessions mounts the caller's active sessions (Slice 7.3, ADR-063).

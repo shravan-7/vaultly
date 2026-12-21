@@ -1164,12 +1164,12 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#193](https://github.com/shravan-7/vaultly/issues/193)
 
 **Acceptance Criteria:**
-- [ ] An instance-admin role: the first account, plus anyone an admin promotes (or `migrate make-admin --email ...`)
-- [ ] An admin area lists users (email, sign-in methods, two-factor, last seen, workspaces), and can disable and re-enable a user (signed out at once), reset two-factor with 7.4's safeguards (re-verification, confirmation, the user emailed and signed out, the instance audit log; an admin can't reset their own or another admin's), and resend verification
-- [ ] It shows the instance settings in effect (sign-up mode, mail driver, export storage, version) without revealing secrets, and the worker's job health
-- [ ] An instance admin sees no workspace's secrets by being an admin
-- [ ] Every admin action is audited in an instance audit log
-- [ ] Integration tests for each action and for an admin's lack of access to secrets
+- [x] An instance-admin role: the first account, plus anyone an admin promotes (or `migrate make-admin --email ...`) (ADR-071)
+- [x] An admin area lists users (email, sign-in methods, two-factor, last seen, workspaces), and can disable and re-enable a user (signed out at once), reset two-factor with 7.4's safeguards (re-verification, confirmation, the user emailed and signed out, the instance audit log; an admin can't reset their own or another admin's), and resend verification
+- [x] It shows the instance settings in effect (sign-up mode, mail driver, export storage, version) without revealing secrets, and the worker's job health
+- [x] An instance admin sees no workspace's secrets by being an admin
+- [x] Every admin action is audited in an instance audit log
+- [x] Integration tests for each action and for an admin's lack of access to secrets
 
 ### Slice 9.4: Generic OIDC Sign-In
 

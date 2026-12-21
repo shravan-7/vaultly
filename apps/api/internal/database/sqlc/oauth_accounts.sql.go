@@ -44,9 +44,9 @@ func (q *Queries) CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccount
 }
 
 const createOAuthUser = `-- name: CreateOAuthUser :one
-INSERT INTO users (email, full_name, email_verified_at)
-VALUES ($1, $2, now())
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind
+INSERT INTO users (email, full_name, email_verified_at, is_instance_admin)
+VALUES ($1, $2, now(), NOT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL))
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind, is_instance_admin, disabled_at
 `
 
 type CreateOAuthUserParams struct {
@@ -56,6 +56,7 @@ type CreateOAuthUserParams struct {
 
 // An account made by signing up with a provider: its email is verified
 // (the provider vouched for it) and it has no password.
+// The first live account is the instance's admin, as in CreateUser.
 func (q *Queries) CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error) {
 	row := q.db.QueryRow(ctx, createOAuthUser, arg.Email, arg.FullName)
 	var i User
@@ -79,6 +80,8 @@ func (q *Queries) CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams
 		&i.TotpLastStep,
 		&i.NotifyNewSignIn,
 		&i.Kind,
+		&i.IsInstanceAdmin,
+		&i.DisabledAt,
 	)
 	return i, err
 }

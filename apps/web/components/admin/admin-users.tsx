@@ -1,0 +1,335 @@
+"use client";
+
+import { useState } from "react";
+import { Menu } from "@base-ui/react/menu";
+import { MoreHorizontal, Search, UserRound } from "lucide-react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ConfirmDialog, EmptyState, buttonStyles, fieldStyles, toast } from "@/components/app";
+import { useSession } from "@/lib/auth";
+import { formatDate, formatDateTime } from "@/lib/format";
+import { adminService, type AdminUser } from "@/services/admin";
+import { AdminLoadError } from "./admin-frame";
+
+const USERS_KEY = ["admin", "users"] as const;
+
+type Action = "disable" | "enable" | "reset" | "verify" | "promote" | "demote";
+
+/**
+ * AdminUsers - every account on the instance (Slice 9.3, API ADR-071)
+ *
+ * How each signs in, their second factors, when they were last seen and
+ * their workspaces; an admin can disable and enable an account, reset its
+ * two-factor (typing the address back, as the operator's command asks),
+ * resend verification, and make or unmake admins. Another admin can't be
+ * disabled or reset, and nobody acts on their own account here.
+ */
+export function AdminUsers() {
+  const queryClient = useQueryClient();
+  const { user: me } = useSession();
+  const [search, setSearch] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [pending, setPending] = useState<{ action: Action; user: AdminUser } | null>(null);
+
+  const { data, isPending, isError, error, refetch } = useQuery({
+    queryKey: [...USERS_KEY, q, page],
+    queryFn: () => adminService.listUsers(q, page),
+    placeholderData: keepPreviousData,
+  });
+
+  if (isError)
+    return <AdminLoadError error={error} what="the accounts" onRetry={() => void refetch()} />;
+
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+
+  const run = async () => {
+    if (!pending) return;
+    const { action, user } = pending;
+    switch (action) {
+      case "disable":
+      case "enable":
+        await adminService.setDisabled(user.id, action === "disable");
+        toast.success(
+          action === "disable" ? "Account disabled" : "Account enabled",
+          action === "disable"
+            ? `${user.email} was signed out everywhere and can't sign in.`
+            : `${user.email} can sign in again.`,
+        );
+        break;
+      case "promote":
+      case "demote":
+        await adminService.setAdmin(user.id, action === "promote");
+        toast.success(
+          action === "promote" ? "Made an instance admin" : "No longer an admin",
+          user.email,
+        );
+        break;
+      case "reset": {
+        const res = await adminService.resetTwoFactor(user.id);
+        toast.success(
+          "Two-factor reset",
+          res.emailed
+            ? `${user.email} was signed out and emailed.`
+            : `${user.email} was signed out. The email didn't go out: tell them yourself.`,
+        );
+        break;
+      }
+      case "verify":
+        await adminService.resendVerification(user.id);
+        toast.success("Verification email sent", user.email);
+        break;
+    }
+    await queryClient.invalidateQueries({ queryKey: USERS_KEY });
+  };
+
+  return (
+    <section aria-labelledby="admin-users-heading" className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="admin-users-heading" className="text-foreground text-[15px] font-semibold">
+            Users
+          </h2>
+          <p className="text-muted-foreground mt-1 text-[13px]">
+            {data ? `${data.total} ${data.total === 1 ? "account" : "accounts"}` : "Accounts"} on
+            this instance. Service accounts belong to their workspaces and aren&apos;t listed.
+          </p>
+        </div>
+        <form
+          role="search"
+          className="relative w-full sm:w-72"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setQ(search.trim());
+            setPage(1);
+          }}
+        >
+          <Search
+            size={14}
+            aria-hidden="true"
+            className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+          />
+          <input
+            type="search"
+            aria-label="Search by email or name"
+            placeholder="Search by email or name"
+            maxLength={200}
+            className={`${fieldStyles} pl-8`}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </form>
+      </div>
+
+      {isPending && <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />}
+      {data && data.users.length === 0 && (
+        <EmptyState
+          icon={UserRound}
+          title="No accounts match"
+          description={q ? `Nobody's email or name contains “${q}”.` : "No accounts yet."}
+        />
+      )}
+      {data && data.users.length > 0 && (
+        <ul
+          className="border-border divide-border divide-y rounded-sm border"
+          aria-label="Accounts"
+        >
+          {data.users.map((u) => (
+            <UserRow
+              key={u.id}
+              user={u}
+              self={u.id === me?.id}
+              onAction={(action) => setPending({ action, user: u })}
+            />
+          ))}
+        </ul>
+      )}
+
+      {pages > 1 && (
+        <div className="flex items-center justify-end gap-2 text-[13px]">
+          <button
+            type="button"
+            className={buttonStyles.ghost}
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            Previous
+          </button>
+          <span className="text-muted-foreground font-mono tabular-nums">
+            {page} / {pages}
+          </span>
+          <button
+            type="button"
+            className={buttonStyles.ghost}
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(open) => !open && setPending(null)}
+        title={pending ? confirmTitle(pending.action, pending.user) : ""}
+        description={pending ? confirmDescription(pending.action) : ""}
+        confirmLabel={pending ? confirmLabel(pending.action) : ""}
+        {...(pending?.action === "reset" ? { confirmText: pending.user.email } : {})}
+        onConfirm={run}
+      />
+    </section>
+  );
+}
+
+function UserRow({
+  user,
+  self,
+  onAction,
+}: {
+  user: AdminUser;
+  self: boolean;
+  onAction: (a: Action) => void;
+}) {
+  const factors = [
+    user.totpEnabled && "authenticator",
+    user.emailOtpEnabled && "email codes",
+  ].filter(Boolean);
+  const actions: { action: Action; label: string }[] = [];
+  if (!self) {
+    if (user.disabledAt) actions.push({ action: "enable", label: "Enable account" });
+    else if (!user.isInstanceAdmin) actions.push({ action: "disable", label: "Disable account" });
+    if (!user.isInstanceAdmin && factors.length > 0)
+      actions.push({ action: "reset", label: "Reset two-factor" });
+    if (!user.emailVerified) actions.push({ action: "verify", label: "Resend verification" });
+    if (user.isInstanceAdmin) actions.push({ action: "demote", label: "Remove admin role" });
+    else if (!user.disabledAt) actions.push({ action: "promote", label: "Make instance admin" });
+  }
+
+  return (
+    <li className="flex flex-wrap items-start gap-4 px-5 py-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-foreground flex flex-wrap items-center gap-2 text-[14px] font-medium">
+          <span className="truncate">{user.fullName || user.email}</span>
+          {user.isInstanceAdmin && <Badge tone="sage">Admin</Badge>}
+          {user.disabledAt && <Badge tone="error">Disabled</Badge>}
+          {!user.emailVerified && <Badge tone="warning">Unverified</Badge>}
+          {self && <Badge tone="muted">You</Badge>}
+        </p>
+        <p className="text-muted-foreground mt-0.5 truncate font-mono text-[12px]">{user.email}</p>
+        <dl className="text-muted-foreground mt-2 grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2">
+          <Fact label="Signs in with">{user.signInMethods.join(", ") || "nothing yet"}</Fact>
+          <Fact label="Two-factor">{factors.length > 0 ? factors.join(", ") : "off"}</Fact>
+          <Fact label="Last seen">
+            {user.lastSeenAt ? formatDateTime(user.lastSeenAt) : "never"}
+          </Fact>
+          <Fact label="Joined">{formatDate(user.createdAt)}</Fact>
+          <Fact label="Workspaces">
+            {user.workspaces.length > 0 ? user.workspaces.join(", ") : "none"}
+          </Fact>
+        </dl>
+      </div>
+      {actions.length > 0 && (
+        <Menu.Root>
+          <Menu.Trigger className={buttonStyles.ghost} aria-label={`Manage ${user.email}`}>
+            <MoreHorizontal size={16} aria-hidden="true" />
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Positioner align="end" sideOffset={6} className="z-50">
+              <Menu.Popup className="bg-panel border-border shadow-card w-56 rounded-lg border p-1.5">
+                {actions.map(({ action, label }) => (
+                  <Menu.Item
+                    key={action}
+                    onClick={() => onAction(action)}
+                    className={`data-[highlighted]:bg-muted flex h-9 cursor-default items-center rounded-sm px-3 text-[13px] outline-none ${
+                      action === "disable" || action === "reset" ? "text-error" : "text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </Menu.Item>
+                ))}
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
+      )}
+    </li>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 gap-2">
+      <dt className="text-faint shrink-0">{label}</dt>
+      <dd className="truncate">{children}</dd>
+    </div>
+  );
+}
+
+const BADGE_TONES = {
+  sage: "border-sage-line bg-sage-wash text-sage",
+  error: "border-error/40 bg-error-wash text-error",
+  warning: "border-warning/40 bg-warning-wash text-warning",
+  muted: "border-border bg-muted text-muted-foreground",
+} as const;
+
+function Badge({ tone, children }: { tone: keyof typeof BADGE_TONES; children: React.ReactNode }) {
+  return (
+    <span
+      className={`rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold ${BADGE_TONES[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+function confirmTitle(action: Action, user: AdminUser): string {
+  const who = user.fullName || user.email;
+  switch (action) {
+    case "disable":
+      return `Disable ${who}?`;
+    case "enable":
+      return `Enable ${who}?`;
+    case "reset":
+      return `Reset ${who}'s two-factor?`;
+    case "verify":
+      return `Resend ${who}'s verification email?`;
+    case "promote":
+      return `Make ${who} an instance admin?`;
+    case "demote":
+      return `Remove ${who}'s admin role?`;
+  }
+}
+
+function confirmDescription(action: Action): string {
+  switch (action) {
+    case "disable":
+      return "They're signed out everywhere at once and can't sign in, by password, a provider or the CLI, until an admin enables the account. Their workspaces and secrets stay as they are.";
+    case "enable":
+      return "They can sign in again.";
+    case "reset":
+      return "Their authenticator, email codes and backup codes are turned off, every session ends, and they're emailed. Check through a channel you already trust that they asked: whoever has their password gets in. Type their email address to confirm.";
+    case "verify":
+      return "A new verification link goes to their address.";
+    case "promote":
+      return "They'll manage every account on this instance: disable people, reset two-factor and make other admins. It opens none of the workspaces they aren't in.";
+    case "demote":
+      return "They lose the admin area. Their own account and workspaces are unchanged.";
+  }
+}
+
+function confirmLabel(action: Action): string {
+  switch (action) {
+    case "disable":
+      return "Disable account";
+    case "enable":
+      return "Enable account";
+    case "reset":
+      return "Reset two-factor";
+    case "verify":
+      return "Send email";
+    case "promote":
+      return "Make admin";
+    case "demote":
+      return "Remove admin role";
+  }
+}

@@ -13,6 +13,7 @@ export const authPaths = ["/signin", "/signup"];
 export const protectedRoutes = [
   "/access",
   "/access-requests",
+  "/admin",
   "/audit-log",
   "/dashboard",
   "/device",

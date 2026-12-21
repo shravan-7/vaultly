@@ -741,6 +741,63 @@ Errors:
 - **429** when email codes are locked (ADR-050).
 - **401** `account_locked` after too many wrong answers (ADR-027).
 
+### Instance admin (Slice 9.3, ADR-071)
+
+The admin area. People only, for a live, enabled instance admin
+(`GET /users/me` → `isInstanceAdmin`) with two-factor on; otherwise `403
+forbidden`, or `403 two_factor_required`. Being an admin opens no
+workspace: nothing here returns a vault or a secret.
+
+| Route | What |
+| --- | --- |
+| `GET /admin/users?q=&page=` | 50 accounts a page, newest first; `q` matches part of the email or name |
+| `POST /admin/users/:id/disable` | Disable: every session ends, every token is refused, no new session can be made ✱ |
+| `POST /admin/users/:id/enable` | Enable again ✱ |
+| `POST /admin/users/:id/two-factor-reset` | Turn off the authenticator, email codes and backup codes, end every session, email them ✱ |
+| `POST /admin/users/:id/verification` | Email a new verification link (paced, `429` within a minute) |
+| `PUT /admin/users/:id/admin` | Make an instance admin ✱ |
+| `DELETE /admin/users/:id/admin` | Remove the admin role ✱ |
+| `GET /admin/settings` | The settings in effect, nothing secret, and the worker's health |
+| `GET /admin/audit?cursor=` | The instance audit log, 50 a page, newest first; `nextCursor` is null at the end |
+
+✱ Needs a recent re-verification (`403 reverification_required`, ADR-051).
+Actions on the caller's own account are `403`; disabling or resetting
+another admin is `409` (demote them first); an account already in that
+state, or with no two-factor to reset, is `409`; an address already
+verified is `409`. Each is recorded in the instance audit log.
+
+**`GET /admin/users` response:**
+
+```json
+{
+  "data": {
+    "users": [{
+      "id": "…", "email": "ada@example.com", "fullName": "Ada",
+      "createdAt": "…", "emailVerified": true,
+      "signInMethods": ["password", "google"],
+      "totpEnabled": true, "emailOtpEnabled": false,
+      "isInstanceAdmin": false, "disabledAt": null,
+      "lastSeenAt": "…", "workspaces": ["Acme"]
+    }],
+    "total": 1, "page": 1, "pageSize": 50
+  }
+}
+```
+
+**`GET /admin/settings` response:** `version`, `webUrl`, `signupMode`,
+`signupDomains`, `signInProviders`, `mail` (`driver`, `fromAddress`,
+`fromName`, `smtpServer` as host:port), `exportStorage`, `exportBucket`,
+`trashRetentionDays`, `masterKeyId`, and `jobs`: `workers` (started,
+status, concurrency, busy), `queues` (pending, active, scheduled, retry,
+archived — failed every retry —, processed and failed today, latency,
+paused), `schedules` (task, spec, last and next run), or `error` when Redis
+can't be read.
+
+A disabled account signing in gets `403 account_disabled`, only after its
+password or provider has checked out. Disabling revoked its refresh
+tokens, so a refresh fails as for any revoked token and clears the cookie;
+no route can make it a new session.
+
 ### Account (Slice 7.2, ADR-062)
 
 The signed-in person's own account. Every change is recorded in each workspace they belong to (`user.name_changed`, `user.password_changed`, `user.email_changed`, `user.deleted`).

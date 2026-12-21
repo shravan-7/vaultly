@@ -153,10 +153,13 @@ export function describeEntry(e: AuditEntry): string {
       return `email: ${str("from") ?? ""} → ${str("to") ?? ""}`;
     case "user.password_changed":
       return "changed their password · other devices signed out";
-    case "user.two_factor_reset":
+    case "user.two_factor_reset": {
+      // The operator's command (Slice 7.4) or an instance admin (9.3).
+      const who = str("by") === "instance admin" ? "an instance admin" : "the operator";
       return str("email")
-        ? `the operator reset ${str("email")}'s two-factor`
-        : "the operator reset their two-factor";
+        ? `${who} reset ${str("email")}'s two-factor`
+        : `${who} reset their two-factor`;
+    }
     case "member.removed":
     case "member.left":
     case "user.deleted": {

@@ -45,7 +45,13 @@ type User struct {
 	// NotifyNewSignIn: email the owner when a browser the account hasn't
 	// used before signs in (Slice 7.3).
 	NotifyNewSignIn bool
-	CreatedAt       time.Time
+	// IsInstanceAdmin: manages accounts in the admin area (Slice 9.3,
+	// ADR-071). It grants nothing inside any workspace.
+	IsInstanceAdmin bool
+	// Disabled: an instance admin disabled the account; it can't sign in
+	// and every token it holds is refused.
+	Disabled  bool
+	CreatedAt time.Time
 }
 
 // TwoFactorEnabled reports whether signing in needs a second step.

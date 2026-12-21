@@ -30,6 +30,7 @@ instance holds.
 - Custom fields on any secret, hidden or not, encrypted with its values
 - A password and passphrase generator in the form
 - Import from `.env` files, Bitwarden, 1Password or any CSV, with a preview first
+- An admin area for the instance: accounts (disable, two-factor reset, admins), settings and job health
 - Full version history, comparing any two versions, and restoring an old one
 - Expiry dates, with an email warning a week before
 - Search, filters and saved filters across every vault you can open

@@ -1,4 +1,13 @@
-import { Inbox, KeyRound, LayoutDashboard, Link2, ScrollText, Settings, Vault } from "lucide-react";
+import {
+  Inbox,
+  KeyRound,
+  LayoutDashboard,
+  Link2,
+  ScrollText,
+  Settings,
+  ShieldCheck,
+  Vault,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Permission } from "@/lib/workspace/permissions";
 
@@ -12,6 +21,8 @@ export interface NavEntry {
   icon: LucideIcon;
   /** Shown only to roles with this permission (ADR-042). */
   permission?: Permission;
+  /** Shown only to instance admins (Slice 9.3); not a workspace role. */
+  instanceAdmin?: boolean;
 }
 
 export const NAV_ENTRIES: NavEntry[] = [
@@ -22,7 +33,15 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/access-requests", label: "Access requests", icon: Inbox },
   { href: "/audit-log", label: "Audit log", icon: ScrollText, permission: "view_audit" },
   { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/admin", label: "Instance admin", icon: ShieldCheck, instanceAdmin: true },
 ];
+
+/** Whether entry is shown, given the caller's workspace permissions and account. */
+export const showNavEntry = (
+  entry: NavEntry,
+  allowed: (p: Permission) => boolean,
+  isInstanceAdmin: boolean,
+) => (!entry.permission || allowed(entry.permission)) && (!entry.instanceAdmin || isInstanceAdmin);
 
 export const isCurrentPath = (pathname: string, href: string) =>
   pathname === href || pathname.startsWith(`${href}/`);

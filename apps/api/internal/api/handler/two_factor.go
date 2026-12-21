@@ -271,7 +271,7 @@ func (h *TwoFactorHandler) respondWithSession(w http.ResponseWriter, r *http.Req
 	}
 	session, err := h.users.newSession(w, r, &user)
 	if err != nil {
-		response.Error(w, apperrors.Internal(err, "Failed to sign you back in."))
+		response.Error(w, httperr.FromService(err, "Failed to sign you back in."))
 		return
 	}
 	response.Success(w, http.StatusOK, dto.TwoFactorChangedResponse{BackupCodes: codes, Session: &session})
