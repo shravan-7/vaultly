@@ -156,10 +156,12 @@ func (s *UserService) Login(ctx context.Context, email, plainPassword string) (U
 	// Only once the password is right, so this says nothing about an
 	// account to someone who doesn't know it.
 	if err := s.sso.CheckSignIn(ctx, &user, MethodPassword); err != nil {
-		if errors.Is(err, ErrSSORequired) {
+		if errors.Is(err, ErrSSORequired) && !user.TwoFactorEnabled() {
 			// The password was right and no session or challenge follows:
 			// don't let it count toward the lockout, which also guards
-			// "Confirm it's you" (ADR-027).
+			// "Confirm it's you" (ADR-027). Not with two-factor on: as
+			// below, the counter then also guards the codes, and a right
+			// password mustn't reset it between guesses.
 			s.guard.Succeeded(ctx, email)
 		}
 		return User{}, err
