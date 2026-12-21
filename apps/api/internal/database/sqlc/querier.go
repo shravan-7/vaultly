@@ -56,7 +56,7 @@ type Querier interface {
 	// statement, which this row lock serialises against.
 	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
-	CountInstanceUsers(ctx context.Context, q_ string) (int32, error)
+	CountInstanceUsers(ctx context.Context, arg CountInstanceUsersParams) (int32, error)
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.
 	CountRecentAccessRequests(ctx context.Context, arg CountRecentAccessRequestsParams) (int32, error)
@@ -269,6 +269,7 @@ type Querier interface {
 	// or name) when given, with what an admin needs to help someone: how they
 	// sign in, their second factors, when they were last seen (their latest
 	// session refresh or sign-in) and their workspaces. Never a secret.
+	// sso_unlinked keeps those who must still link single sign-on.
 	ListInstanceUsers(ctx context.Context, arg ListInstanceUsersParams) ([]ListInstanceUsersRow, error)
 	// Who holds a live grant for a vault, with who granted it, soonest expiry
 	// last (permanent grants first), then by name.

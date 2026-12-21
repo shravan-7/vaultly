@@ -1,6 +1,6 @@
 # ADR 053 — Sign in with Google
 
-**Status:** Accepted
+**Status:** Accepted (amended by ADR-072: a token with no `email_verified` claim may be trusted for a generic provider)
 **Date:** 2026-12-08
 **Context:** API Service / Web
 **Builds on:** ADR-049 (TOTP), ADR-051 (re-verification), ADR-052 (mandatory two-factor), ADR-040 (account emails)

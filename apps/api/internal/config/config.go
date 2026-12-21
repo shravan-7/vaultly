@@ -9,6 +9,8 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
@@ -56,6 +58,11 @@ var (
 	errGitHubHalfConfigured   = errors.New("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set together")
 	errInvalidGitHubRedirect  = errors.New("GITHUB_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/github/callback (https outside development)")
 	errGitHubURLNotDev        = errors.New("GITHUB_URL and GITHUB_API_URL are development-only overrides (APP_ENV=development)")
+	errOIDCHalfConfigured     = errors.New("OIDC_ISSUER_URL, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET must be set together")
+	errInvalidOIDCIssuer      = errors.New("OIDC_ISSUER_URL must be an absolute https URL with no query or fragment, e.g. https://sso.example.com/realms/acme (http only in development)")
+	errInvalidOIDCRedirect    = errors.New("OIDC_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/oidc/callback (https outside development)")
+	errInvalidOIDCName        = errors.New("OIDC_DISPLAY_NAME must be 1-40 printable characters")
+	errSSONeedsOIDC           = errors.New("SSO_REQUIRED=true needs OpenID Connect sign-in set up (OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET)")
 )
 
 // Mail drivers (ADR-040, ADR-056): Resend, or any SMTP server (Mailpit in
@@ -153,6 +160,22 @@ type Config struct {
 	GitHubRedirectURL  string `env:"GITHUB_REDIRECT_URL"`
 	GitHubURL          string `env:"GITHUB_URL"`
 	GitHubAPIURL       string `env:"GITHUB_API_URL"`
+
+	// Sign in with any OpenID Connect provider (Slice 9.4, ADR-072): on
+	// when the issuer, client id and secret are set. OIDCDisplayName names
+	// it on the buttons ("Continue with Acme SSO"). OIDCTrustEmail accepts
+	// an email the provider doesn't mark verified at all (no
+	// email_verified claim, as with Entra ID); one it marks unverified is
+	// refused regardless. SSORequired makes new accounts come through it,
+	// and an account linked to it sign in only through it; instance admins
+	// keep their password.
+	OIDCIssuerURL    string `env:"OIDC_ISSUER_URL"`
+	OIDCClientID     string `env:"OIDC_CLIENT_ID"`
+	OIDCClientSecret string `env:"OIDC_CLIENT_SECRET"`
+	OIDCDisplayName  string `env:"OIDC_DISPLAY_NAME" envDefault:"single sign-on"`
+	OIDCRedirectURL  string `env:"OIDC_REDIRECT_URL"`
+	OIDCTrustEmail   bool   `env:"OIDC_TRUST_EMAIL" envDefault:"false"`
+	SSORequired      bool   `env:"SSO_REQUIRED" envDefault:"false"`
 
 	// Email (ADR-040). The API only queues emails; the worker sends them with
 	// MailDriver. RESEND_API_KEY is checked when the worker builds its sender,
@@ -427,7 +450,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -722,6 +745,81 @@ func validateGitHub(cfg *Config) error {
 	return nil
 }
 
+// Generic OpenID Connect sign-in defaults (Slice 9.4).
+const (
+	// OIDCCallbackPath is the API's callback path.
+	OIDCCallbackPath = "/api/v1/auth/oauth/oidc/callback"
+	// DefaultOIDCRedirectURL is the callback in local development.
+	DefaultOIDCRedirectURL = "http://localhost:8080" + OIDCCallbackPath
+	maxOIDCNameLen         = 40
+)
+
+// OIDCEnabled reports whether OpenID Connect sign-in is configured.
+func (c *Config) OIDCEnabled() bool {
+	return c.OIDCIssuerURL != "" && c.OIDCClientID != "" && c.OIDCClientSecret != ""
+}
+
+// validateOIDC checks the OpenID Connect settings when they're used,
+// filling in the defaults. SSO_REQUIRED needs them.
+func validateOIDC(cfg *Config) error {
+	set := 0
+	for _, v := range []string{cfg.OIDCIssuerURL, cfg.OIDCClientID, cfg.OIDCClientSecret} {
+		if v != "" {
+			set++
+		}
+	}
+	if set != 0 && set != 3 {
+		return errOIDCHalfConfigured
+	}
+	if cfg.SSORequired && set == 0 {
+		return errSSONeedsOIDC
+	}
+	if set == 0 {
+		return nil
+	}
+	dev := cfg.AppEnv == AppEnvDevelopment
+	if !validIssuerURL(cfg.OIDCIssuerURL, dev) {
+		return errInvalidOIDCIssuer
+	}
+	cfg.OIDCDisplayName = strings.TrimSpace(cfg.OIDCDisplayName)
+	if !validDisplayName(cfg.OIDCDisplayName) {
+		return errInvalidOIDCName
+	}
+	cfg.OIDCRedirectURL = orDefault(cfg.OIDCRedirectURL, DefaultOIDCRedirectURL)
+	if !validCallbackURL(cfg.OIDCRedirectURL, OIDCCallbackPath, dev) {
+		return errInvalidOIDCRedirect
+	}
+	return nil
+}
+
+// validIssuerURL reports whether raw can be an issuer: https (http in
+// development), a host, and no credentials, query or fragment.
+func validIssuerURL(raw string, dev bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	return secureScheme(u, dev)
+}
+
+// secureScheme reports whether u is https, or http in development.
+func secureScheme(u *url.URL, dev bool) bool {
+	return u.Scheme == "https" || (u.Scheme == "http" && dev)
+}
+
+// validDisplayName reports whether name is 1-40 printable characters.
+func validDisplayName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > maxOIDCNameLen {
+		return false
+	}
+	for _, r := range name {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+	return true
+}
+
 func orDefault(v, fallback string) string {
 	if v == "" {
 		return fallback
@@ -736,5 +834,5 @@ func validCallbackURL(raw, path string, dev bool) bool {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != path {
 		return false
 	}
-	return u.Scheme == "https" || (u.Scheme == "http" && dev)
+	return secureScheme(u, dev)
 }

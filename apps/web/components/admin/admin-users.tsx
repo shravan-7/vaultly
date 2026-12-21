@@ -7,6 +7,8 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { ConfirmDialog, EmptyState, buttonStyles, fieldStyles, toast } from "@/components/app";
 import { useSession } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { providerName } from "@/services/oauth";
+import { useProviderInfo } from "@/components/auth/provider-buttons";
 import { adminService, type AdminUser } from "@/services/admin";
 import { AdminLoadError } from "./admin-frame";
 
@@ -29,11 +31,20 @@ export function AdminUsers() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
+  const [ssoUnlinked, setSsoUnlinked] = useState(false);
+  // Under SSO_REQUIRED, who still has to link it (Slice 9.4).
+  const settings = useQuery({
+    queryKey: ["admin", "settings"],
+    queryFn: () => adminService.settings(),
+    staleTime: 60_000,
+  });
+  useProviderInfo(); // names the instance's own provider in "Signs in with"
+  const ssoName = settings.data?.oidc?.ssoRequired ? settings.data.oidc.displayName : null;
   const [pending, setPending] = useState<{ action: Action; user: AdminUser } | null>(null);
 
   const { data, isPending, isError, error, refetch } = useQuery({
-    queryKey: [...USERS_KEY, q, page],
-    queryFn: () => adminService.listUsers(q, page),
+    queryKey: [...USERS_KEY, q, page, ssoUnlinked],
+    queryFn: () => adminService.listUsers(q, page, ssoUnlinked),
     placeholderData: keepPreviousData,
   });
 
@@ -94,6 +105,19 @@ export function AdminUsers() {
             this instance. Service accounts belong to their workspaces and aren&apos;t listed.
           </p>
         </div>
+        {ssoName && (
+          <label className="text-muted-foreground flex items-center gap-2 text-[13px]">
+            <input
+              type="checkbox"
+              checked={ssoUnlinked}
+              onChange={(e) => {
+                setSsoUnlinked(e.target.checked);
+                setPage(1);
+              }}
+            />
+            Not linked to {ssoName} yet
+          </label>
+        )}
         <form
           role="search"
           className="relative w-full sm:w-72"
@@ -125,7 +149,13 @@ export function AdminUsers() {
         <EmptyState
           icon={UserRound}
           title="No accounts match"
-          description={q ? `Nobody's email or name contains “${q}”.` : "No accounts yet."}
+          description={
+            ssoUnlinked
+              ? "Everyone who has to has linked single sign-on."
+              : q
+                ? `Nobody's email or name contains “${q}”.`
+                : "No accounts yet."
+          }
         />
       )}
       {data && data.users.length > 0 && (
@@ -217,7 +247,11 @@ function UserRow({
         </p>
         <p className="text-muted-foreground mt-0.5 truncate font-mono text-[12px]">{user.email}</p>
         <dl className="text-muted-foreground mt-2 grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2">
-          <Fact label="Signs in with">{user.signInMethods.join(", ") || "nothing yet"}</Fact>
+          <Fact label="Signs in with">
+            {user.signInMethods
+              .map((m) => (m === "password" ? "password" : providerName(m)))
+              .join(", ") || "nothing yet"}
+          </Fact>
           <Fact label="Two-factor">{factors.length > 0 ? factors.join(", ") : "off"}</Fact>
           <Fact label="Last seen">
             {user.lastSeenAt ? formatDateTime(user.lastSeenAt) : "never"}

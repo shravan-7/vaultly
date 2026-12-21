@@ -26,7 +26,7 @@ import (
 // satisfies it.
 type InstanceAdmin interface {
 	IsAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
-	ListUsers(ctx context.Context, adminID uuid.UUID, q string, page int) (service.InstanceUserPage, error)
+	ListUsers(ctx context.Context, adminID uuid.UUID, filter service.InstanceUserFilter, page int) (service.InstanceUserPage, error)
 	ListAudit(ctx context.Context, adminID uuid.UUID, before *service.InstanceAuditCursor) ([]service.InstanceAuditEntry, error)
 	SetDisabled(ctx context.Context, adminID, userID uuid.UUID, disabled bool) error
 	SetAdmin(ctx context.Context, adminID, userID uuid.UUID, admin bool) error
@@ -96,7 +96,7 @@ func (h *AdminHandler) fail(w http.ResponseWriter, err error) {
 	response.Error(w, httperr.FromService(err, "Something went wrong."))
 }
 
-// ListUsers handles GET /admin/users?q=&page=.
+// ListUsers handles GET /admin/users?q=&page=&sso=unlinked.
 func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	adminID, ok := caller(w, r)
 	if !ok {
@@ -115,7 +115,8 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperrors.ValidationError("The search is too long.", "q"))
 		return
 	}
-	res, err := h.admin.ListUsers(r.Context(), adminID, q, page)
+	filter := service.InstanceUserFilter{Q: q, SSOUnlinked: r.URL.Query().Get("sso") == "unlinked"}
+	res, err := h.admin.ListUsers(r.Context(), adminID, filter, page)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -344,6 +345,9 @@ func InstanceSettings(cfg *config.Config, version string) dto.InstanceSettingsRe
 	if cfg.GitHubEnabled() {
 		providers = append(providers, "github")
 	}
+	if cfg.OIDCEnabled() {
+		providers = append(providers, "oidc")
+	}
 	domains := cfg.SignupAllowedDomains
 	if domains == nil {
 		domains = []string{}
@@ -358,6 +362,14 @@ func InstanceSettings(cfg *config.Config, version string) dto.InstanceSettingsRe
 	}
 	if cfg.ExportStorage == config.ExportStorageS3 {
 		out.ExportBucket = cfg.S3Bucket
+	}
+	if cfg.OIDCEnabled() {
+		// The issuer and client id are public: the provider's discovery
+		// document and every authorization URL show them.
+		out.OIDC = &dto.InstanceOIDCSettings{
+			Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID, DisplayName: cfg.OIDCDisplayName,
+			TrustEmail: cfg.OIDCTrustEmail, SSORequired: cfg.SSORequired,
+		}
 	}
 	return out
 }

@@ -1,5 +1,6 @@
 import { ReverifyDialog } from "@/components/account/reverify-dialog";
 import { SessionBootstrap } from "@/components/auth/session-bootstrap";
+import { SsoLinkGate } from "@/components/account/sso-link-gate";
 import { TwoFactorGate } from "@/components/account/two-factor-gate";
 import { VerificationGate } from "@/components/account/verification-gate";
 import { CommandPalette } from "@/components/app/command-palette";
@@ -52,11 +53,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar />
             <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-              {/* Workspaces need a verified email (Slice 4.1), and owners and
+              {/* Single sign-on linked first when it's required (Slice 9.4).
+ Workspaces need a verified email (Slice 4.1), and owners and
  admins a second factor (Slice 4.5). */}
-              <VerificationGate>
-                <TwoFactorGate>{children}</TwoFactorGate>
-              </VerificationGate>
+              <SsoLinkGate>
+                <VerificationGate>
+                  <TwoFactorGate>{children}</TwoFactorGate>
+                </VerificationGate>
+              </SsoLinkGate>
             </main>
           </div>
         </div>

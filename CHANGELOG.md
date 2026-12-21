@@ -15,12 +15,25 @@ refuses a tag without one.
 
 **Breaking configuration changes:** none. Migration 000041 adds the
 `secure_note` secret type; migration 000042 makes the instance's oldest
-account its admin (see below). If you run `app-role.sql` yourself rather
+account its admin (see below); migration 000043 adds the `oidc` sign-in
+provider. If you run `app-role.sql` yourself rather
 than through the Compose stack's `migrate`, run it again: it grants the
 app the instance log's new function.
 
 ### Added
 
+- Single sign-on with any OpenID Connect provider (Slice 9.4, ADR-072):
+  Keycloak, Authentik, Okta, Entra ID and others, set with
+  `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and
+  `OIDC_DISPLAY_NAME` ("Continue with Acme SSO"), under the same rules as
+  Google. `OIDC_TRUST_EMAIL=true` accepts a provider that sends no
+  `email_verified` claim (Entra ID). `SSO_REQUIRED=true` makes new accounts
+  come through it and linked accounts sign in only through it; accounts not
+  linked yet are asked to link first, and the admin area lists them.
+  Instance admins keep their password. API: `oidc` as a provider;
+  `GET /auth/oauth/providers` gains `oidcName` and `ssoRequired`,
+  `GET /auth/oauth/accounts` gains `ssoLinkRequired`, and sign-in and
+  registration can answer `403 sso_required`.
 - Instance administration (Slice 9.3, ADR-071): the instance's first
   account is its admin, and admins make others (or the operator, with
   `migrate make-admin -email ...`). **Instance admin** in the sidebar lists

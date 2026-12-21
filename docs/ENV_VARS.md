@@ -202,6 +202,22 @@ Sign in with GitHub (Slice 4.7, ADR-054), an OAuth App. On when `GITHUB_CLIENT_I
 
 > \*Set both, or neither: one without the other fails startup.
 
+#### Single sign-on (Slice 9.4, ADR-072)
+
+Sign in with any OpenID Connect provider: Keycloak, Authentik, Okta, Entra ID and others. On when `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` are all set; the provider is found through its discovery document (`<issuer>/.well-known/openid-configuration`). The same rules as Google apply: PKCE, state, nonce, the ID token checked, no linking by email alone, and the sign-up mode.
+
+| Variable             | Type     | Required | Default                                                 | Description |
+| -------------------- | -------- | -------- | ------------------------------------------------------- | ----------- |
+| `OIDC_ISSUER_URL`    | `string` | No\*\*   | —                                                       | The provider's issuer, exactly as its discovery document gives it, e.g. `https://sso.example.com/realms/acme`. https (http only in development); no query or fragment. |
+| `OIDC_CLIENT_ID`     | `string` | No\*\*   | —                                                       | The client registered for Vaultly at the provider. |
+| `OIDC_CLIENT_SECRET` | `string` | No\*\*   | —                                                       | Its secret (a confidential client). |
+| `OIDC_DISPLAY_NAME`  | `string` | No       | `single sign-on`                                        | The name on its button, "Continue with …": 1–40 printable characters. |
+| `OIDC_REDIRECT_URL`  | `string` | No       | `http://localhost:8080/api/v1/auth/oauth/oidc/callback` | The API's callback, registered at the provider exactly. Must end in `/api/v1/auth/oauth/oidc/callback`; https outside development. |
+| `OIDC_TRUST_EMAIL`   | `bool`   | No       | `false`                                                 | Accept an email when the ID token has no `email_verified` claim at all (Entra ID sends none). Only for a provider that vouches for every address it issues. A `false` claim is refused regardless. |
+| `SSO_REQUIRED`       | `bool`   | No       | `false`                                                 | New accounts come through the provider (the instance's first excepted), an account linked to it signs in only through it, and one not linked yet is asked to link first. Instance admins keep their password. Needs the provider set up. |
+
+> \*\*Set all three, or none: anything between fails startup.
+
 ---
 
 ### 3.8 Email (ADR-040, ADR-056)
@@ -386,6 +402,13 @@ Quick reference — all variables, their service, and whether they are required.
 | `GITHUB_REDIRECT_URL`                | api         | ❌       |
 | `GITHUB_URL`                         | api         | ❌       |
 | `GITHUB_API_URL`                     | api         | ❌       |
+| `OIDC_ISSUER_URL`                    | api         | ❌       |
+| `OIDC_CLIENT_ID`                     | api         | ❌       |
+| `OIDC_CLIENT_SECRET`                 | api         | ❌       |
+| `OIDC_DISPLAY_NAME`                  | api         | ❌       |
+| `OIDC_REDIRECT_URL`                  | api         | ❌       |
+| `OIDC_TRUST_EMAIL`                   | api         | ❌       |
+| `SSO_REQUIRED`                       | api         | ❌       |
 | `APP_WEB_URL`                        | api         | ❌       |
 | `MAIL_DRIVER`                        | worker      | ❌       |
 | `SMTP_ADDR`                          | worker      | ❌       |

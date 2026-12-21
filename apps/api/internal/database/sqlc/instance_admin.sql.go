@@ -19,10 +19,19 @@ WHERE u.deleted_at IS NULL
   AND ($1::text = ''
        OR u.email ILIKE '%' || $1::text || '%'
        OR u.full_name ILIKE '%' || $1::text || '%')
+  -- Who still has to link single sign-on (ADR-072): not admins, who don't.
+  AND (NOT $2::boolean
+       OR (NOT u.is_instance_admin
+           AND NOT EXISTS (SELECT 1 FROM oauth_accounts oa WHERE oa.user_id = u.id AND oa.provider = 'oidc')))
 `
 
-func (q *Queries) CountInstanceUsers(ctx context.Context, q_ string) (int32, error) {
-	row := q.db.QueryRow(ctx, countInstanceUsers, q_)
+type CountInstanceUsersParams struct {
+	Q           string `json:"q"`
+	SsoUnlinked bool   `json:"sso_unlinked"`
+}
+
+func (q *Queries) CountInstanceUsers(ctx context.Context, arg CountInstanceUsersParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countInstanceUsers, arg.Q, arg.SsoUnlinked)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -91,14 +100,19 @@ WHERE u.deleted_at IS NULL
   AND ($1::text = ''
        OR u.email ILIKE '%' || $1::text || '%'
        OR u.full_name ILIKE '%' || $1::text || '%')
+  -- Who still has to link single sign-on (ADR-072): not admins, who don't.
+  AND (NOT $2::boolean
+       OR (NOT u.is_instance_admin
+           AND NOT EXISTS (SELECT 1 FROM oauth_accounts oa WHERE oa.user_id = u.id AND oa.provider = 'oidc')))
 ORDER BY u.created_at DESC, u.id DESC
-LIMIT $3::int OFFSET $2::int
+LIMIT $4::int OFFSET $3::int
 `
 
 type ListInstanceUsersParams struct {
-	Q          string `json:"q"`
-	PageOffset int32  `json:"page_offset"`
-	PageSize   int32  `json:"page_size"`
+	Q           string `json:"q"`
+	SsoUnlinked bool   `json:"sso_unlinked"`
+	PageOffset  int32  `json:"page_offset"`
+	PageSize    int32  `json:"page_size"`
 }
 
 type ListInstanceUsersRow struct {
@@ -123,8 +137,14 @@ type ListInstanceUsersRow struct {
 // or name) when given, with what an admin needs to help someone: how they
 // sign in, their second factors, when they were last seen (their latest
 // session refresh or sign-in) and their workspaces. Never a secret.
+// sso_unlinked keeps those who must still link single sign-on.
 func (q *Queries) ListInstanceUsers(ctx context.Context, arg ListInstanceUsersParams) ([]ListInstanceUsersRow, error) {
-	rows, err := q.db.Query(ctx, listInstanceUsers, arg.Q, arg.PageOffset, arg.PageSize)
+	rows, err := q.db.Query(ctx, listInstanceUsers,
+		arg.Q,
+		arg.SsoUnlinked,
+		arg.PageOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

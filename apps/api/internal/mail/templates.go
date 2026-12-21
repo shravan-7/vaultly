@@ -21,10 +21,13 @@ const (
 	TemplateTwoFactorDisabled Template = "two_factor_disabled"
 	TemplateTwoFactorCode     Template = "two_factor_code"
 	// Sign-in method notices (Slice 4.6).
-	TemplateGoogleLinked    Template = "google_linked"
-	TemplateGoogleUnlinked  Template = "google_unlinked"
-	TemplateGitHubLinked    Template = "github_linked"
-	TemplateGitHubUnlinked  Template = "github_unlinked"
+	TemplateGoogleLinked   Template = "google_linked"
+	TemplateGoogleUnlinked Template = "google_unlinked"
+	TemplateGitHubLinked   Template = "github_linked"
+	TemplateGitHubUnlinked Template = "github_unlinked"
+	// Single sign-on (Slice 9.4).
+	TemplateOIDCLinked      Template = "oidc_linked"
+	TemplateOIDCUnlinked    Template = "oidc_unlinked"
 	TemplatePasswordReset   Template = "password_reset"
 	TemplatePasswordChanged Template = "password_changed"
 	TemplateWorkspaceInvite Template = "workspace_invite"
@@ -78,6 +81,8 @@ var subjects = map[Template]string{
 	TemplateGoogleUnlinked:       "Google was unlinked from your Vaultly account",
 	TemplateGitHubLinked:         "GitHub was linked to your Vaultly account",
 	TemplateGitHubUnlinked:       "GitHub was unlinked from your Vaultly account",
+	TemplateOIDCLinked:           "Single sign-on was linked to your Vaultly account",
+	TemplateOIDCUnlinked:         "Single sign-on was unlinked from your Vaultly account",
 	// No code in the subject: it would show on a locked phone screen.
 	TemplateTwoFactorCode: "Your Vaultly verification code",
 	// Fixed, like every subject: no user-written text goes in a header.

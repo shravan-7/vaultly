@@ -447,6 +447,10 @@ func fromSignupError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrSignupInviteRequired, "This instance is invite-only. Sign up with the address your invitation was sent to.", http.StatusForbidden)
 	case errors.Is(err, service.ErrSignupDomainNotAllowed):
 		return apperrors.New(apperrors.ErrSignupDomainNotAllowed, "This instance only takes accounts from certain email domains.", http.StatusForbidden)
+	case errors.Is(err, service.ErrSSORequired):
+		// Single sign-on (ADR-072): refusing a password, another provider,
+		// a new account that isn't the provider's, or unlinking it.
+		return apperrors.New(apperrors.ErrSSORequired, "This account signs in through single sign-on, which this instance requires.", http.StatusForbidden)
 	}
 	return nil
 }

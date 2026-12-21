@@ -6,6 +6,7 @@
 -- or name) when given, with what an admin needs to help someone: how they
 -- sign in, their second factors, when they were last seen (their latest
 -- session refresh or sign-in) and their workspaces. Never a secret.
+-- sso_unlinked keeps those who must still link single sign-on.
 SELECT u.id, u.email, u.full_name, u.created_at, u.email_verified_at,
        (u.password_hash IS NOT NULL)::boolean AS has_password,
        u.totp_enabled, u.email_otp_enabled, u.is_instance_admin, u.disabled_at,
@@ -22,6 +23,10 @@ WHERE u.deleted_at IS NULL
   AND (sqlc.arg(q)::text = ''
        OR u.email ILIKE '%' || sqlc.arg(q)::text || '%'
        OR u.full_name ILIKE '%' || sqlc.arg(q)::text || '%')
+  -- Who still has to link single sign-on (ADR-072): not admins, who don't.
+  AND (NOT sqlc.arg(sso_unlinked)::boolean
+       OR (NOT u.is_instance_admin
+           AND NOT EXISTS (SELECT 1 FROM oauth_accounts oa WHERE oa.user_id = u.id AND oa.provider = 'oidc')))
 ORDER BY u.created_at DESC, u.id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -32,7 +37,11 @@ WHERE u.deleted_at IS NULL
   AND u.kind = 'person'
   AND (sqlc.arg(q)::text = ''
        OR u.email ILIKE '%' || sqlc.arg(q)::text || '%'
-       OR u.full_name ILIKE '%' || sqlc.arg(q)::text || '%');
+       OR u.full_name ILIKE '%' || sqlc.arg(q)::text || '%')
+  -- Who still has to link single sign-on (ADR-072): not admins, who don't.
+  AND (NOT sqlc.arg(sso_unlinked)::boolean
+       OR (NOT u.is_instance_admin
+           AND NOT EXISTS (SELECT 1 FROM oauth_accounts oa WHERE oa.user_id = u.id AND oa.provider = 'oidc')));
 
 -- name: SetUserDisabled :execrows
 -- Disables or enables a live person. No row: gone, a service account,

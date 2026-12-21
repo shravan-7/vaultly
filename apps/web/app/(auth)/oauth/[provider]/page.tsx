@@ -9,6 +9,7 @@ import { sameSitePath } from "@/lib/use-location";
 import { Logo } from "@/components/logo";
 import { TwoFactorStep } from "@/components/auth/two-factor-step";
 import { providerName } from "@/services/oauth";
+import { useProviderInfo } from "@/components/auth/provider-buttons";
 
 type Phase =
   | { kind: "working" }
@@ -26,6 +27,7 @@ type Phase =
 export default function ProviderSignInPage() {
   const router = useRouter();
   const { provider } = useParams<{ provider: string }>();
+  useProviderInfo(); // names the instance's own provider
   const [phase, setPhase] = useState<Phase>({ kind: "working" });
   const [next, setNext] = useState<string | null>(null);
   // Strict Mode runs effects twice; the code works once.

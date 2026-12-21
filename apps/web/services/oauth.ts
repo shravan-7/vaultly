@@ -1,17 +1,41 @@
 import { API_BASE_URL, apiClient } from "./api-client";
 
-/** A sign-in provider (Slices 4.6, 4.7). */
-export type Provider = "google" | "github";
+/**
+ * A sign-in provider (Slices 4.6, 4.7, 9.4). `oidc` is the operator's
+ * OpenID Connect provider, named by the instance (OIDC_DISPLAY_NAME).
+ */
+export type Provider = "oidc" | "google" | "github";
 
-/** Providers in the order the app shows them. */
-export const PROVIDERS: readonly Provider[] = ["google", "github"];
+/** Providers in the order the app shows them: the instance's own first. */
+export const PROVIDERS: readonly Provider[] = ["oidc", "google", "github"];
 
-/** How each provider is named in the UI. */
-export const PROVIDER_NAMES: Record<Provider, string> = { google: "Google", github: "GitHub" };
+/** How each provider is named in the UI, until the instance names its own. */
+const PROVIDER_NAMES: Record<Provider, string> = {
+  oidc: "single sign-on",
+  google: "Google",
+  github: "GitHub",
+};
+
+/** The instance's name for its OpenID Connect provider, once it's known. */
+let oidcName: string | null = null;
 
 /** The display name for a provider id, or a neutral one for anything else. */
 export function providerName(provider: string | null | undefined): string {
+  if (provider === "oidc" && oidcName) return oidcName;
   return PROVIDER_NAMES[provider as Provider] ?? "the provider";
+}
+
+/** What the instance offers for signing in. */
+export interface ProviderInfo {
+  /** The providers that are on. */
+  providers: string[];
+  /** The OpenID Connect provider's name, when it's on. */
+  oidcName?: string;
+  /**
+   * New accounts come through single sign-on, and an account linked to it
+   * signs in only through it (ADR-072).
+   */
+  ssoRequired: boolean;
 }
 
 /** A sign-in identity linked to the account. */
@@ -25,6 +49,8 @@ export interface LinkedAccount {
 export interface SignInMethods {
   hasPassword: boolean;
   accounts: LinkedAccount[];
+  /** Single sign-on is required and this account must link it first. */
+  ssoLinkRequired: boolean;
 }
 
 /**
@@ -33,12 +59,12 @@ export interface SignInMethods {
  * back; linking asks the API for the URL to go to.
  */
 export const oauthService = {
-  /** The sign-in providers that are on: the buttons to show. */
-  async providers(): Promise<string[]> {
-    const response = await apiClient.get<{ data: { providers: string[] } }>(
-      "/auth/oauth/providers",
-    );
-    return response.data.data.providers;
+  /** The sign-in providers that are on (the buttons to show), and SSO. */
+  async providers(): Promise<ProviderInfo> {
+    const response = await apiClient.get<{ data: ProviderInfo }>("/auth/oauth/providers");
+    const info = response.data.data;
+    if (info.oidcName) oidcName = info.oidcName;
+    return info;
   },
 
   /** Where "Continue with …" goes; `next` is where to land after. */
@@ -83,6 +109,7 @@ function messages(name: string): Record<string, string> {
       "This instance isn't taking new accounts. Ask whoever runs it to create one for you.",
     signup_invite_required: `This instance is invite-only, and there's no invitation for that ${name} account's email address.`,
     signup_domain_not_allowed: `This instance only takes accounts from certain email domains, and that ${name} account's isn't one.`,
+    sso_required: `This instance signs in through ${providerName("oidc")}. Use that button instead.`,
   };
 }
 

@@ -120,7 +120,7 @@ Who can sign up after that is set in `deploy/.env` (apply a change with `docker 
 
 `SIGNUP_ALLOWED_DOMAINS=example.com,example.org` additionally limits sign-up to those email domains, in every mode, the first account included. People who already have an account can always sign in.
 
-## 6. Sign in with Google or GitHub (optional)
+## 6. Sign in with Google, GitHub or single sign-on (optional)
 
 Each provider is on when both its client id and secret are set.
 
@@ -128,6 +128,27 @@ Each provider is on when both its client id and secret are set.
 - **GitHub:** in GitHub's developer settings, create an OAuth app with the callback URL `https://vault.example.com/api/v1/auth/oauth/github/callback`. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
 Then `docker compose up -d`. Sign-up rules apply to social sign-in too.
+
+### Single sign-on
+
+Any OpenID Connect provider works: Keycloak, Authentik, Okta, Entra ID and others (ADR-072).
+
+1. At the provider, register a confidential client (an "app" or "application") using the authorization code flow, with the redirect URI `https://vault.example.com/api/v1/auth/oauth/oidc/callback` and the scopes `openid email profile`.
+2. In `deploy/.env`, set `OIDC_ISSUER_URL` to the provider's issuer (the `issuer` in its `/.well-known/openid-configuration`, e.g. `https://sso.example.com/realms/acme` for Keycloak), plus `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. `OIDC_DISPLAY_NAME` names the button: "Continue with Acme SSO".
+3. `docker compose up -d`.
+
+Vaultly refuses an email the provider doesn't mark verified. **Entra ID** sends no `email_verified` claim at all, so with it set `OIDC_TRUST_EMAIL=true`, which accepts the address when the claim is missing. Do that only for a provider that hands out addresses itself; one that lets people type any address, trusted, would let them claim someone else's invitation.
+
+People with an account already link it from **Settings → Security**; an account is never linked by its email alone.
+
+**Requiring it.** With `SSO_REQUIRED=true`:
+
+- New accounts come through the provider (the instance's first excepted, so it can be set up).
+- An account linked to it signs in only through it, and can't unlink it.
+- An account not linked yet still signs in with its password, and is asked to link before anything else. The admin area's user list has a "Not linked yet" filter, so you can follow up.
+- Instance admins keep their password and are never asked, so a broken provider can't lock you out: sign in as an admin, or set `SSO_REQUIRED=false` and restart. If no admin is left, see §12.
+
+Turning someone off at the provider stops them signing in, but doesn't end a session they already have; disable them in the admin area too for that.
 
 ## 7. Backups
 

@@ -6,6 +6,12 @@ package dto
 // app shows a button for each.
 type OAuthProvidersResponse struct {
 	Providers []string `json:"providers"`
+	// OIDCName names the OpenID Connect provider ("oidc") on its button,
+	// when it's on (Slice 9.4).
+	OIDCName string `json:"oidcName,omitempty"`
+	// SSORequired: new accounts come through the OpenID Connect provider,
+	// and an account linked to it signs in only through it (ADR-072).
+	SSORequired bool `json:"ssoRequired"`
 }
 
 // OAuthCompleteRequest collects a Google sign-in the callback checked: the
@@ -30,4 +36,7 @@ type LinkedAccountResponse struct {
 type SignInMethodsResponse struct {
 	HasPassword bool                    `json:"hasPassword"`
 	Accounts    []LinkedAccountResponse `json:"accounts"`
+	// SSOLinkRequired: single sign-on is required and this account must
+	// link it before anything else (ADR-072). Never for instance admins.
+	SSOLinkRequired bool `json:"ssoLinkRequired"`
 }

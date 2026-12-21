@@ -78,6 +78,8 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	service.AccountEmailGoogleUnlinked: {TemplateGoogleUnlinked, forgotPasswordPath},
 	service.AccountEmailGitHubLinked:   {TemplateGitHubLinked, forgotPasswordPath},
 	service.AccountEmailGitHubUnlinked: {TemplateGitHubUnlinked, forgotPasswordPath},
+	service.AccountEmailOIDCLinked:     {TemplateOIDCLinked, forgotPasswordPath},
+	service.AccountEmailOIDCUnlinked:   {TemplateOIDCUnlinked, forgotPasswordPath},
 }
 
 // Outbox is the API side of email: it satisfies service.AccountMailer by

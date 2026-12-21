@@ -170,7 +170,7 @@ The same key ring is reused:
 - `users.totp_secret_enc` and `users.totp_pending_secret_enc` — the TOTP secret, bound to the user's id. Rotated by `migrate rotate-keys`.
 - Queued emails: each envelope in Redis is sealed (ADR-040). Not rotated; they're short-lived, and the worker opens them while their key is configured.
 
-OAuth sign-in stores no provider tokens (ADR-053, ADR-054).
+OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 
 ---
 
@@ -518,6 +518,14 @@ enforces the same limit (ADR-026).
 - **Disabling is immediate:** every session ends in the same transaction, the per-request revocation check refuses the account's access tokens whatever their age, and no session can be created for it (the refresh-token insert checks `disabled_at`), by any sign-in route.
 - Every act is in the instance audit log. The app writes it only through `record_instance_admin_action`, an owner-defined `SECURITY DEFINER` function that refuses an actor who isn't a live, enabled admin and fills in the actor's and target's addresses itself; `vaultly_app` still can't `INSERT`, update or delete it.
 - The settings view is an allowlist of fields with nothing secret in them (unit-tested with every secret set); job health reads queue counts and schedules, never task payloads.
+
+### 4.6 Single Sign-On (Slice 9.4, ADR-072)
+
+- Any OpenID Connect provider can sign people in, with the same checks as Google (ADR-053): PKCE, a server-side state and nonce bound to the browser, the ID token's signature, issuer, audience, expiry and nonce, and no linking by email alone. The issuer must be https; its client secret is never shown, logged or sent to the web app.
+- **`email_verified`:** a `false` claim is refused from every provider. A missing claim is refused unless the operator sets `OIDC_TRUST_EMAIL=true` for a provider that issues every address itself (Entra ID). Trusting one that lets people type an address would let them take an invitation meant for that address.
+- **`SSO_REQUIRED=true`:** new accounts only through the provider (the first excepted); an account linked to it can't use its password or another provider to sign in, nor unlink it. Refusals are said only after the password or provider checked out, so they reveal nothing to someone without them. Instance admins are exempt, so a broken provider can't lock the instance out; that makes an admin's password the way around the provider, which is one more reason admins need two-factor (§4.5).
+- Accounts not linked yet keep signing in with their password until they link; the web app shows them nothing else meanwhile, and the admin area lists them. The API doesn't gate them, so their CLI and tokens keep working.
+- Turning someone off at the provider stops new sign-ins but not sessions already open; an admin disables the account for that (§4.5).
 
 ## 5. Share Link Security
 

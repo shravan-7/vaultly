@@ -84,6 +84,11 @@ const (
 	testGitHubClientID     = "vaultly-test-github"
 	testGitHubClientSecret = "test-github-secret"
 	testGitHubRedirectURL  = "http://api.test/api/v1/auth/oauth/github/callback"
+	// The operator's OpenID Connect provider (Slice 9.4), a second fake.
+	testOIDCClientID     = "vaultly-test-oidc"
+	testOIDCClientSecret = "test-oidc-secret"
+	testOIDCRedirectURL  = "http://api.test/api/v1/auth/oauth/oidc/callback"
+	testOIDCName         = "Acme SSO"
 )
 
 // testApp is the shared, package-wide stack: a real router behind an
@@ -152,6 +157,11 @@ type testApp struct {
 	// github is the fake GitHub (Slice 4.7), served by githubSrv.
 	github    *fakegithub.Server
 	githubSrv *httptest.Server
+	// oidc is the fake OpenID Connect provider (Slice 9.4); sso holds
+	// accounts to it when a test turns SSO_REQUIRED on (ADR-072).
+	oidc    *fakeoidc.Provider
+	oidcURL string
+	sso     *service.SSOPolicy
 }
 
 // app holds the stack built in TestMain. It is nil if setup was skipped
@@ -248,7 +258,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		AppEnv:        config.AppEnvDevelopment,
 		JWTRefreshTTL: 24 * time.Hour,
 		// Where Google sign-in redirects the browser (Slice 4.6).
-		AppWebURL: testWebURL,
+		AppWebURL:       testWebURL,
+		OIDCDisplayName: testOIDCName,
 	}
 
 	userStore := postgres.NewUserStore(dbPool)
@@ -276,6 +287,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// (ADR-056).
 	signup := service.NewSignupPolicy(postgres.NewSignupStore(dbPool), transactor, service.SignupRules{Mode: service.SignupOpen})
 	userSvc.SetSignupPolicy(signup)
+	// Single sign-on, off until a test turns it on (ADR-072).
+	sso := service.NewSSOPolicy(postgres.NewOAuthStore(dbPool), false)
+	signup.SetSSO(sso)
+	userSvc.SetSSOPolicy(sso)
 
 	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
@@ -363,9 +378,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	fakeGitHub := fakegithub.New("http://"+githubListener.Addr().String(), testGitHubClientID, testGitHubClientSecret)
 	githubServer := &httptest.Server{Listener: githubListener, Config: &http.Server{Handler: fakeGitHub, ReadHeaderTimeout: 5 * time.Second}}
 	githubServer.Start()
+	fakeOIDC, oidcURL := startFakeOIDC(testOIDCClientID, testOIDCClientSecret)
 	oauthSvc := service.NewOAuthService(&service.OAuthDeps{
 		Providers: map[string]service.OAuthProvider{
-			service.ProviderGoogle: oauth.NewOIDC(oauth.Config{
+			service.ProviderGoogle: oauth.NewOIDC(&oauth.Config{
 				Issuer: oidcServer.URL, ClientID: testGoogleClientID, ClientSecret: testGoogleClientSecret,
 				RedirectURL: testGoogleRedirectURL,
 			}),
@@ -373,9 +389,13 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 				URL: githubServer.URL, APIURL: fakeGitHub.APIURL(), ClientID: testGitHubClientID,
 				ClientSecret: testGitHubClientSecret, RedirectURL: testGitHubRedirectURL,
 			}),
+			service.ProviderOIDC: oauth.NewOIDC(&oauth.Config{
+				Issuer: oidcURL, ClientID: testOIDCClientID, ClientSecret: testOIDCClientSecret,
+				RedirectURL: testOIDCRedirectURL,
+			}),
 		},
 		Flows: oauth.NewFlows(rdb), Accounts: postgres.NewOAuthStore(dbPool), Users: userStore,
-		Tx: transactor, Emails: accountEmails, Log: logger, Signup: signup,
+		Tx: transactor, Emails: accountEmails, Log: logger, Signup: signup, SSO: sso,
 	})
 	exportDir, err := os.MkdirTemp("", "vaultly-exports-")
 	if err != nil {
@@ -498,6 +518,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		google:         fakeGoogle,
 		googleSrv:      oidcServer,
 		github:         fakeGitHub,
+		oidc:           fakeOIDC,
+		oidcURL:        oidcURL,
+		sso:            sso,
 		githubSrv:      githubServer,
 	}
 }
@@ -876,4 +899,20 @@ func newInstanceAdmin(db *database.Pool, users service.UserStore, audit service.
 			Users: users, Store: store, Workspaces: postgres.NewWorkspaceStore(db), Sessions: sessions, Audit: audit, Tx: tx, Emails: emails, Log: logger,
 		}),
 	})
+}
+
+// startFakeOIDC serves a fake OpenID Connect provider for one client, and
+// returns it with its URL (its issuer). It runs until the process exits.
+func startFakeOIDC(clientID, secret string) (provider *fakeoidc.Provider, issuer string) {
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Fatalf("integration harness: fake oidc listener: %v", err)
+	}
+	provider, err = fakeoidc.New("http://"+listener.Addr().String(), clientID, secret)
+	if err != nil {
+		log.Fatalf("integration harness: fake oidc: %v", err)
+	}
+	srv := &httptest.Server{Listener: listener, Config: &http.Server{Handler: provider, ReadHeaderTimeout: 5 * time.Second}}
+	srv.Start()
+	return provider, srv.URL
 }

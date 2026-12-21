@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { PROVIDERS, PROVIDER_NAMES, oauthService, type Provider } from "@/services/oauth";
+import { KeyRound } from "lucide-react";
+import { PROVIDERS, oauthService, providerName, type Provider } from "@/services/oauth";
 
 /**
- * ProviderButtons - "Continue with Google" / "Continue with GitHub"
- * (Slices 4.6, 4.7)
+ * ProviderButtons - "Continue with Google" / "Continue with GitHub" /
+ * "Continue with <the instance's single sign-on>" (Slices 4.6, 4.7, 9.4)
  *
  * Shown only for the providers the API has on. Each is a plain link: the
  * browser goes to the API, on to the provider, and back to /oauth/<provider>
@@ -13,14 +14,23 @@ import { PROVIDERS, PROVIDER_NAMES, oauthService, type Provider } from "@/servic
  * Signing in and signing up are the same step: a new verified email gets a
  * new account.
  */
-export function ProviderButtons({ next, disabled }: { next?: string | null; disabled?: boolean }) {
-  const providers = useQuery({
+/**
+ * The instance's providers. Subscribing re-renders once they're known, so
+ * anything naming the OpenID Connect provider (`providerName("oidc")`)
+ * shows the instance's name for it.
+ */
+export function useProviderInfo() {
+  return useQuery({
     queryKey: ["oauth", "providers"],
     queryFn: () => oauthService.providers(),
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const on = PROVIDERS.filter((p) => providers.data?.includes(p));
+}
+
+export function ProviderButtons({ next, disabled }: { next?: string | null; disabled?: boolean }) {
+  const providers = useProviderInfo();
+  const on = PROVIDERS.filter((p) => providers.data?.providers.includes(p));
   if (on.length === 0) return null;
 
   return (
@@ -39,7 +49,7 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
             className="border-border-subtle bg-card text-foreground hover:border-sage hover:bg-muted inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             <ProviderMark provider={provider} />
-            Continue with {PROVIDER_NAMES[provider]}
+            Continue with {providerName(provider)}
           </a>
         ))}
       </div>
@@ -49,6 +59,9 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
 
 /** Each provider's mark, as its brand guidelines ask. */
 export function ProviderMark({ provider }: { provider: Provider }) {
+  if (provider === "oidc") {
+    return <KeyRound className="size-4" aria-hidden="true" />;
+  }
   if (provider === "github") {
     return (
       <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true" fill="currentColor">

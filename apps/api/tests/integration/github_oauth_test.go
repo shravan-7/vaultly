@@ -83,7 +83,7 @@ func TestGitHub_ProvidersListsBoth(t *testing.T) {
 	res := app.do(t, http.MethodGet, "/api/v1/auth/oauth/providers", nil)
 	var out dto.OAuthProvidersResponse
 	decodeData(t, res.body, &out)
-	assert.Equal(t, []string{"github", "google"}, out.Providers)
+	assert.Equal(t, []string{"github", "google", "oidc"}, out.Providers)
 }
 
 // A verified primary email signs up; the same GitHub user signs back in.

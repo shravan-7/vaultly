@@ -58,6 +58,19 @@ type SignupPolicy struct {
 	store SignupStore
 	tx    Transactor
 	rules atomic.Pointer[SignupRules]
+	// sso refuses a new account that doesn't come through single sign-on
+	// when it's required (ADR-072). Nil: off.
+	sso *SSOPolicy
+}
+
+// SetSSO sets the single sign-on policy new accounts are held to.
+func (p *SignupPolicy) SetSSO(sso *SSOPolicy) {
+	p.sso = sso
+}
+
+// SSO returns the single sign-on policy, or nil.
+func (p *SignupPolicy) SSO() *SSOPolicy {
+	return p.sso
 }
 
 // NewSignupPolicy returns the policy for rules.
@@ -82,10 +95,11 @@ func (p *SignupPolicy) Rules() SignupRules {
 // Admit runs create inside a transaction once email is admitted, holding the
 // signup lock until it commits. create must make the account in that
 // transaction (it receives the transaction's context), so the first-account
-// rule can't admit two accounts at once.
-func (p *SignupPolicy) Admit(ctx context.Context, email string, create func(ctx context.Context) error) error {
+// rule can't admit two accounts at once. method is how the account signs
+// up: MethodPassword or a provider's name.
+func (p *SignupPolicy) Admit(ctx context.Context, email, method string, create func(ctx context.Context) error) error {
 	return p.tx.RunInTx(ctx, func(ctx context.Context) error {
-		if err := p.check(ctx, email); err != nil {
+		if err := p.check(ctx, email, method); err != nil {
 			return err
 		}
 		return create(ctx)
@@ -93,7 +107,7 @@ func (p *SignupPolicy) Admit(ctx context.Context, email string, create func(ctx 
 }
 
 // check decides, under the signup lock, whether email may sign up.
-func (p *SignupPolicy) check(ctx context.Context, email string) error {
+func (p *SignupPolicy) check(ctx context.Context, email, method string) error {
 	rules := p.Rules()
 	if !domainAllowed(email, rules.Domains) {
 		return ErrSignupDomainNotAllowed
@@ -107,6 +121,9 @@ func (p *SignupPolicy) check(ctx context.Context, email string) error {
 	}
 	if !anyUser {
 		return nil // the first account sets the instance up
+	}
+	if err := p.sso.CheckSignup(method); err != nil {
+		return err
 	}
 	switch rules.Mode {
 	case SignupOpen:
