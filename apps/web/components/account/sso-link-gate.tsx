@@ -39,6 +39,10 @@ export function SsoLinkGate({ children }: { children: React.ReactNode }) {
     onSuccess: (url) => window.location.assign(url),
     onError: (err) => toast.error(`Couldn't link ${providerName("oidc")}`, getErrorMessage(err)),
   });
+  // Until it's known, show nothing rather than a page it may hide.
+  if (methods.isPending) {
+    return <div className="bg-muted mt-10 h-40 animate-pulse rounded-sm" aria-busy="true" />;
+  }
   const gated =
     methods.data?.ssoLinkRequired === true &&
     !OPEN_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));

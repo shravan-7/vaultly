@@ -14,13 +14,22 @@ import { PROVIDERS, oauthService, providerName, type Provider } from "@/services
  * Signing in and signing up are the same step: a new verified email gets a
  * new account.
  */
-export function ProviderButtons({ next, disabled }: { next?: string | null; disabled?: boolean }) {
-  const providers = useQuery({
+/**
+ * The instance's providers. Subscribing re-renders once they're known, so
+ * anything naming the OpenID Connect provider (`providerName("oidc")`)
+ * shows the instance's name for it.
+ */
+export function useProviderInfo() {
+  return useQuery({
     queryKey: ["oauth", "providers"],
     queryFn: () => oauthService.providers(),
     staleTime: 5 * 60_000,
     retry: false,
   });
+}
+
+export function ProviderButtons({ next, disabled }: { next?: string | null; disabled?: boolean }) {
+  const providers = useProviderInfo();
   const on = PROVIDERS.filter((p) => providers.data?.providers.includes(p));
   if (on.length === 0) return null;
 

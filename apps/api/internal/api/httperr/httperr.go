@@ -450,7 +450,7 @@ func fromSignupError(err error) *apperrors.AppError {
 	case errors.Is(err, service.ErrSSORequired):
 		// Single sign-on (ADR-072): refusing a password, another provider,
 		// a new account that isn't the provider's, or unlinking it.
-		return apperrors.New(apperrors.ErrSSORequired, "This instance signs in through single sign-on. Use its button instead.", http.StatusForbidden)
+		return apperrors.New(apperrors.ErrSSORequired, "This account signs in through single sign-on, which this instance requires.", http.StatusForbidden)
 	}
 	return nil
 }

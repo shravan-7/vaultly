@@ -8,6 +8,7 @@ import { ConfirmDialog, EmptyState, buttonStyles, fieldStyles, toast } from "@/c
 import { useSession } from "@/lib/auth";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { providerName } from "@/services/oauth";
+import { useProviderInfo } from "@/components/auth/provider-buttons";
 import { adminService, type AdminUser } from "@/services/admin";
 import { AdminLoadError } from "./admin-frame";
 
@@ -37,6 +38,7 @@ export function AdminUsers() {
     queryFn: () => adminService.settings(),
     staleTime: 60_000,
   });
+  useProviderInfo(); // names the instance's own provider in "Signs in with"
   const ssoName = settings.data?.oidc?.ssoRequired ? settings.data.oidc.displayName : null;
   const [pending, setPending] = useState<{ action: Action; user: AdminUser } | null>(null);
 

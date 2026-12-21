@@ -225,6 +225,13 @@ func TestSSO_Required(t *testing.T) {
 	res = app.loginAttempt(t, plain.email, testPassword)
 	assert.Equal(t, http.StatusForbidden, res.statusCode)
 	requireErrorCode(t, res.body, "sso_required")
+	// A right password refused for SSO isn't a failed attempt: retrying it
+	// never locks the account (nor its "Confirm it's you").
+	for range testLoginMaxAttempts + 1 {
+		res = app.loginAttempt(t, plain.email, testPassword)
+		requireErrorCode(t, res.body, "sso_required")
+	}
+	app.reverify(t, plain.token)
 	res = app.loginAttempt(t, plain.email, "wrong-password-123")
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode, "a wrong password says nothing about SSO")
 	b = &browser{}
