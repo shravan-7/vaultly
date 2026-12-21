@@ -13,8 +13,10 @@ import (
 
 // The admin area's settings say nothing secret (Slice 9.3).
 func TestInstanceSettings_NoSecrets(t *testing.T) {
-	secrets := []string{"resend-key-xyz", "smtp-pass-xyz", "smtp-user-xyz", "google-secret-xyz", "github-secret-xyz",
-		"aws-secret-xyz", "aws-access-xyz", "postgres://u:pw-xyz@db/v", "redis://:redis-xyz@r:6379", "master-key-xyz", "jwt-private-xyz"}
+	secrets := []string{
+		"resend-key-xyz", "smtp-pass-xyz", "smtp-user-xyz", "google-secret-xyz", "github-secret-xyz",
+		"aws-secret-xyz", "aws-access-xyz", "postgres://u:pw-xyz@db/v", "redis://:redis-xyz@r:6379", "master-key-xyz", "jwt-private-xyz",
+	}
 	cfg := &config.Config{
 		AppWebURL: "https://vault.example.com", SignupMode: "invite", SignupAllowedDomains: []string{"example.com"},
 		MailDriver: config.MailDriverSMTP, EmailFromAddress: "vault@example.com", SMTPAddr: "smtp.example.com:587",
