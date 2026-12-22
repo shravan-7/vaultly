@@ -1190,6 +1190,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Goal:** People hear about what needs them, inside the app and in the tools they already use. Replaces the original real-time milestone. Released as v0.5.0.
 
+**Status:** Complete. All five slices shipped (issues #195–#199); v0.5.0 released 2026-12-22.
+
 **Target:** 4 weeks
 
 **Prerequisites:** Milestone 9 complete

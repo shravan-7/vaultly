@@ -13,6 +13,8 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 **Breaking configuration changes:** none. Migration 000044 adds the
 notification tables, 000045 the webhook tables, 000046 their format and
 000047 the audit stream and its retention. 000048 indexes the audit log, which
@@ -318,7 +320,8 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/shravan-7/vaultly/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/shravan-7/vaultly/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/shravan-7/vaultly/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/shravan-7/vaultly/compare/v0.1.0...v0.2.0

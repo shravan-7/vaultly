@@ -929,7 +929,7 @@ Vaultly development is organized into **7 milestones**, each delivering vertical
 | **M7** | Hardening & Self-Service | ✅ Complete (v0.2.0) |
 | **M8** | Programmatic Access | ✅ Complete (v0.3.0) |
 | **M9** | Onboarding & Administration | ✅ Complete (v0.4.0) |
-| **M10** | Notifications & Integrations | 📋 Planned (v0.5.0) |
+| **M10** | Notifications & Integrations | ✅ Complete (v0.5.0) |
 | **M11** | Operations & Scale | 📋 Planned (v0.6.0) |
 | **M12** | Road to 1.0 | 📋 Planned (v1.0.0) |
 
