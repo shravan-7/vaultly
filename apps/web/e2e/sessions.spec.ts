@@ -26,9 +26,10 @@ test("two browsers: one signs the other out", async ({ browser, request }) => {
   await expect(sessions.getByRole("listitem")).toHaveCount(1);
 
   // B is out at once: its next page sends it to sign in. The page it has
-  // open may notice first and get there before this navigation does.
+  // open may notice first and get there before this navigation does, which
+  // Chromium reports in either of two ways.
   await pageB.goto("/vaults").catch((error: unknown) => {
-    if (!String(error).includes("interrupted by another navigation")) throw error;
+    if (!/interrupted by another navigation|net::ERR_ABORTED/.test(String(error))) throw error;
   });
   await pageB.waitForURL("**/signin**");
 
