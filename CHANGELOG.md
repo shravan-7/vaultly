@@ -15,6 +15,13 @@ refuses a tag without one.
 
 **Breaking configuration changes:** none.
 
+## [0.6.0] - 2026-12-22
+
+**Breaking configuration changes:** none. Migration 000050 replaces one
+function and is instant. New installs get a `BACKUP_PASSPHRASE`; to use the
+backup command on an existing one, add it to `.env`
+(docs/SELF_HOSTING.md, "Backups").
+
 ### Added
 
 - Metrics (Slice 11.1, ADR-078): the API and the worker answer Prometheus with
@@ -25,7 +32,6 @@ refuses a tag without one.
 - Tracing (Slice 11.1, ADR-078): set the standard
   `OTEL_EXPORTER_OTLP_ENDPOINT` to send traces of requests, jobs and queries to
   an OpenTelemetry collector over HTTP. Off by default.
-
 - Backup and restore (Slice 11.2, ADR-079): `migrate backup` writes the
   database and the export files to one encrypted file while the instance runs,
   and `migrate restore` brings it back on an empty database, once it has checked
@@ -33,7 +39,6 @@ refuses a tag without one.
   `BACKUP_PASSPHRASE` (new installs get one), or `BACKUP_RECIPIENT` with a
   public key from `migrate backup-key`. The guide has a nightly script. Plain
   `pg_dump` backups keep working.
-
 - Kubernetes (Slice 11.3, ADR-080): a Helm chart runs the API, the worker and
   the web app against your own Postgres and Redis, with migrations before each
   upgrade, several API and web replicas, and optional nightly backups. It's
@@ -359,7 +364,8 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/shravan-7/vaultly/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/shravan-7/vaultly/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/shravan-7/vaultly/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/shravan-7/vaultly/compare/v0.2.0...v0.3.0
