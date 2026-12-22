@@ -36,11 +36,24 @@ func (e mgmtEnv) ownerOf(t *testing.T) (ownerID string, owners int) {
 // then leave.
 func TestTransfer_HandsTheWorkspaceToAnAdmin(t *testing.T) {
 	e := newMgmtEnv(t)
-	res := e.transfer(t, "owner", "admin", testPassword)
+	owned := []requestOpt{withBearer(e.people["owner"].token), withWorkspace(e.ws)}
+	res := app.do(t, http.MethodPost, "/api/v1/vaults", map[string]string{"name": "Counted"}, owned...)
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var vault dto.VaultResponse
+	decodeData(t, res.body, &vault)
+	res = app.do(t, http.MethodPost, "/api/v1/vaults/"+vault.ID+"/secrets",
+		map[string]any{"type": "api_key", "label": "Counted", "fields": map[string]string{"key": "sk"}}, owned...)
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var before, ws dto.WorkspaceResponse
+	decodeData(t, app.authed(t, e.people["owner"].token, http.MethodGet, "/workspaces/"+e.ws, nil).body, &before)
+	require.Positive(t, before.SecretCount)
+
+	res = e.transfer(t, "owner", "admin", testPassword)
 	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
-	var ws dto.WorkspaceResponse
 	decodeData(t, res.body, &ws)
 	assert.Equal(t, "admin", ws.Role, "the response is from the caller's new seat")
+	assert.Equal(t, before.VaultCount, ws.VaultCount)
+	assert.Equal(t, before.SecretCount, ws.SecretCount)
 
 	owner, owners := e.ownerOf(t)
 	assert.Equal(t, e.people["admin"].id, owner)

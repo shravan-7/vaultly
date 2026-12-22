@@ -8,8 +8,9 @@
 # SECRETS (20000, in 20 vaults) and PEOPLE (50) set the size, and RUNS (3) how
 # often it's loaded: compare them before believing one. Takes about six minutes,
 # over one for each run. Run it on a machine that does nothing else.
-# Everything is removed on exit (KEEP=1 leaves the stack up). Needs Docker with
-# Compose, curl and openssl.
+# The stack is removed on exit (KEEP=1 leaves it up); its images stay. With
+# ANYWAY=1, wrong answers don't end it. Needs Docker with Compose, curl and
+# openssl.
 set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
@@ -33,6 +34,10 @@ dc() {
 		-f "$here/smoke/compose.smoke.yml" -f "$here/load/compose.load.yml" "$@"
 }
 sql() { dc exec -T postgres psql -U vaultly -d vaultly -v ON_ERROR_STOP=1 -qtA "$@"; }
+
+if [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$project")" ]; then
+	fail "the stack $project exists already, from KEEP=1 or another run: docker compose -p $project down -v"
+fi
 
 cleanup() {
 	status=$?

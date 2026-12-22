@@ -433,7 +433,12 @@ CROSS JOIN LATERAL (
 WHERE l.workspace_id = $2
   AND v.deleted_at IS NULL
   AND s.deleted_at IS NULL
-  AND can_open_vault(v.id, $3)
+  -- The viewer's access is decided once per vault (Slice 11.4). The creator's,
+  -- above, is asked for each link: each may have another creator.
+  AND s.vault_id = ANY(ARRAY(
+      SELECT o.id FROM vaults o
+      WHERE o.workspace_id = $2 AND o.deleted_at IS NULL
+        AND can_open_vault(o.id, $3)))
   AND ($4::uuid IS NULL OR l.secret_id = $4::uuid)
   AND ($5::uuid IS NULL OR l.created_by = $5::uuid)
   AND ($6::text IS NULL OR st.state = $6::text)

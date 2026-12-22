@@ -8,17 +8,17 @@ import exec from "k6/execution";
 const data = JSON.parse(open("/work/data.json"));
 const base = `${data.url}/api/v1`;
 const json = { "Content-Type": "application/json" };
-const steady = __ENV.STEADY || "30s";
-const burst = Number(__ENV.BURST_SECONDS || 8);
+const steady = 30; // seconds
+const burst = 8;
 const names = ["sign-in", "listing", "search", "reveal"];
 
 const at = (rate, fn) => ({
-  executor: "constant-arrival-rate", exec: fn, rate, timeUnit: "1s", duration: steady,
+  executor: "constant-arrival-rate", exec: fn, rate, timeUnit: "1s", duration: `${steady}s`,
   preAllocatedVUs: 20, maxVUs: 200, tags: { phase: "steady" },
 });
 const alone = (i, fn) => ({
   executor: "constant-vus", exec: fn, vus: 16, duration: `${burst}s`, gracefulStop: "2s",
-  startTime: `${parseInt(steady, 10) + 3 + i * (burst + 3)}s`, tags: { phase: "burst" },
+  startTime: `${steady + 3 + i * (burst + 3)}s`, tags: { phase: "burst" },
 });
 
 const thresholds = { checks: ["rate==1"] };
@@ -59,7 +59,7 @@ export function setup() {
     const headers = { Authorization: `Bearer ${token}`, "X-Workspace-Id": data.workspace };
     const vault = pick(p.vaults);
     const res = http.get(`${base}/vaults/${vault}/secrets?perPage=50`, { headers, tags: { op: "setup" } });
-    return { headers, vaults: p.vaults, vault, secrets: res.json("data").map((s) => s.id) };
+    return { headers, vaults: p.vaults, vault, secrets: res.json("data").map((s) => [s.id, s.label]) };
   });
 }
 
@@ -81,11 +81,18 @@ export function search(people) {
   check(res, { searched: (r) => r.status === 200 && r.json("data").length > 0 });
 }
 
+// "Stripe production 7-00042" holds sk_7_42 (load-test.sh).
+const keyOf = (label) => {
+  const [vault, n] = label.split(" ")[2].split("-");
+  return `sk_${vault}_${Number(n)}`;
+};
+
 export function reveal(people) {
   const p = pick(people);
-  const url = `${base}/vaults/${p.vault}/secrets/${pick(p.secrets)}?reveal=true`;
+  const [id, label] = pick(p.secrets);
+  const url = `${base}/vaults/${p.vault}/secrets/${id}?reveal=true`;
   const res = http.get(url, { headers: p.headers, tags: { op: "reveal" } });
-  check(res, { revealed: (r) => r.status === 200 && r.json("data.fields.key").startsWith("sk_") });
+  check(res, { revealed: (r) => r.status === 200 && r.json("data.fields.key") === keyOf(label) });
 }
 
 export function handleSummary({ metrics }) {
