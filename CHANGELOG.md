@@ -15,6 +15,12 @@ refuses a tag without one.
 
 **Breaking configuration changes:** none.
 
+### Fixed
+
+- The release workflow publishes the Helm chart: a push that GHCR answers with
+  "not found" is tried again (Slice 11.3). v0.6.0's images are published, its
+  chart isn't.
+
 ## [0.6.0] - 2026-12-22
 
 **Breaking configuration changes:** none. Migration 000050 replaces one
