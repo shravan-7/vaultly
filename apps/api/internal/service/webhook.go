@@ -106,6 +106,8 @@ type WebhookRow struct {
 	ConfigEnc       string
 	Events          []string
 	CreatedBy       uuid.UUID
+	// URLChanged: ConfigEnc holds another URL than before (Update).
+	URLChanged bool
 }
 
 // Delivery statuses.
@@ -416,6 +418,7 @@ func (s *WebhookService) changeURL(w *Webhook, row *WebhookRow, rawURL string, c
 	if row.Host, err = s.checkURL(rawURL); err != nil {
 		return err
 	}
+	row.URLChanged = true
 	// The host, never the URL: the audit log is read by more people than
 	// may see a credential.
 	changes["host"], changes["previousHost"] = row.Host, w.Host
@@ -435,7 +438,7 @@ func (s *WebhookService) switchTo(ctx context.Context, id uuid.UUID, on bool, ch
 }
 
 // webhookOffError is the error on deliveries dropped by turning one off.
-const webhookOffError = "Not sent: the webhook was turned off"
+const webhookOffError = "Stopped: the webhook was turned off"
 
 // Delete removes a webhook and what was still queued for it.
 func (s *WebhookService) Delete(ctx context.Context, workspaceID, id uuid.UUID) error {

@@ -32,8 +32,12 @@ const (
 	// WebhookRetention is how long deliveries are kept.
 	WebhookRetention = 30 * 24 * time.Hour
 
-	webhookBatch      = 20
-	webhookPerWebhook = 5
+	// webhookSlots is how many deliveries a worker has on their way at once;
+	// of those on their way anywhere, at most so many are one webhook's or
+	// one workspace's, so receivers that hang take only their own share.
+	webhookSlots        = 50
+	webhookPerWebhook   = 5
+	webhookPerWorkspace = 10
 	// webhookLease outlasts an attempt (10 seconds) comfortably.
 	webhookLease = 2 * time.Minute
 	webhookPoll  = 2 * time.Second
@@ -51,10 +55,15 @@ type ClaimedDelivery struct {
 	Live          bool
 	WebhookName   string
 	ConfigEnc     string
+	URLVersion    int
 	WorkspaceID   uuid.UUID
 	WorkspaceName string
 	Entry         AuditEntry
 }
+
+// webhookConfigError: the sealed URL can't be opened, e.g. its master key was
+// dropped too soon.
+const webhookConfigError = "Vaultly can't decrypt this webhook's URL. Whoever runs it should check VAULT_MASTER_KEY"
 
 // WebhookResult is how an attempt went: a status and the response's first
 // bytes, or why there was no response.
@@ -77,9 +86,19 @@ type WebhookAttempt struct {
 	Result   WebhookResult
 }
 
+// WebhookClaim limits a claim: how many to take, how many may be on their
+// way per webhook and per workspace, and for how long they're held.
+type WebhookClaim struct {
+	Batch, PerWebhook, PerWorkspace int
+	Lease                           time.Duration
+}
+
 // WebhookDeliveryStore is the worker's side of the deliveries.
 type WebhookDeliveryStore interface {
-	Claim(ctx context.Context, batch, perWebhook int, lease time.Duration) ([]ClaimedDelivery, error)
+	Claim(ctx context.Context, c *WebhookClaim) ([]ClaimedDelivery, error)
+	// LockForSettling holds the webhook until the transaction ends. Its URL
+	// may have changed since the delivery was claimed.
+	LockForSettling(ctx context.Context, webhookID uuid.UUID) (live bool, urlVersion int, err error)
 	// Finish reports false if another worker has taken the delivery since.
 	Finish(ctx context.Context, a *WebhookAttempt) (bool, error)
 	ClearFailing(ctx context.Context, webhookID uuid.UUID) error
@@ -138,43 +157,67 @@ func NewWebhookDispatcher(d *WebhookDispatcherDeps) *WebhookDispatcher {
 }
 
 // Run sends deliveries as they come due, until ctx ends. What is being sent
-// then is finished first.
+// then is finished first. A slot that frees up is filled at once, so a slow
+// receiver holds up nothing but its own.
 func (w *WebhookDispatcher) Run(ctx context.Context) {
-	for ctx.Err() == nil {
-		n, err := w.DispatchDue(ctx)
-		if err != nil && ctx.Err() == nil {
-			w.d.Log.Error("webhooks: claim deliveries", zap.Error(err))
+	done := make(chan struct{}, webhookSlots)
+	sending := 0
+	defer func() {
+		for ; sending > 0; sending-- {
+			<-done
 		}
-		if n > 0 {
-			continue // there may be more
+	}()
+	for ctx.Err() == nil {
+		if sending < webhookSlots {
+			batch, err := w.claim(ctx, webhookSlots-sending)
+			if err != nil && ctx.Err() == nil {
+				w.d.Log.Error("webhooks: claim deliveries", zap.Error(err))
+			}
+			for i := range batch {
+				sending++
+				go func() {
+					defer func() { done <- struct{}{} }()
+					w.attempt(ctx, &batch[i])
+				}()
+			}
 		}
 		select {
 		case <-ctx.Done():
+		case <-done:
+			sending--
 		case <-time.After(webhookPoll):
 		}
 	}
 }
 
-// DispatchDue sends one batch of due deliveries and returns how many.
+// DispatchDue sends one batch of due deliveries, waits for them, and returns
+// how many there were.
 func (w *WebhookDispatcher) DispatchDue(ctx context.Context) (int, error) {
-	batch, err := w.d.Store.Claim(ctx, webhookBatch, webhookPerWebhook, webhookLease)
+	batch, err := w.claim(ctx, webhookSlots)
 	if err != nil {
 		return 0, err
 	}
-	// Claimed is claimed: see them through a shutdown (each is bounded by
-	// the sender's timeout).
-	ctx = context.WithoutCancel(ctx)
 	var wg sync.WaitGroup
 	for i := range batch {
-		wg.Go(func() {
-			if err := w.deliver(ctx, &batch[i]); err != nil {
-				// Its lease runs out and it's tried again.
-				w.d.Log.Error("webhooks: deliver", zap.String("delivery", batch[i].ID.String()), zap.Error(err))
-			}
-		})
+		wg.Go(func() { w.attempt(ctx, &batch[i]) })
 	}
 	wg.Wait()
 	return len(batch), nil
+}
+
+func (w *WebhookDispatcher) claim(ctx context.Context, n int) ([]ClaimedDelivery, error) {
+	return w.d.Store.Claim(ctx, &WebhookClaim{
+		Batch: n, PerWebhook: webhookPerWebhook, PerWorkspace: webhookPerWorkspace, Lease: webhookLease,
+	})
+}
+
+// attempt sees a claimed delivery through, a shutdown included: it's
+// bounded by the sender's timeout.
+func (w *WebhookDispatcher) attempt(ctx context.Context, d *ClaimedDelivery) {
+	if err := w.deliver(context.WithoutCancel(ctx), d); err != nil {
+		// Its lease runs out and it's tried again.
+		w.d.Log.Error("webhooks: deliver", zap.String("delivery", d.ID.String()), zap.Error(err))
+	}
 }
 
 func (w *WebhookDispatcher) deliver(ctx context.Context, d *ClaimedDelivery) error {
@@ -205,7 +248,9 @@ func (w *WebhookDispatcher) deliver(ctx context.Context, d *ClaimedDelivery) err
 func (w *WebhookDispatcher) send(ctx context.Context, d *ClaimedDelivery) (WebhookResult, error) {
 	c, err := openWebhookConfig(w.d.Sealer, d.WebhookID, d.ConfigEnc)
 	if err != nil {
-		return WebhookResult{}, err
+		// A failure like any other, or it would be tried forever.
+		w.d.Log.Error("webhooks: open config", zap.String("webhook", d.WebhookID.String()), zap.Error(err))
+		return WebhookResult{Error: webhookConfigError}, nil
 	}
 	body, err := json.Marshal(webhookPayload(d))
 	if err != nil {
@@ -228,13 +273,14 @@ func (w *WebhookDispatcher) send(ctx context.Context, d *ClaimedDelivery) (Webho
 }
 
 // outcome is what an attempt makes of its delivery: delivered, failed for
-// good, or pending until the next try. A test gets one try.
-func (w *WebhookDispatcher) outcome(d *ClaimedDelivery, res *WebhookResult) WebhookAttempt {
+// good, or pending until the next try. A test gets one try. gone: the
+// receiver wants no more.
+func (w *WebhookDispatcher) outcome(d *ClaimedDelivery, res *WebhookResult, live, gone bool) WebhookAttempt {
 	a := WebhookAttempt{ID: d.ID, Attempts: d.Attempts, Status: WebhookFailed, NextAt: w.now(), Result: *res}
 	switch {
 	case res.OK():
 		a.Status = WebhookDelivered
-	case !d.Test && res.Status != http.StatusGone && d.Attempts <= len(webhookBackoff):
+	case !d.Test && live && !gone && d.Attempts <= len(webhookBackoff):
 		a.Status = WebhookPending
 		a.NextAt = w.now().Add(jitter(webhookBackoff[d.Attempts-1]))
 	}
@@ -244,25 +290,35 @@ func (w *WebhookDispatcher) outcome(d *ClaimedDelivery, res *WebhookResult) Webh
 // settle records an attempt inside the caller's transaction, turning the
 // webhook off if it's time. It returns who to email about that.
 func (w *WebhookDispatcher) settle(ctx context.Context, d *ClaimedDelivery, res *WebhookResult) ([]Member, error) {
-	a := w.outcome(d, res)
+	live, urlVersion, err := w.d.Store.LockForSettling(ctx, d.WebhookID)
+	if err != nil {
+		return nil, err
+	}
+	// An answer from a URL since replaced says nothing about the new one.
+	current := urlVersion == d.URLVersion
+	gone := current && res.Status == http.StatusGone
+	a := w.outcome(d, res, live, gone)
 	ok, err := w.d.Store.Finish(ctx, &a)
-	if err != nil || !ok || d.Test {
+	if err != nil || !ok || d.Test || !current || !live {
 		return nil, err
 	}
 	if res.OK() {
 		return nil, w.d.Store.ClearFailing(ctx, d.WebhookID)
 	}
+	if gone {
+		return w.turnOff(ctx, d, WebhookDisabledGone)
+	}
+	return w.markFailing(ctx, d, a.Status == WebhookFailed)
+}
+
+// markFailing records a failure; the last of a delivery's turns the webhook
+// off if nothing has succeeded for WebhookFailingLimit.
+func (w *WebhookDispatcher) markFailing(ctx context.Context, d *ClaimedDelivery, final bool) ([]Member, error) {
 	since, err := w.d.Store.MarkFailing(ctx, d.WebhookID)
-	if err != nil {
+	if err != nil || !final || w.now().Sub(since) < WebhookFailingLimit {
 		return nil, err
 	}
-	switch {
-	case res.Status == http.StatusGone:
-		return w.turnOff(ctx, d, WebhookDisabledGone)
-	case a.Status == WebhookFailed && w.now().Sub(since) >= WebhookFailingLimit:
-		return w.turnOff(ctx, d, WebhookDisabledFailing)
-	}
-	return nil, nil
+	return w.turnOff(ctx, d, WebhookDisabledFailing)
 }
 
 // turnOff disables the webhook, records it and notifies the workspace's

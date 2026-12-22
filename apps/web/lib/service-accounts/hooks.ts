@@ -123,6 +123,7 @@ export function useServiceAccountActions() {
         name: string;
         expiresAt: string | null;
       }) => serviceAccountService.createToken(id, name, expiresAt),
+      gcTime: 0, // the token is shown once
       onSuccess: refresh,
     }),
     revokeToken: useMutation({

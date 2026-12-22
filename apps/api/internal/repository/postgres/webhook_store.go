@@ -101,7 +101,7 @@ func (s *WebhookStore) Lock(ctx context.Context, workspaceID, id uuid.UUID) erro
 // Update writes a webhook's name, URL, secret and events.
 func (s *WebhookStore) Update(ctx context.Context, w *service.WebhookRow) error {
 	return s.queries(ctx).UpdateWebhook(ctx, sqlc.UpdateWebhookParams{
-		ID: toPgUUID(w.ID), Name: w.Name, Host: w.Host, ConfigEnc: w.ConfigEnc, Events: w.Events,
+		ID: toPgUUID(w.ID), Name: w.Name, Host: w.Host, ConfigEnc: w.ConfigEnc, Events: w.Events, UrlChanged: w.URLChanged,
 	})
 }
 
@@ -172,10 +172,20 @@ func toWebhookDelivery(d *sqlc.WebhookDelivery) service.WebhookDelivery {
 	}
 }
 
-// Claim takes due deliveries for this worker, for as long as lease.
-func (s *WebhookStore) Claim(ctx context.Context, batch, perWebhook int, lease time.Duration) ([]service.ClaimedDelivery, error) {
-	rows, err := s.queries(ctx).ClaimWebhookDeliveries(ctx, sqlc.ClaimWebhookDeliveriesParams{
-		BatchSize: clampInt32(batch), PerWebhook: clampInt32(perWebhook), LeaseSeconds: lease.Seconds(),
+// Claim takes due deliveries for this worker, for as long as the lease.
+func (s *WebhookStore) Claim(ctx context.Context, l *service.WebhookClaim) ([]service.ClaimedDelivery, error) {
+	var rows []sqlc.ClaimWebhookDeliveriesRow
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if err := q.LockWebhookClaims(ctx); err != nil {
+			return err
+		}
+		var err error
+		rows, err = q.ClaimWebhookDeliveries(ctx, sqlc.ClaimWebhookDeliveriesParams{
+			BatchSize: clampInt32(l.Batch), PerWebhook: clampInt32(l.PerWebhook), PerWorkspace: clampInt32(l.PerWorkspace),
+			LeaseSeconds: l.Lease.Seconds(),
+		})
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -186,7 +196,7 @@ func (s *WebhookStore) Claim(ctx context.Context, batch, perWebhook int, lease t
 		out[i] = service.ClaimedDelivery{
 			ID: uuid.UUID(r.ID.Bytes), WebhookID: uuid.UUID(r.WebhookID.Bytes), Test: !r.AuditLogID.Valid,
 			Event: r.Event, Attempts: int(r.Attempts), CreatedAt: r.CreatedAt.Time, Live: r.Live,
-			WebhookName: r.WebhookName, ConfigEnc: r.ConfigEnc,
+			WebhookName: r.WebhookName, ConfigEnc: r.ConfigEnc, URLVersion: int(r.UrlVersion),
 			WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), WorkspaceName: r.WorkspaceName,
 		}
 		if !r.AuditLogID.Valid {
@@ -204,6 +214,13 @@ func (s *WebhookStore) Claim(ctx context.Context, batch, perWebhook int, lease t
 		out[i].Entry = e
 	}
 	return out, nil
+}
+
+// LockForSettling holds a webhook until the transaction ends, and returns
+// whether it's on and its URL's version.
+func (s *WebhookStore) LockForSettling(ctx context.Context, webhookID uuid.UUID) (live bool, urlVersion int, err error) {
+	r, err := s.queries(ctx).LockWebhookForSettling(ctx, toPgUUID(webhookID))
+	return r.Live, int(r.UrlVersion), err
 }
 
 // Finish records an attempt; false if another worker has the delivery now.

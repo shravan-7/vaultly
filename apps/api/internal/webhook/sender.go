@@ -112,12 +112,12 @@ func describe(err error) string {
 		tlsErr *tls.CertificateVerificationError
 	)
 	switch {
-	case errors.Is(err, errAddressRefused):
-		return "Refused: the address isn't on the public internet, or http isn't allowed for it"
+	case errors.Is(err, errAddressRefused), errors.As(err, &dnsErr) && !dnsErr.Timeout():
+		// One answer for both, or it would tell which names exist inside
+		// the instance's network.
+		return "Refused: the host name doesn't resolve to an address this webhook may reach"
 	case errors.As(err, &urlErr) && urlErr.Timeout():
 		return "Timed out"
-	case errors.As(err, &dnsErr):
-		return "The host name couldn't be found"
 	case errors.As(err, &tlsErr):
 		return "The TLS certificate isn't valid"
 	default:

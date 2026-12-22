@@ -3,6 +3,7 @@
 package integration
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/database"
@@ -49,6 +51,8 @@ type receiver struct {
 	mu     sync.Mutex
 	status int
 	got    []received
+	// before runs when a request comes, before it's answered.
+	before func()
 }
 
 func newReceiver(t *testing.T) *receiver {
@@ -56,6 +60,9 @@ func newReceiver(t *testing.T) *receiver {
 	rc := &receiver{status: http.StatusOK}
 	rc.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if rc.before != nil {
+			rc.before()
+		}
 		rc.mu.Lock()
 		defer rc.mu.Unlock()
 		rc.got = append(rc.got, received{r.Header.Clone(), body})
@@ -79,11 +86,15 @@ func (rc *receiver) all() []received {
 }
 
 func newDispatcher(mailer service.WebhookDisabledMailer) *service.WebhookDispatcher {
+	return newLoggingDispatcher(mailer, zap.NewNop())
+}
+
+func newLoggingDispatcher(mailer service.WebhookDisabledMailer, log *zap.Logger) *service.WebhookDispatcher {
 	db := &database.Pool{Pool: app.pool}
 	return service.NewWebhookDispatcher(&service.WebhookDispatcherDeps{
 		Store: postgres.NewWebhookStore(db), Sealer: app.cipher, Sender: webhook.NewSender(loopbackOnly),
 		Managers: postgres.NewVaultGrantStore(db), Tx: postgres.NewTransactor(db), Audit: postgres.NewAuditStore(db),
-		Notifications: app.notifications, Mailer: mailer, Log: zap.NewNop(),
+		Notifications: app.notifications, Mailer: mailer, Log: log,
 	})
 }
 
@@ -185,7 +196,7 @@ func TestWebhooks_DeliverSignedEvents(t *testing.T) {
 }
 
 // An event that's rolled back is never sent: the delivery is part of the
-// event's transaction. One the database records itself is.
+// event's transaction.
 func TestWebhooks_QueuedWithTheEvent(t *testing.T) {
 	e := newPermEnv(t)
 	w := createWebhook(t, e.people["owner"].token, e.ws, newReceiver(t).URL, service.AuditVaultUpdated)
@@ -239,8 +250,18 @@ func TestWebhooks_WhoMayManage(t *testing.T) {
 	// Another workspace's owner sees nothing of it.
 	other := app.newPerson(t)
 	ws := app.createWorkspace(t, other.token, "Elsewhere").ID
-	res := app.do(t, http.MethodGet, "/api/v1/webhooks/"+w.ID, nil, withBearer(other.token), withWorkspace(ws))
-	assert.Equal(t, http.StatusNotFound, res.statusCode)
+	app.reverify(t, other.token)
+	for _, c := range [][2]string{
+		{http.MethodGet, ""},
+		{http.MethodPatch, ""},
+		{http.MethodDelete, ""},
+		{http.MethodPost, "/test"},
+		{http.MethodPost, "/rotate-secret"},
+		{http.MethodPost, "/deliveries/" + uuid.NewString() + "/redeliver"},
+	} {
+		res := app.do(t, c[0], "/api/v1/webhooks/"+w.ID+c[1], body, withBearer(other.token), withWorkspace(ws))
+		assert.Equal(t, http.StatusNotFound, res.statusCode, "%s %s", c[0], c[1])
+	}
 }
 
 func TestWebhooks_Validation(t *testing.T) {
@@ -427,27 +448,34 @@ func TestWebhooks_TurnedOffWhenItKeepsFailing(t *testing.T) {
 	}
 }
 
-// Two workers never send the same delivery at once, a busy webhook leaves
-// room for the others, and a worker that died is taken over from.
+// Workers never send the same delivery at once, the limits per webhook and
+// per workspace hold across them, and a worker that died is taken over from.
 func TestWebhooks_Claiming(t *testing.T) {
 	e := newPermEnv(t)
-	busy := createWebhook(t, e.people["owner"].token, e.ws, "https://busy.example.com", service.AuditVaultUpdated)
-	quiet := createWebhook(t, e.people["owner"].token, e.ws, "https://quiet.example.com", service.AuditVaultDeleted)
-	for range 12 {
-		_, err := app.pool.Exec(t.Context(), `INSERT INTO webhook_deliveries (webhook_id, event) VALUES ($1, 'webhook.test')`, busy.ID)
+	other := app.newPerson(t)
+	otherWS := app.createWorkspace(t, other.token, "Elsewhere").ID
+	queue := func(id string, n int) {
+		_, err := app.pool.Exec(t.Context(), `INSERT INTO webhook_deliveries (webhook_id, event) SELECT $1, 'webhook.test' FROM generate_series(1, $2)`, id, n)
 		require.NoError(t, err)
 	}
-	_, err := app.pool.Exec(t.Context(), `INSERT INTO webhook_deliveries (webhook_id, event) VALUES ($1, 'webhook.test')`, quiet.ID)
-	require.NoError(t, err)
+	busy := map[string]bool{}
+	for range 3 {
+		w := createWebhook(t, e.people["owner"].token, e.ws, "https://busy.example.com", service.AuditVaultUpdated)
+		busy[w.ID] = true
+		queue(w.ID, 12)
+	}
+	quiet := createWebhook(t, other.token, otherWS, "https://quiet.example.com", service.AuditVaultDeleted)
+	queue(quiet.ID, 1)
 
 	store := postgres.NewWebhookStore(&database.Pool{Pool: app.pool})
+	limits := &service.WebhookClaim{Batch: 20, PerWebhook: 3, PerWorkspace: 7, Lease: time.Minute}
 	var mu sync.Mutex
 	seen, perHook := map[uuid.UUID]int{}, map[string]int{}
 	var claimErrs []error
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			got, claimErr := store.Claim(t.Context(), 20, 3, time.Minute)
+			got, claimErr := store.Claim(t.Context(), limits)
 			mu.Lock()
 			defer mu.Unlock()
 			claimErrs = append(claimErrs, claimErr)
@@ -464,26 +492,173 @@ func TestWebhooks_Claiming(t *testing.T) {
 	for id, n := range seen {
 		assert.Equal(t, 1, n, id)
 	}
-	assert.Equal(t, 1, perHook[quiet.ID])
-	assert.LessOrEqual(t, perHook[busy.ID], 12)
-
-	// The leases run out: due again, and a late answer for the old claim
-	// changes nothing.
-	_, err = app.pool.Exec(t.Context(), `UPDATE webhook_deliveries SET next_attempt_at = now() - interval '1 second' WHERE webhook_id = $1`, quiet.ID)
-	require.NoError(t, err)
-	again, err := store.Claim(t.Context(), 20, 1, time.Minute)
-	require.NoError(t, err)
-	for i := range again {
-		if again[i].WebhookID.String() != quiet.ID {
-			continue
-		}
-		assert.Equal(t, 2, again[i].Attempts)
-		ok, finishErr := store.Finish(t.Context(), &service.WebhookAttempt{ID: again[i].ID, Attempts: 1, Status: service.WebhookDelivered, NextAt: time.Now()})
-		require.NoError(t, finishErr)
-		assert.False(t, ok)
-		return
+	ofBusy := 0
+	for id := range busy {
+		assert.LessOrEqual(t, perHook[id], 3)
+		ofBusy += perHook[id]
 	}
-	t.Fatal("the quiet webhook's delivery wasn't claimed again")
+	assert.Equal(t, 7, ofBusy, "a workspace's share, whatever is queued")
+	assert.Equal(t, 1, perHook[quiet.ID])
+
+	// The lease runs out: due again, and a late answer for the old claim
+	// changes nothing.
+	_, err := app.pool.Exec(t.Context(), `UPDATE webhook_deliveries SET next_attempt_at = now() - interval '1 second',
+		claimed_until = now() - interval '1 second' WHERE webhook_id = $1`, quiet.ID)
+	require.NoError(t, err)
+	again, err := store.Claim(t.Context(), limits)
+	require.NoError(t, err)
+	require.Len(t, again, 1, "the busy workspace has its share already")
+	assert.Equal(t, quiet.ID, again[0].WebhookID.String())
+	assert.Equal(t, 2, again[0].Attempts)
+	ok, err := store.Finish(t.Context(), &service.WebhookAttempt{ID: again[0].ID, Attempts: 1, Status: service.WebhookDelivered, NextAt: time.Now()})
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
+// A receiver that hangs holds up nobody else's deliveries.
+func TestWebhooks_SlowReceiverHoldsUpNobody(t *testing.T) {
+	e := newPermEnv(t)
+	slow, quick := newReceiver(t), newReceiver(t)
+	release := make(chan struct{})
+	slow.before = func() { <-release }
+	createWebhook(t, e.people["owner"].token, e.ws, slow.URL, service.AuditVaultUpdated)
+	createWebhook(t, e.people["owner"].token, e.ws, quick.URL, service.AuditVaultCreated)
+	for range 6 {
+		e.renameVault(t, uuid.NewString())
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		newDispatcher(nil).Run(ctx)
+	}()
+	defer func() {
+		close(release)
+		cancel()
+		<-stopped
+	}()
+	time.Sleep(300 * time.Millisecond) // the slow ones are on their way
+	app.createVault(t, e.people["owner"].token, e.ws, map[string]string{"name": "Prompt"})
+	assert.Eventually(t, func() bool { return len(quick.all()) == 1 }, 5*time.Second, 50*time.Millisecond)
+}
+
+// Deliveries answered together don't deadlock, and each keeps its own
+// answer though the first turned the webhook off.
+func TestWebhooks_SettlingTogether(t *testing.T) {
+	e := newPermEnv(t)
+	rc := newReceiver(t)
+	rc.answer(http.StatusGone)
+	var together sync.WaitGroup
+	together.Add(5)
+	rc.before = func() { together.Done(); together.Wait() }
+	w := createWebhook(t, e.people["owner"].token, e.ws, rc.URL, service.AuditVaultUpdated)
+	for range 5 {
+		e.renameVault(t, uuid.NewString())
+	}
+	core, logs := observer.New(zap.ErrorLevel)
+	require.Equal(t, 5, dispatch(t, newLoggingDispatcher(nil, zap.New(core))))
+	assert.Empty(t, logs.All())
+	detail := e.webhook(t, w.ID)
+	assert.False(t, detail.Enabled)
+	for _, x := range detail.Deliveries {
+		assert.Equal(t, service.WebhookFailed, x.Status)
+		if assert.NotNil(t, x.ResponseStatus) {
+			assert.Equal(t, http.StatusGone, *x.ResponseStatus)
+		}
+	}
+	assert.Len(t, app.notificationsOf(t, e.people["owner"], "").ofKind(service.NotifyWebhookDisabled), 1)
+}
+
+// What changes while a delivery is on its way: turning the webhook off
+// keeps the answer it got, and an answer from a replaced URL doesn't count
+// against the new one.
+func TestWebhooks_ChangedInFlight(t *testing.T) {
+	e := newPermEnv(t)
+	rc := newReceiver(t)
+	w := createWebhook(t, e.people["owner"].token, e.ws, rc.URL, service.AuditVaultUpdated)
+	patch := func(body map[string]any) func() {
+		return func() {
+			res := e.as(t, "owner", http.MethodPatch, "/webhooks/"+w.ID, body)
+			assert.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+		}
+	}
+
+	rc.before = patch(map[string]any{"enabled": false})
+	e.renameVault(t, "One")
+	require.Equal(t, 1, dispatch(t, newDispatcher(nil)))
+	x := e.webhook(t, w.ID).Deliveries[0]
+	assert.Equal(t, service.WebhookDelivered, x.Status)
+	assert.Equal(t, http.StatusOK, *x.ResponseStatus)
+
+	patch(map[string]any{"enabled": true})()
+	rc.answer(http.StatusGone)
+	rc.before = patch(map[string]any{"url": "https://new.example.com/x"})
+	e.renameVault(t, "Two")
+	require.Equal(t, 1, dispatch(t, newDispatcher(nil)))
+	detail := e.webhook(t, w.ID)
+	assert.True(t, detail.Enabled)
+	assert.Nil(t, detail.FailingSince)
+	assert.Equal(t, service.WebhookPending, detail.Deliveries[0].Status, "it goes to the new URL next")
+}
+
+// A new URL starts with a clean slate.
+func TestWebhooks_NewURLStartsAfresh(t *testing.T) {
+	e := newPermEnv(t)
+	w := createWebhook(t, e.people["owner"].token, e.ws, "https://old.example.com", service.AuditVaultUpdated)
+	_, err := app.pool.Exec(t.Context(), `UPDATE webhooks SET failing_since = now() - interval '4 days' WHERE id = $1`, w.ID)
+	require.NoError(t, err)
+	res := e.as(t, "owner", http.MethodPatch, "/webhooks/"+w.ID, map[string]any{"name": "Renamed"})
+	require.Equal(t, http.StatusOK, res.statusCode)
+	assert.NotNil(t, e.webhook(t, w.ID).FailingSince)
+	res = e.as(t, "owner", http.MethodPatch, "/webhooks/"+w.ID, map[string]any{"url": "https://new.example.com"})
+	require.Equal(t, http.StatusOK, res.statusCode)
+	assert.Nil(t, e.webhook(t, w.ID).FailingSince)
+}
+
+// A URL the master key can't open is a failed attempt, not an endless one.
+func TestWebhooks_UndecryptableConfig(t *testing.T) {
+	e := newPermEnv(t)
+	w := createWebhook(t, e.people["owner"].token, e.ws, "https://hooks.example.com", service.AuditVaultUpdated)
+	e.renameVault(t, "One")
+	_, err := app.pool.Exec(t.Context(), `UPDATE webhooks SET config_enc = 'v1:AAAA', failing_since = now() - interval '4 days' WHERE id = $1`, w.ID)
+	require.NoError(t, err)
+	_, err = app.pool.Exec(t.Context(), `UPDATE webhook_deliveries SET attempts = 7 WHERE webhook_id = $1`, w.ID)
+	require.NoError(t, err)
+	require.Equal(t, 1, dispatch(t, newDispatcher(nil)))
+	detail := e.webhook(t, w.ID)
+	assert.Equal(t, service.WebhookFailed, detail.Deliveries[0].Status)
+	assert.Contains(t, detail.Deliveries[0].Error, "decrypt")
+	assert.False(t, detail.Enabled)
+}
+
+// Events the database records itself are sent too, and a deleted
+// workspace's last event is its deletion.
+func TestWebhooks_PurgedSecretAndDeletedWorkspace(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	rc := newReceiver(t)
+	w := e.createWebhook(t, rc.URL, service.AuditSecretPurged, service.AuditWorkspaceDeleted)
+	purge := func() {
+		s := e.create(t, map[string]any{"type": "api_key", "label": "Old", "fields": map[string]string{"key": "k"}})
+		e.trashAt(t, s.ID, thirtyDays+time.Hour)
+	}
+	purge()
+	require.NoError(t, newTrashPurge(t, app.pool).PurgeTrashedSecrets(t.Context()))
+	require.Equal(t, 1, dispatch(t, newDispatcher(nil)))
+	assert.Equal(t, service.AuditSecretPurged, rc.all()[0].payload(t).Type)
+
+	purge()
+	res := app.do(t, http.MethodDelete, "/api/v1/workspaces/"+e.ws, nil, withBearer(e.token), withWorkspace(e.ws))
+	require.Less(t, res.statusCode, 300, string(res.body))
+	require.NoError(t, newTrashPurge(t, app.pool).PurgeTrashedSecrets(t.Context()))
+	require.Equal(t, 1, dispatch(t, newDispatcher(nil)))
+	assert.Equal(t, service.AuditWorkspaceDeleted, rc.all()[1].payload(t).Type)
+
+	_, err := app.pool.Exec(t.Context(), `UPDATE workspaces SET deleted_at = now() - interval '31 days' WHERE id = $1`, e.ws)
+	require.NoError(t, err)
+	require.NoError(t, newDispatcher(nil).PurgeWebhookDeliveries(t.Context()))
+	assert.Zero(t, countWhere(t, `SELECT count(*) FROM webhooks WHERE id = $1`, w.ID))
 }
 
 func TestWebhooks_Purge(t *testing.T) {

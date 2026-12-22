@@ -662,6 +662,7 @@ type Webhook struct {
 	Enabled        bool               `json:"enabled"`
 	DisabledReason pgtype.Text        `json:"disabled_reason"`
 	FailingSince   pgtype.Timestamptz `json:"failing_since"`
+	UrlVersion     int32              `json:"url_version"`
 	CreatedBy      pgtype.UUID        `json:"created_by"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
@@ -676,6 +677,7 @@ type WebhookDelivery struct {
 	Status         string             `json:"status"`
 	Attempts       int32              `json:"attempts"`
 	NextAttemptAt  pgtype.Timestamptz `json:"next_attempt_at"`
+	ClaimedUntil   pgtype.Timestamptz `json:"claimed_until"`
 	LastAttemptAt  pgtype.Timestamptz `json:"last_attempt_at"`
 	ResponseStatus pgtype.Int4        `json:"response_status"`
 	ResponseBody   pgtype.Text        `json:"response_body"`

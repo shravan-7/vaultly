@@ -14,6 +14,7 @@ CREATE TABLE webhooks (
     enabled         BOOLEAN     NOT NULL DEFAULT true,
     disabled_reason TEXT,                       -- NULL when a person turned it off
     failing_since   TIMESTAMPTZ,                -- first failure since the last success
+    url_version     INT         NOT NULL DEFAULT 1,  -- goes up when the URL changes
     created_by      UUID        REFERENCES users (id) ON DELETE SET NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -37,6 +38,7 @@ CREATE TABLE webhook_deliveries (
     status          TEXT        NOT NULL DEFAULT 'pending',
     attempts        INT         NOT NULL DEFAULT 0,
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_until   TIMESTAMPTZ,  -- a worker is sending it, until then at most
     last_attempt_at TIMESTAMPTZ,
     response_status INT,
     response_body   TEXT,       -- its first 1,024 bytes
@@ -48,22 +50,26 @@ CREATE TABLE webhook_deliveries (
 );
 
 CREATE INDEX webhook_deliveries_due_idx ON webhook_deliveries (webhook_id, next_attempt_at) WHERE status = 'pending';
+CREATE INDEX webhook_deliveries_claimed_idx ON webhook_deliveries (webhook_id) WHERE claimed_until IS NOT NULL;
 CREATE INDEX webhook_deliveries_recent_idx ON webhook_deliveries (webhook_id, created_at DESC, id DESC);
 CREATE INDEX webhook_deliveries_audit_idx ON webhook_deliveries (audit_log_id);
 CREATE INDEX webhook_deliveries_created_idx ON webhook_deliveries (created_at);
 
 -- Every audit entry queues its deliveries in its own transaction, whoever
 -- writes it: the API, the worker, or a function like purge_trashed_secrets.
+-- The last event of a deleted workspace is its deletion.
 CREATE FUNCTION queue_webhook_deliveries() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
     INSERT INTO public.webhook_deliveries (webhook_id, audit_log_id, event)
     SELECT w.id, NEW.id, NEW.action
     FROM public.webhooks w
+    JOIN public.workspaces ws ON ws.id = w.workspace_id
     WHERE w.workspace_id = NEW.workspace_id
       AND w.deleted_at IS NULL
       AND w.enabled
-      AND NEW.action = ANY (w.events);
+      AND NEW.action = ANY (w.events)
+      AND (ws.deleted_at IS NULL OR NEW.action = 'workspace.deleted');
     RETURN NULL;
 END;
 $$;

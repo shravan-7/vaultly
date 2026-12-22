@@ -59,7 +59,7 @@ export function WebhookForm({
       await onSubmit(values);
     } catch (err) {
       const field = getErrorField(err);
-      setError(field === "name" || field === "events" ? field : "url", {
+      setError(field === "name" || field === "url" || field === "events" ? field : "root", {
         message: getErrorMessage(err),
       });
     }
@@ -112,6 +112,11 @@ export function WebhookForm({
         )}
       </div>
       <EventPicker control={control} error={errors.events?.message} />
+      {errors.root && (
+        <p role="alert" className={fieldErrorStyles}>
+          {errors.root.message}
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <button
           type="button"

@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
-import { webhookService, type WebhookInput } from "@/services/webhooks";
+import { webhookService, type WebhookDelivery, type WebhookInput } from "@/services/webhooks";
 
 /** The workspace's webhooks (owners and admins; Slice 10.2). */
 export function useWebhooks() {
@@ -14,6 +14,11 @@ export function useWebhooks() {
   });
 }
 
+/** Being sent now, not waiting hours for its next try. */
+const isOnItsWay = (d: WebhookDelivery) =>
+  d.status === "pending" &&
+  (!d.nextAttemptAt || new Date(d.nextAttemptAt).getTime() < Date.now() + 5_000 || !d.error);
+
 /** One webhook and its latest deliveries, followed while one is on its way. */
 export function useWebhook(id: string) {
   const { current } = useCurrentWorkspace();
@@ -21,10 +26,12 @@ export function useWebhook(id: string) {
     queryKey: workspaceScopedKey(current?.id, "webhooks", id),
     queryFn: () => webhookService.get(id),
     enabled: !!current,
-    refetchInterval: (query) =>
-      query.state.data?.deliveries.some((d) => d.status === "pending") ? 3_000 : 30_000,
+    refetchInterval: (query) => (query.state.data?.deliveries.some(isOnItsWay) ? 3_000 : 30_000),
   });
 }
+
+/** The cache drops these with the dialog: they hold a URL or a signing secret. */
+const forgotten = { gcTime: 0 };
 
 /** Everything that changes a webhook. */
 export function useWebhookActions() {
@@ -35,16 +42,19 @@ export function useWebhookActions() {
   return {
     create: useMutation({
       mutationFn: (input: WebhookInput) => webhookService.create(input),
+      ...forgotten,
       onSuccess,
     }),
     update: useMutation({
       mutationFn: ({ id, ...changes }: Partial<WebhookInput> & { id: string; enabled?: boolean }) =>
         webhookService.update(id, changes),
+      ...forgotten,
       onSuccess,
     }),
     remove: useMutation({ mutationFn: (id: string) => webhookService.remove(id), onSuccess }),
     rotateSecret: useMutation({
       mutationFn: (id: string) => webhookService.rotateSecret(id),
+      ...forgotten,
       onSuccess,
     }),
     test: useMutation({ mutationFn: (id: string) => webhookService.test(id), onSuccess }),

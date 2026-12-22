@@ -1361,7 +1361,7 @@ A workspace's audit events, sent to a URL as they happen. Owners and admins (`ma
 
 `url` is a full `https://` URL and is never returned, only its `host`. Private addresses, and `http://`, work only where the operator set `WEBHOOK_ALLOWED_NETWORKS`; an address that isn't allowed is a 400 when it's written in the URL, and a failed delivery when a name resolves to it.
 
-**What a receiver gets:** a `POST` with a JSON body. `data` is the audit entry; fields that don't apply are left out, `actor` is null for the system, and a test has only the `workspace`. Expect new fields.
+**What a receiver gets:** a `POST` with a JSON body. `data` is the audit entry; fields that don't apply are left out, `actor` is null for the system (someone without an account, such as a share link's recipient, has no `id`, and `email` says what they are), and a test has only the `workspace`. Expect new fields.
 
 ```json
 { "type": "secret.updated", "timestamp": "2026-12-22T10:00:00.123Z",
@@ -1373,7 +1373,7 @@ A workspace's audit events, sent to a URL as they happen. Owners and admins (`ma
 
 **Checking it's from Vaultly.** Requests follow [Standard Webhooks](https://www.standardwebhooks.com), which has libraries. By hand: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded secret after `whsec_`. Refuse a `webhook-timestamp` more than a few minutes old.
 
-**Answering.** Any 2xx within 10 seconds. Anything else, a redirect included, is tried again after about 30 s, 2 min, 10 min, 30 min, 1 h, 3 h and 6 h. Deliveries can arrive twice or out of order: `webhook-id` is the same each time an event is sent. `410` turns the webhook off at once; so do three days without a success.
+**Answering.** Any 2xx within 10 seconds. Anything else, a redirect included, is tried again after about 30 s, 2 min, 10 min, 30 min, 1 h, 3 h and 6 h. Deliveries can arrive twice or out of order: `webhook-id` is the same each time an event is sent. `410` turns the webhook off at once. It's also turned off when an event runs out of tries and nothing has succeeded for three days.
 
 Audit actions: `webhook.created`, `.updated`, `.deleted`, `.secret_rotated`, `.disabled` (system).
 

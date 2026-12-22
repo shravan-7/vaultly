@@ -74,7 +74,7 @@ func TestSender_ErrorsDontRepeatTheURL(t *testing.T) {
 	closed.Close()
 	for u, want := range map[string]string{
 		closed.URL + "/T0/secret-path":        "Couldn't connect",
-		"https://nope.invalid/T0/secret-path": "The host name couldn't be found",
+		"https://nope.invalid/T0/secret-path": "Refused: the host name doesn't resolve to an address this webhook may reach",
 	} {
 		res := NewSender(loopback).Send(t.Context(), u, nil, nil)
 		assert.Equal(t, want, res.Error)

@@ -448,6 +448,13 @@ func parseNetworks(raw string) ([]netip.Prefix, error) {
 			}
 			n = netip.PrefixFrom(addr, addr.BitLen())
 		}
+		// ::ffff:10.0.0.0/104 is 10.0.0.0/8, which is how it's compared.
+		if n.Addr().Is4In6() {
+			if n.Bits() < 96 {
+				return nil, errInvalidWebhookNetworks
+			}
+			n = netip.PrefixFrom(n.Addr().Unmap(), n.Bits()-96)
+		}
 		out = append(out, n.Masked())
 	}
 	return out, nil

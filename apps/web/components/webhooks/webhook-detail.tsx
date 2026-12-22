@@ -345,7 +345,7 @@ function DeliveryRow({
         <button
           type="button"
           className={`${buttonStyles.ghost} h-8 px-3`}
-          aria-label={`Send ${name} again`}
+          aria-label={`Send again: ${name}`}
           disabled={redeliver.isPending}
           onClick={() => void again()}
         >

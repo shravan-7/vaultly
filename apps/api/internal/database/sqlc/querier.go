@@ -47,10 +47,10 @@ type Querier interface {
 	// once. A grant that never ran longer than an hour isn't warned of: it was
 	// short on purpose. Only live members of live vaults and workspaces.
 	ClaimVaultGrantWarnings(ctx context.Context, batchSize int32) ([]ClaimVaultGrantWarningsRow, error)
-	// Take due deliveries, at most a few per webhook so a slow or dead one
-	// can't hold up the rest. A claim counts as an attempt and is a lease: if
-	// the worker dies, the delivery is due again when it runs out. Safe with
-	// any number of workers.
+	// Take due deliveries, at most a few on their way per webhook and per
+	// workspace, so slow or dead receivers can't hold up the rest. A claim
+	// counts as an attempt and is a lease: if the worker dies, the delivery is
+	// due again when it runs out.
 	ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]ClaimWebhookDeliveriesRow, error)
 	ClearEmailCodeFailures(ctx context.Context, id pgtype.UUID) error
 	ClearWebhookFailing(ctx context.Context, id pgtype.UUID) error
@@ -176,6 +176,7 @@ type Querier interface {
 	// become 'expired'. updated_at is left alone: nobody edited them. Returns
 	// them so the job can record a system event for each (ADR-035).
 	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
+	// Not the ones on their way: their outcome is recorded when it's known.
 	FailPendingWebhookDeliveries(ctx context.Context, arg FailPendingWebhookDeliveriesParams) error
 	// A pending export whose build was lost (Redis flushed, a crash) would block
 	// new ones for 7 days: after 30 minutes it counts as failed.
@@ -444,9 +445,14 @@ type Querier interface {
 	// NO KEY UPDATE: an audit entry queueing a delivery takes a key share on
 	// the row, and must neither wait for this nor deadlock with it.
 	LockWebhook(ctx context.Context, arg LockWebhookParams) (pgtype.UUID, error)
+	// One claim at a time, so the limits hold across workers.
+	LockWebhookClaims(ctx context.Context) error
 	// Webhooks and their deliveries (Slice 10.2, ADR-074).
 	// Serialises adding webhooks in a workspace, so the cap holds.
 	LockWebhookCount(ctx context.Context, workspaceID pgtype.UUID) error
+	// Taken before the delivery's own row, as turning a webhook off does, so
+	// the two can't deadlock.
+	LockWebhookForSettling(ctx context.Context, id pgtype.UUID) (LockWebhookForSettlingRow, error)
 	MarkAllNotificationsRead(ctx context.Context, userID pgtype.UUID) (int64, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	// Reading it again keeps the first time.
@@ -461,6 +467,7 @@ type Querier interface {
 	// limit can be opened any number of times; view_count and the audit log
 	// still count every view.
 	PruneShareLinkViews(ctx context.Context, arg PruneShareLinkViewsParams) (int64, error)
+	// Deleted themselves, or with their workspace.
 	PurgeDeletedWebhooks(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
 	// can't be redeemed any more; the audit log keeps their history (ADR-036).
@@ -653,6 +660,7 @@ type Querier interface {
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 	// Partial update: a NULL argument keeps the current value.
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
+	// A new URL starts afresh: what the old one did doesn't count against it.
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error
 	// What the worker's emails name: the requester, the vault and workspace.
 	// A requester who deleted their account (Slice 7.2) has no address to

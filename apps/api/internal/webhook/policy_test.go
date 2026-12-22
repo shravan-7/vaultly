@@ -21,6 +21,7 @@ func TestPolicy_PublicInternetOnly(t *testing.T) {
 		"224.0.0.1", "240.0.0.1", "255.255.255.255",
 		"::", "::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "::127.0.0.1", "64:ff9b::7f00:1", "64:ff9b:1::1",
 		"2002:7f00:1::", "2001::1", "2001:db8::1", "fc00::1", "fd12:3456::1", "fe80::1", "fe80::1%eth0", "ff02::1", "fec0::1", "100::1",
+		"::ffff:0:7f00:1", "::ffff:0:a9fe:a9fe", "1000::1", "4000::1", "5f00::1", "3fff::1",
 	} {
 		assert.False(t, p.Permits(netip.MustParseAddr(a), true), a)
 	}

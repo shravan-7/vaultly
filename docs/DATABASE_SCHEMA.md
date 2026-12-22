@@ -965,6 +965,7 @@ CREATE TABLE webhooks (
     enabled         BOOLEAN     NOT NULL DEFAULT true,
     disabled_reason TEXT,                              -- failing or gone; NULL when a person turned it off
     failing_since   TIMESTAMPTZ,                       -- first failure since the last success
+    url_version     INT         NOT NULL DEFAULT 1,    -- goes up when the URL changes
     created_by      UUID        REFERENCES users (id) ON DELETE SET NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -977,7 +978,8 @@ CREATE TABLE webhook_deliveries (
     event           TEXT        NOT NULL,
     status          TEXT        NOT NULL DEFAULT 'pending',  -- pending, delivered, failed
     attempts        INT         NOT NULL DEFAULT 0,
-    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),      -- while claimed: when the lease ends
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_until   TIMESTAMPTZ,                             -- a worker is sending it, until then at most
     last_attempt_at TIMESTAMPTZ,
     response_status INT,
     response_body   TEXT,                                    -- its first 1,024 bytes
@@ -988,7 +990,9 @@ CREATE TABLE webhook_deliveries (
 ```
 
 `audit_logs_queue_webhooks` (`AFTER INSERT ON audit_logs`) inserts a delivery
-for every enabled webhook of the workspace that chose the action. The app
+for every enabled webhook of the workspace that chose the action, unless the
+workspace is deleted (its deletion is still sent). Because of the foreign
+key, emptying `audit_logs` by hand takes `TRUNCATE … CASCADE`. The app
 role may DELETE from both: the worker purges deliveries, and webhooks
 deleted, after 30 days.
 
@@ -1046,6 +1050,7 @@ never built; plans were dropped by ADR-056.
 | notifications         | `notifications_created_idx`              | `created_at`                                         | B-tree | Scheduled purge        |
 | webhooks              | `webhooks_workspace_idx`                 | `workspace_id` WHERE not deleted                     | B-tree | A workspace's webhooks |
 | webhook_deliveries    | `webhook_deliveries_due_idx`             | `webhook_id, next_attempt_at` WHERE pending          | B-tree | Claiming what's due    |
+| webhook_deliveries    | `webhook_deliveries_claimed_idx`         | `webhook_id` WHERE claimed                           | B-tree | Limits on what is on its way |
 | webhook_deliveries    | `webhook_deliveries_recent_idx`          | `webhook_id, created_at DESC, id DESC`               | B-tree | The latest shown       |
 | webhook_deliveries    | `webhook_deliveries_audit_idx`           | `audit_log_id`                                       | B-tree | Cascade                |
 | webhook_deliveries    | `webhook_deliveries_created_idx`         | `created_at`                                         | B-tree | Scheduled purge        |

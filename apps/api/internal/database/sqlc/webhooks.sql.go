@@ -14,27 +14,44 @@ import (
 
 const claimWebhookDeliveries = `-- name: ClaimWebhookDeliveries :many
 WITH due AS (
-    SELECT d.id
+    SELECT d.id, w.workspace_id, d.next_attempt_at
     FROM webhooks w
     CROSS JOIN LATERAL (
-        SELECT wd.id FROM webhook_deliveries wd
+        SELECT count(*) AS n FROM webhook_deliveries f
+        WHERE f.webhook_id = w.id AND f.claimed_until > now()
+    ) sending
+    CROSS JOIN LATERAL (
+        SELECT wd.id, wd.next_attempt_at FROM webhook_deliveries wd
         WHERE wd.webhook_id = w.id AND wd.status = 'pending' AND wd.next_attempt_at <= now()
         ORDER BY wd.next_attempt_at
-        LIMIT $1::int
+        LIMIT greatest($1::int - sending.n, 0)
         FOR UPDATE SKIP LOCKED
     ) d
-    ORDER BY random()
-    LIMIT $2::int
+), busy AS (
+    SELECT w.workspace_id, count(*) AS n
+    FROM webhook_deliveries f JOIN webhooks w ON w.id = f.webhook_id
+    WHERE f.claimed_until > now()
+    GROUP BY w.workspace_id
+), ranked AS (
+    SELECT due.id, COALESCE(busy.n, 0)
+           + row_number() OVER (PARTITION BY due.workspace_id ORDER BY due.next_attempt_at, due.id) AS nth
+    FROM due LEFT JOIN busy ON busy.workspace_id = due.workspace_id
+), picked AS (
+    SELECT id FROM ranked
+    WHERE nth <= $2::int
+    ORDER BY nth, random()
+    LIMIT $3::int
 ), claimed AS (
     UPDATE webhook_deliveries wd
     SET attempts = wd.attempts + 1, last_attempt_at = now(),
-        next_attempt_at = now() + make_interval(secs => $3::float8)
-    FROM due
-    WHERE wd.id = due.id
+        next_attempt_at = now() + make_interval(secs => $4::float8),
+        claimed_until = now() + make_interval(secs => $4::float8)
+    FROM picked
+    WHERE wd.id = picked.id
     RETURNING wd.id, wd.webhook_id, wd.audit_log_id, wd.event, wd.attempts, wd.created_at
 )
 SELECT c.id, c.webhook_id, c.audit_log_id, c.event, c.attempts, c.created_at,
-       w.workspace_id, w.name AS webhook_name, w.config_enc,
+       w.workspace_id, w.name AS webhook_name, w.config_enc, w.url_version,
        (w.enabled AND w.deleted_at IS NULL)::bool AS live,
        ws.name AS workspace_name,
        a.actor_id, a.actor_email, a.resource_type, a.resource_id, a.resource_label,
@@ -47,6 +64,7 @@ LEFT JOIN audit_logs a ON a.id = c.audit_log_id
 
 type ClaimWebhookDeliveriesParams struct {
 	PerWebhook   int32   `json:"per_webhook"`
+	PerWorkspace int32   `json:"per_workspace"`
 	BatchSize    int32   `json:"batch_size"`
 	LeaseSeconds float64 `json:"lease_seconds"`
 }
@@ -61,6 +79,7 @@ type ClaimWebhookDeliveriesRow struct {
 	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
 	WebhookName   string             `json:"webhook_name"`
 	ConfigEnc     string             `json:"config_enc"`
+	UrlVersion    int32              `json:"url_version"`
 	Live          bool               `json:"live"`
 	WorkspaceName string             `json:"workspace_name"`
 	ActorID       pgtype.UUID        `json:"actor_id"`
@@ -73,12 +92,17 @@ type ClaimWebhookDeliveriesRow struct {
 	OccurredAt    pgtype.Timestamptz `json:"occurred_at"`
 }
 
-// Take due deliveries, at most a few per webhook so a slow or dead one
-// can't hold up the rest. A claim counts as an attempt and is a lease: if
-// the worker dies, the delivery is due again when it runs out. Safe with
-// any number of workers.
+// Take due deliveries, at most a few on their way per webhook and per
+// workspace, so slow or dead receivers can't hold up the rest. A claim
+// counts as an attempt and is a lease: if the worker dies, the delivery is
+// due again when it runs out.
 func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]ClaimWebhookDeliveriesRow, error) {
-	rows, err := q.db.Query(ctx, claimWebhookDeliveries, arg.PerWebhook, arg.BatchSize, arg.LeaseSeconds)
+	rows, err := q.db.Query(ctx, claimWebhookDeliveries,
+		arg.PerWebhook,
+		arg.PerWorkspace,
+		arg.BatchSize,
+		arg.LeaseSeconds,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -96,6 +120,7 @@ func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDe
 			&i.WorkspaceID,
 			&i.WebhookName,
 			&i.ConfigEnc,
+			&i.UrlVersion,
 			&i.Live,
 			&i.WorkspaceName,
 			&i.ActorID,
@@ -150,7 +175,7 @@ func (q *Queries) CountWebhooks(ctx context.Context, workspaceID pgtype.UUID) (i
 }
 
 const createTestWebhookDelivery = `-- name: CreateTestWebhookDelivery :one
-INSERT INTO webhook_deliveries (webhook_id, event) VALUES ($1, $2) RETURNING id, webhook_id, audit_log_id, event, status, attempts, next_attempt_at, last_attempt_at, response_status, response_body, error, duration_ms, created_at
+INSERT INTO webhook_deliveries (webhook_id, event) VALUES ($1, $2) RETURNING id, webhook_id, audit_log_id, event, status, attempts, next_attempt_at, claimed_until, last_attempt_at, response_status, response_body, error, duration_ms, created_at
 `
 
 type CreateTestWebhookDeliveryParams struct {
@@ -169,6 +194,7 @@ func (q *Queries) CreateTestWebhookDelivery(ctx context.Context, arg CreateTestW
 		&i.Status,
 		&i.Attempts,
 		&i.NextAttemptAt,
+		&i.ClaimedUntil,
 		&i.LastAttemptAt,
 		&i.ResponseStatus,
 		&i.ResponseBody,
@@ -210,6 +236,7 @@ func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) er
 const failPendingWebhookDeliveries = `-- name: FailPendingWebhookDeliveries :exec
 UPDATE webhook_deliveries SET status = 'failed', error = $1
 WHERE webhook_id = $2 AND status = 'pending'
+  AND (claimed_until IS NULL OR claimed_until <= now())
 `
 
 type FailPendingWebhookDeliveriesParams struct {
@@ -217,6 +244,7 @@ type FailPendingWebhookDeliveriesParams struct {
 	WebhookID pgtype.UUID `json:"webhook_id"`
 }
 
+// Not the ones on their way: their outcome is recorded when it's known.
 func (q *Queries) FailPendingWebhookDeliveries(ctx context.Context, arg FailPendingWebhookDeliveriesParams) error {
 	_, err := q.db.Exec(ctx, failPendingWebhookDeliveries, arg.Error, arg.WebhookID)
 	return err
@@ -224,7 +252,7 @@ func (q *Queries) FailPendingWebhookDeliveries(ctx context.Context, arg FailPend
 
 const finishWebhookAttempt = `-- name: FinishWebhookAttempt :execrows
 UPDATE webhook_deliveries
-SET status = $1, next_attempt_at = $2, response_status = $3,
+SET status = $1, next_attempt_at = $2, claimed_until = NULL, response_status = $3,
     response_body = $4, error = $5, duration_ms = $6
 WHERE id = $7 AND attempts = $8 AND status = 'pending'
 `
@@ -260,7 +288,7 @@ func (q *Queries) FinishWebhookAttempt(ctx context.Context, arg FinishWebhookAtt
 }
 
 const getWebhookDelivery = `-- name: GetWebhookDelivery :one
-SELECT id, webhook_id, audit_log_id, event, status, attempts, next_attempt_at, last_attempt_at, response_status, response_body, error, duration_ms, created_at FROM webhook_deliveries WHERE webhook_id = $1 AND id = $2
+SELECT id, webhook_id, audit_log_id, event, status, attempts, next_attempt_at, claimed_until, last_attempt_at, response_status, response_body, error, duration_ms, created_at FROM webhook_deliveries WHERE webhook_id = $1 AND id = $2
 `
 
 type GetWebhookDeliveryParams struct {
@@ -279,6 +307,7 @@ func (q *Queries) GetWebhookDelivery(ctx context.Context, arg GetWebhookDelivery
 		&i.Status,
 		&i.Attempts,
 		&i.NextAttemptAt,
+		&i.ClaimedUntil,
 		&i.LastAttemptAt,
 		&i.ResponseStatus,
 		&i.ResponseBody,
@@ -328,7 +357,7 @@ func (q *Queries) ListStaleWebhookConfigs(ctx context.Context, arg ListStaleWebh
 }
 
 const listWebhookDeliveries = `-- name: ListWebhookDeliveries :many
-SELECT id, webhook_id, audit_log_id, event, status, attempts, next_attempt_at, last_attempt_at, response_status, response_body, error, duration_ms, created_at FROM webhook_deliveries
+SELECT id, webhook_id, audit_log_id, event, status, attempts, next_attempt_at, claimed_until, last_attempt_at, response_status, response_body, error, duration_ms, created_at FROM webhook_deliveries
 WHERE webhook_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $2
@@ -356,6 +385,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 			&i.Status,
 			&i.Attempts,
 			&i.NextAttemptAt,
+			&i.ClaimedUntil,
 			&i.LastAttemptAt,
 			&i.ResponseStatus,
 			&i.ResponseBody,
@@ -467,6 +497,16 @@ func (q *Queries) LockWebhook(ctx context.Context, arg LockWebhookParams) (pgtyp
 	return id, err
 }
 
+const lockWebhookClaims = `-- name: LockWebhookClaims :exec
+SELECT pg_advisory_xact_lock(hashtextextended('vaultly:webhook-claims', 0))
+`
+
+// One claim at a time, so the limits hold across workers.
+func (q *Queries) LockWebhookClaims(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockWebhookClaims)
+	return err
+}
+
 const lockWebhookCount = `-- name: LockWebhookCount :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('webhooks:' || $1::uuid::text, 0))
@@ -477,6 +517,25 @@ SELECT pg_advisory_xact_lock(hashtextextended('webhooks:' || $1::uuid::text, 0))
 func (q *Queries) LockWebhookCount(ctx context.Context, workspaceID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, lockWebhookCount, workspaceID)
 	return err
+}
+
+const lockWebhookForSettling = `-- name: LockWebhookForSettling :one
+SELECT (enabled AND deleted_at IS NULL)::bool AS live, url_version FROM webhooks WHERE id = $1
+FOR NO KEY UPDATE
+`
+
+type LockWebhookForSettlingRow struct {
+	Live       bool  `json:"live"`
+	UrlVersion int32 `json:"url_version"`
+}
+
+// Taken before the delivery's own row, as turning a webhook off does, so
+// the two can't deadlock.
+func (q *Queries) LockWebhookForSettling(ctx context.Context, id pgtype.UUID) (LockWebhookForSettlingRow, error) {
+	row := q.db.QueryRow(ctx, lockWebhookForSettling, id)
+	var i LockWebhookForSettlingRow
+	err := row.Scan(&i.Live, &i.UrlVersion)
+	return i, err
 }
 
 const markWebhookFailing = `-- name: MarkWebhookFailing :one
@@ -491,9 +550,12 @@ func (q *Queries) MarkWebhookFailing(ctx context.Context, id pgtype.UUID) (pgtyp
 }
 
 const purgeDeletedWebhooks = `-- name: PurgeDeletedWebhooks :execrows
-DELETE FROM webhooks WHERE deleted_at < $1
+DELETE FROM webhooks w
+WHERE w.deleted_at < $1
+   OR EXISTS (SELECT 1 FROM workspaces ws WHERE ws.id = w.workspace_id AND ws.deleted_at < $1)
 `
 
+// Deleted themselves, or with their workspace.
 func (q *Queries) PurgeDeletedWebhooks(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeDeletedWebhooks, before)
 	if err != nil {
@@ -585,24 +647,30 @@ func (q *Queries) SoftDeleteWebhook(ctx context.Context, id pgtype.UUID) error {
 }
 
 const updateWebhook = `-- name: UpdateWebhook :exec
-UPDATE webhooks SET name = $1, host = $2, config_enc = $3, events = $4, updated_at = now()
-WHERE id = $5
+UPDATE webhooks
+SET name = $1, host = $2, config_enc = $3, events = $4, updated_at = now(),
+    url_version = url_version + ($5::bool)::int,
+    failing_since = CASE WHEN $5::bool THEN NULL ELSE failing_since END
+WHERE id = $6
 `
 
 type UpdateWebhookParams struct {
-	Name      string      `json:"name"`
-	Host      string      `json:"host"`
-	ConfigEnc string      `json:"config_enc"`
-	Events    []string    `json:"events"`
-	ID        pgtype.UUID `json:"id"`
+	Name       string      `json:"name"`
+	Host       string      `json:"host"`
+	ConfigEnc  string      `json:"config_enc"`
+	Events     []string    `json:"events"`
+	UrlChanged bool        `json:"url_changed"`
+	ID         pgtype.UUID `json:"id"`
 }
 
+// A new URL starts afresh: what the old one did doesn't count against it.
 func (q *Queries) UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error {
 	_, err := q.db.Exec(ctx, updateWebhook,
 		arg.Name,
 		arg.Host,
 		arg.ConfigEnc,
 		arg.Events,
+		arg.UrlChanged,
 		arg.ID,
 	)
 	return err

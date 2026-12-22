@@ -27,16 +27,18 @@ the operator's network, without losing events or leaking anything.
      transaction because a webhook is being deleted.
 3. **The worker polls that table** every two seconds rather than using
    asynq: Postgres already holds the queue, and Redis may lose one. Any
-   number of workers can claim (`FOR UPDATE SKIP LOCKED`), at most five
-   deliveries per webhook at a time, so a slow receiver doesn't hold up the
-   others. A claim is a two-minute lease.
+   number of workers can claim, each with 50 deliveries on their way at most.
+   Of all those on their way, five may be one webhook's and ten one
+   workspace's, and a slot that frees up is filled at once, so slow
+   receivers hold up only their own. A claim is a two-minute lease.
    - Delivery is **at least once**, in no promised order. Every attempt
      for an event carries the same `webhook-id`.
    - Any 2xx is success. Anything else is retried after 30 s, 2 min,
      10 min, 30 min, 1 h, 3 h and 6 h (each ± 20%), then it has failed.
 4. **A webhook that keeps failing is turned off**: when a delivery runs out
    of attempts and nothing has succeeded for three days, or at once on
-   `410 Gone`. What's queued is dropped, the owner and admins are notified
+   `410 Gone`. An answer from a URL replaced since doesn't count. What's
+   queued is dropped, the owner and admins are notified
    (a new kind, `webhook_disabled`), and the audit log records it.
 5. **Requests are signed as in the Standard Webhooks specification**
    (`webhook-id`, `webhook-timestamp`, `webhook-signature`, HMAC-SHA256
@@ -51,8 +53,10 @@ the operator's network, without losing events or leaking anything.
      resolved to. Checking earlier would leave time for the name to change
      (DNS rebinding).
    - Refused: loopback, private, link-local (cloud metadata), carrier-grade
-     NAT, multicast, reserved and documentation ranges, and IPv6 ranges
-     that embed an IPv4 address.
+     NAT, multicast, reserved and documentation ranges, and all IPv6 outside
+     `2000::/3`, which holds the forms that embed an IPv4 address.
+   - A refused address and a name that doesn't exist get the same answer, so
+     it can't be used to list the names inside the network.
    - Redirects aren't followed and `HTTP_PROXY` is ignored: both would
      connect somewhere that wasn't checked.
    - `http://` works only to the listed networks.
@@ -62,6 +66,12 @@ the operator's network, without losing events or leaking anything.
 9. **The last 50 deliveries are shown** with the status and the first
    1,024 bytes of the response, and can be sent again. The worker deletes
    them after 30 days.
+
+10. **A webhook belongs to the workspace**, not to who made it, as service
+    accounts do: it stays when they leave, or an integration would stop with
+    a person. Every admin sees it and who made it, and should look at them
+    when an admin leaves. A deleted workspace's last event is its deletion;
+    its webhooks go 30 days later.
 
 ## Consequences
 
