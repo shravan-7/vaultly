@@ -15,11 +15,17 @@ refuses a tag without one.
 
 **Breaking configuration changes:** none.
 
+## [0.6.1] - 2026-12-22
+
+**Breaking configuration changes:** none. The application is the same as
+v0.6.0's, whose release stopped half way: its images were published, but not
+its Helm chart, CLI downloads or release notes. Use this one instead. What's
+new since v0.5.0 is under 0.6.0, below.
+
 ### Fixed
 
 - The release workflow publishes the Helm chart: a push that GHCR answers with
-  "not found" is tried again (Slice 11.3). v0.6.0's images are published, its
-  chart isn't.
+  "not found" is tried again (Slice 11.3).
 
 ## [0.6.0] - 2026-12-22
 
@@ -370,7 +376,8 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/shravan-7/vaultly/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/shravan-7/vaultly/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/shravan-7/vaultly/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/shravan-7/vaultly/compare/v0.3.0...v0.4.0
