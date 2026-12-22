@@ -7,7 +7,7 @@ import { Webhook as WebhookIcon } from "lucide-react";
 import { EmptyState, LoadError, Modal, buttonStyles } from "@/components/app";
 import { RequirePermission } from "@/components/app/require-permission";
 import { formatDateTime } from "@/lib/format";
-import { webhookState } from "@/lib/webhooks/describe";
+import { WEBHOOK_FORMATS, webhookState } from "@/lib/webhooks/describe";
 import { useWebhookActions, useWebhooks } from "@/lib/webhooks/hooks";
 import type { Webhook } from "@/services/webhooks";
 import { WebhookForm } from "./webhook-form";
@@ -42,8 +42,8 @@ function Webhooks() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-muted-foreground max-w-xl text-[13.5px] leading-relaxed">
-          Send this workspace&apos;s events to your own systems as they happen: who did what, to
-          what, signed. A secret&apos;s value is never sent.
+          Send this workspace&apos;s events to a chat channel or your own systems as they happen:
+          who did what, to what. A secret&apos;s value is never sent.
         </p>
         <button type="button" className={buttonStyles.primary} onClick={() => setCreating(true)}>
           New webhook
@@ -92,7 +92,10 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
                 >
                   {w.name}
                 </Link>
-                <span className="text-faint mt-0.5 block font-mono text-[12px]">{w.host}</span>
+                <span className="text-faint mt-0.5 block font-mono text-[12px]">
+                  {w.format === "json" ? "" : `${WEBHOOK_FORMATS[w.format]?.label ?? w.format} · `}
+                  {w.host}
+                </span>
               </td>
               <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
                 {w.events.length}
@@ -120,16 +123,19 @@ function NewWebhookDialog({
 }) {
   const router = useRouter();
   const { create } = useWebhookActions();
-  const created = create.data;
+  // Set while its signing secret is shown; a chat webhook has none.
+  const created = create.data?.secret ? create.data : null;
 
+  const leave = (id: string) => {
+    // The secret is gone for good once the dialog closes.
+    create.reset();
+    onOpenChange(false);
+    router.push(`/settings/webhooks/${id}`);
+  };
   const close = (next: boolean) => {
     if (create.isPending) return;
-    onOpenChange(next);
-    if (!next && created) {
-      // The secret is gone for good once the dialog closes.
-      create.reset();
-      router.push(`/settings/webhooks/${created.id}`);
-    }
+    if (!next && created) leave(created.id);
+    else onOpenChange(next);
   };
 
   return (
@@ -140,16 +146,17 @@ function NewWebhookDialog({
       description={
         created
           ? "Copy its signing secret now: it won't be shown again."
-          : "Vaultly posts each event you choose to the URL as JSON."
+          : "Vaultly posts each event you choose to the URL."
       }
     >
-      {created ? (
+      {created?.secret ? (
         <WebhookSecret secret={created.secret} onDone={() => close(false)} />
       ) : (
         <WebhookForm
           submitLabel="Create webhook"
           onSubmit={async (values) => {
-            await create.mutateAsync(values);
+            const made = await create.mutateAsync(values);
+            if (!made.secret) leave(made.id);
           }}
           onCancel={() => close(false)}
         />

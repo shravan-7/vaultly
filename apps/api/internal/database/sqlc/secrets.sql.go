@@ -32,7 +32,7 @@ FROM due, vaults v, workspaces w
 WHERE s.id = due.id
   AND v.id = s.vault_id
   AND w.id = s.workspace_id
-RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at,
+RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at, s.label,
           v.name AS vault_name, w.name AS workspace_name
 `
 
@@ -42,6 +42,7 @@ type ClaimSecretExpiryWarningsRow struct {
 	VaultID       pgtype.UUID        `json:"vault_id"`
 	CreatedBy     pgtype.UUID        `json:"created_by"`
 	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	Label         string             `json:"label"`
 	VaultName     string             `json:"vault_name"`
 	WorkspaceName string             `json:"workspace_name"`
 }
@@ -65,6 +66,7 @@ func (q *Queries) ClaimSecretExpiryWarnings(ctx context.Context, batchSize int32
 			&i.VaultID,
 			&i.CreatedBy,
 			&i.ExpiresAt,
+			&i.Label,
 			&i.VaultName,
 			&i.WorkspaceName,
 		); err != nil {

@@ -1,5 +1,32 @@
 import { formatDateTime } from "@/lib/format";
-import type { Webhook, WebhookDelivery } from "@/services/webhooks";
+import type { Webhook, WebhookDelivery, WebhookFormat } from "@/services/webhooks";
+
+/** The formats, and where each service hands out the URL. */
+export const WEBHOOK_FORMATS: Record<
+  WebhookFormat,
+  { label: string; hint: string; placeholder: string }
+> = {
+  json: {
+    label: "Signed JSON",
+    hint: "For your own systems: the whole event, signed.",
+    placeholder: "https://example.com/hooks/vaultly",
+  },
+  slack: {
+    label: "Slack",
+    hint: "In Slack, add an app with Incoming Webhooks and copy its URL. Mattermost and Rocket.Chat take this format too.",
+    placeholder: "https://hooks.slack.com/services/…",
+  },
+  discord: {
+    label: "Discord",
+    hint: "In the channel's settings, open Integrations, then Webhooks, and copy the URL.",
+    placeholder: "https://discord.com/api/webhooks/…",
+  },
+  teams: {
+    label: "Microsoft Teams",
+    hint: "In the channel, open Workflows, pick the one that posts when a webhook request is received, and copy its URL.",
+    placeholder: "https://….api.powerplatform.com/powerautomate/automations/…",
+  },
+};
 
 /** Whether a webhook works, in a word or two, and how it looks. */
 export function webhookState(

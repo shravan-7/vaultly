@@ -1,12 +1,17 @@
 import { apiClient } from "./api-client";
 import type { ApiResponse } from "@/types";
 
+/** How a delivery's body is written (Slice 10.3). */
+export type WebhookFormat = "json" | "slack" | "discord" | "teams";
+
 export type WebhookDeliveryStatus = "pending" | "delivered" | "failed";
 
 /** A webhook (Slice 10.2). Its URL is shown only as its host: the rest may be a credential. */
 export interface Webhook {
   id: string;
   name: string;
+  /** Newer servers may add more. */
+  format: WebhookFormat;
   host: string;
   events: string[];
   enabled: boolean;
@@ -37,11 +42,17 @@ export interface WebhookDetail extends Webhook {
   deliveries: WebhookDelivery[];
 }
 
+export type CreatedWebhook = Webhook & { secret: string };
+
 export interface WebhookInput {
   name: string;
+  /** Can't be changed later. */
+  format: WebhookFormat;
   url: string;
   events: string[];
 }
+
+export type WebhookChanges = Partial<Omit<WebhookInput, "format">> & { enabled?: boolean };
 
 const path = (id: string, rest = "") => `/webhooks/${encodeURIComponent(id)}${rest}`;
 
@@ -57,16 +68,13 @@ export const webhookService = {
     return response.data.data as WebhookDetail;
   },
 
-  /** The signing secret is returned this once. */
-  async create(input: WebhookInput): Promise<Webhook & { secret: string }> {
-    const response = await apiClient.post<ApiResponse<Webhook & { secret: string }>>(
-      "/webhooks",
-      input,
-    );
-    return response.data.data as Webhook & { secret: string };
+  /** The signing secret is returned this once; null for a chat format, which isn't signed. */
+  async create(input: WebhookInput): Promise<CreatedWebhook> {
+    const response = await apiClient.post<ApiResponse<CreatedWebhook>>("/webhooks", input);
+    return response.data.data as CreatedWebhook;
   },
 
-  async update(id: string, changes: Partial<WebhookInput> & { enabled?: boolean }) {
+  async update(id: string, changes: WebhookChanges) {
     const response = await apiClient.patch<ApiResponse<Webhook>>(path(id), changes);
     return response.data.data as Webhook;
   },

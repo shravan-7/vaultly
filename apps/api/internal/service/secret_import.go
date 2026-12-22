@@ -85,7 +85,7 @@ func (s *SecretService) Import(ctx context.Context, workspaceID, vaultID, userID
 		return s.audit.Record(ctx, &AuditEvent{
 			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditVaultImported,
 			ResourceType: ResourceVault, ResourceID: &vaultID, ResourceLabel: vaultName,
-			Metadata: map[string]any{"format": format, "created": len(records), "skipped": len(plan.Problems)},
+			Metadata: map[string]any{metaFormat: format, "created": len(records), "skipped": len(plan.Problems)},
 		})
 	})
 	if err != nil {

@@ -92,7 +92,7 @@ func TestExpiryWarning_RecipientsAndSingleClaim(t *testing.T) {
 
 	var events int
 	require.NoError(t, app.pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM audit_logs WHERE action = 'secret.expiry_warned' AND resource_id = $1 AND actor_id IS NULL`, s.ID).Scan(&events))
+		`SELECT count(*) FROM audit_logs WHERE action = 'secret.expiry_warned' AND resource_id = $1 AND actor_id IS NULL AND resource_label = $2`, s.ID, s.Label).Scan(&events))
 	assert.Equal(t, 1, events, "one system event per secret")
 	require.NotNil(t, warnedAt(t, s.ID))
 }

@@ -508,7 +508,7 @@ const metaViewCount = "viewCount"
 // shareLinkEvent is the audit event for something that happened to a link.
 func shareLinkEvent(l *ShareLink, actorID *uuid.UUID, actorLabel, action string, meta map[string]any) *AuditEvent {
 	meta["secretId"] = l.SecretID.String()
-	meta["vaultId"] = l.VaultID.String()
+	meta[metaVaultID] = l.VaultID.String()
 	return &AuditEvent{
 		WorkspaceID: l.WorkspaceID, ActorID: actorID, ActorLabel: actorLabel, Action: action,
 		ResourceType: ResourceShareLink, ResourceID: actor(l.ID), ResourceLabel: l.SecretLabel, Metadata: meta,

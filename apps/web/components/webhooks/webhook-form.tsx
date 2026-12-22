@@ -1,13 +1,14 @@
 "use client";
 
-import { useController, useForm, type Control } from "react-hook-form";
+import { useController, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
 import { actionLabel } from "@/components/audit/describe";
 import { getErrorField, getErrorMessage } from "@/lib/api-errors";
 import { AUDIT_ACTIONS } from "@/types";
-import type { WebhookInput } from "@/services/webhooks";
+import { WEBHOOK_FORMATS } from "@/lib/webhooks/describe";
+import type { WebhookFormat, WebhookInput } from "@/services/webhooks";
 
 const NAME_MAX = 100;
 
@@ -18,6 +19,7 @@ const schema = (urlRequired: boolean) =>
       .trim()
       .min(1, "Name is required")
       .max(NAME_MAX, `Name must be at most ${NAME_MAX} characters`),
+    format: z.enum(["json", "slack", "discord", "teams"]),
     // Which schemes and addresses are allowed is the server's to say.
     url: z
       .string()
@@ -38,7 +40,7 @@ export function WebhookForm({
   onCancel,
 }: {
   /** What's being changed; without it, a new webhook. */
-  initial?: { name: string; host: string; events: string[] };
+  initial?: { name: string; format: WebhookFormat; host: string; events: string[] };
   submitLabel: string;
   onSubmit: (values: WebhookInput) => Promise<void>;
   onCancel: () => void;
@@ -51,8 +53,15 @@ export function WebhookForm({
     formState: { errors, isSubmitting },
   } = useForm<WebhookInput>({
     resolver: zodResolver(schema(!initial)),
-    defaultValues: { name: initial?.name ?? "", url: "", events: initial?.events ?? [] },
+    defaultValues: {
+      name: initial?.name ?? "",
+      format: initial?.format ?? "json",
+      url: "",
+      events: initial?.events ?? [],
+    },
   });
+
+  const format = WEBHOOK_FORMATS[useWatch({ control, name: "format" })];
 
   const submit = async (values: WebhookInput) => {
     try {
@@ -88,6 +97,31 @@ export function WebhookForm({
           </p>
         )}
       </div>
+      {!initial && (
+        <div>
+          <label htmlFor="webhook-format" className={labelStyles}>
+            Sent as
+          </label>
+          <select
+            id="webhook-format"
+            aria-describedby="webhook-format-hint"
+            {...register("format")}
+            className={`${fieldStyles} mt-2`}
+          >
+            {Object.entries(WEBHOOK_FORMATS).map(([value, { label }]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <p
+            id="webhook-format-hint"
+            className="text-muted-foreground mt-2 text-[13px] leading-relaxed"
+          >
+            {format.hint}
+          </p>
+        </div>
+      )}
       <div>
         <label htmlFor="webhook-url" className={labelStyles}>
           URL
@@ -97,9 +131,7 @@ export function WebhookForm({
           type="url"
           autoComplete="off"
           spellCheck={false}
-          placeholder={
-            initial ? `Unchanged (${initial.host})` : "https://example.com/hooks/vaultly"
-          }
+          placeholder={initial ? `Unchanged (${initial.host})` : format.placeholder}
           aria-invalid={errors.url ? true : undefined}
           aria-describedby={errors.url ? "webhook-url-error" : undefined}
           {...register("url")}

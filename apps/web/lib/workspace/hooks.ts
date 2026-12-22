@@ -4,7 +4,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { workspaceService, type CreateWorkspaceInput } from "@/services/workspaces";
 import type { ApiResponse, Workspace, WorkspaceRole } from "@/types";
-import { WORKSPACES_QUERY_KEY, forgetWorkspace, workspaceScopedKey } from "./resolve";
+import {
+  WORKSPACES_QUERY_KEY,
+  forgetWorkspace,
+  pickWorkspace,
+  workspaceScopedKey,
+} from "./resolve";
 import { useWorkspaceStore } from "./store";
 
 /**
@@ -26,13 +31,14 @@ export function useWorkspaces() {
 
 /**
  * The effective workspace: the explicit choice if it still exists, else the
- * first one. `null` once loaded means the user has no workspaces.
+ * first one (`pickWorkspace`). `null` once loaded means the user has no workspaces.
  */
 export function useCurrentWorkspace() {
   const query = useWorkspaces();
-  const chosenId = useWorkspaceStore((state) => state.workspaceId);
+  const workspaceId = useWorkspaceStore((state) => state.workspaceId);
+  const linkedId = useWorkspaceStore((state) => state.linkedId);
   const list = query.data ?? [];
-  const current = list.find((ws) => ws.id === chosenId) ?? list[0] ?? null;
+  const current = pickWorkspace(list, { linkedId, workspaceId });
   return { ...query, workspaces: list, current };
 }
 

@@ -312,6 +312,7 @@ admin chose, so it's treated as both an export and a way into the network.
 
 - **What's sent.** What the audit log says: names, email and IP addresses, secrets' labels. Never a secret's value.
 - **Signature.** `webhook-signature` is an HMAC-SHA256 over the id, the timestamp and the body, with a 256-bit secret per webhook, as in the Standard Webhooks specification. Receivers should refuse an old timestamp.
+- **Chat formats** (Slice 10.3, ADR-075). Not signed: the service's URL is the credential. What people typed is escaped for each service, so a label or a message can't add a link or a mention to a channel.
 - **Storage.** The URL and the secret are sealed with the master key. The API returns the secret once and the URL never, only its host; neither is in the audit log, the worker's log or an email.
 - **SSRF.** The worker checks the IP it's connecting to, after the name resolved, and refuses everything but public addresses over https: loopback, private, link-local (cloud metadata), carrier-grade NAT, reserved ranges, and IPv6 outside `2000::/3` (with the forms that embed an IPv4 address). It gives a refused address and an unknown name the same answer. It follows no redirects and uses no proxy. `WEBHOOK_ALLOWED_NETWORKS` is the operator's exception, for every workspace.
 - **Who.** Owners and admins, signed in as people. Creating or changing one, or replacing its secret, needs recent re-verification. It stays when the person who made it leaves the workspace: check Settings → Webhooks when an admin does.

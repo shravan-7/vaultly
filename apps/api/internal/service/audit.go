@@ -58,6 +58,9 @@ const (
 	ResourceVaultAccess = "vault_access"
 )
 
+// systemActor is the actor_email of what Vaultly does by itself.
+const systemActor = "system"
+
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
 	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended,

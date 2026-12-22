@@ -1223,8 +1223,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** 10.2 · **Issue:** [#197](https://github.com/shravan-7/vaultly/issues/197)
 
 **Acceptance Criteria:**
-- [ ] Slack, Discord and Microsoft Teams incoming webhooks are a webhook format: messages are formatted for each
-- [ ] Access requests in Slack link straight to the review page
+- [x] Slack, Discord and Microsoft Teams incoming webhooks are a webhook format: messages are formatted for each
+- [x] Access requests in Slack link straight to the review page
 
 ### Slice 10.4: Audit Streaming and Retention
 

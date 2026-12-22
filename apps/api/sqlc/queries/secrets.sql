@@ -342,7 +342,7 @@ FROM due, vaults v, workspaces w
 WHERE s.id = due.id
   AND v.id = s.vault_id
   AND w.id = s.workspace_id
-RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at,
+RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at, s.label,
           v.name AS vault_name, w.name AS workspace_name;
 
 -- name: ListSecretExpiryRecipients :many

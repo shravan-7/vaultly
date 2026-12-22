@@ -2,8 +2,10 @@ package dto
 
 // CreateWebhookRequest is the POST /webhooks body (Slice 10.2).
 type CreateWebhookRequest struct {
-	Name   string   `json:"name" validate:"required,max=100"`
-	URL    string   `json:"url" validate:"required,max=2048"`
+	Name string `json:"name" validate:"required,max=100"`
+	URL  string `json:"url" validate:"required,max=2048"`
+	// Format is json (the default), slack, discord or teams.
+	Format string   `json:"format" validate:"omitempty,max=20"`
 	Events []string `json:"events" validate:"required,min=1,max=200"`
 }
 
@@ -21,6 +23,7 @@ type UpdateWebhookRequest struct {
 type WebhookResponse struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
+	Format  string   `json:"format"`
 	Host    string   `json:"host"`
 	Events  []string `json:"events"`
 	Enabled bool     `json:"enabled"`
@@ -34,7 +37,8 @@ type WebhookResponse struct {
 	CreatedAt      string  `json:"createdAt"`
 }
 
-// CreatedWebhookResponse adds the signing secret, shown this once.
+// CreatedWebhookResponse adds the signing secret, shown this once; empty for
+// a chat webhook, which isn't signed.
 type CreatedWebhookResponse struct {
 	WebhookResponse
 	Secret string `json:"secret"`

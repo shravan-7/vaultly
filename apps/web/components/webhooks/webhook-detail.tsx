@@ -9,7 +9,7 @@ import { RequirePermission } from "@/components/app/require-permission";
 import { actionLabel } from "@/components/audit/describe";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { deliveryOutcome } from "@/lib/webhooks/describe";
+import { WEBHOOK_FORMATS, deliveryOutcome } from "@/lib/webhooks/describe";
 import { useWebhook, useWebhookActions } from "@/lib/webhooks/hooks";
 import type { WebhookDelivery, WebhookDetail } from "@/services/webhooks";
 import { WebhookForm } from "./webhook-form";
@@ -94,7 +94,9 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
             <h2 className="text-foreground truncate text-[19px] font-semibold tracking-[-0.01em]">
               {webhook.name}
             </h2>
-            <p className="text-faint mt-1 font-mono text-[12px] break-all">{webhook.host}</p>
+            <p className="text-faint mt-1 font-mono text-[12px] break-all">
+              {WEBHOOK_FORMATS[webhook.format]?.label ?? webhook.format} · {webhook.host}
+            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={buttonStyles.outline} onClick={() => setEditing(true)}>
@@ -163,12 +165,14 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
             ))}
           </ul>
         </div>
-        <p className="text-muted-foreground text-[13px]">
-          Requests are signed.{" "}
-          <button type="button" className="text-sage underline" onClick={() => setRotating(true)}>
-            Replace the signing secret
-          </button>
-        </p>
+        {webhook.format === "json" && (
+          <p className="text-muted-foreground text-[13px]">
+            Requests are signed.{" "}
+            <button type="button" className="text-sage underline" onClick={() => setRotating(true)}>
+              Replace the signing secret
+            </button>
+          </p>
+        )}
         <p className="text-faint font-mono text-[12px] tabular-nums">
           Created {formatDate(webhook.createdAt)}
           {webhook.createdByName ? ` by ${webhook.createdByName}` : ""}
@@ -186,8 +190,13 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
         <WebhookForm
           initial={webhook}
           submitLabel="Save"
-          onSubmit={async ({ url, ...rest }) => {
-            await actions.update.mutateAsync({ id: webhook.id, ...rest, ...(url ? { url } : {}) });
+          onSubmit={async ({ name, events, url }) => {
+            await actions.update.mutateAsync({
+              id: webhook.id,
+              name,
+              events,
+              ...(url ? { url } : {}),
+            });
             setEditing(false);
             toast.success("Webhook saved");
           }}

@@ -2,7 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
-import { webhookService, type WebhookDelivery, type WebhookInput } from "@/services/webhooks";
+import {
+  webhookService,
+  type WebhookChanges,
+  type WebhookDelivery,
+  type WebhookInput,
+} from "@/services/webhooks";
 
 /** The workspace's webhooks (owners and admins; Slice 10.2). */
 export function useWebhooks() {
@@ -46,7 +51,7 @@ export function useWebhookActions() {
       onSuccess,
     }),
     update: useMutation({
-      mutationFn: ({ id, ...changes }: Partial<WebhookInput> & { id: string; enabled?: boolean }) =>
+      mutationFn: ({ id, ...changes }: WebhookChanges & { id: string }) =>
         webhookService.update(id, changes),
       ...forgotten,
       onSuccess,

@@ -491,6 +491,10 @@ func fromWebhookError(err error) *apperrors.AppError {
 		return apperrors.ValidationError("Webhooks can't reach this address. Whoever runs this Vaultly can allow its network with WEBHOOK_ALLOWED_NETWORKS.", "url")
 	case errors.Is(err, service.ErrWebhookEvents):
 		return apperrors.ValidationError("Choose at least one event from the list.", "events")
+	case errors.Is(err, service.ErrWebhookFormat):
+		return apperrors.ValidationError("Choose json, slack, discord or teams.", "format")
+	case errors.Is(err, service.ErrWebhookUnsigned):
+		return apperrors.Conflict("Chat webhooks aren't signed, so there's no secret to replace.")
 	case errors.Is(err, service.ErrWebhookLimit):
 		return apperrors.Conflict(fmt.Sprintf("A workspace has at most %d webhooks. Delete one first.", service.WebhookMaxPerSpace))
 	case errors.Is(err, service.ErrWebhookDeliveryNotFound):

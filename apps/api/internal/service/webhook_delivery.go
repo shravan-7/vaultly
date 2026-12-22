@@ -54,6 +54,7 @@ type ClaimedDelivery struct {
 	// Live: the webhook is still on.
 	Live          bool
 	WebhookName   string
+	Format        WebhookFormat
 	ConfigEnc     string
 	URLVersion    int
 	WorkspaceID   uuid.UUID
@@ -142,7 +143,9 @@ type WebhookDispatcherDeps struct {
 	Audit         AuditRecorder
 	Notifications *NotificationService
 	Mailer        WebhookDisabledMailer
-	Log           *zap.Logger
+	// WebURL is the web app, which chat messages link to.
+	WebURL string
+	Log    *zap.Logger
 }
 
 // WebhookDispatcher sends queued deliveries, in the worker.
@@ -251,6 +254,16 @@ func (w *WebhookDispatcher) send(ctx context.Context, d *ClaimedDelivery) (Webho
 		// A failure like any other, or it would be tried forever.
 		w.d.Log.Error("webhooks: open config", zap.String("webhook", d.WebhookID.String()), zap.Error(err))
 		return WebhookResult{Error: webhookConfigError}, nil
+	}
+	if d.Format != WebhookJSON {
+		body, chatErr := chatBody(d.Format, d, w.d.WebURL)
+		if chatErr != nil {
+			// A format from a later version, say. Recorded, or it would be
+			// tried forever.
+			w.d.Log.Error("webhooks: write message", zap.String("webhook", d.WebhookID.String()), zap.Error(chatErr))
+			return WebhookResult{Error: "This version of Vaultly can't write the webhook's format."}, nil
+		}
+		return w.d.Sender.Send(ctx, c.URL, nil, body), nil
 	}
 	body, err := json.Marshal(webhookPayload(d))
 	if err != nil {
@@ -459,7 +472,7 @@ func webhookPayload(d *ClaimedDelivery) WebhookPayload {
 	}
 	if e.ActorID != nil {
 		p.Data.Actor = &WebhookActor{ID: e.ActorID.String(), Email: e.ActorEmail}
-	} else if e.ActorEmail != "" && e.ActorEmail != "system" {
+	} else if e.ActorEmail != "" && e.ActorEmail != systemActor {
 		p.Data.Actor = &WebhookActor{Email: e.ActorEmail}
 	}
 	return p

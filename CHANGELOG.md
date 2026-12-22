@@ -14,8 +14,9 @@ refuses a tag without one.
 ## [Unreleased]
 
 **Breaking configuration changes:** none. Migration 000044 adds the
-notification tables and 000045 the webhook tables. If you run `app-role.sql` yourself rather than through
-the Compose stack's `migrate`, run it again.
+notification tables, 000045 the webhook tables and 000046 their format. If
+you run `app-role.sql` yourself rather than through the Compose stack's
+`migrate`, run it again.
 
 ### Added
 
@@ -37,6 +38,10 @@ the Compose stack's `migrate`, run it again.
   only the public internet, over https, unless `WEBHOOK_ALLOWED_NETWORKS`
   (new, optional) lists a private network. API: `/webhooks`; the
   notification kind `webhook_disabled`.
+- Slack, Discord and Microsoft Teams (Slice 10.3, ADR-075): a webhook can
+  post events to a channel as messages. An access request links straight to
+  its review, in the right workspace. The Slack format suits Mattermost and
+  Rocket.Chat too. API: `format` on `/webhooks`.
 
 ### Fixed
 

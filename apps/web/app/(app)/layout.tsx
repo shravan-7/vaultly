@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { ReverifyDialog } from "@/components/account/reverify-dialog";
 import { SessionBootstrap } from "@/components/auth/session-bootstrap";
 import { SsoLinkGate } from "@/components/account/sso-link-gate";
@@ -7,6 +8,7 @@ import { CommandPalette } from "@/components/app/command-palette";
 import { Sidebar } from "@/components/app/sidebar";
 import { Toaster } from "@/components/app/toast";
 import { TopBar } from "@/components/app/top-bar";
+import { WorkspaceFromLink } from "@/components/app/workspace-from-link";
 import { SourceUrlProvider } from "@/components/site-context";
 import { getSourceUrl } from "@/lib/site-server";
 
@@ -48,6 +50,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
  free. */}
         <Toaster />
         <SessionBootstrap />
+        <Suspense>
+          <WorkspaceFromLink />
+        </Suspense>
         <div className="flex">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
