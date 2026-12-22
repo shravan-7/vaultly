@@ -281,10 +281,6 @@ SELECT * FROM secrets WHERE type = 'api_key'  -- missing workspace_id — forbid
 ```
 apps/web/app/
 │
-├── (marketing)/              ← Route group — public layout (no auth)
-│   ├── layout.tsx            ← Marketing nav + footer (Server Component)
-│   └── page.tsx              ← Homepage (Server Component — full SSR)
-│
 ├── (auth)/                   ← Route group — auth layout
 │   ├── layout.tsx            ← Centered card layout
 │   ├── signin/page.tsx       ← Client Component (form interactions)
@@ -308,17 +304,16 @@ apps/web/app/
 ├── share/[token]/            ← Public — Server Component fetches link metadata
 │   └── page.tsx              ← Renders password gate or secret viewer
 │
-└── api/                      ← Next.js API routes (server-side only)
-    └── auth/
-        ├── google/callback/route.ts   ← OAuth proxy → Go API
-        └── github/callback/route.ts
+└── healthz/route.ts          ← Health check
+
+"/" has no page: proxy.ts sends it to the dashboard, or to sign-in.
 ```
 
 ### Data Fetching Strategy
 
 | Component type                              | Data fetching                           | Notes                           |
 | ------------------------------------------- | --------------------------------------- | ------------------------------- |
-| Server Components (marketing, share link)   | `fetch()` directly to Go API            | No client JS; cached by Next.js |
+| Server Components (share link)              | `fetch()` directly to Go API            | No client JS; cached by Next.js |
 | Server Components (app layout initial data) | `fetch()` with access token from cookie | Workspace list, user profile    |
 | Client Components (vault/secret lists)      | TanStack Query + Axios                  | SWR caching; optimistic updates |
 | Next.js middleware                          | `fetch()` for token refresh             | Transparent; user never sees it |

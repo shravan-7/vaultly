@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SourceFooter } from "@/components/source-footer";
 import { PublicShareView } from "@/components/shares/public-share-view";
 
 /**
@@ -17,11 +18,11 @@ export const metadata: Metadata = {
 export default async function ShareLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   return (
-    <main
-      id="main"
-      className="bg-background text-foreground flex min-h-screen items-center justify-center px-4 py-12 font-sans antialiased"
-    >
-      <PublicShareView token={token} />
-    </main>
+    <div className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased">
+      <main id="main" className="flex flex-1 items-center justify-center px-4 py-12">
+        <PublicShareView token={token} />
+      </main>
+      <SourceFooter />
+    </div>
   );
 }

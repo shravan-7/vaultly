@@ -29,6 +29,14 @@ Migration 000051 drops a database type nothing used.
   `FEATURE_CROSS_ORG_SHARE` that did this; nothing ever read it, so if you set
   it, set this instead.
 
+### Changed
+
+- An instance no longer serves Vaultly's marketing pages. `/` goes to the
+  dashboard or sign-in, `/features` and `/security` are gone, and `robots.txt`
+  keeps crawlers out of the whole site. The links to the instance's source code
+  (`SOURCE_URL`) moved to the user menu and the foot of the pages that open
+  without signing in. The web container no longer reads `APP_WEB_URL`.
+
 ### Removed
 
 - Documentation of settings and features that never existed: 19 environment

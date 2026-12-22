@@ -15,28 +15,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: {
-    default: "Vaultly - Secure Credential Sharing",
+    default: "Vaultly",
     template: "%s | Vaultly",
   },
-  description:
-    "Self-hosted credential sharing for engineering teams. Store secrets with AES-256-GCM encryption, share them with expiring links, and record every open in the audit log.",
-  keywords: ["credentials", "secrets", "password manager", "team security", "AES-256"],
-  authors: [{ name: "Vaultly" }],
-  openGraph: {
-    type: "website",
-    siteName: "Vaultly",
-    title: "Vaultly — Sealed credential sharing for engineering teams",
-    description:
-      "Self-hosted, open source, and honest about what it records: every open lands in the audit log.",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Vaultly — Sealed credential sharing for engineering teams",
-    description:
-      "Self-hosted, open source, and honest about what it records: every open lands in the audit log.",
-  },
+  description: "Your team's secrets, on your own server.",
+  // A private instance: nothing here belongs in a search index.
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

@@ -353,7 +353,6 @@ None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which
 
 | Variable                          | Type     | Required | Default   | Visible in browser | Description                                                                                                                             |
 | --------------------------------- | -------- | -------- | --------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `APP_WEB_URL`                     | `string` | No       | `http://localhost:3000` | No (server) | The instance's public URL (the variable the API uses for links in emails). Read when the server runs; robots.txt and the sitemap use it. |
 | `SOURCE_URL`                      | `string` | No       | this repository | No (server)  | Where the app's "Source code" links point (AGPL §13, ADR-056). Read when the server runs, not at build time. An operator running a changed Vaultly sets it to their source. Must be an http(s) URL; anything else falls back to the default. |
 
 ---
@@ -454,7 +453,6 @@ Quick reference — all variables, their service, and whether they are required.
 | `WORKER_METRICS_ADDR`                | worker      | ❌       |
 | `OTEL_*`                             | api, worker | ❌       |
 | `NEXT_PUBLIC_API_URL`                | web         | ❌       |
-| `APP_WEB_URL`                        | web         | ❌       |
 | `SOURCE_URL`                         | web         | ❌       |
 
 \*Required only with the driver or feature that uses it.

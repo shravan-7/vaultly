@@ -215,7 +215,6 @@ services:
       context: ../apps/web
       dockerfile: ../../docker/web.Dockerfile
     environment:
-      APP_WEB_URL: *public-url
       SOURCE_URL: ${SOURCE_URL:-}
     healthcheck:
       <<: *healthcheck

@@ -4,8 +4,8 @@
 #   docker build -f docker/web.Dockerfile apps/web
 #
 # Nothing about the instance is baked in: the browser calls the API on the
-# same origin (/api/v1, routed by the reverse proxy), and SOURCE_URL and
-# APP_WEB_URL are read when the server runs. One image serves any domain.
+# same origin (/api/v1, routed by the reverse proxy), and SOURCE_URL is
+# read when the server runs. One image serves any domain.
 
 # Base images are pinned by digest (the tag says which release line);
 # Dependabot updates the digests (.github/dependabot.yml).

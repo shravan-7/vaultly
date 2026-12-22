@@ -15,9 +15,8 @@ import type { RefreshResponse, User } from "@/types";
  * yet boots with no client session, and every query stays disabled
  * behind loading skeletons forever.
  *
- * Mounted in the app layout (default) and, `quiet`, in the marketing
- * layout — where the header drops its sign-in actions for someone
- * already in.
+ * Mounted in the app layout (default) and, `quiet`, on the auth pages, to
+ * send someone already in straight on.
  *
  * In the default mode a dead refresh cookie clears the session and
  * hard-navigates to /signin via the interceptors — right behind the app

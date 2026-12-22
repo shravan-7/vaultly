@@ -23,8 +23,6 @@ Next.js 16 frontend for Vaultly. Provides vault management, secret viewing, acce
 ```
 apps/web/
 ├── app/
-│   ├── (marketing)/          # Public layout (Server Components)
-│   │   └── page.tsx          # Homepage
 │   ├── (auth)/               # Auth layout
 │   │   ├── signin/page.tsx
 │   │   └── signup/page.tsx
@@ -105,7 +103,6 @@ The app will be available at http://localhost:3000.
 
 Next.js uses route groups to organize layouts:
 
-- **(marketing)**: Public pages with marketing layout (nav + footer). Server Components for SEO.
 - **(auth)**: Signin/signup pages with centered card layout.
 - **(app)**: Authenticated pages with sidebar navigation. Requires valid session.
 - **share/[token]**: Public share link viewer — no auth required.
@@ -150,17 +147,8 @@ badges and counts every minute), for when the stream is down.
 
 Use for:
 
-- Marketing pages (homepage, features, security)
 - Share link viewer (public, SEO-sensitive)
 - Initial data loading in app layout
-
-```typescript
-// app/(marketing)/page.tsx
-export default async function HomePage() {
-  const features = await fetch(`${API_URL}/features`).then(r => r.json());
-  return <FeatureList features={features} />;
-}
-```
 
 ### Client Components
 
@@ -277,12 +265,12 @@ These stay in sync with the backend API spec.
 
 ### Public Pages
 
-| Route            | Purpose                         |
-| ---------------- | ------------------------------- |
-| `/`              | Homepage with features overview |
-| `/signin`        | Email/password, OAuth, SSO      |
-| `/signup`        | New user signup                 |
-| `/share/[token]` | Public share link viewer        |
+| Route            | Purpose                               |
+| ---------------- | ------------------------------------- |
+| `/`              | Redirects to the dashboard or sign-in |
+| `/signin`        | Email/password, OAuth, SSO            |
+| `/signup`        | New user signup                       |
+| `/share/[token]` | Public share link viewer              |
 
 ### App Pages (authenticated)
 

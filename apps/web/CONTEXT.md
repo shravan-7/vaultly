@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 19, and the App Router. It provides both public pages (marketing, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
+The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 19, and the App Router. It provides both public pages (sign-in, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
 
 **Key tech:** Next.js 16, React 19, TypeScript, TanStack Query, Zustand, React Hook Form, Zod
 
@@ -12,10 +12,6 @@ The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 1
 
 ```
 app/
-├── (marketing)/           # Public pages — no auth required
-│   ├── layout.tsx         # Marketing nav + footer (Server Component)
-│   └── page.tsx           # Homepage (Server Component)
-│
 ├── (auth)/                # Authentication flow
 │   ├── layout.tsx         # Centered card layout
 │   ├── signin/page.tsx     # Login form (Client Component)
@@ -44,7 +40,6 @@ app/
 
 ### Route Groups
 
-- **`(marketing)`** — Public-facing pages, SEO-optimized with Server Components
 - **`(auth)`** — Authentication pages, centered card layout
 - **`(app)`** — Protected application shell, requires authentication
 
@@ -54,7 +49,7 @@ app/
 
 | Component Type                         | Data Fetching                           | Notes                                           |
 | -------------------------------------- | --------------------------------------- | ----------------------------------------------- |
-| Server Components (marketing, share)   | `fetch()` directly to Go API            | No client JS; cached by Next.js                 |
+| Server Components (share)              | `fetch()` directly to Go API            | No client JS; cached by Next.js                 |
 | Server Components (app layout)         | `fetch()` with access token from cookie | Workspace list, user profile                    |
 | Client Components (vault/secret lists) | TanStack Query + Axios                  | SWR caching; optimistic updates                 |
 | Edge proxy (`proxy.ts`)                | (none — route gating only)              | Refresh-cookie presence check; client owns auth |
@@ -63,7 +58,6 @@ app/
 
 Used for:
 
-- Marketing pages
 - Share link viewer
 - App layout initial data
 
@@ -211,7 +205,7 @@ Prefix conventions:
 Key variables:
 
 - `NEXT_PUBLIC_API_URL` — Go API base URL
-- `APP_WEB_URL` — the site's own public URL (read at run time)
+- `SOURCE_URL` — where the "Source code" links point (read at run time)
 
 ---
 
