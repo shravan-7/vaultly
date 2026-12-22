@@ -9,7 +9,7 @@ import (
 type (
 	startedAtKey   struct{}
 	tokenExpiryKey struct{}
-	tokenCheckKey  struct{}
+	recheckKey     struct{}
 )
 
 // NoteStart puts the time on the context, before any check: a live stream
@@ -39,18 +39,28 @@ func TokenExpiryFromContext(ctx context.Context) (time.Time, bool) {
 	return t, ok
 }
 
-// WithTokenCheck returns ctx carrying a check whether the caller's access
-// token has been revoked since.
-func WithTokenCheck(ctx context.Context, revoked func(context.Context) (bool, error)) context.Context {
-	return context.WithValue(ctx, tokenCheckKey{}, revoked)
+// WithRecheck returns ctx carrying a check, besides those already on it,
+// whether what let the request through still holds.
+func WithRecheck(ctx context.Context, holds func(context.Context) (bool, error)) context.Context {
+	before, ok := ctx.Value(recheckKey{}).(func(context.Context) (bool, error))
+	if !ok {
+		return context.WithValue(ctx, recheckKey{}, holds)
+	}
+	return context.WithValue(ctx, recheckKey{}, func(ctx context.Context) (bool, error) {
+		if still, err := before(ctx); !still || err != nil {
+			return false, err
+		}
+		return holds(ctx)
+	})
 }
 
-// TokenRevoked checks again whether the caller's access token has been
-// revoked: a stream outlives the request's own check.
-func TokenRevoked(ctx context.Context) (bool, error) {
-	revoked, ok := ctx.Value(tokenCheckKey{}).(func(context.Context) (bool, error))
+// StillAllowed makes those checks again: a stream outlives the request's
+// own. The token hasn't been revoked, and the caller has the same role in
+// the workspace.
+func StillAllowed(ctx context.Context) (bool, error) {
+	holds, ok := ctx.Value(recheckKey{}).(func(context.Context) (bool, error))
 	if !ok {
-		return false, nil
+		return true, nil
 	}
-	return revoked(ctx)
+	return holds(ctx)
 }

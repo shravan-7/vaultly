@@ -88,7 +88,7 @@ function VaultList({
     data,
     isPending,
     isFetching,
-    isError,
+    isLoadingError,
     refetch,
     fetchNextPage,
     hasNextPage,
@@ -112,7 +112,7 @@ function VaultList({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  if (!isPending && !isError && vaults.length === 0 && !searching) {
+  if (!isPending && !isLoadingError && vaults.length === 0 && !searching) {
     return (
       <div className="mt-8">
         <EmptyState
@@ -160,7 +160,7 @@ function VaultList({
 
       {isPending ? (
         <div className="border-border h-40 animate-pulse rounded-lg border" aria-busy="true" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <LoadError what="vaults" onRetry={() => void refetch()} />
       ) : vaults.length === 0 ? (
         <div className="text-muted-foreground border-border rounded-lg border px-5 py-8 text-center text-[14px]">

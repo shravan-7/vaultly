@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/google/uuid"
@@ -51,28 +52,44 @@ type afterCommitKey struct{}
 // WithAfterCommit returns a context on which AfterCommit collects, and what
 // runs the collected functions. For Transactor implementations.
 func WithAfterCommit(ctx context.Context) (withHooks context.Context, run func()) {
-	var fns []func()
-	return context.WithValue(ctx, afterCommitKey{}, &fns), func() {
-		for _, fn := range fns {
+	c := &commitHooks{published: map[string]bool{}}
+	return context.WithValue(ctx, afterCommitKey{}, c), func() {
+		for _, fn := range c.fns {
 			fn()
 		}
 	}
 }
 
+type commitHooks struct {
+	fns []func()
+	// published are the live events among them: one that ends a thousand
+	// share links says so once.
+	published map[string]bool
+}
+
 // AfterCommit runs fn once ctx's transaction has committed, never if it
 // rolls back; at once outside of one.
 func AfterCommit(ctx context.Context, fn func()) {
-	if fns, ok := ctx.Value(afterCommitKey{}).(*[]func()); ok {
-		*fns = append(*fns, fn)
+	if c, ok := ctx.Value(afterCommitKey{}).(*commitHooks); ok {
+		c.fns = append(c.fns, fn)
 		return
 	}
 	fn()
 }
 
 func publishAfterCommit(ctx context.Context, p LivePublisher, e *LiveEvent) {
-	if p != nil {
-		AfterCommit(ctx, func() { p.Publish(e) })
+	if p == nil {
+		return
 	}
+	if c, ok := ctx.Value(afterCommitKey{}).(*commitHooks); ok {
+		if key, err := json.Marshal(e); err == nil {
+			if c.published[string(key)] {
+				return
+			}
+			c.published[string(key)] = true
+		}
+	}
+	AfterCommit(ctx, func() { p.Publish(e) })
 }
 
 // liveAudit publishes what each recorded event changed.

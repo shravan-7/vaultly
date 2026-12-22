@@ -3,6 +3,7 @@ package live
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -20,42 +21,61 @@ const (
 // missing Redis never holds up the request that changed something. It
 // satisfies service.LivePublisher.
 type Publisher struct {
-	rdb   *redis.Client
-	log   *zap.Logger
-	queue chan *service.LiveEvent
+	rdb *redis.Client
+	log *zap.Logger
+
+	mu    sync.Mutex
+	queue []*service.LiveEvent
+	wake  chan struct{}
 }
 
 // NewPublisher returns a publisher; Run it for events to leave.
 func NewPublisher(rdb *redis.Client, log *zap.Logger) *Publisher {
-	return &Publisher{rdb: rdb, log: log, queue: make(chan *service.LiveEvent, backlog)}
+	return &Publisher{rdb: rdb, log: log, wake: make(chan struct{}, 1)}
 }
 
-// Publish queues an event, or drops it if Redis is that far behind.
+// Publish queues an event, or drops it if Redis is that far behind: the
+// pages' polling makes up for it. Not one that ends streams, though.
 func (p *Publisher) Publish(e *service.LiveEvent) {
-	select {
-	case p.queue <- e:
-	default:
-		p.log.Warn("live updates: too many events waiting, dropped one")
+	p.mu.Lock()
+	full := len(p.queue) >= backlog && !e.Close
+	if !full {
+		p.queue = append(p.queue, e)
 	}
+	p.mu.Unlock()
+	if full {
+		p.log.Warn("live updates: too many events waiting, dropped one")
+		return
+	}
+	select {
+	case p.wake <- struct{}{}:
+	default: // already awake
+	}
+}
+
+func (p *Publisher) take() []*service.LiveEvent {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	events := p.queue
+	p.queue = nil
+	return events
 }
 
 // Run sends events in order until ctx ends, then those still queued.
 func (p *Publisher) Run(ctx context.Context) {
 	for {
 		select {
-		case e := <-p.queue:
-			p.send(ctx, e)
+		case <-p.wake:
 		case <-ctx.Done():
-			for {
-				select {
-				case e := <-p.queue:
-					if !p.send(ctx, e) {
-						return
-					}
-				default:
-					return
-				}
+		}
+		ended := ctx.Err() != nil
+		for _, e := range p.take() {
+			if !p.send(ctx, e) && ctx.Err() != nil {
+				return
 			}
+		}
+		if ended {
+			return
 		}
 	}
 }

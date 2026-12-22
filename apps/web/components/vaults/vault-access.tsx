@@ -88,7 +88,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
       </header>
       {access.isPending ? (
         <div className="bg-muted m-5 h-16 animate-pulse rounded-sm" aria-busy="true" />
-      ) : access.isError ? (
+      ) : access.isLoadingError ? (
         <div className="p-5">
           <LoadError what="who has access" onRetry={() => void access.refetch()} />
         </div>
@@ -236,7 +236,7 @@ function GrantAccessDialog({
     >
       {members.isPending ? (
         <div className="bg-muted h-24 animate-pulse rounded-sm" aria-busy="true" />
-      ) : members.isError ? (
+      ) : members.isLoadingError ? (
         <LoadError what="the members" onRetry={() => void members.refetch()} />
       ) : candidates.length === 0 ? (
         <p className="text-muted-foreground text-[13.5px]">

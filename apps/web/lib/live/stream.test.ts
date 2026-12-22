@@ -71,7 +71,7 @@ test("authenticates like any request, and passes on the topics", async () => {
     Authorization: "Bearer token-1",
     "X-Workspace-ID": "w1",
   });
-  expect(on.onOpen).toHaveBeenCalledWith(false);
+  expect(on.onOpen).toHaveBeenCalledTimes(1);
   expect(on.onChange).toHaveBeenCalledWith(["vaults"]);
 });
 
@@ -85,7 +85,7 @@ test("comes back after the API ends it, saying changes may have been missed", as
   await tick(1_000);
   second.send(READY);
   await tick();
-  expect(on.onOpen.mock.calls).toEqual([[false], [true]]);
+  expect(on.onOpen).toHaveBeenCalledTimes(2);
 });
 
 test("waits longer after each failure, up to a minute", async () => {

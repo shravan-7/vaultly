@@ -111,6 +111,10 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 				a.TokenID = &token.TokenID
 			}
 			ctx = service.WithActor(ctx, a)
+			ctx = WithRecheck(ctx, func(ctx context.Context) (bool, error) {
+				now, err := authz.Authorize(ctx, userID, workspaceID)
+				return err == nil && now.Role == ws.Role, err
+			})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

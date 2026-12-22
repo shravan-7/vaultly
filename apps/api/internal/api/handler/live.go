@@ -134,10 +134,10 @@ func (h *LiveHandler) serve(w http.ResponseWriter, r *http.Request, s *live.Stre
 		if !ok || holdErr != nil {
 			return false
 		}
-		// Signed out by something that publishes nothing, such as an
-		// operator's command, or while Redis lost the event.
-		revoked, checkErr := middleware.TokenRevoked(ctx)
-		return !revoked && checkErr == nil
+		// Signed out or removed by something that publishes nothing, such as
+		// an operator's command, or while Redis lost the event.
+		allowed, checkErr := middleware.StillAllowed(ctx)
+		return allowed && checkErr == nil
 	})
 }
 

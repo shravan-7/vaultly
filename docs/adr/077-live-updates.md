@@ -30,27 +30,33 @@ instance.
    recorded too, and change only the audit log.
 4. **After the commit.** What a transaction publishes is held in its context and
    sent once it has committed, or a page could load the old state. A rollback
-   publishes nothing.
+   publishes nothing. The same event twice in a transaction is sent once.
 5. **Redis pub/sub, one channel.** Each API instance subscribes once and hands
    events to its own streams. Publishing never blocks or fails a request: it
-   goes through a queue, and an event that can't be sent is dropped.
+   goes through a queue. When that is full changes are dropped, but never what
+   ends a stream.
 6. **Losing access closes the stream**, rather than changing what it carries:
    removal, leaving, a role change, a deleted workspace, signing out. The
    browser opens another and hears from the ordinary checks whether it may.
    - Access that changes while a stream is opening refuses it.
    - Without Redis an instance has no streams: they couldn't be told to end.
-   - Each stream checks its token every 25 seconds, for sign-outs that publish
-     nothing (an operator's command), and ends after about five minutes.
+   - Each stream checks its token, membership and role again every 25 seconds,
+     for changes that publish nothing (an operator's command) or whose event was
+     lost, and ends after about five minutes.
 7. **A limit per user**, `RATE_LIMIT_WS_CONNECTIONS`, counted in Redis across
    instances. An entry expires unless renewed, so an instance that dies doesn't
    use up anyone's.
 8. **Polling stays.** Pages keep their intervals, so the stream may be missing
-   without anything breaking. After a gap the app loads everything on screen
-   again, as events aren't kept.
+   without anything breaking. Whenever a stream opens the app loads everything
+   on screen again, as events aren't kept.
    - A hidden tab lets go of its stream after 15 seconds: a browser allows six
      HTTP/1.1 connections to a site, all tabs together.
-   - A burst is loaded once every three seconds at most, and the audit log only
-     where nobody has scrolled back in it.
+   - A burst is loaded once, and changes that keep coming less and less often:
+     3 seconds apart, then up to 30. The audit log is loaded only where nobody has
+     scrolled back in it.
+   - Loading again happens under someone's hands, so it takes nothing away: a
+     page shows an error only when it has nothing else to show, and a new version
+     of a secret seals its values but leaves dialogs open.
 
 ## Consequences
 

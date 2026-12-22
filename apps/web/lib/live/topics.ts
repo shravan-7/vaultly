@@ -8,19 +8,20 @@ import { WORKSPACES_QUERY_KEY, workspaceScopedKey } from "@/lib/workspace/resolv
  */
 const PARTS: Record<string, string[]> = {
   secrets: ["secrets", "vaults", "tags", "dashboard"],
-  vaults: ["vaults", "secrets", "tags", "saved-filters", "dashboard"],
+  vaults: ["vaults", "secrets", "tags", "saved-filters", "access-requests", "dashboard"],
   access: ["vaults", "secrets", "tags", "share-links", "access-requests", "dashboard"],
   "access-requests": ["access-requests", "vaults", "dashboard"],
   "share-links": ["share-links", "dashboard"],
-  members: ["members", "invites", "vaults", "dashboard"],
+  members: ["members", "invites", "vaults", "access-requests", "dashboard"],
   workspace: ["dashboard"],
   "service-accounts": ["service-accounts", "members", "vaults"],
   webhooks: ["webhooks"],
-  audit: ["audit", "audit-actors", "dashboard"],
+  // Reads are recorded too, and change no count on the dashboard.
+  audit: ["audit", "audit-actors"],
 };
 
-/** Topics that change the list of workspaces, with their names and the caller's role. */
-const WORKSPACE_LIST = new Set(["workspace", "members", "access"]);
+/** Topics that change the list of workspaces: names, counts and the caller's role. */
+const WORKSPACE_LIST = new Set(["workspace", "members", "access", "vaults", "secrets"]);
 
 /** Load again whatever is on screen and may have changed; the rest when it's next shown. */
 export function refreshTopics(queryClient: QueryClient, workspaceId: string, topics: string[]) {
@@ -38,7 +39,7 @@ export function refreshTopics(queryClient: QueryClient, workspaceId: string, top
   }
 }
 
-/** After a gap in the stream, everything. */
+/** When a stream opens, everything: nobody listened until then. */
 export function refreshAll(queryClient: QueryClient, workspaceId: string) {
   refreshTopics(queryClient, workspaceId, [...Object.keys(PARTS), "notifications"]);
 }

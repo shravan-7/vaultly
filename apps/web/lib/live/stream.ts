@@ -19,8 +19,8 @@ const HIDDEN_MS = 15_000;
 
 export interface LiveStreamOptions {
   workspaceId: string;
-  /** `again` when changes may have been missed since the last stream. */
-  onOpen: (again: boolean) => void;
+  /** Changes before this may have been missed, the first time too. */
+  onOpen: () => void;
   onChange: (topics: string[]) => void;
   /** The API said no, with its error code, if it gave one. */
   onRefused: (status: number, code?: string) => void;
@@ -29,7 +29,6 @@ export interface LiveStreamOptions {
 /** Keeps a stream open until the returned function is called. */
 export function startLiveStream(options: LiveStreamOptions): () => void {
   let stopped = false;
-  let opened = false;
   let failures = 0;
   let running: AbortController | null = null;
   let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
@@ -63,8 +62,7 @@ export function startLiveStream(options: LiveStreamOptions): () => void {
         if (signal.aborted) return 0;
         if (event.name === "ready") {
           failures = 0;
-          options.onOpen(opened);
-          opened = true;
+          options.onOpen();
         } else if (event.name === "change") {
           options.onChange(topicsOf(event.data));
         }

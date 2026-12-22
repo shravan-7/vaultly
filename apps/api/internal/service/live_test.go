@@ -71,3 +71,18 @@ func TestAfterCommit(t *testing.T) {
 	assert.Len(t, p.events, 2, "outside a transaction: at once")
 	publishAfterCommit(t.Context(), nil, &LiveEvent{})
 }
+
+// A thousand revoked links in one transaction are one event, and what comes
+// after them still leaves.
+func TestAfterCommit_SaysEachThingOnce(t *testing.T) {
+	p, ws, user := &published{}, uuid.New(), uuid.New()
+	ctx, run := WithAfterCommit(t.Context())
+	rec := NewLiveAudit(recorderFunc(func() error { return nil }), p)
+	for range 1000 {
+		require.NoError(t, rec.Record(ctx, &AuditEvent{WorkspaceID: ws, Action: AuditShareLinkRevoked}))
+	}
+	require.NoError(t, rec.Record(ctx, &AuditEvent{WorkspaceID: ws, Action: AuditMemberRemoved, ResourceID: &user}))
+	run()
+	require.Len(t, p.events, 3)
+	assert.Equal(t, LiveEvent{Workspace: &ws, Users: []uuid.UUID{user}, Close: true}, p.events[2])
+}

@@ -43,17 +43,19 @@ UPDATE notifications
 SET read_at = now()
 WHERE user_id = @user_id AND read_at IS NULL;
 
--- name: SettleNotifications :exec
--- What they were about has been dealt with: read, for everyone.
+-- name: SettleNotifications :many
+-- What they were about has been dealt with: read, for everyone. Returns who
+-- had them.
 UPDATE notifications
 SET read_at = now()
-WHERE subject_id = @subject_id AND kind = @kind AND read_at IS NULL;
+WHERE subject_id = @subject_id AND kind = @kind AND read_at IS NULL
+RETURNING user_id;
 
--- name: SettleStaleNotifications :exec
+-- name: SettleStaleNotifications :many
 -- What nobody can act on any more, however that came about: an invitation
 -- that has ended, or a request to review that isn't pending, is for a
 -- deleted vault, is from someone who left, or was told to someone who can
--- no longer review.
+-- no longer review. Returns who had them.
 UPDATE notifications n
 SET read_at = now()
 WHERE n.workspace_id = @workspace_id
@@ -68,7 +70,8 @@ WHERE n.workspace_id = @workspace_id
                  AND q.user_id = r.requester_id AND q.removed_at IS NULL
             JOIN workspace_memberships m ON m.workspace_id = r.workspace_id
                  AND m.user_id = n.user_id AND m.removed_at IS NULL AND m.role IN ('owner', 'admin')
-            WHERE r.id = n.subject_id AND r.status = 'pending')));
+            WHERE r.id = n.subject_id AND r.status = 'pending')))
+RETURNING n.user_id;
 
 -- name: DeleteWorkspaceNotifications :exec
 -- A person leaving or removed from a workspace.

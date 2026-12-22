@@ -35,7 +35,7 @@ export function WebhookState({ webhook }: { webhook: Webhook }) {
 }
 
 function Webhooks() {
-  const { data, isPending, isError, refetch } = useWebhooks();
+  const { data, isPending, isLoadingError, refetch } = useWebhooks();
   const [creating, setCreating] = useState(false);
 
   return (
@@ -52,7 +52,7 @@ function Webhooks() {
 
       {isPending ? (
         <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <LoadError what="the webhooks" onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
         <EmptyState

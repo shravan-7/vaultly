@@ -237,6 +237,59 @@ func TestLive_SignedOutUnannounced(t *testing.T) {
 	viewer.isOpen(t)
 }
 
+// The same for a removal or a role nothing published, or whose event Redis
+// lost.
+func TestLive_RemovedUnannounced(t *testing.T) {
+	e := newPermEnv(t)
+	other := startInstance(t, 100)
+	admin, member, viewer := e.streamOn(t, other, "admin"), e.streamOn(t, other, "member"), e.streamOn(t, other, "viewer")
+	_, err := app.pool.Exec(t.Context(), `UPDATE workspace_memberships SET removed_at = now() WHERE workspace_id = $1 AND user_id = $2`, e.ws, e.people["member"].id)
+	require.NoError(t, err)
+	_, err = app.pool.Exec(t.Context(), `UPDATE workspace_memberships SET role = 'member' WHERE workspace_id = $1 AND user_id = $2`, e.ws, e.people["admin"].id)
+	require.NoError(t, err)
+	member.ends(t)
+	admin.ends(t)
+	viewer.isOpen(t)
+}
+
+// More events than wait their turn: only what polling makes up for is lost.
+func TestLive_CloseIsNeverDropped(t *testing.T) {
+	hub := live.NewHub(app.redis, zap.NewNop())
+	defer background.Start(hub.Run)()
+	user, ws := uuid.New(), uuid.New()
+	var s *live.Stream
+	require.Eventually(t, func() bool {
+		var err error
+		s, err = hub.Open(user, ws, false, time.Now())
+		return err == nil
+	}, liveWait, 20*time.Millisecond)
+	pub := live.NewPublisher(app.redis, zap.NewNop())
+	for range 3000 {
+		pub.Publish(&service.LiveEvent{Workspace: &ws, Topics: []string{service.LiveShareLinks}})
+	}
+	pub.Publish(&service.LiveEvent{Workspace: &ws, Users: []uuid.UUID{user}, Close: true})
+	defer background.Start(pub.Run)()
+	select {
+	case <-s.Closed():
+	case <-time.After(liveWait):
+		require.Fail(t, "not closed")
+	}
+}
+
+// One admin decides: the others' bells no longer ask them to.
+func TestLive_SettledNotifications(t *testing.T) {
+	e := newAccessEnv(t)
+	res := e.as(t, "viewer", http.MethodPost, "/access-requests", map[string]any{"vaultId": e.locked})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var r struct{ ID string }
+	decodeData(t, res.body, &r)
+	time.Sleep(500 * time.Millisecond) // what creating it said isn't this
+	owner := e.stream(t, "owner")
+	res = e.as(t, "admin", http.MethodPost, "/access-requests/"+r.ID+"/reject", map[string]any{})
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	owner.hears(t, "notifications")
+}
+
 func TestLive_DeletedWorkspaceEndsEveryStream(t *testing.T) {
 	e := newPermEnv(t)
 	owner, viewer := e.stream(t, "owner"), e.stream(t, "viewer")

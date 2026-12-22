@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type * as Permissions from "@/lib/workspace/permissions";
 import type { Permission } from "@/lib/workspace/permissions";
 import type { Secret, Vault, WorkspaceRole } from "@/types";
@@ -12,7 +13,10 @@ vi.mock("@/lib/workspace/permissions", async (importOriginal) => {
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/secrets/hooks", () => {
-  const mutation = { mutateAsync: vi.fn(), isPending: false };
+  const mutation = {
+    mutateAsync: vi.fn().mockResolvedValue({ fields: { password: "hunter2" } }),
+    isPending: false,
+  };
   return {
     useRevealSecret: () => mutation,
     useTrashSecret: () => mutation,
@@ -20,14 +24,23 @@ vi.mock("@/lib/secrets/hooks", () => {
     useSecret: vi.fn(),
   };
 });
-vi.mock("@/components/shares/share-dialog", () => ({ ShareDialog: () => null }));
+vi.mock("@/components/shares/share-dialog", () => ({
+  ShareDialog: function Dialog({ open }: { open: boolean }) {
+    const [link] = useState(() => `link ${Math.random()}`);
+    return open ? <p data-testid="link">{link}</p> : null;
+  },
+}));
+vi.mock("@/components/vaults/vault-loader", () => ({
+  VaultLoader: ({ children }: { children: (v: Vault) => React.ReactNode }) => children(vault),
+}));
 vi.mock("@/components/shares/share-link-list", () => ({
   ShareLinkList: () => <p>share links</p>,
 }));
 vi.mock("./version-history", () => ({ VersionHistory: () => null }));
 vi.mock("./extend-secret-dialog", () => ({ ExtendSecretDialog: () => null }));
 
-import { SecretView } from "./secret-detail";
+import { useSecret } from "@/lib/secrets/hooks";
+import { SecretDetail, SecretView } from "./secret-detail";
 
 const vault: Vault = {
   id: "v1",
@@ -147,5 +160,31 @@ describe("expiry banners", () => {
     const expired = banner("owner", { status: "expired", expiresAt: "2026-12-01T00:00:00Z" });
     expect(expired.text).toMatch(/expired on/);
     expect(expired.extend).toBe(true);
+  });
+});
+
+// Slice 10.5: someone else's new version arrives while the page is open.
+describe("a new version under an open page", () => {
+  const show = (version: number) =>
+    vi.mocked(useSecret).mockReturnValue({
+      data: { ...secret(), currentVersionNumber: version },
+      isPending: false,
+      isError: false,
+      isLoadingError: false,
+    } as ReturnType<typeof useSecret>);
+
+  it("seals the values, and leaves a link that's shown once alone", async () => {
+    role = "owner";
+    show(1);
+    const page = render(<SecretDetail vaultId="v1" secretId="s1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
+    expect(await screen.findByText(/Values · opened/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    const link = screen.getByTestId("link").textContent;
+
+    show(2);
+    page.rerender(<SecretDetail vaultId="v1" secretId="s1" />);
+    expect(screen.getByText(/Values · sealed/)).toBeVisible();
+    expect(screen.getByTestId("link")).toHaveTextContent(link ?? "none");
   });
 });

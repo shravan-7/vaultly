@@ -54,7 +54,7 @@ export function ServiceAccountsView() {
 }
 
 function ServiceAccounts() {
-  const { data, isPending, isError, refetch } = useServiceAccounts();
+  const { data, isPending, isLoadingError, refetch } = useServiceAccounts();
   const [creating, setCreating] = useState(false);
 
   return (
@@ -71,7 +71,7 @@ function ServiceAccounts() {
 
       {isPending ? (
         <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <LoadError what="the service accounts" onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
         <EmptyState

@@ -620,7 +620,7 @@ User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet 
 ## 7. Transport Security
 
 - All communication between the browser and the API must use **HTTPS** in staging and production. HTTP is only permitted in local development.
-- Live updates (`GET /events`, Slice 10.5, ADR-077) are server-sent events over the same HTTPS origin, authenticated by the same `Authorization` header as any request, never by a token in the URL. They name kinds of things that changed, not what: no label, id or person. Signing out, being removed or changing role ends the stream through Redis at once; each stream also checks its token every 25 seconds and ends after about five minutes. There is no WebSocket endpoint.
+- Live updates (`GET /events`, Slice 10.5, ADR-077) are server-sent events over the same HTTPS origin, authenticated by the same `Authorization` header as any request, never by a token in the URL. They name kinds of things that changed, not what: no label, id or person. Signing out, being removed or changing role ends the stream through Redis at once; each stream also checks its token, membership and role every 25 seconds, and ends after about five minutes. There is no WebSocket endpoint.
 - The Go API server itself does not terminate TLS — TLS termination is handled by the reverse proxy in front of it: Caddy in the self-hosted Compose stack (`deploy/`, automatic HTTPS), or any other (an AWS ALB, Cloudflare, etc.).
 - The `Secure` flag on the refresh token cookie ensures it is only sent over HTTPS.
 - The `SameSite=Strict` flag on the refresh token cookie prevents it from being sent in cross-site requests, mitigating CSRF attacks on the refresh endpoint.

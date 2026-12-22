@@ -28,7 +28,7 @@ beforeEach(() => {
 
 test("only what the topics are about, in their workspace", () => {
   refreshTopics(client, "w1", ["vaults"]);
-  expect(stale()).toEqual(["vaults", "detail"]);
+  expect(stale()).toEqual(["vaults", "detail", "workspaces"]);
 });
 
 test("new audit entries don't move the ones someone scrolled to", () => {

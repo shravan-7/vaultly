@@ -69,7 +69,7 @@ export function ExportDownload({
             This export isn&apos;t available. Exports are deleted after 7 days, and only the person
             who asked for one can download it.
           </p>
-        ) : exports.isError ? (
+        ) : exports.isLoadingError ? (
           <LoadError what="the export" onRetry={() => void exports.refetch()} />
         ) : !exports.data ? (
           <p className="text-muted-foreground">Loading…</p>

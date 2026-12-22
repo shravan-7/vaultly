@@ -46,12 +46,12 @@ type EmailValues = z.infer<typeof emailSchema>;
  * address confirms it; and deleting the account.
  */
 export function ProfileSettings() {
-  const { data: me, isPending, isError, refetch } = useMe();
+  const { data: me, isPending, isLoadingError, refetch } = useMe();
 
   if (isPending) {
     return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
-  if (isError) return <LoadError what="your profile" onRetry={() => void refetch()} />;
+  if (isLoadingError) return <LoadError what="your profile" onRetry={() => void refetch()} />;
 
   return (
     <div className="space-y-8">

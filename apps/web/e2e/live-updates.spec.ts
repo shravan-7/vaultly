@@ -78,7 +78,7 @@ test("without the stream the app works, and catches up when it's back", async ({
   await seedVault(request, owner, ws, "Meanwhile");
   await page.unroute("**/events");
   await page.waitForResponse((r) => r.url().endsWith("/events") && r.status() === 200);
+  await expect(page.getByRole("link", { name: /Meanwhile/ }).first()).toBeVisible(SOON);
   await seedVault(request, owner, ws, "After");
   await expect(page.getByRole("link", { name: /After/ }).first()).toBeVisible(SOON);
-  await expect(page.getByRole("link", { name: /Meanwhile/ }).first()).toBeVisible();
 });
