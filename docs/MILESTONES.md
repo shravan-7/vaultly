@@ -1132,6 +1132,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Goal:** A team can move into Vaultly from another tool, and an operator can run the instance without the database shell. Released as v0.4.0.
 
+**Status:** Complete. All four slices shipped (issues #191–#194); v0.4.0 released 2026-12-22.
+
 **Target:** 4 weeks
 
 **Prerequisites:** Milestone 8 complete
