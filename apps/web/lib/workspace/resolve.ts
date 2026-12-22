@@ -92,15 +92,42 @@ export function requestWorkspaceId(config: { url?: string; headers?: unknown }):
 }
 
 /**
+ * What a 403 about a workspace says of the app's cached data.
+ *
+ * workspace_access_denied means the user was removed from (or left) that
+ * workspace since the list was loaded (Slice 2.6): forget it.
+ * vault_access_denied means their access to a vault ended (Slice 3.1):
+ * refresh the vaults, so an open vault page re-reads its access and says so
+ * instead of failing piecemeal.
+ */
+export function onWorkspaceRefusal(code: string | undefined, workspaceId: string | null) {
+  if (code === WORKSPACE_ACCESS_DENIED) {
+    if (workspaceId) forgetWorkspace(workspaceId);
+  } else if (code === VAULT_ACCESS_DENIED) {
+    for (const part of ["vaults", "tags", "share-links"]) {
+      void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, part) });
+    }
+    void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+  } else if (code === TWO_FACTOR_REQUIRED) {
+    // Re-read the account and roles, so the app shows the two-factor
+    // gate (Slice 4.5).
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+    void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+  } else if (code === EMAIL_NOT_VERIFIED) {
+    // Workspaces need a verified email (Slice 4.1): re-read the account
+    // so the app shows the verification wall.
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+  } else if (code === "forbidden") {
+    // Still a member, but the role can't do this: it may have just been
+    // changed, so refresh the roles the UI decides what to show from.
+    void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
+  }
+}
+
+/**
  * Attach the effective workspace id to every request as X-Workspace-ID.
  * Workspace-scoped endpoints require it; workspace-agnostic endpoints
  * ignore it. Registered once alongside the auth interceptors.
- *
- * A 403 workspace_access_denied means the user was removed from (or left)
- * that workspace since the list was loaded (Slice 2.6): forget it. A 403
- * vault_access_denied means their access to a vault ended (Slice 3.1):
- * refresh the vaults, so an open vault page re-reads its access and says
- * so instead of failing piecemeal.
  */
 export function registerWorkspaceInterceptor(client: AxiosInstance) {
   client.interceptors.request.use((config) => {
@@ -111,29 +138,7 @@ export function registerWorkspaceInterceptor(client: AxiosInstance) {
   client.interceptors.response.use(undefined, (error: unknown) => {
     if (isAxiosError(error) && error.response?.status === 403 && error.config) {
       const code = (error.response.data as { error?: { code?: string } } | undefined)?.error?.code;
-      if (code === WORKSPACE_ACCESS_DENIED) {
-        const workspaceId = requestWorkspaceId(error.config);
-        if (workspaceId) forgetWorkspace(workspaceId);
-      } else if (code === VAULT_ACCESS_DENIED) {
-        const workspaceId = requestWorkspaceId(error.config);
-        for (const part of ["vaults", "tags", "share-links"]) {
-          void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, part) });
-        }
-        void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
-      } else if (code === TWO_FACTOR_REQUIRED) {
-        // Re-read the account and roles, so the app shows the two-factor
-        // gate (Slice 4.5).
-        void queryClient.invalidateQueries({ queryKey: ["me"] });
-        void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
-      } else if (code === EMAIL_NOT_VERIFIED) {
-        // Workspaces need a verified email (Slice 4.1): re-read the account
-        // so the app shows the verification wall.
-        void queryClient.invalidateQueries({ queryKey: ["me"] });
-      } else if (code === "forbidden") {
-        // Still a member, but the role can't do this: it may have just been
-        // changed, so refresh the roles the UI decides what to show from.
-        void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
-      }
+      onWorkspaceRefusal(code, requestWorkspaceId(error.config));
     }
     return Promise.reject(error);
   });

@@ -53,6 +53,12 @@ run it again.
   the worker delete older audit entries. By default they are kept forever,
   as before.
 
+- Live updates (Slice 10.5, ADR-077): notifications and others' changes appear
+  in open pages by themselves, over server-sent events (`GET /events`).
+  `RATE_LIMIT_WS_CONNECTIONS` (default 10), unused until now, limits each
+  user's streams. Behind a proxy of your own, see SELF_HOSTING.md: one that
+  holds responses back leaves the app polling, as before.
+
 ### Security
 
 - The app's database role could purge secrets from the trash sooner than a

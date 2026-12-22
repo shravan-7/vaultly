@@ -234,21 +234,27 @@ removes them once it has them.
 
 ## 6. Live Updates
 
-There is no live channel today. The web app polls what can change under it:
-TanStack Query refetches the notification bell, the access-request badge, the dashboard's counts and
-similar views on an interval (usually a minute), and every view refetches
-when it is opened again.
+An open page hears that something changed within a second, and loads it again
+(Slice 10.5, ADR-077).
 
-Live updates are planned as Slice 10.5 (docs/MILESTONES.md): notifications
-and on-screen changes over **server-sent events**, authenticated like any
-request, with events published through **Redis pub/sub** so they reach a
-user on any API instance. Removing someone from a workspace or signing them
-out ends their stream at once, and the app works the same, a little later,
-while the stream is down.
+```
+change ── commit ── publish {workspace, topics} ──▶ Redis pub/sub
+every API instance (internal/live.Hub) ── its streams in that workspace ──▶
+GET /events (server-sent events): "vaults", "secrets", …
+browser (lib/live) ── invalidates those queries ──▶ ordinary API requests
+```
 
-The in-memory WebSocket hub this section once described was never built: it
-was written for a hosted service and would have tied the API to a single
-instance (MILESTONES.md, "Changes from the original plan").
+- **Events name topics, never what changed**, so a stream can't show what the
+  API would refuse. Topics only owners and admins may see go only to them.
+- **Publishing** hangs on the audit log: everything that changes a workspace is
+  recorded, and the recorder publishes the entry's topic after the commit
+  (`service.NewLiveAudit`). Notifications and sign-outs publish their own. The
+  worker does the same.
+- **Losing access ends the stream**: removal, a role change, signing out. The
+  browser opens another, through every check a request goes through. Each
+  stream also ends by itself after about five minutes.
+- **It's an extra.** The web app goes on polling (the bell, badges and counts
+  every minute), and an instance that loses Redis ends its streams.
 
 ---
 
@@ -471,7 +477,7 @@ Vaultly is designed for a **single-instance deployment** (one API container, one
 
 | Concern           | Today                                    | Scale-Out Path                                                                 |
 | ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| Live updates      | None yet; the web app polls              | Slice 10.5: server-sent events through Redis pub/sub, so any instance serves them |
+| Live updates      | Server-sent events through Redis pub/sub | Any instance serves any stream; Redis carries one small message per change |
 | Session state     | Stateless JWT; refresh token in Postgres | No change needed — already stateless                                           |
 | Job queue         | Single asynq worker                      | Multiple worker containers; asynq handles concurrent consumers via Redis       |
 | Rate limiting     | Redis-backed (already distributed)       | No change needed                                                               |

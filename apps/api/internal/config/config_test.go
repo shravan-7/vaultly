@@ -33,6 +33,7 @@ func validConfig() *Config {
 		RateLimitUserRPM:       300,
 		RateLimitTokenRPM:      600,
 		RateLimitTokenFailRPM:  120,
+		RateLimitStreams:       10,
 		LoginMaxFailedAttempts: 5,
 		LoginLockoutMinutes:    15,
 		EmailInviteTTLHours:    48,

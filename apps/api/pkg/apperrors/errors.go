@@ -91,6 +91,11 @@ const (
 
 	// Feature flags
 	ErrFeatureDisabled ErrorCode = "feature_disabled"
+
+	// Live updates (Slice 10.5): refusals of the stream alone. The app
+	// goes on polling.
+	ErrLiveUnavailable ErrorCode = "live_updates_unavailable"
+	ErrTooManyStreams  ErrorCode = "too_many_streams"
 )
 
 // AppError represents an application error with additional context

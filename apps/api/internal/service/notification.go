@@ -172,6 +172,7 @@ type NotificationService struct {
 	store NotificationStore
 	log   *zap.Logger
 	now   func() time.Time
+	live  LivePublisher
 }
 
 // NewNotificationService returns a NotificationService over store.
@@ -182,13 +183,28 @@ func NewNotificationService(store NotificationStore, log *zap.Logger) *Notificat
 	return &NotificationService{store: store, log: log, now: time.Now}
 }
 
+// WithLive tells people's open pages at once (Slice 10.5).
+func (s *NotificationService) WithLive(p LivePublisher) *NotificationService {
+	s.live = p
+	return s
+}
+
+// changed tells users' open pages that their notifications did.
+func (s *NotificationService) changed(ctx context.Context, userIDs ...uuid.UUID) {
+	publishAfterCommit(ctx, s.live, &LiveEvent{Users: userIDs, Topics: []string{LiveNotifications}})
+}
+
 // Notify stores n for each of userIDs. Call it inside the event's
 // transaction.
 func (s *NotificationService) Notify(ctx context.Context, n *NewNotification, userIDs ...uuid.UUID) error {
 	if s == nil || len(userIDs) == 0 {
 		return nil
 	}
-	return s.store.Create(ctx, n, userIDs)
+	if err := s.store.Create(ctx, n, userIDs); err != nil {
+		return err
+	}
+	s.changed(ctx, userIDs...)
+	return nil
 }
 
 // Settle marks the notifications of kind about subjectID read for everyone:
@@ -246,13 +262,21 @@ func (s *NotificationService) List(ctx context.Context, userID uuid.UUID, unread
 
 // MarkRead marks one of userID's notifications read. Again is fine.
 func (s *NotificationService) MarkRead(ctx context.Context, userID, id uuid.UUID) error {
-	return s.store.MarkRead(ctx, userID, id)
+	if err := s.store.MarkRead(ctx, userID, id); err != nil {
+		return err
+	}
+	s.changed(ctx, userID)
+	return nil
 }
 
 // MarkAllRead marks all of userID's notifications read and returns how many
 // were unread.
 func (s *NotificationService) MarkAllRead(ctx context.Context, userID uuid.UUID) (int, error) {
-	return s.store.MarkAllRead(ctx, userID)
+	n, err := s.store.MarkAllRead(ctx, userID)
+	if err == nil && n > 0 {
+		s.changed(ctx, userID)
+	}
+	return n, err
 }
 
 // Preferences are userID's choices, one per kind.

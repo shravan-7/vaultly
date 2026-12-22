@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -72,9 +73,14 @@ func TestSender_DoesNotFollowRedirects(t *testing.T) {
 func TestSender_ErrorsDontRepeatTheURL(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
+	// Go's own resolver says there is no .onion name without asking anyone
+	// (RFC 7686), so this needs no network.
+	system := net.DefaultResolver
+	net.DefaultResolver = &net.Resolver{PreferGo: true}
+	defer func() { net.DefaultResolver = system }()
 	for u, want := range map[string]string{
 		closed.URL + "/T0/secret-path":        "Couldn't connect",
-		"https://nope.invalid/T0/secret-path": "Refused: the host name doesn't resolve to an address this webhook may reach",
+		"https://nope.onion/T0/secret-path": "Refused: the host name doesn't resolve to an address this webhook may reach",
 	} {
 		res := NewSender(loopback).Send(t.Context(), u, nil, nil)
 		assert.Equal(t, want, res.Error)

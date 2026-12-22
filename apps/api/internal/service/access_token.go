@@ -24,6 +24,7 @@ type AccessTokenService struct {
 	store AccessTokenRevocationStore
 	now   func() time.Time
 	log   *zap.Logger
+	live  LivePublisher
 }
 
 // NewAccessTokenService creates an AccessTokenService over store. log receives
@@ -32,12 +33,27 @@ func NewAccessTokenService(store AccessTokenRevocationStore, log *zap.Logger) *A
 	return &AccessTokenService{store: store, now: time.Now, log: log}
 }
 
+// WithLive ends the user's live streams when a token is revoked (Slice
+// 10.5). Those of their other sessions come straight back.
+func (s *AccessTokenService) WithLive(p LivePublisher) *AccessTokenService {
+	s.live = p
+	return s
+}
+
+func endStreams(ctx context.Context, p LivePublisher, userID uuid.UUID) {
+	publishAfterCommit(ctx, p, &LiveEvent{Users: []uuid.UUID{userID}, Close: true})
+}
+
 // Revoke denylists one access token until its own expiry. After that the
 // signature check rejects it anyway, so the entry is purgeable; the worker's
 // scheduled token purge removes it (ADR-029). Revoking the same token twice is
 // a no-op.
 func (s *AccessTokenService) Revoke(ctx context.Context, jti, userID uuid.UUID, expiresAt time.Time) error {
-	return s.store.RevokeAccessToken(ctx, jti, userID, expiresAt)
+	if err := s.store.RevokeAccessToken(ctx, jti, userID, expiresAt); err != nil {
+		return err
+	}
+	endStreams(ctx, s.live, userID)
+	return nil
 }
 
 // RevokeAllForUser revokes every access token already issued to userID by
@@ -45,7 +61,11 @@ func (s *AccessTokenService) Revoke(ctx context.Context, jti, userID uuid.UUID, 
 // transaction (ADR-019) so the cutoff commits or rolls back with the password
 // change; the store enlists through the context-propagated tx.
 func (s *AccessTokenService) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
-	return s.store.RevokeAllForUser(ctx, userID, s.now())
+	if err := s.store.RevokeAllForUser(ctx, userID, s.now()); err != nil {
+		return err
+	}
+	endStreams(ctx, s.live, userID)
+	return nil
 }
 
 // IsRevoked reports whether an otherwise valid access token has been revoked,

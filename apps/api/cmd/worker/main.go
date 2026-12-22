@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 	"time"
 
@@ -16,10 +15,12 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/auditstream"
+	"github.com/shravan-7/vaultly/internal/background"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/live"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
@@ -86,7 +87,7 @@ func run() int {
 		zapLog.Error("failed to set up task handlers", zap.Error(err))
 		return 1
 	}
-	defer runInBackground(loops...)()
+	defer background.Start(loops...)()
 
 	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
 	if err = srv.Start(jobs.NewMux(&handlers)); err != nil {
@@ -149,7 +150,13 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("email delivery: %w", err)
 	}
-	vaultAccess, err := newVaultAccessExpiry(db, queue, cfg, log)
+	// What the jobs change shows in open pages at once (Slice 10.5).
+	rdb, err := database.NewRedis(context.Background(), cfg.RedisURL, cfg.RedisMaxRetries, cfg.RedisPoolSize)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("live updates: %w", err)
+	}
+	updates := live.NewPublisher(rdb.Client, log)
+	vaultAccess, err := newVaultAccessExpiry(db, queue, updates, cfg, log)
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("vault access expiry: %w", err)
 	}
@@ -167,11 +174,11 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("vault exports: %w", err)
 	}
-	webhooks, err := newWebhookDispatcher(db, queue, cfg, log)
+	webhooks, err := newWebhookDispatcher(db, queue, updates, cfg, log)
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("webhooks: %w", err)
 	}
-	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log)
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates)
 	audit, err := newAuditPurge(db, cfg, log)
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("audit retention: %w", err)
@@ -182,7 +189,7 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	}
 	return jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
-		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), postgres.NewAuditStore(db), log).
+		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), service.NewLiveAudit(postgres.NewAuditStore(db), updates), log).
 			WithWarnings(expiryStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL)).
 			WithNotifications(notifications),
 		ShareLinks:    service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
@@ -194,26 +201,12 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 		Webhooks:      webhooks,
 		Audit:         audit,
 		Log:           log,
-	}, []func(context.Context){webhooks.Run, stream.Run}, nil
-}
-
-// runInBackground starts each run and returns a function that ends their
-// context and waits for them.
-func runInBackground(runs ...func(context.Context)) (stop func()) {
-	ctx, cancel := context.WithCancel(context.Background())
-	var wg sync.WaitGroup
-	for _, run := range runs {
-		wg.Go(func() { run(ctx) })
-	}
-	return func() {
-		cancel()
-		wg.Wait()
-	}
+	}, []func(context.Context){webhooks.Run, stream.Run, updates.Run}, nil
 }
 
 // newWebhookDispatcher builds what sends webhooks (Slice 10.2, ADR-074):
 // only to the public internet and the networks the operator allows.
-func newWebhookDispatcher(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.WebhookDispatcher, error) {
+func newWebhookDispatcher(db *database.Pool, queue mail.Enqueuer, updates service.LivePublisher, cfg *config.Config, log *zap.Logger) (*service.WebhookDispatcher, error) {
 	ring, err := cfg.MasterKeyRing()
 	if err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
@@ -221,8 +214,8 @@ func newWebhookDispatcher(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 	return service.NewWebhookDispatcher(&service.WebhookDispatcherDeps{
 		Store: postgres.NewWebhookStore(db), Sealer: ring,
 		Sender:   webhook.NewSender(webhook.Policy{Allowed: cfg.WebhookAllowedNetworks}),
-		Managers: postgres.NewVaultGrantStore(db), Tx: postgres.NewTransactor(db), Audit: postgres.NewAuditStore(db),
-		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log),
+		Managers: postgres.NewVaultGrantStore(db), Tx: postgres.NewTransactor(db), Audit: service.NewLiveAudit(postgres.NewAuditStore(db), updates),
+		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates),
 		Mailer:        mail.NewOutbox(queue, ring, cfg.AppWebURL), WebURL: cfg.AppWebURL, Log: log,
 	}), nil
 }
@@ -276,7 +269,7 @@ func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config,
 
 // newVaultAccessExpiry builds the vault_access:expire handler (Slice 3.3):
 // the vault access service, mailing through a sealing outbox.
-func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.VaultAccessService, error) {
+func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, updates service.LivePublisher, cfg *config.Config, log *zap.Logger) (*service.VaultAccessService, error) {
 	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
@@ -284,9 +277,9 @@ func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 	return service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: postgres.NewVaultStore(db), Members: postgres.NewMembershipStore(db),
 		Grants: postgres.NewVaultGrantStore(db), Links: postgres.NewShareLinkStore(db),
-		Audit: postgres.NewAuditStore(db), Tx: postgres.NewTransactor(db),
+		Audit: service.NewLiveAudit(postgres.NewAuditStore(db), updates), Tx: postgres.NewTransactor(db),
 		Mailer: mail.NewOutbox(queue, cipher, cfg.AppWebURL), Log: log,
-		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log),
+		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates),
 	}), nil
 }
 

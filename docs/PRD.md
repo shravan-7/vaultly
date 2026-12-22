@@ -311,7 +311,7 @@ The following documents must be completed **before Milestone 1 coding begins**. 
 | **`DATABASE_SCHEMA.md`** | M1, M4  | Full SQL DDL — every table, column type, constraint, index, and FK. Drives all migrations and `sqlc` query files. Must be finalised before the first migration is written.         |
 | **`SECURITY.md`**        | M2, M4  | AES-256-GCM design (key source, nonce strategy, storage format), token lifecycle (JWT + refresh rotation), 2FA flows, share link threat model, and key rotation (M6).  |
 | **`API_SPEC.md`**        | M2–M10  | Every endpoint — method, path, auth requirement, request body, response shape, error codes. Frontend and backend must agree on this contract before either side builds against it. |
-| **`ARCHITECTURE.md`**    | M1      | Expanded system diagram, data flow narrative, live updates (planned), worker task flow, tenant isolation strategy, scale-out notes.                                                  |
+| **`ARCHITECTURE.md`**    | M1      | Expanded system diagram, data flow narrative, live updates, worker task flow, tenant isolation strategy, scale-out notes.                                                  |
 | **`docs/adr/`**          | ongoing | Architecture Decision Records (ADRs). Individual files per decision; new entries added as major choices are made during development.                                              |
 
 **Recommended writing order:**
@@ -577,14 +577,12 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 
 ## 13. Live Updates
 
-There is no live channel yet: the web app polls what can change under it
-(the notification bell, the access-request badge and the dashboard's counts every minute) and
-refetches a view when it is opened again.
-
-Live updates are planned as Slice 10.5: notifications and on-screen changes
-over **server-sent events**, authenticated like any request, published
-through **Redis pub/sub** so they reach a user on any API instance. Removing
-someone from a workspace or signing them out ends their stream at once. The
+Notifications and changes to what's on screen reach an open page over
+**server-sent events** (`GET /events`, Slice 10.5, ADR-077), authenticated like
+any request and published through **Redis pub/sub**, so they reach a user on
+any API instance. Events say which kind of thing changed; the page loads it
+again. Removing someone from a workspace or signing them out ends their stream
+at once. Without the stream the app polls, and is the same a little later. The
 in-memory WebSocket hub this section once specified was written for a hosted
 service and was dropped (MILESTONES.md, "Changes from the original plan").
 
@@ -1067,7 +1065,7 @@ as [MILESTONES.md](MILESTONES.md)):
 - **A mobile app** and **translations** — not before 1.0
 - **HSMs** other than through a KMS (Slice 12.1)
 
-Once listed here and now planned: KMS (12.1), CI/CD secret access (Milestone 8), secret import (9.1), chat notifications (10.3), SSO through OIDC (9.4), IP allowlists (12.3) and live updates (10.5).
+Once listed here and now planned: KMS (12.1), CI/CD secret access (Milestone 8), secret import (9.1), chat notifications (10.3), SSO through OIDC (9.4), live updates (10.5) and IP allowlists (12.3).
 
 ---
 

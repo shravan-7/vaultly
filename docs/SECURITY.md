@@ -242,7 +242,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 | User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
 | User signs one session out    | `DELETE /users/me/sessions/{id}` (Slice 7.3, ADR-063): that family's refresh tokens revoked and marked `signed_out_at`; its access tokens stop at once (below). "Sign out everywhere else" does the same for every family but the caller's. The signed-out browser's next refresh is refused as invalid, not treated as a replay, so it ends nothing else |
 | User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction |
-| Admin removes member          | All sessions ended _(flow not built yet; must call `SessionRevoker`)_. When live updates arrive (Slice 10.5), their stream ends too |
+| Admin removes member          | All sessions ended _(flow not built yet; must call `SessionRevoker`)_. Their live stream ends (Slice 10.5, ADR-077) |
 | Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh (another tab, or a response the browser never got). It gets the same successor back (kept in Redis, sealed under a key derived from the old token), or `409 refresh_superseded` if that's gone, without ending anything (ADR-037) |
 | 2FA disabled                  | All sessions ended; re-login required _(flow not built yet; must call `SessionRevoker`)_ |
 
@@ -620,7 +620,7 @@ User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet 
 ## 7. Transport Security
 
 - All communication between the browser and the API must use **HTTPS** in staging and production. HTTP is only permitted in local development.
-- There is no WebSocket endpoint. Live updates (Slice 10.5) are planned as server-sent events over the same HTTPS origin, authenticated like any request.
+- Live updates (`GET /events`, Slice 10.5, ADR-077) are server-sent events over the same HTTPS origin, authenticated by the same `Authorization` header as any request, never by a token in the URL. They name kinds of things that changed, not what: no label, id or person. Signing out, being removed or changing role ends the stream through Redis at once; each stream also checks its token every 25 seconds and ends after about five minutes. There is no WebSocket endpoint.
 - The Go API server itself does not terminate TLS — TLS termination is handled by the reverse proxy in front of it: Caddy in the self-hosted Compose stack (`deploy/`, automatic HTTPS), or any other (an AWS ALB, Cloudflare, etc.).
 - The `Secure` flag on the refresh token cookie ensures it is only sent over HTTPS.
 - The `SameSite=Strict` flag on the refresh token cookie prevents it from being sent in cross-site requests, mitigating CSRF attacks on the refresh endpoint.
