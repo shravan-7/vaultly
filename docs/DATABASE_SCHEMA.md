@@ -917,6 +917,37 @@ CREATE TABLE service_account_tokens (
 - Neither is ever deleted by the app: an account is soft-deleted (with its `users` row, which keeps its name for the audit log), and a token is revoked.
 - `workspace_invites_role_chk` (000040) refuses `owner` and `reader`: nobody is invited as a reader.
 
+### 4.17 notifications and notification_preferences
+
+Slice 10.1, ADR-073. One row per person per event; which kinds they also want
+by email (no row: yes).
+
+```sql
+-- 000044_notifications.up.sql
+CREATE TABLE notifications (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    workspace_id UUID        REFERENCES workspaces (id) ON DELETE CASCADE,  -- NULL: about the account
+    kind         TEXT        NOT NULL,                       -- CHECK: the seven kinds
+    actor_id     UUID        REFERENCES users (id) ON DELETE SET NULL,  -- who did it; name and address are read from there
+    subject_id   UUID,                                       -- the request, invite, vault or secret
+    data         JSONB       NOT NULL DEFAULT '{}'::jsonb,   -- what the app shows; never a secret's value or label
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    read_at      TIMESTAMPTZ
+);
+CREATE TABLE notification_preferences (
+    user_id    UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    kind       TEXT        NOT NULL,
+    email      BOOLEAN     NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, kind)
+);
+```
+
+The app role may DELETE from both: the worker purges notifications after 90
+days, leaving a workspace deletes its own, and deleting an account deletes
+its notifications and preferences.
+
 ---
 
 ## 5. Materialized View
@@ -964,6 +995,11 @@ never built; plans were dropped by ADR-056.
 | audit_logs            | `audit_logs_actor_id_idx`                | `workspace_id, actor_id`                             | B-tree | Filter by actor        |
 | audit_logs            | `audit_logs_resource_idx`                | `workspace_id, resource_type, resource_id`           | B-tree | Filter by resource     |
 | audit_logs            | `audit_logs_action_idx`                  | `workspace_id, action`                               | B-tree | Filter by action       |
+| notifications         | `notifications_user_idx`                 | `user_id, created_at DESC, id DESC`                  | B-tree | A person's newest      |
+| notifications         | `notifications_unread_idx`               | `user_id` WHERE unread                               | B-tree | Unread count           |
+| notifications         | `notifications_subject_idx`              | `subject_id` WHERE unread                            | B-tree | Settling               |
+| notifications         | `notifications_workspace_idx`            | `workspace_id` WHERE unread                          | B-tree | Settling a workspace's |
+| notifications         | `notifications_created_idx`              | `created_at`                                         | B-tree | Scheduled purge        |
 | workspace_usage       | `workspace_usage_pk`                     | `workspace_id`                                       | Unique | Concurrent refresh     |
 
 ---
@@ -988,6 +1024,11 @@ graph TD
     users --> share_links_created["share_links (created_by)"]
     users --> audit_logs_actor["audit_logs (actor_id) SET NULL"]
 
+    users --> notifications_user["notifications (user_id)"]
+    users --> notifications_actor["notifications (actor_id) SET NULL"]
+    users --> notification_preferences
+
+    workspaces --> notifications_ws["notifications (workspace_id)"]
     workspaces --> workspace_memberships_ws["workspace_memberships (workspace_id)"]
     workspaces --> workspace_invites_ws["workspace_invites (workspace_id)"]
     workspaces --> vaults_ws["vaults (workspace_id)"]

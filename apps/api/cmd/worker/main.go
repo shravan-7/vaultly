@@ -156,16 +156,19 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	if err != nil {
 		return jobs.Handlers{}, fmt.Errorf("vault exports: %w", err)
 	}
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log)
 	return jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
 		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), postgres.NewAuditStore(db), log).
-			WithWarnings(expiryStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL)),
-		ShareLinks:  service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
-		Email:       email,
-		VaultAccess: vaultAccess,
-		Trash:       trash,
-		Exports:     exports,
-		Log:         log,
+			WithWarnings(expiryStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL)).
+			WithNotifications(notifications),
+		ShareLinks:    service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
+		Email:         email,
+		VaultAccess:   vaultAccess,
+		Trash:         trash,
+		Exports:       exports,
+		Notifications: notifications,
+		Log:           log,
 	}, nil
 }
 
@@ -202,6 +205,7 @@ func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 		Grants: postgres.NewVaultGrantStore(db), Links: postgres.NewShareLinkStore(db),
 		Audit: postgres.NewAuditStore(db), Tx: postgres.NewTransactor(db),
 		Mailer: mail.NewOutbox(queue, cipher, cfg.AppWebURL), Log: log,
+		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log),
 	}), nil
 }
 
@@ -265,6 +269,9 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	}
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeVaultExportsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register export purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeNotificationsTask(), retention); err != nil {
+		return nil, fmt.Errorf("register notification purge (%q): %w", cfg.CronPurgeSchedule, err)
 	}
 	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)

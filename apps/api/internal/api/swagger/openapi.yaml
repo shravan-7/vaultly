@@ -1216,6 +1216,108 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/users/me/notifications:
+    get:
+      tags: [Users]
+      operationId: listNotifications
+      summary: List your notifications
+      description: The caller's, from every workspace they're in, newest first (Slice 10.1, ADR-073).
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: unread, in: query, description: Only the unread., schema: { type: boolean, default: false } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: perPage, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: One page of notifications.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Notification" }
+                  meta: { $ref: "#/components/schemas/NotificationMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
+  /api/v1/users/me/notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Users]
+      operationId: markNotificationRead
+      summary: Mark a notification read
+      description: Again is fine.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Read. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
+  /api/v1/users/me/notifications/read-all:
+    post:
+      tags: [Users]
+      operationId: markAllNotificationsRead
+      summary: Mark all your notifications read
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: How many were unread.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [read]
+                    properties:
+                      read: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
+  /api/v1/users/me/notification-preferences:
+    get:
+      tags: [Users]
+      operationId: listNotificationPreferences
+      summary: Which notifications also come by email
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/NotificationPreferences" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+    put:
+      tags: [Users]
+      operationId: setNotificationPreference
+      summary: Turn one kind's email on or off
+      description: A required email (the two-factor reset's) can't be turned off.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, email]
+              properties:
+                kind: { type: string, maxLength: 64 }
+                email: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/NotificationPreferences" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
   /api/v1/workspaces:
     get:
       tags: [Workspaces]
@@ -1643,7 +1745,7 @@ paths:
     post:
       tags: [Workspaces]
       operationId: inspectInvite
-      summary: See what an invite link offers
+      summary: See what an invite offers
       description: The token goes in the body, never the path. A used, canceled, replaced, expired or unknown link is one 404.
       security:
         - bearerAuth: []
@@ -3377,6 +3479,18 @@ components:
       description: HttpOnly refresh cookie (SameSite=Strict; Secure except in development).
 
   responses:
+    NotificationPreferences:
+      description: Every kind's preference.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: array
+                items: { $ref: "#/components/schemas/NotificationPreference" }
+
     ValidationError:
       description: |
         Malformed request body or a field failed validation. Code
@@ -3756,9 +3870,10 @@ components:
 
     InviteTokenRequest:
       type: object
-      required: [token]
+      description: The emailed link's token, or the invite's id from a notification (ADR-073).
       properties:
-        token: { type: string, maxLength: 256 }
+        token: { type: string, maxLength: 256, description: Required without inviteId. }
+        inviteId: { type: string, format: uuid, description: Works only for an account whose verified address is the invited one. }
 
     Vault:
       type: object
@@ -4070,6 +4185,61 @@ components:
         viewsRemaining: { type: [integer, "null"] }
         fields: { type: [object, "null"], additionalProperties: { type: string } }
         customFields: { $ref: "#/components/schemas/CustomFields" }
+    Notification:
+      type: object
+      required: [id, kind, workspace, data, createdAt, readAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind:
+          type: string
+          description: |
+            One of access_requested, access_decided, access_expiring,
+            secret_expiring, workspace_invited, role_changed and
+            two_factor_reset. Expect new ones.
+        workspace:
+          type: [object, "null"]
+          description: Null for one about the account itself.
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        data:
+          type: object
+          description: What it's about; which fields are set depends on kind. Never a secret's value or label.
+          properties:
+            vaultId: { type: string, format: uuid }
+            vaultName: { type: string }
+            secretId: { type: string, format: uuid }
+            requestId: { type: string, format: uuid }
+            inviteId: { type: string, format: uuid }
+            personName: { type: string }
+            personEmail: { type: string }
+            decision: { type: string, enum: [approved, rejected] }
+            reason: { type: string }
+            role: { type: string }
+            previousRole: { type: string }
+            expiresAt: { type: string, format: date-time }
+            ended: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: [string, "null"], format: date-time }
+
+    NotificationMeta:
+      type: object
+      required: [page, perPage, total, unread]
+      properties:
+        page: { type: integer }
+        perPage: { type: integer }
+        total: { type: integer, description: Size of the whole filtered set. }
+        unread: { type: integer, description: How many are unread in all. }
+
+    NotificationPreference:
+      type: object
+      required: [kind, email, required]
+      properties:
+        kind: { type: string }
+        email: { type: boolean, description: Whether it also comes by email. }
+        required: { type: boolean, description: This email can't be turned off. }
+
     PageMeta:
       type: object
       required: [page, perPage, total]

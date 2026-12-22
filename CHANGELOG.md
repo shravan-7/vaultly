@@ -13,6 +13,28 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+**Breaking configuration changes:** none. Migration 000044 adds the
+notification tables. If you run `app-role.sql` yourself rather than through
+the Compose stack's `migrate`, run it again.
+
+### Added
+
+- Notification center (Slice 10.1, ADR-073): a bell in the app shows access
+  requests to review, decisions on your own, access and secrets about to
+  expire, invitations, role changes and two-factor resets, from every
+  workspace. Mark them read one by one or all at once; the worker deletes
+  them after 90 days.
+- Settings → Notifications: choose per kind whether it also comes by email.
+  All are on to start with; the two-factor reset email can't be turned off.
+- An email when your role in a workspace changes.
+- An invitation to an address that already has an account can be accepted
+  from the bell, without the emailed link.
+
+### Fixed
+
+- Requests that hit an expired session at the same moment no longer refresh
+  it twice.
+
 ## [0.4.0] - 2026-12-22
 
 **Breaking configuration changes:** none. Migration 000041 adds the

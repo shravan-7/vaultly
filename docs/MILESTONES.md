@@ -1201,10 +1201,12 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#195](https://github.com/shravan-7/vaultly/issues/195)
 
 **Acceptance Criteria:**
-- [ ] Notifications are stored per user for: an access request to review, a request approved or rejected, a grant expiring, a secret expiring, an invitation, a role change, a two-factor reset
-- [ ] A bell in the app shows unread ones; they can be marked read one by one or all at once
-- [ ] Each user chooses per kind whether it also comes by email
-- [ ] Old notifications are purged after 90 days by the worker
+- [x] Notifications are stored per user for: an access request to review, a request approved or rejected, a grant expiring, a secret expiring, an invitation, a role change, a two-factor reset
+- [x] A bell in the app shows unread ones; they can be marked read one by one or all at once
+- [x] Each user chooses per kind whether it also comes by email
+- [x] Old notifications are purged after 90 days by the worker
+
+**Note:** the two-factor reset email is the one that can't be turned off (ADR-073).
 
 ### Slice 10.2: Webhooks
 

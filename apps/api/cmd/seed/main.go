@@ -176,6 +176,7 @@ func newSeeder(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cfg 
 	access := service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: vaultStore, Members: members, Grants: postgres.NewVaultGrantStore(db), Links: links, Audit: audit, Tx: tx,
 	})
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log)
 	defaults := password.DefaultParams()
 	return &seeder{
 		db: db,
@@ -184,12 +185,12 @@ func newSeeder(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cfg 
 			SaltLength: defaults.SaltLength, KeyLength: defaults.KeyLength,
 		}),
 		workspace: workspaces,
-		vaults:    service.NewVaultService(vaultStore, audit, tx),
+		vaults:    service.NewVaultService(vaultStore, audit, tx, notifications),
 		secrets:   service.NewSecretService(secretStore, vaultStore, cipher, tx, audit),
 		access:    access,
 		requests: service.NewAccessRequestService(&service.AccessRequestDeps{
 			Requests: postgres.NewAccessRequestStore(db), Access: access, Workspaces: workspaces,
-			Mailer: outbox, Audit: audit, Tx: tx, Log: log,
+			Mailer: outbox, Audit: audit, Tx: tx, Log: log, Notifications: notifications,
 		}),
 		shares: service.NewShareService(&service.ShareDeps{
 			Links: links, Secrets: secretStore, Vaults: vaultStore, Cipher: cipher,

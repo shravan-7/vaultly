@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { CommandPaletteTrigger } from "./command-palette";
+import { NotificationBell } from "./notification-bell";
 import { SidebarNav } from "./sidebar-nav";
 import { toggleSidebar, useSidebarCollapsed } from "./sidebar";
 import { UserMenu } from "./user-menu";
@@ -16,7 +17,7 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
  * It sits beside (not above) the full-height sidebar and its width
  * never changes, which is why it holds the rail's width control in
  * both states. The rest is the shell's context: the workspace
- * switcher (desktop) and, below lg only, the compact session in the
+ * switcher (desktop), the notification bell and, below lg only, the compact session in the
  * corner - on desktop the session stays in the sidebar's foot. The
  * app is named in the sidebar, search lives in the rail.
  *
@@ -101,9 +102,13 @@ export function TopBar() {
           </div>
 
           {/* The corner: desktop keeps the session in the sidebar's foot;
-              below lg it lives here. The theme moved to the user menu. */}
-          <div className="flex items-center gap-1 lg:hidden">
-            <UserMenu compact />
+              below lg it lives here. The theme moved to the user menu. The
+              bell (Slice 10.1) is here at every width. */}
+          <div className="ml-auto flex items-center gap-1">
+            <NotificationBell />
+            <div className="lg:hidden">
+              <UserMenu compact />
+            </div>
           </div>
         </div>
       </header>

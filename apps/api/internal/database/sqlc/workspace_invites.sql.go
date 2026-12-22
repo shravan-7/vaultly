@@ -83,6 +83,58 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Wor
 	return i, err
 }
 
+const getInviteByID = `-- name: GetInviteByID :one
+SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
+       i.accepted_at, i.revoked_at, i.created_at, i.token_hash,
+       w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
+       u.full_name AS inviter_name, u.email AS inviter_email
+FROM workspace_invites i
+JOIN workspaces w ON w.id = i.workspace_id
+JOIN users u ON u.id = i.invited_by
+WHERE i.id = $1
+`
+
+type GetInviteByIDRow struct {
+	ID               pgtype.UUID        `json:"id"`
+	WorkspaceID      pgtype.UUID        `json:"workspace_id"`
+	Email            string             `json:"email"`
+	Role             WorkspaceRole      `json:"role"`
+	InvitedBy        pgtype.UUID        `json:"invited_by"`
+	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	AcceptedAt       pgtype.Timestamptz `json:"accepted_at"`
+	RevokedAt        pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	TokenHash        string             `json:"token_hash"`
+	WorkspaceName    string             `json:"workspace_name"`
+	WorkspaceDeleted bool               `json:"workspace_deleted"`
+	InviterName      string             `json:"inviter_name"`
+	InviterEmail     string             `json:"inviter_email"`
+}
+
+// The same, by id: from a notification (Slice 10.1), for the account the
+// invite's address belongs to.
+func (q *Queries) GetInviteByID(ctx context.Context, id pgtype.UUID) (GetInviteByIDRow, error) {
+	row := q.db.QueryRow(ctx, getInviteByID, id)
+	var i GetInviteByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Email,
+		&i.Role,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
+		&i.CreatedAt,
+		&i.TokenHash,
+		&i.WorkspaceName,
+		&i.WorkspaceDeleted,
+		&i.InviterName,
+		&i.InviterEmail,
+	)
+	return i, err
+}
+
 const getInviteByTokenHash = `-- name: GetInviteByTokenHash :one
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
        i.accepted_at, i.revoked_at, i.created_at,

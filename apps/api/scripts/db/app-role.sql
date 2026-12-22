@@ -64,6 +64,11 @@ BEGIN
     IF to_regclass('public.user_devices') IS NOT NULL THEN
         GRANT DELETE ON user_devices TO vaultly_app;
     END IF;
+    -- Notifications (Slice 10.1, ADR-073) aren't history: the worker purges
+    -- old ones, and they go when someone leaves or deletes their account.
+    IF to_regclass('public.notifications') IS NOT NULL THEN
+        GRANT DELETE ON notifications, notification_preferences TO vaultly_app;
+    END IF;
     -- The instance audit log (Slice 7.4, ADR-064) is the operator's: the
     -- app may read it, never write or change it.
     IF to_regclass('public.instance_audit_logs') IS NOT NULL THEN

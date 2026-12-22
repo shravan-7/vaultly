@@ -106,8 +106,9 @@ func startWorkerWith(t *testing.T, email jobs.EmailSender) *asynq.Client {
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(pool), zap.NewNop()),
 		Secrets: service.NewSecretExpiryService(postgres.NewSecretExpiryStore(pool), postgres.NewTransactor(pool),
 			postgres.NewAuditStore(pool), zap.NewNop()),
-		ShareLinks: service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(pool), zap.NewNop()),
-		Email:      email,
+		ShareLinks:    service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(pool), zap.NewNop()),
+		Notifications: app.notifications,
+		Email:         email,
 	})))
 	t.Cleanup(srv.Shutdown)
 

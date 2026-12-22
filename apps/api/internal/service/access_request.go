@@ -172,10 +172,13 @@ type AccessRequestDeps struct {
 	Access     *VaultAccessService
 	Workspaces *WorkspaceService
 	Mailer     AccessRequestMailer
-	Audit      AuditRecorder
-	Tx         Transactor
-	Log        *zap.Logger
-	Now        func() time.Time
+	// Notifications, when set, tells people in the app too, and says who
+	// doesn't want the email (Slice 10.1).
+	Notifications *NotificationService
+	Audit         AuditRecorder
+	Tx            Transactor
+	Log           *zap.Logger
+	Now           func() time.Time
 }
 
 // AccessRequestService runs access requests (Slice 3.2).
@@ -232,6 +235,7 @@ func (s *AccessRequestService) Create(ctx context.Context, workspaceID, vaultID 
 		return AccessRequest{}, ErrAccessRequestRateLimited
 	}
 	var r AccessRequest
+	var admins []Member
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		created, createErr := s.d.Requests.Create(ctx, workspaceID, vaultID, a.UserID, message)
 		if createErr != nil {
@@ -240,12 +244,21 @@ func (s *AccessRequestService) Create(ctx context.Context, workspaceID, vaultID 
 		if r, createErr = s.d.Requests.Get(ctx, workspaceID, created.ID); createErr != nil {
 			return createErr
 		}
-		return s.record(ctx, &r, a.UserID, AuditAccessRequested, map[string]any{metaMessage: r.Message})
+		if recordErr := s.record(ctx, &r, a.UserID, AuditAccessRequested, map[string]any{metaMessage: r.Message}); recordErr != nil {
+			return recordErr
+		}
+		if admins, createErr = s.d.Access.d.Grants.ListFullAccess(ctx, workspaceID); createErr != nil {
+			return createErr
+		}
+		return s.d.Notifications.Notify(ctx, &NewNotification{
+			Kind: NotifyAccessRequested, WorkspaceID: &r.WorkspaceID, ActorID: &r.RequesterID, SubjectID: &r.ID,
+			Data: NotificationData{VaultID: &r.VaultID, VaultName: r.VaultName, RequestID: &r.ID},
+		}, memberIDs(admins)...)
 	})
 	if err != nil {
 		return AccessRequest{}, err
 	}
-	s.notifyAdmins(ctx, &r, a.UserID)
+	s.emailAdmins(ctx, &r, a.UserID, admins)
 	return r, nil
 }
 
@@ -316,14 +329,17 @@ func (s *AccessRequestService) Approve(ctx context.Context, workspaceID, id uuid
 		}); txErr != nil {
 			return txErr
 		}
-		return s.record(ctx, &r, a.UserID, AuditAccessApproved, map[string]any{
+		if txErr := s.record(ctx, &r, a.UserID, AuditAccessApproved, map[string]any{
 			metaExpiresAt: formatExpiry(access.expiresAt), "grantCreated": access.created,
-		})
+		}); txErr != nil {
+			return txErr
+		}
+		return s.notifyDecided(ctx, &r)
 	})
 	if err != nil {
 		return AccessRequest{}, err
 	}
-	s.notifyRequester(ctx, &r, a.UserID, AccessRequestEmailApproved)
+	s.emailRequester(ctx, &r, a.UserID, AccessRequestEmailApproved)
 	return r, nil
 }
 
@@ -368,7 +384,8 @@ func (s *AccessRequestService) grantRequested(ctx context.Context, r *AccessRequ
 }
 
 // Reject declines a pending request, with an optional reason the requester
-// sees.
+// sees. One who has left the workspace since isn't told: it's no longer
+// theirs to hear about.
 func (s *AccessRequestService) Reject(ctx context.Context, workspaceID, id uuid.UUID, reason string) (AccessRequest, error) {
 	a, err := requirePermission(ctx, workspaceID, PermManageVaultAccess)
 	if err != nil {
@@ -378,19 +395,36 @@ func (s *AccessRequestService) Reject(ctx context.Context, workspaceID, id uuid.
 		return AccessRequest{}, err
 	}
 	var r AccessRequest
+	var gone bool
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		var txErr error
+		pending, txErr := s.d.Requests.Get(ctx, workspaceID, id)
+		if txErr != nil {
+			return txErr
+		}
+		// Locked before deciding, like Approve, so they can't leave meanwhile.
+		_, txErr = s.d.Access.lockMember(ctx, workspaceID, pending.RequesterID)
+		if gone = errors.Is(txErr, ErrMemberNotFound); txErr != nil && !gone {
+			return txErr
+		}
 		if r, txErr = s.decide(ctx, workspaceID, id, &AccessRequestDecision{
 			Status: AccessRequestRejected, ReviewedBy: a.UserID, Reason: reason,
 		}); txErr != nil {
 			return txErr
 		}
-		return s.record(ctx, &r, a.UserID, AuditAccessRejected, map[string]any{"reason": reason})
+		if txErr := s.record(ctx, &r, a.UserID, AuditAccessRejected, map[string]any{"reason": reason}); txErr != nil {
+			return txErr
+		}
+		if gone {
+			return s.d.Notifications.Settle(ctx, NotifyAccessRequested, r.ID)
+		}
+		return s.notifyDecided(ctx, &r)
 	})
 	if err != nil {
 		return AccessRequest{}, err
 	}
-	s.notifyRequester(ctx, &r, a.UserID, AccessRequestEmailRejected)
+	if !gone {
+		s.emailRequester(ctx, &r, a.UserID, AccessRequestEmailRejected)
+	}
 	return r, nil
 }
 
@@ -416,7 +450,10 @@ func (s *AccessRequestService) Withdraw(ctx context.Context, workspaceID, id uui
 		if r, getErr = s.d.Requests.Get(ctx, workspaceID, id); getErr != nil {
 			return getErr
 		}
-		return s.record(ctx, &r, a.UserID, AuditAccessWithdrawn, nil)
+		if recErr := s.record(ctx, &r, a.UserID, AuditAccessWithdrawn, nil); recErr != nil {
+			return recErr
+		}
+		return s.d.Notifications.Settle(ctx, NotifyAccessRequested, r.ID)
 	})
 	return r, err
 }
@@ -447,15 +484,30 @@ func (s *AccessRequestService) workspaceName(ctx context.Context, userID, worksp
 	return ws.Name
 }
 
-// notifyAdmins emails the workspace's owner and admins about a new request.
-func (s *AccessRequestService) notifyAdmins(ctx context.Context, r *AccessRequest, requesterID uuid.UUID) {
-	admins, err := s.d.Access.d.Grants.ListFullAccess(ctx, r.WorkspaceID)
-	if err != nil {
-		s.d.Log.Warn("access request: list admins to notify", zap.Error(err))
-		return
+// notifyDecided tells the requester in the app, and settles what the
+// reviewers were told: there's nothing left to review.
+func (s *AccessRequestService) notifyDecided(ctx context.Context, r *AccessRequest) error {
+	if err := s.d.Notifications.Settle(ctx, NotifyAccessRequested, r.ID); err != nil {
+		return err
 	}
+	return s.d.Notifications.Notify(ctx, &NewNotification{
+		Kind: NotifyAccessDecided, WorkspaceID: &r.WorkspaceID, SubjectID: &r.ID,
+		Data: NotificationData{
+			VaultID: &r.VaultID, VaultName: r.VaultName, RequestID: &r.ID,
+			Decision: string(r.Status), Reason: r.RejectionReason, ExpiresAt: r.GrantExpiresAt,
+		},
+	}, r.RequesterID)
+}
+
+// emailAdmins emails the workspace's owner and admins about a new request,
+// but for those who turned that email off.
+func (s *AccessRequestService) emailAdmins(ctx context.Context, r *AccessRequest, requesterID uuid.UUID, admins []Member) {
+	muted := s.d.Notifications.MutedEmails(ctx, NotifyAccessRequested, memberIDs(admins)...)
 	wsName := s.workspaceName(ctx, requesterID, r.WorkspaceID)
 	for i := range admins {
+		if muted[admins[i].UserID] {
+			continue
+		}
 		s.send(ctx, &AccessRequestEmail{
 			Kind: AccessRequestEmailNew, To: admins[i].Email, RequesterEmail: r.RequesterEmail,
 			VaultID: r.VaultID, VaultName: r.VaultName, WorkspaceName: wsName,
@@ -463,8 +515,12 @@ func (s *AccessRequestService) notifyAdmins(ctx context.Context, r *AccessReques
 	}
 }
 
-// notifyRequester emails the requester the decision.
-func (s *AccessRequestService) notifyRequester(ctx context.Context, r *AccessRequest, reviewerID uuid.UUID, kind AccessRequestEmailKind) {
+// emailRequester emails the requester the decision, unless they turned that
+// email off.
+func (s *AccessRequestService) emailRequester(ctx context.Context, r *AccessRequest, reviewerID uuid.UUID, kind AccessRequestEmailKind) {
+	if s.d.Notifications.MutedEmails(ctx, NotifyAccessDecided, r.RequesterID)[r.RequesterID] {
+		return
+	}
 	s.send(ctx, &AccessRequestEmail{
 		Kind: kind, To: r.RequesterEmail, RequesterEmail: r.RequesterEmail, VaultID: r.VaultID,
 		VaultName: r.VaultName, WorkspaceName: s.workspaceName(ctx, reviewerID, r.WorkspaceID),

@@ -11,6 +11,9 @@ import type {
   WorkspaceRole,
 } from "@/types";
 
+/** Which invite: by its link's token, or by id from a notification (Slice 10.1). */
+export type InviteRef = { token: string } | { inviteId: string };
+
 export interface CreateWorkspaceInput {
   name: string;
   /** Optional; the API derives one from the name when omitted. */
@@ -76,17 +79,17 @@ export const workspaceService = {
     await apiClient.delete(`/workspaces/${id}/invites/${inviteId}`);
   },
 
-  /** What an invite link offers the signed-in user. The token goes in the body. */
-  async inspectInvite(token: string): Promise<InviteView> {
-    const response = await apiClient.post<ApiResponse<InviteView>>("/invites/inspect", { token });
+  /** What an invite offers the signed-in user. The token goes in the body. */
+  async inspectInvite(invite: InviteRef): Promise<InviteView> {
+    const response = await apiClient.post<ApiResponse<InviteView>>("/invites/inspect", invite);
     return response.data.data as InviteView;
   },
 
   /** Join the workspace an invite is for. */
-  async acceptInvite(token: string): Promise<{ workspaceId: string; role: WorkspaceRole }> {
+  async acceptInvite(invite: InviteRef): Promise<{ workspaceId: string; role: WorkspaceRole }> {
     const response = await apiClient.post<
       ApiResponse<{ workspaceId: string; role: WorkspaceRole }>
-    >("/invites/accept", { token });
+    >("/invites/accept", invite);
     return response.data.data as { workspaceId: string; role: WorkspaceRole };
   },
 

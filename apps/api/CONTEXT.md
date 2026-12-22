@@ -217,6 +217,7 @@ Cron jobs (registered in `internal/worker/scheduler/`):
 - `0 0 * * *` — Expiry check
 - `0 2 * * *` — Purge deleted secrets
 - `0 8 * * 1` — Weekly digest
+- `CRON_PURGE_SCHEDULE` — Purge expired tokens, ended share links and notifications over 90 days old
 - `*/5 * * * *` — Usage view refresh
 - `*/1 * * * *` — TTL grant check
 

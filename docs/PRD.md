@@ -437,7 +437,7 @@ Common metadata on all secrets (plaintext — not sensitive, used for display an
 
 - `expires_at` optional and custom per-secret — no system default
 - Daily cron at 00:00 UTC transitions secrets past their `expires_at` to `status = expired`
-- 7 days before expiry: email to the workspace's owners and admins (Slice 5.3); in-app notifications come with Milestone 10
+- 7 days before expiry: email to the workspace's owners and admins (Slice 5.3), and a notification in the app (Slice 10.1)
 - Expired secrets remain readable by authorised users (UI shows a banner) but access requests against them are blocked
 - Expired secrets are not auto-deleted
 
@@ -483,12 +483,17 @@ stateDiagram-v2
 
 ### 11.3 Notifications Triggered
 
-| Event             | In-app (M10)      | Email             |
-| ----------------- | ----------------- | ----------------- |
-| Request submitted | All online admins | All admins        |
-| Request approved  | Requesting member | Requesting member |
-| Request rejected  | Requesting member | Requesting member |
-| TTL grant expired | Affected member   | Affected member   |
+| Event             | In-app (Slice 10.1) | Email (unless turned off) |
+| ----------------- | ------------------- | ------------------------- |
+| Request submitted | Owner and admins    | Owner and admins          |
+| Request approved  | Requesting member   | Requesting member         |
+| Request rejected  | Requesting member   | Requesting member         |
+| TTL grant ending  | Affected member     | Affected member           |
+| TTL grant expired | Affected member     | Affected member           |
+
+Secrets about to expire, invitations, role changes and two-factor resets
+notify the same way. Each person chooses per kind whether it also comes by
+email; the two-factor reset email always does (ADR-073).
 
 ---
 
@@ -560,7 +565,7 @@ created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 ## 13. Live Updates
 
 There is no live channel yet: the web app polls what can change under it
-(the access-request badge and the dashboard's counts every minute) and
+(the notification bell, the access-request badge and the dashboard's counts every minute) and
 refetches a view when it is opened again.
 
 Live updates are planned as Slice 10.5: notifications and on-screen changes
@@ -585,6 +590,7 @@ service and was dropped (MILESTONES.md, "Changes from the original plan").
 | Invite                          | Admin sends invite          | Invited email address    |
 | Member joined                   | Invite accepted             | Org admins               |
 | Member removed                  | Admin removes member        | Removed member           |
+| Role changed                    | Role change or transfer     | The person               |
 | Access request submitted        | Member submits              | All org admins           |
 | Access request approved         | Admin approves              | Requesting member        |
 | Access request rejected         | Admin rejects               | Requesting member        |

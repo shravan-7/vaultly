@@ -230,6 +230,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 | Tied to    | Specific email address: it must equal the signed-in user's (case-insensitive), and that address must be verified |
 | Storage    | SHA-256 hash in `workspace_invites.token_hash` (a high-entropy token gains nothing from bcrypt; ADR-043) |
 | Transport  | In the email link's URL fragment (`/invite#token=…`), then only in request bodies (`POST /invites/inspect`, `/invites/accept`) |
+| By id      | A notification names the invite by its id instead (ADR-073). The id isn't a secret: it works only for an account whose verified address is the invited one, and is a 404 for anyone else |
 | Disclosure | Inspect (signed in, with the token) shows the invited address masked (`n***@example.com`) and whether it's the caller's; a dead or unknown link is one 404 |
 | Pacing     | 20 invite emails per workspace and 30 per inviter per hour; refused invites don't count |
 

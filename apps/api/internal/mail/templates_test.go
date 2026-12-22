@@ -21,7 +21,7 @@ func TestRender_Golden(t *testing.T) {
 	data := Data{
 		Link: "https://app.vaultly.test/verify-email#token=abc123", ExpiresIn: "24 hours",
 		// Invitations only; the other templates ignore them.
-		InviterName: "Grace <Hopper>", InviterEmail: "grace@example.com", WorkspaceName: "Acme & Co", Role: "admin",
+		InviterName: "Grace <Hopper>", InviterEmail: "grace@example.com", WorkspaceName: "Acme & Co", Role: "admin", PreviousRole: "member",
 		// Access requests only.
 		VaultName: "Prod <DB>", RequesterEmail: "sam@example.com", Until: "until 9 Dec 2026, 10:00 UTC",
 		Reason: "Use <staging> instead",

@@ -393,10 +393,13 @@ func (h *SecretHandler) Tags(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusOK, out)
 }
 
+// queryTrue is how a query parameter turns something on.
+const queryTrue = "true"
+
 // wantsReveal reports ?reveal=true: the only way values leave the server.
 func wantsReveal(r *http.Request) bool {
 	q := r.URL.Query()
-	return q.Get("reveal") == "true"
+	return q.Get("reveal") == queryTrue
 }
 
 // Extend handles POST /vaults/{id}/secrets/{sid}/extend: the expiry moves
