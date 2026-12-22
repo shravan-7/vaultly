@@ -43,7 +43,8 @@ test("a short grant expires, the member is locked out and requests again", async
   const { id } = ((await asked.json()) as { data: { id: string } }).data;
   const approved = await request.post(`${API_BASE}/access-requests/${id}/approve`, {
     data: { expiresAt: new Date(Date.now() + 12_000).toISOString() },
-    headers: ownerHeaders,
+    // Tokens are short here: the first one may have expired by now.
+    headers: { ...ownerHeaders, Authorization: `Bearer ${await apiToken(request, owner)}` },
   });
   expect(approved.status(), await approved.text()).toBe(200);
 
@@ -60,11 +61,8 @@ test("a short grant expires, the member is locked out and requests again", async
   expect(text).toContain('"Production"');
   expect(text).toContain(`/vaults/${vault}`);
 
-  // The page they left open finds out on its next request.
-  await page
-    .getByRole("link", { name: /Prod DB/ })
-    .first()
-    .click();
+  // The page they left open finds out by itself: the worker publishes too
+  // (Slice 10.5).
   await expect(page.getByText("Your access to this vault ended")).toBeVisible();
 
   // The worker marked the request expired.

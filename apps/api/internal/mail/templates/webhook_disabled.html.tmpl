@@ -1,0 +1,5 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">The webhook <strong>{{.WebhookName}}</strong> in the workspace <strong>{{.WorkspaceName}}</strong> stopped accepting deliveries, so Vaultly turned it off. Events since then haven't been sent to it. Check its latest deliveries, fix the receiver, then turn it on again.</p>
+{{template "button" (button .Link "See the webhook")}}
+{{template "footer" .}}

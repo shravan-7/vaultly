@@ -67,6 +67,9 @@ func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, userID, fami
 		UserAgent: pgtype.Text{String: userAgent, Valid: userAgent != ""},
 		FamilyID:  toPgUUID(familyID),
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.StoredRefreshToken{}, service.ErrAccountDisabled // the insert's only condition
+	}
 	if err != nil {
 		return service.StoredRefreshToken{}, err
 	}

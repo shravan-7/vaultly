@@ -46,8 +46,8 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 
 	asApp := func(sql string, args ...any) error {
 		return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, sql, args...)
-			return err
+			_, execErr := tx.Exec(ctx, sql, args...)
+			return execErr
 		})
 	}
 
@@ -59,6 +59,16 @@ func TestAppRole_CanWorkButCantRewriteHistory(t *testing.T) {
 	require.NoError(t, asApp(`SELECT count(*) FROM audit_logs`))
 	// The instance audit log is readable (Slice 9.3 shows it), no more.
 	require.NoError(t, asApp(`SELECT count(*) FROM instance_audit_logs`))
+	// It writes it only through the owner's function, as a live instance
+	// admin (Slice 9.3, ADR-071); anyone else is refused.
+	var adminID, otherID string
+	app.register(t, uniqueEmail()) // someone who isn't the admin
+	require.NoError(t, app.pool.QueryRow(ctx, `SELECT id::text FROM users WHERE kind = 'person' ORDER BY created_at LIMIT 1`).Scan(&adminID))
+	_, err = app.pool.Exec(ctx, `UPDATE users SET is_instance_admin = (id = $1) WHERE kind = 'person'`, adminID)
+	require.NoError(t, err)
+	require.NoError(t, app.pool.QueryRow(ctx, `SELECT id::text FROM users WHERE kind = 'person' AND id <> $1 LIMIT 1`, adminID).Scan(&otherID))
+	require.NoError(t, asApp(`SELECT record_instance_admin_action($1, 'user.enabled', $1, '{}')`, adminID))
+	require.Error(t, asApp(`SELECT record_instance_admin_action($1, 'user.enabled', $1, '{}')`, otherID), "not an admin")
 	require.NoError(t, asApp(`DELETE FROM revoked_access_tokens WHERE expires_at < now() - interval '1 day'`),
 		"the worker's token purge still works")
 	require.NoError(t, asApp(`DELETE FROM share_links WHERE expires_at < now() - interval '30 days'`),

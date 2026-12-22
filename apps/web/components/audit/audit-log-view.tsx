@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { can } from "@/lib/workspace/permissions";
 import { auditService, type AuditFilters } from "@/services/audit";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES, type AuditEntry } from "@/types";
-import { actionTone, describeEntry, resourceHref } from "./describe";
+import { actionLabel, actionTone, describeEntry, resourceHref } from "./describe";
 
 /**
  * AuditLogView - the workspace's append-only ledger
@@ -56,12 +56,6 @@ interface FilterState {
 }
 
 const EMPTY: FilterState = { actorId: "", action: "", resourceType: "", fromDate: "", toDate: "" };
-
-/** "secret.viewed" -> "Secret viewed": the filter speaks people, rows speak API. */
-function actionLabel(action: string): string {
-  const [noun = "", verb = ""] = action.split(".");
-  return `${noun.charAt(0).toUpperCase()}${noun.slice(1)} ${verb}`;
-}
 
 /** Local calendar days → the API's [from, to) instants. */
 function toApiFilters(f: FilterState): AuditFilters {
@@ -130,7 +124,7 @@ function Ledger() {
     <>
       <PageHeader
         title="Audit log"
-        description="Every opening and every change in this workspace, newest first. Entries are append-only: nothing here can be edited or removed."
+        description="Every opening and every change in this workspace, newest first. Nobody can edit or remove an entry; whoever runs this Vaultly may let old ones expire."
         actions={
           <>
             <button
@@ -231,7 +225,7 @@ function Ledger() {
       <div className="mt-6">
         {log.isPending ? (
           <div className="border-border h-64 animate-pulse rounded-lg border" aria-busy="true" />
-        ) : log.isError ? (
+        ) : log.isLoadingError ? (
           <LoadError what="the audit log" onRetry={() => void log.refetch()} />
         ) : entries.length === 0 ? (
           <EmptyState

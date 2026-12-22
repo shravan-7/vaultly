@@ -67,12 +67,16 @@ type Handlers struct {
 	Export *handler.VaultExportHandler
 	// Import serves imports into a vault (Slice 9.1).
 	Import *handler.ImportHandler
+	// Admin serves the admin area, /admin (Slice 9.3, ADR-071).
+	Admin  *handler.AdminHandler
 	Invite *handler.InviteHandler
 	Member *handler.MemberHandler
 	// Account serves account self-service (Slice 7.2).
 	Account *handler.AccountHandler
 	// Sessions serves the caller's active sessions (Slice 7.3).
 	Sessions *handler.SessionListHandler
+	// Notifications serves the notification center (Slice 10.1).
+	Notifications *handler.NotificationHandler
 	// Instance serves GET /instance: signup mode and setup (ADR-056).
 	Instance *handler.InstanceHandler
 	// Dashboard serves the dashboard's counts (Slice 7.5).
@@ -80,6 +84,10 @@ type Handlers struct {
 	// ServiceAccounts serves /service-accounts (Slice 8.1); nil leaves the
 	// routes unmounted.
 	ServiceAccounts *handler.ServiceAccountHandler
+	// Webhooks serves /webhooks (Slice 10.2); nil leaves it unmounted.
+	Webhooks *handler.WebhookHandler
+	// Live serves GET /events (Slice 10.5); nil leaves it unmounted.
+	Live *handler.LiveHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -193,7 +201,11 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 			r.Use(limits.User)
 			r.Get("/users/me", h.User.GetMe)
 			mountAccount(r, h.Account, g.reverified)
+			if h.Admin != nil {
+				r.Route("/admin", func(r chi.Router) { mountAdmin(r, h.Admin, g.reverified) })
+			}
 			mountSessions(r, h.Sessions)
+			mountNotifications(r, h.Notifications)
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
 			r.Post("/auth/logout-all", h.User.LogoutAll)
@@ -224,6 +236,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 		})
 
 		mountWorkspaceGroup(r, h, mw, limits, g)
+		mountLive(r, h.Live, mw, limits, g)
 
 		// Ping endpoint for testing
 		r.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
@@ -249,6 +262,17 @@ func mountWorkspaceGroup(r chi.Router, h *Handlers, mw Middleware, limits RateLi
 		r.Use(g.managerTwoFactor)
 		mountWorkspaceScoped(r, h, g.reverified)
 	})
+}
+
+// mountLive mounts the live updates of the current workspace (Slice 10.5,
+// ADR-077), behind the checks of any workspace route, for people only. The
+// time is noted first: access that changes while they run refuses the stream.
+func mountLive(r chi.Router, h *handler.LiveHandler, mw Middleware, limits RateLimits, g gates) {
+	if h == nil {
+		return
+	}
+	r.With(middleware.NoteStart, mw.Auth.RequireAuth(), limits.User, g.verified, mw.Workspace, g.managerTwoFactor).
+		Get("/events", h.Stream)
 }
 
 // mountPublic mounts the endpoints that need no account, under the per-IP
@@ -311,6 +335,26 @@ func mountAccount(r chi.Router, a *handler.AccountHandler, reverified func(http.
 	r.With(reverified).Delete("/users/me", a.Delete)
 }
 
+// mountAdmin mounts the admin area (Slice 9.3, ADR-071): people only, an
+// enabled instance admin with two-factor on. What changes an account needs
+// a recent re-verification, as resetting someone's two-factor did for the
+// operator (ADR-064).
+func mountAdmin(r chi.Router, a *handler.AdminHandler, reverified func(http.Handler) http.Handler) {
+	r.Use(a.RequireAdmin)
+	r.Get("/users", a.ListUsers)
+	r.Get("/settings", a.Settings)
+	r.Get("/audit", a.Audit)
+	r.Post("/users/{id}/verification", a.ResendVerification)
+	r.Group(func(r chi.Router) {
+		r.Use(reverified)
+		r.Post("/users/{id}/disable", a.Disable)
+		r.Post("/users/{id}/enable", a.Enable)
+		r.Post("/users/{id}/two-factor-reset", a.ResetTwoFactor)
+		r.Put("/users/{id}/admin", a.Promote)
+		r.Delete("/users/{id}/admin", a.Demote)
+	})
+}
+
 // mountSessions mounts the caller's active sessions (Slice 7.3, ADR-063).
 // Signing sessions out protects the account, so it needs no
 // re-verification.
@@ -319,6 +363,19 @@ func mountSessions(r chi.Router, s *handler.SessionListHandler) {
 	r.Post("/users/me/sessions/sign-out-others", s.SignOutOthers)
 	r.Delete("/users/me/sessions/{id}", s.SignOut)
 	r.Put("/users/me/preferences", s.SetPreferences)
+}
+
+// mountNotifications mounts the caller's notification center (Slice 10.1,
+// ADR-073), across all their workspaces, if there is one.
+func mountNotifications(r chi.Router, n *handler.NotificationHandler) {
+	if n == nil {
+		return
+	}
+	r.Get("/users/me/notifications", n.List)
+	r.Post("/users/me/notifications/read-all", n.MarkAllRead)
+	r.Post("/users/me/notifications/{id}/read", n.MarkRead)
+	r.Get("/users/me/notification-preferences", n.Preferences)
+	r.Put("/users/me/notification-preferences", n.SetPreference)
 }
 
 // mountPublicAuth mounts the /auth routes that need no session: signing in
@@ -521,6 +578,20 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 		r.Delete("/service-accounts/{id}", h.ServiceAccounts.Delete)
 		r.With(reverified).Post("/service-accounts/{id}/tokens", h.ServiceAccounts.CreateToken)
 		r.Delete("/service-accounts/{id}/tokens/{tokenId}", h.ServiceAccounts.RevokeToken)
+	}
+
+	// Webhooks (Slice 10.2, ADR-074): owners and admins. Choosing where a
+	// workspace's events go is like exporting its audit log, so it needs
+	// recent re-verification.
+	if h.Webhooks != nil {
+		r.Get("/webhooks", h.Webhooks.List)
+		r.With(reverified).Post("/webhooks", h.Webhooks.Create)
+		r.Get("/webhooks/{id}", h.Webhooks.Get)
+		r.With(reverified).Patch("/webhooks/{id}", h.Webhooks.Update)
+		r.Delete("/webhooks/{id}", h.Webhooks.Delete)
+		r.With(reverified).Post("/webhooks/{id}/rotate-secret", h.Webhooks.RotateSecret)
+		r.Post("/webhooks/{id}/test", h.Webhooks.Test)
+		r.Post("/webhooks/{id}/deliveries/{deliveryId}/redeliver", h.Webhooks.Redeliver)
 	}
 }
 

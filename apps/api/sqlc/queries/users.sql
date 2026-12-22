@@ -14,16 +14,22 @@ WHERE id = $1
 LIMIT 1;
 
 -- name: CreateUser :one
-INSERT INTO users (email, password_hash, full_name)
-VALUES ($1, $2, $3)
+-- The instance's first live account is its admin (Slice 9.3, ADR-071).
+-- Signups are serialized (LockSignups), so two can't both be first.
+INSERT INTO users (email, password_hash, full_name, is_instance_admin)
+VALUES ($1, $2, $3, NOT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL))
 RETURNING *;
 
 -- name: CreateRefreshToken :one
 -- family_id is the session (ADR-051): new for a sign-in, carried over on
 -- rotation, and with it when the session began (Slice 7.3).
+-- A disabled account (Slice 9.3) gets no session: no row is inserted, so
+-- every way in (password, a provider, two-factor, the CLI, refresh) stops
+-- here.
 INSERT INTO refresh_tokens (user_id, token_hash, expires_at, ip_address, user_agent, family_id, session_started_at)
-VALUES ($1, $2, $3, $4, $5, $6,
-        COALESCE((SELECT min(f.session_started_at) FROM refresh_tokens f WHERE f.user_id = $1 AND f.family_id = $6), now()))
+SELECT $1, $2, $3, $4, $5, $6,
+       COALESCE((SELECT min(f.session_started_at) FROM refresh_tokens f WHERE f.user_id = $1 AND f.family_id = $6), now())
+WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND u.disabled_at IS NOT NULL)
 RETURNING *;
 
 -- Returns the row for a hash REGARDLESS of revoked/expired state. The

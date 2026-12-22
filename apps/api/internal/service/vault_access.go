@@ -207,7 +207,10 @@ type VaultAccessDeps struct {
 	// Mailer and Log serve the expiry job (Slice 3.3); the API leaves
 	// Mailer nil.
 	Mailer VaultAccessMailer
-	Log    *zap.Logger
+	// Notifications, when set, has the job tell people in the app too, and
+	// leave out the emails they turned off (Slice 10.1).
+	Notifications *NotificationService
+	Log           *zap.Logger
 }
 
 // VaultAccessService grants and revokes vault access (Slice 3.1). Owners and
@@ -429,7 +432,7 @@ func revokeShareLinks(ctx context.Context, links ShareLinkRevoker, audit AuditRe
 	}
 	for i := range revoked {
 		if err := audit.Record(ctx, shareLinkEvent(&revoked[i], actorID, "", AuditShareLinkRevoked, map[string]any{
-			metaViewCount: revoked[i].ViewCount, "reason": reason, "createdBy": createdBy.String(),
+			metaViewCount: revoked[i].ViewCount, metaReason: reason, "createdBy": createdBy.String(),
 		})); err != nil {
 			return 0, err
 		}

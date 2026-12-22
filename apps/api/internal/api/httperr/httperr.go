@@ -66,7 +66,26 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromDeviceLoginError,
+	fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
+}
+
+// fromInstanceAdminError maps the admin area's errors (Slice 9.3, ADR-071).
+func fromInstanceAdminError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrAccountDisabled):
+		return apperrors.New(apperrors.ErrAccountDisabled, "This account is disabled. Ask an administrator of this Vaultly instance.", http.StatusForbidden)
+	case errors.Is(err, service.ErrNotInstanceAdmin):
+		return apperrors.Forbidden("Only an instance admin can do this.")
+	case errors.Is(err, service.ErrAdminSelf):
+		return apperrors.Forbidden("You can't do this to your own account. Another admin can.")
+	case errors.Is(err, service.ErrTargetIsAdmin):
+		return apperrors.Conflict("This person is an instance admin. Remove their admin role first.")
+	case errors.Is(err, service.ErrNoChange):
+		return apperrors.Conflict("The account is already so.")
+	case errors.Is(err, service.ErrNoSecondFactor):
+		return apperrors.Conflict("This account has no two-factor to reset.")
+	}
+	return nil
 }
 
 // fromTwoFactorError maps the two-factor errors (Slice 4.2, ADR-049). A
@@ -428,6 +447,10 @@ func fromSignupError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrSignupInviteRequired, "This instance is invite-only. Sign up with the address your invitation was sent to.", http.StatusForbidden)
 	case errors.Is(err, service.ErrSignupDomainNotAllowed):
 		return apperrors.New(apperrors.ErrSignupDomainNotAllowed, "This instance only takes accounts from certain email domains.", http.StatusForbidden)
+	case errors.Is(err, service.ErrSSORequired):
+		// Single sign-on (ADR-072): refusing a password, another provider,
+		// a new account that isn't the provider's, or unlinking it.
+		return apperrors.New(apperrors.ErrSSORequired, "This account signs in through single sign-on, which this instance requires.", http.StatusForbidden)
 	}
 	return nil
 }
@@ -455,6 +478,35 @@ func fromServiceAccountError(err error) *apperrors.AppError {
 	return nil
 }
 
+// fromWebhookError maps the webhook errors (Slice 10.2, ADR-074).
+func fromWebhookError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrWebhookNotFound):
+		return apperrors.NotFound("Webhook not found.")
+	case errors.Is(err, service.ErrWebhookName):
+		return apperrors.ValidationError(fmt.Sprintf("Give the webhook a name of up to %d characters.", service.WebhookNameMax), "name")
+	case errors.Is(err, service.ErrWebhookURL):
+		return apperrors.ValidationError("Enter a full https:// URL, without a user name, password or #fragment.", "url")
+	case errors.Is(err, service.ErrWebhookAddress):
+		return apperrors.ValidationError("Webhooks can't reach this address. Whoever runs this Vaultly can allow its network with WEBHOOK_ALLOWED_NETWORKS.", "url")
+	case errors.Is(err, service.ErrWebhookEvents):
+		return apperrors.ValidationError("Choose at least one event from the list.", "events")
+	case errors.Is(err, service.ErrWebhookFormat):
+		return apperrors.ValidationError("Choose json, slack, discord or teams.", "format")
+	case errors.Is(err, service.ErrWebhookUnsigned):
+		return apperrors.Conflict("Chat webhooks aren't signed, so there's no secret to replace.")
+	case errors.Is(err, service.ErrWebhookLimit):
+		return apperrors.Conflict(fmt.Sprintf("A workspace has at most %d webhooks. Delete one first.", service.WebhookMaxPerSpace))
+	case errors.Is(err, service.ErrWebhookDeliveryNotFound):
+		return apperrors.NotFound("Delivery not found.")
+	case errors.Is(err, service.ErrWebhookDeliveryPending):
+		return apperrors.Conflict("This delivery is still being sent.")
+	case errors.Is(err, service.ErrWebhookOff):
+		return apperrors.Conflict("The webhook is off. Turn it on first.")
+	}
+	return nil
+}
+
 // fromDeviceLoginError maps the CLI's browser sign-in (Slice 8.2, ADR-066).
 // Polling answers are 400s with RFC 8628's codes, which the CLI acts on.
 func fromDeviceLoginError(err error) *apperrors.AppError {
@@ -471,4 +523,18 @@ func fromDeviceLoginError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrExpiredToken, "The sign-in code expired. Run vaultly login again.", http.StatusBadRequest)
 	}
 	return nil
+}
+
+// fromNotificationError maps the notification center (Slice 10.1).
+func fromNotificationError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrNotificationNotFound):
+		return apperrors.NotFound("Notification not found.")
+	case errors.Is(err, service.ErrInvalidNotificationKind):
+		return apperrors.ValidationError("Unknown notification kind.", "kind")
+	case errors.Is(err, service.ErrNotificationEmailRequired):
+		return apperrors.ValidationError("This email can't be turned off.", "email")
+	default:
+		return nil
+	}
 }

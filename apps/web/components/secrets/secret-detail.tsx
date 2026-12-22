@@ -50,7 +50,14 @@ export function SecretDetail({ vaultId, secretId }: { vaultId: string; secretId:
 }
 
 function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
-  const { data: secret, isPending, isError, error, refetch } = useSecret(vault.id, secretId);
+  const {
+    data: secret,
+    isPending,
+    isError,
+    isLoadingError,
+    error,
+    refetch,
+  } = useSecret(vault.id, secretId);
   // The tab names the secret once it loads; until then the route's own
   // title ("Secret | Vaultly") stands.
   useDocumentTitle(secret?.label);
@@ -73,31 +80,30 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
       </>
     );
   }
-  if (isError) {
+  if (isError && getErrorCode(error) === "not_found") {
     return (
       <>
         {back}
-        {getErrorCode(error) === "not_found" ? (
-          <EmptyState
-            icon={KeyRound}
-            title="Secret not found"
-            description="It isn't in this vault. It may have been moved or the link is wrong."
-          />
-        ) : (
-          <LoadError what="this secret" onRetry={() => void refetch()} />
-        )}
+        <EmptyState
+          icon={KeyRound}
+          title="Secret not found"
+          description="It isn't in this vault. It may have been moved or the link is wrong."
+        />
+      </>
+    );
+  }
+  if (isLoadingError) {
+    return (
+      <>
+        {back}
+        <LoadError what="this secret" onRetry={() => void refetch()} />
       </>
     );
   }
   return (
     <>
       {back}
-      {/* Keyed so a new version or restore starts sealed again. */}
-      <SecretView
-        key={`${secret.id}:${secret.currentVersionNumber}:${secret.status}`}
-        vault={vault}
-        secret={secret}
-      />
+      <SecretView key={secret.id} vault={vault} secret={secret} />
     </>
   );
 }
@@ -109,27 +115,34 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const reveal = useRevealSecret(vault.id, secret.id);
   const trash = useTrashSecret(vault.id, secret.id);
   const restore = useRestoreSecret(vault.id, secret.id);
-  const [values, setValues] = useState<OpenedValues | null>(null);
+  const [opened, setOpened] = useState<{ values: OpenedValues; of: string } | null>(null);
   const [sealedAt, setSealedAt] = useState(0);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [extending, setExtending] = useState(false);
   const trashed = secret.status === "trashed";
+  // A new version or a restore seals the values again. Only them: someone
+  // else's change must not close a dialog showing a link that's shown once.
+  const state = `${secret.currentVersionNumber}:${secret.status}`;
+  const values = opened?.of === state ? opened.values : null;
   // What this role may do (ADR-042); the API enforces the same.
   const allowed = useCan();
 
   // Re-seal on a timer, and always on the way out.
   useEffect(() => {
-    if (!values) return;
-    const timer = setTimeout(() => setValues(null), RESEAL_AFTER_MS);
+    if (!opened) return;
+    const timer = setTimeout(() => setOpened(null), RESEAL_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [values]);
+  }, [opened]);
 
   const open = async () => {
     try {
       const revealed = await reveal.mutateAsync();
       setSealedAt(Date.now() + RESEAL_AFTER_MS);
-      setValues({ fields: revealed.fields ?? {}, customFields: revealed.customFields ?? [] });
+      setOpened({
+        values: { fields: revealed.fields ?? {}, customFields: revealed.customFields ?? [] },
+        of: state,
+      });
       toast.success("Open recorded", `${secret.label} — the entry is already in the audit log.`);
     } catch (err) {
       toast.error("Couldn't reveal the secret", getErrorMessage(err));
@@ -300,7 +313,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
               Viewers can&apos;t open values
             </span>
           ) : values ? (
-            <button type="button" className={buttonStyles.ghost} onClick={() => setValues(null)}>
+            <button type="button" className={buttonStyles.ghost} onClick={() => setOpened(null)}>
               <EyeOff size={14} strokeWidth={1.75} aria-hidden="true" />
               Hide
             </button>

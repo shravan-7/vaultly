@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
@@ -40,12 +41,15 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
+	"github.com/shravan-7/vaultly/internal/background"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
 	"github.com/shravan-7/vaultly/internal/devicelogin"
 	"github.com/shravan-7/vaultly/internal/export"
+	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/live"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -82,6 +86,11 @@ const (
 	testGitHubClientID     = "vaultly-test-github"
 	testGitHubClientSecret = "test-github-secret"
 	testGitHubRedirectURL  = "http://api.test/api/v1/auth/oauth/github/callback"
+	// The operator's OpenID Connect provider (Slice 9.4), a second fake.
+	testOIDCClientID     = "vaultly-test-oidc"
+	testOIDCClientSecret = "test-oidc-secret"
+	testOIDCRedirectURL  = "http://api.test/api/v1/auth/oauth/oidc/callback"
+	testOIDCName         = "Acme SSO"
 )
 
 // testApp is the shared, package-wide stack: a real router behind an
@@ -97,8 +106,11 @@ type testApp struct {
 	// buildRouter assembles another router over the same stack with its own
 	// auth rate-limit scope and budget (for the rate-limit tests).
 	buildRouter func(scope string, authLimit, userLimit int) http.Handler
-	db          *sqlc.Queries
-	logs        *observer.ObservedLogs
+	// liveInstance is another API instance: the same stack with its own hub
+	// and stream limit (Slice 10.5).
+	liveInstance func(h *live.Hub, streams int) http.Handler
+	db           *sqlc.Queries
+	logs         *observer.ObservedLogs
 
 	// mail records the account emails the stack sends instead of queueing
 	// them; cooldown is their per-account pacing, cleared by the request
@@ -119,6 +131,10 @@ type testApp struct {
 	// expiryWarnMail records the warning emails.
 	secretExpiry   *service.SecretExpiryService
 	expiryWarnMail *mock.SecretExpiryMailer
+	// notifications is the notification center (Slice 10.1); roleMail
+	// records the role change emails.
+	notifications *service.NotificationService
+	roleMail      *mock.RoleChangeMailer
 	// signup is the instance's signup policy (ADR-056); tests switch its
 	// rules and restore them.
 	signup *service.SignupPolicy
@@ -150,6 +166,11 @@ type testApp struct {
 	// github is the fake GitHub (Slice 4.7), served by githubSrv.
 	github    *fakegithub.Server
 	githubSrv *httptest.Server
+	// oidc is the fake OpenID Connect provider (Slice 9.4); sso holds
+	// accounts to it when a test turns SSO_REQUIRED on (ADR-072).
+	oidc    *fakeoidc.Provider
+	oidcURL string
+	sso     *service.SSOPolicy
 }
 
 // app holds the stack built in TestMain. It is nil if setup was skipped
@@ -246,7 +267,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		AppEnv:        config.AppEnvDevelopment,
 		JWTRefreshTTL: 24 * time.Hour,
 		// Where Google sign-in redirects the browser (Slice 4.6).
-		AppWebURL: testWebURL,
+		AppWebURL:       testWebURL,
+		OIDCDisplayName: testOIDCName,
 	}
 
 	userStore := postgres.NewUserStore(dbPool)
@@ -261,7 +283,11 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	core, logs := observer.New(zap.DebugLevel)
 	logger := zap.New(core)
-	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
+	// Live updates (Slice 10.5) run for the whole suite, as in production.
+	updates := live.NewPublisher(rdb, zap.NewNop())
+	hub := live.NewHub(rdb, zap.NewNop())
+	background.Start(updates.Run, hub.Run)
+	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger).WithLive(updates)
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor).WithEmailChanges(postgres.NewAccountStore(dbPool))
 	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions, refreshsuccessor.NewRedisStore(rdb))
 	// The real Redis-backed failed-login guard (ADR-027). Tests use unique
@@ -274,20 +300,28 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// (ADR-056).
 	signup := service.NewSignupPolicy(postgres.NewSignupStore(dbPool), transactor, service.SignupRules{Mode: service.SignupOpen})
 	userSvc.SetSignupPolicy(signup)
+	// Single sign-on, off until a test turns it on (ADR-072).
+	sso := service.NewSSOPolicy(postgres.NewOAuthStore(dbPool), false)
+	signup.SetSSO(sso)
+	userSvc.SetSSOPolicy(sso)
 
 	healthHandler := handler.NewHealthHandler(dbPool, &database.Redis{Client: rdb})
 	userHandler := handler.NewUserHandler(userSvc, refreshSvc, accessSvc, sessions, jwtManager, cfg, logger)
 	serviceAccounts := postgres.NewServiceAccountStore(dbPool)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc).
 		WithServiceTokens(service.NewServiceTokenAuthenticator(serviceAccounts))
-	auditStore := postgres.NewAuditStore(dbPool)
+	auditLog := postgres.NewAuditStore(dbPool)
+	auditStore := service.NewLiveAudit(auditLog, updates)
 	memberships := postgres.NewMembershipStore(dbPool)
 	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), memberships, auditStore, transactor)
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(dbPool), logger).WithLive(updates)
+	roleMail := mock.NewRoleChangeMailer()
 	inviteMailer := mock.NewInviteMailer()
 	inviteStore := postgres.NewInviteStore(dbPool)
 	inviteSvc := service.NewInviteService(&service.InviteDeps{
 		Invites: inviteStore, Workspaces: workspaceSvc, Members: memberships, Users: userStore,
 		Mailer: inviteMailer, Limiter: ratelimit.NewRedisStore(rdb), Audit: auditStore, Tx: transactor,
+		Notifications: notifications,
 	})
 	vaultStore := postgres.NewVaultStore(dbPool)
 	// A fresh random master key per run: nothing committed, and ciphertext
@@ -309,7 +343,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
 	// Active sessions and new-browser notices (Slice 7.3).
-	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, transactor, logger)
+	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, transactor, logger).WithLive(updates)
 	userHandler.WithSignInNotices(sessionListSvc)
 	reverifyMarks := mfachallenge.NewReverifyMarks(rdb)
 	reverifySvc := service.NewReverifyService(refreshSvc, reverifyMarks, twoFactorSvc)
@@ -322,7 +356,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	shareMail := mock.NewShareOpenedMailer()
 	expiryWarnMail := mock.NewSecretExpiryMailer()
 	secretExpiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(dbPool), transactor, auditStore, logger).
-		WithWarnings(postgres.NewSecretExpiryStore(dbPool), expiryWarnMail)
+		WithWarnings(postgres.NewSecretExpiryStore(dbPool), expiryWarnMail).
+		WithNotifications(notifications)
 	shareSvc := service.NewShareService(&service.ShareDeps{
 		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore,
 		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
@@ -333,12 +368,12 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	expiryMail := mock.NewVaultAccessMailer()
 	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
-		Mailer: expiryMail,
+		Mailer: expiryMail, Notifications: notifications,
 	})
 	accessMail := mock.NewAccessRequestMailer()
 	requestSvc := service.NewAccessRequestService(&service.AccessRequestDeps{
 		Requests: postgres.NewAccessRequestStore(dbPool), Access: vaultAccess, Workspaces: workspaceSvc,
-		Mailer: accessMail, Audit: auditStore, Tx: transactor,
+		Mailer: accessMail, Audit: auditStore, Tx: transactor, Notifications: notifications,
 	})
 	// Google sign-in (Slice 4.6) against a fake OpenID provider.
 	// The listener comes first: the provider needs its own URL (its
@@ -361,9 +396,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	fakeGitHub := fakegithub.New("http://"+githubListener.Addr().String(), testGitHubClientID, testGitHubClientSecret)
 	githubServer := &httptest.Server{Listener: githubListener, Config: &http.Server{Handler: fakeGitHub, ReadHeaderTimeout: 5 * time.Second}}
 	githubServer.Start()
+	fakeOIDC, oidcURL := startFakeOIDC(testOIDCClientID, testOIDCClientSecret)
 	oauthSvc := service.NewOAuthService(&service.OAuthDeps{
 		Providers: map[string]service.OAuthProvider{
-			service.ProviderGoogle: oauth.NewOIDC(oauth.Config{
+			service.ProviderGoogle: oauth.NewOIDC(&oauth.Config{
 				Issuer: oidcServer.URL, ClientID: testGoogleClientID, ClientSecret: testGoogleClientSecret,
 				RedirectURL: testGoogleRedirectURL,
 			}),
@@ -371,9 +407,13 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 				URL: githubServer.URL, APIURL: fakeGitHub.APIURL(), ClientID: testGitHubClientID,
 				ClientSecret: testGitHubClientSecret, RedirectURL: testGitHubRedirectURL,
 			}),
+			service.ProviderOIDC: oauth.NewOIDC(&oauth.Config{
+				Issuer: oidcURL, ClientID: testOIDCClientID, ClientSecret: testOIDCClientSecret,
+				RedirectURL: testOIDCRedirectURL,
+			}),
 		},
 		Flows: oauth.NewFlows(rdb), Accounts: postgres.NewOAuthStore(dbPool), Users: userStore,
-		Tx: transactor, Emails: accountEmails, Log: logger, Signup: signup,
+		Tx: transactor, Emails: accountEmails, Log: logger, Signup: signup, SSO: sso,
 	})
 	exportDir, err := os.MkdirTemp("", "vaultly-exports-")
 	if err != nil {
@@ -390,7 +430,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	memberSvc := service.NewMemberService(&service.MemberDeps{
 		Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
-		SavedFilters: postgres.NewSavedFilterStore(dbPool),
+		SavedFilters:  postgres.NewSavedFilterStore(dbPool),
+		Notifications: notifications, Mailer: roleMail, Log: logger,
 	})
 	// Account self-service (Slice 7.2).
 	accountSvc := service.NewAccountService(&service.AccountDeps{
@@ -398,32 +439,44 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Members: memberSvc, Links: shareLinks, Sessions: sessions, Emails: accountEmails, Hasher: hasher,
 		Audit: auditStore, Tx: transactor, Signup: signup, Log: logger,
 	})
+	adminSettings := handler.InstanceSettings(cfg, "test")
 	handlers := router.Handlers{
-		Account:     handler.NewAccountHandler(accountSvc, userHandler),
-		Sessions:    handler.NewSessionListHandler(sessionListSvc),
-		Instance:    handler.NewInstanceHandler(signup),
-		OAuth:       handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
-		Health:      healthHandler,
-		User:        userHandler,
-		TwoFactor:   handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
-		Reverify:    handler.NewReverifyHandler(reverifySvc),
-		Workspace:   handler.NewWorkspaceHandler(workspaceSvc),
-		Vault:       handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
-		Access:      handler.NewVaultAccessHandler(vaultAccess),
-		Requests:    handler.NewAccessRequestHandler(requestSvc),
-		Dashboard:   handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc)),
-		Secret:      secretHandler,
-		Version:     handler.NewSecretVersionHandler(secretSvc, secretHandler),
-		Audit:       handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
-		Share:       handler.NewShareHandler(shareSvc, logger),
-		SavedFilter: handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
-		Invite:      handler.NewInviteHandler(inviteSvc),
-		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
-		Import:      handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor), logger),
-		Member:      handler.NewMemberHandler(memberSvc),
+		Live:          handler.NewLiveHandler(hub, live.NewLimiter(rdb, 100), zap.NewNop()),
+		Account:       handler.NewAccountHandler(accountSvc, userHandler),
+		Sessions:      handler.NewSessionListHandler(sessionListSvc),
+		Notifications: handler.NewNotificationHandler(notifications),
+		Instance:      handler.NewInstanceHandler(signup),
+		OAuth:         handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
+		Health:        healthHandler,
+		User:          userHandler,
+		TwoFactor:     handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
+		Reverify:      handler.NewReverifyHandler(reverifySvc),
+		Workspace:     handler.NewWorkspaceHandler(workspaceSvc),
+		Vault:         handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor, notifications)),
+		Access:        handler.NewVaultAccessHandler(vaultAccess),
+		Requests:      handler.NewAccessRequestHandler(requestSvc),
+		Dashboard:     handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc)),
+		Secret:        secretHandler,
+		Version:       handler.NewSecretVersionHandler(secretSvc, secretHandler),
+		Audit:         handler.NewAuditHandler(service.NewAuditService(auditLog), logger),
+		Share:         handler.NewShareHandler(shareSvc, logger),
+		SavedFilter:   handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
+		Invite:        handler.NewInviteHandler(inviteSvc),
+		Export:        handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
+		Import:        handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor, notifications), logger),
+		Member:        handler.NewMemberHandler(memberSvc),
+		// The admin area (Slice 9.3): its store on the app's pool, as in
+		// production.
+		Admin: handler.NewAdminHandler(newInstanceAdmin(dbPool, userStore, auditStore, sessions, accountEmails, notifications, userSvc, transactor, logger), userSvc,
+			&adminSettings, func() jobs.Health { return jobs.ReadHealth(asynq.NewInspectorFromRedisClient(rdb)) }, logger),
 		ServiceAccounts: handler.NewServiceAccountHandler(
 			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),
 		),
+		// Webhooks (Slice 10.2): the tests' receivers are on the loopback.
+		Webhooks: handler.NewWebhookHandler(service.NewWebhookService(&service.WebhookDeps{
+			Store: postgres.NewWebhookStore(dbPool), Sealer: secretCipher, Policy: loopbackOnly, AllowHTTP: true,
+			Tx: transactor, Audit: auditStore,
+		})),
 		DeviceLogin: handler.NewDeviceLoginHandler(
 			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb)), userHandler, userSvc, cfg.AppWebURL,
 		),
@@ -440,7 +493,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// buildRouter assembles the real router over this stack with a real
 	// Redis-backed auth rate limiter. Access logger is a nop. enableDocs=false
 	// keeps the surface minimal.
-	buildRouter := func(scope string, authLimit, userLimit int) http.Handler {
+	setup := func(handlers *router.Handlers, scope string, authLimit, userLimit int) http.Handler {
 		store := ratelimit.NewRedisStore(rdb)
 		limits := router.RateLimits{
 			Auth: middleware.RateLimit(store, scope, authLimit, time.Minute, zap.NewNop()),
@@ -450,7 +503,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			TokenFailures: middleware.NewFailureBudget(store, scope+"-token-fail", authLimit, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
-			&handlers, mw, limits, zap.NewNop(),
+			handlers, mw, limits, zap.NewNop(),
 			config.DefaultTrustedProxies, []string{"https://example.com"}, false,
 		)
 		if err != nil {
@@ -458,8 +511,16 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		}
 		return r
 	}
+	buildRouter := func(scope string, authLimit, userLimit int) http.Handler {
+		return setup(&handlers, scope, authLimit, userLimit)
+	}
 
 	return &testApp{
+		liveInstance: func(h *live.Hub, streams int) http.Handler {
+			other := handlers
+			other.Live = handler.NewLiveHandler(h, live.NewLimiter(rdb, streams), zap.NewNop()).WithHeartbeat(200 * time.Millisecond)
+			return setup(&other, "live", 100_000, 100_000)
+		},
 		rdb:    rdb,
 		signup: signup,
 		// The suite's server: every auth request still runs through the real
@@ -481,6 +542,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		shareMail:      shareMail,
 		secretExpiry:   secretExpiry,
 		expiryWarnMail: expiryWarnMail,
+		notifications:  notifications,
+		roleMail:       roleMail,
 		client:         &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:        privB64,
 		jwtPub:         pubB64,
@@ -491,6 +554,9 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		google:         fakeGoogle,
 		googleSrv:      oidcServer,
 		github:         fakeGitHub,
+		oidc:           fakeOIDC,
+		oidcURL:        oidcURL,
+		sso:            sso,
 		githubSrv:      githubServer,
 	}
 }
@@ -856,4 +922,34 @@ func (q *exportQueueStub) last() (uuid.UUID, bool) {
 		return uuid.Nil, false
 	}
 	return q.ids[len(q.ids)-1], true
+}
+
+// newInstanceAdmin builds the admin area's service as cmd/api does.
+func newInstanceAdmin(db *database.Pool, users service.UserStore, audit service.AuditRecorder, sessions *service.SessionRevoker,
+	emails *service.AccountEmails, notifications *service.NotificationService, verification service.VerificationResender, tx service.Transactor, logger *zap.Logger,
+) *service.InstanceAdminService {
+	store := postgres.NewInstanceAdminStore(db)
+	return service.NewInstanceAdminService(&service.InstanceAdminDeps{
+		Users: users, Store: store, Sessions: sessions, Verification: verification, Tx: tx,
+		TwoFactor: service.NewTwoFactorResetService(&service.TwoFactorResetDeps{
+			Users: users, Store: store, Workspaces: postgres.NewWorkspaceStore(db), Sessions: sessions, Audit: audit, Tx: tx, Emails: emails, Log: logger,
+			Notifications: notifications,
+		}),
+	})
+}
+
+// startFakeOIDC serves a fake OpenID Connect provider for one client, and
+// returns it with its URL (its issuer). It runs until the process exits.
+func startFakeOIDC(clientID, secret string) (provider *fakeoidc.Provider, issuer string) {
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		log.Fatalf("integration harness: fake oidc listener: %v", err)
+	}
+	provider, err = fakeoidc.New("http://"+listener.Addr().String(), clientID, secret)
+	if err != nil {
+		log.Fatalf("integration harness: fake oidc: %v", err)
+	}
+	srv := &httptest.Server{Listener: listener, Config: &http.Server{Handler: provider, ReadHeaderTimeout: 5 * time.Second}}
+	srv.Start()
+	return provider, srv.URL
 }

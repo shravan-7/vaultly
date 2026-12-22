@@ -41,9 +41,10 @@ func (a *testApp) twoFactorReset() *service.TwoFactorResetService {
 	return service.NewTwoFactorResetService(&service.TwoFactorResetDeps{
 		Users: postgres.NewUserStore(pool), Store: postgres.NewTwoFactorResetStore(pool),
 		Workspaces: postgres.NewWorkspaceStore(pool), Sessions: sessions, Audit: postgres.NewAuditStore(pool),
-		Tx:     tx,
-		Emails: service.NewAccountEmails(postgres.NewSingleUseTokenStore(pool), a.mail, a.cooldown, zap.NewNop()),
-		Log:    zap.NewNop(),
+		Tx:            tx,
+		Emails:        service.NewAccountEmails(postgres.NewSingleUseTokenStore(pool), a.mail, a.cooldown, zap.NewNop()),
+		Log:           zap.NewNop(),
+		Notifications: a.notifications,
 	})
 }
 

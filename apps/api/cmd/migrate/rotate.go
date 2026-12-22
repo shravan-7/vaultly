@@ -65,16 +65,16 @@ func rotateKeys(args []string) error {
 			return fmt.Errorf("%w (what finished is kept; fix the cause and run again)", runErr)
 		}
 	}
-	versions, totp, err := rotation.Stale(ctx)
+	stale, err := rotation.Stale(ctx)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("rotate-keys: left on old keys: %d secret versions, %d TOTP secrets\n", versions, totp)
+	fmt.Printf("rotate-keys: left on old keys: %d secret versions, %d TOTP secrets, %d webhooks\n", stale.Versions, stale.TOTP, stale.Webhooks)
 	reportQueuedEmails(ctx, ring)
 	// Non-zero while anything is left, with -check too, so a script can
 	// wait on it before retiring an old key.
-	if versions+totp > 0 {
-		return fmt.Errorf("%w: %d values", errStillStale, versions+totp)
+	if stale.Total() > 0 {
+		return fmt.Errorf("%w: %d values", errStillStale, stale.Total())
 	}
 	return nil
 }

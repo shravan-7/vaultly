@@ -203,28 +203,58 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 | ------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `0 0 * * *`   | Expiry check          | Query secrets where `expires_at <= now()` and `status = active`; set `status = expired`; enqueue expiry warning emails             |
 | `0 2 * * *`   | Purge deleted secrets | Hard-delete secrets where `deleted_at` exceeds `TRASH_RETENTION_DAYS` (Slice 6.5)                                                  |
+| `0 2 * * *`   | Purge notifications   | Delete notifications older than 90 days (Slice 10.1), on `CRON_PURGE_SCHEDULE`                                                     |
+| `0 2 * * *`   | Purge deliveries      | Delete webhook deliveries, and webhooks deleted, over 30 days ago (Slice 10.2), on `CRON_PURGE_SCHEDULE`                           |
+| `0 2 * * *`   | Audit retention       | Delete audit entries older than `AUDIT_RETENTION_DAYS`, when it's set (Slice 10.4), on `CRON_PURGE_SCHEDULE`                       |
 | `0 8 * * 1`   | Weekly digest         | Aggregate workspace activity for the past 7 days; enqueue digest emails                                                            |
 | `*/1 * * * *` | TTL grant check       | Query `access_requests` where `grant_expires_at <= now()` and `status = approved`; revoke vault_membership; notify affected member |
+
+### Webhook Deliveries (Slice 10.2, ADR-074)
+
+Not an asynq job: the queue is the `webhook_deliveries` table. A trigger on
+`audit_logs` adds a row per subscribed webhook in the event's transaction;
+a loop in the worker (`service.WebhookDispatcher`) claims due rows every two
+seconds, sends them through `internal/webhook` (which refuses private
+addresses) and records the outcome.
+
+```
+event tx ── audit_logs row ── trigger ──▶ webhook_deliveries (pending)
+worker   ── claim (lease) ── sign ── POST ──▶ delivered | retry later | failed
+```
+
+### Audit Stream (Slice 10.4, ADR-076)
+
+Works the same way: while the operator has it on, triggers on `audit_logs`
+and `instance_audit_logs` add each entry to `audit_stream_queue`, and one
+worker at a time (`service.AuditStreamer`, holding an advisory lock) sends
+the oldest to the collector through `internal/auditstream`, in order, and
+removes them once it has them.
 
 ---
 
 ## 6. Live Updates
 
-There is no live channel today. The web app polls what can change under it:
-TanStack Query refetches the access-request badge, the dashboard's counts and
-similar views on an interval (usually a minute), and every view refetches
-when it is opened again.
+An open page hears that something changed within a second, and loads it again
+(Slice 10.5, ADR-077).
 
-Live updates are planned as Slice 10.5 (docs/MILESTONES.md): notifications
-and on-screen changes over **server-sent events**, authenticated like any
-request, with events published through **Redis pub/sub** so they reach a
-user on any API instance. Removing someone from a workspace or signing them
-out ends their stream at once, and the app works the same, a little later,
-while the stream is down.
+```
+change ── commit ── publish {workspace, topics} ──▶ Redis pub/sub
+every API instance (internal/live.Hub) ── its streams in that workspace ──▶
+GET /events (server-sent events): "vaults", "secrets", …
+browser (lib/live) ── invalidates those queries ──▶ ordinary API requests
+```
 
-The in-memory WebSocket hub this section once described was never built: it
-was written for a hosted service and would have tied the API to a single
-instance (MILESTONES.md, "Changes from the original plan").
+- **Events name topics, never what changed**, so a stream can't show what the
+  API would refuse. Topics only owners and admins may see go only to them.
+- **Publishing** hangs on the audit log: everything that changes a workspace is
+  recorded, and the recorder publishes the entry's topic after the commit
+  (`service.NewLiveAudit`). Notifications and sign-outs publish their own. The
+  worker does the same.
+- **Losing access ends the stream**: removal, a role change, signing out. The
+  browser opens another, through every check a request goes through. Each
+  stream also ends by itself after about five minutes.
+- **It's an extra.** The web app goes on polling (the bell, badges and counts
+  every minute), and an instance that loses Redis ends its streams.
 
 ---
 
@@ -447,7 +477,7 @@ Vaultly is designed for a **single-instance deployment** (one API container, one
 
 | Concern           | Today                                    | Scale-Out Path                                                                 |
 | ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| Live updates      | None yet; the web app polls              | Slice 10.5: server-sent events through Redis pub/sub, so any instance serves them |
+| Live updates      | Server-sent events through Redis pub/sub | Any instance serves any stream; Redis carries one small message per change |
 | Session state     | Stateless JWT; refresh token in Postgres | No change needed — already stateless                                           |
 | Job queue         | Single asynq worker                      | Multiple worker containers; asynq handles concurrent consumers via Redis       |
 | Rate limiting     | Redis-backed (already distributed)       | No change needed                                                               |

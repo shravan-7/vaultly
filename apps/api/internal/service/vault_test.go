@@ -17,7 +17,7 @@ func strPtr(s string) *string { return &s }
 
 func TestVaultCreate_NormalizesAndDefaults(t *testing.T) {
 	ctx := asOwner(context.Background())
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	ws, user := uuid.New(), uuid.New()
 
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "  Production ", Description: " creds  "})
@@ -35,7 +35,7 @@ func TestVaultCreate_NormalizesAndDefaults(t *testing.T) {
 
 func TestVaultCreate_Validation(t *testing.T) {
 	ctx := asOwner(context.Background())
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	ws, user := uuid.New(), uuid.New()
 
 	for _, bad := range []string{"", "  ", strings.Repeat("v", 65), "two\nlines"} {
@@ -53,7 +53,7 @@ func TestVaultCreate_Validation(t *testing.T) {
 // Names are unique within a workspace, never across workspaces.
 func TestVaultNames_UniquePerWorkspace(t *testing.T) {
 	ctx := asOwner(context.Background())
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	wsA, wsB, user := uuid.New(), uuid.New(), uuid.New()
 
 	_, err := svc.Create(ctx, wsA, user, service.VaultInput{Name: "Production"})
@@ -68,7 +68,7 @@ func TestVaultNames_UniquePerWorkspace(t *testing.T) {
 // found" there, never "forbidden", so ids don't leak across tenants.
 func TestVault_NoCrossWorkspaceAccess(t *testing.T) {
 	ctx := asOwner(context.Background())
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	wsA, wsB, user := uuid.New(), uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, wsA, user, service.VaultInput{Name: "Production"})
 	require.NoError(t, err)
@@ -89,7 +89,7 @@ func TestVault_NoCrossWorkspaceAccess(t *testing.T) {
 
 func TestVaultUpdate_Partial(t *testing.T) {
 	ctx := asOwner(context.Background())
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	ws, user := uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "Production", Description: "prod", Color: "#ef4444"})
 	require.NoError(t, err)
@@ -115,7 +115,7 @@ func TestVaultUpdate_Partial(t *testing.T) {
 
 func TestVaultList_SearchAndPaging(t *testing.T) {
 	ctx := asOwner(context.Background())
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	ws, user := uuid.New(), uuid.New()
 	for _, name := range []string{"Charlie", "alpha", "Bravo"} {
 		_, err := svc.Create(ctx, ws, user, service.VaultInput{Name: name, Description: "team " + strings.ToLower(name)})
@@ -140,7 +140,7 @@ func TestVaultList_SearchAndPaging(t *testing.T) {
 
 func TestVaultDelete(t *testing.T) {
 	ctx := asOwner(context.Background())
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	ws, user := uuid.New(), uuid.New()
 	v, err := svc.Create(ctx, ws, user, service.VaultInput{Name: "Production"})
 	require.NoError(t, err)

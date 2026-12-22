@@ -38,7 +38,7 @@ func newSecretFixture(t *testing.T) secretFixture {
 
 	vaults := mock.NewVaultStore()
 	audit := mock.NewAuditStore()
-	vaultSvc := service.NewVaultService(vaults, audit, mock.NewTransactor())
+	vaultSvc := service.NewVaultService(vaults, audit, mock.NewTransactor(), nil)
 	store := mock.NewSecretStore()
 	f := secretFixture{
 		svc:     service.NewSecretService(store, vaults, cipher, mock.NewTransactor(), audit),

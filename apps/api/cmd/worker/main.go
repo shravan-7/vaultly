@@ -14,13 +14,17 @@ import (
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
 
+	"github.com/shravan-7/vaultly/internal/auditstream"
+	"github.com/shravan-7/vaultly/internal/background"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/live"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/internal/webhook"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
@@ -54,9 +58,7 @@ func run() int {
 	defer logger.Sync(zapLog)
 
 	zapLog.Info("starting vaultly worker", zap.String("env", cfg.AppEnv))
-	for _, msg := range cfg.Deprecations {
-		zapLog.Warn("deprecated setting", zap.String("detail", msg))
-	}
+	logDeprecations(cfg, zapLog)
 
 	db, err := database.NewPool(context.Background(), cfg.DatabaseURL, cfg.DatabaseMaxOpenConns,
 		cfg.DatabaseMaxIdleConns, time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute)
@@ -80,11 +82,12 @@ func run() int {
 			zapLog.Warn("close task queue", zap.Error(closeErr))
 		}
 	}()
-	handlers, err := newHandlers(db, queue, cfg, zapLog)
+	handlers, loops, err := newHandlers(db, queue, cfg, zapLog)
 	if err != nil {
 		zapLog.Error("failed to set up task handlers", zap.Error(err))
 		return 1
 	}
+	defer background.Start(loops...)()
 
 	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
 	if err = srv.Start(jobs.NewMux(&handlers)); err != nil {
@@ -115,6 +118,12 @@ func run() int {
 	return 0
 }
 
+func logDeprecations(cfg *config.Config, log *zap.Logger) {
+	for _, msg := range cfg.Deprecations {
+		log.Warn("deprecated setting", zap.String("detail", msg))
+	}
+}
+
 // waitForSignal logs that the worker is running and blocks until SIGINT or
 // SIGTERM.
 func waitForSignal(cfg *config.Config, log *zap.Logger) {
@@ -124,6 +133,8 @@ func waitForSignal(cfg *config.Config, log *zap.Logger) {
 		zap.String("expiry_schedule", cfg.CronExpiryCheckSchedule),
 		zap.String("vault_access_schedule", cfg.CronVaultAccessSchedule),
 		zap.Int("trash_retention_days", cfg.TrashRetentionDays),
+		zap.Int("audit_retention_days", cfg.AuditRetentionDays),
+		zap.Bool("audit_stream", cfg.AuditStreamURL != ""),
 		zap.String("mail_driver", cfg.MailDriver),
 	)
 	quit := make(chan os.Signal, 1)
@@ -132,41 +143,107 @@ func waitForSignal(cfg *config.Config, log *zap.Logger) {
 	log.Info("worker shutting down...")
 }
 
-// newHandlers builds the services behind every task type.
-func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (jobs.Handlers, error) {
+// newHandlers builds the services behind every task type, and the loops that
+// run beside them: sending webhooks and streaming the audit log.
+func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (jobs.Handlers, []func(context.Context), error) {
 	email, err := newEmailDispatcher(cfg, log)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("email delivery: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("email delivery: %w", err)
 	}
-	vaultAccess, err := newVaultAccessExpiry(db, queue, cfg, log)
+	// What the jobs change shows in open pages at once (Slice 10.5).
+	rdb, err := database.NewRedis(context.Background(), cfg.RedisURL, cfg.RedisMaxRetries, cfg.RedisPoolSize)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("vault access expiry: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("live updates: %w", err)
+	}
+	updates := live.NewPublisher(rdb.Client, log)
+	vaultAccess, err := newVaultAccessExpiry(db, queue, updates, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("vault access expiry: %w", err)
 	}
 	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("master key: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("master key: %w", err)
 	}
 	expiryStore := postgres.NewSecretExpiryStore(db)
 	trash, err := service.NewTrashPurgeService(postgres.NewTrashPurgeStore(db),
 		time.Duration(cfg.TrashRetentionDays)*24*time.Hour, log)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("trash purge: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("trash purge: %w", err)
 	}
 	exports, err := newVaultExports(db, queue, cfg, log)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("vault exports: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("vault exports: %w", err)
+	}
+	webhooks, err := newWebhookDispatcher(db, queue, updates, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("webhooks: %w", err)
+	}
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates)
+	audit, err := newAuditPurge(db, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("audit retention: %w", err)
+	}
+	stream, err := newAuditStreamer(db, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("audit streaming: %w", err)
 	}
 	return jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
-		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), postgres.NewAuditStore(db), log).
-			WithWarnings(expiryStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL)),
-		ShareLinks:  service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
-		Email:       email,
-		VaultAccess: vaultAccess,
-		Trash:       trash,
-		Exports:     exports,
-		Log:         log,
-	}, nil
+		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), service.NewLiveAudit(postgres.NewAuditStore(db), updates), log).
+			WithWarnings(expiryStore, mail.NewOutbox(queue, cipher, cfg.AppWebURL)).
+			WithNotifications(notifications),
+		ShareLinks:    service.NewShareLinkPurgeService(postgres.NewShareLinkPurgeStore(db), log),
+		Email:         email,
+		VaultAccess:   vaultAccess,
+		Trash:         trash,
+		Exports:       exports,
+		Notifications: notifications,
+		Webhooks:      webhooks,
+		Audit:         audit,
+		Log:           log,
+	}, []func(context.Context){webhooks.Run, stream.Run, updates.Run}, nil
+}
+
+// newWebhookDispatcher builds what sends webhooks (Slice 10.2, ADR-074):
+// only to the public internet and the networks the operator allows.
+func newWebhookDispatcher(db *database.Pool, queue mail.Enqueuer, updates service.LivePublisher, cfg *config.Config, log *zap.Logger) (*service.WebhookDispatcher, error) {
+	ring, err := cfg.MasterKeyRing()
+	if err != nil {
+		return nil, fmt.Errorf("master key: %w", err)
+	}
+	return service.NewWebhookDispatcher(&service.WebhookDispatcherDeps{
+		Store: postgres.NewWebhookStore(db), Sealer: ring,
+		Sender:   webhook.NewSender(webhook.Policy{Allowed: cfg.WebhookAllowedNetworks}),
+		Managers: postgres.NewVaultGrantStore(db), Tx: postgres.NewTransactor(db), Audit: service.NewLiveAudit(postgres.NewAuditStore(db), updates),
+		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates),
+		Mailer:        mail.NewOutbox(queue, ring, cfg.AppWebURL), WebURL: cfg.AppWebURL, Log: log,
+	}), nil
+}
+
+// newAuditPurge builds the audit retention, or nothing when entries are kept
+// forever.
+func newAuditPurge(db *database.Pool, cfg *config.Config, log *zap.Logger) (jobs.AuditPurger, error) {
+	if cfg.AuditRetentionDays == 0 {
+		return nil, nil //nolint:nilnil // no retention is a setting, not a failure
+	}
+	return service.NewAuditPurgeService(postgres.NewAuditStreamStore(db), time.Duration(cfg.AuditRetentionDays)*24*time.Hour, log)
+}
+
+// newAuditStreamer builds what sends the audit log to the operator's
+// collector (Slice 10.4, ADR-076); without one it only turns the queue off.
+func newAuditStreamer(db *database.Pool, cfg *config.Config, log *zap.Logger) (*service.AuditStreamer, error) {
+	var sink service.AuditSink
+	if cfg.AuditStreamURL != "" {
+		name, value, _ := cfg.AuditStreamHeaderPair()
+		var err error
+		sink, err = auditstream.New(&auditstream.Config{
+			URL: cfg.AuditStreamURL, HeaderName: name, HeaderValue: value, CAFile: cfg.AuditStreamCAFile, WebURL: cfg.AppWebURL,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return service.NewAuditStreamer(postgres.NewAuditStreamStore(db), postgres.NewTransactor(db), sink, log), nil
 }
 
 // newVaultExports builds the export handlers (Slice 6.6): decrypting with
@@ -192,7 +269,7 @@ func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config,
 
 // newVaultAccessExpiry builds the vault_access:expire handler (Slice 3.3):
 // the vault access service, mailing through a sealing outbox.
-func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.VaultAccessService, error) {
+func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, updates service.LivePublisher, cfg *config.Config, log *zap.Logger) (*service.VaultAccessService, error) {
 	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
 		return nil, fmt.Errorf("master key: %w", err)
@@ -200,8 +277,9 @@ func newVaultAccessExpiry(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 	return service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: postgres.NewVaultStore(db), Members: postgres.NewMembershipStore(db),
 		Grants: postgres.NewVaultGrantStore(db), Links: postgres.NewShareLinkStore(db),
-		Audit: postgres.NewAuditStore(db), Tx: postgres.NewTransactor(db),
+		Audit: service.NewLiveAudit(postgres.NewAuditStore(db), updates), Tx: postgres.NewTransactor(db),
 		Mailer: mail.NewOutbox(queue, cipher, cfg.AppWebURL), Log: log,
+		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates),
 	}), nil
 }
 
@@ -265,6 +343,17 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	}
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeVaultExportsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register export purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeNotificationsTask(), retention); err != nil {
+		return nil, fmt.Errorf("register notification purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeWebhookDeliveriesTask(), retention); err != nil {
+		return nil, fmt.Errorf("register webhook delivery purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if cfg.AuditRetentionDays > 0 {
+		if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeAuditLogsTask(), retention); err != nil {
+			return nil, fmt.Errorf("register audit retention (%q): %w", cfg.CronPurgeSchedule, err)
+		}
 	}
 	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)

@@ -77,7 +77,8 @@ func (t *transactor) RunInTx(ctx context.Context, fn func(context.Context) error
 		}
 	}()
 
-	if fnErr := fn(withTx(ctx, tx)); fnErr != nil {
+	hooked, afterCommit := service.WithAfterCommit(ctx)
+	if fnErr := fn(withTx(hooked, tx)); fnErr != nil {
 		return fnErr
 	}
 
@@ -87,5 +88,6 @@ func (t *transactor) RunInTx(ctx context.Context, fn func(context.Context) error
 	}
 
 	committed = true
+	afterCommit()
 	return nil
 }

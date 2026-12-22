@@ -65,6 +65,27 @@ func (v *vaultAccessStub) ExpireGrants(context.Context) error {
 	return v.err
 }
 
+type notificationPurgerStub struct {
+	calls int
+	err   error
+}
+
+func (s *notificationPurgerStub) PurgeNotifications(context.Context) error {
+	s.calls++
+	return s.err
+}
+
+// Slice 10.1: the notification purge is routed, and retried when it fails.
+func TestMux_NotificationPurge(t *testing.T) {
+	stub := &notificationPurgerStub{}
+	mux := jobs.NewMux(&jobs.Handlers{Notifications: stub})
+	require.Equal(t, jobs.TypePurgeNotifications, jobs.NewPurgeNotificationsTask().Type())
+	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewPurgeNotificationsTask()))
+	assert.Equal(t, 1, stub.calls)
+	stub.err = errors.New("db down")
+	require.ErrorContains(t, mux.ProcessTask(context.Background(), jobs.NewPurgeNotificationsTask()), "db down")
+}
+
 func TestPurgeTask_HasPurgeType(t *testing.T) {
 	task := jobs.NewPurgeExpiredTokensTask()
 	assert.Equal(t, jobs.TypePurgeExpiredTokens, task.Type())

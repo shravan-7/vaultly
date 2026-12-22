@@ -149,6 +149,7 @@ type OauthProvider string
 const (
 	OauthProviderGoogle OauthProvider = "google"
 	OauthProviderGithub OauthProvider = "github"
+	OauthProviderOidc   OauthProvider = "oidc"
 )
 
 func (e *OauthProvider) Scan(src interface{}) error {
@@ -392,6 +393,17 @@ type AuditLog struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
+type AuditStream struct {
+	OnlyRow bool `json:"only_row"`
+	Enabled bool `json:"enabled"`
+}
+
+type AuditStreamQueue struct {
+	ID            int64       `json:"id"`
+	AuditLogID    pgtype.UUID `json:"audit_log_id"`
+	InstanceLogID pgtype.UUID `json:"instance_log_id"`
+}
+
 type EmailChangeToken struct {
 	ID        pgtype.UUID        `json:"id"`
 	UserID    pgtype.UUID        `json:"user_id"`
@@ -420,6 +432,25 @@ type InstanceAuditLog struct {
 	TargetEmail  pgtype.Text        `json:"target_email"`
 	Metadata     []byte             `json:"metadata"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
+type Notification struct {
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Kind        string             `json:"kind"`
+	ActorID     pgtype.UUID        `json:"actor_id"`
+	SubjectID   pgtype.UUID        `json:"subject_id"`
+	Data        []byte             `json:"data"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ReadAt      pgtype.Timestamptz `json:"read_at"`
+}
+
+type NotificationPreference struct {
+	UserID    pgtype.UUID        `json:"user_id"`
+	Kind      string             `json:"kind"`
+	Email     bool               `json:"email"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type OauthAccount struct {
@@ -573,6 +604,8 @@ type User struct {
 	TotpLastStep          pgtype.Int8        `json:"totp_last_step"`
 	NotifyNewSignIn       bool               `json:"notify_new_sign_in"`
 	Kind                  string             `json:"kind"`
+	IsInstanceAdmin       bool               `json:"is_instance_admin"`
+	DisabledAt            pgtype.Timestamptz `json:"disabled_at"`
 }
 
 type UserBackupCode struct {
@@ -628,6 +661,41 @@ type VaultMembership struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	AccessRequestID pgtype.UUID        `json:"access_request_id"`
 	WarnedAt        pgtype.Timestamptz `json:"warned_at"`
+}
+
+type Webhook struct {
+	ID             pgtype.UUID        `json:"id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	Name           string             `json:"name"`
+	Host           string             `json:"host"`
+	ConfigEnc      string             `json:"config_enc"`
+	Events         []string           `json:"events"`
+	Enabled        bool               `json:"enabled"`
+	DisabledReason pgtype.Text        `json:"disabled_reason"`
+	FailingSince   pgtype.Timestamptz `json:"failing_since"`
+	UrlVersion     int32              `json:"url_version"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	Format         string             `json:"format"`
+}
+
+type WebhookDelivery struct {
+	ID             pgtype.UUID        `json:"id"`
+	WebhookID      pgtype.UUID        `json:"webhook_id"`
+	AuditLogID     pgtype.UUID        `json:"audit_log_id"`
+	Event          string             `json:"event"`
+	Status         string             `json:"status"`
+	Attempts       int32              `json:"attempts"`
+	NextAttemptAt  pgtype.Timestamptz `json:"next_attempt_at"`
+	ClaimedUntil   pgtype.Timestamptz `json:"claimed_until"`
+	LastAttemptAt  pgtype.Timestamptz `json:"last_attempt_at"`
+	ResponseStatus pgtype.Int4        `json:"response_status"`
+	ResponseBody   pgtype.Text        `json:"response_body"`
+	Error          pgtype.Text        `json:"error"`
+	DurationMs     pgtype.Int4        `json:"duration_ms"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type Workspace struct {

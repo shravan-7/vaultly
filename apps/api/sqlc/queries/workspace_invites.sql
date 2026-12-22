@@ -76,6 +76,18 @@ JOIN workspaces w ON w.id = i.workspace_id
 JOIN users u ON u.id = i.invited_by
 WHERE i.token_hash = @token_hash;
 
+-- name: GetInviteByID :one
+-- The same, by id: from a notification (Slice 10.1), for the account the
+-- invite's address belongs to.
+SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
+       i.accepted_at, i.revoked_at, i.created_at, i.token_hash,
+       w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
+       u.full_name AS inviter_name, u.email AS inviter_email
+FROM workspace_invites i
+JOIN workspaces w ON w.id = i.workspace_id
+JOIN users u ON u.id = i.invited_by
+WHERE i.id = @id;
+
 -- name: AcceptInvite :execrows
 -- Single-use under concurrency: only one request can match an open,
 -- unexpired invite, and only with its current token (a resend replaces it,

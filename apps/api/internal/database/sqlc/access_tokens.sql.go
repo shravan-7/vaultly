@@ -20,6 +20,13 @@ SELECT (
           AND u.access_tokens_revoked_at IS NOT NULL
           AND u.access_tokens_revoked_at >= $3::timestamptz
     )
+    -- Or the account is disabled (Slice 9.3): refused at once, whenever
+    -- the token was issued.
+    OR EXISTS (
+        SELECT 1 FROM users u
+        WHERE u.id = $2
+          AND u.disabled_at IS NOT NULL
+    )
     -- Or its session was signed out (Slice 7.3): the token's rti names the
     -- refresh token it was minted with, and signing out marks every row
     -- of the family.

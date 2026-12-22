@@ -16,12 +16,16 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
+	"github.com/shravan-7/vaultly/internal/background"
+	"github.com/shravan-7/vaultly/internal/buildinfo"
 	"github.com/shravan-7/vaultly/internal/config"
+	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/devicelogin"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/healthcheck"
 	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/live"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
@@ -32,6 +36,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
+	"github.com/shravan-7/vaultly/internal/webhook"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
@@ -97,8 +102,14 @@ func serve() {
 	queue := asynq.NewClient(redisOpt)
 	defer closeQueue(queue, zapLog)
 
-	svcs := newServices(db, rdb, queue, cfg, zapLog)
-	svcs.exports = newVaultExports(db, queue, cfg, zapLog)
+	// Live updates (Slice 10.5, ADR-077): what changes is published to
+	// Redis, and the hub hands it to this instance's streams.
+	updates := live.NewPublisher(rdb.Client, zapLog)
+	hub := live.NewHub(rdb.Client, zapLog)
+	defer background.Start(updates.Run, hub.Run)()
+
+	svcs := newServices(db, rdb, queue, updates, cfg, zapLog)
+	svcs.exports = newVaultExports(db, queue, svcs.recorder, cfg, zapLog)
 
 	// Initialize JWT manager for token generation. newJWTManager narrows config
 	// to just the fields the signer uses (see its doc comment).
@@ -108,6 +119,7 @@ func serve() {
 	}
 
 	handlers := newHandlers(&svcs, db, rdb, jwtManager, cfg, zapLog)
+	handlers.Live = handler.NewLiveHandler(hub, live.NewLimiter(rdb.Client, cfg.RateLimitStreams), zapLog)
 	mw := newMiddleware(&svcs, db, jwtManager, zapLog)
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
@@ -127,7 +139,13 @@ func serve() {
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
+	srv.RegisterOnShutdown(hub.Shutdown)
+	runServer(srv, zapLog)
+}
 
+// runServer serves until the process is told to stop, then finishes the
+// requests under way.
+func runServer(srv *http.Server, zapLog *zap.Logger) {
 	// Start server in a goroutine
 	go func() {
 		zapLog.Info("server listening", zap.String("addr", srv.Addr))
@@ -157,42 +175,71 @@ func serve() {
 // newHandlers builds the HTTP handlers. The health handler takes the DB pool
 // and Redis so /readyz can ping both; /healthz stays dependency-free.
 func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtManager *jwt.Manager, cfg *config.Config, log *zap.Logger) router.Handlers {
+	settings := handler.InstanceSettings(cfg, buildinfo.Version)
 	secretHandler := handler.NewSecretHandler(svcs.secrets, log)
 	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log).
 		WithTwoFactor(svcs.twoFactor).WithSignInNotices(svcs.sessionList)
 	return router.Handlers{
-		Health:      handler.NewHealthHandler(db, rdb),
-		Instance:    handler.NewInstanceHandler(svcs.signup),
-		User:        userHandler,
-		TwoFactor:   handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
-		Reverify:    handler.NewReverifyHandler(svcs.reverify),
-		OAuth:       handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log),
-		Workspace:   handler.NewWorkspaceHandler(svcs.workspaces),
-		Vault:       handler.NewVaultHandler(svcs.vaults),
-		Access:      handler.NewVaultAccessHandler(svcs.vaultAccess),
-		Requests:    handler.NewAccessRequestHandler(svcs.requests),
-		Secret:      secretHandler,
-		Version:     handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
-		Audit:       handler.NewAuditHandler(svcs.audit, log),
-		Share:       handler.NewShareHandler(svcs.shares, log),
-		SavedFilter: handler.NewSavedFilterHandler(svcs.savedFilters),
-		Invite:      handler.NewInviteHandler(svcs.invites),
-		Member:      handler.NewMemberHandler(svcs.members),
-		Account:     handler.NewAccountHandler(svcs.accounts, userHandler),
-		Sessions:    handler.NewSessionListHandler(svcs.sessionList),
+		Health:        handler.NewHealthHandler(db, rdb),
+		Instance:      handler.NewInstanceHandler(svcs.signup),
+		User:          userHandler,
+		TwoFactor:     handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
+		Reverify:      handler.NewReverifyHandler(svcs.reverify),
+		OAuth:         handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log),
+		Workspace:     handler.NewWorkspaceHandler(svcs.workspaces),
+		Vault:         handler.NewVaultHandler(svcs.vaults),
+		Access:        handler.NewVaultAccessHandler(svcs.vaultAccess),
+		Requests:      handler.NewAccessRequestHandler(svcs.requests),
+		Secret:        secretHandler,
+		Version:       handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
+		Audit:         handler.NewAuditHandler(svcs.audit, log),
+		Share:         handler.NewShareHandler(svcs.shares, log),
+		SavedFilter:   handler.NewSavedFilterHandler(svcs.savedFilters),
+		Invite:        handler.NewInviteHandler(svcs.invites),
+		Member:        handler.NewMemberHandler(svcs.members),
+		Account:       handler.NewAccountHandler(svcs.accounts, userHandler),
+		Sessions:      handler.NewSessionListHandler(svcs.sessionList),
+		Notifications: handler.NewNotificationHandler(svcs.notifications),
 		// The dashboard counts through the pages' own listings (Slice 7.5).
 		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests)),
 		Export:    newExportHandler(svcs.exports, log),
 		Import:    handler.NewImportHandler(svcs.secrets, svcs.vaults, log),
+		// The admin area (Slice 9.3, ADR-071). Job health is read from the
+		// worker's queues in Redis, through the API's own client.
+		Admin: handler.NewAdminHandler(svcs.admin, svcs.user, &settings,
+			func() jobs.Health { return jobs.ReadHealth(asynq.NewInspectorFromRedisClient(rdb.Client)) }, log),
 		// Service accounts and their tokens (Slice 8.1, ADR-065).
 		ServiceAccounts: handler.NewServiceAccountHandler(service.NewServiceAccountService(
-			postgres.NewServiceAccountStore(db), postgres.NewTransactor(db), postgres.NewAuditStore(db),
+			postgres.NewServiceAccountStore(db), postgres.NewTransactor(db), svcs.recorder,
 		)),
+		// Webhooks (Slice 10.2, ADR-074); the worker sends them.
+		Webhooks: handler.NewWebhookHandler(service.NewWebhookService(&service.WebhookDeps{
+			Store: postgres.NewWebhookStore(db), Sealer: newCipher(cfg, log),
+			Policy: webhook.Policy{Allowed: cfg.WebhookAllowedNetworks}, AllowHTTP: len(cfg.WebhookAllowedNetworks) > 0,
+			Tx: postgres.NewTransactor(db), Audit: svcs.recorder,
+		})),
 		// The CLI's browser sign-in (Slice 8.2, ADR-066).
 		DeviceLogin: handler.NewDeviceLoginHandler(
 			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb.Client)), userHandler, svcs.user, cfg.AppWebURL,
 		),
 	}
+}
+
+// newInstanceAdmin builds the admin area's service (Slice 9.3). Its store
+// writes the instance audit log only through the owner's function, so it
+// runs on the app's pool like everything else here.
+func newInstanceAdmin(db *database.Pool, users service.UserStore, workspaces service.WorkspaceStore, audit service.AuditRecorder,
+	sessions *service.SessionRevoker, emails *service.AccountEmails, notifications *service.NotificationService, verification service.VerificationResender,
+	tx service.Transactor, log *zap.Logger,
+) *service.InstanceAdminService {
+	store := postgres.NewInstanceAdminStore(db)
+	return service.NewInstanceAdminService(&service.InstanceAdminDeps{
+		Users: users, Store: store, Sessions: sessions, Verification: verification, Tx: tx,
+		TwoFactor: service.NewTwoFactorResetService(&service.TwoFactorResetDeps{
+			Users: users, Store: store, Workspaces: workspaces, Sessions: sessions, Audit: audit, Tx: tx, Emails: emails, Log: log,
+			Notifications: notifications,
+		}),
+	})
 }
 
 // newExportHandler serves exports; local files only with local storage.
@@ -313,6 +360,8 @@ func setupLogLevelToggle(atom *zap.AtomicLevel, log *zap.Logger) {
 // services groups the domain services main wires into the handler and the
 // auth middleware.
 type services struct {
+	// recorder writes the audit log and publishes live updates.
+	recorder     service.AuditRecorder
 	user         *service.UserService
 	signup       *service.SignupPolicy
 	refresh      *service.RefreshTokenService
@@ -333,7 +382,10 @@ type services struct {
 	twoFactor    *service.TwoFactorService
 	reverify     *service.ReverifyService
 	oauth        *service.OAuthService
+	admin        *service.InstanceAdminService
 	exports      vaultExports
+	// notifications is the notification center (Slice 10.1).
+	notifications *service.NotificationService
 }
 
 // vaultExports is the export service and, with local storage, the files
@@ -345,7 +397,7 @@ type vaultExports struct {
 
 // newVaultExports wires vault exports: the API asks for them (the worker
 // builds them) and hands out download links. Exits on a storage error.
-func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) vaultExports {
+func newVaultExports(db *database.Pool, queue mail.Enqueuer, recorder service.AuditRecorder, cfg *config.Config, log *zap.Logger) vaultExports {
 	storage, files, err := newExportStorage(cfg)
 	if err != nil {
 		log.Fatal("failed to set up export storage", zap.Error(err))
@@ -355,7 +407,7 @@ func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config,
 		log.Fatal("failed to initialize the master key ring", zap.Error(err))
 	}
 	svc := service.NewVaultExportService(&service.VaultExportDeps{
-		Store: postgres.NewVaultExportStore(db), Vaults: postgres.NewVaultStore(db), Audit: postgres.NewAuditStore(db),
+		Store: postgres.NewVaultExportStore(db), Vaults: postgres.NewVaultStore(db), Audit: recorder,
 		Tx: postgres.NewTransactor(db), Queue: jobs.ExportQueue{Client: queue}, Storage: storage, Keys: ring, Log: log,
 	})
 	return vaultExports{svc: svc, files: files}
@@ -375,12 +427,16 @@ func newExportStorage(cfg *config.Config) (export.Storage, *export.LocalStorage,
 }
 
 // newSignupPolicy decides who may create an account (ADR-056), for password
-// registration and social sign-up alike; it's set on users.
+// registration and social sign-up alike, holding new accounts and sign-ins
+// to single sign-on when it's required (ADR-072); both are set on users.
 func newSignupPolicy(db *database.Pool, tx service.Transactor, cfg *config.Config, users *service.UserService) *service.SignupPolicy {
 	signup := service.NewSignupPolicy(postgres.NewSignupStore(db), tx, service.SignupRules{
 		Mode: cfg.SignupMode, Domains: cfg.SignupAllowedDomains,
 	})
+	sso := service.NewSSOPolicy(postgres.NewOAuthStore(db), cfg.SSORequired)
+	signup.SetSSO(sso)
 	users.SetSignupPolicy(signup)
+	users.SetSSOPolicy(sso)
 	return signup
 }
 
@@ -390,34 +446,27 @@ func newSignupPolicy(db *database.Pool, tx service.Transactor, cfg *config.Confi
 // (ADR-017), the transactional password-reset cascade (ADR-019), and ending
 // all of a user's sessions (ADR-025), which joins the reset transaction when
 // called from it.
-func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) services {
+func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, updates service.LivePublisher, cfg *config.Config, log *zap.Logger) services {
 	userStore := postgres.NewUserStore(db)
 	refreshTokenStore := postgres.NewRefreshTokenStore(db)
 	singleUseTokenStore := postgres.NewSingleUseTokenStore(db)
-	accessTokenStore := postgres.NewAccessTokenStore(db)
 	transactor := postgres.NewTransactor(db)
 
-	accessTokenService := service.NewAccessTokenService(accessTokenStore, log)
+	accessTokenService := service.NewAccessTokenService(postgres.NewAccessTokenStore(db), log).WithLive(updates)
 	sessionRevoker := service.NewSessionRevoker(refreshTokenStore, accessTokenService, transactor).WithEmailChanges(postgres.NewAccountStore(db))
 	refreshService := service.NewRefreshTokenService(refreshTokenStore, transactor, sessionRevoker, refreshsuccessor.NewRedisStore(rdb.Client))
 	loginGuard := service.NewLoginGuard(ratelimit.NewRedisLoginThrottle(rdb.Client), cfg.LoginMaxFailedAttempts,
 		time.Duration(cfg.LoginLockoutMinutes)*time.Minute, log)
-	// The key was validated at config load (SECURITY.md §2.2). It also seals
-	// queued emails, so their links never sit in Redis in plaintext (ADR-040).
-	cipher, err := cfg.MasterKeyRing()
-	if err != nil {
-		log.Fatal("failed to initialize secret encryption", zap.Error(err))
-	}
+	cipher := newCipher(cfg, log)
 	outbox := mail.NewOutbox(queue, cipher, cfg.AppWebURL)
 	accountEmails := service.NewAccountEmails(singleUseTokenStore, outbox, ratelimit.NewRedisCooldown(rdb.Client), log)
 	userService := service.NewUserService(userStore, singleUseTokenStore, sessionRevoker, loginGuard, newPasswordHasher(cfg), transactor, accountEmails, log)
 	signup := newSignupPolicy(db, transactor, cfg, userService)
 	vaultStore := postgres.NewVaultStore(db)
-	auditStore := postgres.NewAuditStore(db)
-	secretStore := postgres.NewSecretStore(db)
-	memberships := postgres.NewMembershipStore(db)
-	workspaceStore := postgres.NewWorkspaceStore(db)
+	auditStore := service.NewLiveAudit(postgres.NewAuditStore(db), updates)
+	secretStore, memberships, workspaceStore := postgres.NewSecretStore(db), postgres.NewMembershipStore(db), postgres.NewWorkspaceStore(db)
 	workspaces := service.NewWorkspaceService(workspaceStore, memberships, auditStore, transactor)
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates)
 	shareLinks := postgres.NewShareLinkStore(db)
 	invites := postgres.NewInviteStore(db)
 	grants := postgres.NewVaultGrantStore(db)
@@ -432,14 +481,18 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	members := service.NewMemberService(&service.MemberDeps{
 		Workspaces: workspaces, Members: memberships, Links: shareLinks, Invites: invites, Grants: grants,
 		SavedFilters: postgres.NewSavedFilterStore(db), Passwords: userService, Audit: auditStore, Tx: transactor,
+		Notifications: notifications, Mailer: outbox, Log: log,
 	})
 	return services{
+		recorder:      auditStore,
+		notifications: notifications,
 		oauth: service.NewOAuthService(&service.OAuthDeps{
 			Providers: newOAuthProviders(cfg), Flows: oauth.NewFlows(rdb.Client), Accounts: postgres.NewOAuthStore(db),
-			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log, Signup: signup,
+			Users: userStore, Tx: transactor, Emails: accountEmails, Log: log, Signup: signup, SSO: signup.SSO(),
 		}),
 		signup:       signup,
-		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, transactor, log),
+		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, transactor, log).WithLive(updates),
+		admin:        newInstanceAdmin(db, userStore, workspaceStore, auditStore, sessionRevoker, accountEmails, notifications, userService, transactor, log),
 		twoFactor:    twoFactor,
 		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,
@@ -450,7 +503,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		invites: service.NewInviteService(&service.InviteDeps{
 			Invites: invites, Workspaces: workspaces, Members: memberships, Users: userStore,
 			Mailer: outbox, Limiter: ratelimit.NewRedisStore(rdb.Client), Audit: auditStore, Tx: transactor,
-			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour,
+			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour, Notifications: notifications,
 		}),
 		members: members,
 		accounts: service.NewAccountService(&service.AccountDeps{
@@ -461,11 +514,11 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 		vaultAccess: vaultAccess,
 		requests: service.NewAccessRequestService(&service.AccessRequestDeps{
 			Requests: postgres.NewAccessRequestStore(db), Access: vaultAccess, Workspaces: workspaces,
-			Mailer: outbox, Audit: auditStore, Tx: transactor, Log: log,
+			Mailer: outbox, Audit: auditStore, Tx: transactor, Log: log, Notifications: notifications,
 		}),
-		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
+		vaults:       service.NewVaultService(vaultStore, auditStore, transactor, notifications),
 		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
-		audit:        service.NewAuditService(auditStore),
+		audit:        service.NewAuditService(postgres.NewAuditStore(db)),
 		savedFilters: service.NewSavedFilterService(postgres.NewSavedFilterStore(db), vaultStore, transactor),
 		shares: service.NewShareService(&service.ShareDeps{
 			Links: shareLinks, Secrets: secretStore, Vaults: vaultStore, Cipher: cipher,
@@ -475,19 +528,37 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 	}
 }
 
+// newCipher is the master key ring. The key was validated at config load
+// (SECURITY.md §2.2). It also seals queued emails, so their links never sit
+// in Redis in plaintext (ADR-040).
+func newCipher(cfg *config.Config, log *zap.Logger) *crypto.KeyRing {
+	cipher, err := cfg.MasterKeyRing()
+	if err != nil {
+		log.Fatal("failed to initialize secret encryption", zap.Error(err))
+	}
+	return cipher
+}
+
 // newJWTManager builds the JWT manager from config, handing it only the fields
 // it uses — the RSA keypair, the issuer bound on both mint and validate, and
 // the access-token TTL — rather than the whole *config.Config. The signer can
 // therefore never reach unrelated secrets such as the vault master key or the
 // database URL. Mirrors newPasswordHasher as the config→component seam.
 // newOAuthProviders returns the configured sign-in providers: Google
-// (Slice 4.6) and GitHub (Slice 4.7), each when its client is set.
+// (Slice 4.6), GitHub (Slice 4.7) and the operator's OpenID Connect
+// provider (Slice 9.4), each when its client is set.
 func newOAuthProviders(cfg *config.Config) map[string]service.OAuthProvider {
 	providers := map[string]service.OAuthProvider{}
 	if cfg.GoogleEnabled() {
-		providers[service.ProviderGoogle] = oauth.NewOIDC(oauth.Config{
+		providers[service.ProviderGoogle] = oauth.NewOIDC(&oauth.Config{
 			Issuer: cfg.GoogleIssuerURL, ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
-			RedirectURL: cfg.GoogleRedirectURL,
+			RedirectURL: cfg.GoogleRedirectURL, Prompt: "select_account",
+		})
+	}
+	if cfg.OIDCEnabled() {
+		providers[service.ProviderOIDC] = oauth.NewOIDC(&oauth.Config{
+			Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL: cfg.OIDCRedirectURL, TrustEmail: cfg.OIDCTrustEmail,
 		})
 	}
 	if cfg.GitHubEnabled() {

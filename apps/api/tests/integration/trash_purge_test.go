@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"testing"
@@ -252,4 +253,26 @@ func TestTrashPurge_RestoreRacingThePurge(t *testing.T) {
 		t.Fatal("the restore never finished")
 	}
 	assert.False(t, secretExists(t, purged))
+}
+
+// A day is counted in the session's time zone, which any role may set. In one
+// whose clock jumped 20 hours ahead an hour ago, a day ago is 4 hours ago.
+func TestTrashPurge_TimeZone(t *testing.T) {
+	app.resetTables(t)
+	conn, err := asAppRole(t).Acquire(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, resetErr := conn.Exec(context.Background(), `RESET TimeZone`)
+		assert.NoError(t, resetErr)
+		conn.Release()
+	})
+	jump := time.Now().UTC().Add(-11 * time.Hour) // on the clock before it, 10 hours behind UTC
+	day := jump.YearDay() - 1
+	_, err = conn.Exec(t.Context(), fmt.Sprintf(`SET TimeZone = 'AAA-10BBB+10,%d,%d/%d'`, (day+60)%365, day, jump.Hour()))
+	require.NoError(t, err)
+	var hours float64
+	require.NoError(t, conn.QueryRow(t.Context(), `SELECT extract(epoch FROM now() - (now() - interval '1 day')) / 3600`).Scan(&hours))
+	require.Less(t, hours, 5.0, "the zone must shorten the day for this test to mean anything")
+	_, err = conn.Exec(t.Context(), `SELECT purge_trashed_secrets(interval '1 day', 10)`)
+	require.ErrorContains(t, err, "at least 1 day")
 }

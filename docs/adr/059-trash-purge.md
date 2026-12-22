@@ -26,7 +26,9 @@ owner would put the owner's credentials in the worker.
    with `status = 'trashed'` and `deleted_at` before a cutoff of
    `now() - older_than`, and refuses a cutoff less than a day ago (checked
    on the cutoff itself: intervals mixing months and days, such as
-   `1 month -31 days`, compare as a day or more but land later). It also
+   `1 month -31 days`, compare as a day or more but land later). Since
+   migration 000049 that day is 24 hours, as a day follows the session's
+   time zone, which any role may set (ADR-076). It also
    refuses a batch outside 1–1000.
 3. **The trash time is the database's.** The function trusts
    `secrets.deleted_at`, which the app role could otherwise write. A

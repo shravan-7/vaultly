@@ -78,6 +78,7 @@ func newTwoFactorReset(pool *database.Pool, emails *service.AccountEmails) *serv
 		Users: postgres.NewUserStore(pool), Store: postgres.NewTwoFactorResetStore(pool),
 		Workspaces: postgres.NewWorkspaceStore(pool), Sessions: sessions, Audit: postgres.NewAuditStore(pool),
 		Tx: tx, Emails: emails, Log: zap.NewNop(),
+		Notifications: service.NewNotificationService(postgres.NewNotificationStore(pool), zap.NewNop()),
 	})
 }
 

@@ -170,7 +170,7 @@ The same key ring is reused:
 - `users.totp_secret_enc` and `users.totp_pending_secret_enc` — the TOTP secret, bound to the user's id. Rotated by `migrate rotate-keys`.
 - Queued emails: each envelope in Redis is sealed (ADR-040). Not rotated; they're short-lived, and the worker opens them while their key is configured.
 
-OAuth sign-in stores no provider tokens (ADR-053, ADR-054).
+OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 
 ---
 
@@ -230,6 +230,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054).
 | Tied to    | Specific email address: it must equal the signed-in user's (case-insensitive), and that address must be verified |
 | Storage    | SHA-256 hash in `workspace_invites.token_hash` (a high-entropy token gains nothing from bcrypt; ADR-043) |
 | Transport  | In the email link's URL fragment (`/invite#token=…`), then only in request bodies (`POST /invites/inspect`, `/invites/accept`) |
+| By id      | A notification names the invite by its id instead (ADR-073). The id isn't a secret: it works only for an account whose verified address is the invited one, and is a 404 for anyone else |
 | Disclosure | Inspect (signed in, with the token) shows the invited address masked (`n***@example.com`) and whether it's the caller's; a dead or unknown link is one 404 |
 | Pacing     | 20 invite emails per workspace and 30 per inviter per hour; refused invites don't count |
 
@@ -241,7 +242,7 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054).
 | User signs out everywhere     | `POST /auth/logout-all`: all sessions ended (refresh tokens + access-token cutoff) |
 | User signs one session out    | `DELETE /users/me/sessions/{id}` (Slice 7.3, ADR-063): that family's refresh tokens revoked and marked `signed_out_at`; its access tokens stop at once (below). "Sign out everywhere else" does the same for every family but the caller's. The signed-out browser's next refresh is refused as invalid, not treated as a replay, so it ends nothing else |
 | User changes password         | All sessions ended (refresh tokens + access-token cutoff), inside the reset transaction |
-| Admin removes member          | All sessions ended _(flow not built yet; must call `SessionRevoker`)_. When live updates arrive (Slice 10.5), their stream ends too |
+| Admin removes member          | All sessions ended _(flow not built yet; must call `SessionRevoker`)_. Their live stream ends (Slice 10.5, ADR-077) |
 | Refresh token replay detected | All sessions ended, including issued access tokens (suspicious — may indicate theft). Exception: reuse within 10 s of the token's *rotation* is a concurrent refresh (another tab, or a response the browser never got). It gets the same successor back (kept in Redis, sealed under a key derived from the old token), or `409 refresh_superseded` if that's gone, without ending anything (ADR-037) |
 | 2FA disabled                  | All sessions ended; re-login required _(flow not built yet; must call `SessionRevoker`)_ |
 
@@ -303,6 +304,18 @@ Scripts and CI use a service account's token, never a person's session.
 - **Scope.** A token belongs to one workspace and acts as its service account: `member` (reveal and write) or `reader` (reveal only), in the vaults it is granted (ADR-044). It is accepted only on the routes that list, read and write secrets; the account, session, member, grant, share, export, trash, audit and service-account routes refuse it, and the services allow a token only `view`, `reveal_secrets` and `edit_secrets` whatever its role. It can never sign in to the web app.
 - **Accountability.** Every entry a token causes names the service account and carries the token's id. Tokens have their own rate limit (`RATE_LIMIT_TOKEN_RPM`, per token). Refused tokens (bad, revoked or expired) spend the client IP's `RATE_LIMIT_TOKEN_FAIL_RPM` budget, and an IP over it is refused for every token before any lookup until the minute ends; a malformed bearer is refused without one.
 - **No mail.** A service account's address is under `.invalid`; the outbox drops anything addressed there.
+
+### 3.5b.1 Webhooks (Slice 10.2, ADR-074)
+
+A webhook makes the worker send requests to a URL a workspace's owner or
+admin chose, so it's treated as both an export and a way into the network.
+
+- **What's sent.** What the audit log says: names, email and IP addresses, secrets' labels. Never a secret's value.
+- **Signature.** `webhook-signature` is an HMAC-SHA256 over the id, the timestamp and the body, with a 256-bit secret per webhook, as in the Standard Webhooks specification. Receivers should refuse an old timestamp.
+- **Chat formats** (Slice 10.3, ADR-075). Not signed: the service's URL is the credential. What people typed is escaped for each service, so a label or a message can't add a link or a mention to a channel.
+- **Storage.** The URL and the secret are sealed with the master key. The API returns the secret once and the URL never, only its host; neither is in the audit log, the worker's log or an email.
+- **SSRF.** The worker checks the IP it's connecting to, after the name resolved, and refuses everything but public addresses over https: loopback, private, link-local (cloud metadata), carrier-grade NAT, reserved ranges, and IPv6 outside `2000::/3` (with the forms that embed an IPv4 address). It gives a refused address and an unknown name the same answer. It follows no redirects and uses no proxy. `WEBHOOK_ALLOWED_NETWORKS` is the operator's exception, for every workspace.
+- **Who.** Owners and admins, signed in as people. Creating or changing one, or replacing its secret, needs recent re-verification. It stays when the person who made it leaves the workspace: check Settings → Webhooks when an admin does.
 
 ### 3.5c The CLI's Browser Sign-in (Slice 8.2, ADR-066)
 
@@ -505,9 +518,27 @@ enforces the same limit (ADR-026).
 - Each code is a random 10-character alphanumeric string.
 - Stored as individual bcrypt hashes in a `totp_backup_codes` table (not in `users`).
 - On use: the matching row is deleted (single-use enforced at DB level).
-- Someone who has lost their authenticator and every backup code can't get back in on their own. The operator resets their two-factor with `migrate reset-2fa -email ...` (Slice 7.4, ADR-064): both factors and the backup codes are turned off, every session ends, the reset is recorded in the instance audit log and as a system event in each of the person's workspaces, and they're emailed. Owners and admins are sent straight to set two-factor up again (§4.5). Nobody in a workspace can do this: two-factor belongs to the account. **Confirm the request comes from the account's owner out of band first** (a call, a known chat, in person): whoever has the password and talks the operator into a reset gets in. The procedure is in docs/SELF_HOSTING.md §11.
+- Someone who has lost their authenticator and every backup code can't get back in on their own. The operator resets their two-factor with `migrate reset-2fa -email ...` (Slice 7.4, ADR-064): both factors and the backup codes are turned off, every session ends, the reset is recorded in the instance audit log and as a system event in each of the person's workspaces, and they're emailed. Owners and admins are sent straight to set two-factor up again (ADR-052). Nobody in a workspace can do this: two-factor belongs to the account. **Confirm the request comes from the account's owner out of band first** (a call, a known chat, in person): whoever has the password and talks the operator into a reset gets in. The procedure is in docs/SELF_HOSTING.md §11.
 
 ---
+
+
+### 4.5 Instance Admins (Slice 9.3, ADR-071)
+
+- An instance admin manages accounts: lists them, disables and enables them, resets two-factor, resends verification, and promotes or demotes admins. The first account is one; `migrate make-admin` makes another as the owner.
+- **Being one grants nothing in a workspace.** The flag isn't read by any workspace or vault permission check; an admin sees accounts and workspace names, never a vault or a secret, unless they're a member like anyone else (integration-tested).
+- The admin area is people-only and needs two-factor on the admin's account; changing an account needs a recent re-verification, and a two-factor reset asks for the address typed back. An admin can't act on their own account there, nor disable or reset another admin without demoting them first.
+- **Disabling is immediate:** every session ends in the same transaction, the per-request revocation check refuses the account's access tokens whatever their age, and no session can be created for it (the refresh-token insert checks `disabled_at`), by any sign-in route.
+- Every act is in the instance audit log. The app writes it only through `record_instance_admin_action`, an owner-defined `SECURITY DEFINER` function that refuses an actor who isn't a live, enabled admin and fills in the actor's and target's addresses itself; `vaultly_app` still can't `INSERT`, update or delete it.
+- The settings view is an allowlist of fields with nothing secret in them (unit-tested with every secret set); job health reads queue counts and schedules, never task payloads.
+
+### 4.6 Single Sign-On (Slice 9.4, ADR-072)
+
+- Any OpenID Connect provider can sign people in, with the same checks as Google (ADR-053): PKCE, a server-side state and nonce bound to the browser, the ID token's signature, issuer, audience, expiry and nonce, and no linking by email alone. The issuer must be https; its client secret is never shown, logged or sent to the web app.
+- **`email_verified`:** a `false` claim is refused from every provider. A missing claim is refused unless the operator sets `OIDC_TRUST_EMAIL=true` for a provider that issues every address itself (Entra ID). Trusting one that lets people type an address would let them take an invitation meant for that address.
+- **`SSO_REQUIRED=true`:** new accounts only through the provider (the first excepted); an account linked to it can't use its password or another provider to sign in, nor unlink it. Refusals are said only after the password or provider checked out, so they reveal nothing to someone without them. Instance admins are exempt, so a broken provider can't lock the instance out; that makes an admin's password the way around the provider, which is one more reason admins need two-factor (§4.5).
+- Accounts not linked yet keep signing in with their password until they link; the web app shows them nothing else meanwhile, and the admin area lists them. The API doesn't gate them, so their CLI and tokens keep working.
+- Turning someone off at the provider stops new sign-ins but not sessions already open; an admin disables the account for that (§4.5).
 
 ## 5. Share Link Security
 
@@ -589,7 +620,7 @@ User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet 
 ## 7. Transport Security
 
 - All communication between the browser and the API must use **HTTPS** in staging and production. HTTP is only permitted in local development.
-- There is no WebSocket endpoint. Live updates (Slice 10.5) are planned as server-sent events over the same HTTPS origin, authenticated like any request.
+- Live updates (`GET /events`, Slice 10.5, ADR-077) are server-sent events over the same HTTPS origin, authenticated by the same `Authorization` header as any request, never by a token in the URL. They name kinds of things that changed, not what: no label, id or person. Signing out, being removed or changing role ends the stream through Redis at once; each stream also checks its token, membership and role every 25 seconds, and ends after about five minutes. There is no WebSocket endpoint.
 - The Go API server itself does not terminate TLS — TLS termination is handled by the reverse proxy in front of it: Caddy in the self-hosted Compose stack (`deploy/`, automatic HTTPS), or any other (an AWS ALB, Cloudflare, etc.).
 - The `Secure` flag on the refresh token cookie ensures it is only sent over HTTPS.
 - The `SameSite=Strict` flag on the refresh token cookie prevents it from being sent in cross-site requests, mitigating CSRF attacks on the refresh endpoint.
@@ -661,7 +692,8 @@ Service methods also check the caller's role (ADR-042):
 
 ### Audit Log Integrity
 
-- The `audit_logs` table refuses `UPDATE`, `DELETE` and `TRUNCATE` through triggers, whatever privileges a role holds (ADR-035). The only exceptions are the users FK's own `actor_id → NULL` when a user is deleted (allowed only as that referential action), and a deliberate `SET LOCAL vaultly.audit_purge = 'on'` door for retention jobs that opens only when the login role itself has the table owner's privileges (so not through a FK cascade the app triggers). The owner and superusers can disable triggers, so **in production the API and worker must connect as a separate non-superuser role that does not own the tables**, with only `INSERT, SELECT` on `audit_logs`, and `DELETE` on nothing but the tables the worker purges (expired tokens, share links that ended over 30 days ago, vault exports) and a few that aren't history (saved filters, two-factor backup codes, linked sign-in accounts), so it can't hard-delete or rebuild what it keeps a record of (ADR-039). An integration test checks that every table the app's queries delete from is granted. Secrets in the trash longer than `TRASH_RETENTION_DAYS` are deleted through one owner-defined `SECURITY DEFINER` function with a fixed `search_path`, executable only by `vaultly_app`, which deletes only secrets trashed over a day ago (whatever it's asked) and records each purge in the audit log. The trash time it relies on is set by a trigger for every role but the owner, so the app can't backdate a secret into the purge (ADR-059). Migrations run as the owner. `apps/api/scripts/db/app-role.sql` creates that role (`vaultly_app`) on any Postgres host. The self-hosted stack does this on every start: its one-shot `migrate` command, run as the owner, applies the migrations and that script and sets `vaultly_app`'s password (sent as a SCRAM verifier), and the API and worker get only `vaultly_app`'s credentials (ADR-057); an integration test runs it and checks that, as `vaultly_app`, the audit log can't be updated, deleted, truncated or have its triggers disabled, and the purge flag opens nothing.
+- The `audit_logs` table refuses `UPDATE`, `DELETE` and `TRUNCATE` through triggers, whatever privileges a role holds (ADR-035). The only exceptions are the users FK's own `actor_id → NULL` when a user is deleted (allowed only as that referential action), and a deliberate `SET LOCAL vaultly.audit_purge = 'on'` door for retention jobs that opens only when the login role itself has the table owner's privileges (so not through a FK cascade the app triggers). The owner and superusers can disable triggers, so **in production the API and worker must connect as a separate non-superuser role that does not own the tables**, with only `INSERT, SELECT` on `audit_logs`, and `DELETE` on nothing but the tables the worker purges (expired tokens, share links that ended over 30 days ago, vault exports) and a few that aren't history (saved filters, two-factor backup codes, linked sign-in accounts), so it can't hard-delete or rebuild what it keeps a record of (ADR-039). An integration test checks that every table the app's queries delete from is granted. Secrets in the trash longer than `TRASH_RETENTION_DAYS` are deleted through one owner-defined `SECURITY DEFINER` function with a fixed `search_path`, executable only by `vaultly_app`, which deletes only secrets trashed over a day ago (whatever it's asked) and records each purge in the audit log. Audit entries older than `AUDIT_RETENTION_DAYS`, if the operator sets it, go through another such function, which refuses under 30 days and records each purge in the instance audit log (ADR-076): so whoever has the app's credentials can delete entries over 30 days old, and leaves a record; stream the log if that matters. The trash time it relies on is set by a trigger for every role but the owner, so the app can't backdate a secret into the purge (ADR-059). Migrations run as the owner. `apps/api/scripts/db/app-role.sql` creates that role (`vaultly_app`) on any Postgres host. The self-hosted stack does this on every start: its one-shot `migrate` command, run as the owner, applies the migrations and that script and sets `vaultly_app`'s password (sent as a SCRAM verifier), and the API and worker get only `vaultly_app`'s credentials (ADR-057); an integration test runs it and checks that, as `vaultly_app`, the audit log can't be updated, deleted, truncated or have its triggers disabled, and the purge flag opens nothing.
+- **Streaming** (Slice 10.4, ADR-076). The operator can send every entry to a log collector outside Vaultly's reach, over HTTPS or syslog over TLS, as it happens. An entry is queued in its own transaction and sent at least once, in order. The app role can't turn this off without a record in the instance audit log; it could empty the queue, which hides an entry from the collector but not from the audit log. The collector's token (`AUDIT_STREAM_HEADER`) goes only to the worker, and neither it nor the URL is logged.
 - Every change is recorded in the same transaction as the change, and every reveal records `secret.viewed` before any value is returned: if recording fails, so does the operation.
 - The Go repository layer only exposes an `Insert` method for audit logs — no update or delete methods exist.
 - System-generated events set `actor_id = NULL` and `actor_email = "system"` so they are distinguishable from user actions. Today that is `secret.expired`, recorded by the daily expiry job in the same transaction as the status change.
@@ -685,7 +717,7 @@ These are accepted limitations today, documented for awareness:
 | No KMS / HSM                      | Key management is operational, not cryptographic               | Env var loaded at startup; secrets manager recommended in prod | AWS KMS or HashiCorp Vault for key derivation                                      |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
 | bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
-| Backup code recovery              | Someone who lost every second factor needs the operator        | `migrate reset-2fa` (§4.4, ADR-064), audited in the instance log | Instance admins reset it from the app (Slice 9.3)                                 |
+| Backup code recovery              | Someone who lost every second factor needs the operator or an admin | `migrate reset-2fa` (§4.4, ADR-064) or the admin area (§4.5, ADR-071), audited in the instance log | Confirm the request out of band first                                 |
 
 ---
 
@@ -698,7 +730,7 @@ In priority order:
 3. ~~**Content-Security-Policy**~~ — shipped in Slice 7.1 (§7).
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
 5. **SAML / SSO** — enterprise identity provider integration.
-6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins get it in the app in Slice 9.3.
+6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins reset it in the app (Slice 9.3, §4.5).
 7. **Penetration test** — a third-party security audit of the code and the self-hosted stack (ADR-056).
 
 Vulnerability reports: see the root [SECURITY.md](../SECURITY.md) policy.

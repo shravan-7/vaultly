@@ -61,7 +61,10 @@ type TwoFactorResetDeps struct {
 	Tx         Transactor
 	// Emails, when set, tells the person. Without it the operator must.
 	Emails *AccountEmails
-	Log    *zap.Logger
+	// Notifications, when set, also tells them in the app, once they've
+	// signed in again (Slice 10.1).
+	Notifications *NotificationService
+	Log           *zap.Logger
 }
 
 // TwoFactorReset is what a reset is about to do, or did.
@@ -106,12 +109,28 @@ func (s *TwoFactorResetService) Preview(ctx context.Context, email string) (TwoF
 	return TwoFactorReset{User: user, BackupCodes: codes, Workspaces: workspaces}, nil
 }
 
-// Reset turns off the second factor of the account with email, ends every
-// session, and records it: in the instance audit log with actorLabel as
+// ResetActor is who resets: the operator (a label, no account), or an
+// instance admin (Slice 9.3), whose account the log names.
+type ResetActor struct {
+	Label string
+	ID    *uuid.UUID
+	// By is what the person's workspaces are told: "operator" or
+	// "instance admin".
+	By string
+}
+
+// Reset turns off the second factor of the account with email for the
+// operator, named actorLabel in the instance log; see ResetBy.
+func (s *TwoFactorResetService) Reset(ctx context.Context, email, actorLabel string) (TwoFactorReset, error) {
+	return s.ResetBy(ctx, email, ResetActor{Label: actorLabel, By: "operator"})
+}
+
+// ResetBy turns off the second factor of the account with email, ends
+// every session, and records it: in the instance audit log with actor as
 // the actor, and as a system event in each of the person's workspaces. It
 // then emails them. Someone who must have two-factor (an owner or admin,
 // Slice 4.5) is sent to set it up again at their next sign-in.
-func (s *TwoFactorResetService) Reset(ctx context.Context, email, actorLabel string) (TwoFactorReset, error) {
+func (s *TwoFactorResetService) ResetBy(ctx context.Context, email string, by ResetActor) (TwoFactorReset, error) {
 	plan, err := s.Preview(ctx, email)
 	if err != nil {
 		return plan, err
@@ -125,7 +144,7 @@ func (s *TwoFactorResetService) Reset(ctx context.Context, email, actorLabel str
 			return revokeErr
 		}
 		if recErr := s.d.Store.RecordInstance(ctx, &InstanceAuditEvent{
-			ActorLabel: actorLabel, Action: AuditUserTwoFactorReset,
+			ActorLabel: by.Label, ActorID: by.ID, Action: AuditUserTwoFactorReset,
 			TargetUserID: actor(user.ID), TargetEmail: user.Email,
 			Metadata: map[string]any{
 				"authenticator": user.TOTPEnabled, "emailCodes": user.EmailOTPEnabled,
@@ -138,12 +157,12 @@ func (s *TwoFactorResetService) Reset(ctx context.Context, email, actorLabel str
 			if recErr := s.d.Audit.Record(ctx, &AuditEvent{
 				WorkspaceID: plan.Workspaces[i].ID, Action: AuditUserTwoFactorReset,
 				ResourceType: ResourceMember, ResourceID: actor(user.ID), ResourceLabel: user.Email,
-				Metadata: map[string]any{metaEmail: user.Email, "by": "operator"},
+				Metadata: map[string]any{metaEmail: user.Email, "by": by.By},
 			}); recErr != nil {
 				return recErr
 			}
 		}
-		return nil
+		return s.d.Notifications.Notify(ctx, &NewNotification{Kind: NotifyTwoFactorReset}, user.ID)
 	})
 	if err != nil {
 		return plan, err

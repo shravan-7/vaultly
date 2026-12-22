@@ -1,6 +1,6 @@
 # ADR 043 — Workspace invitations
 
-**Status:** Accepted
+**Status:** Accepted (amended by ADR-073: an invitation can also be accepted by its id, by an account with the invited address verified)
 **Date:** 2026-12-07
 **Context:** API Service / Worker / Web / Database
 

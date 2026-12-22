@@ -25,7 +25,7 @@ export function WorkspaceSwitcher() {
   const { isAuthenticated } = useSession();
   const router = useRouter();
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
-  const { workspaces: memberships, current, isPending, isError } = useCurrentWorkspace();
+  const { workspaces: memberships, current, isPending, isLoadingError } = useCurrentWorkspace();
 
   if (!isAuthenticated || isPending) {
     return (
@@ -36,7 +36,7 @@ export function WorkspaceSwitcher() {
   }
 
   // No workspace yet: the seat becomes the way to make one.
-  if (!isError && !current) {
+  if (!isLoadingError && !current) {
     return (
       <Link
         href="/workspaces?new=1"
@@ -53,7 +53,7 @@ export function WorkspaceSwitcher() {
   // The list couldn't load. Render the switcher's shape as a quiet
   // placeholder so the bar reads correctly - generic label, no menu, no
   // fabricated names.
-  if (isError || !current) {
+  if (isLoadingError || !current) {
     return (
       <span
         aria-disabled="true"

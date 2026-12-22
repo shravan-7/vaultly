@@ -53,6 +53,12 @@ tags:
     description: |
       Non-person members for scripts and CI (Slice 8.1, ADR-065), managed by
       owners and admins. Requires `X-Workspace-ID`; people only.
+  - name: Live updates
+    description: What changed, as it happens (Slice 10.5, ADR-077).
+  - name: Webhooks
+    description: |
+      A workspace's audit events, sent signed to a URL (Slice 10.2, ADR-074),
+      managed by owners and admins. Requires `X-Workspace-ID`; people only.
   - name: Audit
     description: The append-only audit log (ADR-035). Requires `X-Workspace-ID`.
   - name: Secrets
@@ -194,7 +200,9 @@ paths:
         "403":
           description: |
             The signup policy refused the email (ADR-056): `signup_closed`,
-            `signup_invite_required` or `signup_domain_not_allowed`.
+            `signup_invite_required` or `signup_domain_not_allowed`; or
+            `sso_required`: new accounts come through single sign-on
+            (ADR-072).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -264,6 +272,16 @@ paths:
                           message: "Too many failed sign-in attempts. Try again later, or reset your password.",
                         },
                     }
+        "403":
+          description: |
+            `account_disabled`: an instance admin disabled the account
+            (Slice 9.3, ADR-071). Said only after the password is right; no
+            session can be made for it by any route. Or `sso_required`: the
+            account signs in through single sign-on (ADR-072), also said
+            only after the password is right.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
   /api/v1/auth/refresh:
@@ -914,7 +932,7 @@ paths:
       tags: [Auth]
       operationId: oauthProviders
       summary: The sign-in providers that are on
-      description: Slices 4.6, 4.7. Empty when none is configured.
+      description: Slices 4.6, 4.7, 9.4. Empty when none is configured.
       responses:
         "200":
           description: Providers.
@@ -926,14 +944,23 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [providers]
+                    required: [providers, ssoRequired]
                     properties:
-                      providers: { type: array, items: { type: string, enum: [github, google] } }
+                      providers: { type: array, items: { type: string, enum: [github, google, oidc] } }
+                      oidcName:
+                        type: string
+                        description: The OpenID Connect provider's name on its button (OIDC_DISPLAY_NAME), when it's on.
+                      ssoRequired:
+                        type: boolean
+                        description: |
+                          SSO_REQUIRED (ADR-072): new accounts come through the
+                          OpenID Connect provider, and an account linked to it
+                          signs in only through it.
   /api/v1/auth/oauth/{provider}:
     get:
       tags: [Auth]
       operationId: oauthStart
-      summary: Sign in (or sign up) with Google or GitHub
+      summary: Sign in (or sign up) with Google, GitHub or the OpenID Connect provider
       description: |
         Slices 4.6, 4.7 (ADR-053, ADR-054). A browser navigation: sets the
         `vaultly_oauth` binding cookie and redirects to the provider with
@@ -943,7 +970,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [google, github] }
+          schema: { type: string, enum: [google, github, oidc] }
         - name: next
           in: query
           required: false
@@ -966,7 +993,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [google, github] }
+          schema: { type: string, enum: [google, github, oidc] }
       responses:
         "200": { description: Unlinked; a notice is emailed. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -990,7 +1017,7 @@ paths:
         `oauth_error` and `provider`: unavailable, expired, canceled, failed,
         email_unverified, account_exists, identity_taken, already_linked.
       parameters:
-        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github] } }
+        - { name: provider, in: path, required: true, schema: { type: string, enum: [google, github, oidc] } }
         - { name: state, in: query, schema: { type: string } }
         - { name: code, in: query, schema: { type: string } }
         - { name: error, in: query, schema: { type: string } }
@@ -1052,16 +1079,19 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [hasPassword, accounts]
+                    required: [hasPassword, accounts, ssoLinkRequired]
                     properties:
                       hasPassword: { type: boolean }
+                      ssoLinkRequired:
+                        type: boolean
+                        description: Single sign-on is required and this account must link it before anything else (ADR-072). Never for instance admins.
                       accounts:
                         type: array
                         items:
                           type: object
                           required: [provider, email, linkedAt]
                           properties:
-                            provider: { type: string, enum: [google, github] }
+                            provider: { type: string, enum: [google, github, oidc] }
                             email: { type: string, format: email }
                             linkedAt: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1080,7 +1110,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [google, github] }
+          schema: { type: string, enum: [google, github, oidc] }
       responses:
         "200":
           description: Where to send the browser.
@@ -1191,6 +1221,108 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/users/me/notifications:
+    get:
+      tags: [Users]
+      operationId: listNotifications
+      summary: List your notifications
+      description: The caller's, from every workspace they're in, newest first (Slice 10.1, ADR-073).
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: unread, in: query, description: Only the unread., schema: { type: boolean, default: false } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: perPage, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: One page of notifications.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Notification" }
+                  meta: { $ref: "#/components/schemas/NotificationMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
+  /api/v1/users/me/notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Users]
+      operationId: markNotificationRead
+      summary: Mark a notification read
+      description: Again is fine.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Read. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
+  /api/v1/users/me/notifications/read-all:
+    post:
+      tags: [Users]
+      operationId: markAllNotificationsRead
+      summary: Mark all your notifications read
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: How many were unread.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [read]
+                    properties:
+                      read: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+
+  /api/v1/users/me/notification-preferences:
+    get:
+      tags: [Users]
+      operationId: listNotificationPreferences
+      summary: Which notifications also come by email
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/NotificationPreferences" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+    put:
+      tags: [Users]
+      operationId: setNotificationPreference
+      summary: Turn one kind's email on or off
+      description: A required email (the two-factor reset's) can't be turned off.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, email]
+              properties:
+                kind: { type: string, maxLength: 64 }
+                email: { type: boolean }
+      responses:
+        "200": { $ref: "#/components/responses/NotificationPreferences" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
 
   /api/v1/workspaces:
     get:
@@ -1619,7 +1751,7 @@ paths:
     post:
       tags: [Workspaces]
       operationId: inspectInvite
-      summary: See what an invite link offers
+      summary: See what an invite offers
       description: The token goes in the body, never the path. A used, canceled, replaced, expired or unknown link is one 404.
       security:
         - bearerAuth: []
@@ -2811,6 +2943,274 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/events:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Live updates]
+      operationId: streamEvents
+      summary: Hear what changes, as server-sent events
+      description: |
+        `event: ready` once, then `event: change` with
+        `data: {"topics":["vaults"]}` whenever something the caller's pages may
+        show has changed; load it again. A comment every 25 seconds shows the
+        stream is alive. It ends when the caller's access changes or their
+        token expires, and after about five minutes. People only, no service
+        tokens. No request body.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429":
+          description: "`rate_limit_exceeded`, or `too_many_streams` over the user's limit of open streams."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "503":
+          description: "`live_updates_unavailable`: poll, and try again later."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+  /api/v1/webhooks:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Webhooks]
+      operationId: listWebhooks
+      summary: List the workspace's webhooks
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The webhooks by name, and the events there are to choose from.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [webhooks, events]
+                    properties:
+                      webhooks: { type: array, items: { $ref: "#/components/schemas/Webhook" } }
+                      events: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Webhooks]
+      operationId: createWebhook
+      summary: Create a webhook
+      description: Needs recent re-verification. At most 20 per workspace.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, url, events]
+              properties:
+                name: { type: string, maxLength: 100 }
+                url: { type: string, format: uri, maxLength: 2048, description: "A full https:// URL. Private addresses and http:// only where the operator allows them." }
+                format: { type: string, enum: [json, slack, discord, teams], default: json, description: "A chat format posts a message to that service's incoming webhook instead of the signed payload. `slack` suits Mattermost and Rocket.Chat too." }
+                events: { type: array, minItems: 1, items: { type: string }, description: "Audit actions, from the list's `events`." }
+      responses:
+        "201":
+          description: The new webhook with its signing secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/Webhook"
+                      - type: object
+                        required: [secret]
+                        properties:
+                          secret: { type: string, description: "The signing secret (`whsec_…`), returned this once. Empty for a chat format: those aren't signed." }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/webhooks/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Webhooks]
+      operationId: getWebhook
+      summary: Get a webhook and its latest deliveries
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The webhook with its latest 50 deliveries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/Webhook"
+                      - type: object
+                        required: [deliveries]
+                        properties:
+                          deliveries: { type: array, items: { $ref: "#/components/schemas/WebhookDelivery" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Webhooks]
+      operationId: updateWebhook
+      summary: Change a webhook, or turn it on or off
+      description: Needs recent re-verification. The format can't change; one sent here is ignored.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 100 }
+                url: { type: string, format: uri, maxLength: 2048, description: "A full https:// URL. Private addresses and http:// only where the operator allows them." }
+                events: { type: array, minItems: 1, items: { type: string }, description: "Audit actions, from the list's `events`." }
+                enabled: { type: boolean, description: Turning it off drops what's queued. }
+      responses:
+        "200":
+          description: The webhook as it now is.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Webhook" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Webhooks]
+      operationId: deleteWebhook
+      summary: Delete a webhook
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Deleted; what was queued is dropped.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/webhooks/{id}/rotate-secret:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Webhooks]
+      operationId: rotateWebhookSecret
+      summary: Replace the signing secret
+      description: Needs recent re-verification. The old secret signs nothing from then on.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The new signing secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [secret]
+                    properties:
+                      secret: { type: string, description: "The signing secret (`whsec_…`), returned this once." }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/webhooks/{id}/test:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Webhooks]
+      operationId: testWebhook
+      summary: Send a test
+      description: One `webhook.test` event, sent even when the webhook is off, and not retried.
+      security:
+        - bearerAuth: []
+      responses:
+        "202":
+          description: The test delivery, queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/WebhookDelivery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/webhooks/{id}/deliveries/{deliveryId}/redeliver:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: deliveryId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Webhooks]
+      operationId: redeliverWebhookDelivery
+      summary: Send a finished delivery again
+      security:
+        - bearerAuth: []
+      responses:
+        "202":
+          description: The delivery, queued again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/WebhookDelivery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/service-accounts:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3353,6 +3753,18 @@ components:
       description: HttpOnly refresh cookie (SameSite=Strict; Secure except in development).
 
   responses:
+    NotificationPreferences:
+      description: Every kind's preference.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: array
+                items: { $ref: "#/components/schemas/NotificationPreference" }
+
     ValidationError:
       description: |
         Malformed request body or a field failed validation. Code
@@ -3545,6 +3957,9 @@ components:
         hasPassword:
           type: boolean
           description: False for an account made with Google or GitHub until it sets one (ADR-053).
+        isInstanceAdmin:
+          type: boolean
+          description: The account manages this instance's accounts in the admin area (ADR-071). Grants nothing in any workspace.
         createdAt:
           type: string
           format: date-time
@@ -3729,9 +4144,10 @@ components:
 
     InviteTokenRequest:
       type: object
-      required: [token]
+      description: The emailed link's token, or the invite's id from a notification (ADR-073).
       properties:
-        token: { type: string, maxLength: 256 }
+        token: { type: string, maxLength: 256, description: Required without inviteId. }
+        inviteId: { type: string, format: uuid, description: Works only for an account whose verified address is the invited one. }
 
     Vault:
       type: object
@@ -3901,6 +4317,39 @@ components:
         createdByName: { type: string }
         createdAt: { type: string, format: date-time }
 
+    Webhook:
+      type: object
+      required: [id, name, format, host, events, enabled, disabledReason, failingSince, lastStatus, lastDeliveryAt, createdByName, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        format: { type: string, description: "How a delivery's body is written: `json` (the signed payload), `slack`, `discord` or `teams`. Set when it's created." }
+        host: { type: string, description: "The URL's host. The rest may be a credential and is never returned." }
+        events: { type: array, items: { type: string }, description: Audit actions. }
+        enabled: { type: boolean }
+        disabledReason: { type: [string, "null"], description: "Why Vaultly turned it off: `failing` or `gone`. Null when a person did, or it's on." }
+        failingSince: { type: [string, "null"], format: date-time, description: The first failure since the last success. }
+        lastStatus: { type: [string, "null"], description: "The newest delivery's status." }
+        lastDeliveryAt: { type: [string, "null"], format: date-time }
+        createdByName: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    WebhookDelivery:
+      type: object
+      required: [id, event, status, attempts, nextAttemptAt, lastAttemptAt, responseStatus, responseBody, error, durationMs, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        event: { type: string, description: "An audit action, or `webhook.test`." }
+        status: { type: string, enum: [pending, delivered, failed] }
+        attempts: { type: integer }
+        nextAttemptAt: { type: [string, "null"], format: date-time, description: Set while it's pending. }
+        lastAttemptAt: { type: [string, "null"], format: date-time }
+        responseStatus: { type: [integer, "null"], description: "The receiver's HTTP status; null when there was no response." }
+        responseBody: { type: string, description: The response's first 1,024 bytes. }
+        error: { type: string, description: Why there was no response. }
+        durationMs: { type: [integer, "null"] }
+        createdAt: { type: string, format: date-time }
+
     VaultGrant:
       type: object
       required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt]
@@ -4043,6 +4492,63 @@ components:
         viewsRemaining: { type: [integer, "null"] }
         fields: { type: [object, "null"], additionalProperties: { type: string } }
         customFields: { $ref: "#/components/schemas/CustomFields" }
+    Notification:
+      type: object
+      required: [id, kind, workspace, data, createdAt, readAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind:
+          type: string
+          description: |
+            One of access_requested, access_decided, access_expiring,
+            secret_expiring, workspace_invited, role_changed,
+            webhook_disabled and two_factor_reset. Expect new ones.
+        workspace:
+          type: [object, "null"]
+          description: Null for one about the account itself.
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        data:
+          type: object
+          description: What it's about; which fields are set depends on kind. Never a secret's value or label.
+          properties:
+            vaultId: { type: string, format: uuid }
+            vaultName: { type: string }
+            secretId: { type: string, format: uuid }
+            requestId: { type: string, format: uuid }
+            inviteId: { type: string, format: uuid }
+            webhookId: { type: string, format: uuid }
+            webhookName: { type: string }
+            personName: { type: string }
+            personEmail: { type: string }
+            decision: { type: string, enum: [approved, rejected] }
+            reason: { type: string }
+            role: { type: string }
+            previousRole: { type: string }
+            expiresAt: { type: string, format: date-time }
+            ended: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        readAt: { type: [string, "null"], format: date-time }
+
+    NotificationMeta:
+      type: object
+      required: [page, perPage, total, unread]
+      properties:
+        page: { type: integer }
+        perPage: { type: integer }
+        total: { type: integer, description: Size of the whole filtered set. }
+        unread: { type: integer, description: How many are unread in all. }
+
+    NotificationPreference:
+      type: object
+      required: [kind, email, required]
+      properties:
+        kind: { type: string }
+        email: { type: boolean, description: Whether it also comes by email. }
+        required: { type: boolean, description: This email can't be turned off. }
+
     PageMeta:
       type: object
       required: [page, perPage, total]

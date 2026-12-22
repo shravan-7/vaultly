@@ -17,24 +17,24 @@ Vaultly runs on one machine with Docker Compose: Postgres, Redis, the API, the b
 Check out the release you'll run, and pin its images:
 
 ```sh
-git clone --branch v0.3.0 https://github.com/shravan-7/vaultly.git
+git clone --branch v0.5.0 https://github.com/shravan-7/vaultly.git
 cd vaultly/deploy
 ```
 
 Releases are listed on the [releases page](https://github.com/shravan-7/vaultly/releases), with their notes from [CHANGELOG.md](../CHANGELOG.md). Each publishes signed images for amd64 and arm64:
 
 ```
-ghcr.io/shravan-7/vaultly-api:0.3.0
-ghcr.io/shravan-7/vaultly-worker:0.3.0
-ghcr.io/shravan-7/vaultly-web:0.3.0
+ghcr.io/shravan-7/vaultly-api:0.5.0
+ghcr.io/shravan-7/vaultly-worker:0.5.0
+ghcr.io/shravan-7/vaultly-web:0.5.0
 ```
 
-In step 2 you'll set `VAULTLY_VERSION=0.3.0` in `.env`, so the stack runs exactly that release; never `latest`. (The images are public once the repository is.) Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
+In step 2 you'll set `VAULTLY_VERSION=0.5.0` in `.env`, so the stack runs exactly that release; never `latest`. (The images are public once the repository is.) Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
 
 To check an image's signature (with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
 
 ```sh
-cosign verify ghcr.io/shravan-7/vaultly-api:0.3.0 \
+cosign verify ghcr.io/shravan-7/vaultly-api:0.5.0 \
   --certificate-identity-regexp '^https://github.com/shravan-7/vaultly/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -48,7 +48,7 @@ cosign verify ghcr.io/shravan-7/vaultly-api:0.3.0 \
 This writes `deploy/.env` (readable only by you) with new random values for the settings below. Then pin the release in it:
 
 ```sh
-VAULTLY_VERSION=0.3.0
+VAULTLY_VERSION=0.5.0
 ```
 
 The secrets it generates:
@@ -120,7 +120,7 @@ Who can sign up after that is set in `deploy/.env` (apply a change with `docker 
 
 `SIGNUP_ALLOWED_DOMAINS=example.com,example.org` additionally limits sign-up to those email domains, in every mode, the first account included. People who already have an account can always sign in.
 
-## 6. Sign in with Google or GitHub (optional)
+## 6. Sign in with Google, GitHub or single sign-on (optional)
 
 Each provider is on when both its client id and secret are set.
 
@@ -128,6 +128,27 @@ Each provider is on when both its client id and secret are set.
 - **GitHub:** in GitHub's developer settings, create an OAuth app with the callback URL `https://vault.example.com/api/v1/auth/oauth/github/callback`. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 
 Then `docker compose up -d`. Sign-up rules apply to social sign-in too.
+
+### Single sign-on
+
+Any OpenID Connect provider works: Keycloak, Authentik, Okta, Entra ID and others (ADR-072).
+
+1. At the provider, register a confidential client (an "app" or "application") using the authorization code flow, with the redirect URI `https://vault.example.com/api/v1/auth/oauth/oidc/callback` and the scopes `openid email profile`.
+2. In `deploy/.env`, set `OIDC_ISSUER_URL` to the provider's issuer (the `issuer` in its `/.well-known/openid-configuration`, e.g. `https://sso.example.com/realms/acme` for Keycloak), plus `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET`. `OIDC_DISPLAY_NAME` names the button: "Continue with Acme SSO".
+3. `docker compose up -d`.
+
+Vaultly refuses an email the provider doesn't mark verified. **Entra ID** sends no `email_verified` claim at all, so with it set `OIDC_TRUST_EMAIL=true`, which accepts the address when the claim is missing. Do that only for a provider that hands out addresses itself; one that lets people type any address, trusted, would let them claim someone else's invitation.
+
+People with an account already link it from **Settings → Security**; an account is never linked by its email alone.
+
+**Requiring it.** With `SSO_REQUIRED=true`:
+
+- New accounts come through the provider (the instance's first excepted, so it can be set up).
+- An account linked to it signs in only through it, and can't unlink it.
+- An account not linked yet still signs in with its password, and is asked to link before anything else. The admin area's user list has a "Not linked yet" filter, so you can follow up.
+- Instance admins keep their password and are never asked, so a broken provider can't lock you out: sign in as an admin, or set `SSO_REQUIRED=false` and restart. If no admin is left, see §12.
+
+Turning someone off at the provider stops them signing in, but doesn't end a session they already have; disable them in the admin area too for that.
 
 ## 7. Backups
 
@@ -169,8 +190,8 @@ You can skip releases; read the notes of each one you skip.
 3. Check out the new release's deploy files, pin it, and restart:
 
    ```sh
-   git fetch --tags && git checkout v0.3.0
-   # set VAULTLY_VERSION=0.3.0 in .env (add the line if it isn't there)
+   git fetch --tags && git checkout v0.5.0
+   # set VAULTLY_VERSION=0.5.0 in .env (add the line if it isn't there)
    docker compose pull
    docker compose up -d
    ```
@@ -261,11 +282,94 @@ Someone who has lost their authenticator app and their backup codes can't sign i
 
 The email needs `APP_WEB_URL`, Redis and the master key, which the Compose stack gives the `migrate` service; without them the command still resets and tells you to let the person know yourself.
 
+## 12. Instance admins
+
+The first account on the instance is its admin (on an instance upgraded to 0.4.0, its oldest account). An admin opens **Instance admin** in the sidebar to see every account, disable and enable them, reset someone's two-factor, resend a verification email, and make or unmake other admins; the same page shows the settings in effect and whether the worker is running. Being an admin opens no workspace: it shows accounts, never secrets. Admins need two-factor on their own account to use it.
+
+If no admin is left (the last one deleted their account), make one from `deploy/`:
+
+```sh
+docker compose run --rm migrate make-admin -email person@example.com
+```
+
+It asks you to type the address back, enables the account if it was disabled, and records it in the instance audit log.
+
+## 13. Webhooks
+
+Owners and admins can send a workspace's events to their own URLs
+(Settings → Webhooks). The worker makes the requests, so it needs outbound
+https. It refuses private addresses. To allow receivers on your own network,
+list the network or address and restart the API and the worker:
+
+```bash
+WEBHOOK_ALLOWED_NETWORKS=10.20.0.0/16,192.168.1.20
+```
+
+Every workspace's owner and admins can then send requests there and see the
+start of the answers, so keep the list as small as you can. `http://` works
+only to what's listed.
+
+## 14. The audit log: streaming and retention
+
+**Streaming.** The worker can send every audit entry, every workspace's and
+the instance's, to your log collector as it happens. Set one of these in
+`.env` and restart the API and the worker:
+
+```bash
+# JSON lines over HTTP: Splunk's raw endpoint, Vector, Fluent Bit, Logstash…
+AUDIT_STREAM_URL=https://siem.example.com/services/collector/raw
+AUDIT_STREAM_HEADER=Authorization: Splunk <token>
+
+# or syslog (RFC 5424) over TLS: rsyslog, syslog-ng…
+AUDIT_STREAM_URL=syslog+tls://logs.example.com:6514
+```
+
+Each line, or syslog message, is one JSON object:
+
+```json
+{"id":"…","timestamp":"2026-12-22T10:00:00.123456Z","action":"secret.viewed","source":"workspace","workspace":{"id":"…","name":"Acme"},"actor":{"id":"…","name":"ada@example.com"},"resource":{"type":"secret","id":"…","label":"Stripe"},"ipAddress":"203.0.113.7","userAgent":"…","metadata":{}}
+```
+
+It never holds a secret's value. `source` is `instance` for what admins and
+the operator do to accounts; those have no workspace. Entries come in order,
+starting with those made after you turn streaming on. If the collector is
+down, or answers anything but a 2xx, they wait in the database and the worker
+tries again, at least once a minute; look for `audit stream` in its logs. An
+entry may arrive twice, with the same `id`. Turning streaming off forgets
+what was waiting; the audit log itself keeps everything.
+
+A syslog server must end the connection when the worker does, as rsyslog and
+syslog-ng do; until it has, the worker counts the entries as not received.
+rsyslog cuts messages longer than 8 KB unless you raise its `maxMessageSize`;
+64 KB is ample.
+
+For a collector whose certificate your own CA signed, mount the CA into the
+worker in a `docker-compose.override.yml` and set
+`AUDIT_STREAM_CA_FILE=/etc/vaultly/collector-ca.pem`:
+
+```yaml
+services:
+  worker:
+    volumes:
+      - ./collector-ca.pem:/etc/vaultly/collector-ca.pem:ro
+```
+
+**Retention.** Entries are kept forever unless you set a limit:
+
+```bash
+AUDIT_RETENTION_DAYS=365
+```
+
+The nightly purge then deletes older entries for good, in every workspace.
+30 days is the least it accepts. With streaming on, an entry the collector
+doesn't have yet is kept until it does. Each purge is recorded in the
+instance audit log, which has no retention.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.
 - **Health:** the API's `/readyz` and the worker's `/healthz` check Postgres and Redis. They're internal: Caddy routes only `/api/*` to the API, and the rest to the web app.
 - **Only Caddy is published.** Postgres, Redis, the API and the web app are reachable only on the stack's network.
-- **Another reverse proxy:** to put the stack behind a load balancer that terminates TLS itself, replace the `caddy` service. Route `/api/*` to `api:8080` and everything else to `web:3000` on the same origin, pass `X-Forwarded-For`, and set `TRUSTED_PROXIES` to the proxy's address.
+- **Another reverse proxy:** to put the stack behind a load balancer that terminates TLS itself, replace the `caddy` service. Route `/api/*` to `api:8080` and everything else to `web:3000` on the same origin, pass `X-Forwarded-For`, and set `TRUSTED_PROXIES` to the proxy's address. Live updates (`/api/v1/events`) need responses passed on as they come, over connections that may be quiet for 25 seconds: nginx does so by itself (the API asks it to), but use `proxy_http_version 1.1`, and HTTP/2 towards browsers, which allow only six HTTP/1.1 connections to a site. If the proxy can't, the app polls instead.
 - **Your own changes:** Vaultly is AGPL-3.0-only. If you run a changed version, set `SOURCE_URL` to where its source is published; the app links to it.
 - **Security reports** about Vaultly itself go to the project's [private advisories](https://github.com/shravan-7/vaultly/security/advisories/new) ([SECURITY.md](../SECURITY.md)).

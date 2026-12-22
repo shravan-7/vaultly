@@ -191,7 +191,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
       <div className="mt-4">
         {overview.isPending ? (
           <div className="border-border h-32 animate-pulse rounded-lg border" aria-busy="true" />
-        ) : overview.isError ? (
+        ) : overview.isLoadingError ? (
           <LoadError what="vault access" onRetry={() => void overview.refetch()} />
         ) : overview.data.grants.length === 0 ? (
           <EmptyState
@@ -321,7 +321,7 @@ function MyAccessList() {
       <div className="mt-3">
         {mine.isPending ? (
           <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
-        ) : mine.isError ? (
+        ) : mine.isLoadingError ? (
           <LoadError what="your access" onRetry={() => void mine.refetch()} />
         ) : mine.data.fullAccess ? (
           <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">

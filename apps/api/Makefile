@@ -20,10 +20,10 @@
 # -----------------------------------------------------------------------------
 
 dev-api: ## Run the API server locally
-	go run cmd/api/main.go
+	go run ./cmd/api
 
 dev-worker: ## Run the background worker locally
-	go run cmd/worker/main.go
+	go run ./cmd/worker
 
 # -----------------------------------------------------------------------------
 # Database
@@ -94,10 +94,10 @@ fmt: ## Auto-format Go code (golangci-lint fmt)
 # -----------------------------------------------------------------------------
 
 build-api: ## Build the API server binary to bin/api
-	go build -o bin/api cmd/api/main.go
+	go build -o bin/api ./cmd/api
 
 build-worker: ## Build the worker binary to bin/worker
-	go build -o bin/worker cmd/worker/main.go
+	go build -o bin/worker ./cmd/worker
 
 # -----------------------------------------------------------------------------
 # CI gate (local mirror)

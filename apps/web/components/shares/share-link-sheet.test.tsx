@@ -7,7 +7,7 @@ vi.mock("@/lib/shares/hooks", () => ({
   useShareLinkDetail: () => ({
     data: detail(),
     isPending: false,
-    isError: false,
+    isLoadingError: false,
     refetch: vi.fn(),
   }),
   useRevokeShareLink: () => ({ mutateAsync: vi.fn(), isPending: false }),

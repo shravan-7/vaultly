@@ -27,6 +27,8 @@ const (
 	Err2FARequired      ErrorCode = "2fa_required"
 	ErrInvalid2FACode   ErrorCode = "invalid_2fa_code"
 	ErrAccountLocked    ErrorCode = "account_locked"
+	// ErrAccountDisabled: an instance admin disabled the account (Slice 9.3).
+	ErrAccountDisabled ErrorCode = "account_disabled"
 	// ErrReverificationRequired: a sensitive action needs the password or a
 	// code again (Slice 4.4, ADR-051).
 	ErrReverificationRequired ErrorCode = "reverification_required"
@@ -47,6 +49,7 @@ const (
 	// Signup refusals (ADR-056): the instance is closed, invite-only, or
 	// limited to some email domains.
 	ErrSignupClosed           ErrorCode = "signup_closed"
+	ErrSSORequired            ErrorCode = "sso_required"
 	ErrSignupInviteRequired   ErrorCode = "signup_invite_required"
 	ErrSignupDomainNotAllowed ErrorCode = "signup_domain_not_allowed"
 
@@ -88,6 +91,11 @@ const (
 
 	// Feature flags
 	ErrFeatureDisabled ErrorCode = "feature_disabled"
+
+	// Live updates (Slice 10.5): refusals of the stream alone. The app
+	// goes on polling.
+	ErrLiveUnavailable ErrorCode = "live_updates_unavailable"
+	ErrTooManyStreams  ErrorCode = "too_many_streams"
 )
 
 // AppError represents an application error with additional context

@@ -134,6 +134,20 @@ func (s *inviteStore) RotateToken(ctx context.Context, workspaceID, id uuid.UUID
 	return toInvite(&r), nil
 }
 
+func (s *inviteStore) GetByID(ctx context.Context, id uuid.UUID) (service.Invite, string, error) {
+	r, err := s.queries(ctx).GetInviteByID(ctx, toPgUUID(id))
+	if err != nil {
+		return service.Invite{}, "", inviteNotFound(err)
+	}
+	return service.Invite{
+		ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), Email: r.Email,
+		Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
+		InviterName: r.InviterName, InviterEmail: r.InviterEmail,
+		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
+		CreatedAt: r.CreatedAt.Time, WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
+	}, r.TokenHash, nil
+}
+
 func (s *inviteStore) GetByTokenHash(ctx context.Context, tokenHash string) (service.Invite, error) {
 	r, err := s.queries(ctx).GetInviteByTokenHash(ctx, tokenHash)
 	if err != nil {

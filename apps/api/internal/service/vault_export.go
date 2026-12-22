@@ -200,7 +200,7 @@ func (s *VaultExportService) Request(ctx context.Context, workspaceID, vaultID, 
 		return s.d.Audit.Record(ctx, &AuditEvent{
 			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditVaultExported,
 			ResourceType: ResourceVault, ResourceID: &vaultID, ResourceLabel: info.VaultName,
-			Metadata: map[string]any{"format": format, "exportId": e.ID.String()},
+			Metadata: map[string]any{metaFormat: format, "exportId": e.ID.String()},
 		})
 	})
 	if err != nil {

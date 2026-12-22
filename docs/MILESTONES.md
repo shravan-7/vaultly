@@ -1132,6 +1132,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Goal:** A team can move into Vaultly from another tool, and an operator can run the instance without the database shell. Released as v0.4.0.
 
+**Status:** Complete. All four slices shipped (issues #191–#194); v0.4.0 released 2026-12-22.
+
 **Target:** 4 weeks
 
 **Prerequisites:** Milestone 8 complete
@@ -1164,29 +1166,31 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#193](https://github.com/shravan-7/vaultly/issues/193)
 
 **Acceptance Criteria:**
-- [ ] An instance-admin role: the first account, plus anyone an admin promotes (or `migrate make-admin --email ...`)
-- [ ] An admin area lists users (email, sign-in methods, two-factor, last seen, workspaces), and can disable and re-enable a user (signed out at once), reset two-factor with 7.4's safeguards (re-verification, confirmation, the user emailed and signed out, the instance audit log; an admin can't reset their own or another admin's), and resend verification
-- [ ] It shows the instance settings in effect (sign-up mode, mail driver, export storage, version) without revealing secrets, and the worker's job health
-- [ ] An instance admin sees no workspace's secrets by being an admin
-- [ ] Every admin action is audited in an instance audit log
-- [ ] Integration tests for each action and for an admin's lack of access to secrets
+- [x] An instance-admin role: the first account, plus anyone an admin promotes (or `migrate make-admin --email ...`) (ADR-071)
+- [x] An admin area lists users (email, sign-in methods, two-factor, last seen, workspaces), and can disable and re-enable a user (signed out at once), reset two-factor with 7.4's safeguards (re-verification, confirmation, the user emailed and signed out, the instance audit log; an admin can't reset their own or another admin's), and resend verification
+- [x] It shows the instance settings in effect (sign-up mode, mail driver, export storage, version) without revealing secrets, and the worker's job health
+- [x] An instance admin sees no workspace's secrets by being an admin
+- [x] Every admin action is audited in an instance audit log
+- [x] Integration tests for each action and for an admin's lack of access to secrets
 
 ### Slice 9.4: Generic OIDC Sign-In
 
 **Type:** AFK · **Blocked by:** Milestone 8 · **Issue:** [#194](https://github.com/shravan-7/vaultly/issues/194)
 
 **Acceptance Criteria:**
-- [ ] Any OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID) can be configured by issuer URL, client id and secret, with a display name
-- [ ] The same rules as Google: no linking by email alone, PKCE, state and ID token checks, sign-up mode applies (ADR-053)
-- [ ] A provider that doesn't send `email_verified` (Entra ID) is accepted only when the operator marks it as trusted for email (`OIDC_TRUST_EMAIL=true`); an ADR amends ADR-053 for it
-- [ ] `SSO_REQUIRED=true` makes new accounts come through the provider, and an account linked to it can no longer use a password. An existing account not yet linked still signs in with its password and is asked to link before anything else; the admin area (9.3) lists who hasn't. Instance admins always keep a password, so a broken provider can't lock everyone out
-- [ ] Integration tests against the fake OIDC provider; an E2E signs in through it
+- [x] Any OpenID Connect provider (Keycloak, Authentik, Okta, Entra ID) can be configured by issuer URL, client id and secret, with a display name (ADR-072)
+- [x] The same rules as Google: no linking by email alone, PKCE, state and ID token checks, sign-up mode applies (ADR-053)
+- [x] A provider that doesn't send `email_verified` (Entra ID) is accepted only when the operator marks it as trusted for email (`OIDC_TRUST_EMAIL=true`); an ADR amends ADR-053 for it
+- [x] `SSO_REQUIRED=true` makes new accounts come through the provider, and an account linked to it can no longer use a password. An existing account not yet linked still signs in with its password and is asked to link before anything else; the admin area (9.3) lists who hasn't. Instance admins always keep a password, so a broken provider can't lock everyone out
+- [x] Integration tests against the fake OIDC provider; an E2E signs in through it
 
 ---
 
 ## Milestone 10: Notifications & Integrations
 
 **Goal:** People hear about what needs them, inside the app and in the tools they already use. Replaces the original real-time milestone. Released as v0.5.0.
+
+**Status:** Complete. All five slices shipped (issues #195–#199); v0.5.0 released 2026-12-22.
 
 **Target:** 4 weeks
 
@@ -1199,50 +1203,52 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#195](https://github.com/shravan-7/vaultly/issues/195)
 
 **Acceptance Criteria:**
-- [ ] Notifications are stored per user for: an access request to review, a request approved or rejected, a grant expiring, a secret expiring, an invitation, a role change, a two-factor reset
-- [ ] A bell in the app shows unread ones; they can be marked read one by one or all at once
-- [ ] Each user chooses per kind whether it also comes by email
-- [ ] Old notifications are purged after 90 days by the worker
+- [x] Notifications are stored per user for: an access request to review, a request approved or rejected, a grant expiring, a secret expiring, an invitation, a role change, a two-factor reset
+- [x] A bell in the app shows unread ones; they can be marked read one by one or all at once
+- [x] Each user chooses per kind whether it also comes by email
+- [x] Old notifications are purged after 90 days by the worker
+
+**Note:** the two-factor reset email is the one that can't be turned off (ADR-073).
 
 ### Slice 10.2: Webhooks
 
 **Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#196](https://github.com/shravan-7/vaultly/issues/196)
 
 **Acceptance Criteria:**
-- [ ] Owners and admins add webhooks per workspace for chosen audit event types
-- [ ] Each delivery is signed (HMAC-SHA256 with a per-webhook secret and a timestamp) and never carries a secret value
-- [ ] Deliveries run in the worker with retries and backoff; the last deliveries and their responses are shown; a webhook that keeps failing is turned off and its owner told
-- [ ] Webhook URLs can't reach the instance's private network unless the operator allows it (SSRF)
+- [x] Owners and admins add webhooks per workspace for chosen audit event types
+- [x] Each delivery is signed (HMAC-SHA256 with a per-webhook secret and a timestamp) and never carries a secret value
+- [x] Deliveries run in the worker with retries and backoff; the last deliveries and their responses are shown; a webhook that keeps failing is turned off and its owner told
+- [x] Webhook URLs can't reach the instance's private network unless the operator allows it (SSRF)
 
 ### Slice 10.3: Chat Notifications
 
 **Type:** AFK · **Blocked by:** 10.2 · **Issue:** [#197](https://github.com/shravan-7/vaultly/issues/197)
 
 **Acceptance Criteria:**
-- [ ] Slack, Discord and Microsoft Teams incoming webhooks are a webhook format: messages are formatted for each
-- [ ] Access requests in Slack link straight to the review page
+- [x] Slack, Discord and Microsoft Teams incoming webhooks are a webhook format: messages are formatted for each
+- [x] Access requests in Slack link straight to the review page
 
 ### Slice 10.4: Audit Streaming and Retention
 
 **Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#198](https://github.com/shravan-7/vaultly/issues/198)
 
 **Acceptance Criteria:**
-- [ ] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
-- [ ] `AUDIT_RETENTION_DAYS` (default: keep forever; at least 30, checked at startup) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
-- [ ] A migration changes the purge guard (migration 000016 refuses any login role but the owner, so a definer function called by the app is refused today) to allow exactly one owner-defined purge function, which deletes only rows older than its argument and refuses an argument under 30 days
-- [ ] An integration test shows the app role still can't update or delete an audit row directly
-- [ ] Integration tests for the stream and the retention boundary
+- [x] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
+- [x] `AUDIT_RETENTION_DAYS` (default: keep forever; at least 30, checked at startup) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
+- [x] A migration changes the purge guard (migration 000016 refuses any login role but the owner, so a definer function called by the app is refused today) to allow exactly one owner-defined purge function, which deletes only rows older than its argument and refuses an argument under 30 days
+- [x] An integration test shows the app role still can't update or delete an audit row directly
+- [x] Integration tests for the stream and the retention boundary
 
 ### Slice 10.5: Live Updates
 
 **Type:** AFK · **Blocked by:** 10.1 · **Issue:** [#199](https://github.com/shravan-7/vaultly/issues/199)
 
 **Acceptance Criteria:**
-- [ ] The web app receives notifications and changes to what's on screen over server-sent events, authenticated like any request
-- [ ] Events go through Redis pub/sub, so they reach users on any API instance
-- [ ] A user removed from a workspace, or signed out, loses the stream at once
-- [ ] The app works the same, a little later, when the stream is down (it reconnects with backoff)
-- [ ] `RATE_LIMIT_WS_CONNECTIONS` becomes the stream connection limit per user
+- [x] The web app receives notifications and changes to what's on screen over server-sent events, authenticated like any request
+- [x] Events go through Redis pub/sub, so they reach users on any API instance
+- [x] A user removed from a workspace, or signed out, loses the stream at once
+- [x] The app works the same, a little later, when the stream is down (it reconnects with backoff)
+- [x] `RATE_LIMIT_WS_CONNECTIONS` becomes the stream connection limit per user
 
 ---
 

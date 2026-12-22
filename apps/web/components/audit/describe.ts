@@ -19,6 +19,12 @@ const REVOKE_REASON: Record<string, string> = {
   account_deleted: "its creator deleted their account",
 };
 
+/** "share_link.viewed" -> "Share link viewed", where people choose; rows speak API. */
+export function actionLabel(action: string): string {
+  const words = action.replace(/[._]/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** "until 14 Dec 2026, 10:00" for a grant's expiry, or "permanently". */
 function grantDuration(expiresAt: string | undefined): string {
   return expiresAt ? `until ${formatDateTime(expiresAt)}` : "permanently";
@@ -153,10 +159,13 @@ export function describeEntry(e: AuditEntry): string {
       return `email: ${str("from") ?? ""} → ${str("to") ?? ""}`;
     case "user.password_changed":
       return "changed their password · other devices signed out";
-    case "user.two_factor_reset":
+    case "user.two_factor_reset": {
+      // The operator's command (Slice 7.4) or an instance admin (9.3).
+      const who = str("by") === "instance admin" ? "an instance admin" : "the operator";
       return str("email")
-        ? `the operator reset ${str("email")}'s two-factor`
-        : "the operator reset their two-factor";
+        ? `${who} reset ${str("email")}'s two-factor`
+        : `${who} reset their two-factor`;
+    }
     case "member.removed":
     case "member.left":
     case "user.deleted": {
@@ -183,6 +192,22 @@ export function describeEntry(e: AuditEntry): string {
     }
     case "service_account.token_revoked":
       return `token “${str("tokenName") ?? ""}”`;
+    // Webhooks (Slice 10.2).
+    case "webhook.created":
+    case "webhook.deleted":
+      return str("host") ?? "";
+    case "webhook.disabled":
+      return str("reason") === "gone" ? "the receiver is gone" : "it kept failing";
+    case "webhook.updated":
+      return [
+        str("previousName") && `was “${str("previousName")}”`,
+        str("host") && `${str("previousHost")} → ${str("host")}`,
+        Array.isArray(e.metadata["events"]) && "events changed",
+        e.metadata["enabled"] === true && "turned on",
+        e.metadata["enabled"] === false && "turned off",
+      ]
+        .filter(Boolean)
+        .join(" · ");
     default:
       return "";
   }
@@ -215,6 +240,9 @@ export function resourceHref(e: AuditEntry): string | null {
   if (e.resourceType === "access_request") return "/access-requests";
   if (e.resourceType === "service_account" && e.action !== "service_account.deleted") {
     return `/settings/service-accounts/${e.resourceId}`;
+  }
+  if (e.resourceType === "webhook" && e.action !== "webhook.deleted") {
+    return `/settings/webhooks/${e.resourceId}`;
   }
   if (e.resourceType === "secret" && typeof e.metadata["vaultId"] === "string") {
     return `/vaults/${e.metadata["vaultId"]}/secrets/${e.resourceId}`;

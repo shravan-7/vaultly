@@ -99,7 +99,7 @@ func (h *AccessRequestHandler) List(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	p := pagination.FromQuery(q)
 	page, err := h.requests.List(r.Context(), scope.ID, service.AccessRequestStatus(q.Get("status")),
-		q.Get("mine") == "true", p.PerPage, p.Offset())
+		q.Get("mine") == queryTrue, p.PerPage, p.Offset())
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to list access requests."))
 		return

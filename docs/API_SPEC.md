@@ -162,6 +162,8 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 403         | `vault_access_denied`  | The vault is in your workspace, but you hold no live grant for it (ADR-044) |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
 | 400         | `authorization_pending` | Device sign-in: not approved yet; poll again (RFC 8628) |
+| 429         | `too_many_streams`     | More live streams open than the user may have (§14) |
+| 503         | `live_updates_unavailable` | The live stream can't be served now (§14); poll instead |
 | 400         | `slow_down`            | Device sign-in: polled sooner than `interval`; wait 5 s longer |
 | 400         | `access_denied`        | Device sign-in: denied in the browser        |
 | 400         | `expired_token`        | Device sign-in: the codes expired            |
@@ -510,11 +512,12 @@ Refresh token set as `HttpOnly` cookie.
 
 ---
 
-### Sign in with Google and GitHub (Slices 4.6, 4.7; ADR-053, ADR-054)
+### Sign in with Google, GitHub and single sign-on (Slices 4.6, 4.7, 9.4; ADR-053, ADR-054, ADR-072)
 
-`{provider}` is `google` or `github`; each is on when the API has its client id and secret (`GOOGLE_*`, `GITHUB_*`). An unknown provider is **404**. The authorization-code flow runs with PKCE (S256), a `state` and a nonce, kept server-side, single-use, for 10 minutes. The flow is bound to the browser that started it by an HttpOnly cookie (`vaultly_oauth`, SameSite=Lax, path `/api/v1/auth/oauth`), so a callback link from someone else's flow does nothing in another browser. A flow belongs to its provider: another provider's callback can't finish it. Provider tokens aren't kept.
+`{provider}` is `google`, `github` or `oidc` (the operator's OpenID Connect provider); each is on when the API has its client id and secret (`GOOGLE_*`, `GITHUB_*`, `OIDC_*`). An unknown provider is **404**. The authorization-code flow runs with PKCE (S256), a `state` and a nonce, kept server-side, single-use, for 10 minutes. The flow is bound to the browser that started it by an HttpOnly cookie (`vaultly_oauth`, SameSite=Lax, path `/api/v1/auth/oauth`), so a callback link from someone else's flow does nothing in another browser. A flow belongs to its provider: another provider's callback can't finish it. Provider tokens aren't kept.
 
 - **Google** (OpenID Connect): the ID token's signature, issuer, audience, expiry, nonce and `email_verified` are checked; the subject is the identity.
+- **`oidc`** (any OpenID Connect provider, Slice 9.4): as Google, found by discovery from `OIDC_ISSUER_URL`. A token with no `email_verified` claim at all is accepted only with `OIDC_TRUST_EMAIL=true`; a `false` claim never is.
 - **GitHub** (OAuth app, scopes `read:user user:email`, PKCE too): there's no ID token. The identity is the numeric `id` from `GET /user`, and the email is the **primary** address from `GET /user/emails`, only if GitHub verified it.
 
 Account matching:
@@ -525,11 +528,18 @@ Account matching:
 
 Two-factor still applies: a provider sign-in for an account with two-factor on gets the same challenge as a password (`POST /auth/2fa/verify`).
 
-The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`, and, when a new account would be created, the signup refusals `signup_closed`, `signup_invite_required`, `signup_domain_not_allowed` (ADR-056).
+The start and the callback are browser navigations, so they answer with redirects; errors arrive as `?oauth_error=…&provider=…` on a web page: `unavailable`, `expired` (unknown, spent or expired state, another browser, or another provider's flow), `canceled`, `failed` (the exchange or the identity didn't check out), `email_unverified`, `account_exists`, `identity_taken`, `already_linked`, and, when a new account would be created, the signup refusals `signup_closed`, `signup_invite_required`, `signup_domain_not_allowed` (ADR-056); and `sso_required` (below).
+
+**Single sign-on required** (`SSO_REQUIRED=true`, ADR-072):
+
+- A new account must come through `oidc` (the instance's first excepted): `POST /auth/register`, and Google or GitHub sign-up, answer `403 sso_required`.
+- An account linked to `oidc` signs in only through it: `POST /auth/login` (after the password is right) and the other providers answer `403 sso_required`, and `DELETE /auth/oauth/oidc` is `403 sso_required`.
+- An account not linked yet signs in as before; `GET /auth/oauth/accounts` gives `ssoLinkRequired: true` and the web app asks it to link before anything else. The admin area lists them (`GET /admin/users?sso=unlinked`).
+- Instance admins are exempt from all of it.
 
 #### GET /auth/oauth/providers
 
-**Auth required:** No. The providers that are on: `{ "providers": ["github", "google"] }` (empty when none is configured). The web app shows a button for each.
+**Auth required:** No. The providers that are on, the name of the OpenID Connect provider (`OIDC_DISPLAY_NAME`) when it's on, and whether single sign-on is required: `{ "providers": ["github", "google", "oidc"], "oidcName": "Acme SSO", "ssoRequired": false }` (`providers` is empty when none is configured). The web app shows a button for each.
 
 #### GET /auth/oauth/{provider}
 
@@ -556,7 +566,7 @@ The start and the callback are browser navigations, so they answer with redirect
 **Auth required:** Yes. How the account signs in.
 
 ```json
-{ "hasPassword": false, "accounts": [{ "provider": "google", "email": "jane@gmail.com", "linkedAt": "2026-12-08T10:00:00Z" }] }
+{ "hasPassword": false, "accounts": [{ "provider": "google", "email": "jane@gmail.com", "linkedAt": "2026-12-08T10:00:00Z" }], "ssoLinkRequired": false }
 ```
 
 #### POST /auth/oauth/{provider}/link
@@ -741,6 +751,66 @@ Errors:
 - **429** when email codes are locked (ADR-050).
 - **401** `account_locked` after too many wrong answers (ADR-027).
 
+### Instance admin (Slice 9.3, ADR-071)
+
+The admin area. People only, for a live, enabled instance admin
+(`GET /users/me` → `isInstanceAdmin`) with two-factor on; otherwise `403
+forbidden`, or `403 two_factor_required`. Being an admin opens no
+workspace: nothing here returns a vault or a secret.
+
+| Route | What |
+| --- | --- |
+| `GET /admin/users?q=&page=&sso=` | 50 accounts a page, newest first; `q` matches part of the email or name; `sso=unlinked` keeps who must still link single sign-on (Slice 9.4) |
+| `POST /admin/users/:id/disable` | Disable: every session ends, every token is refused, no new session can be made ✱ |
+| `POST /admin/users/:id/enable` | Enable again ✱ |
+| `POST /admin/users/:id/two-factor-reset` | Turn off the authenticator, email codes and backup codes, end every session, email them ✱ |
+| `POST /admin/users/:id/verification` | Email a new verification link (paced, `429` within a minute) |
+| `PUT /admin/users/:id/admin` | Make an instance admin ✱ |
+| `DELETE /admin/users/:id/admin` | Remove the admin role ✱ |
+| `GET /admin/settings` | The settings in effect, nothing secret, and the worker's health |
+| `GET /admin/audit?cursor=` | The instance audit log, 50 a page, newest first; `nextCursor` is null at the end |
+
+✱ Needs a recent re-verification (`403 reverification_required`, ADR-051).
+Actions on the caller's own account are `403`; disabling or resetting
+another admin is `409` (demote them first); an account already in that
+state, or with no two-factor to reset, is `409`; an address already
+verified is `409`. Each is recorded in the instance audit log.
+
+**`GET /admin/users` response:**
+
+```json
+{
+  "data": {
+    "users": [{
+      "id": "…", "email": "ada@example.com", "fullName": "Ada",
+      "createdAt": "…", "emailVerified": true,
+      "signInMethods": ["password", "google"],
+      "totpEnabled": true, "emailOtpEnabled": false,
+      "isInstanceAdmin": false, "disabledAt": null,
+      "lastSeenAt": "…", "workspaces": ["Acme"]
+    }],
+    "total": 1, "page": 1, "pageSize": 50
+  }
+}
+```
+
+**`GET /admin/settings` response:** `version`, `webUrl`, `signupMode`,
+`signupDomains`, `signInProviders`, `mail` (`driver`, `fromAddress`,
+`fromName`, `smtpServer` as host:port), `exportStorage`, `exportBucket`,
+`trashRetentionDays`, `auditRetentionDays` (0: kept forever), `auditStream`
+(`off`, `http` or `syslog`; never where to), `masterKeyId`, `oidc` when single sign-on is set up
+(`issuer`, `clientId`, `displayName`, `trustEmail`, `ssoRequired`; never
+the secret), and `jobs`: `workers` (started,
+status, concurrency, busy), `queues` (pending, active, scheduled, retry,
+archived — failed every retry —, processed and failed today, latency,
+paused), `schedules` (task, spec, last and next run), or `error` when Redis
+can't be read.
+
+A disabled account signing in gets `403 account_disabled`, only after its
+password or provider has checked out. Disabling revoked its refresh
+tokens, so a refresh fails as for any revoked token and clears the cookie;
+no route can make it a new session.
+
 ### Account (Slice 7.2, ADR-062)
 
 The signed-in person's own account. Every change is recorded in each workspace they belong to (`user.name_changed`, `user.password_changed`, `user.email_changed`, `user.deleted`).
@@ -769,6 +839,27 @@ No session needed (the link may open on another device); under the auth rate lim
 - `PUT /users/me/preferences`: `{ "notifyNewSignIn": false }` turns off the email sent when a browser the account hasn't used signs in. **200** with the user (`notifyNewSignIn` is on `GET /users/me` too).
 
 None needs re-verification: signing sessions out only protects the account. Every sign-in sets the `vaultly_device` cookie.
+
+#### Notifications (Slice 10.1, ADR-073)
+
+- `GET /users/me/notifications`: the caller's, from every workspace they're in, newest first. `unread=true` for the unread only; `page` and `perPage` as elsewhere. `meta` is `{ page, perPage, total, unread }`, where `unread` counts them all. Each is `{ id, kind, workspace, data, createdAt, readAt }`; `workspace` is `{ id, name }`, or null for one about the account.
+- `POST /users/me/notifications/{id}/read`: **204**, again too. **404** for one that isn't the caller's.
+- `POST /users/me/notifications/read-all`: **200** `{ "read": 3 }`.
+- `GET /users/me/notification-preferences`: `[{ kind, email, required }]`, one per kind. `email` is whether it also comes by email (on until turned off); `required` marks the one that can't be turned off.
+- `PUT /users/me/notification-preferences`: `{ "kind": "role_changed", "email": false }`. **200** with every preference; **400** for an unknown kind, or for turning a required email off.
+
+| `kind` | Who gets it | `data` |
+|--------|-------------|--------|
+| `access_requested` | The owner and admins | `vaultId`, `vaultName`, `requestId`, `personName`, `personEmail` |
+| `access_decided` | The requester | `vaultId`, `vaultName`, `requestId`, `decision` (`approved`, `rejected`), `reason`, `expiresAt` |
+| `access_expiring` | Whoever holds the grant | `vaultId`, `vaultName`, `expiresAt`, `ended` |
+| `secret_expiring` | Whoever is emailed about it | `vaultId`, `vaultName`, `secretId`, `expiresAt` |
+| `workspace_invited` | The invitee, if an account has that address verified | `inviteId`, `role`, `personName`, `personEmail`, `expiresAt` |
+| `role_changed` | The person | `role`, `previousRole`, `personName`, `personEmail` |
+| `webhook_disabled` | The owner and admins | `webhookId`, `webhookName` |
+| `two_factor_reset` | The person | none |
+
+Fields that don't apply are left out, and clients should expect new kinds. No notification holds a secret's value or label. Ones about something since dealt with (a request decided, an invite accepted) are marked read; leaving a workspace deletes its own; all go after 90 days.
 
 #### DELETE /users/me
 
@@ -1042,10 +1133,13 @@ Cancels an open invite; its link stops working. **Response `200`.**
 
 **Auth required:** Yes (any account)
 
-What an invite link offers the signed-in user. The token goes in the body,
+What an invite offers the signed-in user. The token goes in the body,
 never the path.
 
-**Request:** `{ "token": "<invite-token-from-email>" }`
+**Request:** `{ "token": "<invite-token-from-email>" }`, or
+`{ "inviteId": "uuid" }` from a notification. An id works only for an account
+whose verified address is the invited one (ADR-073); for anyone else it's
+`not_found`.
 
 **Response `200`:**
 
@@ -1072,7 +1166,8 @@ made up, or the workspace is gone; one answer for all)
 
 **Auth required:** Yes: as the invited address, verified
 
-**Request:** `{ "token": "<invite-token-from-email>" }`
+**Request:** `{ "token": "<invite-token-from-email>" }` or
+`{ "inviteId": "uuid" }`, as for inspect
 
 **Response `200`:**
 
@@ -1238,6 +1333,54 @@ A service account is a `member` (reveal and write) or a `reader` (reveal only), 
 ```
 
 Everything a token does is audited with the service account as the actor ("CI deploy (service account)") and `tokenId` in the metadata. Audit actions: `service_account.created`, `.renamed`, `.role_changed`, `.deleted`, `.token_created`, `.token_revoked`.
+
+---
+
+### Webhooks (Slice 10.2, ADR-074)
+
+A workspace's audit events, sent to a URL as they happen. Owners and admins (`manage_members`) manage them; tokens can't. All are workspace-scoped (`X-Workspace-ID`).
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /webhooks` | | `{ webhooks: Webhook[], events: string[] }`: the webhooks by name, and every event there is to choose |
+| `POST /webhooks` | `{ name, url, events, format? }` | 201 `Webhook` with `secret`, **the only time it's returned** (empty for a chat format). At most 20 (409). Re-verified |
+| `GET /webhooks/:id` | | `Webhook` with `deliveries: Delivery[]`, the latest 50 |
+| `PATCH /webhooks/:id` | `{ name?, url?, events?, enabled? }` | `Webhook`. Turning it off drops what's queued. Re-verified |
+| `DELETE /webhooks/:id` | | 204; what's queued is dropped |
+| `POST /webhooks/:id/rotate-secret` | | `{ secret }`, returned once; the old one stops at once. 409 for a chat format. Re-verified |
+| `POST /webhooks/:id/test` | | 202 `Delivery`: one `webhook.test`, sent even if it's off, not retried |
+| `POST /webhooks/:id/deliveries/:delivery_id/redeliver` | | 202 `Delivery`; 409 while it's still pending, or the webhook is off |
+
+```json
+// Webhook. disabledReason: null, or why Vaultly turned it off ("failing", "gone")
+{ "id": "uuid", "name": "Deploy bot", "format": "json", "host": "example.com", "events": ["secret.updated"], "enabled": true,
+  "disabledReason": null, "failingSince": null, "lastStatus": "delivered", "lastDeliveryAt": "2026-12-22T10:00:00Z",
+  "createdByName": "Ada", "createdAt": "2026-12-22T09:00:00Z" }
+// Delivery. status: pending, delivered or failed. error: why there was no response
+{ "id": "uuid", "event": "secret.updated", "status": "delivered", "attempts": 1, "nextAttemptAt": null,
+  "lastAttemptAt": "2026-12-22T10:00:01Z", "responseStatus": 200, "responseBody": "ok", "error": "", "durationMs": 84,
+  "createdAt": "2026-12-22T10:00:00Z" }
+```
+
+`url` is a full `https://` URL and is never returned, only its `host`. Private addresses, and `http://`, work only where the operator set `WEBHOOK_ALLOWED_NETWORKS`; an address that isn't allowed is a 400 when it's written in the URL, and a failed delivery when a name resolves to it.
+
+**Formats** (Slice 10.3, ADR-075). `format` is `json` (the default), `slack`, `discord` or `teams`, and can't be changed later. A chat format posts a message to that service's incoming webhook, with a link into the app: for `access.requested`, to the review page. It isn't signed. `slack` suits Mattermost and Rocket.Chat too. The rest of this section is about `json`.
+
+**What a receiver gets:** a `POST` with a JSON body. `data` is the audit entry; fields that don't apply are left out, `actor` is null for the system (someone without an account, such as a share link's recipient, has no `id`, and `email` says what they are), and a test has only the `workspace`. Expect new fields.
+
+```json
+{ "type": "secret.updated", "timestamp": "2026-12-22T10:00:00.123Z",
+  "data": { "id": "uuid", "workspace": { "id": "uuid", "name": "Acme" },
+    "actor": { "id": "uuid", "email": "ada@example.com" },
+    "resource": { "type": "secret", "id": "uuid", "label": "Prod DB" },
+    "ipAddress": "203.0.113.7", "metadata": { "vaultId": "uuid" } } }
+```
+
+**Checking it's from Vaultly.** Requests follow [Standard Webhooks](https://www.standardwebhooks.com), which has libraries. By hand: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded secret after `whsec_`. Refuse a `webhook-timestamp` more than a few minutes old.
+
+**Answering.** Any 2xx within 10 seconds. Anything else, a redirect included, is tried again after about 30 s, 2 min, 10 min, 30 min, 1 h, 3 h and 6 h. Deliveries can arrive twice or out of order: `webhook-id` is the same each time an event is sent. `410` turns the webhook off at once. It's also turned off when an event runs out of tries and nothing has succeeded for three days.
+
+Audit actions: `webhook.created`, `.updated`, `.deleted`, `.secret_rotated`, `.disabled` (system).
 
 ---
 
@@ -2492,7 +2635,8 @@ minutes; 30 per 15 minutes or 100 per day across all visitors lock the link), `v
 ## 13. Audit Log Endpoints
 
 Implemented in Slice 1.7 (ADR-035). The log is append-only: there is no
-endpoint (and no query) that changes or removes an entry.
+endpoint that changes or removes an entry. The operator can set a retention
+(`AUDIT_RETENTION_DAYS`, at least 30; ADR-076); older entries are then gone.
 
 **Recorded actions:** `secret.created`, `secret.updated`, `secret.viewed`,
 `secret.deleted`, `secret.restored`, `secret.expired` (system, from the
@@ -2584,15 +2728,41 @@ guard).
 
 ## 14. Live Updates
 
-There is no WebSocket endpoint, and no live channel yet: the web app polls
-(the access-request badge and the dashboard's counts refresh every minute).
+### `GET /events`
 
-Live updates are planned as Slice 10.5 (docs/MILESTONES.md): server-sent
-events, authenticated like any other request, published through Redis
-pub/sub so they reach a user on any API instance. This section will
-describe the endpoint and its event types when that slice ships. The
-`GET /ws` hub once specified here was dropped with the original real-time
-milestone.
+A stream of server-sent events for the workspace in `X-Workspace-ID`, saying
+which kinds of things changed so an open page can load them again. For people
+only: service tokens are refused. Needs the same headers as any workspace
+request, so `EventSource`, which can't send them, won't do; read the response
+with `fetch`. The request has no body.
+
+```
+event: ready
+data: {}
+
+event: change
+data: {"topics":["vaults","audit"]}
+
+: still here
+```
+
+| Topic | What changed |
+|-------|--------------|
+| `secrets`, `vaults`, `share-links`, `access-requests` | One or more of them |
+| `access` | Who may open a vault |
+| `members` | Members, roles or invitations |
+| `workspace` | The workspace itself |
+| `service-accounts`, `webhooks`, `audit` | The same; owners and admins only |
+| `notifications` | The caller's notifications, in any workspace |
+
+- Ignore topics you don't know. Changes close together come as one event.
+- A comment comes every 25 seconds. Longer silence means the connection is dead.
+- The stream ends when the caller is signed out, removed, or given another
+  role; when the access token expires; and after about five minutes in any
+  case. Open another, and load everything again: events aren't kept.
+- `429 too_many_streams`: over `RATE_LIMIT_WS_CONNECTIONS` (10) for the user.
+  `503 live_updates_unavailable`: the instance can't hear events now. Try
+  again later, waiting longer each time, and poll meanwhile.
 
 ---
 

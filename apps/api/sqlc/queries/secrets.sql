@@ -342,14 +342,14 @@ FROM due, vaults v, workspaces w
 WHERE s.id = due.id
   AND v.id = s.vault_id
   AND w.id = s.workspace_id
-RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at,
+RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at, s.label,
           v.name AS vault_name, w.name AS workspace_name;
 
 -- name: ListSecretExpiryRecipients :many
 -- Who is told that a secret expires: the workspace's current owners and
 -- admins, and the secret's creator if they are still a member who can open
 -- the vault. Resolved when the warning is claimed.
-SELECT DISTINCT u.email
+SELECT u.id, u.email
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = @workspace_id
