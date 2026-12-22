@@ -40,7 +40,7 @@ func (s *passkeyStore) List(ctx context.Context, userID uuid.UUID) ([]service.Pa
 		out[i] = service.Passkey{
 			ID: r.ID.Bytes, Name: r.Name, CredentialID: r.CredentialID, PublicKey: r.PublicKey, AAGUID: r.Aaguid,
 			Transports: r.Transports, SignCount: uint32(r.SignCount), //nolint:gosec // stored from a uint32
-			BackupEligible: r.BackupEligible, BackedUp: r.BackedUp, CreatedAt: r.CreatedAt.Time, LastUsedAt: optTime(r.LastUsedAt),
+			BackupEligible: r.BackupEligible, BackedUp: r.BackedUp, NeedsPassword: r.NeedsPassword, CreatedAt: r.CreatedAt.Time, LastUsedAt: optTime(r.LastUsedAt),
 		}
 	}
 	return out, nil
@@ -64,6 +64,10 @@ func (s *passkeyStore) Create(ctx context.Context, userID uuid.UUID, p *service.
 
 func (s *passkeyStore) Used(ctx context.Context, id uuid.UUID, signCount uint32, backedUp bool) error {
 	return s.queries(ctx).UsePasskey(ctx, sqlc.UsePasskeyParams{ID: toPgUUID(id), SignCount: int64(signCount), BackedUp: backedUp})
+}
+
+func (s *passkeyStore) Release(ctx context.Context, id uuid.UUID) error {
+	return s.queries(ctx).ReleasePasskey(ctx, toPgUUID(id))
 }
 
 func (s *passkeyStore) Rename(ctx context.Context, userID, id uuid.UUID, name string) (bool, error) {

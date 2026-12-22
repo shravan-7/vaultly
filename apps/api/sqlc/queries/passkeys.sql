@@ -15,6 +15,13 @@ UPDATE user_passkeys
 SET sign_count = @sign_count, backed_up = @backed_up, last_used_at = now()
 WHERE id = @id;
 
+-- name: HoldPasskeys :exec
+-- After the password changed: whoever knew the old one may have added one.
+UPDATE user_passkeys SET needs_password = true WHERE user_id = @user_id;
+
+-- name: ReleasePasskey :exec
+UPDATE user_passkeys SET needs_password = false WHERE id = @id;
+
 -- name: RenamePasskey :execrows
 UPDATE user_passkeys SET name = @name WHERE id = @id AND user_id = @user_id;
 

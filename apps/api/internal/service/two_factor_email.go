@@ -187,14 +187,7 @@ func (s *TwoFactorService) DisableEmailOTP(ctx context.Context, userID uuid.UUID
 // SendSignInCode emails a code for a sign-in challenge, if the account uses
 // email codes. It doesn't count as an attempt on the challenge.
 func (s *TwoFactorService) SendSignInCode(ctx context.Context, token string) error {
-	userID, err := s.d.Challenges.Peek(ctx, token)
-	if err != nil {
-		return err
-	}
-	user, err := s.d.Users.GetUserByID(ctx, userID)
-	if errors.Is(err, ErrUserNotFound) {
-		return ErrMFAChallengeInvalid
-	}
+	user, err := s.challenged(ctx, token)
 	if err != nil {
 		return err
 	}

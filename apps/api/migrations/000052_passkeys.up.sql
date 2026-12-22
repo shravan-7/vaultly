@@ -14,6 +14,9 @@ CREATE TABLE user_passkeys (
     -- Whether it can be, and is, synced between the person's devices.
     backup_eligible  BOOLEAN     NOT NULL,
     backed_up        BOOLEAN     NOT NULL,
+    -- Set when the account's password changes: until it's used as the second
+    -- step after the new password, it doesn't sign in alone.
+    needs_password   BOOLEAN     NOT NULL DEFAULT false,
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_used_at     TIMESTAMPTZ
 );

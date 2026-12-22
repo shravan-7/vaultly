@@ -38,35 +38,35 @@ func TestNormalizeUserCode(t *testing.T) {
 type fakeDeviceStore struct {
 	DeviceLoginStore
 	state string
-	uid   uuid.UUID
+	by    DeviceLoginApproval
 	err   error
 }
 
-func (f fakeDeviceStore) Poll(context.Context, []byte, time.Duration) (string, uuid.UUID, error) {
-	return f.state, f.uid, f.err
+func (f *fakeDeviceStore) Poll(context.Context, []byte, time.Duration) (string, DeviceLoginApproval, error) {
+	return f.state, f.by, f.err
 }
 
 func TestDeviceLoginService_Poll(t *testing.T) {
-	uid := uuid.New()
+	by := DeviceLoginApproval{UserID: uuid.New()}
 	for name, c := range map[string]struct {
 		store   fakeDeviceStore
-		wantUID uuid.UUID
+		want    DeviceLoginApproval
 		wantErr error
 	}{
-		"approved":  {fakeDeviceStore{state: DeviceLoginApproved, uid: uid}, uid, nil},
-		"pending":   {fakeDeviceStore{state: DeviceLoginPending}, uuid.Nil, ErrDeviceLoginPending},
-		"denied":    {fakeDeviceStore{state: DeviceLoginDenied}, uuid.Nil, ErrDeviceLoginDenied},
-		"slow down": {fakeDeviceStore{err: ErrDeviceLoginSlowDown}, uuid.Nil, ErrDeviceLoginSlowDown},
-		"gone":      {fakeDeviceStore{err: ErrDeviceLoginNotFound}, uuid.Nil, ErrDeviceLoginExpired},
+		"approved":  {fakeDeviceStore{state: DeviceLoginApproved, by: by}, by, nil},
+		"pending":   {fakeDeviceStore{state: DeviceLoginPending}, DeviceLoginApproval{}, ErrDeviceLoginPending},
+		"denied":    {fakeDeviceStore{state: DeviceLoginDenied}, DeviceLoginApproval{}, ErrDeviceLoginDenied},
+		"slow down": {fakeDeviceStore{err: ErrDeviceLoginSlowDown}, DeviceLoginApproval{}, ErrDeviceLoginSlowDown},
+		"gone":      {fakeDeviceStore{err: ErrDeviceLoginNotFound}, DeviceLoginApproval{}, ErrDeviceLoginExpired},
 	} {
-		got, err := NewDeviceLoginService(c.store).Poll(t.Context(), "device-code")
-		assert.Equal(t, c.wantUID, got, name)
+		got, err := NewDeviceLoginService(&c.store).Poll(t.Context(), "device-code")
+		assert.Equal(t, c.want, got, name)
 		if c.wantErr == nil {
 			require.NoError(t, err, name)
 		} else {
 			require.ErrorIs(t, err, c.wantErr, name)
 		}
 	}
-	_, err := NewDeviceLoginService(fakeDeviceStore{}).Poll(t.Context(), "")
+	_, err := NewDeviceLoginService(&fakeDeviceStore{}).Poll(t.Context(), "")
 	assert.ErrorIs(t, err, ErrDeviceLoginExpired, "an empty code is never looked up")
 }

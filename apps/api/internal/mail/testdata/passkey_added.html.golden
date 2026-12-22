@@ -16,12 +16,13 @@
 <p style="margin:0 0 16px;">Hi,</p>
 <p style="margin:0 0 16px;">A passkey was just added to the Vaultly account using this address. It can sign in without the password, and every device signed in to the account was signed out.</p>
 <p style="margin:0 0 16px;">If this was you, there's nothing to do.</p>
-<p style="margin:0;">If it wasn't, someone else can get into your account. Remove the passkey you don't recognize, then change your password:</p>
+<p style="margin:0;">If it wasn't, someone else can get into your account. Reset your password from the sign-in page now: that signs them out, and the passkey can't get back in without the new password. Then remove the passkey you don't recognize:</p>
 <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;"><tr><td style="background:#3f3fb8;border-radius:3px;">
 <a href="https://app.vaultly.test/verify-email#token=abc123" style="display:inline-block;padding:12px 22px;color:#ffffff;font-weight:600;text-decoration:none;">Review passkeys</a>
 </td></tr></table>
 <p style="margin:0 0 16px;font-size:13px;color:#6b675e;">Or paste this link into your browser:<br><a href="https://app.vaultly.test/verify-email#token=abc123" style="color:#3f3fb8;word-break:break-all;">https://app.vaultly.test/verify-email#token=abc123</a></p>
 
+<p style="margin:16px 0 0;">If you can't sign in after that, ask whoever runs your Vaultly instance to reset your two-factor authentication.</p>
 </td></tr>
 </table>
 <p style="max-width:520px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#8a8577;">You received this because of an action on a Vaultly account using this address. Vaultly never asks for your password by email.</p>

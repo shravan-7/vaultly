@@ -1039,6 +1039,7 @@ CREATE TABLE user_passkeys (
     sign_count       BIGINT      NOT NULL DEFAULT 0,
     backup_eligible  BOOLEAN     NOT NULL,   -- can be synced
     backed_up        BOOLEAN     NOT NULL,   -- is synced
+    needs_password   BOOLEAN     NOT NULL DEFAULT false, -- the password changed: no sign-in alone
     created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_used_at     TIMESTAMPTZ
 );
@@ -1172,6 +1173,7 @@ erDiagram
         text totp_secret_enc
         boolean totp_enabled
         boolean email_otp_enabled
+        boolean passkeys_enabled
         int email_otp_attempts
         timestamptz email_otp_locked_until
         timestamptz created_at

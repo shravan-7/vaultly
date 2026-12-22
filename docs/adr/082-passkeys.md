@@ -28,8 +28,16 @@ passkey was made for. Slice 12.2 adds them as a second factor and as a sign-in o
    deletes the passkeys.
 
 3. **Adding and removing need a recent re-verification**, end every session and email the
-   owner. A passkey is a way in that a password change doesn't close, so an open session alone
-   mustn't be able to add one. The email points at the list of passkeys.
+   owner. A passkey is a lasting way in, so an open session alone mustn't be able to add one.
+   The email points at the list of passkeys.
+
+   **A new password holds them all.** Someone who knew the old one may have added a passkey. After
+   a change or a reset, no passkey signs in alone until it has been the second step after the new
+   password itself (not after Google, GitHub or single sign-on, which don't prove it). A sign-in
+   that was waiting for its second step when the password changed ends too. We don't delete the
+   passkeys: then anyone who can read the person's email could take off their second factor with
+   a password reset. A CLI sign-in approved before the change and not collected yet ends too
+   (ADR-066).
 
 4. **Confirming with a passkey gives a code.** Re-verification, turning a factor off and new
    backup codes already take "a code". A passkey check, with the PIN or biometric, returns a
@@ -38,8 +46,9 @@ passkey was made for. Slice 12.2 adds them as a second factor and as a sign-in o
 
 5. **The lockout doesn't stop a passkey sign-in.** It exists to stop guessing (ADR-027), and a
    signature can't be guessed. This also means a stranger who keeps locking someone's password
-   can't keep them out. As the second step it does count, like a code: that challenge began
-   with a password.
+   can't keep them out, unless the password has just changed: a held passkey needs it first
+   (decision 3), and the lockout stops that. As the second step it does count, like a code:
+   that challenge began with a password.
 
 6. **Single sign-on, where required, refuses it** for a linked account, as it does a password.
    Disabled accounts are refused as always.

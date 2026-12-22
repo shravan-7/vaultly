@@ -66,7 +66,7 @@ func (h *PasskeyHandler) List(w http.ResponseWriter, r *http.Request) {
 	for i := range keys {
 		k := &keys[i]
 		out.Passkeys[i] = dto.PasskeyResponse{
-			ID: k.ID.String(), Name: k.Name, Synced: k.BackedUp, CreatedAt: formatTime(k.CreatedAt), LastUsedAt: optFormat(k.LastUsedAt),
+			ID: k.ID.String(), Name: k.Name, Synced: k.BackedUp, NeedsPassword: k.NeedsPassword, CreatedAt: formatTime(k.CreatedAt), LastUsedAt: optFormat(k.LastUsedAt),
 		}
 	}
 	response.Success(w, http.StatusOK, out)

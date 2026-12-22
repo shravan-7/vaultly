@@ -93,24 +93,30 @@ export function ReverifyDialog() {
     setSecret("");
     setError(null);
     setSent(false);
+    setBusy(false);
     if (!p) return;
     if (ok) p.resolve();
     else p.reject(new Error("Cancelled"));
   };
 
   const submit = async (withPasskey = false) => {
+    // Closed meanwhile (Escape during the browser's prompt): the answer is for
+    // a question no longer asked.
+    const asked = pendingRef.current;
+    const current = () => pendingRef.current === asked;
     setBusy(true);
     setError(null);
     try {
       if (withPasskey) await reverifyService.reverify({ code: await passkeyService.confirmCode() });
       else
         await reverifyService.reverify(usesCode ? { code: secret.trim() } : { password: secret });
-      finish(true);
+      if (current()) finish(true);
     } catch (err) {
+      if (!current()) return;
       setError(getErrorMessage(err));
       setSecret("");
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
 
@@ -139,9 +145,13 @@ export function ReverifyDialog() {
             : noPassword
               ? "We'll email you a code: you sign in with Google or GitHub, so there's no password to ask for. You won't be asked again for 10 minutes."
               : onlyBackup
-                ? "Use your passkey, or enter a backup code. You won't be asked again for 10 minutes."
+                ? canPasskey
+                  ? "Use your passkey, or enter a backup code. You won't be asked again for 10 minutes."
+                  : "This browser can't use your passkey. Enter a backup code. You won't be asked again for 10 minutes."
                 : usesCode
-                  ? "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
+                  ? canPasskey
+                    ? "Use your passkey, or enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
+                    : "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
                   : "Enter your password. You won't be asked again for 10 minutes."
       }
       width="sm"
@@ -156,6 +166,7 @@ export function ReverifyDialog() {
         {canPasskey && (
           <button
             type="button"
+            autoFocus
             className={`${buttonStyles.primary} w-full`}
             onClick={() => void submit(true)}
             disabled={busy}
@@ -174,7 +185,7 @@ export function ReverifyDialog() {
             autoComplete={usesCode ? "one-time-code" : "current-password"}
             inputMode={usesCode ? "text" : undefined}
             maxLength={usesCode ? 24 : 256}
-            autoFocus
+            autoFocus={!canPasskey}
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
             disabled={busy || unknown}

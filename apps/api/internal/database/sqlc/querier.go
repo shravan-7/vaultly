@@ -263,6 +263,8 @@ type Querier interface {
 	HasOtherDevice(ctx context.Context, arg HasOtherDeviceParams) (bool, error)
 	// An open invitation (not accepted, revoked or expired) to a live workspace.
 	HasPendingInvite(ctx context.Context, email string) (bool, error)
+	// After the password changed: whoever knew the old one may have added one.
+	HoldPasskeys(ctx context.Context, userID pgtype.UUID) error
 	// Whether the user is an owner or admin of any live workspace: they must
 	// keep a second factor (Slice 4.5, ADR-052).
 	HoldsManagerRole(ctx context.Context, userID pgtype.UUID) (bool, error)
@@ -526,6 +528,7 @@ type Querier interface {
 	// next run picks the row up again.
 	ReencryptTOTPSecrets(ctx context.Context, arg ReencryptTOTPSecretsParams) (int64, error)
 	ReencryptWebhookConfig(ctx context.Context, arg ReencryptWebhookConfigParams) (int64, error)
+	ReleasePasskey(ctx context.Context, id pgtype.UUID) error
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (int64, error)

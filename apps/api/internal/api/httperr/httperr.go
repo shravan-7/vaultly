@@ -74,6 +74,9 @@ func fromPasskeyError(err error) *apperrors.AppError {
 	switch {
 	case errors.Is(err, service.ErrPasskeyInvalid):
 		return apperrors.ValidationError("That passkey wasn't accepted. Try another, or another way to confirm it's you.", "credential")
+	case errors.Is(err, service.ErrPasskeyNeedsPassword):
+		return apperrors.New(apperrors.ErrPasskeyNeedsPassword,
+			"Your password has changed since you last used this passkey. Sign in with your email and new password, then use the passkey as the second step. After that it works on its own again.", http.StatusForbidden)
 	case errors.Is(err, service.ErrPasskeyCeremonyExpired):
 		return apperrors.ValidationError("That took too long. Try the passkey again.", "token")
 	case errors.Is(err, service.ErrPasskeyName):

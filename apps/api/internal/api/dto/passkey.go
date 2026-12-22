@@ -13,11 +13,14 @@ type PasskeyPromptResponse struct {
 
 // PasskeyResponse is a registered passkey.
 type PasskeyResponse struct {
-	ID         string  `json:"id"`
-	Name       string  `json:"name"`
-	Synced     bool    `json:"synced"` // kept by a password manager on the person's devices
-	CreatedAt  string  `json:"createdAt"`
-	LastUsedAt *string `json:"lastUsedAt"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Synced bool   `json:"synced"` // kept by a password manager on the person's devices
+	// NeedsPassword: the password changed, so it signs in alone only after
+	// following the new one once.
+	NeedsPassword bool    `json:"needsPassword"`
+	CreatedAt     string  `json:"createdAt"`
+	LastUsedAt    *string `json:"lastUsedAt"`
 }
 
 // PasskeyListResponse is GET /auth/passkeys. Available is false when

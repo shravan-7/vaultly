@@ -37,6 +37,7 @@ export function TwoFactorStep({
   const hasApp = methods.includes("totp");
   const hasEmail = methods.includes("email");
   const canPasskey = methods.includes("passkey") && passkeysSupported();
+  const passkeyUnusable = methods.includes("passkey") && !canPasskey;
   // With a passkey and nothing else, only backup codes can be typed.
   const hasCode = hasApp || hasEmail;
   const [useBackup, setUseBackup] = useState(!hasCode && !canPasskey);
@@ -98,6 +99,7 @@ export function TwoFactorStep({
       className="space-y-5"
     >
       <p aria-live="polite" className="text-muted-foreground text-[13px] leading-relaxed">
+        {passkeyUnusable && !hasCode && "This browser can't use your passkey. "}
         {useBackup
           ? "Enter one of the backup codes you saved when you turned on two-factor authentication. Each works once."
           : sent

@@ -591,6 +591,7 @@ type UserPasskey struct {
 	SignCount      int64              `json:"sign_count"`
 	BackupEligible bool               `json:"backup_eligible"`
 	BackedUp       bool               `json:"backed_up"`
+	NeedsPassword  bool               `json:"needs_password"`
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
 }

@@ -671,7 +671,7 @@ paths:
       tags: [Auth]
       operationId: finishPasskeySignIn
       summary: Sign in with a passkey
-      description: A whole sign-in; no second step follows. 403 when the account must use single sign-on, or is disabled.
+      description: A whole sign-in; no second step follows. 403 when the account must use single sign-on, is disabled, or has a new password that this passkey must follow once as the second step (passkey_needs_password).
       security: []
       requestBody:
         required: true
@@ -1008,14 +1008,14 @@ paths:
       tags: [Auth]
       operationId: regenerateBackupCodes
       summary: Make new backup codes
-      description: Needs the password and a code; the old codes stop working.
+      description: Needs a code, and the password if the account has one; the old codes stop working.
       security:
         - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/TwoFactorConfirm" }
+            schema: { $ref: "#/components/schemas/BackupCodesRequest" }
       responses:
         "200":
           description: OK.
@@ -1202,8 +1202,9 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [providers, ssoRequired]
+                    required: [providers, ssoRequired, passkeys]
                     properties:
+                      passkeys: { type: boolean, description: Passkeys work on this instance's address (Slice 12.2). }
                       providers: { type: array, items: { type: string, enum: [github, google, oidc] } }
                       oidcName:
                         type: string
@@ -4342,11 +4343,12 @@ components:
           type: array
           items:
             type: object
-            required: [id, name, synced, createdAt, lastUsedAt]
+            required: [id, name, synced, needsPassword, createdAt, lastUsedAt]
             properties:
               id: { type: string, format: uuid }
               name: { type: string }
               synced: { type: boolean, description: Kept by a password manager on the person's devices. }
+              needsPassword: { type: boolean, description: "The password has changed: it signs in alone again after being the second step once." }
               createdAt: { type: string, format: date-time }
               lastUsedAt: { type: [string, "null"], format: date-time }
     MFASendCode:
@@ -4369,6 +4371,12 @@ components:
       type: object
       required: [code]
       properties:
+        code: { type: string }
+    BackupCodesRequest:
+      type: object
+      required: [code]
+      properties:
+        password: { type: string, description: Required unless the account has none. }
         code: { type: string }
     TwoFactorConfirm:
       type: object

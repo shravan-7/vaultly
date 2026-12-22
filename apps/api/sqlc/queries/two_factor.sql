@@ -3,7 +3,7 @@
 -- name: LockTwoFactor :one
 -- A user's second-factor state, locked for a change or a check.
 SELECT id, email, totp_enabled, totp_secret_enc, totp_pending_secret_enc, totp_last_step,
-       email_otp_enabled, email_otp_locked_until, passkeys_enabled
+       email_otp_enabled, email_otp_locked_until, passkeys_enabled, password_hash
 FROM users
 WHERE id = @id
   AND deleted_at IS NULL

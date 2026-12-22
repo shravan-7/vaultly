@@ -73,6 +73,7 @@ type TwoFactorState struct {
 	EmailLockedUntil *time.Time
 	// PasskeysEnabled: the account has a passkey (Slice 12.2).
 	PasskeysEnabled bool
+	PasswordHash    string // "" when none
 }
 
 // Enabled reports whether any second factor is on.
@@ -109,19 +110,46 @@ type TwoFactorStore interface {
 	ClearEmailCodeFailures(ctx context.Context, userID uuid.UUID) error
 }
 
+// MFAChallenge is a sign-in that has passed its first step.
+type MFAChallenge struct {
+	UserID uuid.UUID
+	// Password marks the password the account had: once it changes, a
+	// challenge begun with the old one is worth nothing.
+	Password string
+	// ByPassword: the first step was the password, not Google, GitHub or
+	// single sign-on.
+	ByPassword bool
+}
+
+// still returns ErrMFAChallengeInvalid if the password has changed since.
+// passwordHash is the account's, read under its lock.
+func (c *MFAChallenge) still(passwordHash string) error {
+	if passwordMark(passwordHash) != c.Password {
+		return ErrMFAChallengeInvalid
+	}
+	return nil
+}
+
+// passwordMark tells one password from the next. It's a hash of the stored
+// hash, whose salt is random, so it says nothing about the password.
+func passwordMark(passwordHash string) string {
+	sum := sha256.Sum256([]byte("vaultly/password-mark:" + passwordHash))
+	return hex.EncodeToString(sum[:])
+}
+
 // MFAChallenges holds the sign-in challenges between the password and the
 // second step. Tokens are stored hashed.
 type MFAChallenges interface {
-	// Create starts a challenge for userID and returns its token.
-	Create(ctx context.Context, userID uuid.UUID, ttl time.Duration) (string, error)
-	// Attempt counts one attempt on the challenge and returns its user and
-	// the attempt number, or ErrMFAChallengeInvalid.
-	Attempt(ctx context.Context, token string) (uuid.UUID, int, error)
+	// Create starts a challenge and returns its token.
+	Create(ctx context.Context, c MFAChallenge, ttl time.Duration) (string, error)
+	// Attempt counts one attempt on the challenge and returns it and the
+	// attempt number, or ErrMFAChallengeInvalid.
+	Attempt(ctx context.Context, token string) (MFAChallenge, int, error)
 	// Consume ends the challenge; true only for the call that ended it.
 	Consume(ctx context.Context, token string) (bool, error)
-	// Peek returns the challenge's user without counting an attempt, or
+	// Peek returns the challenge without counting an attempt, or
 	// ErrMFAChallengeInvalid.
-	Peek(ctx context.Context, token string) (uuid.UUID, error)
+	Peek(ctx context.Context, token string) (MFAChallenge, error)
 }
 
 // SecretSealer encrypts small secrets under the master key, bound to their
@@ -373,10 +401,31 @@ func (s *TwoFactorService) managerKeepsAFactor(ctx context.Context, userID uuid.
 	return nil
 }
 
+// beginConfirm checks the password, if the account has one, and counts the
+// attempt toward the lockout until EndPasswordAttempt.
+func (s *TwoFactorService) beginConfirm(ctx context.Context, userID uuid.UUID, password string) (email string, err error) {
+	user, err := s.d.Users.GetUserByID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if user.HasPassword() {
+		if password == "" {
+			return "", ErrReverifyPasswordRequired
+		}
+		return s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
+	}
+	err = s.d.Guard.Begin(ctx, user.Email)
+	if errors.Is(err, ErrAccountLocked) {
+		err = ErrPasswordAttemptsLocked
+	}
+	return user.Email, err
+}
+
 // RegenerateBackupCodes replaces the backup codes, after the password and a
-// code. The old codes stop working.
+// code. An account with no password (made with Google or GitHub, its second
+// factor a passkey) confirms with the code alone. The old codes stop working.
 func (s *TwoFactorService) RegenerateBackupCodes(ctx context.Context, userID uuid.UUID, password, code string) ([]string, error) {
-	email, err := s.d.Passwords.BeginPasswordAttempt(ctx, userID, password)
+	email, err := s.beginConfirm(ctx, userID, password)
 	if err != nil {
 		return nil, err
 	}
@@ -397,9 +446,12 @@ func (s *TwoFactorService) RegenerateBackupCodes(ctx context.Context, userID uui
 }
 
 // Challenge starts the second step of a sign-in for a user with two-factor
-// on, after their password checked out.
-func (s *TwoFactorService) Challenge(ctx context.Context, userID uuid.UUID) (string, error) {
-	return s.d.Challenges.Create(ctx, userID, MFAChallengeTTL)
+// on. user is as the first step read it, so the challenge is bound to the
+// password that was checked, even if it has changed since.
+func (s *TwoFactorService) Challenge(ctx context.Context, user *User, byPassword bool) (string, error) {
+	return s.d.Challenges.Create(ctx, MFAChallenge{
+		UserID: user.ID, Password: passwordMark(user.PasswordHash), ByPassword: byPassword,
+	}, MFAChallengeTTL)
 }
 
 // Verify completes a sign-in challenge with an authenticator code or a
@@ -409,18 +461,39 @@ func (s *TwoFactorService) Challenge(ctx context.Context, userID uuid.UUID) (str
 // standing for two-factor accounts (UserService.Login): only a whole
 // sign-in clears it, so fetching fresh challenges doesn't buy more guesses.
 func (s *TwoFactorService) Verify(ctx context.Context, token, code string) (User, error) {
-	return s.completeChallenge(ctx, token, func(ctx context.Context, userID uuid.UUID) error {
-		return s.withEmailFailures(ctx, userID, func(ctx context.Context) error {
-			_, err := s.checkSecondFactor(ctx, userID, code, emailCodeSignIn)
-			return err
+	return s.completeChallenge(ctx, token, func(ctx context.Context, c *MFAChallenge) error {
+		return s.withEmailFailures(ctx, c.UserID, func(ctx context.Context) error {
+			st, err := s.checkSecondFactor(ctx, c.UserID, code, emailCodeSignIn)
+			if err != nil {
+				return err
+			}
+			return c.still(st.PasswordHash) // else what was spent is rolled back
 		})
 	})
 }
 
+// challenged returns whose sign-in token is, without counting an attempt, or
+// ErrMFAChallengeInvalid.
+func (s *TwoFactorService) challenged(ctx context.Context, token string) (User, error) {
+	c, err := s.d.Challenges.Peek(ctx, token)
+	if err != nil {
+		return User{}, err
+	}
+	user, err := s.d.Users.GetUserByID(ctx, c.UserID)
+	if errors.Is(err, ErrUserNotFound) {
+		return User{}, ErrMFAChallengeInvalid
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return user, c.still(user.PasswordHash)
+}
+
 // completeChallenge runs check, a code's (Verify) or a passkey's (Slice
-// 12.2), as one attempt on a sign-in challenge.
-func (s *TwoFactorService) completeChallenge(ctx context.Context, token string, check func(ctx context.Context, userID uuid.UUID) error) (User, error) {
-	userID, attempt, err := s.d.Challenges.Attempt(ctx, token)
+// 12.2), as one attempt on a sign-in challenge. check must refuse a challenge that
+// isn't still good, with the account locked.
+func (s *TwoFactorService) completeChallenge(ctx context.Context, token string, check func(ctx context.Context, c *MFAChallenge) error) (User, error) {
+	challenge, attempt, err := s.d.Challenges.Attempt(ctx, token)
 	if err != nil {
 		return User{}, err
 	}
@@ -430,17 +503,22 @@ func (s *TwoFactorService) completeChallenge(ctx context.Context, token string, 
 		}
 		return User{}, ErrMFAChallengeInvalid
 	}
-	user, err := s.d.Users.GetUserByID(ctx, userID)
+	user, err := s.d.Users.GetUserByID(ctx, challenge.UserID)
 	if errors.Is(err, ErrUserNotFound) {
 		return User{}, ErrMFAChallengeInvalid
 	}
 	if err != nil {
 		return User{}, err
 	}
+	// Before it counts toward the lockout: leftovers of the old password
+	// mustn't lock out whoever changed it.
+	if oldErr := challenge.still(user.PasswordHash); oldErr != nil {
+		return User{}, oldErr
+	}
 	if guardErr := s.d.Guard.Begin(ctx, user.Email); guardErr != nil {
 		return User{}, guardErr
 	}
-	if checkErr := check(ctx, userID); checkErr != nil {
+	if checkErr := check(ctx, &challenge); checkErr != nil {
 		return User{}, checkErr
 	}
 	// The challenge works once, even if two correct codes race.

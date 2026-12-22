@@ -61,6 +61,9 @@ var (
 	// unknown or removed passkey, another site's, or no PIN or biometric where
 	// one is needed. One error, so it says nothing about which.
 	ErrPasskeyInvalid = errors.New("the passkey wasn't accepted")
+	// ErrPasskeyNeedsPassword: a right answer, but the password changed since
+	// this passkey was last used with it.
+	ErrPasskeyNeedsPassword = errors.New("the passkey needs the new password first")
 	// ErrPasskeyCeremonyExpired: unknown, expired or used already.
 	ErrPasskeyCeremonyExpired = errors.New("the passkey prompt has expired")
 	// ErrPasskeyExists: that authenticator's passkey is registered already.
@@ -84,6 +87,7 @@ type Passkey struct {
 	SignCount      uint32
 	BackupEligible bool
 	BackedUp       bool // synced between the person's devices
+	NeedsPassword  bool // the password changed since: not a sign-in alone
 	CreatedAt      time.Time
 	LastUsedAt     *time.Time
 }
@@ -96,6 +100,8 @@ type PasskeyStore interface {
 	// user must be locked (TwoFactorStore.Lock).
 	Create(ctx context.Context, userID uuid.UUID, p *Passkey) (uuid.UUID, error)
 	Used(ctx context.Context, id uuid.UUID, signCount uint32, backedUp bool) error
+	// Release lets a passkey sign in alone again.
+	Release(ctx context.Context, id uuid.UUID) error
 	Rename(ctx context.Context, userID, id uuid.UUID, name string) (bool, error)
 	Delete(ctx context.Context, userID, id uuid.UUID) (bool, error)
 }
@@ -108,6 +114,8 @@ type PasskeyCeremony struct {
 	Purpose passkeyPurpose       `json:"purpose"`
 	UserID  uuid.UUID            `json:"userId"` // Nil for a sign-in: the passkey says who
 	Session webauthn.SessionData `json:"session"`
+	// Mark is the passwordMark a registration began with.
+	Mark string `json:"mark,omitempty"`
 }
 
 // PasskeyCeremonies keeps ceremonies until they're answered, once.
@@ -173,9 +181,10 @@ func (s *PasskeyService) Available() bool { return s.wa != nil }
 // passkeyUser is an account as the library sees one. Its handle, which the
 // authenticator keeps, is the account's id: nothing personal.
 type passkeyUser struct {
-	id       uuid.UUID
-	email    string
-	passkeys []Passkey
+	id           uuid.UUID
+	email        string
+	passwordHash string
+	passkeys     []Passkey
 }
 
 func (u *passkeyUser) WebAuthnID() []byte          { return u.id[:] }
@@ -201,18 +210,18 @@ func (u *passkeyUser) WebAuthnCredentials() []webauthn.Credential {
 }
 
 // begin keeps the ceremony and returns the browser's prompt.
-func (s *PasskeyService) begin(ctx context.Context, purpose passkeyPurpose, userID uuid.UUID, session *webauthn.SessionData, options any) (PasskeyPrompt, error) {
+func (s *PasskeyService) begin(ctx context.Context, c *PasskeyCeremony, options any) (PasskeyPrompt, error) {
 	token, err := RandomToken()
 	if err != nil {
 		return PasskeyPrompt{}, err
 	}
-	err = s.d.Ceremonies.Begin(ctx, token, &PasskeyCeremony{Purpose: purpose, UserID: userID, Session: *session}, passkeyCeremonyTTL)
+	err = s.d.Ceremonies.Begin(ctx, token, c, passkeyCeremonyTTL)
 	return PasskeyPrompt{Token: token, Options: options}, err
 }
 
 // take ends the ceremony, which must be this person's and for this purpose:
 // an answer to one prompt can't be used for another.
-func (s *PasskeyService) take(ctx context.Context, token string, purpose passkeyPurpose, userID uuid.UUID) (*webauthn.SessionData, error) {
+func (s *PasskeyService) take(ctx context.Context, token string, purpose passkeyPurpose, userID uuid.UUID) (*PasskeyCeremony, error) {
 	c, err := s.d.Ceremonies.Take(ctx, token)
 	if err != nil {
 		return nil, err
@@ -220,7 +229,7 @@ func (s *PasskeyService) take(ctx context.Context, token string, purpose passkey
 	if c.Purpose != purpose || c.UserID != userID {
 		return nil, ErrPasskeyCeremonyExpired
 	}
-	return &c.Session, nil
+	return &c, nil
 }
 
 // List returns the account's passkeys, oldest first.
@@ -235,7 +244,7 @@ func (s *PasskeyService) user(ctx context.Context, userID uuid.UUID) (*passkeyUs
 		return nil, err
 	}
 	keys, err := s.d.Store.List(ctx, userID)
-	return &passkeyUser{id: userID, email: u.Email, passkeys: keys}, err
+	return &passkeyUser{id: userID, email: u.Email, passwordHash: u.PasswordHash, passkeys: keys}, err
 }
 
 // BeginRegistration offers to make a passkey. The route needs a recent
@@ -264,7 +273,9 @@ func (s *PasskeyService) BeginRegistration(ctx context.Context, userID uuid.UUID
 	if err != nil {
 		return PasskeyPrompt{}, fmt.Errorf("begin passkey registration: %w", err)
 	}
-	return s.begin(ctx, passkeyRegister, userID, session, options.Response)
+	return s.begin(ctx, &PasskeyCeremony{
+		Purpose: passkeyRegister, UserID: userID, Session: *session, Mark: passwordMark(u.passwordHash),
+	}, options.Response)
 }
 
 // FinishRegistration keeps the passkey the browser made. As for the other
@@ -278,7 +289,7 @@ func (s *PasskeyService) FinishRegistration(ctx context.Context, userID uuid.UUI
 	if err != nil {
 		return nil, err
 	}
-	session, err := s.take(ctx, token, passkeyRegister, userID)
+	ceremony, err := s.take(ctx, token, passkeyRegister, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -286,11 +297,11 @@ func (s *PasskeyService) FinishRegistration(ctx context.Context, userID uuid.UUI
 	if err != nil {
 		return nil, s.refuse("registration", err)
 	}
-	made, err := s.wa.CreateCredential(&passkeyUser{id: userID}, *session, parsed)
+	made, err := s.wa.CreateCredential(&passkeyUser{id: userID}, ceremony.Session, parsed)
 	if err != nil {
 		return nil, s.refuse("registration", err)
 	}
-	codes, user, err := s.keep(ctx, userID, newPasskey(name, made))
+	codes, user, err := s.keep(ctx, userID, ceremony.Mark, newPasskey(name, made))
 	if err != nil {
 		return nil, err
 	}
@@ -298,12 +309,18 @@ func (s *PasskeyService) FinishRegistration(ctx context.Context, userID uuid.UUI
 	return codes, nil
 }
 
-// keep adds a passkey, with backup codes if it's the first second factor.
-func (s *PasskeyService) keep(ctx context.Context, userID uuid.UUID, p *Passkey) (codes []string, user User, err error) {
+// keep adds a passkey, with backup codes if it's the first second factor. If
+// the password has changed since password was marked, it doesn't: whoever
+// changed it held the passkeys there were (HoldPasskeys), and this one would
+// slip past.
+func (s *PasskeyService) keep(ctx context.Context, userID uuid.UUID, password string, p *Passkey) (codes []string, user User, err error) {
 	err = s.tf.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		st, txErr := s.tf.d.Store.Lock(ctx, userID)
 		if txErr != nil {
 			return txErr
+		}
+		if passwordMark(st.PasswordHash) != password {
+			return ErrPasskeyCeremonyExpired
 		}
 		existing, txErr := s.d.Store.List(ctx, userID)
 		if txErr != nil {
@@ -415,7 +432,7 @@ func (s *PasskeyService) BeginSignIn(ctx context.Context) (PasskeyPrompt, error)
 	if err != nil {
 		return PasskeyPrompt{}, fmt.Errorf("begin passkey sign-in: %w", err)
 	}
-	return s.begin(ctx, passkeySignIn, uuid.Nil, session, options.Response)
+	return s.begin(ctx, &PasskeyCeremony{Purpose: passkeySignIn, Session: *session}, options.Response)
 }
 
 // FinishSignIn returns the person whose passkey answered. It's a whole
@@ -428,20 +445,25 @@ func (s *PasskeyService) FinishSignIn(ctx context.Context, token string, credent
 	if !s.Available() {
 		return User{}, ErrPasskeysUnavailable
 	}
-	session, err := s.take(ctx, token, passkeySignIn, uuid.Nil)
+	ceremony, err := s.take(ctx, token, passkeySignIn, uuid.Nil)
 	if err != nil {
 		return User{}, err
 	}
-	userID, err := s.check(ctx, uuid.Nil, session, credential)
-	if err != nil {
+	userID, err := s.check(ctx, passkeyUse{purpose: passkeySignIn}, &ceremony.Session, credential)
+	held := errors.Is(err, ErrPasskeyNeedsPassword)
+	if err != nil && !held {
 		return User{}, err
 	}
 	user, err := s.tf.d.Users.GetUserByID(ctx, userID)
 	if err != nil {
 		return User{}, err
 	}
+	// Before the password is asked for: single sign-on would refuse that too.
 	if err := s.d.SSO.CheckSignIn(ctx, &user, MethodPasskey); err != nil {
 		return User{}, err
+	}
+	if held {
+		return User{}, ErrPasskeyNeedsPassword
 	}
 	s.tf.d.Guard.Succeeded(ctx, user.Email)
 	return user, nil
@@ -463,21 +485,17 @@ func (s *PasskeyService) beginFor(ctx context.Context, purpose passkeyPurpose, u
 	if err != nil {
 		return PasskeyPrompt{}, fmt.Errorf("begin passkey check: %w", err)
 	}
-	return s.begin(ctx, purpose, userID, session, options.Response)
+	return s.begin(ctx, &PasskeyCeremony{Purpose: purpose, UserID: userID, Session: *session}, options.Response)
 }
 
 // BeginSecondStep offers a passkey as the second step of a sign-in. Having
 // it is enough here: the password was the other factor.
 func (s *PasskeyService) BeginSecondStep(ctx context.Context, mfaToken string) (PasskeyPrompt, error) {
-	userID, err := s.tf.d.Challenges.Peek(ctx, mfaToken)
+	user, err := s.tf.challenged(ctx, mfaToken)
 	if err != nil {
 		return PasskeyPrompt{}, err
 	}
-	prompt, err := s.beginFor(ctx, passkeySecondStep, userID, protocol.VerificationPreferred)
-	if errors.Is(err, ErrUserNotFound) {
-		return PasskeyPrompt{}, ErrMFAChallengeInvalid
-	}
-	return prompt, err
+	return s.beginFor(ctx, passkeySecondStep, user.ID, protocol.VerificationPreferred)
 }
 
 // FinishSecondStep completes the sign-in challenge, as Verify does with a
@@ -486,12 +504,12 @@ func (s *PasskeyService) FinishSecondStep(ctx context.Context, mfaToken, token s
 	if !s.Available() {
 		return User{}, ErrPasskeysUnavailable
 	}
-	return s.tf.completeChallenge(ctx, mfaToken, func(ctx context.Context, userID uuid.UUID) error {
-		session, err := s.take(ctx, token, passkeySecondStep, userID)
+	return s.tf.completeChallenge(ctx, mfaToken, func(ctx context.Context, c *MFAChallenge) error {
+		ceremony, err := s.take(ctx, token, passkeySecondStep, c.UserID)
 		if err != nil {
 			return err
 		}
-		_, err = s.check(ctx, userID, session, credential)
+		_, err = s.check(ctx, passkeyUse{purpose: passkeySecondStep, userID: c.UserID, challenge: c}, &ceremony.Session, credential)
 		return err
 	})
 }
@@ -510,11 +528,11 @@ func (s *PasskeyService) FinishConfirm(ctx context.Context, userID uuid.UUID, to
 	if !s.Available() {
 		return "", ErrPasskeysUnavailable
 	}
-	session, err := s.take(ctx, token, passkeyConfirm, userID)
+	ceremony, err := s.take(ctx, token, passkeyConfirm, userID)
 	if err != nil {
 		return "", err
 	}
-	if _, err = s.check(ctx, userID, session, credential); err != nil {
+	if _, err = s.check(ctx, passkeyUse{purpose: passkeyConfirm, userID: userID}, &ceremony.Session, credential); err != nil {
 		return "", err
 	}
 	random, err := RandomToken()
@@ -540,54 +558,92 @@ func (s *TwoFactorService) spendPasskeyProof(ctx context.Context, st *TwoFactorS
 	return nil
 }
 
+// passkeyUse is what a passkey is being checked for.
+type passkeyUse struct {
+	purpose   passkeyPurpose
+	userID    uuid.UUID     // Nil for a sign-in: the passkey says who
+	challenge *MFAChallenge // the sign-in it's the second step of
+}
+
 // check verifies the browser's answer against the ceremony and records the
-// passkey's use. userID is whose it must be; Nil takes it from the passkey.
-func (s *PasskeyService) check(ctx context.Context, userID uuid.UUID, session *webauthn.SessionData, credential []byte) (uuid.UUID, error) {
+// passkey's use. It returns whose passkey it is.
+func (s *PasskeyService) check(ctx context.Context, use passkeyUse, session *webauthn.SessionData, credential []byte) (uuid.UUID, error) {
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)
 	if err != nil {
 		return uuid.Nil, s.refuse("check", err)
 	}
-	discover := userID == uuid.Nil
+	discover, userID := use.purpose == passkeySignIn, use.userID
 	if discover {
 		if userID, err = uuid.FromBytes(parsed.Response.UserHandle); err != nil {
 			return uuid.Nil, s.refuse("check", err)
 		}
 	}
 	err = s.tf.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		// Locked, so that two answers see each other's use counter.
-		if _, lockErr := s.tf.d.Store.Lock(ctx, userID); lockErr != nil {
-			return lockErr
-		}
-		keys, listErr := s.d.Store.List(ctx, userID)
-		if listErr != nil {
-			return listErr
-		}
-		u := &passkeyUser{id: userID, passkeys: keys}
-		var used *webauthn.Credential
-		var checkErr error
-		if discover {
-			used, checkErr = s.wa.ValidateDiscoverableLogin(func(_, _ []byte) (webauthn.User, error) { return u, nil }, *session, parsed)
-		} else {
-			used, checkErr = s.wa.ValidateLogin(u, *session, parsed)
-		}
-		if checkErr != nil {
-			return s.refuse("check", checkErr)
-		}
-		if used.Authenticator.CloneWarning {
-			s.d.Log.Warn("passkey: refused: its use counter went back, so there may be a copy of it", zap.String("user_id", userID.String()))
-			return ErrPasskeyInvalid
-		}
-		for i := range keys {
-			if bytes.Equal(keys[i].CredentialID, used.ID) {
-				return s.d.Store.Used(ctx, keys[i].ID, used.Authenticator.SignCount, used.Flags.BackupState)
-			}
-		}
-		return ErrPasskeyInvalid
+		use.userID = userID
+		return s.checkLocked(ctx, &use, session, parsed)
 	})
 	if errors.Is(err, ErrUserNotFound) {
 		return uuid.Nil, ErrPasskeyInvalid
 	}
 	return userID, err
+}
+
+// checkLocked is check's part in a transaction, with the account locked.
+func (s *PasskeyService) checkLocked(ctx context.Context, use *passkeyUse, session *webauthn.SessionData, parsed *protocol.ParsedCredentialAssertionData) error {
+	// Locked, so that two answers see each other's use counter.
+	st, lockErr := s.tf.d.Store.Lock(ctx, use.userID)
+	if lockErr != nil {
+		return lockErr
+	}
+	if use.challenge != nil {
+		if oldErr := use.challenge.still(st.PasswordHash); oldErr != nil {
+			return oldErr
+		}
+	}
+	keys, listErr := s.d.Store.List(ctx, use.userID)
+	if listErr != nil {
+		return listErr
+	}
+	u := &passkeyUser{id: use.userID, passkeys: keys}
+	var used *webauthn.Credential
+	var checkErr error
+	if use.purpose == passkeySignIn {
+		used, checkErr = s.wa.ValidateDiscoverableLogin(func(_, _ []byte) (webauthn.User, error) { return u, nil }, *session, parsed)
+	} else {
+		used, checkErr = s.wa.ValidateLogin(u, *session, parsed)
+	}
+	if checkErr != nil {
+		return s.refuse("check", checkErr)
+	}
+	if used.Authenticator.CloneWarning {
+		s.d.Log.Warn("passkey: refused: its use counter went back, so there may be a copy of it", zap.String("user_id", use.userID.String()))
+		return ErrPasskeyInvalid
+	}
+	for i := range keys {
+		if bytes.Equal(keys[i].CredentialID, used.ID) {
+			if holdErr := s.passwordFirst(ctx, use, &keys[i]); holdErr != nil {
+				return holdErr
+			}
+			return s.d.Store.Used(ctx, keys[i].ID, used.Authenticator.SignCount, used.Flags.BackupState)
+		}
+	}
+	return ErrPasskeyInvalid
+}
+
+// passwordFirst keeps a passkey that someone with the old password may have
+// added from outliving it: it signs in alone again once it has been the
+// second step after the new password. After Google, GitHub or single sign-on
+// it passes as the second step, but proves no password.
+func (s *PasskeyService) passwordFirst(ctx context.Context, use *passkeyUse, p *Passkey) error {
+	switch {
+	case !p.NeedsPassword:
+		return nil
+	case use.purpose == passkeySignIn:
+		return ErrPasskeyNeedsPassword
+	case use.challenge != nil && use.challenge.ByPassword:
+		return s.d.Store.Release(ctx, p.ID)
+	}
+	return nil
 }
 
 // refuse logs why, for the operator, and returns the one error people get.

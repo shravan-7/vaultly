@@ -42,6 +42,11 @@ Migration 000051 drops a database type nothing used.
   `FEATURE_CROSS_ORG_SHARE` that did this; nothing ever read it, so if you set
   it, set this instead.
 
+### Fixed
+
+- A password change or reset also ends sign-ins that were waiting for their
+  second step, and CLI sign-ins approved but not collected yet.
+
 ### Changed
 
 - An instance no longer serves Vaultly's marketing pages. `/` goes to the

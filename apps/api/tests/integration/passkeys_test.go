@@ -46,6 +46,7 @@ type passkeyDevice struct {
 	count      uint32
 	origin     string
 	noUV       bool // the PIN or biometric is skipped
+	noCount    bool // it keeps no use counter, as synced passkeys don't
 }
 
 func newPasskeyDevice(t *testing.T) *passkeyDevice {
@@ -126,7 +127,9 @@ func (d *passkeyDevice) create(t *testing.T, p *passkeyPrompt) map[string]any {
 // get answers a prompt to use the passkey.
 func (d *passkeyDevice) get(t *testing.T, p *passkeyPrompt) map[string]any {
 	t.Helper()
-	d.count++
+	if !d.noCount {
+		d.count++
+	}
 	client, auth := d.clientData(t, "webauthn.get", p.Options.Challenge), d.authData(p.Options.RPID, 0)
 	clientHash := sha256.Sum256(client)
 	digest := sha256.Sum256(append(append([]byte{}, auth...), clientHash[:]...))
@@ -343,6 +346,71 @@ func TestPasskeys_SecondStep(t *testing.T) {
 	app.clearLoginFailures(t, p.email)
 	res = app.authed(t, "", http.MethodPost, "/auth/2fa/passkey/verify", map[string]any{"mfaToken": mfa, "token": "x", "credential": map[string]any{}})
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode, string(res.body))
+}
+
+// Someone with the old password may have added a passkey. After a reset it
+// doesn't sign in alone until it has followed the new password (ADR-082).
+func TestPasskeys_PasswordChangeHoldsThem(t *testing.T) {
+	p := app.newPlainPerson(t)
+	d, codes := app.addPasskey(t, &p, passwordProof())
+	stepWith := func(mfa string, prompt *passkeyPrompt) response {
+		return app.authed(t, "", http.MethodPost, "/auth/2fa/passkey/verify",
+			map[string]any{"mfaToken": mfa, "token": prompt.Token, "credential": d.get(t, prompt)})
+	}
+	held := func(why string) {
+		t.Helper()
+		res := app.passkeySignIn(t, d)
+		assert.Equal(t, http.StatusForbidden, res.statusCode, "%s: %s", why, res.body)
+		assert.Contains(t, string(res.body), "passkey_needs_password", why)
+		assert.Nil(t, res.refreshCookie(), why)
+	}
+	id := googleIdentity(p.email)
+	app.reverifyWithCode(t, p.token, codes[1])
+	require.Contains(t, app.linkGoogle(t, p.token, id), "linked")
+	// A sign-in the old password began, and its passkey prompt.
+	old := app.passwordStep(t, p.email)
+	oldPrompt := app.passkeyPrompt(t, "", "/auth/2fa/passkey/begin", map[string]string{"mfaToken": old})
+
+	app.resetPasswordDirectly(t, p.email)
+	held("after a reset")
+	res := stepWith(old, oldPrompt)
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode, "a challenge from before the reset: %s", res.body)
+	assert.Equal(t, http.StatusUnauthorized, app.secondStep(t, app.staleChallenge(t, p.email), codes[0]).statusCode, "nor with a code")
+
+	res = app.secondStep(t, app.passwordStep(t, p.email), codes[0])
+	require.Equal(t, http.StatusOK, res.statusCode, "the code wasn't spent: %s", res.body)
+	held("after another second step")
+
+	// Google first: the passkey passes as the second step, but the new
+	// password hasn't been typed, so it stays held.
+	b := &browser{}
+	location := app.googleCallback(t, b, app.startGoogle(t, b), id)
+	google := app.complete(t, b, handoff(t, location).Get("code"))
+	var ch dto.MFAChallengeResponse
+	decodeData(t, google.body, &ch)
+	require.True(t, ch.MFARequired, string(google.body))
+	viaGoogle := stepWith(ch.MFAToken, app.passkeyPrompt(t, "", "/auth/2fa/passkey/begin", map[string]string{"mfaToken": ch.MFAToken}))
+	require.Equal(t, http.StatusOK, viaGoogle.statusCode, string(viaGoogle.body))
+	held("after Google")
+
+	mfa := app.passwordStep(t, p.email)
+	res = stepWith(mfa, app.passkeyPrompt(t, "", "/auth/2fa/passkey/begin", map[string]string{"mfaToken": mfa}))
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	require.Equal(t, http.StatusOK, app.passkeySignIn(t, d).statusCode, "released by the new password")
+}
+
+func (a *testApp) reverifyWithCode(t *testing.T, token, code string) {
+	t.Helper()
+	res := a.authed(t, token, http.MethodPost, "/auth/reverify", map[string]string{"code": code})
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+}
+
+// staleChallenge is a sign-in begun before the password was reset.
+func (a *testApp) staleChallenge(t *testing.T, email string) string {
+	t.Helper()
+	mfa := a.passwordStep(t, email)
+	a.resetPasswordDirectly(t, email)
+	return mfa
 }
 
 // The code a confirmation gives works once, for its own account, to confirm

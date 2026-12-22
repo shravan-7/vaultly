@@ -46,4 +46,9 @@ export const AUTH_PATHS = [
   "/auth/2fa/verify",
   // A code by email for that step (Slice 4.3).
   "/auth/2fa/email/send",
+  // Passkeys, alone and for that step (Slice 12.2).
+  "/auth/passkeys/signin/begin",
+  "/auth/passkeys/signin/finish",
+  "/auth/2fa/passkey/begin",
+  "/auth/2fa/passkey/verify",
 ] as const;

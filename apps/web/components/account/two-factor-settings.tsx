@@ -10,6 +10,7 @@ import { toast } from "@/components/app/toast";
 import { buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app/styles";
 import { ME_QUERY_KEY } from "@/lib/account/hooks";
 import { adoptSession } from "@/lib/auth";
+import { useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { passkeysSupported } from "@/lib/auth/webauthn";
 import { useLocationValue } from "@/lib/use-location";
@@ -29,6 +30,7 @@ const STATUS_KEY = ["two-factor"] as const;
  */
 export function TwoFactorSettings() {
   const status = useQuery({ queryKey: STATUS_KEY, queryFn: () => twoFactorService.status() });
+  const me = useMe();
   const [dialog, setDialog] = useState<
     "setup" | "disable" | "regenerate" | "email-setup" | "email-disable" | null
   >(null);
@@ -40,6 +42,8 @@ export function TwoFactorSettings() {
     return <LoadError what="your two-factor settings" onRetry={() => void status.refetch()} />;
   }
   const { totpEnabled, emailEnabled, passkeysEnabled, backupCodesLeft } = status.data;
+  // Made with Google or GitHub, with a passkey: there's no password to ask for.
+  const noPassword = me.data?.hasPassword === false;
   const on = totpEnabled || emailEnabled || passkeysEnabled;
   const close = () => setDialog(null);
 
@@ -97,8 +101,14 @@ export function TwoFactorSettings() {
         onClose={close}
         canEmail={emailEnabled}
         canPasskey={passkeysEnabled}
+        hasApp={totpEnabled}
+        noPassword={noPassword}
         title="New backup codes"
-        description="Your current backup codes stop working. Confirm with your password and a code."
+        description={
+          noPassword
+            ? "Your current backup codes stop working. Confirm it's you."
+            : "Your current backup codes stop working. Confirm with your password and a code."
+        }
         submitLabel="Make new codes"
         doneMessage="New backup codes made"
         run={(password, code) => twoFactorService.regenerate(password, code)}
@@ -108,6 +118,7 @@ export function TwoFactorSettings() {
         onClose={close}
         canEmail={emailEnabled}
         canPasskey={passkeysEnabled}
+        hasApp={totpEnabled}
         title="Turn off the authenticator app?"
         description="Every other device is signed out. Confirm with your password and a code."
         submitLabel="Turn off"
@@ -119,6 +130,7 @@ export function TwoFactorSettings() {
         onClose={close}
         canEmail={emailEnabled}
         canPasskey={passkeysEnabled}
+        hasApp={totpEnabled}
         title="Turn off email codes?"
         description="Every other device is signed out. Confirm with your password and a code."
         submitLabel="Turn off"
@@ -447,6 +459,8 @@ function ConfirmCodeDialog({
   onClose,
   canEmail,
   canPasskey,
+  hasApp,
+  noPassword = false,
   title,
   description,
   submitLabel,
@@ -459,6 +473,10 @@ function ConfirmCodeDialog({
   canEmail: boolean;
   /** The account has a passkey: it can confirm instead of a code. */
   canPasskey: boolean;
+  /** The authenticator app is on. */
+  hasApp: boolean;
+  /** The account has no password to ask for. */
+  noPassword?: boolean;
   title: string;
   description: string;
   submitLabel: string;
@@ -466,6 +484,7 @@ function ConfirmCodeDialog({
   run: (password: string, code: string) => Promise<TwoFactorChanged>;
 }) {
   const [password, setPassword] = useState("");
+  const needsPassword = !noPassword && password === "";
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -520,25 +539,31 @@ function ConfirmCodeDialog({
           }}
           className="space-y-4"
         >
-          <div>
-            <label htmlFor="confirm-password" className={labelStyles}>
-              Password
-            </label>
-            <input
-              id="confirm-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={action.isPending}
-              className={`${fieldStyles} mt-2`}
-            />
-          </div>
+          {!noPassword && (
+            <div>
+              <label htmlFor="confirm-password" className={labelStyles}>
+                Password
+              </label>
+              <input
+                id="confirm-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={action.isPending}
+                className={`${fieldStyles} mt-2`}
+              />
+            </div>
+          )}
           <div>
             <label htmlFor="confirm-code" className={labelStyles}>
-              {canEmail
+              {hasApp && canEmail
                 ? "Code from your app or email, or a backup code"
-                : "Code from your app, or a backup code"}
+                : hasApp
+                  ? "Code from your app, or a backup code"
+                  : canEmail
+                    ? "Code from your email, or a backup code"
+                    : "Backup code"}
             </label>
             <input
               id="confirm-code"
@@ -562,7 +587,7 @@ function ConfirmCodeDialog({
               <button
                 type="button"
                 className={`${buttonStyles.ghost} mt-2`}
-                disabled={action.isPending || password === ""}
+                disabled={action.isPending || needsPassword}
                 onClick={() => action.mutate(true)}
               >
                 Use a passkey instead
@@ -581,7 +606,7 @@ function ConfirmCodeDialog({
             <button
               type="submit"
               className={buttonStyles.primary}
-              disabled={action.isPending || password === "" || code.trim() === ""}
+              disabled={action.isPending || needsPassword || code.trim() === ""}
             >
               {action.isPending ? "Working…" : submitLabel}
             </button>

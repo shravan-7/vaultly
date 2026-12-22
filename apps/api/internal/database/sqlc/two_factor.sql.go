@@ -103,7 +103,7 @@ func (q *Queries) EnableTOTP(ctx context.Context, arg EnableTOTPParams) (int64, 
 const lockTwoFactor = `-- name: LockTwoFactor :one
 
 SELECT id, email, totp_enabled, totp_secret_enc, totp_pending_secret_enc, totp_last_step,
-       email_otp_enabled, email_otp_locked_until, passkeys_enabled
+       email_otp_enabled, email_otp_locked_until, passkeys_enabled, password_hash
 FROM users
 WHERE id = $1
   AND deleted_at IS NULL
@@ -120,6 +120,7 @@ type LockTwoFactorRow struct {
 	EmailOtpEnabled      bool               `json:"email_otp_enabled"`
 	EmailOtpLockedUntil  pgtype.Timestamptz `json:"email_otp_locked_until"`
 	PasskeysEnabled      bool               `json:"passkeys_enabled"`
+	PasswordHash         pgtype.Text        `json:"password_hash"`
 }
 
 // Two-factor authentication (Slice 4.2, ADR-049).
@@ -137,6 +138,7 @@ func (q *Queries) LockTwoFactor(ctx context.Context, id pgtype.UUID) (LockTwoFac
 		&i.EmailOtpEnabled,
 		&i.EmailOtpLockedUntil,
 		&i.PasskeysEnabled,
+		&i.PasswordHash,
 	)
 	return i, err
 }

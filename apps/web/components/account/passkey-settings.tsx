@@ -77,6 +77,12 @@ export function PasskeySettings() {
                   {p.lastUsedAt ? `last used ${day(p.lastUsedAt)}` : "not used yet"}
                   {p.synced && " · synced between your devices"}
                 </span>
+                {p.needsPassword && (
+                  <span className="text-muted-foreground mt-1 block text-[12.5px]">
+                    Your password has changed. Sign in with it once, with this passkey as the second
+                    step, and the passkey works on its own again.
+                  </span>
+                )}
               </span>
               <button
                 type="button"

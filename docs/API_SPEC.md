@@ -638,7 +638,7 @@ Turns two-factor off, deletes the backup codes, ends every session (`session` as
 
 #### POST /auth/2fa/backup-codes
 
-**Auth required:** Yes. `{ "password": "…", "code": "<app or backup code>" }`
+**Auth required:** Yes. `{ "password": "…", "code": "<app, email, passkey or backup code>" }`. An account with no password leaves `password` out.
 
 Replaces the backup codes. Answers `{ "backupCodes": [...] }`; the old codes stop working.
 
@@ -681,10 +681,10 @@ Every use of a passkey is two calls. The first returns `{ "token": "…", "optio
 | Endpoint | Auth | Does |
 | --- | --- | --- |
 | `POST /auth/passkeys/signin/begin` | No | Ask for any passkey. Takes no body, and no email |
-| `POST /auth/passkeys/signin/finish` | No | `{ token, credential }`. A whole sign-in, answered as `POST /auth/login` without two-factor. **403** `sso_required` or `account_disabled` |
+| `POST /auth/passkeys/signin/finish` | No | `{ token, credential }`. A whole sign-in, answered as `POST /auth/login` without two-factor. **403** `sso_required`, `account_disabled`, or `passkey_needs_password`: the password has changed, so the passkey must follow it once as the second step |
 | `POST /auth/2fa/passkey/begin` | No | `{ mfaToken }`. Ask for one of the account's passkeys as the second step |
 | `POST /auth/2fa/passkey/verify` | No | `{ mfaToken, token, credential }`. Answers as `POST /auth/2fa/verify`, and counts as one of its attempts |
-| `GET /auth/passkeys` | Yes | `{ available, passkeys: [{ id, name, synced, createdAt, lastUsedAt }] }` |
+| `GET /auth/passkeys` | Yes | `{ available, passkeys: [{ id, name, synced, needsPassword, createdAt, lastUsedAt }] }`. `needsPassword`: the password has changed, so it doesn't sign in alone yet |
 | `POST /auth/passkeys/register/begin` | Yes ✱ | Ask the browser to make one |
 | `POST /auth/passkeys/register/finish` | Yes ✱ | `{ token, credential, name }`. Ends every session and emails the account. Response as `/auth/2fa/totp/enable`, with backup codes only for the first second factor |
 | `PATCH /auth/passkeys/{id}` | Yes | `{ name }`, up to 64 characters. **204** |
@@ -762,7 +762,7 @@ verified is `409`. Each is recorded in the instance audit log.
       "id": "…", "email": "ada@example.com", "fullName": "Ada",
       "createdAt": "…", "emailVerified": true,
       "signInMethods": ["password", "google"],
-      "totpEnabled": true, "emailOtpEnabled": false,
+      "totpEnabled": true, "emailOtpEnabled": false, "passkeysEnabled": false,
       "isInstanceAdmin": false, "disabledAt": null,
       "lastSeenAt": "…", "workspaces": ["Acme"]
     }],

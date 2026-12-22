@@ -76,7 +76,9 @@ type UserStore interface {
 	// GetUserByID returns the user with the given ID, or ErrUserNotFound.
 	GetUserByID(ctx context.Context, userID uuid.UUID) (User, error)
 
-	// UpdateUserPassword sets the user's password hash.
+	// UpdateUserPassword sets the user's password hash, and keeps their
+	// passkeys from signing in alone until each is used after the new password
+	// (ADR-082). Call it in a transaction.
 	UpdateUserPassword(ctx context.Context, userID uuid.UUID, passwordHash string) (User, error)
 
 	// VerifyUserEmail marks the user's email as verified.

@@ -11,6 +11,8 @@ export interface Passkey {
   name: string;
   /** Kept by a password manager on all the person's devices. */
   synced: boolean;
+  /** The password changed: it signs in alone again after following it once. */
+  needsPassword: boolean;
   createdAt: string;
   lastUsedAt: string | null;
 }

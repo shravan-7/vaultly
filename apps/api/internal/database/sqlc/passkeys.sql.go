@@ -74,9 +74,19 @@ func (q *Queries) DeleteUserPasskeys(ctx context.Context, userID pgtype.UUID) er
 	return err
 }
 
+const holdPasskeys = `-- name: HoldPasskeys :exec
+UPDATE user_passkeys SET needs_password = true WHERE user_id = $1
+`
+
+// After the password changed: whoever knew the old one may have added one.
+func (q *Queries) HoldPasskeys(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, holdPasskeys, userID)
+	return err
+}
+
 const listPasskeys = `-- name: ListPasskeys :many
 
-SELECT id, user_id, name, credential_id, public_key, aaguid, transports, sign_count, backup_eligible, backed_up, created_at, last_used_at FROM user_passkeys WHERE user_id = $1 ORDER BY created_at, id
+SELECT id, user_id, name, credential_id, public_key, aaguid, transports, sign_count, backup_eligible, backed_up, needs_password, created_at, last_used_at FROM user_passkeys WHERE user_id = $1 ORDER BY created_at, id
 `
 
 // Passkeys (Slice 12.2, ADR-082).
@@ -100,6 +110,7 @@ func (q *Queries) ListPasskeys(ctx context.Context, userID pgtype.UUID) ([]UserP
 			&i.SignCount,
 			&i.BackupEligible,
 			&i.BackedUp,
+			&i.NeedsPassword,
 			&i.CreatedAt,
 			&i.LastUsedAt,
 		); err != nil {
@@ -111,6 +122,15 @@ func (q *Queries) ListPasskeys(ctx context.Context, userID pgtype.UUID) ([]UserP
 		return nil, err
 	}
 	return items, nil
+}
+
+const releasePasskey = `-- name: ReleasePasskey :exec
+UPDATE user_passkeys SET needs_password = false WHERE id = $1
+`
+
+func (q *Queries) ReleasePasskey(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, releasePasskey, id)
+	return err
 }
 
 const renamePasskey = `-- name: RenamePasskey :execrows

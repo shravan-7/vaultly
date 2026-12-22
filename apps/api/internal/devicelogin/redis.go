@@ -95,21 +95,21 @@ func (s *RedisStore) Lookup(ctx context.Context, userCode string) (service.Devic
 // decideScript decides a request only while it's pending: one decision.
 var decideScript = redis.NewScript(`
 if redis.call("HGET", KEYS[1], "state") ~= "pending" then return 0 end
-redis.call("HSET", KEYS[1], "state", ARGV[1], "uid", ARGV[2])
+redis.call("HSET", KEYS[1], "state", ARGV[1], "uid", ARGV[2], "pw", ARGV[3])
 return 1
 `)
 
 // Decide approves or denies a pending request.
-func (s *RedisStore) Decide(ctx context.Context, userCode, state string, userID uuid.UUID) error {
+func (s *RedisStore) Decide(ctx context.Context, userCode, state string, by service.DeviceLoginApproval) error {
 	devHex, _, err := s.request(ctx, userCode)
 	if err != nil {
 		return err
 	}
 	uid := ""
-	if userID != uuid.Nil {
-		uid = userID.String()
+	if by.UserID != uuid.Nil {
+		uid = by.UserID.String()
 	}
-	n, err := decideScript.Run(ctx, s.rdb, []string{deviceKeyHex(devHex)}, state, uid).Int()
+	n, err := decideScript.Run(ctx, s.rdb, []string{deviceKeyHex(devHex)}, state, uid, by.Password).Int()
 	if err != nil {
 		return err
 	}
@@ -127,20 +127,20 @@ func (s *RedisStore) Decide(ctx context.Context, userCode, state string, userID 
 var pollScript = redis.NewScript(`
 if redis.call("EXISTS", KEYS[1]) == 0 then return false end
 local state = redis.call("HGET", KEYS[1], "state")
-if state == "issuing" then return {"pending", ""} end
+if state == "issuing" then return {"pending", "", ""} end
 if state == "approved" then
   redis.call("HSET", KEYS[1], "state", "issuing")
-  return {state, redis.call("HGET", KEYS[1], "uid")}
+  return {state, redis.call("HGET", KEYS[1], "uid"), redis.call("HGET", KEYS[1], "pw") or ""}
 end
 if state == "pending" then
   local polled = tonumber(redis.call("HGET", KEYS[1], "polled")) or 0
-  if tonumber(ARGV[1]) - polled < tonumber(ARGV[2]) then return {"slow_down", ""} end
+  if tonumber(ARGV[1]) - polled < tonumber(ARGV[2]) then return {"slow_down", "", ""} end
   redis.call("HSET", KEYS[1], "polled", ARGV[1])
-  return {"pending", ""}
+  return {"pending", "", ""}
 end
 local uid = redis.call("HGET", KEYS[1], "uid")
 redis.call("DEL", KEYS[1])
-return {state, uid}
+return {state, uid, ""}
 `)
 
 // releaseScript hands a leased approval back.
@@ -162,27 +162,27 @@ func (s *RedisStore) Release(ctx context.Context, deviceHash []byte) error {
 }
 
 // Poll reports the request's state for its device code.
-func (s *RedisStore) Poll(ctx context.Context, deviceHash []byte, interval time.Duration) (string, uuid.UUID, error) {
+func (s *RedisStore) Poll(ctx context.Context, deviceHash []byte, interval time.Duration) (string, service.DeviceLoginApproval, error) {
 	res, err := pollScript.Run(ctx, s.rdb, []string{deviceKey(deviceHash)}, s.now().UnixMilli(), interval.Milliseconds()).StringSlice()
 	if errors.Is(err, redis.Nil) {
-		return "", uuid.Nil, service.ErrDeviceLoginNotFound
+		return "", service.DeviceLoginApproval{}, service.ErrDeviceLoginNotFound
 	}
 	if err != nil {
-		return "", uuid.Nil, err
+		return "", service.DeviceLoginApproval{}, err
 	}
-	if len(res) != 2 {
-		return "", uuid.Nil, service.ErrDeviceLoginNotFound
+	if len(res) != 3 {
+		return "", service.DeviceLoginApproval{}, service.ErrDeviceLoginNotFound
 	}
 	switch res[0] {
 	case "slow_down":
-		return "", uuid.Nil, service.ErrDeviceLoginSlowDown
+		return "", service.DeviceLoginApproval{}, service.ErrDeviceLoginSlowDown
 	case service.DeviceLoginApproved:
 		userID, parseErr := uuid.Parse(res[1])
 		if parseErr != nil {
-			return "", uuid.Nil, service.ErrDeviceLoginNotFound
+			return "", service.DeviceLoginApproval{}, service.ErrDeviceLoginNotFound
 		}
-		return res[0], userID, nil
+		return res[0], service.DeviceLoginApproval{UserID: userID, Password: res[2]}, nil
 	default:
-		return res[0], uuid.Nil, nil
+		return res[0], service.DeviceLoginApproval{}, nil
 	}
 }

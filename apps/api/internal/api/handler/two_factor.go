@@ -144,7 +144,7 @@ func (h *TwoFactorHandler) RegenerateBackupCodes(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
-	var req dto.TwoFactorConfirmRequest
+	var req dto.BackupCodesRequest
 	if !bindJSON(w, r, &req) {
 		return
 	}

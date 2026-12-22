@@ -56,6 +56,13 @@ type TwoFactorConfirmRequest struct {
 	Code     string `json:"code" validate:"required,max=64"`
 }
 
+// BackupCodesRequest is TwoFactorConfirmRequest without the password for an
+// account that has none (Slice 12.2).
+type BackupCodesRequest struct {
+	Password string `json:"password" validate:"max=256"`
+	Code     string `json:"code" validate:"required,max=64"`
+}
+
 // TwoFactorChangedResponse follows turning two-factor on or off: every
 // other session ended, so this client gets a fresh one. BackupCodes are
 // shown once (on enable and regenerate).

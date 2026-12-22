@@ -148,6 +148,20 @@ func TestDeviceLogin_DeniedAndUnknown(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, res.statusCode, string(res.body))
 }
 
+// A password reset ends an approval not collected yet, as it ends sessions:
+// whoever approved it may have had the old password.
+func TestDeviceLogin_PasswordResetEndsAnApproval(t *testing.T) {
+	p := app.newPlainPerson(t)
+	start := startDeviceLogin(t)
+	app.reverify(t, p.token)
+	res := app.authed(t, p.token, http.MethodPost, "/auth/device/"+start.UserCode+"/approve", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	app.resetPasswordDirectly(t, p.email)
+	res = pollDeviceLogin(t, start.DeviceCode)
+	assert.Equal(t, http.StatusBadRequest, res.statusCode, string(res.body))
+	assert.Contains(t, string(res.body), "expired_token")
+}
+
 // An approval is leased to the poll that collects it: handed back if the
 // session couldn't be issued, so the CLI's next poll gets it, and ended
 // once it was, so nothing collects a second session.
@@ -156,19 +170,21 @@ func TestDeviceLogin_ApprovalIsLeasedUntilIssued(t *testing.T) {
 	ctx := t.Context()
 	start, err := logins.Start(ctx, "192.0.2.1", cliUserAgent)
 	require.NoError(t, err)
-	approver := uuid.New()
+	approver := &service.User{ID: uuid.New(), PasswordHash: "x"}
 	require.NoError(t, logins.Approve(ctx, start.UserCode, approver))
 
 	got, err := logins.Poll(ctx, start.DeviceCode)
 	require.NoError(t, err)
-	assert.Equal(t, approver, got)
+	assert.Equal(t, approver.ID, got.UserID)
+	assert.True(t, got.Still(approver))
 	_, err = logins.Poll(ctx, start.DeviceCode)
 	require.ErrorIs(t, err, service.ErrDeviceLoginPending, "leased: another poll waits")
 
 	require.NoError(t, logins.IssueFailed(ctx, start.DeviceCode))
 	got, err = logins.Poll(ctx, start.DeviceCode)
 	require.NoError(t, err, "handed back: the next poll collects it")
-	assert.Equal(t, approver, got)
+	assert.Equal(t, approver.ID, got.UserID)
+	assert.True(t, got.Still(approver))
 
 	require.NoError(t, logins.Issued(ctx, start.DeviceCode))
 	_, err = logins.Poll(ctx, start.DeviceCode)

@@ -147,7 +147,7 @@ func (h *OAuthHandler) Complete(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, httperr.FromService(err, "Failed to sign in."))
 		return
 	}
-	h.users.signIn(w, r, &user)
+	h.users.signIn(w, r, &user, false)
 }
 
 // SignInMethods handles GET /auth/oauth/accounts: whether the account has a
