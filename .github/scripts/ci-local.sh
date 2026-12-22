@@ -50,12 +50,12 @@ memory=$(awk '/^MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo 2>/dev/nu
 	echo $(($(sysctl -n hw.memsize) / 2147483648)))
 roomy() { [ "$cpus" -ge 8 ] && [ "$memory" -ge 8 ]; }
 
+# Vaultly's own repository, also from a fork that calls it upstream.
+remote=origin
+git rev-parse -q --verify upstream/main >/dev/null && remote=upstream
+
 # The branch's own changes are what isn't on main yet.
-base() {
-	local main=origin/main
-	git rev-parse -q --verify upstream/main >/dev/null && main=upstream/main
-	git merge-base "$main" HEAD
-}
+base() { git merge-base "$remote/main" HEAD; }
 
 # --- the jobs, by their ids in ci.yml ---------------------------------------
 
@@ -138,6 +138,17 @@ job_audit() {
 	(cd "$src/apps/api" && govulncheck)
 	cd "$src/apps/web"
 	npm audit --omit=dev --audit-level=moderate
+}
+
+job_restore() {
+	local version
+	# Its stack has one name, and is removed at the end: not someone else's.
+	if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=vaultly-restore)" ]; then
+		echo "The restore test's stack (vaultly-restore) exists already: another run's, or one that KEEP=1 left."
+		return 1
+	fi
+	version=$(git ls-remote --tags --refs "$remote" 'v*.*.*' | sed 's#.*/##' | grep -E '^v[0-9.]+$' | sort -V | tail -1)
+	"$src/deploy/backup-test.sh" "$version"
 }
 
 # Its own Postgres, Redis and Mailpit on free ports, and keys for this run
@@ -245,23 +256,28 @@ fi
 
 node=$(node -p 'process.versions.node.split(".")[0]')
 [ "$node" = "$(cat .nvmrc)" ] || echo "ci-local: this is Node $node; CI uses $(cat .nvmrc)" >&2
-git fetch -q origin main 2>/dev/null || echo "ci-local: couldn't fetch main; comparing with the one here" >&2
+git fetch -q "$remote" main 2>/dev/null || echo "ci-local: couldn't fetch main; comparing with the one here" >&2
 prepare
 rm -f "$logs/failed"
 trap 'trap - INT TERM; kill 0' INT TERM
 echo "Running CI's checks here:$wanted(logs in $logs)"
 # Side by side what this computer can take. But the browser tests never
-# overlap the integration tests: Chromium drops what it's loading
-# (ERR_NETWORK_CHANGED) when a container that stops takes its network
+# overlap the jobs that start and stop containers: Chromium drops what it's
+# loading (ERR_NETWORK_CHANGED) when a container that stops takes its network
 # interface with it.
 run api-lint cli dco api-compat &
 run web &
 run api audit action &
 if roomy; then
-	run api-integration e2e &
+	(
+		run api-integration &
+		run restore &
+		wait
+		run e2e
+	) &
 	wait
 else
-	run api-integration &
+	run api-integration restore &
 	wait
 	run e2e
 fi
