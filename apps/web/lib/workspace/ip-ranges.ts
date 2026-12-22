@@ -6,5 +6,6 @@ export function parseRanges(text: string): string[] {
 /** The text with ip on a line of its own, unless it's there. */
 export function addRange(text: string, ip: string): string {
   const ranges = parseRanges(text);
-  return (ranges.includes(ip) ? ranges : [...ranges, ip]).join("\n");
+  const there = [ip, `${ip}/32`, `${ip}/128`].some((r) => ranges.includes(r));
+  return (there ? ranges : [...ranges, ip]).join("\n");
 }

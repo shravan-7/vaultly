@@ -80,6 +80,8 @@ type WorkspaceStore interface {
 	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
 	// SoftDelete marks a live owned workspace deleted, or ErrWorkspaceNotFound.
 	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error
+	// Lock is GetByID, holding the row until the transaction ends.
+	Lock(ctx context.Context, id uuid.UUID) (Workspace, error)
 	// GetBySlug is GetByID by address.
 	GetBySlug(ctx context.Context, slug string) (Workspace, error)
 	// SetIPAllowlist replaces a live workspace's ranges, or
@@ -184,6 +186,19 @@ func (s *WorkspaceService) List(ctx context.Context, userID uuid.UUID) ([]Worksp
 // check: both the /workspaces/{id} routes and the X-Workspace-ID middleware
 // go through it (ADR-041).
 func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
+	ws, err := s.membership(ctx, userID, workspaceID)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if ipErr := ws.IPAllowlist.check(ctx); ipErr != nil {
+		return Workspace{}, ipErr
+	}
+	return ws, nil
+}
+
+// membership is Authorize from any address: only for leaving, which ends the
+// caller's own access.
+func (s *WorkspaceService) membership(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
 	ws, err := s.store.GetByID(ctx, workspaceID)
 	if err != nil {
 		return Workspace{}, err
@@ -193,9 +208,6 @@ func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uu
 		return Workspace{}, ErrWorkspaceForbidden
 	}
 	if err != nil {
-		return Workspace{}, err
-	}
-	if err := ws.IPAllowlist.check(ctx); err != nil {
 		return Workspace{}, err
 	}
 	ws.Role = m.Role

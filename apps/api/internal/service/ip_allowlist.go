@@ -33,7 +33,12 @@ var (
 )
 
 // IPNotAllowedError: the caller is a member, but not from this address.
-type IPNotAllowedError struct{ IP string }
+type IPNotAllowedError struct {
+	IP string
+	// Owned names the workspace that keeps its owner from deleting their
+	// account from here.
+	Owned string
+}
 
 func (e *IPNotAllowedError) Error() string { return "IP address not allowed: " + e.IP }
 
@@ -186,7 +191,7 @@ func (s *WorkspaceService) SetIPAllowlist(ctx context.Context, userID, workspace
 	if !inRanges(RequestInfoFrom(ctx).IP, next.People) {
 		return IPAllowlist{}, ErrIPAllowlistLocksOut
 	}
-	err = s.changeIPAllowlist(ctx, &ws, &next, &AuditEvent{ActorID: actor(userID)})
+	err = s.changeIPAllowlist(ctx, ws.ID, &next, &AuditEvent{ActorID: actor(userID)})
 	return next, err
 }
 
@@ -201,22 +206,31 @@ func (s *WorkspaceService) ClearIPAllowlist(ctx context.Context, slug, actorLabe
 	if len(ws.IPAllowlist.People)+len(ws.IPAllowlist.ServiceAccounts) == 0 {
 		return ws, ErrNoChange
 	}
-	err = s.changeIPAllowlist(ctx, &ws, &IPAllowlist{}, &AuditEvent{ActorLabel: actorLabel})
+	err = s.changeIPAllowlist(ctx, ws.ID, &IPAllowlist{}, &AuditEvent{ActorLabel: actorLabel})
 	return ws, err
 }
 
-// changeIPAllowlist stores next and records it as by's event.
-func (s *WorkspaceService) changeIPAllowlist(ctx context.Context, ws *Workspace, next *IPAllowlist, by *AuditEvent) error {
-	before := ws.IPAllowlist
-	if slices.Equal(before.People, next.People) && slices.Equal(before.ServiceAccounts, next.ServiceAccounts) {
-		return nil
-	}
+// changeIPAllowlist stores next and records it as by's event. The workspace
+// is locked and read again: a person must still own it, and the record says
+// what was really there before.
+func (s *WorkspaceService) changeIPAllowlist(ctx context.Context, id uuid.UUID, next *IPAllowlist, by *AuditEvent) error {
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.store.SetIPAllowlist(ctx, ws.ID, next); err != nil {
+		ws, err := s.store.Lock(ctx, id)
+		if err != nil {
 			return err
 		}
-		by.WorkspaceID, by.Action = ws.ID, AuditWorkspaceIPAllowlistChanged
-		by.ResourceType, by.ResourceID, by.ResourceLabel = ResourceWorkspace, actor(ws.ID), ws.Name
+		if by.ActorID != nil && ws.OwnerID != *by.ActorID {
+			return ErrForbidden
+		}
+		before := ws.IPAllowlist
+		if slices.Equal(before.People, next.People) && slices.Equal(before.ServiceAccounts, next.ServiceAccounts) {
+			return nil
+		}
+		if err := s.store.SetIPAllowlist(ctx, id, next); err != nil {
+			return err
+		}
+		by.WorkspaceID, by.Action = id, AuditWorkspaceIPAllowlistChanged
+		by.ResourceType, by.ResourceID, by.ResourceLabel = ResourceWorkspace, actor(id), ws.Name
 		by.Metadata = map[string]any{
 			metaFrom: map[string]any{"people": IPRangeStrings(before.People), "serviceAccounts": IPRangeStrings(before.ServiceAccounts)},
 			metaTo:   map[string]any{"people": IPRangeStrings(next.People), "serviceAccounts": IPRangeStrings(next.ServiceAccounts)},

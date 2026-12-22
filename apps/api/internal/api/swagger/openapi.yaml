@@ -1833,7 +1833,7 @@ paths:
       description: |
         Slice 2.6. Anyone but the owner (409: transfer ownership first). Like
         removal, revokes the caller's share links there (reason member_left)
-        and is audited as member.left.
+        and is audited as member.left. Works from any address (ADR-083).
       security:
         - bearerAuth: []
       responses:
@@ -2469,6 +2469,7 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "410":
           description: The link is invalid or expired (export_link_invalid).
           content:

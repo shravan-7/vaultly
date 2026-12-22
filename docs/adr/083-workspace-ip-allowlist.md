@@ -19,7 +19,8 @@ say so.
    already, so the check costs no query.
 
 2. **The membership check applies them.** `WorkspaceService.Authorize` is the one door to a
-   workspace (ADR-041), so no route can forget it: the `X-Workspace-ID` routes, the
+   workspace (ADR-041), so a route has to go out of its way to miss it, and a test
+   walks them all: the `X-Workspace-ID` routes, the
    `/workspaces/{id}` routes, live updates (checked again while open, and closed when the lists
    change) and service tokens. A member at another address gets 403 `ip_not_allowed`. Someone who
    isn't a member gets the answer they always got. A download link for an export stored on the
@@ -49,6 +50,9 @@ say so.
   or a secret, never show a value.
 - **Exports in S3**: getting a link needs an allowed address, but S3 serves the file to whoever has
   the link, for its hour. A bucket policy can limit that.
+- **Ending your own access**: leaving a workspace, or deleting your account, works from anywhere.
+  But deleting an account also deletes the workspaces its owner is alone in, so it's refused
+  while one of those is closed to the address.
 - **Accepting an invitation** works from anywhere; what's in the workspace then doesn't.
 
 ## Alternatives considered

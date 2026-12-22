@@ -354,6 +354,10 @@ func fromIPAllowlistError(err error) *apperrors.AppError {
 		if blocked.IP != "" {
 			from = blocked.IP
 		}
+		if blocked.Owned != "" {
+			return apperrors.New(apperrors.ErrIPNotAllowed,
+				"Your workspace "+blocked.Owned+" would be deleted too, and it can't be used from your network. You're connecting from "+from+".", http.StatusForbidden)
+		}
 		return apperrors.New(apperrors.ErrIPNotAllowed,
 			"This workspace can't be used from your network. You're connecting from "+from+".", http.StatusForbidden)
 	case errors.As(err, &bad):

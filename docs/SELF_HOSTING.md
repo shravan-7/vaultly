@@ -424,7 +424,18 @@ It asks you to type the address back, enables the account if it was disabled, an
 
 ### IP allowlists
 
-A workspace's owner can limit where it's used from, in **Settings → Workspace**. Before anyone relies on it, check that the page shows your real address after "You're connecting from". If it shows your proxy's, set `TRUSTED_PROXIES` to the proxy. List only proxies there: if it covers addresses that people have too, someone may be able to claim another address.
+A workspace's owner can limit where it's used from, in **Settings → Workspace**. Before anyone relies on it, check that the page shows your real address after "You're connecting from". If it shows your proxy's, set `TRUSTED_PROXIES` to the proxy.
+
+The bundled Caddy needs nothing else: it drops the `X-Forwarded-For` a client sends. With any other proxy, set `TRUSTED_PROXIES` to its exact address. The stack's default trusts every private range, and many proxies pass on what the client sent, so someone on your office network or VPN could claim an allowed address. On Kubernetes, trusting the pod network lets any pod that can reach the API do the same: narrow it, or limit who reaches the API with a network policy.
+
+To check, open the settings page's request from a computer on that network with a made-up address. `yourIp` must stay your real one:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -H "X-Forwarded-For: 203.0.113.250" \
+  https://vault.example.com/api/v1/workspaces/$WORKSPACE_ID/ip-allowlist
+```
+
+`$TOKEN` is an owner's or admin's access token: copy it from the `Authorization` header of any request in the browser's developer tools. `$WORKSPACE_ID` is in the same requests' `X-Workspace-ID`.
 
 If the owner's own address changed and nobody can get in, remove the workspace's lists from `deploy/`:
 
@@ -704,6 +715,6 @@ The API and worker pods serve metrics on port 9464 (`metrics.enabled`). With the
 - **Logs:** `docker compose logs -f api worker`.
 - **Health:** the API's `/readyz` and the worker's `/healthz` check Postgres and Redis. They're internal: Caddy routes only `/api/*` to the API, and the rest to the web app.
 - **Only Caddy is published.** Postgres, Redis, the API and the web app are reachable only on the stack's network.
-- **Another reverse proxy:** to put the stack behind a load balancer that terminates TLS itself, replace the `caddy` service. Route `/api/*` to `api:8080` and everything else to `web:3000` on the same origin, pass `X-Forwarded-For`, and set `TRUSTED_PROXIES` to the proxy's address. Live updates (`/api/v1/events`) need responses passed on as they come, over connections that may be quiet for 25 seconds: nginx does so by itself (the API asks it to), but use `proxy_http_version 1.1`, and HTTP/2 towards browsers, which allow only six HTTP/1.1 connections to a site. If the proxy can't, the app polls instead.
+- **Another reverse proxy:** to put the stack behind a load balancer that terminates TLS itself, replace the `caddy` service. Route `/api/*` to `api:8080` and everything else to `web:3000` on the same origin, pass `X-Forwarded-For`, and set `TRUSTED_PROXIES` to the proxy's exact address. Live updates (`/api/v1/events`) need responses passed on as they come, over connections that may be quiet for 25 seconds: nginx does so by itself (the API asks it to), but use `proxy_http_version 1.1`, and HTTP/2 towards browsers, which allow only six HTTP/1.1 connections to a site. If the proxy can't, the app polls instead.
 - **Your own changes:** Vaultly is AGPL-3.0-only. If you run a changed version, set `SOURCE_URL` to where its source is published; the app links to it.
 - **Security reports** about Vaultly itself go to the project's [private advisories](https://github.com/shravan-7/vaultly/security/advisories/new) ([SECURITY.md](../SECURITY.md)).

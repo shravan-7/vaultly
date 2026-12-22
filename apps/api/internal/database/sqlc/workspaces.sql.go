@@ -207,6 +207,34 @@ func (q *Queries) ListWorkspacesForMember(ctx context.Context, userID pgtype.UUI
 	return items, nil
 }
 
+const lockWorkspace = `-- name: LockWorkspace :one
+SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
+FROM workspaces
+WHERE id = $1
+  AND deleted_at IS NULL
+FOR UPDATE
+`
+
+// GetWorkspaceByID, held until the transaction ends.
+func (q *Queries) LockWorkspace(ctx context.Context, id pgtype.UUID) (Workspace, error) {
+	row := q.db.QueryRow(ctx, lockWorkspace, id)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Type,
+		&i.OwnerID,
+		&i.LogoUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PeopleIpRanges,
+		&i.ServiceAccountIpRanges,
+	)
+	return i, err
+}
+
 const renameWorkspace = `-- name: RenameWorkspace :one
 UPDATE workspaces
 SET name = $1,

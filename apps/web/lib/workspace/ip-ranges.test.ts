@@ -13,5 +13,7 @@ describe("IP ranges (Slice 12.3)", () => {
   it("adds an address once", () => {
     expect(addRange("", "198.51.100.4")).toBe("198.51.100.4");
     expect(addRange("10.0.0.0/8\n198.51.100.4", "198.51.100.4")).toBe("10.0.0.0/8\n198.51.100.4");
+    // As the server writes it back.
+    expect(addRange("198.51.100.4/32", "198.51.100.4")).toBe("198.51.100.4/32");
   });
 });

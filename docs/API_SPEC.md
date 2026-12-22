@@ -841,7 +841,7 @@ Fields that don't apply are left out, and clients should expect new kinds. No no
 
 #### DELETE /users/me
 
-Re-verified. **204**, and this browser's refresh cookie is cleared. A tombstone (ADR-062): workspaces the person owns alone are deleted; every other membership ends, with its grants, share links and open invites; pending access requests are withdrawn; every session ends; the address, name, password, two-factor and linked sign-ins are erased, and the address can register again. What they made stays, shown as "Deleted user". **409** `owns_shared_workspace` (naming the workspaces) while they own one that others belong to.
+Re-verified. **204**, and this browser's refresh cookie is cleared. A tombstone (ADR-062): workspaces the person owns alone are deleted; every other membership ends, with its grants, share links and open invites; pending access requests are withdrawn; every session ends; the address, name, password, two-factor and linked sign-ins are erased, and the address can register again. What they made stays, shown as "Deleted user". **409** `owns_shared_workspace` (naming the workspaces) while they own one that others belong to. **403** `ip_not_allowed` while a workspace that would be deleted too can't be used from their address (ADR-083).
 
 ---
 

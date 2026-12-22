@@ -471,6 +471,8 @@ type Querier interface {
 	// Taken before the delivery's own row, as turning a webhook off does, so
 	// the two can't deadlock.
 	LockWebhookForSettling(ctx context.Context, id pgtype.UUID) (LockWebhookForSettlingRow, error)
+	// GetWorkspaceByID, held until the transaction ends.
+	LockWorkspace(ctx context.Context, id pgtype.UUID) (Workspace, error)
 	MarkAllNotificationsRead(ctx context.Context, userID pgtype.UUID) (int64, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	// Reading it again keeps the first time.

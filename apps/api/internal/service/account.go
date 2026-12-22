@@ -274,7 +274,8 @@ func (s *AccountService) ConfirmEmailChange(ctx context.Context, plainToken stri
 
 // DeleteAccount deletes the account (ADR-062). It's refused while the
 // person owns a workspace someone else belongs to. A workspace they own
-// alone is deleted with it. Everywhere else their membership ends as if
+// alone is deleted with it, so their address must be one it allows
+// (ADR-083). Everywhere else their membership ends as if
 // they'd left: grants, share links and open invites go with it. Their
 // pending access requests are withdrawn, every session ends, and the row
 // is tombstoned. The old address is told.
@@ -297,14 +298,8 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 		if len(shared) > 0 {
 			return &OwnsSharedWorkspacesError{Workspaces: shared}
 		}
-		workspaces, err := s.d.Workspaces.ListForMember(ctx, userID)
-		if err != nil {
+		if err := s.leaveAllForDeletion(ctx, &user); err != nil {
 			return err
-		}
-		for i := range workspaces {
-			if err := s.leaveForDeletion(ctx, &user, &workspaces[i]); err != nil {
-				return err
-			}
 		}
 		if _, err := s.d.Accounts.WithdrawAllRequests(ctx, userID); err != nil {
 			return err
@@ -320,6 +315,39 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 	}
 	if err := s.d.Emails.Notify(ctx, AccountEmailAccountDeleted, &user); err != nil {
 		s.d.Log.Error("failed to queue account-deleted notice", zap.String("user_id", userID.String()), zap.Error(err))
+	}
+	return nil
+}
+
+// ownedAllowHere refuses to delete an account from an address where one of
+// the workspaces that would go with it can't be used.
+func ownedAllowHere(ctx context.Context, userID uuid.UUID, workspaces []Workspace) error {
+	for i := range workspaces {
+		ws := &workspaces[i]
+		if ws.OwnerID != userID {
+			continue
+		}
+		if err := ws.IPAllowlist.check(ctx); err != nil {
+			return &IPNotAllowedError{IP: RequestInfoFrom(ctx).IP, Owned: ws.Name}
+		}
+	}
+	return nil
+}
+
+// leaveAllForDeletion takes the user out of every workspace, or refuses
+// before touching any.
+func (s *AccountService) leaveAllForDeletion(ctx context.Context, user *User) error {
+	workspaces, err := s.d.Workspaces.ListForMember(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	if err := ownedAllowHere(ctx, user.ID, workspaces); err != nil {
+		return err
+	}
+	for i := range workspaces {
+		if err := s.leaveForDeletion(ctx, user, &workspaces[i]); err != nil {
+			return err
+		}
 	}
 	return nil
 }

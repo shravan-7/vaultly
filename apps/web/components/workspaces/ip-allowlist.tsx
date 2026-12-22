@@ -9,7 +9,7 @@ import {
   labelStyles,
   toast,
 } from "@/components/app";
-import { getErrorMessage } from "@/lib/api-errors";
+import { getErrorField, getErrorMessage } from "@/lib/api-errors";
 import { useIPAllowlist, useSetIPAllowlist } from "@/lib/workspace/hooks";
 import { addRange, parseRanges } from "@/lib/workspace/ip-ranges";
 import type { IPAllowlist, Workspace } from "@/types";
@@ -70,7 +70,7 @@ function IPAllowlistForm({
   const save = useSetIPAllowlist(workspaceId);
   const [people, setPeople] = useState(allowlist.people.join("\n"));
   const [serviceAccounts, setServiceAccounts] = useState(allowlist.serviceAccounts.join("\n"));
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; field: string | null } | null>(null);
   const next = { people: parseRanges(people), serviceAccounts: parseRanges(serviceAccounts) };
   const changed =
     next.people.join() !== allowlist.people.join() ||
@@ -78,16 +78,24 @@ function IPAllowlistForm({
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    setError("");
+    setError(null);
     try {
-      await save.mutateAsync(next);
+      const saved = await save.mutateAsync(next);
+      setPeople(saved.people.join("\n"));
+      setServiceAccounts(saved.serviceAccounts.join("\n"));
       toast.success("IP allowlist saved");
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError({ message: getErrorMessage(err), field: getErrorField(err) });
     }
   };
 
-  const list = (id: string, label: string, value: string, set: (text: string) => void) => (
+  const list = (
+    id: string,
+    field: keyof typeof next,
+    label: string,
+    value: string,
+    set: (text: string) => void,
+  ) => (
     <div>
       <label htmlFor={id} className={labelStyles}>
         {label}
@@ -102,7 +110,8 @@ function IPAllowlistForm({
         readOnly={!editable}
         disabled={save.isPending}
         placeholder="Anywhere"
-        aria-describedby={error ? "ws-ips-help ws-ips-error" : "ws-ips-help"}
+        aria-invalid={error?.field === field ? true : undefined}
+        aria-describedby={error?.field === field ? "ws-ips-help ws-ips-error" : "ws-ips-help"}
         className={`${fieldStyles} mt-2 h-auto py-2 font-mono text-[13px]`}
       />
     </div>
@@ -111,8 +120,14 @@ function IPAllowlistForm({
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
       <div className="grid gap-5 sm:grid-cols-2">
-        {list("ws-ips-people", "People", people, setPeople)}
-        {list("ws-ips-accounts", "Service accounts", serviceAccounts, setServiceAccounts)}
+        {list("ws-ips-people", "people", "People", people, setPeople)}
+        {list(
+          "ws-ips-accounts",
+          "serviceAccounts",
+          "Service accounts",
+          serviceAccounts,
+          setServiceAccounts,
+        )}
       </div>
       <p id="ws-ips-help" className="text-faint text-[12.5px]">
         One address or range per line, like 203.0.113.0/24 or 2001:db8::/32. You’re connecting from{" "}
@@ -123,7 +138,7 @@ function IPAllowlistForm({
       </p>
       {error && (
         <p id="ws-ips-error" role="alert" className={fieldErrorStyles}>
-          {error}
+          {error.message}
         </p>
       )}
       {editable && (

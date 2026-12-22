@@ -381,9 +381,10 @@ func (s *MemberService) Remove(ctx context.Context, callerID, workspaceID, targe
 }
 
 // Leave ends the caller's own membership. The owner can't leave: they
-// transfer ownership first (Slice 2.7). Their share links are revoked.
+// transfer ownership first (Slice 2.7). Their share links are revoked. It
+// works from any address (ADR-083).
 func (s *MemberService) Leave(ctx context.Context, userID, workspaceID uuid.UUID) error {
-	if _, err := s.d.Workspaces.Authorize(ctx, userID, workspaceID); err != nil {
+	if _, err := s.d.Workspaces.membership(ctx, userID, workspaceID); err != nil {
 		return err
 	}
 	return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {

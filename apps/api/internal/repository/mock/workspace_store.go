@@ -54,6 +54,11 @@ func (s *WorkspaceStore) conflict(id, ownerID uuid.UUID, name, slug string) erro
 	return nil
 }
 
+// Lock is GetByID: the mock's transactions hold nothing.
+func (s *WorkspaceStore) Lock(ctx context.Context, id uuid.UUID) (service.Workspace, error) {
+	return s.GetByID(ctx, id)
+}
+
 // GetBySlug returns the live workspace with slug.
 func (s *WorkspaceStore) GetBySlug(_ context.Context, slug string) (service.Workspace, error) {
 	s.mu.Lock()

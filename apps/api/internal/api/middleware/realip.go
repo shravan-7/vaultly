@@ -139,11 +139,14 @@ func resolveClientIP(r *http.Request, trusted []netip.Prefix) string {
 	return nearest.String()
 }
 
-// parseHop parses an X-Forwarded-For entry: an address, or one with a port,
-// as some proxies write it (Azure's Application Gateway).
+// parseHop parses an X-Forwarded-For entry: an address, one with a port, as
+// some proxies write it (Azure's Application Gateway), or IPv6 in brackets.
 func parseHop(s string) (netip.Addr, bool) {
 	if addr, ok := parseAddrLoose(s); ok {
 		return addr, true
+	}
+	if inner, ok := strings.CutPrefix(s, "["); ok && strings.HasSuffix(inner, "]") {
+		return parseAddrLoose(strings.TrimSuffix(inner, "]"))
 	}
 	if ap, err := netip.ParseAddrPort(s); err == nil {
 		return ap.Addr().Unmap(), true

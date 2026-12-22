@@ -705,7 +705,7 @@ Service methods also check the caller's role (ADR-042):
 - A workspace's owner can limit it to IP ranges, with a list for people and one for service accounts. The membership check applies them, so they cover every route, live updates and service tokens; signed links to exports stored on the server check too. A refusal is 403 `ip_not_allowed`.
 - The address is the one `TRUSTED_PROXIES` decides (§3.3). An unknown address is refused.
 - Changing the lists needs a recent re-verification, is audited, and can't leave out the owner's own address. The operator's way back is `migrate clear-ip-allowlist`.
-- Not limited: share links, the account itself (sign-in, notifications, emails), and an export in S3 once its link is made.
+- Not limited: share links, leaving a workspace, the account itself (sign-in, notifications, emails; but an account can't be deleted from an address that a workspace deleted with it doesn't allow), and an export in S3 once its link is made.
 
 ---
 

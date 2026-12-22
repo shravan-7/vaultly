@@ -91,3 +91,11 @@ SELECT *
 FROM workspaces
 WHERE slug = @slug
   AND deleted_at IS NULL;
+
+-- name: LockWorkspace :one
+-- GetWorkspaceByID, held until the transaction ends.
+SELECT *
+FROM workspaces
+WHERE id = @id
+  AND deleted_at IS NULL
+FOR UPDATE;

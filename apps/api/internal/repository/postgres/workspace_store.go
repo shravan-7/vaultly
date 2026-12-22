@@ -118,6 +118,17 @@ func (s *workspaceStore) GetByID(ctx context.Context, id uuid.UUID) (service.Wor
 	return toWorkspace(&w), nil
 }
 
+func (s *workspaceStore) Lock(ctx context.Context, id uuid.UUID) (service.Workspace, error) {
+	w, err := s.queries(ctx).LockWorkspace(ctx, toPgUUID(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.Workspace{}, service.ErrWorkspaceNotFound
+	}
+	if err != nil {
+		return service.Workspace{}, err
+	}
+	return toWorkspace(&w), nil
+}
+
 func (s *workspaceStore) GetBySlug(ctx context.Context, slug string) (service.Workspace, error) {
 	w, err := s.queries(ctx).GetWorkspaceBySlug(ctx, slug)
 	if errors.Is(err, pgx.ErrNoRows) {
