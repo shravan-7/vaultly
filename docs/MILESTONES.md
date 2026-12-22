@@ -1256,6 +1256,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 
 **Goal:** An operator can watch, back up, restore and scale an instance with standard tools. Released as v0.6.0.
 
+**Status:** Complete. All four slices shipped (issues #200–#203); v0.6.0 released 2026-12-22.
+
 **Target:** 3 weeks
 
 **Prerequisites:** Milestone 10 complete
