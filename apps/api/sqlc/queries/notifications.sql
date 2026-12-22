@@ -3,8 +3,8 @@
 
 -- name: CreateNotifications :exec
 -- One row per recipient. Service accounts and deleted accounts get none.
-INSERT INTO notifications (user_id, workspace_id, kind, subject_id, data)
-SELECT u.id, sqlc.narg(workspace_id)::uuid, @kind::text, sqlc.narg(subject_id)::uuid, @data::jsonb
+INSERT INTO notifications (user_id, workspace_id, kind, actor_id, subject_id, data)
+SELECT u.id, sqlc.narg(workspace_id)::uuid, @kind::text, sqlc.narg(actor_id)::uuid, sqlc.narg(subject_id)::uuid, @data::jsonb
 FROM users u
 WHERE u.id = ANY (@user_ids::uuid[])
   AND u.kind = 'person'
@@ -12,9 +12,12 @@ WHERE u.id = ANY (@user_ids::uuid[])
 
 -- name: ListNotifications :many
 -- Newest first. A deleted workspace's are left out: they lead nowhere.
-SELECT n.*, COALESCE(w.name, '')::text AS workspace_name
+SELECT n.*, COALESCE(w.name, '')::text AS workspace_name,
+       COALESCE(a.full_name, '')::text AS actor_name,
+       (CASE WHEN a.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(a.email, '') END)::text AS actor_email
 FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
+LEFT JOIN users a ON a.id = n.actor_id
 WHERE n.user_id = @user_id
   AND w.deleted_at IS NULL
   AND (NOT @unread_only::bool OR n.read_at IS NULL)
@@ -45,6 +48,27 @@ WHERE user_id = @user_id AND read_at IS NULL;
 UPDATE notifications
 SET read_at = now()
 WHERE subject_id = @subject_id AND kind = @kind AND read_at IS NULL;
+
+-- name: SettleStaleNotifications :exec
+-- What nobody can act on any more, however that came about: an invitation
+-- that has ended, or a request to review that isn't pending, is for a
+-- deleted vault, is from someone who left, or was told to someone who can
+-- no longer review.
+UPDATE notifications n
+SET read_at = now()
+WHERE n.workspace_id = @workspace_id
+  AND n.read_at IS NULL
+  AND ((n.kind = 'workspace_invited' AND NOT EXISTS (
+            SELECT 1 FROM workspace_invites i
+            WHERE i.id = n.subject_id AND i.accepted_at IS NULL AND i.revoked_at IS NULL))
+    OR (n.kind = 'access_requested' AND NOT EXISTS (
+            SELECT 1 FROM access_requests r
+            JOIN vaults v ON v.id = r.vault_id AND v.deleted_at IS NULL
+            JOIN workspace_memberships q ON q.workspace_id = r.workspace_id
+                 AND q.user_id = r.requester_id AND q.removed_at IS NULL
+            JOIN workspace_memberships m ON m.workspace_id = r.workspace_id
+                 AND m.user_id = n.user_id AND m.removed_at IS NULL AND m.role IN ('owner', 'admin')
+            WHERE r.id = n.subject_id AND r.status = 'pending')));
 
 -- name: DeleteWorkspaceNotifications :exec
 -- A person leaving or removed from a workspace.

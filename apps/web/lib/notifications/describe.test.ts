@@ -66,6 +66,13 @@ describe("describeNotification", () => {
     });
   });
 
+  it("says an invitation has expired", () => {
+    const at = (expiresAt: string) =>
+      describeNotification(make("workspace_invited", { role: "viewer", expiresAt })).detail;
+    expect(at("2020-01-01T00:00:00Z")).toContain("expired ");
+    expect(at("2999-01-01T00:00:00Z")).toContain("expires ");
+  });
+
   it("survives a kind it doesn't know", () => {
     expect(describeNotification(make("later" as NotificationKind)).title).toBe("Something changed");
   });

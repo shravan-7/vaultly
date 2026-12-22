@@ -10,7 +10,7 @@ import {
   type NotificationPreference,
 } from "@/services/notifications";
 
-const NOTIFICATIONS_KEY = ["me", "notifications"] as const;
+export const NOTIFICATIONS_KEY = ["me", "notifications"] as const;
 const PREFERENCES_KEY = ["me", "notification-preferences"] as const;
 
 /** The newest `perPage` notifications and the unread count, refreshed once a minute. */

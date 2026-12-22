@@ -34,10 +34,10 @@ func (q *Queries) CountNotifications(ctx context.Context, userID pgtype.UUID) (C
 
 const createNotifications = `-- name: CreateNotifications :exec
 
-INSERT INTO notifications (user_id, workspace_id, kind, subject_id, data)
-SELECT u.id, $1::uuid, $2::text, $3::uuid, $4::jsonb
+INSERT INTO notifications (user_id, workspace_id, kind, actor_id, subject_id, data)
+SELECT u.id, $1::uuid, $2::text, $3::uuid, $4::uuid, $5::jsonb
 FROM users u
-WHERE u.id = ANY ($5::uuid[])
+WHERE u.id = ANY ($6::uuid[])
   AND u.kind = 'person'
   AND u.deleted_at IS NULL
 `
@@ -45,6 +45,7 @@ WHERE u.id = ANY ($5::uuid[])
 type CreateNotificationsParams struct {
 	WorkspaceID pgtype.UUID   `json:"workspace_id"`
 	Kind        string        `json:"kind"`
+	ActorID     pgtype.UUID   `json:"actor_id"`
 	SubjectID   pgtype.UUID   `json:"subject_id"`
 	Data        []byte        `json:"data"`
 	UserIds     []pgtype.UUID `json:"user_ids"`
@@ -57,6 +58,7 @@ func (q *Queries) CreateNotifications(ctx context.Context, arg CreateNotificatio
 	_, err := q.db.Exec(ctx, createNotifications,
 		arg.WorkspaceID,
 		arg.Kind,
+		arg.ActorID,
 		arg.SubjectID,
 		arg.Data,
 		arg.UserIds,
@@ -159,9 +161,12 @@ func (q *Queries) ListNotificationPreferences(ctx context.Context, userID pgtype
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT n.id, n.user_id, n.workspace_id, n.kind, n.subject_id, n.data, n.created_at, n.read_at, COALESCE(w.name, '')::text AS workspace_name
+SELECT n.id, n.user_id, n.workspace_id, n.kind, n.actor_id, n.subject_id, n.data, n.created_at, n.read_at, COALESCE(w.name, '')::text AS workspace_name,
+       COALESCE(a.full_name, '')::text AS actor_name,
+       (CASE WHEN a.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(a.email, '') END)::text AS actor_email
 FROM notifications n
 LEFT JOIN workspaces w ON w.id = n.workspace_id
+LEFT JOIN users a ON a.id = n.actor_id
 WHERE n.user_id = $1
   AND w.deleted_at IS NULL
   AND (NOT $2::bool OR n.read_at IS NULL)
@@ -181,11 +186,14 @@ type ListNotificationsRow struct {
 	UserID        pgtype.UUID        `json:"user_id"`
 	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
 	Kind          string             `json:"kind"`
+	ActorID       pgtype.UUID        `json:"actor_id"`
 	SubjectID     pgtype.UUID        `json:"subject_id"`
 	Data          []byte             `json:"data"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	ReadAt        pgtype.Timestamptz `json:"read_at"`
 	WorkspaceName string             `json:"workspace_name"`
+	ActorName     string             `json:"actor_name"`
+	ActorEmail    string             `json:"actor_email"`
 }
 
 // Newest first. A deleted workspace's are left out: they lead nowhere.
@@ -208,11 +216,14 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.UserID,
 			&i.WorkspaceID,
 			&i.Kind,
+			&i.ActorID,
 			&i.SubjectID,
 			&i.Data,
 			&i.CreatedAt,
 			&i.ReadAt,
 			&i.WorkspaceName,
+			&i.ActorName,
+			&i.ActorEmail,
 		); err != nil {
 			return nil, err
 		}
@@ -302,5 +313,32 @@ type SettleNotificationsParams struct {
 // What they were about has been dealt with: read, for everyone.
 func (q *Queries) SettleNotifications(ctx context.Context, arg SettleNotificationsParams) error {
 	_, err := q.db.Exec(ctx, settleNotifications, arg.SubjectID, arg.Kind)
+	return err
+}
+
+const settleStaleNotifications = `-- name: SettleStaleNotifications :exec
+UPDATE notifications n
+SET read_at = now()
+WHERE n.workspace_id = $1
+  AND n.read_at IS NULL
+  AND ((n.kind = 'workspace_invited' AND NOT EXISTS (
+            SELECT 1 FROM workspace_invites i
+            WHERE i.id = n.subject_id AND i.accepted_at IS NULL AND i.revoked_at IS NULL))
+    OR (n.kind = 'access_requested' AND NOT EXISTS (
+            SELECT 1 FROM access_requests r
+            JOIN vaults v ON v.id = r.vault_id AND v.deleted_at IS NULL
+            JOIN workspace_memberships q ON q.workspace_id = r.workspace_id
+                 AND q.user_id = r.requester_id AND q.removed_at IS NULL
+            JOIN workspace_memberships m ON m.workspace_id = r.workspace_id
+                 AND m.user_id = n.user_id AND m.removed_at IS NULL AND m.role IN ('owner', 'admin')
+            WHERE r.id = n.subject_id AND r.status = 'pending')))
+`
+
+// What nobody can act on any more, however that came about: an invitation
+// that has ended, or a request to review that isn't pending, is for a
+// deleted vault, is from someone who left, or was told to someone who can
+// no longer review.
+func (q *Queries) SettleStaleNotifications(ctx context.Context, workspaceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, settleStaleNotifications, workspaceID)
 	return err
 }

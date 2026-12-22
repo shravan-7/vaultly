@@ -141,10 +141,8 @@ func memberIDs(members []Member) []uuid.UUID {
 // change's transaction. to.Role is still the old one.
 func (s *MemberService) notifyRole(ctx context.Context, workspaceID uuid.UUID, by, to *Member, role WorkspaceRole) error {
 	return s.d.Notifications.Notify(ctx, &NewNotification{
-		Kind: NotifyRoleChanged, WorkspaceID: &workspaceID, SubjectID: &workspaceID,
-		Data: NotificationData{
-			PersonName: by.FullName, PersonEmail: by.Email, Role: string(role), PreviousRole: string(to.Role),
-		},
+		Kind: NotifyRoleChanged, WorkspaceID: &workspaceID, ActorID: &by.UserID, SubjectID: &workspaceID,
+		Data: NotificationData{Role: string(role), PreviousRole: string(to.Role)},
 	}, to.UserID)
 }
 
@@ -314,6 +312,10 @@ func (s *MemberService) setRole(ctx context.Context, workspaceID, callerID uuid.
 	if dormant > 0 {
 		meta[metaRevokedShareLinks] = dormant
 	}
+	// Invites that just ended, and requests they can no longer review.
+	if err := s.d.Notifications.SettleStale(ctx, workspaceID); err != nil {
+		return err
+	}
 	return s.d.Audit.Record(ctx, &AuditEvent{
 		WorkspaceID: workspaceID, ActorID: actor(callerID), Action: AuditMemberRoleChanged,
 		ResourceType: ResourceMember, ResourceID: actor(t.UserID), ResourceLabel: t.Email,
@@ -435,6 +437,10 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 	if err := s.d.Notifications.Forget(ctx, workspaceID, m.UserID); err != nil {
 		return err
 	}
+	// Others can't act on their invites or requests any more.
+	if err := s.d.Notifications.SettleStale(ctx, workspaceID); err != nil {
+		return err
+	}
 	return s.d.Audit.Record(ctx, &AuditEvent{
 		WorkspaceID: workspaceID, ActorID: actor(actorID), Action: action,
 		ResourceType: ResourceMember, ResourceID: actor(m.UserID), ResourceLabel: m.Email,
@@ -531,6 +537,9 @@ func (s *MemberService) swapOwner(ctx context.Context, ws *Workspace, from, to *
 	}
 	invites, err := s.d.Invites.RevokeOpenBy(ctx, workspaceID, from.UserID, grantable(RoleAdmin))
 	if err != nil {
+		return err
+	}
+	if err := s.d.Notifications.SettleStale(ctx, workspaceID); err != nil {
 		return err
 	}
 	return s.d.Audit.Record(ctx, &AuditEvent{

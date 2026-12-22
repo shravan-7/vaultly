@@ -12,6 +12,7 @@ import { ME_QUERY_KEY, useMe } from "@/lib/account/hooks";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useSession } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
+import { NOTIFICATIONS_KEY } from "@/lib/notifications/hooks";
 import { fragmentParam, useLocationValue } from "@/lib/use-location";
 import {
   clearPendingInvite,
@@ -137,6 +138,9 @@ function Invitation({ token }: { token: string }) {
     queryKey: ["invite", token],
     queryFn: () => workspaceService.inspectInvite(pendingInviteRef(token)),
     retry: false,
+    // Once this page is left the answer is forgotten: by then the invite
+    // may have been accepted, canceled or replaced.
+    gcTime: 0,
   });
   // A dead link's token is of no further use: forget it.
   const dead = invite.isError && getErrorCode(invite.error) === "not_found";
@@ -185,6 +189,7 @@ function Invitation({ token }: { token: string }) {
     try {
       const joined = await workspaceService.acceptInvite(pendingInviteRef(token));
       clearPendingInvite();
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
       await queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
       setWorkspace(joined.workspaceId);
       toast.success(`Welcome to ${v.workspaceName}`, `You joined as ${ROLE_LABEL[joined.role]}.`);

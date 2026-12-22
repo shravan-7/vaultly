@@ -40,12 +40,14 @@ func toPgUUIDs(ids []uuid.UUID) []pgtype.UUID {
 }
 
 func (s *notificationStore) Create(ctx context.Context, n *service.NewNotification, userIDs []uuid.UUID) error {
-	data, err := json.Marshal(&n.Data)
+	stored := n.Data
+	stored.PersonName, stored.PersonEmail = "", "" // read from the account
+	data, err := json.Marshal(&stored)
 	if err != nil {
 		return fmt.Errorf("encode notification: %w", err)
 	}
 	return s.queries(ctx).CreateNotifications(ctx, sqlc.CreateNotificationsParams{
-		WorkspaceID: optUUID(n.WorkspaceID), Kind: string(n.Kind), SubjectID: optUUID(n.SubjectID),
+		WorkspaceID: optUUID(n.WorkspaceID), Kind: string(n.Kind), ActorID: optUUID(n.ActorID), SubjectID: optUUID(n.SubjectID),
 		Data: data, UserIds: toPgUUIDs(userIDs),
 	})
 }
@@ -78,6 +80,7 @@ func (s *notificationStore) List(ctx context.Context, userID uuid.UUID, unreadOn
 		if err := json.Unmarshal(r.Data, &n.Data); err != nil {
 			return service.NotificationPage{}, fmt.Errorf("decode notification %s: %w", n.ID, err)
 		}
+		n.Data.PersonName, n.Data.PersonEmail = r.ActorName, r.ActorEmail
 		page.Notifications[i] = n
 	}
 	return page, nil
@@ -101,6 +104,10 @@ func (s *notificationStore) MarkAllRead(ctx context.Context, userID uuid.UUID) (
 
 func (s *notificationStore) Settle(ctx context.Context, kind service.NotificationKind, subjectID uuid.UUID) error {
 	return s.queries(ctx).SettleNotifications(ctx, sqlc.SettleNotificationsParams{SubjectID: toPgUUID(subjectID), Kind: string(kind)})
+}
+
+func (s *notificationStore) SettleStale(ctx context.Context, workspaceID uuid.UUID) error {
+	return s.queries(ctx).SettleStaleNotifications(ctx, toPgUUID(workspaceID))
 }
 
 func (s *notificationStore) DeleteAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error {

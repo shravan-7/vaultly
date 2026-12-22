@@ -103,7 +103,7 @@ func contains(ps []service.Permission, p service.Permission) bool {
 // Without an actor on the context (a route missing the workspace middleware,
 // a background job) every guarded method is refused: fail closed.
 func TestPermissions_FailClosedWithoutActor(t *testing.T) {
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	_, err := svc.List(context.Background(), uuid.New(), "", 20, 0)
 	require.ErrorIs(t, err, service.ErrForbidden)
 }
@@ -111,7 +111,7 @@ func TestPermissions_FailClosedWithoutActor(t *testing.T) {
 // An actor verified for one workspace authorizes nothing in another, even
 // with the right role.
 func TestPermissions_ActorIsBoundToItsWorkspace(t *testing.T) {
-	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor())
+	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
 	home, elsewhere := uuid.New(), uuid.New()
 	ctx := service.WithActor(context.Background(), service.Actor{UserID: uuid.New(), WorkspaceID: home, Role: service.RoleOwner})
 

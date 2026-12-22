@@ -27,9 +27,16 @@ told the person nothing at all.
      rejection's reason. It never holds a secret's value or label, since a
      notification outlives access to the vault, nor the message a requester
      wrote. The workspace's name is read from the workspace.
+   - Who did it is stored as `actor_id` and read from their account when
+     listed, so a deleted account is "Deleted user" here too (ADR-062).
 2. **What's been dealt with is marked read for everyone.** Deciding or
    withdrawing a request settles it for every reviewer; accepting,
    canceling or resending an invitation settles the invitee's.
+   - Either can also end as a side effect: a member leaves, a role changes, a
+     vault is deleted. Those paths settle whatever in the workspace nobody
+     can act on any more, in one statement.
+   - Rejecting the request of someone who has left tells them nothing, by
+     email either.
 3. **They aren't history; the audit log is.** Leaving a workspace, or being
    removed, deletes that workspace's notifications; deleting an account
    deletes them all. The worker deletes the rest after 90 days, read or not,

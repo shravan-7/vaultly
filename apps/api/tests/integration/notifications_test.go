@@ -442,3 +442,95 @@ func TestNotifications_GoWithTheAccount(t *testing.T) {
 		+ (SELECT count(*) FROM notification_preferences WHERE user_id = $1)`, p.id).Scan(&n))
 	assert.Zero(t, n)
 }
+
+// An account that's deleted leaves no name or address in what others were
+// told (ADR-062), and its requests nothing to review.
+func TestNotifications_DeletedAccountIsForgotten(t *testing.T) {
+	e := newAccessEnv(t)
+	admin, member := e.people["admin"], e.people["member"]
+	e.requestAccess(t, "member", "")
+	require.Equal(t, member.email, app.only(t, admin, service.NotifyAccessRequested).Data.PersonEmail)
+
+	app.reverify(t, member.token)
+	res := app.authed(t, member.token, http.MethodDelete, "/users/me", nil)
+	require.Less(t, res.statusCode, 300, string(res.body))
+	n := app.only(t, admin, service.NotifyAccessRequested)
+	assert.Equal(t, "Deleted user", n.Data.PersonEmail)
+	assert.NotNil(t, n.ReadAt, "withdrawn with the account")
+	assert.NotContains(t, app.notificationsOf(t, admin, "").raw, member.email)
+	var stored int
+	require.NoError(t, app.pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM notifications WHERE data::text ILIKE '%' || $1 || '%'`, member.email).Scan(&stored))
+	assert.Zero(t, stored)
+}
+
+// A request nobody can review any more is settled, whatever ended it; one
+// that still can be stays.
+func TestNotifications_RequestsThatCantBeReviewed(t *testing.T) {
+	unread := func(t *testing.T, e accessEnv, role string) int {
+		t.Helper()
+		return len(app.notificationsOf(t, e.people[role], "?unread=true").ofKind(service.NotifyAccessRequested))
+	}
+	t.Run("the requester is removed, then rejected", func(t *testing.T) {
+		e := newAccessEnv(t)
+		r := e.requestAccess(t, "member", "")
+		e.requestAccess(t, "viewer", "")
+		member := e.people["member"]
+		res := e.as(t, "owner", http.MethodDelete, "/workspaces/"+e.ws+"/members/"+member.id, nil)
+		require.Less(t, res.statusCode, 300, string(res.body))
+		assert.Equal(t, 1, unread(t, e, "admin"), "the viewer's request still waits")
+
+		res = e.as(t, "admin", http.MethodPost, "/access-requests/"+r.ID+"/reject", map[string]any{"reason": "gone"})
+		require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+		assert.Empty(t, app.notificationsOf(t, member, "").Data, "they left: not theirs to hear about")
+		assert.Empty(t, app.accessMail.To(member.email))
+	})
+	t.Run("the vault is deleted", func(t *testing.T) {
+		e := newAccessEnv(t)
+		e.requestAccess(t, "member", "")
+		require.Equal(t, 1, unread(t, e, "admin"))
+		res := e.as(t, "owner", http.MethodDelete, "/vaults/"+e.locked, nil)
+		require.Less(t, res.statusCode, 300, string(res.body))
+		assert.Zero(t, unread(t, e, "admin"))
+	})
+	t.Run("the reviewer is demoted", func(t *testing.T) {
+		e := newAccessEnv(t)
+		e.requestAccess(t, "member", "")
+		res := e.as(t, "owner", http.MethodPatch, "/workspaces/"+e.ws+"/members/"+e.people["admin"].id+"/role", map[string]any{"role": "member"})
+		require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+		assert.Zero(t, unread(t, e, "admin"))
+		assert.Equal(t, 1, unread(t, e, "owner"), "the owner still can")
+	})
+}
+
+// An invitation that ends without being canceled is settled too: its sender
+// was demoted or removed, or it expired and was sent anew.
+func TestNotifications_InvitationsThatEnded(t *testing.T) {
+	for _, how := range []string{"demoted", "removed"} {
+		t.Run("the inviter is "+how, func(t *testing.T) {
+			e := newAccessEnv(t)
+			admin, invitee := e.people["admin"], app.newPerson(t)
+			require.Equal(t, http.StatusCreated, app.invite(t, admin, e.ws, invitee.email, "member").statusCode)
+			require.Equal(t, 1, app.notificationsOf(t, invitee, "").Meta.Unread)
+			path := "/workspaces/" + e.ws + "/members/" + admin.id
+			var res response
+			if how == "demoted" {
+				res = e.as(t, "owner", http.MethodPatch, path+"/role", map[string]any{"role": "viewer"})
+			} else {
+				res = e.as(t, "owner", http.MethodDelete, path, nil)
+			}
+			require.Less(t, res.statusCode, 300, string(res.body))
+			assert.Zero(t, app.notificationsOf(t, invitee, "").Meta.Unread)
+		})
+	}
+	t.Run("it expired and was sent anew", func(t *testing.T) {
+		app.resetTables(t)
+		owner, invitee := app.newPerson(t), app.newPerson(t)
+		ws := app.createWorkspace(t, owner.token, "Acme").ID
+		require.Equal(t, http.StatusCreated, app.invite(t, owner, ws, invitee.email, "member").statusCode)
+		_, err := app.pool.Exec(t.Context(), `UPDATE workspace_invites SET created_at = now() - interval '9 days', expires_at = now() - interval '1 day' WHERE workspace_id = $1`, ws)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusCreated, app.invite(t, owner, ws, invitee.email, "member").statusCode)
+		assert.Equal(t, 1, app.notificationsOf(t, invitee, "").Meta.Unread)
+	})
+}

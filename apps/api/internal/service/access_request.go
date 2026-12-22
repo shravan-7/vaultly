@@ -251,11 +251,8 @@ func (s *AccessRequestService) Create(ctx context.Context, workspaceID, vaultID 
 			return createErr
 		}
 		return s.d.Notifications.Notify(ctx, &NewNotification{
-			Kind: NotifyAccessRequested, WorkspaceID: &r.WorkspaceID, SubjectID: &r.ID,
-			Data: NotificationData{
-				VaultID: &r.VaultID, VaultName: r.VaultName, RequestID: &r.ID,
-				PersonName: r.RequesterName, PersonEmail: r.RequesterEmail,
-			},
+			Kind: NotifyAccessRequested, WorkspaceID: &r.WorkspaceID, ActorID: &r.RequesterID, SubjectID: &r.ID,
+			Data: NotificationData{VaultID: &r.VaultID, VaultName: r.VaultName, RequestID: &r.ID},
 		}, memberIDs(admins)...)
 	})
 	if err != nil {
@@ -387,7 +384,8 @@ func (s *AccessRequestService) grantRequested(ctx context.Context, r *AccessRequ
 }
 
 // Reject declines a pending request, with an optional reason the requester
-// sees.
+// sees. One who has left the workspace since isn't told: it's no longer
+// theirs to hear about.
 func (s *AccessRequestService) Reject(ctx context.Context, workspaceID, id uuid.UUID, reason string) (AccessRequest, error) {
 	a, err := requirePermission(ctx, workspaceID, PermManageVaultAccess)
 	if err != nil {
@@ -397,8 +395,17 @@ func (s *AccessRequestService) Reject(ctx context.Context, workspaceID, id uuid.
 		return AccessRequest{}, err
 	}
 	var r AccessRequest
+	var gone bool
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		var txErr error
+		pending, txErr := s.d.Requests.Get(ctx, workspaceID, id)
+		if txErr != nil {
+			return txErr
+		}
+		// Locked before deciding, like Approve, so they can't leave meanwhile.
+		_, txErr = s.d.Access.lockMember(ctx, workspaceID, pending.RequesterID)
+		if gone = errors.Is(txErr, ErrMemberNotFound); txErr != nil && !gone {
+			return txErr
+		}
 		if r, txErr = s.decide(ctx, workspaceID, id, &AccessRequestDecision{
 			Status: AccessRequestRejected, ReviewedBy: a.UserID, Reason: reason,
 		}); txErr != nil {
@@ -407,12 +414,17 @@ func (s *AccessRequestService) Reject(ctx context.Context, workspaceID, id uuid.
 		if txErr := s.record(ctx, &r, a.UserID, AuditAccessRejected, map[string]any{"reason": reason}); txErr != nil {
 			return txErr
 		}
+		if gone {
+			return s.d.Notifications.Settle(ctx, NotifyAccessRequested, r.ID)
+		}
 		return s.notifyDecided(ctx, &r)
 	})
 	if err != nil {
 		return AccessRequest{}, err
 	}
-	s.emailRequester(ctx, &r, a.UserID, AccessRequestEmailRejected)
+	if !gone {
+		s.emailRequester(ctx, &r, a.UserID, AccessRequestEmailRejected)
+	}
 	return r, nil
 }
 

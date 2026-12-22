@@ -428,6 +428,7 @@ type Notification struct {
 	UserID      pgtype.UUID        `json:"user_id"`
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
 	Kind        string             `json:"kind"`
+	ActorID     pgtype.UUID        `json:"actor_id"`
 	SubjectID   pgtype.UUID        `json:"subject_id"`
 	Data        []byte             `json:"data"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`

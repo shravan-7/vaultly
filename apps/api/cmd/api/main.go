@@ -493,7 +493,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, cf
 			Requests: postgres.NewAccessRequestStore(db), Access: vaultAccess, Workspaces: workspaces,
 			Mailer: outbox, Audit: auditStore, Tx: transactor, Log: log, Notifications: notifications,
 		}),
-		vaults:       service.NewVaultService(vaultStore, auditStore, transactor),
+		vaults:       service.NewVaultService(vaultStore, auditStore, transactor, notifications),
 		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
 		audit:        service.NewAuditService(auditStore),
 		savedFilters: service.NewSavedFilterService(postgres.NewSavedFilterStore(db), vaultStore, transactor),

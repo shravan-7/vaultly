@@ -2,11 +2,14 @@
 --
 -- One row per person per event they should hear about. data holds what the
 -- app shows (names, dates, ids to link to), never a secret's value or label.
+-- Who did it is actor_id, read from their account: once that's deleted, no
+-- name or address of theirs is left behind here (ADR-062).
 CREATE TABLE notifications (
     id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     workspace_id UUID        REFERENCES workspaces (id) ON DELETE CASCADE,  -- NULL: about the account
     kind         TEXT        NOT NULL,
+    actor_id     UUID        REFERENCES users (id) ON DELETE SET NULL,
     subject_id   UUID,       -- the request, invite, vault or secret it's about
     data         JSONB       NOT NULL DEFAULT '{}'::jsonb,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -24,6 +27,8 @@ CREATE INDEX notifications_user_idx ON notifications (user_id, created_at DESC, 
 CREATE INDEX notifications_unread_idx ON notifications (user_id) WHERE read_at IS NULL;
 -- Settling what's been dealt with (a request decided, an invite accepted).
 CREATE INDEX notifications_subject_idx ON notifications (subject_id) WHERE read_at IS NULL;
+-- Settling what a workspace can no longer act on.
+CREATE INDEX notifications_workspace_idx ON notifications (workspace_id) WHERE read_at IS NULL;
 -- The worker's purge.
 CREATE INDEX notifications_created_idx ON notifications (created_at);
 

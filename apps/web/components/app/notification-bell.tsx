@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
@@ -32,6 +32,7 @@ export function NotificationBell() {
   const { markRead, markAllRead } = useNotificationActions();
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
   const router = useRouter();
+  const popup = useRef<HTMLDivElement>(null);
 
   const unread = data?.unread ?? 0;
   const notifications = data?.notifications ?? [];
@@ -76,7 +77,10 @@ export function NotificationBell() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" side="bottom" sideOffset={8} className="z-50">
-          <Popover.Popup className="bg-panel border-border shadow-card flex max-h-[min(560px,80dvh)] w-[min(380px,calc(100vw-1rem))] flex-col rounded-lg border">
+          <Popover.Popup
+            ref={popup}
+            className="bg-panel border-border shadow-card flex max-h-[min(560px,80dvh)] w-[min(380px,calc(100vw-1rem))] flex-col rounded-lg border"
+          >
             <div className="border-border flex items-center justify-between gap-3 border-b px-4 py-3">
               <Popover.Title className="text-foreground text-[14px] font-semibold">
                 Notifications
@@ -86,7 +90,11 @@ export function NotificationBell() {
                   type="button"
                   className="text-muted-foreground hover:text-foreground text-[12px] font-medium transition-colors"
                   disabled={markAllRead.isPending}
-                  onClick={() => markAllRead.mutate()}
+                  onClick={() => {
+                    // The button goes once nothing is unread: keep the focus inside.
+                    popup.current?.focus();
+                    markAllRead.mutate();
+                  }}
                 >
                   Mark all read
                 </button>
@@ -189,7 +197,11 @@ function NotificationRow({
       {unread && (
         <button
           type="button"
-          onClick={onRead}
+          onClick={(e) => {
+            // This button goes once it's read: move on to the row's own.
+            e.currentTarget.closest("li")?.querySelector("button")?.focus();
+            onRead();
+          }}
           aria-label={`Mark read: ${title}`}
           title="Mark read"
           className="text-faint hover:text-foreground mt-2 flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"

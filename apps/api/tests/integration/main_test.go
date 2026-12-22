@@ -441,7 +441,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		TwoFactor:     handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
 		Reverify:      handler.NewReverifyHandler(reverifySvc),
 		Workspace:     handler.NewWorkspaceHandler(workspaceSvc),
-		Vault:         handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
+		Vault:         handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor, notifications)),
 		Access:        handler.NewVaultAccessHandler(vaultAccess),
 		Requests:      handler.NewAccessRequestHandler(requestSvc),
 		Dashboard:     handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc)),
@@ -452,7 +452,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		SavedFilter:   handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
 		Invite:        handler.NewInviteHandler(inviteSvc),
 		Export:        handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
-		Import:        handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor), logger),
+		Import:        handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor, notifications), logger),
 		Member:        handler.NewMemberHandler(memberSvc),
 		// The admin area (Slice 9.3): its store on the app's pool, as in
 		// production.

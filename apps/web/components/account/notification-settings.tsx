@@ -86,8 +86,12 @@ export function NotificationSettings() {
                   className="accent-sage size-4 shrink-0"
                   aria-describedby={`${id}-hint`}
                   checked={email}
-                  disabled={required || save.isPending}
-                  onChange={(e) => save.mutate({ kind, email: e.target.checked })}
+                  disabled={required}
+                  // Not disabled while saving: that would drop the focus.
+                  aria-disabled={save.isPending || undefined}
+                  onChange={(e) => {
+                    if (!save.isPending) save.mutate({ kind, email: e.target.checked });
+                  }}
                 />
               </li>
             );

@@ -77,7 +77,8 @@ type NotificationData struct {
 	RequestID *uuid.UUID `json:"requestId,omitempty"`
 	InviteID  *uuid.UUID `json:"inviteId,omitempty"`
 	// PersonName and PersonEmail are who did it: the requester, the
-	// inviter, or whoever changed the role.
+	// inviter, or whoever changed the role. They're never stored: List reads
+	// them from the account NewNotification.ActorID named.
 	PersonName  string `json:"personName,omitempty"`
 	PersonEmail string `json:"personEmail,omitempty"`
 	// Decision is "approved" or "rejected", with the reason for the latter.
@@ -108,6 +109,8 @@ type Notification struct {
 type NewNotification struct {
 	Kind        NotificationKind
 	WorkspaceID *uuid.UUID
+	// ActorID is who did it, for Data's PersonName and PersonEmail.
+	ActorID *uuid.UUID
 	// SubjectID is what it's about, so it can be settled (Settle) once
 	// that's been dealt with.
 	SubjectID *uuid.UUID
@@ -142,6 +145,9 @@ type NotificationStore interface {
 	// Settle marks everyone's unread notifications of kind about subjectID
 	// read.
 	Settle(ctx context.Context, kind NotificationKind, subjectID uuid.UUID) error
+	// SettleStale marks read what nobody in the workspace can act on any
+	// more: requests that can't be reviewed and invitations that ended.
+	SettleStale(ctx context.Context, workspaceID uuid.UUID) error
 	DeleteAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error
 	Purge(ctx context.Context, before time.Time) (int64, error)
 	// Preferences are the choices userID has made; a kind without one is on.
@@ -153,8 +159,8 @@ type NotificationStore interface {
 
 // NotificationService stores, lists and settles notifications.
 //
-// The methods other services call (Notify, Settle, Forget, MutedEmails) do
-// nothing on a nil service, so one built without notifications still works
+// The methods other services call (Notify, Settle, SettleStale, Forget,
+// MutedEmails) do nothing on a nil service, so one built without notifications still works
 // and emails as before.
 type NotificationService struct {
 	store NotificationStore
@@ -187,6 +193,17 @@ func (s *NotificationService) Settle(ctx context.Context, kind NotificationKind,
 		return nil
 	}
 	return s.store.Settle(ctx, kind, subjectID)
+}
+
+// SettleStale marks read, for everyone, what can no longer be acted on in a
+// workspace. Call it inside the transaction, after whatever may have ended
+// requests or invitations as a side effect: a member leaving, a role
+// changing, a vault being deleted.
+func (s *NotificationService) SettleStale(ctx context.Context, workspaceID uuid.UUID) error {
+	if s == nil {
+		return nil
+	}
+	return s.store.SettleStale(ctx, workspaceID)
 }
 
 // Forget deletes userID's notifications about a workspace they're leaving.

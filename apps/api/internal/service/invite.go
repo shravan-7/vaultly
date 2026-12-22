@@ -288,11 +288,8 @@ func (s *InviteService) notifyInvitee(ctx context.Context, inv *Invite, inviter 
 		return err
 	}
 	return s.d.Notifications.Notify(ctx, &NewNotification{
-		Kind: NotifyWorkspaceInvited, WorkspaceID: &inv.WorkspaceID, SubjectID: &inv.ID,
-		Data: NotificationData{
-			InviteID: &inv.ID, Role: string(inv.Role), ExpiresAt: &inv.ExpiresAt,
-			PersonName: inviter.FullName, PersonEmail: inviter.Email,
-		},
+		Kind: NotifyWorkspaceInvited, WorkspaceID: &inv.WorkspaceID, ActorID: &inviter.ID, SubjectID: &inv.ID,
+		Data: NotificationData{InviteID: &inv.ID, Role: string(inv.Role), ExpiresAt: &inv.ExpiresAt},
 	}, *invitee)
 }
 
@@ -343,7 +340,10 @@ func (s *InviteService) clearExpiredInvite(ctx context.Context, workspaceID uuid
 	case s.now().Before(open.ExpiresAt):
 		return ErrInviteAlreadyOpen
 	default:
-		return s.d.Invites.Revoke(ctx, workspaceID, open.ID)
+		if err := s.d.Invites.Revoke(ctx, workspaceID, open.ID); err != nil {
+			return err
+		}
+		return s.d.Notifications.Settle(ctx, NotifyWorkspaceInvited, open.ID)
 	}
 }
 

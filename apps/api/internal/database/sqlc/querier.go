@@ -565,6 +565,11 @@ type Querier interface {
 	SetWorkspaceOwner(ctx context.Context, arg SetWorkspaceOwnerParams) (int64, error)
 	// What they were about has been dealt with: read, for everyone.
 	SettleNotifications(ctx context.Context, arg SettleNotificationsParams) error
+	// What nobody can act on any more, however that came about: an invitation
+	// that has ended, or a request to review that isn't pending, is for a
+	// deleted vault, is from someone who left, or was told to someone who can
+	// no longer review.
+	SettleStaleNotifications(ctx context.Context, workspaceID pgtype.UUID) error
 	// Holds a live grant steady while a share link into its vault is created, so
 	// a concurrent revoke waits and then revokes the new link too.
 	ShareLockLiveVaultGrant(ctx context.Context, arg ShareLockLiveVaultGrantParams) (pgtype.UUID, error)

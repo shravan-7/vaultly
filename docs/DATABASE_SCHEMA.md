@@ -929,6 +929,7 @@ CREATE TABLE notifications (
     user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     workspace_id UUID        REFERENCES workspaces (id) ON DELETE CASCADE,  -- NULL: about the account
     kind         TEXT        NOT NULL,                       -- CHECK: the seven kinds
+    actor_id     UUID        REFERENCES users (id) ON DELETE SET NULL,  -- who did it; name and address are read from there
     subject_id   UUID,                                       -- the request, invite, vault or secret
     data         JSONB       NOT NULL DEFAULT '{}'::jsonb,   -- what the app shows; never a secret's value or label
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -997,6 +998,7 @@ never built; plans were dropped by ADR-056.
 | notifications         | `notifications_user_idx`                 | `user_id, created_at DESC, id DESC`                  | B-tree | A person's newest      |
 | notifications         | `notifications_unread_idx`               | `user_id` WHERE unread                               | B-tree | Unread count           |
 | notifications         | `notifications_subject_idx`              | `subject_id` WHERE unread                            | B-tree | Settling               |
+| notifications         | `notifications_workspace_idx`            | `workspace_id` WHERE unread                          | B-tree | Settling a workspace's |
 | notifications         | `notifications_created_idx`              | `created_at`                                         | B-tree | Scheduled purge        |
 | workspace_usage       | `workspace_usage_pk`                     | `workspace_id`                                       | Unique | Concurrent refresh     |
 
@@ -1023,6 +1025,7 @@ graph TD
     users --> audit_logs_actor["audit_logs (actor_id) SET NULL"]
 
     users --> notifications_user["notifications (user_id)"]
+    users --> notifications_actor["notifications (actor_id) SET NULL"]
     users --> notification_preferences
 
     workspaces --> notifications_ws["notifications (workspace_id)"]

@@ -53,7 +53,8 @@ export function describeNotification(n: AppNotification): NotificationText {
         title: `${who} invited you to ${workspace}`,
         detail: [
           d.role && `Role: ${d.role}`,
-          d.expiresAt && `expires ${formatDateTime(d.expiresAt)}`,
+          d.expiresAt &&
+            `${new Date(d.expiresAt) < new Date() ? "expired" : "expires"} ${formatDateTime(d.expiresAt)}`,
         ]
           .filter(Boolean)
           .join(" · "),
