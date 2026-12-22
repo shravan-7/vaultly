@@ -2,7 +2,7 @@
 
 ## Overview
 
-The API service (`apps/api/`) is a Go backend (version in `go.mod`) that provides the REST API for Vaultly. It handles authentication, authorization, secret encryption/decryption and background job processing. Live updates are planned as server-sent events through Redis pub/sub (Slice 10.5); there is no WebSocket server.
+The API service (`apps/api/`) is a Go backend (version in `go.mod`) that provides the REST API for Vaultly. It handles authentication, authorization, secret encryption/decryption and background job processing. Live updates are server-sent events through Redis pub/sub (Slice 10.5, ADR-077); there is no WebSocket server.
 
 **Binary entrypoints:**
 - `cmd/api/main.go` — HTTP server on port 8080
@@ -225,9 +225,12 @@ Cron jobs (registered in `internal/worker/scheduler/`):
 
 ## Live Updates
 
-None yet: the web app polls. Slice 10.5 adds server-sent events, published
-through Redis pub/sub so any API instance can serve them. The in-memory
-WebSocket hub of the original plan was dropped (docs/MILESTONES.md).
+`GET /events` tells an open page which kinds of things changed, as
+server-sent events (Slice 10.5, ADR-077). The audit recorder publishes
+(`service.NewLiveAudit`), so a new audit action needs a topic in
+`internal/service/live.go`; a test fails without one. `internal/live` carries
+events through Redis pub/sub to every API instance's streams. Whatever takes
+someone's access away publishes a `Close`.
 
 ---
 

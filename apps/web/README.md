@@ -143,10 +143,10 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie man
 
 ### Live updates
 
-There is no live channel yet. Views that change under you poll with
-TanStack Query's `refetchInterval` (the access-request badge and the
-dashboard's counts every minute) and refetch when opened again. Server-sent
-events are planned in Slice 10.5 (docs/MILESTONES.md).
+Open pages hear over server-sent events that something changed, and refetch
+it (`lib/live/`, [ADR-077](../../docs/adr/077-live-updates.md)). Views that
+change under you also poll with TanStack Query's `refetchInterval` (the bell,
+badges and counts every minute), for when the stream is down.
 
 ---
 

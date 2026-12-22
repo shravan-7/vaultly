@@ -1065,7 +1065,7 @@ as [MILESTONES.md](MILESTONES.md)):
 - **A mobile app** and **translations** — not before 1.0
 - **HSMs** other than through a KMS (Slice 12.1)
 
-Once listed here and now planned: KMS (12.1), CI/CD secret access (Milestone 8), secret import (9.1), chat notifications (10.3), SSO through OIDC (9.4), live updates (10.5) and IP allowlists (12.3).
+Once listed here and since built or planned: KMS (12.1), CI/CD secret access (Milestone 8), secret import (9.1), chat notifications (10.3), SSO through OIDC (9.4), live updates (10.5) and IP allowlists (12.3).
 
 ---
 

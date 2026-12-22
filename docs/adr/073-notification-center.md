@@ -62,8 +62,8 @@ told the person nothing at all.
    - Only an account that exists, with that address verified, gets a
      notification. The inviter isn't told whether there is one.
 6. **The bell polls one endpoint** once a minute: the newest notifications
-   and the unread count, across every workspace. Slice 10.5 replaces the
-   wait with server-sent events.
+   and the unread count, across every workspace. Slice 10.5 cuts the
+   wait with server-sent events (ADR-077).
 
 ## Consequences
 

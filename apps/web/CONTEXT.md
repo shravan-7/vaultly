@@ -152,10 +152,11 @@ Used for:
 
 ## Live Updates
 
-None yet: views that change under you poll (the access-request badge and
-the dashboard's counts every minute) and refetch when opened again.
-Server-sent events are planned in Slice 10.5 (docs/MILESTONES.md); there is
-no WebSocket provider.
+`<LiveUpdates>` in the signed-in layout keeps one stream open to
+`GET /events` (`lib/live/stream.ts`, ADR-077) and invalidates the queries of
+the topics it hears of (`lib/live/topics.ts`). A query for something others
+can change needs its key under a topic there. Views still poll as well (the
+bell, badges and counts every minute), so nothing depends on the stream.
 
 ---
 
