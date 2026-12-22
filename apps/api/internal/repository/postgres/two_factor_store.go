@@ -44,6 +44,8 @@ func (s *twoFactorStore) Lock(ctx context.Context, userID uuid.UUID) (service.Tw
 		TOTPSecretEnc: r.TotpSecretEnc.String, TOTPPendingEnc: r.TotpPendingSecretEnc.String,
 	}
 	out.EmailOTPEnabled = r.EmailOtpEnabled
+	out.PasskeysEnabled = r.PasskeysEnabled
+	out.PasswordHash = r.PasswordHash.String
 	out.EmailLockedUntil = optTime(r.EmailOtpLockedUntil)
 	if r.TotpLastStep.Valid {
 		step := r.TotpLastStep.Int64

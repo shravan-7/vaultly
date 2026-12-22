@@ -123,7 +123,7 @@ export function SignInMethods() {
                 ? "Sign in with your email and password."
                 : linkSent
                   ? `We emailed ${email ?? "you"} a link to set your password. Setting it signs you out everywhere.`
-                  : "You sign in with a connected account. A password is needed for two-factor authentication."}
+                  : "You sign in with a connected account. A password is needed for an authenticator app or email codes."}
             </span>
           </span>
           {!hasPassword && !linkSent && (

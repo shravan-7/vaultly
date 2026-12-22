@@ -46,7 +46,7 @@ func (q *Queries) CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccount
 const createOAuthUser = `-- name: CreateOAuthUser :one
 INSERT INTO users (email, full_name, email_verified_at, is_instance_admin)
 VALUES ($1, $2, now(), NOT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL))
-RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind, is_instance_admin, disabled_at
+RETURNING id, email, password_hash, full_name, avatar_url, email_verified_at, totp_secret_enc, totp_enabled, email_otp_enabled, email_otp_attempts, email_otp_locked_until, created_at, updated_at, deleted_at, access_tokens_revoked_at, totp_pending_secret_enc, totp_last_step, notify_new_sign_in, kind, is_instance_admin, disabled_at, passkeys_enabled
 `
 
 type CreateOAuthUserParams struct {
@@ -82,6 +82,7 @@ func (q *Queries) CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams
 		&i.Kind,
 		&i.IsInstanceAdmin,
 		&i.DisabledAt,
+		&i.PasskeysEnabled,
 	)
 	return i, err
 }

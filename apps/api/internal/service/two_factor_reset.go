@@ -44,7 +44,7 @@ type InstanceAuditEvent struct {
 // log, so the store must run as the owner.
 type TwoFactorResetStore interface {
 	// ResetTwoFactor turns the authenticator and email codes off and
-	// deletes the backup codes; ErrNoSecondFactor if the live account has
+	// deletes the passkeys and backup codes; ErrNoSecondFactor if the live account has
 	// none (any more).
 	ResetTwoFactor(ctx context.Context, userID uuid.UUID) error
 	CountBackupCodes(ctx context.Context, userID uuid.UUID) (int, error)
@@ -147,7 +147,7 @@ func (s *TwoFactorResetService) ResetBy(ctx context.Context, email string, by Re
 			ActorLabel: by.Label, ActorID: by.ID, Action: AuditUserTwoFactorReset,
 			TargetUserID: actor(user.ID), TargetEmail: user.Email,
 			Metadata: map[string]any{
-				"authenticator": user.TOTPEnabled, "emailCodes": user.EmailOTPEnabled,
+				"authenticator": user.TOTPEnabled, "emailCodes": user.EmailOTPEnabled, "passkeys": user.PasskeysEnabled,
 				"backupCodes": plan.BackupCodes, "workspaces": len(plan.Workspaces),
 			},
 		}); recErr != nil {

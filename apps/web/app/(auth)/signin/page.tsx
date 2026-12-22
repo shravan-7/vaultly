@@ -6,9 +6,10 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Fingerprint } from "lucide-react";
 import { useSession } from "@/lib/auth";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
+import { passkeysSupported } from "@/lib/auth/webauthn";
 import { Logo } from "@/components/logo";
 import { TwoFactorStep } from "@/components/auth/two-factor-step";
 import { ProviderButtons, useProviderInfo } from "@/components/auth/provider-buttons";
@@ -24,7 +25,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useSession();
+  const { login, signInWithPasskey } = useSession();
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -43,7 +44,9 @@ export default function LoginPage() {
   );
   // Back from a provider without signing in (Slices 4.6, 4.7): why. Read
   // again once the providers (and the instance's name for its own) load.
-  useProviderInfo();
+  const providerInfo = useProviderInfo();
+  const passkeys =
+    useLocationValue(() => passkeysSupported()) && Boolean(providerInfo.data?.passkeys);
   const oauthError = useLocationValue((location) => {
     const params = new URLSearchParams(location.search);
     const code = params.get("oauth_error");
@@ -90,6 +93,20 @@ export default function LoginPage() {
         // recovery path (lockouts say "or reset your password").
         setError(getErrorMessage(err));
       }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // A passkey is a whole sign-in: no email, password or code (Slice 12.2).
+  const onPasskey = async () => {
+    setError(null);
+    setIsLoading(true);
+    try {
+      await signInWithPasskey();
+      router.push(next ?? "/dashboard");
+    } catch (err) {
+      setError(getErrorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -268,6 +285,17 @@ export default function LoginPage() {
                 )}
               </button>
             </form>
+          )}
+          {passkeys && !challenge && (
+            <button
+              type="button"
+              onClick={() => void onPasskey()}
+              disabled={isLoading}
+              className="border-border-subtle bg-card text-foreground hover:border-sage hover:bg-muted mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+            >
+              <Fingerprint className="size-4" aria-hidden="true" />
+              Sign in with a passkey
+            </button>
           )}
           <ProviderButtons next={next} disabled={isLoading} />
 

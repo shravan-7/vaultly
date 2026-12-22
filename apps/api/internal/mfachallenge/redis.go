@@ -34,7 +34,7 @@ func key(token string) string {
 }
 
 // Create starts a challenge with a 256-bit random token.
-func (s *RedisStore) Create(ctx context.Context, userID uuid.UUID, ttl time.Duration) (string, error) {
+func (s *RedisStore) Create(ctx context.Context, c service.MFAChallenge, ttl time.Duration) (string, error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", err
@@ -42,7 +42,7 @@ func (s *RedisStore) Create(ctx context.Context, userID uuid.UUID, ttl time.Dura
 	token := base64.RawURLEncoding.EncodeToString(buf)
 	k := key(token)
 	pipe := s.rdb.TxPipeline()
-	pipe.HSet(ctx, k, "uid", userID.String(), "n", 0)
+	pipe.HSet(ctx, k, "uid", c.UserID.String(), "pw", c.Password, "by_pw", c.ByPassword, "n", 0)
 	pipe.Expire(ctx, k, ttl)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return "", err
@@ -55,29 +55,28 @@ func (s *RedisStore) Create(ctx context.Context, userID uuid.UUID, ttl time.Dura
 var attemptScript = redis.NewScript(`
 if redis.call("EXISTS", KEYS[1]) == 0 then return false end
 local n = redis.call("HINCRBY", KEYS[1], "n", 1)
-return {redis.call("HGET", KEYS[1], "uid"), n}
+return {redis.call("HGET", KEYS[1], "uid"), n, redis.call("HGET", KEYS[1], "pw") or "", redis.call("HGET", KEYS[1], "by_pw") or "0"}
 `)
 
-// Attempt counts one attempt and returns the challenge's user and the
-// attempt number.
-func (s *RedisStore) Attempt(ctx context.Context, token string) (uuid.UUID, int, error) {
+// Attempt counts one attempt and returns the challenge and the attempt
+// number.
+func (s *RedisStore) Attempt(ctx context.Context, token string) (service.MFAChallenge, int, error) {
 	if token == "" {
-		return uuid.Nil, 0, service.ErrMFAChallengeInvalid
+		return service.MFAChallenge{}, 0, service.ErrMFAChallengeInvalid
 	}
 	res, err := attemptScript.Run(ctx, s.rdb, []string{key(token)}).Slice()
 	if errors.Is(err, redis.Nil) {
-		return uuid.Nil, 0, service.ErrMFAChallengeInvalid
+		return service.MFAChallenge{}, 0, service.ErrMFAChallengeInvalid
 	}
 	if err != nil {
-		return uuid.Nil, 0, err
+		return service.MFAChallenge{}, 0, err
 	}
-	raw, okUID := res[0].(string)
-	n, okN := res[1].(int64)
-	userID, err := uuid.Parse(raw)
-	if !okUID || !okN || err != nil {
-		return uuid.Nil, 0, service.ErrMFAChallengeInvalid
+	n, ok := res[1].(int64)
+	if !ok {
+		return service.MFAChallenge{}, 0, service.ErrMFAChallengeInvalid
 	}
-	return userID, int(n), nil
+	c, err := challenge(res[0], res[2], res[3])
+	return c, int(n), err
 }
 
 // Consume ends the challenge; true only for the call that removed it.
@@ -86,20 +85,28 @@ func (s *RedisStore) Consume(ctx context.Context, token string) (bool, error) {
 	return n == 1, err
 }
 
-// Peek returns the challenge's user without counting an attempt.
-func (s *RedisStore) Peek(ctx context.Context, token string) (uuid.UUID, error) {
-	raw, err := s.rdb.HGet(ctx, key(token), "uid").Result()
-	if errors.Is(err, redis.Nil) || token == "" {
-		return uuid.Nil, service.ErrMFAChallengeInvalid
+// Peek returns the challenge without counting an attempt.
+func (s *RedisStore) Peek(ctx context.Context, token string) (service.MFAChallenge, error) {
+	if token == "" {
+		return service.MFAChallenge{}, service.ErrMFAChallengeInvalid
 	}
+	f, err := s.rdb.HMGet(ctx, key(token), "uid", "pw", "by_pw").Result()
 	if err != nil {
-		return uuid.Nil, err
+		return service.MFAChallenge{}, err
 	}
+	return challenge(f[0], f[1], f[2])
+}
+
+// challenge reads the stored fields; a missing or malformed one is
+// ErrMFAChallengeInvalid.
+func challenge(uid, password, byPassword any) (service.MFAChallenge, error) {
+	raw, okUID := uid.(string)
+	mark, okMark := password.(string)
 	userID, err := uuid.Parse(raw)
-	if err != nil {
-		return uuid.Nil, service.ErrMFAChallengeInvalid
+	if !okUID || !okMark || err != nil {
+		return service.MFAChallenge{}, service.ErrMFAChallengeInvalid
 	}
-	return userID, nil
+	return service.MFAChallenge{UserID: userID, Password: mark, ByPassword: byPassword == "1"}, nil
 }
 
 // EmailCodes satisfies service.EmailCodeStore (Slice 4.3): one code per user

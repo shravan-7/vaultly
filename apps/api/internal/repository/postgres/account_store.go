@@ -113,6 +113,7 @@ func (s *accountStore) Erase(ctx context.Context, userID uuid.UUID) error {
 	id := toPgUUID(userID)
 	for _, step := range []func(context.Context, pgtype.UUID) error{
 		q.DeleteUserBackupCodes,
+		q.DeleteUserPasskeys,
 		q.DeleteUserOAuthAccounts,
 		q.DeleteAllSavedFiltersForUser,
 		q.DeleteUserNotifications,

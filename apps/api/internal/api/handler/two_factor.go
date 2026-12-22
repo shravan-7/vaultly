@@ -80,7 +80,7 @@ func (h *TwoFactorHandler) Status(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, dto.TwoFactorStatusResponse{
-		TOTPEnabled: st.TOTPEnabled, EmailEnabled: st.EmailEnabled, BackupCodesLeft: st.BackupCodesLeft,
+		TOTPEnabled: st.TOTPEnabled, EmailEnabled: st.EmailEnabled, PasskeysEnabled: st.PasskeysEnabled, BackupCodesLeft: st.BackupCodesLeft,
 	})
 }
 
@@ -144,7 +144,7 @@ func (h *TwoFactorHandler) RegenerateBackupCodes(w http.ResponseWriter, r *http.
 	if !ok {
 		return
 	}
-	var req dto.TwoFactorConfirmRequest
+	var req dto.BackupCodesRequest
 	if !bindJSON(w, r, &req) {
 		return
 	}

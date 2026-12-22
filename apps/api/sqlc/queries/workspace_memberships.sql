@@ -25,7 +25,7 @@ WHERE workspace_id = @workspace_id
 -- The people, owner first, then by when they joined. Service accounts have
 -- their own list (Slice 8.1).
 SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
-       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled, u.kind
+       (u.totp_enabled OR u.email_otp_enabled OR u.passkeys_enabled) AS two_factor_enabled, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = @workspace_id
@@ -49,7 +49,7 @@ WHERE m.workspace_id = @workspace_id
 -- ends, so role changes, removals and transfers (Slices 2.6, 2.7) decide on
 -- roles nobody else is changing at the same time.
 SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
-       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled, u.kind
+       (u.totp_enabled OR u.email_otp_enabled OR u.passkeys_enabled) AS two_factor_enabled, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = @workspace_id

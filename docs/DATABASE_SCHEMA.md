@@ -125,6 +125,9 @@ CREATE TABLE users (
     email_otp_attempts  INT         NOT NULL DEFAULT 0,
     email_otp_locked_until TIMESTAMPTZ,                 -- NULL = not locked
 
+    -- Has a passkey (000052; user_passkeys has them)
+    passkeys_enabled    BOOLEAN     NOT NULL DEFAULT FALSE,
+
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at          TIMESTAMPTZ                     -- soft delete
@@ -1020,6 +1023,30 @@ key, emptying `audit_logs` by hand takes `TRUNCATE … CASCADE`. The app
 role may DELETE from both: the worker purges deliveries, and webhooks
 deleted, after 30 days.
 
+### 4.19 user_passkeys
+
+Passkeys (000052, Slice 12.2, ADR-082). Public keys only: nothing here signs anyone in, so nothing is encrypted. Rows are deleted when a passkey is removed, when two-factor is reset and with the account.
+
+```sql
+CREATE TABLE user_passkeys (
+    id               UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id          UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name             TEXT        NOT NULL CHECK (char_length(name) BETWEEN 1 AND 64),
+    credential_id    BYTEA       NOT NULL,   -- unique
+    public_key       BYTEA       NOT NULL,
+    aaguid           BYTEA       NOT NULL,   -- the authenticator's model, zeros if it doesn't say
+    transports       TEXT[]      NOT NULL DEFAULT '{}',
+    sign_count       BIGINT      NOT NULL DEFAULT 0,
+    backup_eligible  BOOLEAN     NOT NULL,   -- can be synced
+    backed_up        BOOLEAN     NOT NULL,   -- is synced
+    needs_password   BOOLEAN     NOT NULL DEFAULT false, -- the password changed: no sign-in alone
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used_at     TIMESTAMPTZ
+);
+```
+
+`users.passkeys_enabled` says whether the account has any, so the owner and admin gate reads one row. The transactions that add and remove passkeys keep it, with the user's row locked.
+
 ---
 
 ## 5. Materialized View
@@ -1146,6 +1173,7 @@ erDiagram
         text totp_secret_enc
         boolean totp_enabled
         boolean email_otp_enabled
+        boolean passkeys_enabled
         int email_otp_attempts
         timestamptz email_otp_locked_until
         timestamptz created_at

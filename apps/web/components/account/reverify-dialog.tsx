@@ -6,6 +6,8 @@ import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from 
 import { useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { setReverifyPrompter } from "@/lib/auth/reverify";
+import { passkeysSupported } from "@/lib/auth/webauthn";
+import { passkeyService } from "@/services/passkeys";
 import { reverifyService } from "@/services/reverify";
 import { twoFactorService } from "@/services/two-factor";
 
@@ -19,7 +21,8 @@ interface Pending {
  *
  * Mounted once in the app shell. When an action answers
  * reverification_required, the API client asks here: the password, or with
- * two-factor on, a code from the authenticator, by email, or a backup code.
+ * two-factor on, a passkey, a code from the authenticator or by email, or a
+ * backup code.
  * Confirming lasts ten minutes for this session, and the action is retried.
  *
  * An account without a password (made with Google or GitHub, Slice 4.7)
@@ -67,9 +70,20 @@ export function ReverifyDialog() {
     !unknown &&
     !status.data?.totpEnabled &&
     !status.data?.emailEnabled &&
+    !status.data?.passkeysEnabled &&
     me.data?.hasPassword === false;
   const usesCode =
-    noPassword || Boolean(status.data && (status.data.totpEnabled || status.data.emailEnabled));
+    noPassword ||
+    Boolean(
+      status.data &&
+      (status.data.totpEnabled || status.data.emailEnabled || status.data.passkeysEnabled),
+    );
+  const canPasskey = Boolean(status.data?.passkeysEnabled) && passkeysSupported();
+  // A passkey and no other second factor: only backup codes can be typed.
+  const onlyBackup =
+    Boolean(status.data?.passkeysEnabled) &&
+    !status.data?.totpEnabled &&
+    !status.data?.emailEnabled;
   const hasEmail = noPassword || Boolean(status.data?.emailEnabled);
 
   const finish = (ok: boolean) => {
@@ -79,22 +93,30 @@ export function ReverifyDialog() {
     setSecret("");
     setError(null);
     setSent(false);
+    setBusy(false);
     if (!p) return;
     if (ok) p.resolve();
     else p.reject(new Error("Cancelled"));
   };
 
-  const submit = async () => {
+  const submit = async (withPasskey = false) => {
+    // Closed meanwhile (Escape during the browser's prompt): the answer is for
+    // a question no longer asked.
+    const asked = pendingRef.current;
+    const current = () => pendingRef.current === asked;
     setBusy(true);
     setError(null);
     try {
-      await reverifyService.reverify(usesCode ? { code: secret.trim() } : { password: secret });
-      finish(true);
+      if (withPasskey) await reverifyService.reverify({ code: await passkeyService.confirmCode() });
+      else
+        await reverifyService.reverify(usesCode ? { code: secret.trim() } : { password: secret });
+      if (current()) finish(true);
     } catch (err) {
+      if (!current()) return;
       setError(getErrorMessage(err));
       setSecret("");
     } finally {
-      setBusy(false);
+      if (current()) setBusy(false);
     }
   };
 
@@ -122,9 +144,15 @@ export function ReverifyDialog() {
             ? "Checking your account…"
             : noPassword
               ? "We'll email you a code: you sign in with Google or GitHub, so there's no password to ask for. You won't be asked again for 10 minutes."
-              : usesCode
-                ? "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
-                : "Enter your password. You won't be asked again for 10 minutes."
+              : onlyBackup
+                ? canPasskey
+                  ? "Use your passkey, or enter a backup code. You won't be asked again for 10 minutes."
+                  : "This browser can't use your passkey. Enter a backup code. You won't be asked again for 10 minutes."
+                : usesCode
+                  ? canPasskey
+                    ? "Use your passkey, or enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
+                    : "Enter a code from your authenticator app or email, or a backup code. You won't be asked again for 10 minutes."
+                  : "Enter your password. You won't be asked again for 10 minutes."
       }
       width="sm"
     >
@@ -135,9 +163,20 @@ export function ReverifyDialog() {
         }}
         className="space-y-4"
       >
+        {canPasskey && (
+          <button
+            type="button"
+            autoFocus
+            className={`${buttonStyles.primary} w-full`}
+            onClick={() => void submit(true)}
+            disabled={busy}
+          >
+            Use a passkey
+          </button>
+        )}
         <div>
           <label htmlFor="reverify-secret" className={labelStyles}>
-            {usesCode ? "Code" : "Your password"}
+            {onlyBackup ? "Backup code" : usesCode ? "Code" : "Your password"}
           </label>
           <input
             id="reverify-secret"
@@ -146,7 +185,7 @@ export function ReverifyDialog() {
             autoComplete={usesCode ? "one-time-code" : "current-password"}
             inputMode={usesCode ? "text" : undefined}
             maxLength={usesCode ? 24 : 256}
-            autoFocus
+            autoFocus={!canPasskey}
             value={secret}
             onChange={(e) => setSecret(e.target.value)}
             disabled={busy || unknown}

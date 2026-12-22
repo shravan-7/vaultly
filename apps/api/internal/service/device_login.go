@@ -66,6 +66,17 @@ type DeviceLoginStart struct {
 	Interval   time.Duration
 }
 
+// DeviceLoginApproval is who approved a sign-in, and marks the password they
+// had: a new one ends approvals not collected yet, as it ends sessions
+// (ADR-082).
+type DeviceLoginApproval struct {
+	UserID   uuid.UUID
+	Password string
+}
+
+// Still reports whether the approver's password is the one they approved with.
+func (a DeviceLoginApproval) Still(u *User) bool { return a.Password == passwordMark(u.PasswordHash) }
+
 // DeviceLoginStore keeps pending requests until they expire. Device codes
 // are stored only as hashes.
 type DeviceLoginStore interface {
@@ -74,13 +85,13 @@ type DeviceLoginStore interface {
 	Create(ctx context.Context, deviceHash []byte, userCode string, req *DeviceLoginRequest, ttl time.Duration) (ok bool, err error)
 	// Lookup returns the pending request behind a user code.
 	Lookup(ctx context.Context, userCode string) (DeviceLoginRequest, error)
-	// Decide moves a pending request to approved (with userID) or denied.
-	Decide(ctx context.Context, userCode, state string, userID uuid.UUID) error
+	// Decide moves a pending request to approved (by whom) or denied.
+	Decide(ctx context.Context, userCode, state string, by DeviceLoginApproval) error
 	// Poll reports a request's state for the device code, refusing polls
 	// closer together than interval. An approved request is leased to the
 	// poll that sees it (others see it pending) until Finish or Release,
 	// so it yields one session.
-	Poll(ctx context.Context, deviceHash []byte, interval time.Duration) (state string, userID uuid.UUID, err error)
+	Poll(ctx context.Context, deviceHash []byte, interval time.Duration) (state string, by DeviceLoginApproval, err error)
 	// Finish ends a request whose session was issued.
 	Finish(ctx context.Context, deviceHash []byte) error
 	// Release hands a leased approval back, for the next poll.
@@ -135,45 +146,45 @@ func (s *DeviceLoginService) Lookup(ctx context.Context, userCode string) (Devic
 	return s.store.Lookup(ctx, code)
 }
 
-// Approve lets the CLI waiting on userCode sign in as userID.
-func (s *DeviceLoginService) Approve(ctx context.Context, userCode string, userID uuid.UUID) error {
-	return s.decide(ctx, userCode, DeviceLoginApproved, userID)
+// Approve lets the CLI waiting on userCode sign in as user.
+func (s *DeviceLoginService) Approve(ctx context.Context, userCode string, user *User) error {
+	return s.decide(ctx, userCode, DeviceLoginApproved, DeviceLoginApproval{UserID: user.ID, Password: passwordMark(user.PasswordHash)})
 }
 
 // Deny turns the CLI waiting on userCode away.
 func (s *DeviceLoginService) Deny(ctx context.Context, userCode string) error {
-	return s.decide(ctx, userCode, DeviceLoginDenied, uuid.Nil)
+	return s.decide(ctx, userCode, DeviceLoginDenied, DeviceLoginApproval{})
 }
 
-func (s *DeviceLoginService) decide(ctx context.Context, userCode, state string, userID uuid.UUID) error {
+func (s *DeviceLoginService) decide(ctx context.Context, userCode, state string, by DeviceLoginApproval) error {
 	code, ok := NormalizeUserCode(userCode)
 	if !ok {
 		return ErrDeviceLoginNotFound
 	}
-	return s.store.Decide(ctx, code, state, userID)
+	return s.store.Decide(ctx, code, state, by)
 }
 
-// Poll answers the CLI: the user to sign in once approved, else one of
+// Poll answers the CLI: the approval to sign in with (check it Still holds), else one of
 // ErrDeviceLoginPending, ErrDeviceLoginSlowDown, ErrDeviceLoginDenied or
 // ErrDeviceLoginExpired.
-func (s *DeviceLoginService) Poll(ctx context.Context, deviceCode string) (uuid.UUID, error) {
+func (s *DeviceLoginService) Poll(ctx context.Context, deviceCode string) (DeviceLoginApproval, error) {
 	if deviceCode == "" || len(deviceCode) > 128 {
-		return uuid.Nil, ErrDeviceLoginExpired
+		return DeviceLoginApproval{}, ErrDeviceLoginExpired
 	}
-	state, userID, err := s.store.Poll(ctx, hashDeviceCode(deviceCode), DeviceLoginInterval)
+	state, by, err := s.store.Poll(ctx, hashDeviceCode(deviceCode), DeviceLoginInterval)
 	switch {
 	case errors.Is(err, ErrDeviceLoginNotFound):
-		return uuid.Nil, ErrDeviceLoginExpired
+		return DeviceLoginApproval{}, ErrDeviceLoginExpired
 	case err != nil:
-		return uuid.Nil, err
+		return DeviceLoginApproval{}, err
 	}
 	switch state {
 	case DeviceLoginApproved:
-		return userID, nil
+		return by, nil
 	case DeviceLoginDenied:
-		return uuid.Nil, ErrDeviceLoginDenied
+		return DeviceLoginApproval{}, ErrDeviceLoginDenied
 	default:
-		return uuid.Nil, ErrDeviceLoginPending
+		return DeviceLoginApproval{}, ErrDeviceLoginPending
 	}
 }
 

@@ -30,11 +30,22 @@ Migration 000051 drops a database type nothing used.
   The key in the environment stays the default. The chart has a new value,
   `serviceAccountName`, for pods that sign in as themselves
   (docs/SELF_HOSTING.md, "Keeping the master key in a KMS").
+- Passkeys (Slice 12.2, ADR-082): sign in with a fingerprint, face or device
+  PIN and nothing to type, or use a passkey as the second step after a
+  password. They count as two-factor authentication, for owners and admins too.
+  Add them in Settings → Security. They're tied to the host in `APP_WEB_URL`:
+  if it changes, they stop working. Migration 000052 adds a table and a column
+  and is instant.
 - `SHARE_LINKS_ENABLED=false` turns share links off for the whole instance: no
   new ones, and links already sent stop opening. They can still be listed and
   revoked. On by default. `ENV_VARS.md` used to describe a
   `FEATURE_CROSS_ORG_SHARE` that did this; nothing ever read it, so if you set
   it, set this instead.
+
+### Fixed
+
+- A password change or reset also ends sign-ins that were waiting for their
+  second step, and CLI sign-ins approved but not collected yet.
 
 ### Changed
 

@@ -111,6 +111,8 @@ type Querier interface {
 	// (the provider vouched for it) and it has no password.
 	// The first live account is the instance's admin, as in CreateUser.
 	CreateOAuthUser(ctx context.Context, arg CreateOAuthUserParams) (User, error)
+	// No row: that credential is registered already.
+	CreatePasskey(ctx context.Context, arg CreatePasskeyParams) (pgtype.UUID, error)
 	CreatePasswordResetToken(ctx context.Context, arg CreatePasswordResetTokenParams) (PasswordReset, error)
 	// family_id is the session (ADR-051): new for a sign-in, carried over on
 	// rotation, and with it when the session began (Slice 7.3).
@@ -154,6 +156,7 @@ type Querier interface {
 	DeleteAuditStreamed(ctx context.Context, ids []int64) error
 	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
+	DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (int64, error)
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
 	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	// A deleted account forgets its browsers (Slice 7.2).
@@ -161,6 +164,7 @@ type Querier interface {
 	DeleteUserNotificationPreferences(ctx context.Context, userID pgtype.UUID) error
 	DeleteUserNotifications(ctx context.Context, userID pgtype.UUID) error
 	DeleteUserOAuthAccounts(ctx context.Context, userID pgtype.UUID) error
+	DeleteUserPasskeys(ctx context.Context, userID pgtype.UUID) error
 	// A deleted account's sessions go entirely, with the addresses and
 	// browsers they recorded.
 	DeleteUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
@@ -259,6 +263,8 @@ type Querier interface {
 	HasOtherDevice(ctx context.Context, arg HasOtherDeviceParams) (bool, error)
 	// An open invitation (not accepted, revoked or expired) to a live workspace.
 	HasPendingInvite(ctx context.Context, email string) (bool, error)
+	// After the password changed: whoever knew the old one may have added one.
+	HoldPasskeys(ctx context.Context, userID pgtype.UUID) error
 	// Whether the user is an owner or admin of any live workspace: they must
 	// keep a second factor (Slice 4.5, ADR-052).
 	HoldsManagerRole(ctx context.Context, userID pgtype.UUID) (bool, error)
@@ -324,6 +330,8 @@ type Querier interface {
 	// account can't be deleted while it holds one (they transfer it first).
 	// Service accounts don't count: they go with the workspace.
 	ListOwnedWorkspacesWithOthers(ctx context.Context, userID pgtype.UUID) ([]ListOwnedWorkspacesWithOthersRow, error)
+	// Passkeys (Slice 12.2, ADR-082).
+	ListPasskeys(ctx context.Context, userID pgtype.UUID) ([]UserPasskey, error)
 	// One place's filters: a vault's, or (vault_id NULL) workspace search's.
 	ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error)
 	// Who is told that a secret expires: the workspace's current owners and
@@ -520,12 +528,15 @@ type Querier interface {
 	// next run picks the row up again.
 	ReencryptTOTPSecrets(ctx context.Context, arg ReencryptTOTPSecretsParams) (int64, error)
 	ReencryptWebhookConfig(ctx context.Context, arg ReencryptWebhookConfigParams) (int64, error)
+	ReleasePasskey(ctx context.Context, id pgtype.UUID) error
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
+	RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (int64, error)
 	RenameServiceAccount(ctx context.Context, arg RenameServiceAccountParams) error
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
 	// Turns off every second factor (Slice 7.4): the authenticator, its
-	// pending setup and last step, and email codes with their failure count.
+	// pending setup and last step, email codes with their failure count, and
+	// passkeys (whose rows the caller deletes).
 	// No row: the account is gone, or has no second factor any more (changed
 	// since the operator was shown it).
 	ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error)
@@ -654,6 +665,8 @@ type Querier interface {
 	// Accepts a code's step only if it is later than any accepted before, so
 	// a code (or an earlier one) can't be replayed, even by two requests at once.
 	SpendTOTPStep(ctx context.Context, arg SpendTOTPStepParams) (int64, error)
+	// After adding or removing one, with the user's row locked.
+	SyncPasskeysEnabled(ctx context.Context, id pgtype.UUID) (bool, error)
 	// Deletes an account without deleting its row (ADR-062): vaults, secrets,
 	// versions and share links keep pointing at it. What identifies the person
 	// or lets anyone sign in as them is erased; "Deleted user" is what everyone
@@ -680,6 +693,7 @@ type Querier interface {
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
 	// A new URL starts afresh: what the old one did doesn't count against it.
 	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error
+	UsePasskey(ctx context.Context, arg UsePasskeyParams) error
 	// What the worker's emails name: the requester, the vault and workspace.
 	// A requester who deleted their account (Slice 7.2) has no address to
 	// write to: the export reads as gone.

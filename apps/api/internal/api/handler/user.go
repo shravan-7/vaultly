@@ -123,7 +123,7 @@ func (h *UserHandler) WithSignInNotices(n SignInNoter) *UserHandler {
 // TwoFactorChallenger starts a two-factor sign-in challenge.
 // *service.TwoFactorService satisfies it.
 type TwoFactorChallenger interface {
-	Challenge(ctx context.Context, userID uuid.UUID) (string, error)
+	Challenge(ctx context.Context, user *service.User, byPassword bool) (string, error)
 }
 
 // WithTwoFactor makes sign-in ask for a second factor from users who have
@@ -183,13 +183,13 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, httperr.FromService(err, "Failed to authenticate user."))
 		return
 	}
-	h.signIn(w, r, &user)
+	h.signIn(w, r, &user, true)
 }
 
 // signIn finishes a first sign-in step (the password, or Google): a
 // session, or with two-factor on (Slice 4.2) no session yet, only a
 // short-lived challenge the second step completes.
-func (h *UserHandler) signIn(w http.ResponseWriter, r *http.Request, user *service.User) {
+func (h *UserHandler) signIn(w http.ResponseWriter, r *http.Request, user *service.User, byPassword bool) {
 	// A disabled account (Slice 9.3) is told so only once it has proved
 	// who it is; the session insert refuses it anyway.
 	if user.Disabled {
@@ -197,17 +197,20 @@ func (h *UserHandler) signIn(w http.ResponseWriter, r *http.Request, user *servi
 		return
 	}
 	if user.TwoFactorEnabled() && h.twoFactor != nil {
-		token, chErr := h.twoFactor.Challenge(r.Context(), user.ID)
+		token, chErr := h.twoFactor.Challenge(r.Context(), user, byPassword)
 		if chErr != nil {
 			response.Error(w, apperrors.Internal(chErr, "Failed to start two-factor sign-in."))
 			return
 		}
-		methods := make([]string, 0, 2)
+		methods := make([]string, 0, 3)
 		if user.TOTPEnabled {
 			methods = append(methods, "totp")
 		}
 		if user.EmailOTPEnabled {
 			methods = append(methods, "email")
+		}
+		if user.PasskeysEnabled {
+			methods = append(methods, "passkey")
 		}
 		response.Success(w, http.StatusOK, dto.MFAChallengeResponse{MFARequired: true, MFAToken: token, Methods: methods})
 		return

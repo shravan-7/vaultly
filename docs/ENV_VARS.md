@@ -236,7 +236,7 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`: any SMTP server
 
 | Variable                       | Type     | Required | Default   | Description                                                                                                                   |
 | ------------------------------ | -------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `APP_WEB_URL`                  | `string` | No       | `http://localhost:3000` | Origin of the web app, no path. Links in emails open pages here. Must be `https` outside development. Example: `https://app.vaultly.com`. |
+| `APP_WEB_URL`                  | `string` | No       | `http://localhost:3000` | Origin of the web app, no path. Links in emails open pages here. Must be `https` outside development. Passkeys are tied to its host: change it and they stop working (ADR-082). Example: `https://app.vaultly.com`. |
 | `MAIL_DRIVER`                  | `string` | No       | `smtp`    | `smtp` (any SMTP server; Mailpit in local development) or `resend`. |
 | `SMTP_ADDR`                    | `string` | No       | `localhost:1025` | `host:port` of the SMTP server when `MAIL_DRIVER=smtp`. Local Mailpit (`docker compose up -d mailpit`) listens on `:1025`, inbox UI on `:8025`. Typical: `smtp.example.com:587` (STARTTLS) or `:465` (TLS). |
 | `SMTP_TLS`                     | `string` | No       | `none` in development, else `starttls` | `starttls` (upgrade the connection; a server that doesn't offer STARTTLS is an error, never a plaintext fallback), `tls` (TLS from the first byte, usually port 465) or `none`. The server's certificate is verified. |

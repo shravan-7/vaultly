@@ -13,6 +13,7 @@ type AdminUserResponse struct {
 	SignInMethods   []string `json:"signInMethods"` // "password", "google", "github", "oidc"
 	TOTPEnabled     bool     `json:"totpEnabled"`
 	EmailOTPEnabled bool     `json:"emailOtpEnabled"`
+	PasskeysEnabled bool     `json:"passkeysEnabled"`
 	IsInstanceAdmin bool     `json:"isInstanceAdmin"`
 	DisabledAt      *string  `json:"disabledAt"`
 	LastSeenAt      *string  `json:"lastSeenAt"`
@@ -31,6 +32,7 @@ type AdminUserListResponse struct {
 type AdminTwoFactorResetResponse struct {
 	Authenticator bool `json:"authenticator"`
 	EmailCodes    bool `json:"emailCodes"`
+	Passkeys      bool `json:"passkeys"`
 	BackupCodes   int  `json:"backupCodes"`
 	Emailed       bool `json:"emailed"`
 }

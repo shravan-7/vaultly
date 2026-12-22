@@ -524,7 +524,15 @@ enforces the same limit (ADR-026).
 - Each code is a random 10-character alphanumeric string.
 - Stored as individual bcrypt hashes in a `totp_backup_codes` table (not in `users`).
 - On use: the matching row is deleted (single-use enforced at DB level).
-- Someone who has lost their authenticator and every backup code can't get back in on their own. The operator resets their two-factor with `migrate reset-2fa -email ...` (Slice 7.4, ADR-064): both factors and the backup codes are turned off, every session ends, the reset is recorded in the instance audit log and as a system event in each of the person's workspaces, and they're emailed. Owners and admins are sent straight to set two-factor up again (ADR-052). Nobody in a workspace can do this: two-factor belongs to the account. **Confirm the request comes from the account's owner out of band first** (a call, a known chat, in person): whoever has the password and talks the operator into a reset gets in. The procedure is in docs/SELF_HOSTING.md §11.
+- Someone who has lost their authenticator and every backup code can't get back in on their own. The operator resets their two-factor with `migrate reset-2fa -email ...` (Slice 7.4, ADR-064): the authenticator, email codes, passkeys and backup codes are turned off, every session ends, the reset is recorded in the instance audit log and as a system event in each of the person's workspaces, and they're emailed. Owners and admins are sent straight to set two-factor up again (ADR-052). Nobody in a workspace can do this: two-factor belongs to the account. **Confirm the request comes from the account's owner out of band first** (a call, a known chat, in person): whoever has the password and talks the operator into a reset gets in. The procedure is in docs/SELF_HOSTING.md §11.
+
+### 4.4a Passkeys (Slice 12.2, ADR-082)
+
+- A passkey signs only for `APP_WEB_URL`'s origin, so it can't be phished. Alone, it's a whole sign-in and must pass the device's PIN or biometric; after a password it's the second step. It counts for the owner and admin rule (ADR-052).
+- Each challenge is random, lives in Redis for 5 minutes, is bound to its purpose and account, and is gone after one answer. A use counter that goes back is refused.
+- Adding or removing one needs a recent re-verification, ends every session and emails the owner. A password change or reset stops every passkey from signing in alone, or confirming it's you, until it's used once as the second step after the new password. A sign-in still waiting for its second step ends. So one that an intruder added with the old password doesn't let them back in. It stays on the list and still counts as a second factor: after a break-in, remove any you don't know in Settings → Security. A two-factor reset removes them all.
+- Only public keys are stored.
+- The password lockout doesn't stop a passkey sign-in, which can't be guessed. The exception is a passkey waiting for a new password: until then, someone who keeps locking the account can keep its owner out. Required single sign-on does.
 
 ---
 

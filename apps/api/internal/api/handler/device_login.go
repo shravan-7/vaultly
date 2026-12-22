@@ -21,9 +21,9 @@ import (
 type DeviceLoginService interface {
 	Start(ctx context.Context, ip, userAgent string) (service.DeviceLoginStart, error)
 	Lookup(ctx context.Context, userCode string) (service.DeviceLoginRequest, error)
-	Approve(ctx context.Context, userCode string, userID uuid.UUID) error
+	Approve(ctx context.Context, userCode string, user *service.User) error
 	Deny(ctx context.Context, userCode string) error
-	Poll(ctx context.Context, deviceCode string) (uuid.UUID, error)
+	Poll(ctx context.Context, deviceCode string) (service.DeviceLoginApproval, error)
 	Issued(ctx context.Context, deviceCode string) error
 	IssueFailed(ctx context.Context, deviceCode string) error
 }
@@ -77,7 +77,7 @@ func (h *DeviceLoginHandler) Token(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	userID, err := h.logins.Poll(r.Context(), req.DeviceCode)
+	approval, err := h.logins.Poll(r.Context(), req.DeviceCode)
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to check the sign-in."))
 		return
@@ -85,9 +85,10 @@ func (h *DeviceLoginHandler) Token(w http.ResponseWriter, r *http.Request) {
 	// The approval is leased to this poll: handed back if issuing fails
 	// (the next poll retries), ended once the session exists.
 	ctx := context.WithoutCancel(r.Context())
-	user, err := h.users.GetUserByID(r.Context(), userID)
-	if errors.Is(err, service.ErrUserNotFound) {
-		// Approved, then the account went away: start again.
+	user, err := h.users.GetUserByID(r.Context(), approval.UserID)
+	if errors.Is(err, service.ErrUserNotFound) || (err == nil && !approval.Still(&user)) {
+		// Approved, then the account went away or its password changed: start
+		// again.
 		_ = h.logins.Issued(ctx, req.DeviceCode) //nolint:errcheck // it expires anyway
 		response.Error(w, httperr.FromService(service.ErrDeviceLoginExpired, ""))
 		return
@@ -136,7 +137,11 @@ func (h *DeviceLoginHandler) Approve(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperrors.InvalidAuth("Could not get user from context"))
 		return
 	}
-	if err := h.logins.Approve(r.Context(), chi.URLParam(r, "code"), userID); err != nil {
+	user, err := h.users.GetUserByID(r.Context(), userID)
+	if err == nil {
+		err = h.logins.Approve(r.Context(), chi.URLParam(r, "code"), &user)
+	}
+	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to approve the sign-in."))
 		return
 	}

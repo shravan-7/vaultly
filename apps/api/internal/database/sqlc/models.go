@@ -563,6 +563,7 @@ type User struct {
 	Kind                  string             `json:"kind"`
 	IsInstanceAdmin       bool               `json:"is_instance_admin"`
 	DisabledAt            pgtype.Timestamptz `json:"disabled_at"`
+	PasskeysEnabled       bool               `json:"passkeys_enabled"`
 }
 
 type UserBackupCode struct {
@@ -577,6 +578,22 @@ type UserDevice struct {
 	DeviceHash  string             `json:"device_hash"`
 	FirstSeenAt pgtype.Timestamptz `json:"first_seen_at"`
 	LastSeenAt  pgtype.Timestamptz `json:"last_seen_at"`
+}
+
+type UserPasskey struct {
+	ID             pgtype.UUID        `json:"id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	Name           string             `json:"name"`
+	CredentialID   []byte             `json:"credential_id"`
+	PublicKey      []byte             `json:"public_key"`
+	Aaguid         []byte             `json:"aaguid"`
+	Transports     []string           `json:"transports"`
+	SignCount      int64              `json:"sign_count"`
+	BackupEligible bool               `json:"backup_eligible"`
+	BackedUp       bool               `json:"backed_up"`
+	NeedsPassword  bool               `json:"needs_password"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
 }
 
 type Vault struct {

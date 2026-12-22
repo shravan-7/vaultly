@@ -51,6 +51,7 @@ func toUser(u *sqlc.User) service.User {
 		EmailVerified:   u.EmailVerifiedAt.Valid,
 		TOTPEnabled:     u.TotpEnabled,
 		EmailOTPEnabled: u.EmailOtpEnabled,
+		PasskeysEnabled: u.PasskeysEnabled,
 		NotifyNewSignIn: u.NotifyNewSignIn,
 		IsInstanceAdmin: u.IsInstanceAdmin,
 		Disabled:        u.DisabledAt.Valid,
@@ -93,7 +94,8 @@ func (s *userStore) GetUserByID(ctx context.Context, userID uuid.UUID) (service.
 }
 
 func (s *userStore) UpdateUserPassword(ctx context.Context, userID uuid.UUID, passwordHash string) (service.User, error) {
-	u, err := s.queries(ctx).UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{
+	q := s.queries(ctx)
+	u, err := q.UpdateUserPassword(ctx, sqlc.UpdateUserPasswordParams{
 		ID:           toPgUUID(userID),
 		PasswordHash: pgtype.Text{String: passwordHash, Valid: true},
 	})
@@ -101,6 +103,9 @@ func (s *userStore) UpdateUserPassword(ctx context.Context, userID uuid.UUID, pa
 		if errors.Is(err, pgx.ErrNoRows) {
 			return service.User{}, service.ErrUserNotFound
 		}
+		return service.User{}, err
+	}
+	if err := q.HoldPasskeys(ctx, toPgUUID(userID)); err != nil {
 		return service.User{}, err
 	}
 	return toUser(&u), nil

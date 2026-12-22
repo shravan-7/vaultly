@@ -1321,7 +1321,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#205](https://github.com/shravan-7/vaultly/issues/205)
 
 **Acceptance Criteria:**
-- [ ] WebAuthn passkeys as a second factor and as a passwordless sign-in; they count for mandatory two-factor (Slice 4.5)
+- [x] WebAuthn passkeys as a second factor and as a passwordless sign-in; they count for mandatory two-factor (Slice 4.5)
 
 ### Slice 12.3: IP Allowlist
 

@@ -77,6 +77,29 @@ async function errorCode(error: AxiosError): Promise<string | null> {
   return data?.error?.code ?? null;
 }
 
+/**
+ * Run a request that ends every session (swap.ts), asking "Confirm it's you"
+ * between two tries rather than inside one: while a swap is under way, a 401
+ * waits for it, and the dialog's own requests would wait for ever. `request`
+ * must pass on the config it's given.
+ */
+export async function withReverification<T>(
+  request: (noPrompt: AxiosRequestConfig) => Promise<T>,
+): Promise<T> {
+  const noPrompt = { [REVERIFIED]: true } as AxiosRequestConfig;
+  try {
+    return await request(noPrompt);
+  } catch (error) {
+    if ((await errorCode(error as AxiosError)) !== "reverification_required") throw error;
+    try {
+      await promptOnce();
+    } catch {
+      throw error;
+    }
+    return request(noPrompt);
+  }
+}
+
 /** The response-error handler: re-verify, then retry once. */
 export async function onReverifyError(client: AxiosInstance, error: AxiosError): Promise<unknown> {
   const config = error.config as ReverifyConfig | undefined;

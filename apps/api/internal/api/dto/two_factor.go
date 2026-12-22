@@ -23,6 +23,7 @@ type MFAVerifyRequest struct {
 type TwoFactorStatusResponse struct {
 	TOTPEnabled     bool `json:"totpEnabled"`
 	EmailEnabled    bool `json:"emailEnabled"`
+	PasskeysEnabled bool `json:"passkeysEnabled"`
 	BackupCodesLeft int  `json:"backupCodesLeft"`
 }
 
@@ -52,6 +53,13 @@ type TwoFactorCodeRequest struct {
 // TwoFactorConfirmRequest carries the password and a code (or backup code).
 type TwoFactorConfirmRequest struct {
 	Password string `json:"password" validate:"required,max=256"`
+	Code     string `json:"code" validate:"required,max=64"`
+}
+
+// BackupCodesRequest is TwoFactorConfirmRequest without the password for an
+// account that has none (Slice 12.2).
+type BackupCodesRequest struct {
+	Password string `json:"password" validate:"max=256"`
 	Code     string `json:"code" validate:"required,max=64"`
 }
 

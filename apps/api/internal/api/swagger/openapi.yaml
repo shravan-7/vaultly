@@ -647,6 +647,264 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys/signin/begin:
+    post:
+      tags: [Auth]
+      operationId: beginPasskeySignIn
+      summary: Ask for a passkey to sign in
+      description: The options for the browser's navigator.credentials.get (Slice 12.2, ADR-082). It takes no email. The prompt is answered once, within 5 minutes.
+      security: []
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PasskeyPrompt" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys/signin/finish:
+    post:
+      tags: [Auth]
+      operationId: finishPasskeySignIn
+      summary: Sign in with a passkey
+      description: A whole sign-in; no second step follows. 403 when the account must use single sign-on, is disabled, or has a new password that this passkey must follow once as the second step (passkey_needs_password).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyAnswer" }
+      responses:
+        "200":
+          description: Signed in; the refresh cookie is set.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/LoginOK" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/passkey/begin:
+    post:
+      tags: [Auth]
+      operationId: beginPasskeySecondStep
+      summary: Ask for a passkey as the second step
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MFASendCode" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PasskeyPrompt" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/2fa/passkey/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyPasskeySecondStep
+      summary: Complete a two-factor sign-in with a passkey
+      description: Counts as one of the challenge's 5 attempts; 401 when it is spent or expired.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MFAPasskey" }
+      responses:
+        "200":
+          description: Signed in; the refresh cookie is set.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/LoginOK" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys:
+    get:
+      tags: [Auth]
+      operationId: listPasskeys
+      summary: The signed-in person's passkeys
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PasskeyList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys/register/begin:
+    post:
+      tags: [Auth]
+      operationId: beginPasskeyRegistration
+      summary: Ask the browser to make a passkey
+      description: The options for navigator.credentials.create. Needs a recent re-verification (403 reverification_required).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PasskeyPrompt" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys/register/finish:
+    post:
+      tags: [Auth]
+      operationId: finishPasskeyRegistration
+      summary: Add the passkey
+      description: The first second factor brings backup codes, shown once. Every other session ends. Needs a recent re-verification.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyRegister" }
+      responses:
+        "200":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorChanged" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Auth]
+      operationId: renamePasskey
+      summary: Rename a passkey
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyRename" }
+      responses:
+        "204": { description: Renamed. }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Auth]
+      operationId: removePasskey
+      summary: Remove a passkey
+      description: Every other session ends. Needs a recent re-verification. 409 when an owner or admin would be left with no second factor.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorChanged" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys/confirm/begin:
+    post:
+      tags: [Auth]
+      operationId: beginPasskeyConfirm
+      summary: Ask for a passkey to confirm it's you
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PasskeyPrompt" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/auth/passkeys/confirm/finish:
+    post:
+      tags: [Auth]
+      operationId: finishPasskeyConfirm
+      summary: Confirm it's you with a passkey
+      description: A code that works once, for 2 minutes, wherever this account confirms with a two-factor code, such as POST /auth/reverify. 403 passkey_needs_password when the password has changed and this passkey hasn't followed it once as the second step.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasskeyAnswer" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PasskeyConfirmed" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/auth/2fa:
     get:
       tags: [Auth]
@@ -751,14 +1009,14 @@ paths:
       tags: [Auth]
       operationId: regenerateBackupCodes
       summary: Make new backup codes
-      description: Needs the password and a code; the old codes stop working.
+      description: Needs a code, and the password if the account has one; the old codes stop working.
       security:
         - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/TwoFactorConfirm" }
+            schema: { $ref: "#/components/schemas/BackupCodesRequest" }
       responses:
         "200":
           description: OK.
@@ -945,8 +1203,9 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [providers, ssoRequired]
+                    required: [providers, ssoRequired, passkeys]
                     properties:
+                      passkeys: { type: boolean, description: Passkeys work on this instance's address (Slice 12.2). }
                       providers: { type: array, items: { type: string, enum: [github, google, oidc] } }
                       oidcName:
                         type: string
@@ -4025,7 +4284,7 @@ components:
       properties:
         mfaRequired: { type: boolean, const: true }
         mfaToken: { type: string, description: Valid 5 minutes and 5 codes. }
-        methods: { type: array, items: { type: string, enum: [totp, email] } }
+        methods: { type: array, items: { type: string, enum: [totp, email, passkey] } }
     MFAVerifyRequest:
       type: object
       required: [mfaToken, code]
@@ -4038,7 +4297,61 @@ components:
       properties:
         totpEnabled: { type: boolean }
         emailEnabled: { type: boolean }
+        passkeysEnabled: { type: boolean }
         backupCodesLeft: { type: integer }
+    PasskeyPrompt:
+      type: object
+      required: [token, options]
+      properties:
+        token: { type: string, description: Send it back with the answer. }
+        options: { type: object, description: "WebAuthn's PublicKeyCredentialCreationOptionsJSON or PublicKeyCredentialRequestOptionsJSON." }
+    PasskeyAnswer:
+      type: object
+      required: [token, credential]
+      properties:
+        token: { type: string }
+        credential: { type: object, description: "The browser's PublicKeyCredential, as its toJSON() gives it." }
+    PasskeyRegister:
+      type: object
+      required: [token, credential]
+      properties:
+        token: { type: string }
+        credential: { type: object, description: "The browser's PublicKeyCredential, as its toJSON() gives it." }
+        name: { type: string, maxLength: 64, description: What to call it. }
+    PasskeyRename:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+    MFAPasskey:
+      type: object
+      required: [mfaToken, token, credential]
+      properties:
+        mfaToken: { type: string }
+        token: { type: string }
+        credential: { type: object }
+    PasskeyConfirmed:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string }
+    PasskeyList:
+      type: object
+      required: [available, passkeys]
+      properties:
+        available: { type: boolean, description: False when the instance's address is an IP address. }
+        passkeys:
+          type: array
+          items:
+            type: object
+            required: [id, name, synced, needsPassword, createdAt, lastUsedAt]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              synced: { type: boolean, description: Kept by a password manager on the person's devices. }
+              needsPassword: { type: boolean, description: "The password has changed: it signs in alone again after being the second step once." }
+              createdAt: { type: string, format: date-time }
+              lastUsedAt: { type: [string, "null"], format: date-time }
     MFASendCode:
       type: object
       required: [mfaToken]
@@ -4059,6 +4372,12 @@ components:
       type: object
       required: [code]
       properties:
+        code: { type: string }
+    BackupCodesRequest:
+      type: object
+      required: [code]
+      properties:
+        password: { type: string, description: Required unless the account has none. }
         code: { type: string }
     TwoFactorConfirm:
       type: object

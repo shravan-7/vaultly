@@ -59,6 +59,7 @@ type InstanceUser struct {
 	Providers       []string
 	TOTPEnabled     bool
 	EmailOTPEnabled bool
+	PasskeysEnabled bool
 	IsInstanceAdmin bool
 	DisabledAt      *time.Time
 	LastSeenAt      *time.Time

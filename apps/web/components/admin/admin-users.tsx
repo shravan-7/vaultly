@@ -223,6 +223,7 @@ function UserRow({
   const factors = [
     user.totpEnabled && "authenticator",
     user.emailOtpEnabled && "email codes",
+    user.passkeysEnabled && "passkeys",
   ].filter(Boolean);
   const actions: { action: Action; label: string }[] = [];
   if (!self) {
@@ -341,7 +342,7 @@ function confirmDescription(action: Action): string {
     case "enable":
       return "They can sign in again.";
     case "reset":
-      return "Their authenticator, email codes and backup codes are turned off, every session ends, and they're emailed. Check through a channel you already trust that they asked: whoever has their password gets in. Type their email address to confirm.";
+      return "Their authenticator, email codes, passkeys and backup codes stop working, every session ends, and they're emailed. Check through a channel you already trust that they asked: whoever has their password gets in. Type their email address to confirm.";
     case "verify":
       return "A new verification link goes to their address.";
     case "promote":

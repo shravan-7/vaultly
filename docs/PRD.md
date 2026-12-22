@@ -348,6 +348,7 @@ The following documents must be completed **before Milestone 1 coding begins**. 
 
 - **TOTP** — `pquerna/otp`; user scans QR code on setup; 8 single-use backup codes generated once and stored as bcrypt hashes
 - **Email OTP** — 6-digit code, 10-minute TTL, max 5 attempts before a 15-minute lockout; used as TOTP fallback
+- **Passkeys** — WebAuthn; the second step, or a whole sign-in with the device's PIN or biometric (ADR-082)
 - 2FA optional for members and viewers; mandatory for Owners and Admins (ADR-052)
 
 ### 8.4 RBAC Enforcement

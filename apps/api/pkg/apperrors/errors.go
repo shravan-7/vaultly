@@ -29,6 +29,9 @@ const (
 	ErrAccountLocked    ErrorCode = "account_locked"
 	// ErrAccountDisabled: an instance admin disabled the account (Slice 9.3).
 	ErrAccountDisabled ErrorCode = "account_disabled"
+	// ErrPasskeyNeedsPassword: the password changed; the passkey must follow it
+	// once as the second step (Slice 12.2, ADR-082).
+	ErrPasskeyNeedsPassword ErrorCode = "passkey_needs_password"
 	// ErrReverificationRequired: a sensitive action needs the password or a
 	// code again (Slice 4.4, ADR-051).
 	ErrReverificationRequired ErrorCode = "reverification_required"
