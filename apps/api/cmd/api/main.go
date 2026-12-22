@@ -423,7 +423,8 @@ func newVaultExports(db *database.Pool, queue mail.Enqueuer, recorder service.Au
 	}
 	svc := service.NewVaultExportService(&service.VaultExportDeps{
 		Store: postgres.NewVaultExportStore(db), Vaults: postgres.NewVaultStore(db), Audit: recorder,
-		Tx: postgres.NewTransactor(db), Queue: jobs.ExportQueue{Client: queue}, Storage: storage, Keys: ring, Log: log,
+		IPs: service.NewWorkspaceService(postgres.NewWorkspaceStore(db), postgres.NewMembershipStore(db), recorder, postgres.NewTransactor(db)),
+		Tx:  postgres.NewTransactor(db), Queue: jobs.ExportQueue{Client: queue}, Storage: storage, Keys: ring, Log: log,
 	})
 	return vaultExports{svc: svc, files: files}
 }

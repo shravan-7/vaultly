@@ -422,6 +422,18 @@ docker compose run --rm migrate make-admin -email person@example.com
 
 It asks you to type the address back, enables the account if it was disabled, and records it in the instance audit log.
 
+### IP allowlists
+
+A workspace's owner can limit where it's used from, in **Settings → Workspace**. Before anyone relies on it, check that the page shows your real address after "You're connecting from". If it shows your proxy's, set `TRUSTED_PROXIES` to the proxy. List only proxies there: if it covers addresses that people have too, someone may be able to claim another address.
+
+If the owner's own address changed and nobody can get in, remove the workspace's lists from `deploy/`:
+
+```sh
+docker compose run --rm migrate clear-ip-allowlist -workspace acme-corp
+```
+
+The address is the one in the workspace's settings and in the list of workspaces. The command asks you to type it back, and records the change in the workspace's audit log.
+
 ## 13. Webhooks
 
 Owners and admins can send a workspace's events to their own URLs
@@ -681,7 +693,7 @@ docker run --rm -i --entrypoint /usr/local/bin/migrate \
 
 In that order: the later file's `DATABASE_URL`, the owner's, is used. This leaves the vault export files out; people can make them again.
 
-The other `migrate` commands in this guide (`rotate-keys`, `reset-2fa`, `make-admin`) run the same way; `reset-2fa` also needs `-e APP_WEB_URL=https://vault.example.com`.
+The other `migrate` commands in this guide (`rotate-keys`, `reset-2fa`, `make-admin`, `clear-ip-allowlist`) run the same way; `reset-2fa` also needs `-e APP_WEB_URL=https://vault.example.com`.
 
 ### Monitoring
 

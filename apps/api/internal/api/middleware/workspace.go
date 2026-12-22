@@ -63,6 +63,8 @@ func WorkspaceScopeFromContext(ctx context.Context) (WorkspaceScope, error) {
 //   - no such (or deleted) workspace → 404 not_found
 //   - a workspace they aren't (or are no longer) a member of → 403
 //     workspace_access_denied
+//   - a member, but from an address the workspace doesn't allow → 403
+//     ip_not_allowed (ADR-083)
 func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +95,7 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 				return
 			}
 
-			ws, err := authz.Authorize(r.Context(), userID, workspaceID)
+			ws, err := authorizeCaller(r.Context(), authz, userID, workspaceID)
 			if err != nil {
 				appErr := httperr.FromService(err, "Failed to verify workspace access.")
 				if appErr.HTTPStatus >= http.StatusInternalServerError {
@@ -112,10 +114,19 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 			}
 			ctx = service.WithActor(ctx, a)
 			ctx = WithRecheck(ctx, func(ctx context.Context) (bool, error) {
-				now, err := authz.Authorize(ctx, userID, workspaceID)
+				now, err := authorizeCaller(ctx, authz, userID, workspaceID)
 				return err == nil && now.Role == ws.Role, err
 			})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// authorizeCaller authorizes a person or, with a service token, a service
+// account, whose IP allowlist is another (ADR-083).
+func authorizeCaller(ctx context.Context, authz WorkspaceAuthorizer, userID, workspaceID uuid.UUID) (service.Workspace, error) {
+	if _, ok := ServiceTokenFromContext(ctx); ok {
+		ctx = service.AsServiceAccount(ctx)
+	}
+	return authz.Authorize(ctx, userID, workspaceID)
 }

@@ -27,6 +27,7 @@ import {
   useRenameWorkspace,
 } from "@/lib/workspace/hooks";
 import { WORKSPACE_NAME_MAX, type Workspace } from "@/types";
+import { IPAllowlistSettings } from "./ip-allowlist";
 import { TransferOwnership } from "./transfer-ownership";
 
 const renameSchema = z.object({
@@ -174,6 +175,10 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
           </p>
         </form>
       </section>
+
+      {(manage || workspace.role === "admin") && (
+        <IPAllowlistSettings workspace={workspace} editable={manage} />
+      )}
 
       {workspace.role === "owner" && <TransferOwnership workspace={workspace} />}
 

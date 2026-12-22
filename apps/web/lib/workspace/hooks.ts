@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { workspaceService, type CreateWorkspaceInput } from "@/services/workspaces";
-import type { ApiResponse, Workspace, WorkspaceRole } from "@/types";
+import type { ApiResponse, IPAllowlist, Workspace, WorkspaceRole } from "@/types";
 import {
   WORKSPACES_QUERY_KEY,
   forgetWorkspace,
@@ -50,6 +50,24 @@ export function useMembers(workspaceId: string | null | undefined) {
     queryKey: workspaceScopedKey(workspaceId, "members"),
     queryFn: () => workspaceService.members(workspaceId as string),
     enabled: !!workspaceId,
+  });
+}
+
+/** Where the workspace may be used from (owner and admins; Slice 12.3). */
+export function useIPAllowlist(workspaceId: string) {
+  return useQuery({
+    queryKey: workspaceScopedKey(workspaceId, "ip-allowlist"),
+    queryFn: () => workspaceService.ipAllowlist(workspaceId),
+  });
+}
+
+export function useSetIPAllowlist(workspaceId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (list: Omit<IPAllowlist, "yourIp">) =>
+      workspaceService.setIPAllowlist(workspaceId, list),
+    onSuccess: (saved) =>
+      queryClient.setQueryData(workspaceScopedKey(workspaceId, "ip-allowlist"), saved),
   });
 }
 

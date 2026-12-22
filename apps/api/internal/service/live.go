@@ -119,7 +119,7 @@ func (a *liveAudit) Record(ctx context.Context, e *AuditEvent) error {
 			return nil
 		}
 		fallthrough
-	case AuditOwnershipTransferred, AuditWorkspaceDeleted:
+	case AuditOwnershipTransferred, AuditWorkspaceDeleted, AuditWorkspaceIPAllowlistChanged:
 		publishAfterCommit(ctx, a.live, &LiveEvent{Workspace: &workspace, Close: true})
 	}
 	return nil

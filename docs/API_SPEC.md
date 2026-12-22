@@ -710,6 +710,7 @@ Before a sensitive action, the session must have confirmed it's the account's ow
 Gated actions:
 - `DELETE /workspaces/{id}`
 - `POST /workspaces/{id}/transfer`
+- `PUT /workspaces/{id}/ip-allowlist` (Slice 12.3)
 - `GET /audit-logs/export`
 - `GET /vault-access/export`
 - `POST /users/me/password`, `POST /users/me/email` and `DELETE /users/me` (Slice 7.2)
@@ -958,6 +959,32 @@ its name and slug are freed.
 
 ---
 
+### GET, PUT /workspaces/:id/ip-allowlist
+
+**Role:** owner and admins to read, the owner to change (Slice 12.3, ADR-083)
+
+Where the workspace may be used from: a list for people and one for service
+accounts, up to 100 addresses or CIDR ranges each. An empty list means
+anywhere. `PUT` replaces both, and both are required. It needs a recent
+re-verification and applies at once.
+
+```json
+{ "people": ["203.0.113.0/24"], "serviceAccounts": ["198.51.100.4", "2001:db8::/32"] }
+```
+
+**Response `200`:** the lists as stored (an address becomes `/32` or `/128`),
+and `yourIp`, the caller's address as the server sees it.
+
+From any other address, everything in the workspace answers **403**
+`ip_not_allowed`. `GET /workspaces` still lists it, with `"ipAllowed": false`
+and counts of 0.
+
+**Errors:** `validation_error` (an invalid range, more than 100, or `people`
+leaves out the address you're connecting from), `forbidden`,
+`reverification_required`, `not_found`
+
+---
+
 ### Workspace-scoped requests
 
 Endpoints that act inside a workspace (vaults, secrets, share links, audit
@@ -968,6 +995,7 @@ logs) require `X-Workspace-ID`:
 | Header missing or not a UUID      | `400 bad_request`       |
 | No such workspace, or deleted     | `404 not_found`         |
 | You are not (or no longer) a member | `403 workspace_access_denied` |
+| Not from an address the workspace allows | `403 ip_not_allowed` |
 
 ---
 
@@ -2622,7 +2650,7 @@ endpoint that changes or removes an entry. The operator can set a retention
 daily expiry job), `secret.purged` (system: deleted for good after
 `TRASH_RETENTION_DAYS` in the trash), `secret.version_viewed`,
 `secret.version_restored`, `secret.version_labeled`, `vault.created`,
-`vault.updated`, `vault.deleted`, `workspace.created`, `workspace.renamed`,
+`vault.updated`, `vault.deleted`, `workspace.created`, `workspace.renamed`, `workspace.ip_allowlist_changed`,
 `workspace.deleted`, `share_link.created`, `share_link.viewed`,
 `share_link.revoked`, `share_link.unlocked`, `share_link.unlock_failed`.
 `secret.deleted` carries `revokedShareLinks` when trashing revoked links.

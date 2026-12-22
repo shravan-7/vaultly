@@ -497,6 +497,10 @@ func mountWorkspaceManagement(r chi.Router, h *Handlers, g gates) {
 			r.Get("/", h.Workspace.Get)
 			r.Patch("/", h.Workspace.Update)
 			r.With(g.reverified).Delete("/", h.Workspace.Delete)
+			// Where it may be used from (Slice 12.3, ADR-083). Widening it
+			// opens a door, so it needs recent re-verification.
+			r.Get("/ip-allowlist", h.Workspace.IPAllowlist)
+			r.With(g.reverified).Put("/ip-allowlist", h.Workspace.SetIPAllowlist)
 			// Any member sees who else is in the workspace (Slice 2.3).
 			r.Get("/members", h.Workspace.Members)
 			// Managing them (Slice 2.6): change a role or remove someone.

@@ -2,6 +2,7 @@ import { apiClient } from "./api-client";
 import { reverifyWith } from "@/lib/auth/reverify";
 import type {
   ApiResponse,
+  IPAllowlist,
   Invite,
   InviteView,
   Member,
@@ -49,6 +50,23 @@ export const workspaceService = {
 
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/workspaces/${id}`);
+  },
+
+  /** Where it may be used from (owner and admins; Slice 12.3). */
+  async ipAllowlist(id: string): Promise<IPAllowlist> {
+    const response = await apiClient.get<ApiResponse<IPAllowlist>>(
+      `/workspaces/${id}/ip-allowlist`,
+    );
+    return response.data.data as IPAllowlist;
+  },
+
+  /** Replace both lists (owner). */
+  async setIPAllowlist(id: string, list: Omit<IPAllowlist, "yourIp">): Promise<IPAllowlist> {
+    const response = await apiClient.put<ApiResponse<IPAllowlist>>(
+      `/workspaces/${id}/ip-allowlist`,
+      list,
+    );
+    return response.data.data as IPAllowlist;
   },
 
   /** The workspace's open invitations, newest first (owner and admins). */

@@ -28,6 +28,10 @@ func (s *exportGetStore) Get(_ context.Context, id uuid.UUID) (VaultExport, erro
 	return s.e, nil
 }
 
+type anyIP struct{}
+
+func (anyIP) CheckIP(context.Context, uuid.UUID) error { return nil }
+
 // A local download link is valid for its hour only, for its export only,
 // and while the export is ready and kept (Slice 6.6).
 func TestVaultExport_SignedLinks(t *testing.T) {
@@ -36,7 +40,7 @@ func TestVaultExport_SignedLinks(t *testing.T) {
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	e := VaultExport{ID: uuid.New(), Status: ExportReady, ExpiresAt: now.Add(ExportRetention), StorageKey: "exports/x.zip"}
 	store := &exportGetStore{e: e}
-	svc := NewVaultExportService(&VaultExportDeps{Store: store, Keys: ring})
+	svc := NewVaultExportService(&VaultExportDeps{Store: store, Keys: ring, IPs: anyIP{}})
 	svc.now = func() time.Time { return now }
 
 	expires := now.Add(ExportLinkTTL)

@@ -24,6 +24,8 @@ type WorkspaceService interface {
 	Get(ctx context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error)
 	Rename(ctx context.Context, userID, workspaceID uuid.UUID, name string) (service.Workspace, error)
 	Delete(ctx context.Context, userID, workspaceID uuid.UUID) error
+	GetIPAllowlist(ctx context.Context, userID, workspaceID uuid.UUID) (service.IPAllowlist, error)
+	SetIPAllowlist(ctx context.Context, userID, workspaceID uuid.UUID, people, serviceAccounts []string) (service.IPAllowlist, error)
 	ListMembers(ctx context.Context, userID, workspaceID uuid.UUID, role service.WorkspaceRole, limit, offset int) (service.MemberPage, error)
 }
 
@@ -52,6 +54,7 @@ func toWorkspaceResponse(ws *service.Workspace) dto.WorkspaceResponse {
 		SecretCount: ws.SecretCount,
 		CreatedAt:   formatTime(ws.CreatedAt),
 		UpdatedAt:   formatTime(ws.UpdatedAt),
+		IPAllowed:   !ws.IPBlocked,
 	}
 }
 
@@ -151,6 +154,45 @@ func (h *WorkspaceHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, toWorkspaceResponse(&ws))
+}
+
+// IPAllowlist handles GET /workspaces/{id}/ip-allowlist (Slice 12.3).
+func (h *WorkspaceHandler) IPAllowlist(w http.ResponseWriter, r *http.Request) {
+	h.ipAllowlist(w, r, func(ctx context.Context, userID, id uuid.UUID) (service.IPAllowlist, error) {
+		return h.workspaces.GetIPAllowlist(ctx, userID, id)
+	})
+}
+
+// SetIPAllowlist handles PUT /workspaces/{id}/ip-allowlist: replace both
+// lists.
+func (h *WorkspaceHandler) SetIPAllowlist(w http.ResponseWriter, r *http.Request) {
+	var req dto.IPAllowlistRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	h.ipAllowlist(w, r, func(ctx context.Context, userID, id uuid.UUID) (service.IPAllowlist, error) {
+		return h.workspaces.SetIPAllowlist(ctx, userID, id, *req.People, *req.ServiceAccounts)
+	})
+}
+
+func (h *WorkspaceHandler) ipAllowlist(w http.ResponseWriter, r *http.Request, do func(ctx context.Context, userID, id uuid.UUID) (service.IPAllowlist, error)) {
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Workspace")
+	if !ok {
+		return
+	}
+	l, err := do(r.Context(), userID, id)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to load or change the IP allowlist."))
+		return
+	}
+	response.Success(w, http.StatusOK, dto.IPAllowlistResponse{
+		People: service.IPRangeStrings(l.People), ServiceAccounts: service.IPRangeStrings(l.ServiceAccounts),
+		YourIP: middleware.ClientIPFromContext(r.Context()),
+	})
 }
 
 // Delete handles DELETE /workspaces/{id}: soft delete.

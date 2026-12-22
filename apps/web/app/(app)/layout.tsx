@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { IpGate } from "@/components/account/ip-gate";
 import { ReverifyDialog } from "@/components/account/reverify-dialog";
 import { SessionBootstrap } from "@/components/auth/session-bootstrap";
 import { SsoLinkGate } from "@/components/account/sso-link-gate";
@@ -65,7 +66,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
  admins a second factor (Slice 4.5). */}
               <SsoLinkGate>
                 <VerificationGate>
-                  <TwoFactorGate>{children}</TwoFactorGate>
+                  <IpGate>
+                    <TwoFactorGate>{children}</TwoFactorGate>
+                  </IpGate>
                 </VerificationGate>
               </SsoLinkGate>
             </main>

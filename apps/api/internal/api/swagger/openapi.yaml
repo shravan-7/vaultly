@@ -1844,6 +1844,70 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/workspaces/{id}/ip-allowlist:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Workspaces]
+      operationId: getIPAllowlist
+      summary: Where the workspace may be used from
+      description: Slice 12.3, ADR-083. Owners and admins.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The two lists. An empty one is anywhere.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/IPAllowlist" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    put:
+      tags: [Workspaces]
+      operationId: setIPAllowlist
+      summary: Limit where the workspace may be used from
+      description: |
+        Owner only, after recent re-verification. Replaces both lists; both
+        are required, and an empty one is anywhere. 400 validation_error for
+        an invalid range, or when `people` leaves out the address the request
+        comes from. It applies at once. Audited as
+        workspace.ip_allowlist_changed.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [people, serviceAccounts]
+              properties:
+                people: { $ref: "#/components/schemas/IPRanges" }
+                serviceAccounts: { $ref: "#/components/schemas/IPRanges" }
+      responses:
+        "200":
+          description: The lists as stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/IPAllowlist" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/workspaces/{id}/transfer:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -2404,6 +2468,7 @@ paths:
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "410":
           description: The link is invalid or expired (export_link_invalid).
           content:
@@ -4129,6 +4194,8 @@ components:
         transferring a workspace, the CSV exports) needs `POST
         /auth/reverify` first (ADR-051). `two_factor_required`: an owner or
         admin without a second factor must turn one on first (ADR-052).
+        `ip_not_allowed`: a member, but the workspace can't be used from
+        this address (ADR-083).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -4403,9 +4470,22 @@ components:
         message: { type: string }
         user: { $ref: "#/components/schemas/UserResponse" }
 
+    IPRanges:
+      type: array
+      maxItems: 100
+      items: { type: string, example: 203.0.113.0/24, description: An IPv4 or IPv6 address or CIDR range. }
+
+    IPAllowlist:
+      type: object
+      required: [people, serviceAccounts, yourIp]
+      properties:
+        people: { $ref: "#/components/schemas/IPRanges" }
+        serviceAccounts: { $ref: "#/components/schemas/IPRanges" }
+        yourIp: { type: string, description: The address this request came from, as the server sees it. }
+
     Workspace:
       type: object
-      required: [id, name, slug, type, role, ownerId, logoUrl, vaultCount, secretCount, createdAt, updatedAt]
+      required: [id, name, slug, type, role, ownerId, logoUrl, vaultCount, secretCount, createdAt, updatedAt, ipAllowed]
       properties:
         id: { type: string, format: uuid }
         name: { type: string, maxLength: 64 }
@@ -4424,6 +4504,7 @@ components:
         secretCount: { type: integer, description: Live secrets in the workspace. }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        ipAllowed: { type: boolean, description: "The caller can use it from their address (Slice 12.3). When false, the counts are 0 and its routes answer 403 ip_not_allowed." }
 
     Member:
       type: object

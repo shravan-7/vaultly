@@ -1328,7 +1328,7 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#206](https://github.com/shravan-7/vaultly/issues/206)
 
 **Acceptance Criteria:**
-- [ ] A workspace can be limited to IP ranges, for people and service accounts separately; the trusted-proxy rules decide the client IP (ADR-020)
+- [x] A workspace can be limited to IP ranges, for people and service accounts separately; the trusted-proxy rules decide the client IP (ADR-020)
 
 ### Slice 12.4: Assurance
 

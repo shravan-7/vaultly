@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"net/netip"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -37,13 +38,14 @@ func (s *workspaceStore) queries(ctx context.Context) *sqlc.Queries {
 
 func toWorkspace(w *sqlc.Workspace) service.Workspace {
 	ws := service.Workspace{
-		ID:        uuid.UUID(w.ID.Bytes),
-		Name:      w.Name,
-		Slug:      w.Slug,
-		Type:      string(w.Type),
-		OwnerID:   uuid.UUID(w.OwnerID.Bytes),
-		CreatedAt: w.CreatedAt.Time,
-		UpdatedAt: w.UpdatedAt.Time,
+		ID:          uuid.UUID(w.ID.Bytes),
+		Name:        w.Name,
+		Slug:        w.Slug,
+		Type:        string(w.Type),
+		OwnerID:     uuid.UUID(w.OwnerID.Bytes),
+		CreatedAt:   w.CreatedAt.Time,
+		UpdatedAt:   w.UpdatedAt.Time,
+		IPAllowlist: service.IPAllowlist{People: w.PeopleIpRanges, ServiceAccounts: w.ServiceAccountIpRanges},
 	}
 	if w.LogoUrl.Valid {
 		logo := w.LogoUrl.String
@@ -97,6 +99,7 @@ func (s *workspaceStore) ListForMember(ctx context.Context, userID uuid.UUID) ([
 		out[i] = toWorkspace(&sqlc.Workspace{
 			ID: r.ID, Name: r.Name, Slug: r.Slug, Type: r.Type, OwnerID: r.OwnerID,
 			LogoUrl: r.LogoUrl, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
+			PeopleIpRanges: r.PeopleIpRanges, ServiceAccountIpRanges: r.ServiceAccountIpRanges,
 		})
 		out[i].VaultCount, out[i].SecretCount = int(r.VaultCount), int(r.SecretCount)
 		out[i].Role = service.WorkspaceRole(r.MemberRole)
@@ -113,6 +116,35 @@ func (s *workspaceStore) GetByID(ctx context.Context, id uuid.UUID) (service.Wor
 		return service.Workspace{}, err
 	}
 	return toWorkspace(&w), nil
+}
+
+func (s *workspaceStore) GetBySlug(ctx context.Context, slug string) (service.Workspace, error) {
+	w, err := s.queries(ctx).GetWorkspaceBySlug(ctx, slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.Workspace{}, service.ErrWorkspaceNotFound
+	}
+	if err != nil {
+		return service.Workspace{}, err
+	}
+	return toWorkspace(&w), nil
+}
+
+func (s *workspaceStore) SetIPAllowlist(ctx context.Context, id uuid.UUID, l *service.IPAllowlist) error {
+	n, err := s.queries(ctx).SetWorkspaceIPRanges(ctx, sqlc.SetWorkspaceIPRangesParams{
+		ID: toPgUUID(id), People: orEmpty(l.People), ServiceAccounts: orEmpty(l.ServiceAccounts),
+	})
+	if err == nil && n == 0 {
+		return service.ErrWorkspaceNotFound
+	}
+	return err
+}
+
+// orEmpty is ranges, or an empty list for nil, which would be NULL.
+func orEmpty(ranges []netip.Prefix) []netip.Prefix {
+	if ranges == nil {
+		return []netip.Prefix{}
+	}
+	return ranges
 }
 
 func (s *workspaceStore) CountContents(ctx context.Context, id, viewerID uuid.UUID) (vaults, secrets int, err error) {

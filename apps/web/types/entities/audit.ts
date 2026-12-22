@@ -82,6 +82,7 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "workspace.renamed",
       "workspace.deleted",
       "workspace.ownership_transferred",
+      "workspace.ip_allowlist_changed",
     ],
   },
   {

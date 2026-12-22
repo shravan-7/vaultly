@@ -136,6 +136,29 @@ func TestResolveClientIP(t *testing.T) {
 	}
 }
 
+// What a client puts in X-Forwarded-For never decides its address, whatever
+// the proxy does with it (ADR-083).
+func TestResolveClientIP_ClientCantChoose(t *testing.T) {
+	loopback, err := ParseTrustedProxies(nil)
+	require.NoError(t, err)
+	for name, c := range map[string]struct {
+		lines []string
+		want  string
+	}{
+		"the proxy adds a line of its own": {[]string{"10.0.0.1", "203.0.113.5"}, "203.0.113.5"},
+		"the proxy writes ip:port":         {[]string{"10.0.0.1, 203.0.113.5:4711"}, "203.0.113.5"},
+		"and with IPv6":                    {[]string{"10.0.0.1, [2001:db8::1]:4711"}, "2001:db8::1"},
+		"the proxy writes no address":      {[]string{"10.0.0.1, unknown"}, "127.0.0.1"},
+	} {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+		req.RemoteAddr = "127.0.0.1:4000"
+		for _, l := range c.lines {
+			req.Header.Add("X-Forwarded-For", l)
+		}
+		assert.Equal(t, c.want, resolveClientIP(req, loopback), name)
+	}
+}
+
 // RealIP must store the resolved IP in the request context so handlers read one
 // spoof-resistant value via ClientIPFromContext.
 func TestRealIP_StoresResolvedIPInContext(t *testing.T) {

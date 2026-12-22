@@ -321,6 +321,9 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 		return apperrors.Forbidden("You don't have permission to do that.")
 	case errors.Is(err, service.ErrWorkspaceForbidden):
 		return apperrors.New(apperrors.ErrWorkspaceAccessDenied, "You don't have access to this workspace.", http.StatusForbidden)
+	case errors.As(err, new(*service.IPNotAllowedError)), errors.As(err, new(*service.InvalidIPRangeError)),
+		errors.Is(err, service.ErrIPAllowlistLocksOut), errors.Is(err, service.ErrTooManyIPRanges):
+		return fromIPAllowlistError(err)
 	case errors.Is(err, service.ErrWorkspaceSlugTaken):
 		return apperrors.Conflict("That workspace address is already taken.").WithField("slug")
 	case errors.Is(err, service.ErrWorkspaceNameTaken):
@@ -336,6 +339,33 @@ func fromWorkspaceError(err error) *apperrors.AppError {
 			service.WorkspaceSlugMinLen, service.WorkspaceSlugMaxLen), "slug")
 	default:
 		return nil
+	}
+}
+
+// fromIPAllowlistError maps the IP allowlist errors (Slice 12.3, ADR-083).
+func fromIPAllowlistError(err error) *apperrors.AppError {
+	var (
+		blocked *service.IPNotAllowedError
+		bad     *service.InvalidIPRangeError
+	)
+	switch {
+	case errors.As(err, &blocked):
+		from := "an unknown address"
+		if blocked.IP != "" {
+			from = blocked.IP
+		}
+		return apperrors.New(apperrors.ErrIPNotAllowed,
+			"This workspace can't be used from your network. You're connecting from "+from+".", http.StatusForbidden)
+	case errors.As(err, &bad):
+		field := "people"
+		if bad.ServiceAccounts {
+			field = "serviceAccounts"
+		}
+		return apperrors.ValidationError(fmt.Sprintf("%q isn't an IP address or range, like 203.0.113.0/24.", bad.Value), field)
+	case errors.Is(err, service.ErrTooManyIPRanges):
+		return apperrors.ValidationError(fmt.Sprintf("A list can have %d ranges.", service.MaxIPRanges), "")
+	default:
+		return apperrors.ValidationError("This list would lock you out: add the address you're connecting from.", "people")
 	}
 }
 

@@ -54,6 +54,31 @@ func (s *WorkspaceStore) conflict(id, ownerID uuid.UUID, name, slug string) erro
 	return nil
 }
 
+// GetBySlug returns the live workspace with slug.
+func (s *WorkspaceStore) GetBySlug(_ context.Context, slug string) (service.Workspace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id := range s.rows {
+		if w := s.rows[id]; w.Slug == slug && !s.deleted[id] {
+			return w, nil
+		}
+	}
+	return service.Workspace{}, service.ErrWorkspaceNotFound
+}
+
+// SetIPAllowlist replaces the workspace's ranges.
+func (s *WorkspaceStore) SetIPAllowlist(_ context.Context, id uuid.UUID, l *service.IPAllowlist) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.rows[id]
+	if !ok || s.deleted[id] {
+		return service.ErrWorkspaceNotFound
+	}
+	w.IPAllowlist = *l
+	s.rows[id] = w
+	return nil
+}
+
 func (s *WorkspaceStore) Create(_ context.Context, ownerID uuid.UUID, name, slug string) (service.Workspace, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

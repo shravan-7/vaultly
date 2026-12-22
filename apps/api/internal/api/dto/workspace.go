@@ -29,6 +29,25 @@ type WorkspaceResponse struct {
 	SecretCount int     `json:"secretCount"`
 	CreatedAt   string  `json:"createdAt"`
 	UpdatedAt   string  `json:"updatedAt"`
+	// IPAllowed: the caller can use it from the address they're at (Slice
+	// 12.3).
+	IPAllowed bool `json:"ipAllowed"`
+}
+
+// IPAllowlistRequest is the PUT /workspaces/{id}/ip-allowlist body. Both are
+// needed: an empty list is "anywhere", which mustn't happen by leaving one
+// out.
+type IPAllowlistRequest struct {
+	People          *[]string `json:"people" validate:"required"`
+	ServiceAccounts *[]string `json:"serviceAccounts" validate:"required"`
+}
+
+// IPAllowlistResponse is where a workspace may be used from, and the
+// caller's own address as the server sees it.
+type IPAllowlistResponse struct {
+	People          []string `json:"people"`
+	ServiceAccounts []string `json:"serviceAccounts"`
+	YourIP          string   `json:"yourIp"`
 }
 
 // UpdateMemberRoleRequest is the PATCH /workspaces/{id}/members/{uid}/role

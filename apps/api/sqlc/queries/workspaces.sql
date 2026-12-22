@@ -77,3 +77,17 @@ SET deleted_at = now(),
 WHERE id = @id
   AND owner_id = @owner_id
   AND deleted_at IS NULL;
+
+-- name: SetWorkspaceIPRanges :execrows
+UPDATE workspaces
+SET people_ip_ranges = @people,
+    service_account_ip_ranges = @service_accounts,
+    updated_at = now()
+WHERE id = @id
+  AND deleted_at IS NULL;
+
+-- name: GetWorkspaceBySlug :one
+SELECT *
+FROM workspaces
+WHERE slug = @slug
+  AND deleted_at IS NULL;

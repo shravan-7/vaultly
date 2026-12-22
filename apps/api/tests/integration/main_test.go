@@ -442,7 +442,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 	exportQueue := &exportQueueStub{}
 	exportSvc := service.NewVaultExportService(&service.VaultExportDeps{
-		Store: postgres.NewVaultExportStore(dbPool), Vaults: vaultStore, Audit: auditStore, Tx: transactor,
+		Store: postgres.NewVaultExportStore(dbPool), Vaults: vaultStore, IPs: workspaceSvc, Audit: auditStore, Tx: transactor,
 		Queue: exportQueue, Storage: exportFiles, Keys: secretCipher, Log: logger,
 	})
 	memberSvc := service.NewMemberService(&service.MemberDeps{

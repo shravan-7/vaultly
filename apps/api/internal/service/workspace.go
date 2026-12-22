@@ -53,6 +53,9 @@ type Workspace struct {
 	SecretCount int
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	IPAllowlist IPAllowlist
+	// IPBlocked: List found that the caller can't use it from where they are.
+	IPBlocked bool
 }
 
 // WorkspaceStore is the persistence port for workspaces. Rename and SoftDelete
@@ -77,6 +80,11 @@ type WorkspaceStore interface {
 	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
 	// SoftDelete marks a live owned workspace deleted, or ErrWorkspaceNotFound.
 	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error
+	// GetBySlug is GetByID by address.
+	GetBySlug(ctx context.Context, slug string) (Workspace, error)
+	// SetIPAllowlist replaces a live workspace's ranges, or
+	// ErrWorkspaceNotFound.
+	SetIPAllowlist(ctx context.Context, id uuid.UUID, l *IPAllowlist) error
 	// SetOwner moves owner_id from ownerID to newOwnerID on a live workspace
 	// (Slice 2.7), or ErrWorkspaceNotFound; ErrWorkspaceNameTaken if the new
 	// owner already owns a live workspace with this name.
@@ -157,14 +165,22 @@ func (s *WorkspaceService) Create(ctx context.Context, ownerID uuid.UUID, name, 
 	return Workspace{}, fmt.Errorf("generate a free slug for %q: %w", base, ErrWorkspaceSlugTaken)
 }
 
-// List returns the caller's workspaces.
+// List returns the caller's workspaces. One they can't use from their address
+// is marked IPBlocked, and says nothing of what's in it.
 func (s *WorkspaceService) List(ctx context.Context, userID uuid.UUID) ([]Workspace, error) {
-	return s.store.ListForMember(ctx, userID)
+	list, err := s.store.ListForMember(ctx, userID)
+	for i := range list {
+		if ws := &list[i]; ws.IPAllowlist.check(ctx) != nil {
+			ws.IPBlocked, ws.VaultCount, ws.SecretCount = true, 0, 0
+		}
+	}
+	return list, err
 }
 
 // Authorize returns the workspace, with the caller's Role, if userID is a
 // live member; ErrWorkspaceNotFound if it doesn't exist (or is deleted), and
-// ErrWorkspaceForbidden if they aren't a member. It is the single membership
+// ErrWorkspaceForbidden if they aren't a member; an IPNotAllowedError if they
+// are, but not from this address (ADR-083). It is the single membership
 // check: both the /workspaces/{id} routes and the X-Workspace-ID middleware
 // go through it (ADR-041).
 func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
@@ -177,6 +193,9 @@ func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uu
 		return Workspace{}, ErrWorkspaceForbidden
 	}
 	if err != nil {
+		return Workspace{}, err
+	}
+	if err := ws.IPAllowlist.check(ctx); err != nil {
 		return Workspace{}, err
 	}
 	ws.Role = m.Role
