@@ -323,7 +323,14 @@ For a leaked key, also treat the backups made before the rotation as exposed, an
 
 ### Keeping the master key in a KMS
 
-Instead of the key itself, `.env` can hold one that only AWS KMS, Google Cloud KMS or HashiCorp Vault can open. A stolen `.env`, even with a copy of the database, then opens nothing. The API and worker ask the provider once, when they start, and keep the key in memory: the provider must be up for a restart, not in between. [SECURITY.md](SECURITY.md) §2.2e says what this protects against and what it doesn't.
+Instead of the key itself, `.env` can hold one that only AWS KMS, Google Cloud KMS or HashiCorp Vault can open. Then the right to use the provider's key is what opens the secrets, and you can log it and take it away.
+
+- **Best, a machine or pod identity:** a stolen `.env`, even with a copy of the database, opens nothing.
+- **With a credential stored in `.env`** (an AWS access key, a Vault token): whoever steals the file can use it, and opens the secrets if they have the database too, until you revoke it.
+
+The API and worker ask the provider once, when they start, and keep the key in memory. So do `rotate-keys`, `restore` and **every backup**: while the provider is down, or its token has expired, the app runs on but the nightly backup fails. Watch that job.
+
+[SECURITY.md](SECURITY.md) §2.2e says what this protects against and what it doesn't.
 
 > **The provider's key becomes the one thing you can't lose.** If it is deleted, the secrets are gone, and so are the backups. Turn on deletion protection, and test a restore.
 
@@ -332,7 +339,7 @@ Instead of the key itself, `.env` can hold one that only AWS KMS, Google Cloud K
    | Provider | The key | Its name, for `-key` | What it needs | In `.env` |
    | --- | --- | --- | --- | --- |
    | `awskms` | A symmetric KMS key | Its ARN: `arn:aws:kms:eu-west-1:111122223333:key/...` | `kms:Encrypt`, `kms:Decrypt` | `AWS_KMS_ACCESS_KEY_ID` and `AWS_KMS_SECRET_ACCESS_KEY`; nothing on a machine with a role (on EC2, containers need a metadata hop limit of 2) |
-   | `gcpkms` | A symmetric Cloud KMS key | `projects/P/locations/L/keyRings/R/cryptoKeys/K` | `roles/cloudkms.cryptoKeyEncrypterDecrypter` | `GOOGLE_APPLICATION_CREDENTIALS`; nothing on a machine with a service account |
+   | `gcpkms` | A symmetric Cloud KMS key | `projects/P/locations/L/keyRings/R/cryptoKeys/K` | `roles/cloudkms.cryptoKeyEncrypterDecrypter` | `GOOGLE_APPLICATION_CREDENTIALS`; nothing on a machine with a service account, whose access scopes include `cloud-platform` or `cloudkms` (a Compute Engine VM's default ones don't) |
    | `vault` | `vault write -f transit/keys/vaultly` | `transit/vaultly` | `update` on `transit/encrypt/vaultly` and `transit/decrypt/vaultly` | `VAULT_ADDR`, and `VAULT_TOKEN` or `VAULT_TOKEN_FILE` |
 
    A setting that names a file needs that file in the containers. In `docker-compose.override.yml`, readable by user 65532:
@@ -344,6 +351,8 @@ Instead of the key itself, `.env` can hold one that only AWS KMS, Google Cloud K
      worker: *kms
      migrate: *kms
    ```
+
+   Compose takes a variable from your shell before `.env`. If you use Vault's or AWS's own tools there, unset `VAULT_ADDR`, `VAULT_TOKEN` and the `AWS_` ones before `docker compose up`.
 
    A Vault token must still be valid at the next restart: use a periodic one that something renews, or a file Vault Agent keeps fresh.
 
@@ -646,7 +655,7 @@ After changing a Secret, restart the pods: `kubectl -n vaultly rollout restart d
 
 - **Stored credentials** (`VAULT_TOKEN`, `AWS_KMS_ACCESS_KEY_ID` and `AWS_KMS_SECRET_ACCESS_KEY`) go in the Secret `vaultly-app`.
 
-`seal-key` and `rotate-keys` run from any machine that reaches the provider, or the database, as for a restore below; there, sign in with credentials of your own.
+`seal-key` and `rotate-keys` run from any machine that reaches the provider, or the database, as for a restore below; there, sign in with credentials of your own (for Google, a service account's: a personal `gcloud` login hasn't been tested).
 
 ### Backups
 

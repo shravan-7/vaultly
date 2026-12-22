@@ -58,6 +58,12 @@ refuses "config.TRUSTED_PROXIES is required" --set url=https://vault.example.com
 		case $t in web | migrate) want=0 ;; *) want=3 ;; esac
 		[ "$got" = "$want" ] || fail "$t: $got of $want parts of the key provider's sign-in"
 	done
+	# The backup job reads each of them from where the API does.
+	out=$(helm template vaultly "$chart" $ok $kms --set config.AWS_KMS_ACCESS_KEY_ID=x --show-only templates/backup.yaml)
+	for want in "configMapKeyRef: { name: vaultly, key: AWS_KMS_ACCESS_KEY_ID }" "configMapKeyRef: { name: vaultly, key: VAULT_K8S_ROLE }" \
+		"secretKeyRef: { name: vaultly-app, key: AWS_KMS_SECRET_ACCESS_KEY, optional: true }"; do
+		echo "$out" | grep -qF "$want" || fail "the backup job lacks $want"
+	done
 	# With a bucket there's no volume to share.
 	if helm template vaultly "$chart" $ok --set exports.storage=s3 | grep -q PersistentVolumeClaim; then
 		fail "a volume with exports.storage=s3"

@@ -1,9 +1,11 @@
 package keyprovider
 
 import (
+	"context"
 	"encoding/json"
 	"encoding/pem"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,14 +47,18 @@ func fakeGoogle(t *testing.T, damage func(map[string]any)) *googleKMS {
 		var raw map[string]any
 		body, _ := io.ReadAll(r.Body)
 		assert.NoError(t, json.Unmarshal(body, &raw))
+		assert.Contains(t, []string{"/v1/" + googleKey + ":encrypt", "/v1/" + googleKey + ":decrypt"}, r.URL.Path)
 		in = map[string][]byte{}
 		for _, k := range []string{"plaintext", "ciphertext", "additionalAuthenticatedData"} {
-			if v, ok := raw[k]; ok {
-				b, _ := json.Marshal(v)
-				var decoded []byte
-				assert.NoError(t, json.Unmarshal(b, &decoded))
-				in[k] = decoded
+			v, ok := raw[k]
+			if !ok {
+				continue
 			}
+			b, _ := json.Marshal(v)
+			var decoded []byte
+			assert.NoError(t, json.Unmarshal(b, &decoded))
+			in[k] = decoded
+			assert.Equal(t, itoa(checksum(decoded)), raw[k+"Crc32c"], k)
 		}
 		var out map[string]any
 		if strings.HasSuffix(r.URL.Path, ":encrypt") {
@@ -81,6 +87,29 @@ func fakeGoogle(t *testing.T, damage func(map[string]any)) *googleKMS {
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
 
 const googleKey = "projects/acme/locations/europe-west1/keyRings/vaultly/cryptoKeys/master"
+
+// The checksum must be CRC32C, whatever the fake computes with it.
+func TestGoogle_ChecksumIsCRC32C(t *testing.T) {
+	assert.Equal(t, int64(0x8A9136AA), checksum(make([]byte, 32)))
+}
+
+// The metadata server is asked without a context: the deadline must hold.
+func TestGoogle_AMetadataServerThatHangs(t *testing.T) {
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = l.Close() })
+	t.Setenv("GCE_METADATA_HOST", l.Addr().String())
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+	t.Setenv("HOME", t.TempDir()) // no gcloud login
+	t.Setenv("CLOUDSDK_CONFIG", t.TempDir())
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	started := time.Now()
+	_, err = OpenAll(ctx, FromEnv(), "2:gcpkms:"+googleKey+":c2VhbGVk")
+	require.ErrorIs(t, err, ErrProvider)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(started), 5*time.Second)
+}
 
 func TestGoogle_RoundTrip(t *testing.T) {
 	g := fakeGoogle(t, nil)

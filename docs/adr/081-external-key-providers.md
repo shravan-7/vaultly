@@ -48,12 +48,16 @@ revoke.
 
 - A copy of the settings and the database no longer opens anything without the
   right to use the provider's key, and each start is in the provider's log.
+- A credential stored in the settings is that right, so whoever steals both has it
+  until it's revoked. A machine or pod identity isn't in the settings.
 - **What it doesn't do:** the key is in the memory of the running API and
   worker, so someone who controls the running server can read secrets, as
   before. Taking the right away takes effect when the processes next start.
 - **The provider's key becomes as vital as the master key was.** Delete it, or
   lose the account, and the secrets and every backup under it are gone. A
   second key can't be derived: keep the provider's deletion protection on.
+- `rotate-keys`, `restore` and every backup are such processes: an outage or an
+  expired token fails the nightly backup while the app runs on.
 - The provider must answer when a process starts, not after. A running instance
   outlives an outage; one restarted during it waits for it to end.
 - Backups name their master keys by id, as before. Restoring needs the entry

@@ -94,7 +94,7 @@ func TestVaultTransit_RealServer(t *testing.T) {
 // AWS's API as local-kms speaks it: the requests, the encryption context and
 // the key's ARN. It checks neither signatures nor policies.
 func TestAWSKMS_LocalServer(t *testing.T) {
-	addr := start(t, "nsmithuk/local-kms:latest", "8080/tcp", wait.ForListeningPort("8080/tcp").WithStartupTimeout(time.Minute))
+	addr := start(t, "nsmithuk/local-kms@sha256:e070866476b20973a9e23a9b636204b7a222e4169a6e03198d27b80d47ed28e3", "8080/tcp", wait.ForListeningPort("8080/tcp").WithStartupTimeout(time.Minute))
 	t.Setenv("AWS_ENDPOINT_URL_KMS", addr)
 	t.Setenv("AWS_KMS_ACCESS_KEY_ID", "test")
 	t.Setenv("AWS_KMS_SECRET_ACCESS_KEY", "test")

@@ -91,7 +91,7 @@ func vaultRoots(pem, file string) (*x509.CertPool, error) {
 }
 
 func (v *vaultTransit) signIn(ctx context.Context, getenv func(string) string) (string, error) {
-	if token := getenv("VAULT_TOKEN"); token != "" {
+	if token := strings.TrimSpace(getenv("VAULT_TOKEN")); token != "" {
 		return token, nil
 	}
 	if file := getenv("VAULT_TOKEN_FILE"); file != "" {

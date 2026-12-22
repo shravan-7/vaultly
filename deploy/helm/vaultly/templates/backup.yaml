@@ -28,16 +28,14 @@ spec:
                 - { name: EXPORT_STORAGE, value: {{ include "vaultly.exportStorage" . }} }
                 - { name: EXPORT_DIR, value: /var/lib/vaultly/exports }
                 # The master keys, to seal the export files with, and what
-                # opens them.
-                {{- range list "VAULT_MASTER_KEY" "VAULT_MASTER_KEYS" "VAULT_MASTER_KEY_ID" "VAULT_TOKEN" "AWS_KMS_ACCESS_KEY_ID" "AWS_KMS_SECRET_ACCESS_KEY" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" }}
+                # opens them: from config where it's set there, as in the API.
+                {{- range list "VAULT_MASTER_KEY" "VAULT_MASTER_KEYS" "VAULT_MASTER_KEY_ID" "VAULT_TOKEN" "VAULT_ADDR" "VAULT_NAMESPACE" "VAULT_CACERT_BYTES" "VAULT_ALLOW_INSECURE" "VAULT_K8S_ROLE" "VAULT_K8S_MOUNT" "VAULT_K8S_TOKEN_FILE" "AWS_KMS_ACCESS_KEY_ID" "AWS_KMS_SECRET_ACCESS_KEY" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" }}
                 - name: {{ . }}
+                  {{- if kindIs "invalid" (get $.Values.config . | default nil) }}
                   valueFrom: { secretKeyRef: { name: {{ $.Values.secrets.app }}, key: {{ . }}, optional: true } }
-                {{- end }}
-                {{- range list "VAULT_ADDR" "VAULT_NAMESPACE" "VAULT_CACERT_BYTES" "VAULT_ALLOW_INSECURE" "VAULT_K8S_ROLE" "VAULT_K8S_MOUNT" }}
-                {{- if get $.Values.config . }}
-                - name: {{ . }}
+                  {{- else }}
                   valueFrom: { configMapKeyRef: { name: {{ include "vaultly.fullname" $ }}, key: {{ . }} } }
-                {{- end }}
+                  {{- end }}
                 {{- end }}
               envFrom:
                 - secretRef: { name: {{ .Values.secrets.owner }} }

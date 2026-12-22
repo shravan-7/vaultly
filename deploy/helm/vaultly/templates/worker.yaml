@@ -38,9 +38,14 @@ spec:
           readinessProbe:
             httpGet: { path: /healthz, port: health }
             timeoutSeconds: 5
+          # Longer than a key provider's 45 seconds to answer (ADR-081), so the
+          # worker can say what went wrong.
+          startupProbe:
+            tcpSocket: { port: health }
+            periodSeconds: 2
+            failureThreshold: 45
           livenessProbe:
             tcpSocket: { port: health }
-            initialDelaySeconds: 15
           resources: {{- toYaml .Values.worker.resources | nindent 12 }}
           volumeMounts:
             - { name: tmp, mountPath: /tmp }

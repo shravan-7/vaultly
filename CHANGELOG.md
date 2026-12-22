@@ -23,6 +23,13 @@ Migration 000051 drops a database type nothing used.
 
 ### Added
 
+- Key providers (Slice 12.1, ADR-081): AWS KMS, Google Cloud KMS or HashiCorp
+  Vault's Transit engine can keep the master key. With a machine or pod identity,
+  a copy of the settings and the database then opens nothing. `migrate seal-key`
+  makes such a key, and `migrate rotate-keys` moves an instance to it and back.
+  The key in the environment stays the default. The chart has a new value,
+  `serviceAccountName`, for pods that sign in as themselves
+  (docs/SELF_HOSTING.md, "Keeping the master key in a KMS").
 - `SHARE_LINKS_ENABLED=false` turns share links off for the whole instance: no
   new ones, and links already sent stop opening. They can still be listed and
   revoked. On by default. `ENV_VARS.md` used to describe a
@@ -55,16 +62,6 @@ new since v0.5.0 is under 0.6.0, below.
 
 - The release workflow publishes the Helm chart: a push that GHCR answers with
   "not found" is tried again (Slice 11.3).
-
-### Added
-
-- Key providers (Slice 12.1, ADR-081): AWS KMS, Google Cloud KMS or HashiCorp
-  Vault's Transit engine can keep the master key, so that a copy of the settings
-  and the database opens nothing. `migrate seal-key` makes such a key, and
-  `migrate rotate-keys` moves an instance to it and back. The key in the
-  environment stays the default. The chart has a new value,
-  `serviceAccountName`, for pods that sign in as themselves
-  (docs/SELF_HOSTING.md, "Keeping the master key in a KMS").
 
 ## [0.6.0] - 2026-12-22
 

@@ -159,14 +159,14 @@ Read by the API, the worker and `migrate`, only when `VAULT_MASTER_KEYS` has an 
 
 | Variable | Provider | Description |
 | --- | --- | --- |
-| `AWS_KMS_ACCESS_KEY_ID`, `AWS_KMS_SECRET_ACCESS_KEY` | `awskms` | An access key for KMS. Without them, AWS's usual order applies: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, a shared profile, a web identity (EKS), the machine's role. `AWS_ACCESS_KEY_ID` is also the export bucket's: if that bucket isn't on AWS, set these. The region comes from the key's ARN. |
+| `AWS_KMS_ACCESS_KEY_ID`, `AWS_KMS_SECRET_ACCESS_KEY` | `awskms` | An access key for KMS. Without them, AWS's usual order applies: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, a shared profile, a web identity (EKS), the machine's role. `AWS_ACCESS_KEY_ID` is also the export bucket's: if that bucket isn't on AWS, set these. The region comes from the key's ARN. The Compose stack passes on only these four; for a session token, a profile or a web identity, add them in `docker-compose.override.yml`. |
 | `GOOGLE_APPLICATION_CREDENTIALS` | `gcpkms` | A credentials file. Without it, the machine's or pod's own identity is used. |
 | `VAULT_ADDR` | `vault` | Vault's URL. `https`, except on this machine. |
 | `VAULT_TOKEN` | `vault` | A token that may encrypt and decrypt with the key. It must still be valid at the next restart. |
 | `VAULT_TOKEN_FILE` | `vault` | Instead: a file with the token, such as Vault Agent's. |
 | `VAULT_K8S_ROLE` | `vault` | Instead: sign in with the pod's token, as this role. The token is read from `VAULT_K8S_TOKEN_FILE` (default: where the Helm chart mounts it), and the auth method is at `VAULT_K8S_MOUNT` (default `kubernetes`). |
 | `VAULT_NAMESPACE` | `vault` | Vault Enterprise's namespace. |
-| `VAULT_CACERT`, `VAULT_CACERT_BYTES` | `vault` | The authority that signed Vault's certificate, if the system doesn't know it: a PEM file, or the PEM itself. |
+| `VAULT_CACERT`, `VAULT_CACERT_BYTES` | `vault` | The authority that signed Vault's certificate, if the system doesn't know it: a PEM file, or the PEM itself. The Compose stack passes on only the file. |
 | `VAULT_ALLOW_INSECURE` | `vault` | `true` allows an `http` address elsewhere. The master key then crosses the network unencrypted. |
 
 ---

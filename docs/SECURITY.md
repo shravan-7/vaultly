@@ -77,7 +77,7 @@ This is implemented using Go's standard library (`crypto/aes` + `crypto/cipher`)
 - Every sealed value records the key that sealed it: it starts with `k<id>:` (inside the `v2:` blob format for secrets). A value from before key ids has none and is key 1's. Base64 has no `:`, so the two can't be confused.
 - Decryption fails closed: a value whose key isn't configured is an error (`ErrUnknownKey`, logged with the key id), never an attempt with another key.
 - The application calls `os.Exit(1)` on startup if the settings are absent, malformed, inconsistent (an id twice, one key under two ids, key 1 contradicting `VAULT_MASTER_KEY`) or if `VAULT_MASTER_KEYS` is set without `VAULT_MASTER_KEY_ID` (config validation; the errors never echo a key).
-- The master key is **never logged and never stored in the database**. It crosses the network only if a key provider keeps it (§2.2e), over TLS, when a process starts.
+- The master key is **never logged and never stored in the database**. It crosses the network only if a key provider keeps it (§2.2e), when a process starts, over TLS unless `VAULT_ALLOW_INSECURE` says otherwise.
 - In local development, generate with: `openssl rand -hex 32`
 - In production, load from AWS Secrets Manager or HashiCorp Vault via the container entrypoint — never in a flat `.env` file on a server.
 
@@ -119,7 +119,7 @@ Versions stay immutable for the app (ADR-039): the `secret_versions` trigger let
 ### 2.2e Key Providers (Slice 12.1, ADR-081)
 
 - A master key can be a random data key that AWS KMS, Google Cloud KMS or HashiCorp Vault's Transit engine seals. The settings then hold only the sealed form; the API, the worker and `migrate` have the provider open it when they start, and hold it in memory.
-- It protects against a copy of the settings, alone or with the database: neither opens anything without the right to use the provider's key, which its owner can log and take away.
+- It protects against a copy of the settings, alone or with the database: neither opens anything without the right to use the provider's key, which its owner can log and take away. A credential stored in the settings is that right: stolen with them, it opens the key until it's revoked. A machine or pod identity isn't in the settings, so prefer it.
 - It doesn't protect against someone who controls the running server: the key is in its memory, as with a key from the environment. Taking the right away stops the next start, not a running process: to act on a leak, stop it, and rotate (§2.2a).
 - The key's id is authenticated with the data key, and each request names the provider's key, so an entry can't be swapped for another. If the provider refuses or doesn't answer, the process exits.
 - Requests follow no redirects, and errors carry the provider's reason, never its answer. Vault without TLS is refused unless `VAULT_ALLOW_INSECURE=true`.

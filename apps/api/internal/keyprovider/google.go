@@ -30,13 +30,34 @@ type googleKMS struct {
 // newGoogle signs in with Application Default Credentials: the file
 // GOOGLE_APPLICATION_CREDENTIALS names, or the machine's or pod's identity.
 func newGoogle(ctx context.Context) (*googleKMS, error) {
-	// The token source outlives ctx's deadline only if it's used again later;
-	// it isn't.
-	creds, err := google.FindDefaultCredentials(ctx, googleKMSScope)
+	creds, err := within(ctx, func() (*google.Credentials, error) {
+		return google.FindDefaultCredentials(ctx, googleKMSScope)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: Google credentials: %w", ErrProvider, err)
 	}
 	return &googleKMS{url: googleKMSURL, client: newClient(nil), tokens: creds.TokenSource}, nil
+}
+
+// within returns when f does, or ctx ends. On a Google machine the library
+// asks the metadata server without a context, and takes a minute to give up.
+func within[T any](ctx context.Context, f func() (T, error)) (T, error) {
+	type result struct {
+		v   T
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		v, err := f()
+		done <- result{v, err}
+	}()
+	select {
+	case r := <-done:
+		return r.v, r.err
+	case <-ctx.Done():
+		var none T
+		return none, ctx.Err()
+	}
 }
 
 // checksum is what Cloud KMS uses to catch bytes damaged on the way.
@@ -102,7 +123,7 @@ func (g *googleKMS) call(ctx context.Context, name, method string, in, out any) 
 	if !googleKeyName.MatchString(name) {
 		return fmt.Errorf("%w: the Google key must be projects/P/locations/L/keyRings/R/cryptoKeys/K", ErrEntry)
 	}
-	token, err := g.tokens.Token()
+	token, err := within(ctx, g.tokens.Token)
 	if err != nil {
 		return fmt.Errorf("%w: Google credentials: %w", ErrProvider, err)
 	}

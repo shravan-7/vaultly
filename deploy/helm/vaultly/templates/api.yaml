@@ -34,7 +34,7 @@ spec:
           startupProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 2
-            failureThreshold: 30
+            failureThreshold: 45 # over the 45 seconds a key provider gets
           livenessProbe:
             httpGet: { path: /healthz, port: http }
           # Postgres and Redis answer too.
