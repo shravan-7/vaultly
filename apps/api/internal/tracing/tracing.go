@@ -36,6 +36,12 @@ var (
 	errProtocol = errors.New("OTEL_EXPORTER_OTLP_PROTOCOL must be http/protobuf (the collector's port 4318, not gRPC's 4317)")
 )
 
+// Where traces go: the first is used if it's set.
+const (
+	envTracesEndpoint = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+	envEndpoint       = "OTEL_EXPORTER_OTLP_ENDPOINT"
+)
+
 // Enabled reports whether the environment asks for traces: an OTLP endpoint
 // or OTEL_TRACES_EXPORTER=otlp, unless OTEL_SDK_DISABLED or
 // OTEL_TRACES_EXPORTER=none says no. It fails on a setting Vaultly doesn't
@@ -52,7 +58,7 @@ func Enabled() (bool, error) {
 	default:
 		return false, fmt.Errorf("%w, not %q", errExporter, exporter)
 	}
-	if exporter == "" && os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" && os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") == "" {
+	if exporter == "" && os.Getenv(envEndpoint) == "" && os.Getenv(envTracesEndpoint) == "" {
 		return false, nil
 	}
 	if err := checkOTLP(); err != nil {
@@ -63,7 +69,7 @@ func Enabled() (bool, error) {
 
 // checkOTLP refuses endpoint and protocol settings that would send nothing.
 func checkOTLP() error {
-	for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"} {
+	for _, name := range []string{envEndpoint, envTracesEndpoint} {
 		if v := os.Getenv(name); v != "" && !validEndpoint(v) {
 			return fmt.Errorf("%s: %w", name, errEndpoint)
 		}
