@@ -16,11 +16,13 @@ spec:
         spec:
           restartPolicy: Never
           {{- include "vaultly.podSecurity" (dict "root" . "user" 65532) | nindent 10 }}
+          {{- include "vaultly.jobPlacement" . | nindent 10 }}
           containers:
             - name: backup
               {{- include "vaultly.image" (list . "api") | nindent 14 }}
               command: [/usr/local/bin/migrate, backup, -o, /backups/]
               {{- include "vaultly.containerSecurity" . | nindent 14 }}
+              resources: {{- toYaml .Values.jobs.resources | nindent 16 }}
               env:
                 - { name: EXPORT_STORAGE, value: {{ include "vaultly.exportStorage" . }} }
                 - { name: EXPORT_DIR, value: /var/lib/vaultly/exports }

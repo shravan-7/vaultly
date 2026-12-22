@@ -24,6 +24,20 @@ refuses "config.TRUSTED_PROXIES is required" --set url=https://vault.example.com
 	refuses "is a secret" $ok --set config.SMTP_PASSWORD=x
 	refuses "is a secret" $ok --set config.AUDIT_STREAM_URL=x
 	refuses "is a secret" $ok --set config.OTEL_EXPORTER_OTLP_HEADERS=x
+	refuses "is set by the chart" $ok --set config.APP_WEB_URL=x
+	refuses "url must be like" $ok --set url=vault.example.com
+	values=$(mktemp)
+	echo 'config: { OIDC_CLIENT_ID: 259254409320529922 }' >"$values"
+	refuses "put the number in quotes" $ok -f "$values"
+	echo 'config: { OIDC_CLIENT_ID: "259254409320529922", SIGNUP_MODE: }' >"$values"
+	helm template vaultly "$chart" $ok -f "$values" >"$values.out" || fail "a quoted number and an empty setting"
+	grep -q 'OIDC_CLIENT_ID: "259254409320529922"' "$values.out" || fail "the client id changed"
+	if grep -q 'SIGNUP_MODE' "$values.out"; then fail "an empty setting is written"; fi
+	rm -f "$values" "$values.out"
+	# Kubernetes' limit for a CronJob, which only an install would tell.
+	long=$(helm template platform-security-team-production-europe-1-x "$chart" $ok --set backup.enabled=true \
+		--set backup.volume.existingClaim=b --show-only templates/backup.yaml | sed -n 's/^  name: //p')
+	[ "${#long}" -le 52 ] || fail "the CronJob's name is too long: $long"
 	refuses "there is one worker" $ok --set worker.replicas=2
 	refuses "must be volume or s3" $ok --set exports.storage=disk
 	refuses "existingClaim is required" $ok --set backup.enabled=true

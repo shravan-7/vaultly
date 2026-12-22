@@ -165,9 +165,10 @@ jobs:
           VERSION: ${{ needs.notes.outputs.version }}
           REGISTRY: ghcr.io/${{ github.repository_owner }}/charts
         run: |
+          set -o pipefail
           helm package deploy/helm/vaultly --version "$VERSION" --app-version "$VERSION"
           helm push "vaultly-$VERSION.tgz" "oci://$REGISTRY" 2>&1 | tee push.log
-          digest="$(grep -o 'sha256:[0-9a-f]\{64\}' push.log | head -1)"
+          digest="$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' push.log)"
           [ -n "$digest" ] || { echo "::error::no digest for the pushed chart"; exit 1; }
           echo "ref=$REGISTRY/vaultly@$digest" >> "$GITHUB_OUTPUT"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

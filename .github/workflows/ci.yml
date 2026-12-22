@@ -309,9 +309,8 @@ jobs:
           version="$(gh release view --json tagName --jq .tagName)"
           deploy/backup-test.sh "$version"
 
-  # The Helm chart (Slice 11.3): linted, checked against the Kubernetes API's
-  # schemas, then installed in a kind cluster and used through an ingress
-  # (deploy/helm/kind-test.sh).
+  # The Helm chart (Slice 11.3): linted, then installed in a kind cluster and
+  # used through an ingress (deploy/helm/kind-test.sh).
   kubernetes:
     name: Self-hosting · Helm chart in kind
     needs: changes

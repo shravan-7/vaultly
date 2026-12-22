@@ -4,6 +4,11 @@
 {{- fail (printf "config.%s is a secret: put it in the Secret %s instead" $name $.Values.secrets.app) -}}
 {{- end -}}
 {{- end -}}
+{{- range $name := list "APP_ENV" "APP_PORT" "APP_WEB_URL" "APP_CORS_ORIGINS" "GOOGLE_REDIRECT_URL" "GITHUB_REDIRECT_URL" "OIDC_REDIRECT_URL" "EXPORT_STORAGE" "EXPORT_DIR" "WORKER_HEALTH_ADDR" "API_METRICS_ADDR" "WORKER_METRICS_ADDR" -}}
+{{- if hasKey $.Values.config $name -}}
+{{- fail (printf "config.%s is set by the chart, from url, exports and metrics" $name) -}}
+{{- end -}}
+{{- end -}}
 {{- if and .Values.ingress.enabled (not (get .Values.config "TRUSTED_PROXIES")) -}}
 {{- fail "config.TRUSTED_PROXIES is required with an ingress: the network of its controller's pods, e.g. 10.42.0.0/16. Without it, everyone shares one rate limit" -}}
 {{- end -}}
@@ -27,5 +32,9 @@ data:
   WORKER_METRICS_ADDR: ":9464"
   {{- end }}
   {{- range $k, $v := .Values.config }}
+  {{- if kindIs "invalid" $v }}{{ continue }}{{ end }}
+  {{- if and (kindIs "float64" $v) (ge $v 1000000.0) }}
+  {{- fail (printf "config.%s: put the number in quotes, or Helm rounds it" $k) }}
+  {{- end }}
   {{ $k }}: {{ $v | toString | quote }}
   {{- end }}

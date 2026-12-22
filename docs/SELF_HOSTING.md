@@ -499,7 +499,7 @@ The Helm chart runs the API, the worker and the web app on your cluster, against
 - Kubernetes 1.30 or newer, Helm 3.14 or newer, and an ingress controller with a certificate for your domain;
 - **PostgreSQL 17**, with a database and a role that owns it. The role needn't be a superuser, but must be able to create roles (`CREATEROLE`): it makes `vaultly_app`, which the API and worker use;
 - **Redis 7** with a password and persistence (append-only): it holds the job queue;
-- **shared storage for vault exports**: a storage class that offers `ReadWriteMany`, or an S3-compatible bucket.
+- **shared storage for vault exports**: a storage class that offers `ReadWriteMany`, or an S3-compatible bucket. The API and worker run as user and group 65532 and must be able to write to the volume. NFS, EFS and some others ignore the pods' `fsGroup`, so set that where the volume is made: the export's or access point's owner, or one `chown 65532:65532` of its directory. If it's wrong, those pods stop with `export dir: permission denied`.
 
 ### Install
 
@@ -537,18 +537,25 @@ The Helm chart runs the API, the worker and the web app on your cluster, against
    ingress:
      className: nginx
      tlsSecret: vault-example-com-tls
+     annotations:
+       # Imports can be 8 MiB; ingress-nginx allows 1 MiB.
+       nginx.ingress.kubernetes.io/proxy-body-size: 8m
    exports:
      volume:
        storageClass: nfs     # one that offers ReadWriteMany
    ```
 
-   Settings that aren't secret go in `config`, under their names in [ENV_VARS.md](ENV_VARS.md). The chart refuses a secret there, because Helm stores the values in the cluster.
+   Settings that aren't secret go in `config`, under their names in [ENV_VARS.md](ENV_VARS.md); put long numbers in quotes. The chart refuses a secret there, because Helm stores the values in the cluster.
 
 3. **Install it:**
 
    ```sh
    helm install vaultly oci://ghcr.io/shravan-7/charts/vaultly --version 0.6.0 -n vaultly -f values.yaml
    ```
+
+   With another ingress controller, allow request bodies of 8 MiB, and have it send `Strict-Transport-Security`, as Caddy does in the Compose stack and ingress-nginx does by itself.
+
+   To check the chart's signature first, use the `cosign verify` command in [section 1](#1-get-vaultly) with `ghcr.io/shravan-7/charts/vaultly:0.6.0`.
 
    The migrations run first, as a job. Then sign up: the first account is the instance's admin.
 
@@ -573,6 +580,8 @@ helm upgrade vaultly oci://ghcr.io/shravan-7/charts/vaultly --version X.Y.Z -n v
 
 The new version's migrations run first. If they fail, the upgrade stops and the old version keeps running. `helm rollback` goes back to the old images, **not** to the old schema: to undo a migration, restore the backup.
 
+`helm uninstall` also deletes the exports volume the chart made. The database, Redis, both Secrets and your backups stay.
+
 After changing a Secret, restart the pods: `kubectl -n vaultly rollout restart deployment`.
 
 ### Backups
@@ -584,7 +593,7 @@ backup:
   enabled: true
   schedule: "30 2 * * *"
   volume:
-    existingClaim: vaultly-backups
+    existingClaim: vaultly-backups   # writable by user and group 65532
 ```
 
 It adds a file each time and deletes none. Copy them elsewhere, and prune them, with whatever backs up that volume. [Section 7](#7-backups) says what a restore needs. To restore into an empty database, run the command from any machine that reaches it, with both Secrets' settings:

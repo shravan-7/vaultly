@@ -37,7 +37,7 @@ cleanup() {
 	if [ "$status" -ne 0 ]; then
 		echo "kind: FAILED; the cluster:" >&2
 		k get pods,jobs,pvc -o wide >&2 || true
-		k get events --sort-by=.lastTimestamp >&2 | tail -20 || true
+		k get events --sort-by=.lastTimestamp | tail -20 >&2 || true
 		for part in migrate api worker web backup; do
 			k logs -l "app.kubernetes.io/component=$part" --tail 30 --prefix >&2 || true
 		done
@@ -119,22 +119,29 @@ k wait --for=condition=Complete job/backup-now --timeout=90s >/dev/null || fail 
 k logs job/backup-now | grep -q 'and 1 export files' || fail "the backup: $(k logs job/backup-now)"
 step "the backup job wrote a backup"
 
-# Upgrade while someone uses it.
+# Upgrade everything while someone uses it.
+migrated() { k get events --field-selector involvedObject.name=vaultly-migrate,reason=Completed -o name | wc -l; }
+before=$(migrated)
+web_before=$(k get pods -l app.kubernetes.io/component=web -o name | sort)
 : >"$work/dropped"
 (while [ ! -e "$work/stop" ]; do
-	code=$(c -o /dev/null -w '%{http_code}' "$url/api/v1/instance" || true)
-	[ "$code" = 200 ] || echo "$code" >>"$work/dropped"
+	for path in /api/v1/instance /signup; do
+		code=$(c -o /dev/null -w '%{http_code}' "$url$path" || true)
+		[ "$code" = 200 ] || echo "$path $code" >>"$work/dropped"
+	done
 	sleep 0.1
 done) &
 load=$!
-chart --set config.TRASH_RETENTION_DAYS=60
+chart --set config.TRASH_RETENTION_DAYS=60 --set-string web.podAnnotations.test=upgrade
 sleep 2
 touch "$work/stop"
 wait "$load"
 [ ! -s "$work/dropped" ] || fail "requests failed during the upgrade: $(sort "$work/dropped" | uniq -c)"
 [ "$(k get configmap vaultly -o jsonpath='{.data.TRASH_RETENTION_DAYS}')" = 60 ] || fail "the setting didn't change"
+[ "$(migrated)" -gt "$before" ] || fail "the migrations didn't run before the upgrade"
+[ "$(k get pods -l app.kubernetes.io/component=web -o name | sort)" != "$web_before" ] || fail "the web app wasn't replaced"
 [ "$(pods worker)" -eq 1 ] || fail "$(pods worker) workers after the upgrade"
 read_data
-step "upgraded: the migrations ran again, every request was answered, and the data reads back"
+step "upgraded: the migrations ran again, every request to the API and web app was answered, and the data reads back"
 
 step "PASS"

@@ -636,7 +636,7 @@ User passwords are hashed with **Argon2id** (OWASP Password Storage Cheat Sheet 
 
 ### 7.1 Browser Headers
 
-The web app sets these on every page itself (Slice 7.1), so they hold behind any reverse proxy. Caddy adds HSTS.
+The web app sets these on every page itself (Slice 7.1), so they hold behind any reverse proxy. Caddy adds HSTS; on Kubernetes the ingress controller does.
 
 | Header | Value | Why |
 | ------ | ----- | --- |

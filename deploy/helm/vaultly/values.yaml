@@ -17,7 +17,7 @@ secrets:
   owner: vaultly-owner
 
 # Settings that aren't secret, for the API and the worker (docs/ENV_VARS.md).
-# Changing one restarts them; changing a Secret doesn't
+# Quote long numbers, such as an all-digit client id. Changing one restarts them; changing a Secret doesn't
 # (kubectl rollout restart).
 config:
   MAIL_DRIVER: smtp
@@ -70,12 +70,22 @@ worker:
   tolerations: []
   affinity: {}
 
+# The migration and backup jobs.
+jobs:
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
 # Where vault exports are kept. The worker writes them and every API replica
 # serves them, so it must be shared.
 exports:
   # volume: a volume all of them mount (ReadWriteMany: NFS, EFS, Filestore,
   # CephFS...). s3: a bucket; set AWS_S3_BUCKET, AWS_REGION and so on in config,
-  # and the credentials in the app Secret.
+  # and the credentials in the app Secret. A volume must be writable by user and
+  # group 65532: NFS and its like ignore the pods' fsGroup.
   storage: volume
   volume:
     # Use this claim instead of making one.
@@ -107,5 +117,5 @@ backup:
   enabled: false
   schedule: "30 2 * * *"
   volume:
-    # Required with enabled.
+    # Required with enabled. Writable by user and group 65532.
     existingClaim: ""

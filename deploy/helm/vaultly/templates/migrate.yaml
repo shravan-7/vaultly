@@ -17,11 +17,13 @@ spec:
     spec:
       restartPolicy: Never
       {{- include "vaultly.podSecurity" (dict "root" . "user" 65532) | nindent 6 }}
+      {{- include "vaultly.jobPlacement" . | nindent 6 }}
       containers:
         - name: migrate
           {{- include "vaultly.image" (list . "api") | nindent 10 }}
           command: [/usr/local/bin/migrate]
           {{- include "vaultly.containerSecurity" . | nindent 10 }}
+          resources: {{- toYaml .Values.jobs.resources | nindent 12 }}
           env:
             {{- range list "DATABASE_URL" "APP_DB_PASSWORD" }}
             - name: {{ . }}

@@ -1,8 +1,9 @@
+{{/* A CronJob's name may have 52 characters, "-backup" included. */}}
 {{- define "vaultly.fullname" -}}
 {{- if contains .Chart.Name .Release.Name -}}
-{{- .Release.Name | trunc 50 | trimSuffix "-" -}}
+{{- .Release.Name | trunc 45 | trimSuffix "-" -}}
 {{- else -}}
-{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 50 | trimSuffix "-" -}}
+{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 45 | trimSuffix "-" -}}
 {{- end -}}
 {{- end -}}
 
@@ -29,12 +30,18 @@ imagePullPolicy: {{ $.Values.image.pullPolicy }}
 {{- end -}}
 
 {{- define "vaultly.url" -}}
-{{- required "url is required: the address people open, e.g. https://vault.example.com" .Values.url | trimSuffix "/" -}}
+{{- $url := required "url is required: the address people open, e.g. https://vault.example.com" .Values.url | trimSuffix "/" -}}
+{{- if not (regexMatch "^https?://[^/]+$" $url) -}}
+{{- fail (printf "url must be like https://vault.example.com, not %s" $url) -}}
+{{- end -}}
+{{- $url -}}
 {{- end -}}
 
 {{/* What every pod has: no Kubernetes credentials, no root. */}}
 {{- define "vaultly.podSecurity" -}}
 automountServiceAccountToken: false
+# Or a Service called "app" would set APP_PORT.
+enableServiceLinks: false
 {{- with .root.Values.image.pullSecrets }}
 imagePullSecrets: {{- toYaml . | nindent 2 }}
 {{- end }}
@@ -52,6 +59,15 @@ securityContext:
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   capabilities: { drop: [ALL] }
+{{- end -}}
+
+{{/* Placement of the migration and backup jobs. */}}
+{{- define "vaultly.jobPlacement" -}}
+{{- range $k := list "nodeSelector" "tolerations" "affinity" }}
+{{- with index $.Values.jobs $k }}
+{{ $k }}: {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- end -}}
 
 {{/* Placement: the component's own, or replicas on different nodes. */}}
