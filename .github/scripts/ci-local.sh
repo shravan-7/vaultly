@@ -2,7 +2,13 @@
 # Runs the checks of .github/workflows/ci.yml (and the sign-off check of
 # dco.yml) on this computer, before a pull request does. `make ci` runs it.
 #
-#   ci-local.sh [JOB...]     jobs as ci.yml names them; none for all
+#   ci-local.sh              the jobs a pull request of this branch would run
+#   ci-local.sh JOB...       these, as ci.yml names them
+#   ci-local.sh all          all of them
+#
+# What a pull request would run is read from ci.yml too: its path filters and
+# each job's `if`, against what the branch and the working files change. With
+# no changes at all, as on main, it's everything.
 #
 # As CI does, it starts from a clean checkout: a copy of the working files,
 # uncommitted ones too, but nothing git ignores. So no .env, no stale
@@ -56,6 +62,56 @@ git rev-parse -q --verify upstream/main >/dev/null && remote=upstream
 
 # The branch's own changes are what isn't on main yet.
 base() { git merge-base "$remote/main" HEAD; }
+
+# --- which jobs the changes call for, as ci.yml decides it ------------------
+
+# changed PATTERN...: whether the branch or the working files change a file
+# that matches. A rename counts as both its names.
+changed() {
+	local tracked untracked
+	tracked=$(git diff --name-only --no-renames "$since" -- "$@") || exit 1
+	untracked=$(git ls-files --others --exclude-standard -- "$@") || exit 1
+	[ -n "$tracked$untracked" ]
+}
+
+# patterns FILTER: the paths of a filter of the "changes" job.
+patterns() {
+	awk -v name="$1:" '
+		/^ *filters: \|$/ { on = 1; indent = index($0, "f"); next }
+		on && NF && match($0, /[^ ]/) <= indent { exit }
+		on && $1 != "-" { mine = ($1 == name); next }
+		on && mine { sub(/^ *- */, ""); gsub(/\047|"/, ""); print }
+	' "$ci"
+}
+
+# affected OUTPUT: whether that output of the "changes" job would be true.
+affected() {
+	local filters filter found pattern
+	filters=$(sed -nE "/^    outputs:/,/^    steps:/s/^      $1: (.*)/\1/p" "$ci" |
+		grep -oE 'steps\.filter\.outputs\.[a-z-]+' | sed 's/.*\.//') || true
+	[ -n "$filters" ] || { echo "ci-local: found no output '$1' of the changes job in $ci" >&2; exit 1; }
+	for filter in $filters; do
+		found=$(patterns "$filter")
+		[ -n "$found" ] || { echo "ci-local: found no paths of the filter '$filter' in $ci" >&2; exit 1; }
+		while IFS= read -r pattern; do
+			if changed ":(glob)$pattern"; then return 0; fi
+		done <<<"$found"
+	done
+	return 1
+}
+
+# called_for JOB: whether a pull request with these changes would run it. An
+# `if` this can't read runs the job.
+called_for() {
+	local condition term='needs\.changes\.outputs\.[a-z-]+ == .true.' output
+	condition=$(awk -v job="  $1:" '$0 == job { on = 1; next } on && /^  [^ ]/ { exit }
+		on && sub(/^    if: /, "") { print; exit }' "$ci")
+	[[ $condition =~ ^$term( \|\| $term)*$ ]] || return 0
+	while IFS= read -r output; do
+		if affected "$output"; then return 0; fi
+	done < <(grep -oE 'outputs\.[a-z-]+' <<<"$condition" | sed 's/.*\.//')
+	return 1
+}
 
 # --- the jobs, by their ids in ci.yml ---------------------------------------
 
@@ -207,10 +263,27 @@ job_dco() { .github/scripts/check-dco.sh "$(base)"; }
 
 in_ci=$(sed -nE 's/^ *needs: \[changes, (.*)\]$/\1/p' "$ci" | tr -d ,)
 [ -n "$in_ci" ] || { echo "ci-local: found no jobs in $ci" >&2; exit 1; }
-for job in $in_ci "$@"; do
+everything="$in_ci dco"
+asked="$*"
+[ "$asked" != all ] || asked=$everything
+for job in $in_ci $asked; do
 	declare -F "job_$job" >/dev/null || { echo "ci-local: no job '$job' here; add job_$job to $0 if ci.yml has it" >&2; exit 1; }
 done
-wanted=" ${*:-$in_ci dco} "
+wanted=" ${asked:-$everything} "
+skipped=""
+
+# choose leaves out of `wanted` what the changes don't call for. This script
+# is to `make ci` what the workflow is to CI: a change to it runs everything.
+choose() {
+	local job
+	since=$(base) || { echo "ci-local: no $remote/main to compare with; running everything" >&2; return 0; }
+	changed . || return 0
+	! changed .github/scripts/ci-local.sh || return 0
+	wanted=" "
+	for job in $everything; do
+		if called_for "$job"; then wanted="$wanted$job "; else skipped="$skipped $job"; fi
+	done
+}
 
 # prepare makes the clean copy and installs the web app's packages if the
 # lockfile changed.
@@ -257,6 +330,7 @@ fi
 node=$(node -p 'process.versions.node.split(".")[0]')
 [ "$node" = "$(cat .nvmrc)" ] || echo "ci-local: this is Node $node; CI uses $(cat .nvmrc)" >&2
 git fetch -q "$remote" main 2>/dev/null || echo "ci-local: couldn't fetch main; comparing with the one here" >&2
+[ -n "$asked" ] || choose
 prepare
 rm -f "$logs/failed"
 trap 'trap - INT TERM; kill 0' INT TERM
@@ -293,3 +367,4 @@ if [ -s "$logs/failed" ]; then
 	exit 1
 fi
 echo "All passed."
+[ -z "$skipped" ] || echo "Skipped, as CI would for these changes:$skipped (make ci JOBS=all runs them)"
