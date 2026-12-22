@@ -135,7 +135,7 @@ The API and Worker share the same codebase but run as separate processes.
 ```bash
 make dev-api
 # or
-go run cmd/api/main.go
+go run ./cmd/api
 ```
 
 The API server listens on port 8080 by default.
@@ -145,7 +145,7 @@ The API server listens on port 8080 by default.
 ```bash
 make dev-worker
 # or
-go run cmd/worker/main.go
+go run ./cmd/worker
 ```
 
 The worker processes background jobs from Redis queues.
