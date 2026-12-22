@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -49,6 +50,7 @@ var (
 	errInvalidSMTPAddr        = errors.New("SMTP_ADDR must be host:port")
 	errInvalidSignupMode      = errors.New("SIGNUP_MODE must be one of: open, invite, closed")
 	errInvalidSignupDomain    = errors.New("SIGNUP_ALLOWED_DOMAINS must be a comma-separated list of domains, e.g. example.com,example.org")
+	errInvalidWebhookNetworks = errors.New("WEBHOOK_ALLOWED_NETWORKS must be a comma-separated list of networks or addresses, e.g. 10.0.0.0/8,192.168.1.20")
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
 	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
 	errDefaultEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be set to a real sender address outside development (with Resend, one verified in your account)")
@@ -288,6 +290,11 @@ type Config struct {
 	// nightly purge (CRON_PURGE_SCHEDULE) deletes it for good (Slice 6.5).
 	TrashRetentionDays int `env:"TRASH_RETENTION_DAYS" envDefault:"30"`
 
+	// WebhookAllowedNetworks (WEBHOOK_ALLOWED_NETWORKS) are the private
+	// networks webhooks may reach, over http too (Slice 10.2, ADR-074).
+	// Empty: only the public internet, over https.
+	WebhookAllowedNetworks []netip.Prefix `env:"-"`
+
 	// Vault exports (Slice 6.6, ADR-060): files are kept in EXPORT_DIR (a
 	// volume the API and worker share) or an S3-compatible bucket.
 	ExportStorage string `env:"EXPORT_STORAGE" envDefault:"local"`
@@ -343,6 +350,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 	cfg.SignupAllowedDomains = domains
+	if cfg.WebhookAllowedNetworks, err = parseNetworks(os.Getenv("WEBHOOK_ALLOWED_NETWORKS")); err != nil {
+		return nil, fmt.Errorf("config validation failed: %w", err)
+	}
 	if cfg.SMTPTLS == "" {
 		cfg.SMTPTLS = SMTPTLSStartTLS
 		if cfg.AppEnv == AppEnvDevelopment {
@@ -421,6 +431,24 @@ func parseSignupDomains(raw string) ([]string, error) {
 			return nil, errInvalidSignupDomain
 		}
 		out = append(out, d)
+	}
+	return out, nil
+}
+
+// parseNetworks reads WEBHOOK_ALLOWED_NETWORKS: comma-separated CIDR ranges
+// or single addresses.
+func parseNetworks(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, v := range splitCSV(raw, nil) {
+		n, err := netip.ParsePrefix(v)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(v)
+			if addrErr != nil || addr.Zone() != "" {
+				return nil, errInvalidWebhookNetworks
+			}
+			n = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		out = append(out, n.Masked())
 	}
 	return out, nil
 }

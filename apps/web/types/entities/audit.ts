@@ -107,6 +107,16 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "service_account.token_revoked",
     ],
   },
+  {
+    group: "Webhooks",
+    actions: [
+      "webhook.created",
+      "webhook.updated",
+      "webhook.deleted",
+      "webhook.secret_rotated",
+      "webhook.disabled",
+    ],
+  },
 ];
 
 export const AUDIT_RESOURCE_TYPES = [
@@ -119,4 +129,5 @@ export const AUDIT_RESOURCE_TYPES = [
   "access_request",
   "vault_access",
   "service_account",
+  "webhook",
 ] as const;

@@ -66,6 +66,12 @@ export function describeNotification(n: AppNotification): NotificationText {
         detail: `It was ${d.previousRole} · changed by ${who}`,
         href: "/dashboard",
       };
+    case "webhook_disabled":
+      return {
+        title: `The webhook ${d.webhookName} was turned off`,
+        detail: "It stopped accepting deliveries.",
+        href: d.webhookId ? `/settings/webhooks/${d.webhookId}` : "/settings/webhooks",
+      };
     case "two_factor_reset":
       return {
         title: "Your two-factor authentication was reset",

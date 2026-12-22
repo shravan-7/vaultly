@@ -154,7 +154,8 @@ func TestAudit_AppendOnlyIsEnforcedByTheDatabase(t *testing.T) {
 	require.ErrorContains(t, err, "append-only")
 	_, err = app.pool.Exec(ctx, `DELETE FROM audit_logs`)
 	require.ErrorContains(t, err, "append-only")
-	_, err = app.pool.Exec(ctx, `TRUNCATE audit_logs`)
+	// CASCADE, or the webhook deliveries' foreign key refuses it first.
+	_, err = app.pool.Exec(ctx, `TRUNCATE audit_logs CASCADE`)
 	require.ErrorContains(t, err, "append-only")
 	assert.Len(t, e.auditLog(t, "").Data, 2, "nothing was changed")
 

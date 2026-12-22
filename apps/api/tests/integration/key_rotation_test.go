@@ -92,11 +92,16 @@ func TestKeyRotation_RotatesEverythingAndReadsItBack(t *testing.T) {
 		}
 	}
 
+	// A webhook's URL and signing secret (Slice 10.2).
+	hook := e.createWebhook(t, "https://hooks.example.com/T0/secret", service.AuditVaultCreated)
+
 	ring := rotationRing(t)
 	rotation := newRotation(app.pool, ring, 2) // small batches: several commits
-	versions, totp, err := rotation.Stale(ctx)
+	stale, err := rotation.Stale(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, int64(5), versions)
+	assert.Equal(t, int64(5), stale.Versions)
+	assert.Equal(t, int64(1), stale.Webhooks)
+	totp := stale.TOTP
 	assert.GreaterOrEqual(t, totp, int64(2), "ours, and any the fixtures' accounts have")
 
 	var reports []service.RotationProgress
@@ -107,11 +112,17 @@ func TestKeyRotation_RotatesEverythingAndReadsItBack(t *testing.T) {
 	}
 	assert.Equal(t, service.RotationProgress{Kind: "secret versions", Total: 5, Done: 5}, last["secret versions"])
 	assert.Equal(t, service.RotationProgress{Kind: "TOTP secrets", Total: totp, Done: totp}, last["TOTP secrets"])
+	assert.Equal(t, service.RotationProgress{Kind: "webhooks", Total: 1, Done: 1}, last["webhooks"])
 	assert.Greater(t, len(reports), 2, "progress is reported per batch")
 
-	versions, totp, err = rotation.Stale(ctx)
+	stale, err = rotation.Stale(ctx)
 	require.NoError(t, err)
-	assert.Zero(t, versions+totp)
+	assert.Zero(t, stale.Total())
+	var configEnc string
+	require.NoError(t, app.pool.QueryRow(ctx, `SELECT config_enc FROM webhooks WHERE id = $1`, hook.ID).Scan(&configEnc))
+	config, err := ring.Open(configEnc, []byte("vaultly/webhook/v1/"+hook.ID))
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"url":"https://hooks.example.com/T0/secret","secret":"`+hook.Secret+`"}`, string(config))
 	for _, id := range ids {
 		for _, enc := range e.fieldsEnc(t, id) {
 			assert.True(t, strings.HasPrefix(enc, "v2:k2:"), enc)

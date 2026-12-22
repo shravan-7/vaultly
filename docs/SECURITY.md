@@ -305,6 +305,17 @@ Scripts and CI use a service account's token, never a person's session.
 - **Accountability.** Every entry a token causes names the service account and carries the token's id. Tokens have their own rate limit (`RATE_LIMIT_TOKEN_RPM`, per token). Refused tokens (bad, revoked or expired) spend the client IP's `RATE_LIMIT_TOKEN_FAIL_RPM` budget, and an IP over it is refused for every token before any lookup until the minute ends; a malformed bearer is refused without one.
 - **No mail.** A service account's address is under `.invalid`; the outbox drops anything addressed there.
 
+### 3.5b.1 Webhooks (Slice 10.2, ADR-074)
+
+A webhook makes the worker send requests to a URL a workspace's owner or
+admin chose, so it's treated as both an export and a way into the network.
+
+- **What's sent.** What the audit log says: names, email and IP addresses, secrets' labels. Never a secret's value.
+- **Signature.** `webhook-signature` is an HMAC-SHA256 over the id, the timestamp and the body, with a 256-bit secret per webhook, as in the Standard Webhooks specification. Receivers should refuse an old timestamp.
+- **Storage.** The URL and the secret are sealed with the master key. The API returns the secret once and the URL never, only its host; neither is in the audit log, the worker's log or an email.
+- **SSRF.** The worker checks the IP it's connecting to, after the name resolved, and refuses everything but public addresses over https: loopback, private, link-local (cloud metadata), carrier-grade NAT, reserved ranges, and IPv6 forms that embed an IPv4 address. It follows no redirects and uses no proxy. `WEBHOOK_ALLOWED_NETWORKS` is the operator's exception, for every workspace.
+- **Who.** Owners and admins, signed in as people. Creating or changing one, or replacing its secret, needs recent re-verification.
+
 ### 3.5c The CLI's Browser Sign-in (Slice 8.2, ADR-066)
 
 `vaultly login` signs a terminal in through the browser, as in RFC 8628.

@@ -58,6 +58,8 @@ x-server-env: &server-env
   RATE_LIMIT_TOKEN_FAIL_RPM: ${RATE_LIMIT_TOKEN_FAIL_RPM:-120}
   # Days a secret stays in the trash before the nightly purge (Slice 6.5).
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
+  # Private networks webhooks may reach (Slice 10.2); empty: none.
+  WEBHOOK_ALLOWED_NETWORKS: ${WEBHOOK_ALLOWED_NETWORKS:-}
   # Vault exports (Slice 6.6): the exports volume, or an S3-compatible bucket.
   EXPORT_STORAGE: ${EXPORT_STORAGE:-local}
   EXPORT_DIR: /var/lib/vaultly/exports

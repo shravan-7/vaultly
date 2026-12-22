@@ -157,6 +157,21 @@ type NotificationPurger interface {
 	PurgeNotifications(ctx context.Context) error
 }
 
+// TypePurgeWebhookDeliveries deletes webhook deliveries older than 30 days
+// (Slice 10.2, ADR-074). Scheduled by CRON_PURGE_SCHEDULE.
+const TypePurgeWebhookDeliveries = "maintenance:purge_webhook_deliveries"
+
+// NewPurgeWebhookDeliveriesTask builds the webhook delivery purge task.
+func NewPurgeWebhookDeliveriesTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeWebhookDeliveries, nil, asynq.Queue(QueueLow))
+}
+
+// WebhookPurger runs the webhook delivery purge.
+// *service.WebhookDispatcher satisfies it.
+type WebhookPurger interface {
+	PurgeWebhookDeliveries(ctx context.Context) error
+}
+
 // Enqueuer is the asynq client's enqueue method.
 type Enqueuer interface {
 	EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)
@@ -207,6 +222,8 @@ type Handlers struct {
 	Exports     VaultExporter
 	// Notifications purges old notifications (Slice 10.1).
 	Notifications NotificationPurger
+	// Webhooks purges old webhook deliveries (Slice 10.2).
+	Webhooks WebhookPurger
 	// Log records each scheduled job's start, result and duration. Nil
 	// logs nothing.
 	Log *zap.Logger
@@ -216,7 +233,7 @@ type Handlers struct {
 var scheduled = map[string]bool{
 	TypePurgeExpiredTokens: true, TypeExpireSecrets: true, TypePurgeEndedShareLinks: true,
 	TypeExpireVaultAccess: true, TypePurgeTrashedSecrets: true, TypePurgeVaultExports: true,
-	TypePurgeNotifications: true,
+	TypePurgeNotifications: true, TypePurgeWebhookDeliveries: true,
 }
 
 // logScheduled logs a scheduled job's start, its result and its duration
@@ -287,6 +304,12 @@ func NewMux(h *Handlers) *asynq.ServeMux {
 	mux.HandleFunc(TypePurgeNotifications, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.Notifications.PurgeNotifications(ctx); err != nil {
 			return fmt.Errorf("%s: %w", TypePurgeNotifications, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypePurgeWebhookDeliveries, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.Webhooks.PurgeWebhookDeliveries(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypePurgeWebhookDeliveries, err)
 		}
 		return nil
 	})

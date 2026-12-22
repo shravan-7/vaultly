@@ -66,6 +66,14 @@ describe("describeNotification", () => {
     });
   });
 
+  it("leads to the webhook that was turned off", () => {
+    const n = make("webhook_disabled", { webhookId: "h1", webhookName: "Deploys" });
+    expect(describeNotification(n)).toMatchObject({
+      title: "The webhook Deploys was turned off",
+      href: "/settings/webhooks/h1",
+    });
+  });
+
   it("says an invitation has expired", () => {
     const at = (expiresAt: string) =>
       describeNotification(make("workspace_invited", { role: "viewer", expiresAt })).detail;

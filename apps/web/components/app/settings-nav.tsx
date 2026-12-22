@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Bot, Building2, ShieldCheck, User, Users } from "lucide-react";
+import { Bell, Bot, Building2, ShieldCheck, User, Users, Webhook } from "lucide-react";
 import { useCan, type Permission } from "@/lib/workspace/permissions";
 
 /**
  * SettingsNav - the settings sections
  *
  * Account on top, tenancy below: profile, security and notifications are
- * about the person; workspace, members and service accounts are about the org. A
+ * about the person; workspace, members, service accounts and webhooks are about the org. A
  * section a role can't use isn't listed (its page still refuses). A quiet
  * vertical list on desktop, a horizontally scrolling strip on small
  * screens. The active section washes lighter than the sidebar's seal —
@@ -34,6 +34,8 @@ const SECTIONS: {
     icon: Bot,
     needs: "manage_members",
   },
+  // Slice 10.2: owners and admins.
+  { href: "/settings/webhooks", label: "Webhooks", icon: Webhook, needs: "manage_members" },
 ];
 
 export function SettingsNav() {

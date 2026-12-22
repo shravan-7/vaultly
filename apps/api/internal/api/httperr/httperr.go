@@ -66,7 +66,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromDeviceLoginError, fromInstanceAdminError,
+	fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
 }
 
 // fromInstanceAdminError maps the admin area's errors (Slice 9.3, ADR-071).
@@ -474,6 +474,31 @@ func fromServiceAccountError(err error) *apperrors.AppError {
 		return apperrors.Conflict(fmt.Sprintf("A service account has at most %d live tokens. Revoke one first.", service.ServiceTokenMaxLive))
 	case errors.Is(err, service.ErrServiceTokenNotFound):
 		return apperrors.NotFound("Token not found.")
+	}
+	return nil
+}
+
+// fromWebhookError maps the webhook errors (Slice 10.2, ADR-074).
+func fromWebhookError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrWebhookNotFound):
+		return apperrors.NotFound("Webhook not found.")
+	case errors.Is(err, service.ErrWebhookName):
+		return apperrors.ValidationError(fmt.Sprintf("Give the webhook a name of up to %d characters.", service.WebhookNameMax), "name")
+	case errors.Is(err, service.ErrWebhookURL):
+		return apperrors.ValidationError("Enter a full https:// URL, without a user name, password or #fragment.", "url")
+	case errors.Is(err, service.ErrWebhookAddress):
+		return apperrors.ValidationError("Webhooks can't reach this address. Whoever runs this Vaultly can allow its network with WEBHOOK_ALLOWED_NETWORKS.", "url")
+	case errors.Is(err, service.ErrWebhookEvents):
+		return apperrors.ValidationError("Choose at least one event from the list.", "events")
+	case errors.Is(err, service.ErrWebhookLimit):
+		return apperrors.Conflict(fmt.Sprintf("A workspace has at most %d webhooks. Delete one first.", service.WebhookMaxPerSpace))
+	case errors.Is(err, service.ErrWebhookDeliveryNotFound):
+		return apperrors.NotFound("Delivery not found.")
+	case errors.Is(err, service.ErrWebhookDeliveryPending):
+		return apperrors.Conflict("This delivery is still being sent.")
+	case errors.Is(err, service.ErrWebhookOff):
+		return apperrors.Conflict("The webhook is off. Turn it on first.")
 	}
 	return nil
 }

@@ -54,6 +54,7 @@ instance holds.
   owners and admins
 - Rotating refresh tokens and session management
 - An append-only audit log, enforced by the database
+- Signed webhooks for the events you choose, retried when they fail
 
 **Scripts, CI and the terminal**
 

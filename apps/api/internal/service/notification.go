@@ -39,13 +39,16 @@ const (
 	// NotifyTwoFactorReset: the operator or an instance admin turned the
 	// person's two-factor off.
 	NotifyTwoFactorReset NotificationKind = "two_factor_reset"
+	// NotifyWebhookDisabled: a webhook kept failing and was turned off, to
+	// the owner and admins (Slice 10.2).
+	NotifyWebhookDisabled NotificationKind = "webhook_disabled"
 )
 
 // NotificationKinds is every kind, in the order the settings list them.
 func NotificationKinds() []NotificationKind {
 	return []NotificationKind{
 		NotifyAccessRequested, NotifyAccessDecided, NotifyAccessExpiring, NotifySecretExpiring,
-		NotifyWorkspaceInvited, NotifyRoleChanged, NotifyTwoFactorReset,
+		NotifyWorkspaceInvited, NotifyRoleChanged, NotifyWebhookDisabled, NotifyTwoFactorReset,
 	}
 }
 
@@ -76,6 +79,9 @@ type NotificationData struct {
 	SecretID  *uuid.UUID `json:"secretId,omitempty"`
 	RequestID *uuid.UUID `json:"requestId,omitempty"`
 	InviteID  *uuid.UUID `json:"inviteId,omitempty"`
+	// WebhookID and WebhookName are the webhook that was turned off.
+	WebhookID   *uuid.UUID `json:"webhookId,omitempty"`
+	WebhookName string     `json:"webhookName,omitempty"`
 	// PersonName and PersonEmail are who did it: the requester, the
 	// inviter, or whoever changed the role. They're never stored: List reads
 	// them from the account NewNotification.ActorID named.

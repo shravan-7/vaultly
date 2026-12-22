@@ -853,6 +853,7 @@ None needs re-verification: signing sessions out only protects the account. Ever
 | `secret_expiring` | Whoever is emailed about it | `vaultId`, `vaultName`, `secretId`, `expiresAt` |
 | `workspace_invited` | The invitee, if an account has that address verified | `inviteId`, `role`, `personName`, `personEmail`, `expiresAt` |
 | `role_changed` | The person | `role`, `previousRole`, `personName`, `personEmail` |
+| `webhook_disabled` | The owner and admins | `webhookId`, `webhookName` |
 | `two_factor_reset` | The person | none |
 
 Fields that don't apply are left out, and clients should expect new kinds. No notification holds a secret's value or label. Ones about something since dealt with (a request decided, an invite accepted) are marked read; leaving a workspace deletes its own; all go after 90 days.
@@ -1329,6 +1330,52 @@ A service account is a `member` (reveal and write) or a `reader` (reveal only), 
 ```
 
 Everything a token does is audited with the service account as the actor ("CI deploy (service account)") and `tokenId` in the metadata. Audit actions: `service_account.created`, `.renamed`, `.role_changed`, `.deleted`, `.token_created`, `.token_revoked`.
+
+---
+
+### Webhooks (Slice 10.2, ADR-074)
+
+A workspace's audit events, sent to a URL as they happen. Owners and admins (`manage_members`) manage them; tokens can't. All are workspace-scoped (`X-Workspace-ID`).
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /webhooks` | | `{ webhooks: Webhook[], events: string[] }`: the webhooks by name, and every event there is to choose |
+| `POST /webhooks` | `{ name, url, events }` | 201 `Webhook` with `secret`, **the only time it's returned**. At most 20 (409). Re-verified |
+| `GET /webhooks/:id` | | `Webhook` with `deliveries: Delivery[]`, the latest 50 |
+| `PATCH /webhooks/:id` | `{ name?, url?, events?, enabled? }` | `Webhook`. Turning it off drops what's queued. Re-verified |
+| `DELETE /webhooks/:id` | | 204; what's queued is dropped |
+| `POST /webhooks/:id/rotate-secret` | | `{ secret }`, returned once; the old one stops at once. Re-verified |
+| `POST /webhooks/:id/test` | | 202 `Delivery`: one `webhook.test`, sent even if it's off, not retried |
+| `POST /webhooks/:id/deliveries/:delivery_id/redeliver` | | 202 `Delivery`; 409 while it's still pending, or the webhook is off |
+
+```json
+// Webhook. disabledReason: null, or why Vaultly turned it off ("failing", "gone")
+{ "id": "uuid", "name": "Deploy bot", "host": "example.com", "events": ["secret.updated"], "enabled": true,
+  "disabledReason": null, "failingSince": null, "lastStatus": "delivered", "lastDeliveryAt": "2026-12-22T10:00:00Z",
+  "createdByName": "Ada", "createdAt": "2026-12-22T09:00:00Z" }
+// Delivery. status: pending, delivered or failed. error: why there was no response
+{ "id": "uuid", "event": "secret.updated", "status": "delivered", "attempts": 1, "nextAttemptAt": null,
+  "lastAttemptAt": "2026-12-22T10:00:01Z", "responseStatus": 200, "responseBody": "ok", "error": "", "durationMs": 84,
+  "createdAt": "2026-12-22T10:00:00Z" }
+```
+
+`url` is a full `https://` URL and is never returned, only its `host`. Private addresses, and `http://`, work only where the operator set `WEBHOOK_ALLOWED_NETWORKS`; an address that isn't allowed is a 400 when it's written in the URL, and a failed delivery when a name resolves to it.
+
+**What a receiver gets:** a `POST` with a JSON body. `data` is the audit entry; fields that don't apply are left out, `actor` is null for the system, and a test has only the `workspace`. Expect new fields.
+
+```json
+{ "type": "secret.updated", "timestamp": "2026-12-22T10:00:00.123Z",
+  "data": { "id": "uuid", "workspace": { "id": "uuid", "name": "Acme" },
+    "actor": { "id": "uuid", "email": "ada@example.com" },
+    "resource": { "type": "secret", "id": "uuid", "label": "Prod DB" },
+    "ipAddress": "203.0.113.7", "metadata": { "vaultId": "uuid" } } }
+```
+
+**Checking it's from Vaultly.** Requests follow [Standard Webhooks](https://www.standardwebhooks.com), which has libraries. By hand: `webhook-signature` is `v1,` and the base64 HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the base64-decoded secret after `whsec_`. Refuse a `webhook-timestamp` more than a few minutes old.
+
+**Answering.** Any 2xx within 10 seconds. Anything else, a redirect included, is tried again after about 30 s, 2 min, 10 min, 30 min, 1 h, 3 h and 6 h. Deliveries can arrive twice or out of order: `webhook-id` is the same each time an event is sent. `410` turns the webhook off at once; so do three days without a success.
+
+Audit actions: `webhook.created`, `.updated`, `.deleted`, `.secret_rotated`, `.disabled` (system).
 
 ---
 

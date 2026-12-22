@@ -33,6 +33,11 @@ export function getErrorCode(error: unknown): string | null {
   return err.response?.data?.error?.code ?? null;
 }
 
+/** The one field the error is about, when the API names it. */
+export function getErrorField(error: unknown): string | null {
+  return (error as ErrorResponse).response?.data?.error?.field ?? null;
+}
+
 /** Field-level validation details when the API sent them, for inline placement. */
 export function getErrorDetails(error: unknown): Array<{ field: string; message: string }> | null {
   const errorData = (error as ErrorResponse).response?.data?.error;

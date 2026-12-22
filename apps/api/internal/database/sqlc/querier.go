@@ -47,7 +47,13 @@ type Querier interface {
 	// once. A grant that never ran longer than an hour isn't warned of: it was
 	// short on purpose. Only live members of live vaults and workspaces.
 	ClaimVaultGrantWarnings(ctx context.Context, batchSize int32) ([]ClaimVaultGrantWarningsRow, error)
+	// Take due deliveries, at most a few per webhook so a slow or dead one
+	// can't hold up the rest. A claim counts as an attempt and is a lease: if
+	// the worker dies, the delivery is due again when it runs out. Safe with
+	// any number of workers.
+	ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]ClaimWebhookDeliveriesRow, error)
 	ClearEmailCodeFailures(ctx context.Context, id pgtype.UUID) error
+	ClearWebhookFailing(ctx context.Context, id pgtype.UUID) error
 	// Atomically spends one view of a usable link and returns the new count and
 	// when the view happened (also the history row's time).
 	// No row means the link isn't usable (revoked, expired, exhausted or locked, or its
@@ -72,9 +78,12 @@ type Querier interface {
 	// has no ':', so a legacy value (key 1, no prefix) never matches one.
 	CountStaleSecretVersions(ctx context.Context, activePrefix string) (int64, error)
 	CountStaleTOTPSecrets(ctx context.Context, activePrefix string) (int64, error)
+	// Key rotation, as in key_rotation.sql.
+	CountStaleWebhookConfigs(ctx context.Context, activePrefix string) (int64, error)
 	// The filtered total when the requested page is past the end (the window
 	// count above has no row to ride on then).
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
+	CountWebhooks(ctx context.Context, workspaceID pgtype.UUID) (int64, error)
 	CountWorkspaceMembers(ctx context.Context, arg CountWorkspaceMembersParams) (int32, error)
 	// The overview's total under the same filters.
 	CountWorkspaceVaultGrants(ctx context.Context, arg CountWorkspaceVaultGrantsParams) (int32, error)
@@ -118,6 +127,7 @@ type Querier interface {
 	CreateServiceAccountUser(ctx context.Context, arg CreateServiceAccountUserParams) (pgtype.UUID, error)
 	// Share link queries (Slice 1.8).
 	CreateShareLink(ctx context.Context, arg CreateShareLinkParams) (ShareLink, error)
+	CreateTestWebhookDelivery(ctx context.Context, arg CreateTestWebhookDeliveryParams) (WebhookDelivery, error)
 	// The instance's first live account is its admin (Slice 9.3, ADR-071).
 	// Signups are serialized (LockSignups), so two can't both be first.
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -128,6 +138,7 @@ type Querier interface {
 	// Vault exports (Slice 6.6, ADR-060).
 	CreateVaultExport(ctx context.Context, arg CreateVaultExportParams) (VaultExport, error)
 	CreateVaultGrant(ctx context.Context, arg CreateVaultGrantParams) (VaultMembership, error)
+	CreateWebhook(ctx context.Context, arg CreateWebhookParams) error
 	// Workspace queries (Slice 1.2). Every read filters deleted_at IS NULL: a
 	// soft-deleted workspace is gone for every caller.
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (Workspace, error)
@@ -165,9 +176,13 @@ type Querier interface {
 	// become 'expired'. updated_at is left alone: nobody edited them. Returns
 	// them so the job can record a system event for each (ADR-035).
 	ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, error)
+	FailPendingWebhookDeliveries(ctx context.Context, arg FailPendingWebhookDeliveriesParams) error
 	// A pending export whose build was lost (Redis flushed, a crash) would block
 	// new ones for 7 days: after 30 minutes it counts as failed.
 	FailStalePendingExports(ctx context.Context, arg FailStalePendingExportsParams) error
+	// Record an attempt's outcome, unless the lease ran out and another worker
+	// has taken it since.
+	FinishWebhookAttempt(ctx context.Context, arg FinishWebhookAttemptParams) (int64, error)
 	GetAccessRequest(ctx context.Context, arg GetAccessRequestParams) (GetAccessRequestRow, error)
 	GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSecretVersionParams) (SecretVersion, error)
 	// The dashboard's counts (Slice 7.5). The share-link and access-request
@@ -228,6 +243,7 @@ type Querier interface {
 	// the viewer can open (ADR-044). The caller still applies "a member sees
 	// only their own" (ADR-042).
 	GetVisibleShareLink(ctx context.Context, arg GetVisibleShareLinkParams) (GetVisibleShareLinkRow, error)
+	GetWebhookDelivery(ctx context.Context, arg GetWebhookDeliveryParams) (WebhookDelivery, error)
 	// Not membership-filtered on purpose: the service must tell "no such
 	// workspace" (404) from "not yours" (403). secret_count counts only the
 	// vaults user_id can open (ADR-044).
@@ -334,6 +350,7 @@ type Querier interface {
 	ListShareLinks(ctx context.Context, arg ListShareLinksParams) ([]ListShareLinksRow, error)
 	ListStaleSecretVersions(ctx context.Context, arg ListStaleSecretVersionsParams) ([]ListStaleSecretVersionsRow, error)
 	ListStaleTOTPSecrets(ctx context.Context, arg ListStaleTOTPSecretsParams) ([]ListStaleTOTPSecretsRow, error)
+	ListStaleWebhookConfigs(ctx context.Context, arg ListStaleWebhookConfigsParams) ([]ListStaleWebhookConfigsRow, error)
 	// Active sessions (Slice 7.3, ADR-063). A session is a refresh-token family
 	// (ADR-051); its live row is the newest, so it says when the session was
 	// last used and from where.
@@ -347,6 +364,9 @@ type Querier interface {
 	// can_open and the user's grant expiry say what they may do with it, and the
 	// service hides a locked vault's secret count (ADR-044).
 	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
+	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]WebhookDelivery, error)
+	// A workspace's webhooks, by name, with how the newest delivery went.
+	ListWebhooks(ctx context.Context, arg ListWebhooksParams) ([]ListWebhooksRow, error)
 	// The people, owner first, then by when they joined. Service accounts have
 	// their own list (Slice 8.1).
 	ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMembersParams) ([]ListWorkspaceMembersRow, error)
@@ -421,6 +441,12 @@ type Querier interface {
 	// share links are touched (removal, leaving, a role change), so those paths
 	// take grants before links, like the expiry job (ADR-046 §3).
 	LockVaultGrantsForUser(ctx context.Context, arg LockVaultGrantsForUserParams) ([]pgtype.UUID, error)
+	// NO KEY UPDATE: an audit entry queueing a delivery takes a key share on
+	// the row, and must neither wait for this nor deadlock with it.
+	LockWebhook(ctx context.Context, arg LockWebhookParams) (pgtype.UUID, error)
+	// Webhooks and their deliveries (Slice 10.2, ADR-074).
+	// Serialises adding webhooks in a workspace, so the cap holds.
+	LockWebhookCount(ctx context.Context, workspaceID pgtype.UUID) error
 	MarkAllNotificationsRead(ctx context.Context, userID pgtype.UUID) (int64, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	// Reading it again keeps the first time.
@@ -430,10 +456,12 @@ type Querier interface {
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
 	MarkVaultExportFailed(ctx context.Context, id pgtype.UUID) (int64, error)
 	MarkVaultExportReady(ctx context.Context, arg MarkVaultExportReadyParams) (int64, error)
+	MarkWebhookFailing(ctx context.Context, id pgtype.UUID) (pgtype.Timestamptz, error)
 	// Keeps a link's newest keep_newest history rows. Links without a view
 	// limit can be opened any number of times; view_count and the audit log
 	// still count every view.
 	PruneShareLinkViews(ctx context.Context, arg PruneShareLinkViewsParams) (int64, error)
+	PurgeDeletedWebhooks(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
 	// can't be redeemed any more; the audit log keeps their history (ADR-036).
 	PurgeEndedShareLinks(ctx context.Context, endedBefore pgtype.Timestamptz) (int64, error)
@@ -457,6 +485,7 @@ type Querier interface {
 	// Deletes up to batch_size secrets trashed longer ago than older_than,
 	// through the owner's function (migration 000034, ADR-059).
 	PurgeTrashedSecrets(ctx context.Context, arg PurgeTrashedSecretsParams) (int32, error)
+	PurgeWebhookDeliveries(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// A wrong email code (Slice 4.3). The fifth in a row locks email codes for
 	// 15 minutes and starts the count again.
 	RecordEmailCodeFailure(ctx context.Context, arg RecordEmailCodeFailureParams) (pgtype.Timestamptz, error)
@@ -473,6 +502,7 @@ type Querier interface {
 	// Compare-and-swap on both columns: a concurrent enrolment wins, and the
 	// next run picks the row up again.
 	ReencryptTOTPSecrets(ctx context.Context, arg ReencryptTOTPSecretsParams) (int64, error)
+	ReencryptWebhookConfig(ctx context.Context, arg ReencryptWebhookConfigParams) (int64, error)
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameServiceAccount(ctx context.Context, arg RenameServiceAccountParams) error
@@ -484,6 +514,8 @@ type Querier interface {
 	ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
+	// Send a finished delivery again, from its first attempt.
+	RetryWebhookDelivery(ctx context.Context, arg RetryWebhookDeliveryParams) (int64, error)
 	// A ready export whose emails couldn't be queued: failed, so the person can
 	// ask again (the file is deleted; its password was never delivered).
 	RevertVaultExportReady(ctx context.Context, id pgtype.UUID) (int64, error)
@@ -558,6 +590,8 @@ type Querier interface {
 	// Extends or shortens a live grant (Slice 3.3). The warning is re-armed, so
 	// the new end is warned of too.
 	SetVaultGrantExpiry(ctx context.Context, arg SetVaultGrantExpiryParams) (VaultMembership, error)
+	// Turning it on or off starts afresh. Zero rows: it already was.
+	SetWebhookEnabled(ctx context.Context, arg SetWebhookEnabledParams) (int64, error)
 	SetWorkspaceMembershipRole(ctx context.Context, arg SetWorkspaceMembershipRoleParams) (int64, error)
 	// Ownership transfer (Slice 2.7): only from the current owner, of a live
 	// workspace. Names are unique per owner, so this can hit
@@ -590,6 +624,7 @@ type Querier interface {
 	SoftDeleteServiceAccount(ctx context.Context, userID pgtype.UUID) error
 	SoftDeleteServiceAccountUser(ctx context.Context, userID pgtype.UUID) error
 	SoftDeleteVault(ctx context.Context, arg SoftDeleteVaultParams) (int64, error)
+	SoftDeleteWebhook(ctx context.Context, id pgtype.UUID) error
 	SoftDeleteWorkspace(ctx context.Context, arg SoftDeleteWorkspaceParams) (int64, error)
 	// A backup code works once: spending it deletes it. Codes are 80-bit random
 	// values, so a SHA-256 hash looked up directly is enough (ADR-049).
@@ -618,6 +653,7 @@ type Querier interface {
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) (User, error)
 	// Partial update: a NULL argument keeps the current value.
 	UpdateVault(ctx context.Context, arg UpdateVaultParams) (Vault, error)
+	UpdateWebhook(ctx context.Context, arg UpdateWebhookParams) error
 	// What the worker's emails name: the requester, the vault and workspace.
 	// A requester who deleted their account (Slice 7.2) has no address to
 	// write to: the export reads as gone.

@@ -32,6 +32,10 @@ const LABELS: Record<NotificationKind, { label: string; hint: string }> = {
     label: "Changes to your role",
     hint: "An owner or admin changes your role in a workspace.",
   },
+  webhook_disabled: {
+    label: "Webhooks turned off",
+    hint: "A webhook kept failing in a workspace you own or administer.",
+  },
   two_factor_reset: {
     label: "Two-factor resets",
     hint: "Always emailed, so you hear about it if you didn't ask for it.",
