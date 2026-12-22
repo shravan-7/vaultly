@@ -56,6 +56,8 @@ function Panel({
   );
 }
 
+const AUDIT_STREAM = { off: "no", http: "as JSON lines over HTTP", syslog: "to syslog over TLS" };
+
 function Settings({ settings: s }: { settings: InstanceSettings }) {
   const rows: [string, string][] = [
     ["Version", s.version],
@@ -85,6 +87,8 @@ function Settings({ settings: s }: { settings: InstanceSettings }) {
     ],
     ["Export storage", s.exportStorage + (s.exportBucket ? ` (bucket ${s.exportBucket})` : "")],
     ["Trash kept for", `${s.trashRetentionDays} days`],
+    ["Audit log kept", s.auditRetentionDays > 0 ? `for ${s.auditRetentionDays} days` : "forever"],
+    ["Audit log streamed", AUDIT_STREAM[s.auditStream]],
     ["Active master key", `#${s.masterKeyId}`],
   ];
   return (

@@ -66,7 +66,11 @@ type InstanceSettingsResponse struct {
 	ExportStorage      string               `json:"exportStorage"`
 	ExportBucket       string               `json:"exportBucket,omitempty"`
 	TrashRetentionDays int                  `json:"trashRetentionDays"`
-	MasterKeyID        int                  `json:"masterKeyId"`
+	// AuditRetentionDays is 0 when audit entries are kept forever.
+	AuditRetentionDays int `json:"auditRetentionDays"`
+	// AuditStream is how the audit log is streamed: off, http or syslog.
+	AuditStream string `json:"auditStream"`
+	MasterKeyID int    `json:"masterKeyId"`
 	// OIDC is the OpenID Connect provider, when there is one (Slice 9.4).
 	OIDC *InstanceOIDCSettings `json:"oidc,omitempty"`
 	Jobs JobHealthResponse     `json:"jobs"`

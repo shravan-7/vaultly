@@ -795,7 +795,8 @@ verified is `409`. Each is recorded in the instance audit log.
 **`GET /admin/settings` response:** `version`, `webUrl`, `signupMode`,
 `signupDomains`, `signInProviders`, `mail` (`driver`, `fromAddress`,
 `fromName`, `smtpServer` as host:port), `exportStorage`, `exportBucket`,
-`trashRetentionDays`, `masterKeyId`, `oidc` when single sign-on is set up
+`trashRetentionDays`, `auditRetentionDays` (0: kept forever), `auditStream`
+(`off`, `http` or `syslog`; never where to), `masterKeyId`, `oidc` when single sign-on is set up
 (`issuer`, `clientId`, `displayName`, `trustEmail`, `ssoRequired`; never
 the secret), and `jobs`: `workers` (started,
 status, concurrency, busy), `queues` (pending, active, scheduled, retry,
@@ -2632,7 +2633,8 @@ minutes; 30 per 15 minutes or 100 per day across all visitors lock the link), `v
 ## 13. Audit Log Endpoints
 
 Implemented in Slice 1.7 (ADR-035). The log is append-only: there is no
-endpoint (and no query) that changes or removes an entry.
+endpoint that changes or removes an entry. The operator can set a retention
+(`AUDIT_RETENTION_DAYS`, at least 30; ADR-076); older entries are then gone.
 
 **Recorded actions:** `secret.created`, `secret.updated`, `secret.viewed`,
 `secret.deleted`, `secret.restored`, `secret.expired` (system, from the

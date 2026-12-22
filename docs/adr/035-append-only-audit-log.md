@@ -1,6 +1,6 @@
 # ADR 035 — Append-only audit log, recorded with the change
 
-**Status:** Accepted
+**Status:** Accepted. Amended by ADR-076: entries can have a retention
 **Date:** 2026-12-05
 **Context:** API Service / Database / Web
 
@@ -93,7 +93,8 @@ without its record.
 
 ## Consequences
 
-- Audit rows are never physically deleted. This is PRD §4's decision, not
+- Audit rows are never physically deleted (since ADR-076: unless the
+  operator sets `AUDIT_RETENTION_DAYS`). This is PRD §4's decision, not
   a gap. The free plan *shows* only the last 30 days and Pro shows
   everything, so the 30-day view is a query window that arrives with plan
   enforcement (Milestone 6), not a deletion job. If table size ever

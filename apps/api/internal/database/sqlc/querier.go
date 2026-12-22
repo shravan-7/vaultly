@@ -25,6 +25,8 @@ type Querier interface {
 	// Live accounts only: an instance whose every account was deleted
 	// (Slice 7.2) is set up again by the next one.
 	AnyUserExists(ctx context.Context) (bool, error)
+	// When the oldest entry still to be sent was made; now without one.
+	AuditStreamBacklog(ctx context.Context) (pgtype.Timestamptz, error)
 	// The token behind a bearer value, if it still works: not revoked or
 	// expired, its account and workspace live. Membership is checked after,
 	// by RequireWorkspace.
@@ -146,6 +148,7 @@ type Querier interface {
 	// in this workspace).
 	DecideAccessRequest(ctx context.Context, arg DecideAccessRequestParams) (AccessRequest, error)
 	DeleteAllSavedFiltersForUser(ctx context.Context, userID pgtype.UUID) error
+	DeleteAuditStreamed(ctx context.Context, ids []int64) error
 	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
@@ -280,6 +283,9 @@ type Querier interface {
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	// The next entries to send, oldest first: a workspace's (from audit_logs)
+	// or the instance's.
+	ListAuditStream(ctx context.Context, batchSize int32) ([]ListAuditStreamRow, error)
 	// Which of these people turned the kind's email off.
 	ListEmailMuted(ctx context.Context, arg ListEmailMutedParams) ([]pgtype.UUID, error)
 	ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error)
@@ -467,6 +473,7 @@ type Querier interface {
 	// limit can be opened any number of times; view_count and the audit log
 	// still count every view.
 	PruneShareLinkViews(ctx context.Context, arg PruneShareLinkViewsParams) (int64, error)
+	PurgeAuditLogs(ctx context.Context, arg PurgeAuditLogsParams) (int32, error)
 	// Deleted themselves, or with their workspace.
 	PurgeDeletedWebhooks(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
@@ -572,6 +579,9 @@ type Querier interface {
 	// An admin extended or shortened the grant an approval made (Slice 3.3):
 	// grant_expires_at follows it, so the requester sees when access ends.
 	SetAccessRequestGrantExpiry(ctx context.Context, arg SetAccessRequestGrantExpiryParams) (int64, error)
+	// Audit streaming and retention (Slice 10.4, ADR-076).
+	// Whether that changed anything.
+	SetAuditStream(ctx context.Context, turnOn bool) (bool, error)
 	// Email codes on or off (Slice 4.3). Either way the failure count starts
 	// afresh.
 	SetEmailOTPEnabled(ctx context.Context, arg SetEmailOTPEnabledParams) error
@@ -653,6 +663,9 @@ type Querier interface {
 	// stay dead if the secret is restored (ADR-036). trashed is 0 when there was
 	// no such untrashed secret.
 	TrashSecret(ctx context.Context, arg TrashSecretParams) (TrashSecretRow, error)
+	// One worker streams at a time, so entries leave in order. Held until the
+	// transaction ends.
+	TryLockAuditStream(ctx context.Context) (bool, error)
 	UpdateSavedFilter(ctx context.Context, arg UpdateSavedFilterParams) (SavedFilter, error)
 	// Partial update: a NULL argument keeps the current value. expires_at is
 	// replaced (possibly with NULL, clearing it) only when set_expires_at is true.

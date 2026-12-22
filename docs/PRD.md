@@ -513,9 +513,10 @@ email; the two-factor reset email always does (ADR-073).
 
 ### 12.1 Design Principles
 
-- Append-only `audit_logs` table — rows are **never updated or deleted**
+- Append-only `audit_logs` table — rows are **never updated**, and deleted only by the operator's retention, if there is one
 - Written synchronously within the same DB transaction as the action where feasible; otherwise dispatched as an asynq job with at-least-once delivery
-- Retention: unlimited — rows are never physically deleted
+- Retention: unlimited by default. `AUDIT_RETENTION_DAYS` (at least 30) has the worker delete older rows (Slice 10.4, ADR-076)
+- Streaming: the operator can send every entry to a SIEM, as JSON lines over HTTP or syslog over TLS (Slice 10.4)
 
 ### 12.2 Schema per Row
 

@@ -9,7 +9,7 @@ import (
 
 // ShareLinkEndedRetention is how long a link that ended (expired or revoked)
 // stays listed for its owner before the nightly purge removes it. Its whole
-// history stays in the audit log, which is never purged (ADR-035).
+// history stays in the audit log, for as long as that is kept (ADR-076).
 const ShareLinkEndedRetention = 30 * 24 * time.Hour
 
 // ShareLinkPurgeStore deletes share links that ended before a cutoff.

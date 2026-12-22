@@ -117,9 +117,9 @@ const CATEGORIES = [
         line: "Each entry names the actor, the action, the target, and the time — answerable, not anonymized.",
       },
       {
-        id: "kept-for-good",
-        name: "Kept for good",
-        line: "The whole history stays queryable; rows are never rewritten or deleted.",
+        id: "kept",
+        name: "Kept, not rewritten",
+        line: "The whole history stays queryable and is never rewritten. Rows go only if the operator sets a retention, 30 days at least.",
       },
     ],
   },

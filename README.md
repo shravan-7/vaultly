@@ -53,7 +53,8 @@ instance holds.
 - Two-factor authentication by authenticator app or email code, mandatory for
   owners and admins
 - Rotating refresh tokens and session management
-- An append-only audit log, enforced by the database
+- An append-only audit log, enforced by the database, that can be streamed to
+  a SIEM (JSON lines or syslog) and given a retention
 - The events you choose in Slack, Discord or Microsoft Teams, or sent to
   your own systems as signed webhooks
 

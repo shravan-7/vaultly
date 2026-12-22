@@ -74,6 +74,12 @@ BEGIN
     IF to_regclass('public.webhooks') IS NOT NULL THEN
         GRANT DELETE ON webhooks, webhook_deliveries TO vaultly_app;
     END IF;
+    -- The audit stream's queue (Slice 10.4, ADR-076): triggers fill it, and
+    -- what's been sent goes.
+    IF to_regclass('public.audit_stream_queue') IS NOT NULL THEN
+        REVOKE INSERT, UPDATE ON audit_stream, audit_stream_queue FROM vaultly_app;
+        GRANT DELETE ON audit_stream_queue TO vaultly_app;
+    END IF;
     -- The instance audit log (Slice 7.4, ADR-064) is the operator's: the
     -- app may read it, never write or change it.
     IF to_regclass('public.instance_audit_logs') IS NOT NULL THEN
@@ -106,6 +112,18 @@ DO $$
 BEGIN
     IF to_regprocedure('public.purge_trashed_secrets(interval, integer)') IS NOT NULL THEN
         GRANT EXECUTE ON FUNCTION public.purge_trashed_secrets(interval, integer) TO vaultly_app;
+    END IF;
+END $$;
+
+-- The audit log's retention (Slice 10.4, ADR-076): the app can't delete an
+-- entry, but the worker may run this one owner-defined function, which
+-- deletes only entries over 30 days old. And the stream is turned on and
+-- off through another, which records it.
+DO $$
+BEGIN
+    IF to_regprocedure('public.purge_audit_logs(interval, integer)') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.purge_audit_logs(interval, integer) TO vaultly_app;
+        GRANT EXECUTE ON FUNCTION public.set_audit_stream(boolean) TO vaultly_app;
     END IF;
 END $$;
 

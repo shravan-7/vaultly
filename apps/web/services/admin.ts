@@ -82,6 +82,9 @@ export interface InstanceSettings {
   exportStorage: string;
   exportBucket?: string;
   trashRetentionDays: number;
+  /** 0: kept forever (Slice 10.4). */
+  auditRetentionDays: number;
+  auditStream: "off" | "http" | "syslog";
   masterKeyId: number;
   /** The OpenID Connect provider, when there is one (Slice 9.4). */
   oidc?: {

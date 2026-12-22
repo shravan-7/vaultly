@@ -241,9 +241,9 @@ export default async function HomePage() {
               Every open leaves a record.
             </h2>
             <p className="text-muted-foreground max-w-[52ch] leading-relaxed lg:col-span-6">
-              The audit log is append-only: entries cannot be edited or deleted, by anyone. Grants,
-              retrievals, expiries, and revocations all land here, addressed to the person who
-              acted.
+              The audit log is append-only: nobody who uses Vaultly can edit or delete an entry.
+              Grants, retrievals, expiries, and revocations all land here, addressed to the person
+              who acted.
             </p>
           </div>
           <p className="microcap mt-6">Demonstration data, not a customer</p>

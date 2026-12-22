@@ -271,13 +271,17 @@ Exports are built by the worker and downloaded through the API (local storage) o
 | `WORKER_TASK_RETENTION_HOURS`    | `int`    | No       | `24`          | How long asynq retains completed/failed task records in Redis for inspection.                              |
 | `CRON_EXPIRY_CHECK_SCHEDULE`     | `string` | No       | `0 0 * * *`   | Cron expression for the daily secret expiry check (00:00 UTC by default).                                  |
 | `CRON_VAULT_ACCESS_SCHEDULE`     | `string` | No       | `* * * * *`   | Cron expression for the grant expiry job (every minute by default): warns of grants ending within the hour, expires the ones that ran out (ADR-046). |
-| `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) share links that ended over 30 days ago (ADR-036), notifications over 90 days old (Slice 10.1, ADR-073), webhook deliveries over 30 days old (Slice 10.2, ADR-074), and secrets in the trash longer than `TRASH_RETENTION_DAYS` (Slice 6.5, ADR-059). |
+| `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) share links that ended over 30 days ago (ADR-036), notifications over 90 days old (Slice 10.1, ADR-073), webhook deliveries over 30 days old (Slice 10.2, ADR-074), audit entries older than `AUDIT_RETENTION_DAYS` if it's set (Slice 10.4, ADR-076), and secrets in the trash longer than `TRASH_RETENTION_DAYS` (Slice 6.5, ADR-059). |
 | `CRON_DIGEST_SCHEDULE`           | `string` | No       | `0 8 * * 1`   | Cron expression for the weekly team digest email (Monday 08:00 UTC by default).                            |
 | `TRASH_RETENTION_DAYS`           | `int`    | No       | `30`          | Days a secret stays in the trash, restorable, before the nightly purge deletes it for good with its versions and share links (Slice 6.5). 1–3650; the database function refuses under a day. |
+| `AUDIT_RETENTION_DAYS`           | `int`    | No       | `0`           | Days audit entries are kept before the nightly purge deletes them for good; `0` keeps them forever (Slice 10.4, ADR-076). Otherwise 30–36500; the database function refuses under 30. Doesn't touch the instance audit log. |
+| `AUDIT_STREAM_URL`               | `string` | No       | —             | Where the worker sends every audit entry (Slice 10.4, ADR-076): `https://…` or `http://…` gets JSON lines by `POST`, `syslog+tls://host[:6514]` gets RFC 5424 messages over TLS. Empty: nowhere. Use `http://` only inside a network you trust. |
+| `AUDIT_STREAM_HEADER`            | `string` | No       | —             | One header sent with each HTTP request, e.g. `Authorization: Splunk <token>`. |
+| `AUDIT_STREAM_CA_FILE`           | `string` | No       | —             | PEM file with the CA that signed the collector's certificate, instead of the system's CAs. Read when the worker starts, which fails if it can't be. |
 | `WEBHOOK_ALLOWED_NETWORKS`       | `string` | No       | —             | Networks or addresses webhooks may reach besides the public internet, comma-separated, e.g. `10.0.0.0/8,192.168.1.20`; `http://` URLs work only to these (Slice 10.2, ADR-074). Read by the API and the worker. Every workspace's owner and admins can then send requests there and see the start of the responses, so list only what they may reach. Startup fails if it doesn't parse. |
 | `WORKER_HEALTH_ADDR`             | `string` | No       | `127.0.0.1:8081` | Where the worker answers `GET /healthz`: 200 when it reaches Postgres and Redis, 503 otherwise (Slice 6.3). `worker healthcheck` probes it; the container image's health check runs that. Port `0` picks a free port (the E2E suite). |
 
-> **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE`, `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job), `CRON_VAULT_ACCESS_SCHEDULE` (the grant expiry job, ADR-046), `TRASH_RETENTION_DAYS`, `WEBHOOK_ALLOWED_NETWORKS` and `WORKER_HEALTH_ADDR`. The other `CRON_*` schedules are read when their jobs exist.
+> **Read today (ADR-029, ADR-034):** `WORKER_CONCURRENCY`, the three `WORKER_QUEUE_*_PRIORITY` weights, `WORKER_TASK_RETENTION_HOURS`, `CRON_PURGE_SCHEDULE`, `CRON_EXPIRY_CHECK_SCHEDULE` (the daily secret expiry job), `CRON_VAULT_ACCESS_SCHEDULE` (the grant expiry job, ADR-046), `TRASH_RETENTION_DAYS`, `AUDIT_RETENTION_DAYS`, `AUDIT_STREAM_*`, `WEBHOOK_ALLOWED_NETWORKS` and `WORKER_HEALTH_ADDR`. The other `CRON_*` schedules are read when their jobs exist.
 
 > **Queue names used in code:** `critical`, `default`, `low`. All three must exist in the asynq server config or tasks will not be processed.
 
@@ -443,6 +447,10 @@ Quick reference — all variables, their service, and whether they are required.
 | `CRON_VAULT_ACCESS_SCHEDULE`         | worker      | ❌       |
 | `CRON_PURGE_SCHEDULE`                | worker      | ❌       |
 | `TRASH_RETENTION_DAYS`               | worker      | ❌       |
+| `AUDIT_RETENTION_DAYS`               | api, worker | ❌       |
+| `AUDIT_STREAM_URL`                   | api, worker | ❌       |
+| `AUDIT_STREAM_HEADER`                | worker      | ❌       |
+| `AUDIT_STREAM_CA_FILE`               | worker      | ❌       |
 | `WEBHOOK_ALLOWED_NETWORKS`           | api, worker | ❌       |
 | `CRON_DIGEST_SCHEDULE`               | worker      | ❌       |
 | `RATE_LIMIT_USER_RPM`                | api         | ❌       |

@@ -205,6 +205,7 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 | `0 2 * * *`   | Purge deleted secrets | Hard-delete secrets where `deleted_at` exceeds `TRASH_RETENTION_DAYS` (Slice 6.5)                                                  |
 | `0 2 * * *`   | Purge notifications   | Delete notifications older than 90 days (Slice 10.1), on `CRON_PURGE_SCHEDULE`                                                     |
 | `0 2 * * *`   | Purge deliveries      | Delete webhook deliveries, and webhooks deleted, over 30 days ago (Slice 10.2), on `CRON_PURGE_SCHEDULE`                           |
+| `0 2 * * *`   | Audit retention       | Delete audit entries older than `AUDIT_RETENTION_DAYS`, when it's set (Slice 10.4), on `CRON_PURGE_SCHEDULE`                       |
 | `0 8 * * 1`   | Weekly digest         | Aggregate workspace activity for the past 7 days; enqueue digest emails                                                            |
 | `*/1 * * * *` | TTL grant check       | Query `access_requests` where `grant_expires_at <= now()` and `status = approved`; revoke vault_membership; notify affected member |
 
@@ -220,6 +221,14 @@ addresses) and records the outcome.
 event tx ── audit_logs row ── trigger ──▶ webhook_deliveries (pending)
 worker   ── claim (lease) ── sign ── POST ──▶ delivered | retry later | failed
 ```
+
+### Audit Stream (Slice 10.4, ADR-076)
+
+Works the same way: while the operator has it on, triggers on `audit_logs`
+and `instance_audit_logs` add each entry to `audit_stream_queue`, and one
+worker at a time (`service.AuditStreamer`, holding an advisory lock) sends
+the oldest to the collector through `internal/auditstream`, in order, and
+removes them once it has them.
 
 ---
 

@@ -124,7 +124,7 @@ function Ledger() {
     <>
       <PageHeader
         title="Audit log"
-        description="Every opening and every change in this workspace, newest first. Entries are append-only: nothing here can be edited or removed."
+        description="Every opening and every change in this workspace, newest first. Nobody can edit or remove an entry; whoever runs this Vaultly may let old ones expire."
         actions={
           <>
             <button

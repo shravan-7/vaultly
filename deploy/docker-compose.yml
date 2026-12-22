@@ -58,6 +58,10 @@ x-server-env: &server-env
   RATE_LIMIT_TOKEN_FAIL_RPM: ${RATE_LIMIT_TOKEN_FAIL_RPM:-120}
   # Days a secret stays in the trash before the nightly purge (Slice 6.5).
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
+  # Days audit entries are kept, 0 for ever, and where they're streamed
+  # (Slice 10.4). The worker alone gets the stream's token, below.
+  AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-0}
+  AUDIT_STREAM_URL: ${AUDIT_STREAM_URL:-}
   # Private networks webhooks may reach (Slice 10.2); empty: none.
   WEBHOOK_ALLOWED_NETWORKS: ${WEBHOOK_ALLOWED_NETWORKS:-}
   # Vault exports (Slice 6.6): the exports volume, or an S3-compatible bucket.
@@ -164,6 +168,8 @@ services:
     environment:
       <<: *server-env
       WORKER_HEALTH_ADDR: 127.0.0.1:8081
+      AUDIT_STREAM_HEADER: ${AUDIT_STREAM_HEADER:-}
+      AUDIT_STREAM_CA_FILE: ${AUDIT_STREAM_CA_FILE:-}
     volumes:
       - exports:/var/lib/vaultly/exports
     healthcheck:
