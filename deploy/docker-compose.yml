@@ -75,6 +75,18 @@ x-server-env: &server-env
   AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT:-}
   AWS_S3_FORCE_PATH_STYLE: ${AWS_S3_FORCE_PATH_STYLE:-false}
 
+  # Traces, off unless an endpoint is set (Slice 11.1). The API and worker
+  # name themselves.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:-}
+  OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-}
+  OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-}
+  OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+  OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-}
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-}
+  OTEL_RESOURCE_ATTRIBUTES: ${OTEL_RESOURCE_ATTRIBUTES:-}
+
 x-healthcheck: &healthcheck
   interval: 10s
   timeout: 5s
@@ -148,6 +160,9 @@ services:
       target: api
     environment:
       <<: *server-env
+      # Prometheus metrics, for the stack's network only (Slice 11.1). Never
+      # publish this port: nobody signs in to read them.
+      API_METRICS_ADDR: ${API_METRICS_ADDR-:9464}
     volumes:
       - exports:/var/lib/vaultly/exports
     healthcheck:
@@ -169,6 +184,7 @@ services:
     environment:
       <<: *server-env
       WORKER_HEALTH_ADDR: 127.0.0.1:8081
+      WORKER_METRICS_ADDR: ${WORKER_METRICS_ADDR-:9464}
       AUDIT_STREAM_HEADER: ${AUDIT_STREAM_HEADER:-}
       AUDIT_STREAM_CA_FILE: ${AUDIT_STREAM_CA_FILE:-}
     volumes:

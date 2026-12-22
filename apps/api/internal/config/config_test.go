@@ -301,6 +301,23 @@ func TestValidate_TrashRetention(t *testing.T) {
 }
 
 // The audit log's retention and where it's streamed (Slice 10.4).
+func TestValidate_MetricsAddresses(t *testing.T) {
+	for addr, ok := range map[string]bool{
+		"": true, ":9464": true, "127.0.0.1:9464": true, "[::1]:9464": true,
+		"9464": false, "127.0.0.1": false, ":99999": false, ":metrics": false,
+	} {
+		api, worker := validConfig(), validConfig()
+		api.APIMetricsAddr, worker.WorkerMetricsAddr = addr, addr
+		for _, cfg := range []*Config{api, worker} {
+			if err := validate(cfg); ok {
+				require.NoError(t, err, addr)
+			} else {
+				require.ErrorIs(t, err, errInvalidMetricsAddr, addr)
+			}
+		}
+	}
+}
+
 func TestValidate_Audit(t *testing.T) {
 	for _, days := range []int{0, 30, 36500} {
 		cfg := validConfig()

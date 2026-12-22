@@ -50,6 +50,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/jobs"
 	"github.com/shravan-7/vaultly/internal/live"
+	"github.com/shravan-7/vaultly/internal/metrics"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -139,6 +140,8 @@ type testApp struct {
 	// rules and restore them.
 	signup *service.SignupPolicy
 	client *http.Client // no cookie jar: refresh token is ferried explicitly
+	// metrics is what the suite's server counts (Slice 11.1).
+	metrics *metrics.API
 	// rdb is the stack's Redis, for tests of the stores on it.
 	rdb *redis.Client
 
@@ -481,8 +484,10 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb)), userHandler, userSvc, cfg.AppWebURL,
 		),
 	}
+	apiMetrics := metrics.NewAPI("test", dbPool, middleware.LimitScopes())
 	mw := router.Middleware{
-		Auth: authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
+		Observe: middleware.Observe(apiMetrics),
+		Auth:    authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),
 		Verified:   middleware.RequireVerifiedEmail(userStore, zap.NewNop()),
 		Reverified: middleware.RequireRecentVerification(reverifySvc, zap.NewNop()),
 
@@ -516,6 +521,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	}
 
 	return &testApp{
+		metrics: apiMetrics,
 		liveInstance: func(h *live.Hub, streams int) http.Handler {
 			other := handlers
 			other.Live = handler.NewLiveHandler(h, live.NewLimiter(rdb, streams), zap.NewNop()).WithHeartbeat(200 * time.Millisecond)

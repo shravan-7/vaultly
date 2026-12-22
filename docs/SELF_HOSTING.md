@@ -365,6 +365,60 @@ The nightly purge then deletes older entries for good, in every workspace.
 doesn't have yet is kept until it does. Each purge is recorded in the
 instance audit log, which has no retention.
 
+## 15. Monitoring
+
+**Metrics.** The API and the worker answer `GET /metrics` for Prometheus on
+port 9464, on the stack's network only: Caddy doesn't route to it, and it isn't
+published. Nobody signs in to read them, so keep it that way. They hold no
+secret, name or address.
+
+Run Prometheus on the stack's network (`vaultly_default`) and have it scrape
+both:
+
+```yaml
+scrape_configs:
+  - job_name: vaultly-api
+    static_configs: [{ targets: ["api:9464"] }]
+  - job_name: vaultly-worker
+    static_configs: [{ targets: ["worker:9464"] }]
+```
+
+Then import `deploy/grafana/vaultly-dashboard.json` into Grafana (Dashboards →
+New → Import) and choose that Prometheus. Keep the job names' `vaultly` prefix:
+the memory and CPU panels look for it. Worth an alert:
+
+| When | What it means |
+| --- | --- |
+| `up{job=~"vaultly.*"} == 0` | The API or the worker is down. |
+| `vaultly_queue_up == 0` | The worker can't reach Redis. |
+| `delta(vaultly_queue_tasks{state="archived"}[1h]) > 0` | A job, such as an email, failed every retry. |
+| `max(vaultly_queue_latency_seconds) > 300` | Jobs wait: the worker is stuck or too small. |
+| `sum(rate(vaultly_http_requests_total{status=~"5.."}[5m])) > 0.1` | Requests fail. |
+| `vaultly_db_pool_connections{state="in_use"} / ignoring(state) vaultly_db_pool_max_connections > 0.9` | Nearly every database connection is in use; raise `DATABASE_MAX_OPEN_CONNS`. |
+
+A request refused before it reached its route, by a rate limit or for want of a
+session, is counted under the group it got to, such as `/api/v1/workspaces/*`.
+
+To turn metrics off, set `API_METRICS_ADDR=` and `WORKER_METRICS_ADDR=` in
+`.env`.
+
+**Traces.** To send traces of requests, jobs and database queries to an
+OpenTelemetry collector (or Tempo, Jaeger…), set its OTLP/HTTP address and
+restart the API and the worker:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+# keep one trace in ten
+OTEL_TRACES_SAMPLER=parentbased_traceidratio
+OTEL_TRACES_SAMPLER_ARG=0.1
+```
+
+Spans name routes, jobs and queries, never paths or values. The API's log lines
+then carry the `trace_id`. Use port 4318: OTLP over gRPC (4317) isn't supported.
+Compose passes on the `OTEL_*` variables listed in [ENV_VARS.md](ENV_VARS.md)
+§3.10a. For any other, such as `OTEL_EXPORTER_OTLP_CERTIFICATE` for a private CA
+(mount the file too), use a `docker-compose.override.yml`.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.

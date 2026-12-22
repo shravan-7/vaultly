@@ -12,18 +12,22 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/auditstream"
 	"github.com/shravan-7/vaultly/internal/background"
+	"github.com/shravan-7/vaultly/internal/buildinfo"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/jobs"
 	"github.com/shravan-7/vaultly/internal/live"
 	"github.com/shravan-7/vaultly/internal/mail"
+	"github.com/shravan-7/vaultly/internal/metrics"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/internal/tracing"
 	"github.com/shravan-7/vaultly/internal/webhook"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
@@ -60,18 +64,31 @@ func run() int {
 	zapLog.Info("starting vaultly worker", zap.String("env", cfg.AppEnv))
 	logDeprecations(cfg, zapLog)
 
+	if err = work(cfg, zapLog); err != nil {
+		zapLog.Error("worker failed to start", zap.Error(err))
+		return 1
+	}
+	return 0
+}
+
+// work starts everything the worker does and waits to be told to stop.
+func work(cfg *config.Config, log *zap.Logger) error {
+	stopTracing, err := tracing.Start(context.Background(), "vaultly-worker", buildinfo.Version, log)
+	if err != nil {
+		return fmt.Errorf("tracing: %w", err)
+	}
+	defer stopTracing()
+
 	db, err := database.NewPool(context.Background(), cfg.DatabaseURL, cfg.DatabaseMaxOpenConns,
 		cfg.DatabaseMaxIdleConns, time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute)
 	if err != nil {
-		zapLog.Error("failed to connect to database", zap.Error(err))
-		return 1
+		return fmt.Errorf("connect to the database: %w", err)
 	}
 	defer db.Close()
 
 	redisOpt, err := asynq.ParseRedisURI(cfg.RedisURL)
 	if err != nil {
-		zapLog.Error("invalid REDIS_URL", zap.Error(err))
-		return 1
+		return fmt.Errorf("invalid REDIS_URL: %w", err)
 	}
 
 	// The grant expiry job queues its emails through the same sealed outbox
@@ -79,43 +96,68 @@ func run() int {
 	queue := asynq.NewClient(redisOpt)
 	defer func() {
 		if closeErr := queue.Close(); closeErr != nil {
-			zapLog.Warn("close task queue", zap.Error(closeErr))
+			log.Warn("close task queue", zap.Error(closeErr))
 		}
 	}()
-	handlers, loops, err := newHandlers(db, queue, cfg, zapLog)
+	handlers, loops, err := newHandlers(db, queue, cfg, log)
 	if err != nil {
-		zapLog.Error("failed to set up task handlers", zap.Error(err))
-		return 1
+		return fmt.Errorf("task handlers: %w", err)
 	}
 	defer background.Start(loops...)()
 
-	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
+	counts, stopMetrics, err := serveMetrics(db, cfg, log)
+	if err != nil {
+		return fmt.Errorf("metrics: %w", err)
+	}
+	defer stopMetrics()
+	handlers.Metrics = counts
+
+	srv := asynq.NewServer(redisOpt, serverConfig(cfg, log))
 	if err = srv.Start(jobs.NewMux(&handlers)); err != nil {
-		zapLog.Error("failed to start task server", zap.Error(err))
-		return 1
+		return fmt.Errorf("task server: %w", err)
 	}
 	defer srv.Shutdown()
 
-	health, err := startHealthServer(cfg.WorkerHealthAddr, db, cfg.RedisURL, zapLog)
+	health, err := startHealthServer(cfg.WorkerHealthAddr, db, cfg.RedisURL, log)
 	if err != nil {
-		zapLog.Error("failed to start health server", zap.Error(err))
-		return 1
+		return fmt.Errorf("health server: %w", err)
 	}
 	defer health.close()
 
-	scheduler, err := newScheduler(redisOpt, cfg, zapLog)
+	scheduler, err := startScheduler(redisOpt, cfg, log)
 	if err != nil {
-		zapLog.Error("failed to set up scheduler", zap.Error(err))
-		return 1
-	}
-	if err = scheduler.Start(); err != nil {
-		zapLog.Error("failed to start scheduler", zap.Error(err))
-		return 1
+		return fmt.Errorf("scheduler: %w", err)
 	}
 	defer scheduler.Shutdown()
 
-	waitForSignal(cfg, zapLog)
-	return 0
+	waitForSignal(cfg, log)
+	return nil
+}
+
+// serveMetrics builds the worker's metrics and answers for them on
+// WORKER_METRICS_ADDR (Slice 11.1).
+func serveMetrics(db *database.Pool, cfg *config.Config, log *zap.Logger) (*metrics.Worker, func(), error) {
+	opts, err := redis.ParseURL(cfg.RedisURL)
+	if err != nil {
+		return nil, nil, fmt.Errorf("parse REDIS_URL: %w", err)
+	}
+	// Reading the queues gives up quickly, so without Redis a scrape still
+	// answers in time with everything else.
+	opts.DialTimeout, opts.ReadTimeout, opts.MaxRetries = 2*time.Second, 2*time.Second, -1
+	opts.DialerRetries = 1
+	rdb := redis.NewClient(opts)
+	counts := metrics.NewWorker(buildinfo.Version, db, asynq.NewInspectorFromRedisClient(rdb), jobs.QueueNames(), jobs.TaskTypes())
+	stop, err := metrics.Serve(cfg.WorkerMetricsAddr, counts.Handler(), log)
+	if err != nil {
+		_ = rdb.Close() //nolint:errcheck // failing anyway
+		return nil, nil, err
+	}
+	return counts, func() {
+		stop()
+		if closeErr := rdb.Close(); closeErr != nil {
+			log.Warn("close metrics redis client", zap.Error(closeErr))
+		}
+	}, nil
 }
 
 func logDeprecations(cfg *config.Config, log *zap.Logger) {
@@ -321,6 +363,18 @@ func serverConfig(cfg *config.Config, log *zap.Logger) asynq.Config {
 		},
 		Logger: log.Sugar(),
 	}
+}
+
+// startScheduler starts enqueueing the periodic tasks.
+func startScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logger) (*asynq.Scheduler, error) {
+	scheduler, err := newScheduler(redisOpt, cfg, log)
+	if err != nil {
+		return nil, err
+	}
+	if err = scheduler.Start(); err != nil {
+		return nil, fmt.Errorf("start: %w", err)
+	}
+	return scheduler, nil
 }
 
 // newScheduler registers the periodic tasks. Schedules are cron expressions
