@@ -95,7 +95,7 @@ func (s *VaultAccessService) ExportGrants(ctx context.Context, workspaceID uuid.
 	}
 	meta := map[string]any{"rows": min(total, GrantExportMaxRows)}
 	if f.VaultID != nil {
-		meta["vaultId"] = f.VaultID.String()
+		meta[metaVaultID] = f.VaultID.String()
 	}
 	if f.UserID != nil {
 		meta[metaUserID] = f.UserID.String()

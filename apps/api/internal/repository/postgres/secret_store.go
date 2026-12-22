@@ -509,7 +509,7 @@ func (s *secretExpiryStore) ClaimWarnings(ctx context.Context, limit int) ([]ser
 		out[i] = service.ExpiringSecret{
 			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), VaultID: uuid.UUID(r.VaultID.Bytes),
 			CreatedBy: uuid.UUID(r.CreatedBy.Bytes), ExpiresAt: r.ExpiresAt.Time,
-			VaultName: r.VaultName, WorkspaceName: r.WorkspaceName,
+			Label: r.Label, VaultName: r.VaultName, WorkspaceName: r.WorkspaceName,
 		}
 	}
 	return out, nil

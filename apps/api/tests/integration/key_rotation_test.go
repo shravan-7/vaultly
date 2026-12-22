@@ -122,7 +122,7 @@ func TestKeyRotation_RotatesEverythingAndReadsItBack(t *testing.T) {
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT config_enc FROM webhooks WHERE id = $1`, hook.ID).Scan(&configEnc))
 	config, err := ring.Open(configEnc, []byte("vaultly/webhook/v1/"+hook.ID))
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"url":"https://hooks.example.com/T0/secret","secret":"`+*hook.Secret+`"}`, string(config))
+	assert.JSONEq(t, `{"url":"https://hooks.example.com/T0/secret","secret":"`+hook.Secret+`"}`, string(config))
 	for _, id := range ids {
 		for _, enc := range e.fieldsEnc(t, id) {
 			assert.True(t, strings.HasPrefix(enc, "v2:k2:"), enc)

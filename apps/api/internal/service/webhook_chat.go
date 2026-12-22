@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -131,9 +132,9 @@ type chatMessage struct {
 
 // newChatMessage describes a delivery for people.
 func newChatMessage(d *ClaimedDelivery, webURL string) chatMessage {
-	m := chatMessage{Workspace: d.WorkspaceName, At: d.CreatedAt}
+	m := chatMessage{Workspace: oneLine(d.WorkspaceName), At: d.CreatedAt}
 	if d.Test {
-		m.Runs = []chatRun{{Text: "This is a test from Vaultly. Events for "}, {Text: d.WebhookName, Name: true}, {Text: " will show here."}}
+		m.Runs = []chatRun{{Text: "This is a test from Vaultly. Events for "}, {Text: oneLine(d.WebhookName), Name: true}, {Text: " will show here."}}
 		return m
 	}
 	e := &d.Entry
@@ -150,14 +151,14 @@ func newChatMessage(d *ClaimedDelivery, webURL string) chatMessage {
 	m.Runs = append(m.Runs, fillPhrase(phrase, e.ResourceLabel, meta)...)
 	switch e.Action {
 	case AuditAccessRequested:
-		m.Quote = metaString(meta, "message")
+		m.Quote = metaString(meta, metaMessage)
 	case AuditAccessRejected:
 		m.Quote = metaString(meta, metaReason)
 	}
-	m.Quote = truncateRunes(strings.TrimSpace(m.Quote), chatDetailMax)
+	m.Quote = truncateRunes(strings.TrimSpace(lineBreaks.Replace(visible(m.Quote))), chatDetailMax)
 	if path := chatPath(e, meta); path != "" {
 		// The link says which workspace: theirs may be on another.
-		m.Link = webURL + path + "?workspace=" + e.WorkspaceID.String()
+		m.Link = strings.TrimRight(webURL, "/") + path + "?workspace=" + e.WorkspaceID.String()
 		m.LinkText = "Open in Vaultly"
 		if e.Action == AuditAccessRequested {
 			m.LinkText = "Review the request"
@@ -167,13 +168,13 @@ func newChatMessage(d *ClaimedDelivery, webURL string) chatMessage {
 }
 
 func chatActor(e *AuditEntry) string {
-	switch {
-	case e.ActorEmail != "" && e.ActorEmail != systemActor:
-		return e.ActorEmail
-	case e.ResourceType == ResourceShareLink:
+	switch e.ActorEmail {
+	case shareRecipient:
 		return "Someone"
+	case "", systemActor:
+		return "Vaultly"
 	}
-	return "Vaultly"
+	return e.ActorEmail
 }
 
 func metaString(meta map[string]any, key string) string {
@@ -200,7 +201,7 @@ func fillPhrase(phrase, label string, meta map[string]any) []chatRun {
 		if key != "label" {
 			value = metaString(meta, key)
 		}
-		if value = strings.Join(strings.Fields(value), " "); value == "" {
+		if value = oneLine(value); value == "" {
 			value = "(unnamed)"
 		}
 		out = append(out, chatRun{Text: value, Name: true})
@@ -225,9 +226,9 @@ func chatPath(e *AuditEntry, meta map[string]any) string {
 	case ResourceVault:
 		return "/vaults/" + id
 	case ResourceSecret:
-		return secretPath(metaString(meta, "vaultId"), id)
+		return secretPath(metaString(meta, metaVaultID), id)
 	case ResourceShareLink:
-		return secretPath(metaString(meta, "vaultId"), metaString(meta, "secretId"))
+		return secretPath(metaString(meta, metaVaultID), metaString(meta, "secretId"))
 	case ResourceMember, ResourceInvite:
 		return "/settings/members"
 	case ResourceServiceAccount:
@@ -267,26 +268,72 @@ func chatBody(f WebhookFormat, d *ClaimedDelivery, webURL string) ([]byte, error
 	return nil, fmt.Errorf("%w: %q", ErrWebhookFormat, f)
 }
 
+// lineBreaks turns every character a client may break a line at into \n, so
+// each line of a quote is marked as one.
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
+
+// visible drops the characters that change the direction of the text after
+// them, which could make a message read as something else.
+func visible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Bidi_Control, r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(visible(s)), " ") }
+
 var (
-	word      = regexp.MustCompile(`\S+`)
+	word = regexp.MustCompile(`\S+`)
+	// wholeMail can open only a mail program, except that www.a@evil.example
+	// is a web address to some clients.
 	wholeMail = regexp.MustCompile(`^[\w.%+-]+@[\w-]+(\.[\w-]+)+$`)
-	// linkish is where a chat client would see a link or a mention in plain
-	// text: after a scheme, at a dot inside a name (evil.example/login), in
-	// a Markdown link, or at an @name.
-	linkish = regexp.MustCompile(`://|\.[\pL\pN]|\]\(|\]\[|\]:|@`)
+	wwwStart  = regexp.MustCompile(`(?i)^www\d*\.`)
 )
 
-// inert breaks links and mentions in what people typed with an invisible
-// word joiner, so a client shows only text: Slack links bare addresses by
+// joiner is an invisible character no web address or @name goes across.
+const joiner = "\u2060"
+
+// inert breaks links and mentions in what people typed with invisible word
+// joiners, so a client shows only text: Slack links bare addresses by
 // itself, and Mattermost and Rocket.Chat read Markdown and @names. An email
-// address stays whole: it can open only a mail program.
+// address stays whole.
 func inert(s string) string {
 	return word.ReplaceAllStringFunc(s, func(w string) string {
-		if wholeMail.MatchString(w) {
+		if wholeMail.MatchString(w) && !wwwStart.MatchString(w) {
 			return w
 		}
-		return linkish.ReplaceAllStringFunc(w, func(m string) string { return m[:1] + "\u2060" + m[1:] })
+		return inertWord([]rune(w))
 	})
+}
+
+// inertWord puts joiners where a client would see a link or a mention: at a
+// dot inside a name, after a scheme, in a Markdown link and at an @name.
+// They go on both sides of a dot or colon, as Mattermost matches a link up
+// to a joiner and then drops the joiner from the address.
+func inertWord(w []rune) string {
+	var b strings.Builder
+	for i, r := range w {
+		var next rune
+		if i+1 < len(w) {
+			next = w[i+1]
+		}
+		switch {
+		case r == '@':
+			b.WriteString("@" + joiner)
+		case next == 0:
+			b.WriteRune(r)
+		case r == ':', strings.ContainsRune(".。．｡", r) && (unicode.IsLetter(next) || unicode.IsNumber(next)):
+			b.WriteString(joiner + string(r) + joiner)
+		case r == ']' && (next == '(' || next == '['):
+			b.WriteString("]" + joiner)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // slackEscaper: Slack's own links and mentions are written <…>, so escaping
@@ -326,7 +373,7 @@ func quoteLines(s string) []string {
 	if s == "" {
 		return nil
 	}
-	return strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	return strings.Split(s, "\n")
 }
 
 func chatTime(t time.Time) string { return t.UTC().Format("2 Jan 2006, 15:04 UTC") }
@@ -395,8 +442,12 @@ type teamsBody struct {
 	Attachments []teamsAttachment `json:"attachments"`
 }
 
+// teamsMessage is the type of a post to a channel.
+const teamsMessage = "message"
+
 type teamsAttachment struct {
 	ContentType string    `json:"contentType"`
+	ContentURL  *string   `json:"contentUrl"` // required, and null for a card
 	Content     teamsCard `json:"content"`
 }
 
@@ -455,7 +506,7 @@ func newTeamsBody(m *chatMessage) teamsBody {
 		card.Actions = []teamsAction{{Type: "Action.OpenUrl", Title: m.LinkText, URL: m.Link}}
 	}
 	return teamsBody{
-		Type:        "message",
+		Type:        teamsMessage,
 		Attachments: []teamsAttachment{{ContentType: "application/vnd.microsoft.card.adaptive", Content: card}},
 	}
 }

@@ -22,14 +22,18 @@ webhooks: a secret URL that takes a message as JSON.
    the workspace and the time. Every audit action has words of its own
    (a test checks), and one added later falls back to its name.
 3. **What people typed stays text.** Labels, names and messages can't add a
-   link or a mention to a message in a channel others trust: Slack's control characters are escaped, Discord's
-   Markdown is escaped and mentions are off, Teams gets text runs, which
-   don't read Markdown. In the Slack format, bare addresses, `@names` and
-   Markdown links are broken by an invisible character too: Slack links the
-   first by itself, and Mattermost and Rocket.Chat read the others.
+   link or a mention to a message in a channel others trust: Slack's control
+   characters are escaped, Discord's Markdown is escaped and mentions are
+   off, Teams gets text runs, which don't read Markdown. In the Slack
+   format, bare addresses, `@names` and Markdown links are broken by
+   invisible characters too: Slack links the first by itself, and
+   Mattermost and Rocket.Chat read the others. The characters go on both
+   sides of a dot or a colon: Mattermost matches a link up to one, then
+   drops it from the address it opens. Characters that turn the text's
+   direction are dropped.
 4. **Links name the workspace** (`?workspace=<id>`), and the web app
-   switches to it once if the reader belongs to it. An access request links
-   to the review page.
+   switches to it once if the reader belongs to it, says it did, and takes
+   it out of the address. An access request links to the review page.
    - Nothing can be approved from the chat: that would need an app with its
      own credentials in each service, and deciding needs a signed-in person.
 5. **Slack messages use only `text`**, not blocks, so Mattermost and

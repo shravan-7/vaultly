@@ -23,6 +23,19 @@ export const EMAIL_NOT_VERIFIED = "email_not_verified";
 export const TWO_FACTOR_REQUIRED = "two_factor_required";
 
 /**
+ * The membership in effect: the one a link names, else the explicit choice,
+ * else the first. Pages and the X-Workspace-ID header both use this, so a
+ * page's data is never kept under another workspace's key.
+ */
+export function pickWorkspace(
+  memberships: Workspace[],
+  { linkedId, workspaceId }: { linkedId: string | null; workspaceId: string | null },
+): Workspace | null {
+  const find = (id: string | null) => memberships.find((workspace) => workspace.id === id);
+  return find(linkedId) ?? find(workspaceId) ?? memberships[0] ?? null;
+}
+
+/**
  * The workspace API calls target: the explicit choice if it still names
  * a membership, otherwise the first membership. Read synchronously —
  * the store for the choice, the query cache for memberships.
@@ -30,11 +43,8 @@ export const TWO_FACTOR_REQUIRED = "two_factor_required";
 export function resolveWorkspaceId(): string | null {
   const memberships =
     queryClient.getQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY)?.data;
-  const chosen = useWorkspaceStore.getState().workspaceId;
-
-  if (!memberships || memberships.length === 0) return chosen;
-  const match = memberships.find((workspace) => workspace.id === chosen);
-  return match?.id ?? memberships[0]?.id ?? chosen;
+  const state = useWorkspaceStore.getState();
+  return pickWorkspace(memberships ?? [], state)?.id ?? state.workspaceId;
 }
 
 /** The resolved membership object, or null while workspaces are unfetched. */

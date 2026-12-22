@@ -146,6 +146,7 @@ test("an access request in Slack links to its review", async ({ page, request })
     await signInForFeatureTest(page, owner);
 
     await page.goto(`/settings/webhooks?workspace=${ws}`);
+    await expect(page).toHaveURL(/\/settings\/webhooks$/);
     await page.getByRole("button", { name: "New webhook" }).click();
     const form = page.getByRole("dialog");
     await form.getByLabel("Name", { exact: true }).fill("Ops channel");

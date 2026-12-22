@@ -167,7 +167,7 @@ func TestWebhooks_DeliverSignedEvents(t *testing.T) {
 	for i := range got {
 		r := &got[i]
 		assert.NotContains(t, string(r.body), "hunter2")
-		sig, err := service.SignWebhook(*w.Secret, r.header.Get("Webhook-Id"), r.header.Get("Webhook-Timestamp"), r.body)
+		sig, err := service.SignWebhook(w.Secret, r.header.Get("Webhook-Id"), r.header.Get("Webhook-Timestamp"), r.body)
 		require.NoError(t, err)
 		assert.Equal(t, sig, r.header.Get("Webhook-Signature"))
 		p := r.payload(t)
@@ -357,7 +357,7 @@ func TestWebhooks_Lifecycle(t *testing.T) {
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT count(*), string_agg(action || metadata::text, ' ')
 		FROM audit_logs WHERE resource_id = $1`, w.ID).Scan(&n, &log))
 	assert.Equal(t, 6, n, "created, updated ×3, rotated, deleted: %s", log)
-	for _, hidden := range []string{"old-token", "new-token", *w.Secret, rotated.Secret} {
+	for _, hidden := range []string{"old-token", "new-token", w.Secret, rotated.Secret} {
 		assert.NotContains(t, log, hidden)
 	}
 }
@@ -692,7 +692,7 @@ func TestWebhooks_ChatFormats(t *testing.T) {
 		var w dto.CreatedWebhookResponse
 		decodeData(t, res.body, &w)
 		assert.Equal(t, format, w.Format)
-		assert.Nil(t, w.Secret, "a chat webhook has no signing secret")
+		assert.Empty(t, w.Secret, "a chat webhook has no signing secret")
 
 		res = e.as(t, "admin", http.MethodPost, "/webhooks/"+w.ID+"/rotate-secret", nil)
 		assert.Equal(t, http.StatusConflict, res.statusCode)

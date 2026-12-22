@@ -43,6 +43,7 @@ type ExpiringSecret struct {
 	VaultID       uuid.UUID
 	CreatedBy     uuid.UUID
 	ExpiresAt     time.Time
+	Label         string // for the audit log; the emails don't name the secret
 	VaultName     string
 	WorkspaceName string
 }
@@ -132,7 +133,7 @@ func (s *SecretExpiryService) ExpireDueSecrets(ctx context.Context) error {
 			if err := s.audit.Record(ctx, &AuditEvent{
 				WorkspaceID: sec.WorkspaceID, Action: AuditSecretExpired,
 				ResourceType: ResourceSecret, ResourceID: actor(sec.ID), ResourceLabel: sec.Label,
-				Metadata: map[string]any{"vaultId": sec.VaultID.String(), metaExpiresAt: sec.ExpiresAt.UTC().Format(time.RFC3339)},
+				Metadata: map[string]any{metaVaultID: sec.VaultID.String(), metaExpiresAt: sec.ExpiresAt.UTC().Format(time.RFC3339)},
 			}); err != nil {
 				return err
 			}
@@ -175,9 +176,9 @@ func (s *SecretExpiryService) warnExpiring(ctx context.Context) (int, error) {
 				recipients[i] = to
 				if recErr := s.audit.Record(ctx, &AuditEvent{
 					WorkspaceID: sec.WorkspaceID, Action: AuditSecretExpiryWarned,
-					ResourceType: ResourceSecret, ResourceID: actor(sec.ID),
+					ResourceType: ResourceSecret, ResourceID: actor(sec.ID), ResourceLabel: sec.Label,
 					Metadata: map[string]any{
-						"vaultId": sec.VaultID.String(), metaExpiresAt: sec.ExpiresAt.UTC().Format(time.RFC3339),
+						metaVaultID: sec.VaultID.String(), metaExpiresAt: sec.ExpiresAt.UTC().Format(time.RFC3339),
 						"recipients": len(to),
 					},
 				}); recErr != nil {

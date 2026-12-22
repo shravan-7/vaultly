@@ -42,7 +42,7 @@ export interface WebhookDetail extends Webhook {
   deliveries: WebhookDelivery[];
 }
 
-export type CreatedWebhook = Webhook & { secret: string | null };
+export type CreatedWebhook = Webhook & { secret: string };
 
 export interface WebhookInput {
   name: string;

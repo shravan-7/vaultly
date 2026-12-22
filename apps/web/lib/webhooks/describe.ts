@@ -24,7 +24,7 @@ export const WEBHOOK_FORMATS: Record<
   teams: {
     label: "Microsoft Teams",
     hint: "In the channel, open Workflows, pick the one that posts when a webhook request is received, and copy its URL.",
-    placeholder: "https://….logic.azure.com/workflows/…",
+    placeholder: "https://….api.powerplatform.com/powerautomate/automations/…",
   },
 };
 

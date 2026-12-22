@@ -395,7 +395,7 @@ func (s *SecretService) record(ctx context.Context, sec *Secret, userID uuid.UUI
 	if meta == nil {
 		meta = map[string]any{}
 	}
-	meta["vaultId"] = sec.VaultID.String()
+	meta[metaVaultID] = sec.VaultID.String()
 	return s.audit.Record(ctx, &AuditEvent{
 		WorkspaceID: sec.WorkspaceID, ActorID: actor(userID), Action: action,
 		ResourceType: ResourceSecret, ResourceID: actor(sec.ID), ResourceLabel: sec.Label, Metadata: meta,

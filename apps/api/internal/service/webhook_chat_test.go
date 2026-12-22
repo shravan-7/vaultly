@@ -138,7 +138,7 @@ func TestNewChatMessage(t *testing.T) {
 	assert.Empty(t, newChatMessage(d, web).Link, "nothing left to open")
 
 	d = chatDelivery(AuditShareLinkViewed, ResourceShareLink, "Prod DB", nil)
-	d.Entry.ActorEmail = ""
+	d.Entry.ActorEmail = shareRecipient
 	assert.Equal(t, "Someone opened a share link to the secret Prod DB", text(d))
 
 	d = chatDelivery("vault.frozen", ResourceVault, "Prod", nil)
@@ -152,17 +152,35 @@ func TestNewChatMessage(t *testing.T) {
 
 func TestInert(t *testing.T) {
 	const j = "\u2060"
+	dot, colon := j+"."+j, j+":"+j
 	for in, want := range map[string]string{
-		"see https://evil.example/x now": "see https:" + j + "//evil." + j + "example/x now",
-		"evil.example/login":             "evil." + j + "example/login",
-		"evil.example/a@b.c":             "evil." + j + "example/a@" + j + "b." + j + "c",
-		"a@b.c?https://evil.example":     "a@" + j + "b." + j + "c?https:" + j + "//evil." + j + "example",
-		"line\tevil.example\tx@y":        "line\tevil." + j + "example\tx@" + j + "y",
+		"see https://evil.example/x now": "see https" + colon + "//evil" + dot + "example/x now",
+		"evil.example/login":             "evil" + dot + "example/login",
+		"evil。example/login":             "evil" + j + "。" + j + "example/login",
+		"evil.example/a@b.c":             "evil" + dot + "example/a@" + j + "b" + dot + "c",
+		"a@b.c?https://evil.example":     "a@" + j + "b" + dot + "c?https" + colon + "//evil" + dot + "example",
+		"line\tevil.example\tx@y":        "line\tevil" + dot + "example\tx@" + j + "y",
 		"@channel @all":                  "@" + j + "channel @" + j + "all",
 		"[sign in](/x) [a][b]":           "[sign in]" + j + "(/x) [a]" + j + "[b]",
 		"ada@example.com":                "ada@example.com",
-		"Done. Really":                   "Done. Really",
+		"Done. Really: yes":              "Done. Really: yes",
+		// Mattermost opens these with a joiner on one side only.
+		"www.evil.example/x":  "www" + dot + "evil" + dot + "example/x",
+		"http:evil.example/x": "http" + colon + "evil" + dot + "example/x",
+		"http:/evil.example":  "http" + colon + "/evil" + dot + "example",
+		"www.a@evil.example":  "www" + dot + "a@" + j + "evil" + dot + "example",
+		"WWW2.a@evil.example": "WWW2" + dot + "a@" + j + "evil" + dot + "example",
 	} {
 		assert.Equal(t, want, inert(in))
 	}
+}
+
+// No line of a quote passes for Vaultly's own, and no name turns the text.
+func TestNewChatMessage_PlainText(t *testing.T) {
+	d := chatDelivery(AuditAccessRequested, ResourceAccessRequest, "Prod\u202e\u2028DB",
+		map[string]any{"message": "a\rb\vc\u2028d\u2029e\r\nf\u202eg"})
+	m := newChatMessage(d, "https://vaultly.example.com/")
+	assert.Equal(t, "a\nb\nc\nd\ne\nfg", m.Quote)
+	assert.Equal(t, "Prod DB", m.Runs[len(m.Runs)-1].Text)
+	assert.True(t, strings.HasPrefix(m.Link, "https://vaultly.example.com/access-requests?"), m.Link)
 }

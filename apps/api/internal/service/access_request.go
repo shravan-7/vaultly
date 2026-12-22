@@ -458,14 +458,18 @@ func (s *AccessRequestService) Withdraw(ctx context.Context, workspaceID, id uui
 	return r, err
 }
 
-// metaMessage is the audit metadata key for a request's message.
-const metaMessage = "message"
+// metaMessage is the audit metadata key for a request's message, and
+// metaVaultID for the vault an event is about.
+const (
+	metaMessage = "message"
+	metaVaultID = "vaultId"
+)
 
 func (s *AccessRequestService) record(ctx context.Context, r *AccessRequest, actorID uuid.UUID, action string, meta map[string]any) error {
 	if meta == nil {
 		meta = map[string]any{}
 	}
-	meta["vaultId"] = r.VaultID.String()
+	meta[metaVaultID] = r.VaultID.String()
 	meta[metaUserID] = r.RequesterID.String()
 	meta[metaEmail] = r.RequesterEmail
 	return s.d.Audit.Record(ctx, &AuditEvent{

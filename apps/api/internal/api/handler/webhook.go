@@ -133,7 +133,7 @@ func (h *WebhookHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	response.Success(w, http.StatusCreated, dto.CreatedWebhookResponse{
-		WebhookResponse: toWebhookResponse(&created.Webhook), Secret: optString(created.Secret),
+		WebhookResponse: toWebhookResponse(&created.Webhook), Secret: created.Secret,
 	})
 }
 

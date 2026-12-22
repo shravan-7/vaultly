@@ -3003,7 +3003,7 @@ paths:
                       - type: object
                         required: [secret]
                         properties:
-                          secret: { type: [string, "null"], description: "The signing secret (`whsec_…`), returned this once. Null for a chat format: those aren't signed." }
+                          secret: { type: string, description: "The signing secret (`whsec_…`), returned this once. Empty for a chat format: those aren't signed." }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -3045,7 +3045,7 @@ paths:
       tags: [Webhooks]
       operationId: updateWebhook
       summary: Change a webhook, or turn it on or off
-      description: Needs recent re-verification.
+      description: Needs recent re-verification. The format can't change; one sent here is ignored.
       security:
         - bearerAuth: []
       requestBody:

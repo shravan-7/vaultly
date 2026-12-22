@@ -1340,7 +1340,7 @@ A workspace's audit events, sent to a URL as they happen. Owners and admins (`ma
 | Method and path | Body | Result |
 |---|---|---|
 | `GET /webhooks` | | `{ webhooks: Webhook[], events: string[] }`: the webhooks by name, and every event there is to choose |
-| `POST /webhooks` | `{ name, url, events, format? }` | 201 `Webhook` with `secret`, **the only time it's returned** (null for a chat format). At most 20 (409). Re-verified |
+| `POST /webhooks` | `{ name, url, events, format? }` | 201 `Webhook` with `secret`, **the only time it's returned** (empty for a chat format). At most 20 (409). Re-verified |
 | `GET /webhooks/:id` | | `Webhook` with `deliveries: Delivery[]`, the latest 50 |
 | `PATCH /webhooks/:id` | `{ name?, url?, events?, enabled? }` | `Webhook`. Turning it off drops what's queued. Re-verified |
 | `DELETE /webhooks/:id` | | 204; what's queued is dropped |

@@ -37,11 +37,11 @@ type WebhookResponse struct {
 	CreatedAt      string  `json:"createdAt"`
 }
 
-// CreatedWebhookResponse adds the signing secret, shown this once; null for
+// CreatedWebhookResponse adds the signing secret, shown this once; empty for
 // a chat webhook, which isn't signed.
 type CreatedWebhookResponse struct {
 	WebhookResponse
-	Secret *string `json:"secret"`
+	Secret string `json:"secret"`
 }
 
 // WebhookSecretResponse is a rotated signing secret, shown this once.

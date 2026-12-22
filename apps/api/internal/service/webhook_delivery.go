@@ -258,7 +258,10 @@ func (w *WebhookDispatcher) send(ctx context.Context, d *ClaimedDelivery) (Webho
 	if d.Format != WebhookJSON {
 		body, chatErr := chatBody(d.Format, d, w.d.WebURL)
 		if chatErr != nil {
-			return WebhookResult{}, chatErr
+			// A format from a later version, say. Recorded, or it would be
+			// tried forever.
+			w.d.Log.Error("webhooks: write message", zap.String("webhook", d.WebhookID.String()), zap.Error(chatErr))
+			return WebhookResult{Error: "This version of Vaultly can't write the webhook's format."}, nil
 		}
 		return w.d.Sender.Send(ctx, c.URL, nil, body), nil
 	}
