@@ -396,6 +396,9 @@ the memory and CPU panels look for it. Worth an alert:
 | `sum(rate(vaultly_http_requests_total{status=~"5.."}[5m])) > 0.1` | Requests fail. |
 | `vaultly_db_pool_connections{state="in_use"} / ignoring(state) vaultly_db_pool_max_connections > 0.9` | Nearly every database connection is in use; raise `DATABASE_MAX_OPEN_CONNS`. |
 
+A request refused before it reached its route, by a rate limit or for want of a
+session, is counted under the group it got to, such as `/api/v1/workspaces/*`.
+
 To turn metrics off, set `API_METRICS_ADDR=` and `WORKER_METRICS_ADDR=` in
 `.env`.
 
@@ -412,6 +415,9 @@ OTEL_TRACES_SAMPLER_ARG=0.1
 
 Spans name routes, jobs and queries, never paths or values. The API's log lines
 then carry the `trace_id`. Use port 4318: OTLP over gRPC (4317) isn't supported.
+Compose passes on the `OTEL_*` variables listed in [ENV_VARS.md](ENV_VARS.md)
+§3.10a. For any other, such as `OTEL_EXPORTER_OTLP_CERTIFICATE` for a private CA
+(mount the file too), use a `docker-compose.override.yml`.
 
 ## Operating notes
 

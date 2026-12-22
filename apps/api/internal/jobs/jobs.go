@@ -25,6 +25,16 @@ const (
 	QueueLow      = "low"
 )
 
+// TaskTypes are all the tasks the worker runs.
+func TaskTypes() []string {
+	types := make([]string, 0, len(scheduled)+2)
+	types = append(types, TypeBuildVaultExport, TypeSendEmail)
+	for t := range scheduled {
+		types = append(types, t)
+	}
+	return types
+}
+
 // QueueNames are all the queues.
 func QueueNames() []string { return []string{QueueCritical, QueueDefault, QueueLow} }
 

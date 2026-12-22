@@ -59,7 +59,7 @@ func TestMetrics_WorkerQueues(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = inspector.DeleteQueue(queue, true) })
 
-	out := scrapeMetrics(t, metrics.NewWorker("test", app.pool, inspector, []string{queue, "never-used"}).Handler())
+	out := scrapeMetrics(t, metrics.NewWorker("test", app.pool, inspector, []string{queue, "never-used"}, jobs.TaskTypes()).Handler())
 	assert.Contains(t, out, `vaultly_queue_up 1`)
 	assert.Contains(t, out, `vaultly_queue_tasks{queue="metrics-test",state="scheduled"} 1`)
 	assert.Contains(t, out, `vaultly_queue_tasks{queue="never-used",state="pending"} 0`)

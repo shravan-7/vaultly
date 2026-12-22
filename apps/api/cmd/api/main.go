@@ -129,7 +129,7 @@ func serve() {
 	handlers := newHandlers(&svcs, db, rdb, jwtManager, cfg, zapLog)
 	handlers.Live = handler.NewLiveHandler(hub, live.NewLimiter(rdb.Client, cfg.RateLimitStreams), zapLog)
 	mw := newMiddleware(&svcs, db, jwtManager, zapLog)
-	counts := metrics.NewAPI(buildinfo.Version, db)
+	counts := metrics.NewAPI(buildinfo.Version, db, middleware.LimitScopes())
 	mw.Observe = middleware.Observe(counts)
 	stopMetrics, err := metrics.Serve(cfg.APIMetricsAddr, counts.Handler(), zapLog)
 	if err != nil {
@@ -309,10 +309,10 @@ func mustConnectRedis(cfg *config.Config, log *zap.Logger) *database.Redis {
 func newRateLimits(cfg *config.Config, rdb *database.Redis, log *zap.Logger) router.RateLimits {
 	store := ratelimit.NewFallbackStore(ratelimit.NewRedisStore(rdb.Client), ratelimit.NewMemoryStore(), log)
 	return router.RateLimits{
-		Auth:          middleware.RateLimit(store, "auth", cfg.RateLimitAuthRPM, time.Minute, log),
-		User:          middleware.UserRateLimit(store, "user", cfg.RateLimitUserRPM, time.Minute, log),
-		Token:         middleware.ServiceTokenRateLimit(store, "token", cfg.RateLimitTokenRPM, time.Minute, log),
-		TokenFailures: middleware.NewFailureBudget(store, "token-fail", cfg.RateLimitTokenFailRPM, time.Minute, log),
+		Auth:          middleware.RateLimit(store, middleware.LimitAuth, cfg.RateLimitAuthRPM, time.Minute, log),
+		User:          middleware.UserRateLimit(store, middleware.LimitUser, cfg.RateLimitUserRPM, time.Minute, log),
+		Token:         middleware.ServiceTokenRateLimit(store, middleware.LimitToken, cfg.RateLimitTokenRPM, time.Minute, log),
+		TokenFailures: middleware.NewFailureBudget(store, middleware.LimitTokenFailures, cfg.RateLimitTokenFailRPM, time.Minute, log),
 	}
 }
 

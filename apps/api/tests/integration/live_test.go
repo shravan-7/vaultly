@@ -308,6 +308,7 @@ func TestLive_Limit(t *testing.T) {
 	second := e.streamOn(t, b, "member")
 	_, status := openStream(t, a, e.people["member"].token, e.ws)
 	assert.Equal(t, http.StatusTooManyRequests, status)
+	assert.Contains(t, scrapeMetrics(t, app.metrics.Handler()), `vaultly_rate_limit_refusals_total{scope="streams"} 1`)
 	e.streamOn(t, a, "viewer")
 
 	res := e.as(t, "member", http.MethodPost, "/auth/logout", nil)

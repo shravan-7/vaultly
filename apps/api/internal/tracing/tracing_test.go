@@ -45,6 +45,8 @@ func TestEnabled(t *testing.T) {
 		{"disabled", map[string]string{endpoint: "http://otel:4318", "OTEL_SDK_DISABLED": "true"}, false, nil},
 		{"no exporter", map[string]string{endpoint: "http://otel:4318", "OTEL_TRACES_EXPORTER": "none"}, false, nil},
 		{"another exporter", map[string]string{"OTEL_TRACES_EXPORTER": "zipkin"}, false, errExporter},
+		{"no scheme", map[string]string{endpoint: "otel-collector:4318"}, false, errEndpoint},
+		{"no scheme, an address", map[string]string{"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "127.0.0.1:4318"}, false, errEndpoint},
 		{"gRPC", map[string]string{endpoint: "http://otel:4317", "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc"}, false, errProtocol},
 	}
 	for _, tc := range cases {

@@ -51,6 +51,12 @@ const (
 	labelState  = "state"
 )
 
+// Results of a job's run.
+const (
+	resultOK    = "ok"
+	resultError = "error"
+)
+
 // newRegistry holds what every Vaultly process reports: its version, the Go
 // runtime and the process itself.
 func newRegistry(version string) *prometheus.Registry {
@@ -73,7 +79,10 @@ type API struct {
 }
 
 // NewAPI returns the API's metrics, reading the database pool's from db.
-func NewAPI(version string, db PoolStatter) *API {
+// scopes are the limits a request can be refused by. They're reported from
+// the start, at 0: Prometheus can't see an increase in a series whose first
+// value is already 1.
+func NewAPI(version string, db PoolStatter, scopes []string) *API {
 	m := &API{
 		reg: newRegistry(version),
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -91,6 +100,9 @@ func NewAPI(version string, db PoolStatter) *API {
 		}, []string{labelScope}),
 	}
 	m.reg.MustRegister(m.requests, m.duration, m.inFlight, m.limited, newPoolCollector(db))
+	for _, scope := range scopes {
+		m.limited.WithLabelValues(scope)
+	}
 	return m
 }
 
@@ -123,8 +135,9 @@ type Worker struct {
 }
 
 // NewWorker returns the worker's metrics, reading the database pool's from
-// db and the job queues' from queues.
-func NewWorker(version string, db PoolStatter, queues QueueInspector, queueNames []string) *Worker {
+// db and the job queues' from queues. tasks are the task types it runs,
+// reported from the start as NewAPI's scopes are.
+func NewWorker(version string, db PoolStatter, queues QueueInspector, queueNames, tasks []string) *Worker {
 	m := &Worker{
 		reg: newRegistry(version),
 		runs: prometheus.NewCounterVec(prometheus.CounterOpts{
@@ -136,14 +149,18 @@ func NewWorker(version string, db PoolStatter, queues QueueInspector, queueNames
 		}, []string{labelTask}),
 	}
 	m.reg.MustRegister(m.runs, m.duration, newPoolCollector(db), &queueCollector{in: queues, names: queueNames})
+	for _, task := range tasks {
+		m.runs.WithLabelValues(task, resultOK)
+		m.runs.WithLabelValues(task, resultError)
+	}
 	return m
 }
 
 // JobDone counts a job's run.
 func (m *Worker) JobDone(job string, ok bool, took time.Duration) {
-	result := "ok"
+	result := resultOK
 	if !ok {
-		result = "error"
+		result = resultError
 	}
 	m.runs.WithLabelValues(job, result).Inc()
 	m.duration.WithLabelValues(job).Observe(took.Seconds())

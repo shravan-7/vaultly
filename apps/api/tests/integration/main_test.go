@@ -484,7 +484,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb)), userHandler, userSvc, cfg.AppWebURL,
 		),
 	}
-	apiMetrics := metrics.NewAPI("test", dbPool)
+	apiMetrics := metrics.NewAPI("test", dbPool, middleware.LimitScopes())
 	mw := router.Middleware{
 		Observe: middleware.Observe(apiMetrics),
 		Auth:    authMiddleware, Workspace: middleware.RequireWorkspace(workspaceSvc, zap.NewNop()),

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ const flushFor = 5 * time.Second
 
 var (
 	errExporter = errors.New("OTEL_TRACES_EXPORTER must be otlp or none")
+	errEndpoint = errors.New("must be an http(s) URL, e.g. http://otel-collector:4318")
 	errProtocol = errors.New("OTEL_EXPORTER_OTLP_PROTOCOL must be http/protobuf (the collector's port 4318, not gRPC's 4317)")
 )
 
@@ -53,14 +55,34 @@ func Enabled() (bool, error) {
 	if exporter == "" && os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" && os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") == "" {
 		return false, nil
 	}
+	if err := checkOTLP(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// checkOTLP refuses endpoint and protocol settings that would send nothing.
+func checkOTLP() error {
+	for _, name := range []string{"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"} {
+		if v := os.Getenv(name); v != "" && !validEndpoint(v) {
+			return fmt.Errorf("%s: %w", name, errEndpoint)
+		}
+	}
 	protocol := os.Getenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")
 	if protocol == "" {
 		protocol = os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
 	}
 	if protocol != "" && protocol != "http/protobuf" {
-		return false, fmt.Errorf("%w, not %q", errProtocol, protocol)
+		return fmt.Errorf("%w, not %q", errProtocol, protocol)
 	}
-	return true, nil
+	return nil
+}
+
+// validEndpoint reports an http(s) URL with a host. The exporter takes
+// "collector:4318" too, and then sends somewhere else.
+func validEndpoint(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
 }
 
 // Start turns tracing on for this process if the environment asks for it.

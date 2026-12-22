@@ -146,7 +146,7 @@ func serveMetrics(db *database.Pool, cfg *config.Config, log *zap.Logger) (*metr
 	opts.DialTimeout, opts.ReadTimeout, opts.MaxRetries = 2*time.Second, 2*time.Second, -1
 	opts.DialerRetries = 1
 	rdb := redis.NewClient(opts)
-	counts := metrics.NewWorker(buildinfo.Version, db, asynq.NewInspectorFromRedisClient(rdb), jobs.QueueNames())
+	counts := metrics.NewWorker(buildinfo.Version, db, asynq.NewInspectorFromRedisClient(rdb), jobs.QueueNames(), jobs.TaskTypes())
 	stop, err := metrics.Serve(cfg.WorkerMetricsAddr, counts.Handler(), log)
 	if err != nil {
 		_ = rdb.Close() //nolint:errcheck // failing anyway

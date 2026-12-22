@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -18,14 +19,26 @@ type RequestRecorder interface {
 	RateLimited(scope string)
 }
 
+// routeUnmatched is a request no route matched. Its path isn't used: anyone
+// could then make up as many as they like.
+const routeUnmatched = "unmatched"
+
+// The limits a request can be refused by, as the metrics name them.
 const (
-	// routeUnmatched is a request no route matched. Its path isn't used:
-	// anyone could then make up as many as they like.
-	routeUnmatched = "unmatched"
-	// limitAction is a refusal by one action's own limit (codes and invites
-	// sent, wrong passwords), which doesn't name itself.
-	limitAction = "action"
+	LimitAuth          = "auth"
+	LimitUser          = "user"
+	LimitToken         = "token"
+	LimitTokenFailures = "token-fail"
+	LimitStreams       = "streams"
+	// LimitAction is one action's own limit (codes and invites sent, wrong
+	// passwords), which doesn't name itself.
+	LimitAction = "action"
 )
+
+// LimitScopes are all of them.
+func LimitScopes() []string {
+	return []string{LimitAuth, LimitUser, LimitToken, LimitTokenFailures, LimitStreams, LimitAction}
+}
 
 type limitKey struct{}
 
@@ -46,16 +59,25 @@ func Observe(m RequestRecorder) func(http.Handler) http.Handler {
 			defer m.RequestStarted()()
 			start := time.Now()
 			method := knownMethod(r.Method)
-			limit := limitAction
-			ctx, end := tracing.StartRequest(context.WithValue(r.Context(), limitKey{}, &limit), r.Header, method)
+			limit := LimitAction
+			ctx := context.WithValue(r.Context(), limitKey{}, &limit)
+			end := func(_, _ string, _ int) {}
+			if !isProbe(r) {
+				ctx, end = tracing.StartRequest(ctx, r.Header, method)
+			}
 			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
 
 			// Deferred for http.ErrAbortHandler, which goes on through.
+			finished := false
 			defer func() {
-				route, status := routePattern(ctx), ww.Status()
-				if status == 0 {
+				status := ww.Status()
+				switch {
+				case !finished:
+					status = http.StatusInternalServerError // aborted: no whole answer
+				case status == 0:
 					status = http.StatusOK // what net/http sends for no answer
 				}
+				route := routePattern(ctx, status)
 				end(method, route, status)
 				streamed := ww.Header().Get("Content-Type") == "text/event-stream"
 				m.RequestDone(method, route, status, time.Since(start), streamed)
@@ -64,15 +86,24 @@ func Observe(m RequestRecorder) func(http.Handler) http.Handler {
 				}
 			}()
 			next.ServeHTTP(ww, r.WithContext(ctx))
+			finished = true
 		})
 	}
 }
 
+// isProbe reports a health check. They come every few seconds, and their
+// traces would bury the rest.
+func isProbe(r *http.Request) bool {
+	return r.URL.Path == "/healthz" || r.URL.Path == "/readyz"
+}
+
 // routePattern is the pattern of the route that matched, e.g.
-// /api/v1/secrets/{id}. chi fills it in while it routes.
-func routePattern(ctx context.Context) string {
+// /api/v1/secrets/{id}. chi fills it in while it routes, so a request
+// refused on the way has the group it got to: /api/v1/workspaces/*.
+func routePattern(ctx context.Context, status int) string {
 	if rc := chi.RouteContext(ctx); rc != nil {
-		if p := rc.RoutePattern(); p != "" {
+		p := rc.RoutePattern()
+		if p != "" && (status != http.StatusNotFound || !strings.HasSuffix(p, "/*")) {
 			return p
 		}
 	}

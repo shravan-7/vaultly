@@ -89,7 +89,7 @@ func (h *LiveHandler) Stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !free {
-		middleware.NoteLimit(ctx, "streams")
+		middleware.NoteLimit(ctx, middleware.LimitStreams)
 		response.Error(w, apperrors.New(apperrors.ErrTooManyStreams, "Too many live connections. Close some tabs.", http.StatusTooManyRequests))
 		return
 	}

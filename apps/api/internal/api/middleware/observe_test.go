@@ -18,6 +18,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/shravan-7/vaultly/internal/api/middleware"
+	"github.com/shravan-7/vaultly/internal/service"
 )
 
 type requestLog struct {
@@ -77,6 +78,7 @@ func TestObserve(t *testing.T) {
 		{"by its pattern, not its path", http.MethodGet, "/api/v1/share/s3cret-token", requestLog{http.MethodGet, "/api/v1/share/{token}", 200, false}},
 		{"a panic's 500", http.MethodGet, "/api/v1/panic", requestLog{http.MethodGet, "/api/v1/panic", 500, false}},
 		{"no such route", http.MethodGet, "/made/up", requestLog{http.MethodGet, "unmatched", 404, false}},
+		{"no such route under the API", http.MethodGet, "/api/v1/made/up", requestLog{http.MethodGet, "unmatched", 404, false}},
 		{"a made-up method", "BREW", "/made/up", requestLog{"OTHER", "unmatched", 405, false}},
 		{"a stream, which can still flush", http.MethodGet, "/api/v1/events", requestLog{http.MethodGet, "/api/v1/events", 200, true}},
 	}
@@ -101,6 +103,37 @@ func TestObserve_NamesTheLimit(t *testing.T) {
 	assert.Equal(t, []string{"auth", "action"}, rec.limited)
 }
 
+type refuseTokens struct{}
+
+func (refuseTokens) Authenticate(context.Context, string) (service.ServiceTokenIdentity, error) {
+	return service.ServiceTokenIdentity{}, service.ErrInvalidServiceToken
+}
+
+// Every limit with a name of its own is counted under it.
+func TestObserve_TokenFailures(t *testing.T) {
+	rec := &recorder{}
+	budget := middleware.NewFailureBudget(counter{}, middleware.LimitTokenFailures, 1, time.Minute, zap.NewNop())
+	auth := middleware.NewAuthMiddleware(nil, nil).WithServiceTokens(refuseTokens{})
+	h := middleware.Observe(rec)(auth.RequireAuthOrServiceToken(budget)(http.NotFoundHandler()))
+	for range 3 { // refused, over the budget, then blocked before any lookup
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+		req.Header.Set("Authorization", "Bearer "+service.ServiceTokenPrefix+"bad")
+		h.ServeHTTP(httptest.NewRecorder(), req)
+	}
+	assert.Equal(t, []string{"token-fail", "token-fail"}, rec.limited)
+}
+
+func TestObserve_AbortedIsNotOK(t *testing.T) {
+	rec := &recorder{}
+	h := middleware.Observe(rec)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }))
+	assert.Panics(t, func() {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody))
+	})
+	require.Len(t, rec.done, 1)
+	assert.Equal(t, http.StatusInternalServerError, rec.done[0].status)
+	assert.Zero(t, rec.inFlight)
+}
+
 // Traces leave the instance: no path (it may hold a share link's token), and
 // a caller's traceparent doesn't decide the trace's id.
 func TestObserve_Traces(t *testing.T) {
@@ -112,6 +145,8 @@ func TestObserve_Traces(t *testing.T) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/share/s3cret-token?code=hush", http.NoBody)
 	req.Header.Set("Traceparent", "00-"+theirs+"-00f067aa0ba902b7-01")
 	observed(&recorder{}).ServeHTTP(httptest.NewRecorder(), req)
+	// A health check has no trace.
+	observed(&recorder{}).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/readyz", http.NoBody))
 
 	ended := spans.Ended()
 	require.Len(t, ended, 1)
