@@ -19,8 +19,10 @@ master key was gone, until the day they needed it.
    `pg_dump`, whose version would have to match the server's.
 2. **One moment.** Every table is copied in one repeatable-read transaction,
    with the instance running. Export files named by that snapshot follow; one
-   that has expired since is left out with a warning. Exports kept in a bucket
-   aren't included.
+   that is gone is left out with a warning. Exports kept in a bucket aren't
+   included. Each file is sealed with the active master key first: a `.env`
+   export is plain text, and the backup's passphrase alone mustn't be enough to
+   read a secret.
 3. **Every table, by asking the database**, not from a list: a new table can't
    be forgotten. It also means a new release can back up an older one's
    database.

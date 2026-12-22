@@ -12,6 +12,7 @@ import (
 	"filippo.io/age"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/export"
 )
 
@@ -42,7 +43,10 @@ const (
 type Source struct {
 	Conn *pgx.Conn // as the database owner
 	// Files holds the export files; nil when they're in a bucket.
-	Files   *export.LocalStorage
+	Files *export.LocalStorage
+	// Ring seals the export files: a .env one is plain text, and the backup's
+	// passphrase alone mustn't open a secret. Nil leaves the files out.
+	Ring    *crypto.KeyRing
 	Release string
 	Now     time.Time
 	// Warn hears of anything left out.
@@ -61,7 +65,7 @@ func Create(ctx context.Context, src *Source, to []age.Recipient, w io.Writer) (
 	if _, err = tx.Exec(ctx, sessionFormats); err != nil {
 		return nil, Totals{}, fmt.Errorf("set formats: %w", err)
 	}
-	m, err := describe(ctx, tx, src)
+	m, files, err := describe(ctx, tx, src)
 	if err != nil {
 		return nil, Totals{}, err
 	}
@@ -80,7 +84,7 @@ func Create(ctx context.Context, src *Source, to []age.Recipient, w io.Writer) (
 			return nil, Totals{}, err
 		}
 	}
-	if totals.Files, err = dumpFiles(ctx, tx, a, m, src); err != nil {
+	if totals.Files, err = dumpFiles(a, files, src); err != nil {
 		return nil, Totals{}, err
 	}
 	err = a.json(endName, totals)
@@ -90,30 +94,43 @@ func Create(ctx context.Context, src *Source, to []age.Recipient, w io.Writer) (
 	return m, totals, a.Close()
 }
 
-// describe reads the manifest, and locks the tables against a migration.
-func describe(ctx context.Context, tx pgx.Tx, src *Source) (*Manifest, error) {
+// describe reads the manifest and the export files to add, and locks the
+// tables against a migration.
+func describe(ctx context.Context, tx pgx.Tx, src *Source) (*Manifest, []string, error) {
 	schema, err := schemaVersion(ctx, tx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if schema == 0 {
-		return nil, ErrNoSchema
+		return nil, nil, ErrNoSchema
 	}
 	m := &Manifest{Format: format, Release: src.Release, Schema: schema, CreatedAt: src.Now.UTC()}
 	if m.Tables, err = listTables(ctx, tx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range m.Tables {
 		t := &m.Tables[i]
 		if _, err = tx.Exec(ctx, "LOCK TABLE "+tableName(t.Name)+" IN ACCESS SHARE MODE"); err != nil {
-			return nil, fmt.Errorf("lock %s: %w", t.Name, err)
+			return nil, nil, fmt.Errorf("lock %s: %w", t.Name, err)
 		}
 	}
 	if m.Sequences, err = listSequences(ctx, tx); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	files, err := listFiles(ctx, tx, m, src)
+	if err != nil {
+		return nil, nil, err
 	}
 	m.MasterKeys, err = listMasterKeys(ctx, tx, m)
-	return m, err
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(files) > 0 {
+		m.MasterKeys = append(m.MasterKeys, int(src.Ring.Active()))
+		slices.Sort(m.MasterKeys)
+		m.MasterKeys = slices.Compact(m.MasterKeys)
+	}
+	return m, files, nil
 }
 
 // querier is a connection or a transaction.
@@ -234,23 +251,41 @@ func dumpTable(ctx context.Context, tx pgx.Tx, a *archiveWriter, t *Table) (int6
 	return tag.RowsAffected(), p.Close()
 }
 
-// dumpFiles writes the export files the snapshot's rows name. One can be
-// gone already: the worker deletes them when they expire.
-func dumpFiles(ctx context.Context, tx pgx.Tx, a *archiveWriter, m *Manifest, src *Source) (int, error) {
+// exportFile is an export file in the snapshot.
+type exportFile struct {
+	key  string
+	data []byte
+}
+
+// listFiles is the keys of the export files the snapshot's rows name and
+// that haven't expired.
+func listFiles(ctx context.Context, q querier, m *Manifest, src *Source) ([]string, error) {
 	if src.Files == nil || !m.has(exportsTable, "storage_key") {
-		return 0, nil
+		return nil, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT storage_key FROM `+exportsTable+` WHERE storage_key IS NOT NULL ORDER BY storage_key`)
+	rows, err := q.Query(ctx, `SELECT storage_key FROM `+exportsTable+`
+		WHERE storage_key IS NOT NULL AND expires_at > $1 ORDER BY storage_key`, src.Now)
 	if err != nil {
-		return 0, fmt.Errorf("list exports: %w", err)
+		return nil, fmt.Errorf("list exports: %w", err)
 	}
 	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return 0, fmt.Errorf("list exports: %w", err)
+		return nil, fmt.Errorf("list exports: %w", err)
 	}
+	if len(keys) > 0 && src.Ring == nil {
+		src.Warn(fmt.Sprintf("%d export files left out: sealing them needs the master key settings", len(keys)))
+		return nil, nil
+	}
+	return keys, nil
+}
+
+// dumpFiles writes the export files, each sealed with the active master key.
+// One can be gone already: the worker deletes them when they expire.
+func dumpFiles(a *archiveWriter, keys []string, src *Source) (int, error) {
 	n := 0
 	for _, key := range keys {
-		err := dumpFile(a, src.Files, key)
+		f := exportFile{key: key}
+		err := f.read(src.Files)
 		if errors.Is(err, os.ErrNotExist) {
 			src.Warn("export file " + key + " is gone: left out")
 			continue
@@ -258,23 +293,32 @@ func dumpFiles(ctx context.Context, tx pgx.Tx, a *archiveWriter, m *Manifest, sr
 		if err != nil {
 			return 0, err
 		}
+		sealed, err := src.Ring.Seal(f.data, fileAAD(key))
+		if err != nil {
+			return 0, fmt.Errorf("seal export file: %w", err)
+		}
+		if err := a.bytes(filePrefix+key, []byte(sealed)); err != nil {
+			return 0, err
+		}
 		n++
 	}
 	return n, nil
 }
 
-func dumpFile(a *archiveWriter, files *export.LocalStorage, key string) error {
-	f, err := files.Open(key)
+func (f *exportFile) read(files *export.LocalStorage) error {
+	r, err := files.Open(f.key)
 	if err != nil {
 		return err
 	}
-	defer f.Close() //nolint:errcheck // only read
-	info, err := f.Stat()
-	if err != nil {
+	defer r.Close() //nolint:errcheck // only read
+	if f.data, err = io.ReadAll(r); err != nil {
 		return fmt.Errorf("read export file: %w", err)
 	}
-	return a.file(filePrefix+key, info.Size(), f)
+	return nil
 }
+
+// fileAAD binds a sealed export file to its name.
+func fileAAD(key string) []byte { return []byte("vaultly/backup/file/v1/" + key) }
 
 func tableName(name string) string { return pgx.Identifier{"public", name}.Sanitize() }
 

@@ -36,7 +36,7 @@ func sample(t *testing.T, to []age.Recipient, rows []byte, end Totals) []byte {
 		require.NoError(t, err)
 	}
 	require.NoError(t, p.Close())
-	require.NoError(t, a.file(filePrefix+"exports/x.zip", 3, strings.NewReader("zip")))
+	require.NoError(t, a.bytes(filePrefix+"exports/x.zip", []byte("zip")))
 	require.NoError(t, a.json(endName, end))
 	require.NoError(t, a.Close())
 	return out.Bytes()

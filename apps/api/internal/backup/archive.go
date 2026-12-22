@@ -7,7 +7,7 @@
 //
 //	manifest.json            what it is: release, schema, tables, master key ids
 //	tables/<name>/000001     the table's rows as COPY text, in parts
-//	files/exports/<file>     an export file
+//	files/exports/<file>     an export file, sealed with a master key
 //	end.json                 how many rows and files there were
 //
 // It's written and read as a stream: nothing touches the disk unencrypted.
@@ -142,16 +142,6 @@ func (a *archiveWriter) json(name string, v any) error {
 		return fmt.Errorf("write %s: %w", name, err)
 	}
 	return a.bytes(name, data)
-}
-
-func (a *archiveWriter) file(name string, size int64, r io.Reader) error {
-	if err := a.header(name, size); err != nil {
-		return err
-	}
-	if _, err := io.CopyN(a.tar, r, size); err != nil {
-		return fmt.Errorf("write %s: %w", name, err)
-	}
-	return nil
 }
 
 // partWriter writes a stream of any length as numbered entries.

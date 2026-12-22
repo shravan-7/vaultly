@@ -329,7 +329,11 @@ func (l *loader) loadFiles(ctx context.Context) (int, error) {
 			if err != nil {
 				return 0, fmt.Errorf("%w: %w", ErrDamaged, err)
 			}
-			if err := l.to.Files.Put(ctx, key, data); err != nil {
+			plain, err := l.to.Ring.Open(string(data), fileAAD(key))
+			if err != nil {
+				return 0, fmt.Errorf("%w: export file %s: %w", ErrKeys, key, err)
+			}
+			if err := l.to.Files.Put(ctx, key, plain); err != nil {
 				return 0, err
 			}
 			l.stored = append(l.stored, key)

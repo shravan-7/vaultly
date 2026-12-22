@@ -99,7 +99,7 @@ func takeBackup(t *testing.T, conn *pgx.Conn, files *export.LocalStorage, to []a
 	t.Helper()
 	var out bytes.Buffer
 	m, totals, err := backup.Create(t.Context(), &backup.Source{
-		Conn: conn, Files: files, Release: "test", Now: time.Now(), Warn: func(s string) { t.Log(s) },
+		Conn: conn, Files: files, Ring: app.cipher, Release: "test", Now: time.Now(), Warn: func(s string) { t.Log(s) },
 	}, to, &out)
 	require.NoError(t, err)
 	return m, totals, out.Bytes()
@@ -167,7 +167,7 @@ func TestBackup_RestoresEverything(t *testing.T) {
 			SELECT $1, v.workspace_id, v.id, v.created_by, 'zip', 'ready', $2, now() FROM vaults v LIMIT 1`, id, key)
 		require.NoError(t, err)
 		if i == 0 {
-			require.NoError(t, files.Put(t.Context(), key, []byte("the export")))
+			require.NoError(t, files.Put(t.Context(), key, []byte("API_KEY=in-an-export")))
 		}
 	}
 
@@ -194,7 +194,7 @@ func TestBackup_RestoresEverything(t *testing.T) {
 	}
 	file, err := os.ReadFile(filepath.Join(dir, "exports", "0192aaaa-0000-7000-8000-000000000001.zip")) //nolint:gosec // the test's own directory
 	require.NoError(t, err)
-	assert.Equal(t, "the export", string(file))
+	assert.Equal(t, "API_KEY=in-an-export", string(file))
 
 	// The guards are back.
 	_, err = conn.Exec(t.Context(), `DELETE FROM audit_logs`)
@@ -221,6 +221,7 @@ func noKeysIn(t *testing.T, data []byte, key backupKey) {
 		}
 	}
 	assert.NotContains(t, string(plain), "sk_2")
+	assert.NotContains(t, string(plain), "in-an-export", "an export file needs the master key too")
 	assert.NotContains(t, string(plain), "PRIVATE KEY")
 }
 

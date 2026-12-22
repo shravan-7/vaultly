@@ -111,7 +111,7 @@ Versions stay immutable for the app (ADR-039): the `secret_versions` trigger let
 
 ### 2.2d Backups (Slice 11.2, ADR-079)
 
-- `migrate backup` encrypts the whole backup with age (scrypt and ChaCha20-Poly1305, or post-quantum hybrid public keys), as it's written. Email addresses, names and the audit log, which the database holds in the clear, are never on disk unencrypted. Secrets in it are sealed twice.
+- `migrate backup` encrypts the whole backup with age (scrypt and ChaCha20-Poly1305, or post-quantum hybrid public keys), as it's written. Email addresses, names and the audit log, which the database holds in the clear, are never on disk unencrypted. Secrets in it are sealed twice, export files included: reading one takes the backup's key and a master key.
 - The master keys and the JWT key are never in it, only the ids of the master keys it needs. The passphrase can't be one of them.
 - `migrate restore` fills only an empty database, and commits only if the file is whole and the configured master keys open every sealed value.
 - With `BACKUP_RECIPIENT`, a compromised host can't open the backups it made. It can still make a false one: anyone with the public key can.

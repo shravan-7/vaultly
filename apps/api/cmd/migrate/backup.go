@@ -37,7 +37,8 @@ const connectWait = 30 * time.Second
 // encrypted. The instance can stay up.
 //
 // Environment: DATABASE_URL (the owner's); BACKUP_PASSPHRASE, or
-// BACKUP_RECIPIENT with an age public key; EXPORT_STORAGE and EXPORT_DIR.
+// BACKUP_RECIPIENT with an age public key; EXPORT_STORAGE and EXPORT_DIR, and
+// the master key settings to seal the export files with.
 func createBackup(args []string) error {
 	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
 	out := fs.String("o", "", "the file to write (default: standard output)")
@@ -70,7 +71,12 @@ func createBackup(args []string) error {
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }() //nolint:errcheck // exiting anyway
 
-	src := &backup.Source{Conn: conn, Files: files, Release: buildinfo.Version, Now: time.Now(), Warn: warn("backup")}
+	// Only for sealing export files: without a key they're left out.
+	ring, err := ringFromEnv()
+	if err != nil && (os.Getenv("VAULT_MASTER_KEY") != "" || os.Getenv("VAULT_MASTER_KEYS") != "") {
+		return err
+	}
+	src := &backup.Source{Conn: conn, Files: files, Ring: ring, Release: buildinfo.Version, Now: time.Now(), Warn: warn("backup")}
 	var m *backup.Manifest
 	var totals backup.Totals
 	err = writeOut(*out, func(w io.Writer) error {
