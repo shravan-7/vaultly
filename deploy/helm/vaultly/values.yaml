@@ -16,6 +16,11 @@ secrets:
   # APP_DB_PASSWORD, BACKUP_PASSPHRASE.
   owner: vaultly-owner
 
+# An existing service account for the pods that hold the master keys (API,
+# worker, backups), when AWS KMS, Google Cloud KMS or Vault keeps them: the one
+# you gave access to the key. Empty: the namespace's default.
+serviceAccountName: ""
+
 # Settings that aren't secret, for the API and the worker (docs/ENV_VARS.md).
 # Quote long numbers, such as an all-digit client id. Changing one restarts them; changing a Secret doesn't
 # (kubectl rollout restart).

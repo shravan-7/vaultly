@@ -77,7 +77,7 @@ This is implemented using Go's standard library (`crypto/aes` + `crypto/cipher`)
 - Every sealed value records the key that sealed it: it starts with `k<id>:` (inside the `v2:` blob format for secrets). A value from before key ids has none and is key 1's. Base64 has no `:`, so the two can't be confused.
 - Decryption fails closed: a value whose key isn't configured is an error (`ErrUnknownKey`, logged with the key id), never an attempt with another key.
 - The application calls `os.Exit(1)` on startup if the settings are absent, malformed, inconsistent (an id twice, one key under two ids, key 1 contradicting `VAULT_MASTER_KEY`) or if `VAULT_MASTER_KEYS` is set without `VAULT_MASTER_KEY_ID` (config validation; the errors never echo a key).
-- The master key is **never logged, never stored in the database, never transmitted over the network**.
+- The master key is **never logged and never stored in the database**. It crosses the network only if a key provider keeps it (§2.2e), over TLS, when a process starts.
 - In local development, generate with: `openssl rand -hex 32`
 - In production, load from AWS Secrets Manager or HashiCorp Vault via the container entrypoint — never in a flat `.env` file on a server.
 
@@ -115,6 +115,14 @@ Versions stay immutable for the app (ADR-039): the `secret_versions` trigger let
 - The master keys and the JWT key are never in it, only the ids of the master keys it needs. The passphrase can't be one of them.
 - `migrate restore` fills only an empty database, and commits only if the file is whole and the configured master keys open every sealed value.
 - With `BACKUP_RECIPIENT`, a compromised host can't open the backups it made. It can still make a false one: anyone with the public key can.
+
+### 2.2e Key Providers (Slice 12.1, ADR-081)
+
+- A master key can be a random data key that AWS KMS, Google Cloud KMS or HashiCorp Vault's Transit engine seals. The settings then hold only the sealed form; the API, the worker and `migrate` have the provider open it when they start, and hold it in memory.
+- It protects against a copy of the settings, alone or with the database: neither opens anything without the right to use the provider's key, which its owner can log and take away.
+- It doesn't protect against someone who controls the running server: the key is in its memory, as with a key from the environment. Taking the right away stops the next start, not a running process: to act on a leak, stop it, and rotate (§2.2a).
+- The key's id is authenticated with the data key, and each request names the provider's key, so an entry can't be swapped for another. If the provider refuses or doesn't answer, the process exits.
+- Requests follow no redirects, and errors carry the provider's reason, never its answer. Vault without TLS is refused unless `VAULT_ALLOW_INSECURE=true`.
 
 ### 2.3 Encryption Operation (per secret version save)
 
@@ -710,9 +718,9 @@ These are accepted limitations today, documented for awareness:
 
 | Limitation                        | Risk                                                           | Mitigation today                                               | Plan                                                                               |
 | --------------------------------- | -------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Single master encryption key      | If the active master key is compromised, all secrets are at risk until rotated | Key loaded from env only; never in DB; online rotation (§2.2a, ADR-058) | KMS integration                                          |
+| Single master encryption key      | If the active master key is compromised, all secrets are at risk until rotated | Never in the DB; online rotation (§2.2a, ADR-058); a KMS or Vault can keep it (§2.2e, ADR-081) | —                                          |
 | Rotation doesn't reach backups    | Backups taken before a rotation still open with the old key    | Documented: destroy or protect older backups after a leak      | —                                                                                  |
-| No KMS / HSM                      | Key management is operational, not cryptographic               | Env var loaded at startup; secrets manager recommended in prod | AWS KMS or HashiCorp Vault for key derivation                                      |
+| The master key is in memory       | Whoever controls the running API or worker can read secrets, with a KMS too | Locked-down containers; the app role can't change history (ADR-039) | —                                      |
 | No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
 | bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
 | Backup code recovery              | Someone who lost every second factor needs the operator or an admin | `migrate reset-2fa` (§4.4, ADR-064) or the admin area (§4.5, ADR-071), audited in the instance log | Confirm the request out of band first                                 |
@@ -724,7 +732,7 @@ These are accepted limitations today, documented for awareness:
 In priority order:
 
 1. ~~**Encryption key rotation**~~ — shipped in Slice 6.4 (§2.2a, ADR-058).
-2. **AWS KMS integration** — replace `VAULT_MASTER_KEY` env var with a KMS data key; envelope encryption pattern.
+2. ~~**KMS integration**~~ — shipped in Slice 12.1 (§2.2e, ADR-081).
 3. ~~**Content-Security-Policy**~~ — shipped in Slice 7.1 (§7).
 4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
 5. **SAML / SSO** — enterprise identity provider integration.

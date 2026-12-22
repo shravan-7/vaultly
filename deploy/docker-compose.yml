@@ -11,6 +11,26 @@ name: vaultly
 
 x-public-url: &public-url ${VAULTLY_URL:-https://${VAULTLY_DOMAIN:?set VAULTLY_DOMAIN in .env}}
 
+# What opens the secrets: for the API, the worker and the migrate commands.
+x-key-env: &key-env
+  # Master keys (ADR-058): key 1, more keys by id, and the one that seals.
+  VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:-}
+  VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:-}
+  VAULT_MASTER_KEY_ID: ${VAULT_MASTER_KEY_ID:-}
+  # For a key that a provider seals (ADR-081). The AWS keys without KMS in
+  # their name are also the export bucket's.
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  AWS_KMS_ACCESS_KEY_ID: ${AWS_KMS_ACCESS_KEY_ID:-}
+  AWS_KMS_SECRET_ACCESS_KEY: ${AWS_KMS_SECRET_ACCESS_KEY:-}
+  GOOGLE_APPLICATION_CREDENTIALS: ${GOOGLE_APPLICATION_CREDENTIALS:-}
+  VAULT_ADDR: ${VAULT_ADDR:-}
+  VAULT_TOKEN: ${VAULT_TOKEN:-}
+  VAULT_TOKEN_FILE: ${VAULT_TOKEN_FILE:-}
+  VAULT_NAMESPACE: ${VAULT_NAMESPACE:-}
+  VAULT_CACERT: ${VAULT_CACERT:-}
+  VAULT_ALLOW_INSECURE: ${VAULT_ALLOW_INSECURE:-false}
+
 # The API and worker read the same settings. They get the app role's
 # credentials, never the owner's (ADR-039).
 x-server-env: &server-env
@@ -22,10 +42,7 @@ x-server-env: &server-env
   # The API's port isn't published: only containers on this stack's network
   # reach it, and Caddy is the one that sets X-Forwarded-For.
   TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
-  # Master keys (ADR-058): key 1, more keys by id, and the one that seals.
-  VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:-}
-  VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:-}
-  VAULT_MASTER_KEY_ID: ${VAULT_MASTER_KEY_ID:-}
+  <<: *key-env
   JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set JWT_PRIVATE_KEY in .env}
   JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?set JWT_PUBLIC_KEY in .env}
   MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
@@ -71,8 +88,6 @@ x-server-env: &server-env
   EXPORT_DIR: /var/lib/vaultly/exports
   AWS_S3_BUCKET: ${AWS_S3_BUCKET:-}
   AWS_REGION: ${AWS_REGION:-}
-  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
-  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
   AWS_S3_ENDPOINT: ${AWS_S3_ENDPOINT:-}
   AWS_S3_FORCE_PATH_STYLE: ${AWS_S3_FORCE_PATH_STYLE:-false}
 
@@ -127,6 +142,7 @@ services:
   # for it. On request it also re-encrypts with a new master key, and writes
   # and restores encrypted backups (docs/SELF_HOSTING.md, "Backups"):
   #   docker compose run --rm migrate rotate-keys
+  #   docker compose run --rm migrate seal-key -id 2 -provider ... -key ...
   #   docker compose run --rm -T migrate backup > vaultly.backup
   migrate:
     image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-api:${VAULTLY_VERSION:-local}
@@ -138,13 +154,11 @@ services:
     environment:
       DATABASE_URL: postgres://vaultly:${POSTGRES_PASSWORD}@postgres:5432/vaultly?sslmode=disable
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
-      # For rotate-keys and reset-2fa: the keys, and Redis to count queued
+      <<: *key-env
+      # For rotate-keys and reset-2fa: the keys above, and Redis to count queued
       # emails (rotate-keys) or queue one (reset-2fa, whose link opens
       # APP_WEB_URL).
       APP_WEB_URL: *public-url
-      VAULT_MASTER_KEY: ${VAULT_MASTER_KEY:-}
-      VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:-}
-      VAULT_MASTER_KEY_ID: ${VAULT_MASTER_KEY_ID:-}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       # For backup and restore: what encrypts them, and the export files.
       BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}

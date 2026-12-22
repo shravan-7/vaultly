@@ -4,6 +4,7 @@ package integration
 
 import (
 	"context"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"strings"
@@ -18,8 +19,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 
+	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
+	"github.com/shravan-7/vaultly/internal/keyprovider"
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
@@ -120,9 +123,9 @@ func TestKeyRotation_RotatesEverythingAndReadsItBack(t *testing.T) {
 	assert.Zero(t, stale.Total())
 	var configEnc string
 	require.NoError(t, app.pool.QueryRow(ctx, `SELECT config_enc FROM webhooks WHERE id = $1`, hook.ID).Scan(&configEnc))
-	config, err := ring.Open(configEnc, []byte("vaultly/webhook/v1/"+hook.ID))
+	hookConfig, err := ring.Open(configEnc, []byte("vaultly/webhook/v1/"+hook.ID))
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"url":"https://hooks.example.com/T0/secret","secret":"`+hook.Secret+`"}`, string(config))
+	assert.JSONEq(t, `{"url":"https://hooks.example.com/T0/secret","secret":"`+hook.Secret+`"}`, string(hookConfig))
 	for _, id := range ids {
 		for _, enc := range e.fieldsEnc(t, id) {
 			assert.True(t, strings.HasPrefix(enc, "v2:k2:"), enc)
@@ -175,6 +178,71 @@ func TestKeyRotation_RotatesEverythingAndReadsItBack(t *testing.T) {
 	for _, r := range reports {
 		assert.Zero(t, r.Total, r.Kind)
 	}
+}
+
+// localProvider is a key provider whose key is in this process.
+type localProvider struct{ cipher *crypto.Cipher }
+
+func (p localProvider) Seal(_ context.Context, name string, key []byte, id crypto.KeyID) (sealed []byte, canonical string, err error) {
+	s, err := p.cipher.Seal(key, []byte(crypto.Prefix(id)))
+	return []byte(s), name, err
+}
+
+func (p localProvider) Open(_ context.Context, _ string, sealed []byte, id crypto.KeyID) ([]byte, error) {
+	return p.cipher.Open(string(sealed), []byte(crypto.Prefix(id)))
+}
+
+func (p localProvider) find(_ context.Context, name string) (keyprovider.Provider, error) {
+	if name != keyprovider.AWSKMS {
+		return nil, keyprovider.ErrEntry
+	}
+	return p, nil
+}
+
+// Slice 12.1: an instance moves from the key in its environment to one a
+// provider seals, and back, with the same rotation. At each end, a ring
+// without the key it left opens everything.
+func TestKeyRotation_ToAKeyProviderAndBack(t *testing.T) {
+	app.resetTables(t)
+	ctx := t.Context()
+	e := newSecretEnv(t)
+	s := e.create(t, map[string]any{"type": "api_key", "label": "Stripe", "fields": map[string]string{"key": "sk_v1"}})
+	vid := uuid.MustParse(versionIDs(t, s.ID)[0])
+	e.createWebhook(t, "https://hooks.example.com/T0/secret", service.AuditVaultCreated)
+
+	cipher, err := crypto.NewCipher(make([]byte, crypto.KeySize))
+	require.NoError(t, err)
+	providers := localProvider{cipher}.find
+	// What the settings hold, read the way the API and `migrate` read them.
+	ring := func(single, multi string, active int) *crypto.KeyRing {
+		cfg := &config.Config{VaultMasterKey: single, VaultMasterKeys: multi, VaultMasterKeyID: active}
+		require.NoError(t, cfg.OpenMasterKeys(ctx, providers))
+		r, ringErr := cfg.MasterKeyRing()
+		require.NoError(t, ringErr)
+		return r
+	}
+	rotate := func(r *crypto.KeyRing) {
+		t.Helper()
+		rotation := newRotation(app.pool, r, 10)
+		require.NoError(t, rotation.Run(ctx, func(service.RotationProgress) {}))
+		stale, staleErr := rotation.Stale(ctx)
+		require.NoError(t, staleErr)
+		assert.Zero(t, stale.Total())
+	}
+	opens := func(r *crypto.KeyRing) error {
+		return service.CheckSealedVersion(r, uuid.MustParse(s.ID), vid, e.fieldsEnc(t, s.ID)[0])
+	}
+
+	envKey := hex.EncodeToString(app.masterKeys[1])
+	sealed, err := keyprovider.NewSealedKey(ctx, providers, 5, keyprovider.AWSKMS, "arn:aws:kms:eu-west-1:111122223333:key/k")
+	require.NoError(t, err)
+	rotate(ring(envKey, sealed, 5))
+	require.NoError(t, opens(ring("", sealed, 5)), "without the environment's key")
+	require.ErrorIs(t, opens(ring(envKey, "", 0)), crypto.ErrUnknownKey)
+
+	back := "6:" + strings.Repeat("ab", crypto.KeySize)
+	rotate(ring("", sealed+","+back, 6))
+	require.NoError(t, opens(ring("", back, 6)), "without the provider")
 }
 
 // A value whose key the ring lacks stops the rotation with an error; what

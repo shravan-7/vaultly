@@ -114,6 +114,29 @@ topologySpreadConstraints:
 {{- end }}
 {{- end -}}
 
+{{/* Who the pods that hold the master keys are, to a cloud's KMS. */}}
+{{- define "vaultly.serviceAccount" -}}
+{{- with .Values.serviceAccountName }}
+serviceAccountName: {{ . }}
+{{- end }}
+{{- end -}}
+
+{{/* A token that only Vault accepts, to sign in with VAULT_K8S_ROLE. */}}
+{{- define "vaultly.vaultVolume" -}}
+{{- if get .Values.config "VAULT_K8S_ROLE" }}
+- name: vault-token
+  projected:
+    sources:
+      - serviceAccountToken: { path: token, audience: vault, expirationSeconds: 600 }
+{{- end }}
+{{- end -}}
+
+{{- define "vaultly.vaultMount" -}}
+{{- if get .Values.config "VAULT_K8S_ROLE" }}
+- { name: vault-token, mountPath: /var/run/secrets/vaultly-vault, readOnly: true }
+{{- end }}
+{{- end -}}
+
 {{/* The environment of the API and the worker. */}}
 {{- define "vaultly.serverEnv" -}}
 envFrom:

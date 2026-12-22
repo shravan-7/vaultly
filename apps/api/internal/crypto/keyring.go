@@ -18,8 +18,8 @@ type KeyID uint16
 // key there was, VAULT_MASTER_KEY.
 const LegacyKeyID KeyID = 1
 
-// maxKeyID bounds ids so the prefix stays short and parsing is unambiguous.
-const maxKeyID = 9999
+// MaxKeyID bounds ids so the prefix stays short and parsing is unambiguous.
+const MaxKeyID = 9999
 
 var (
 	// ErrUnknownKey means a value was sealed with a key the ring doesn't
@@ -48,8 +48,8 @@ func NewKeyRing(keys map[KeyID][]byte, active KeyID) (*KeyRing, error) {
 	}
 	r := &KeyRing{ciphers: make(map[KeyID]*Cipher, len(keys)), keys: make(map[KeyID][]byte, len(keys)), active: active}
 	for id, key := range keys {
-		if id == 0 || id > maxKeyID {
-			return nil, fmt.Errorf("%w: key id %d is outside 1-%d", ErrInvalidKeyRing, id, maxKeyID)
+		if id == 0 || id > MaxKeyID {
+			return nil, fmt.Errorf("%w: key id %d is outside 1-%d", ErrInvalidKeyRing, id, MaxKeyID)
 		}
 		for other, k := range keys {
 			if other != id && subtle.ConstantTimeCompare(k, key) == 1 {
@@ -91,8 +91,8 @@ func ParseKeyRing(single, multi string, activeID int) (*KeyRing, error) {
 	}
 	active := KeyID(0)
 	switch {
-	case activeID < 0 || activeID > maxKeyID:
-		return nil, fmt.Errorf("%w: VAULT_MASTER_KEY_ID must be 1-%d", ErrInvalidKeyRing, maxKeyID)
+	case activeID < 0 || activeID > MaxKeyID:
+		return nil, fmt.Errorf("%w: VAULT_MASTER_KEY_ID must be 1-%d", ErrInvalidKeyRing, MaxKeyID)
 	case activeID > 0:
 		active = KeyID(activeID)
 	case strings.TrimSpace(multi) != "":
@@ -114,8 +114,8 @@ func parseKeyList(multi string, keys map[KeyID][]byte) error {
 		}
 		idText, hexKey, ok := strings.Cut(entry, ":")
 		n, err := strconv.Atoi(strings.TrimSpace(idText))
-		if !ok || err != nil || n < 1 || n > maxKeyID {
-			return fmt.Errorf("%w: VAULT_MASTER_KEYS entries are id:hex with an id of 1-%d", ErrInvalidKeyRing, maxKeyID)
+		if !ok || err != nil || n < 1 || n > MaxKeyID {
+			return fmt.Errorf("%w: VAULT_MASTER_KEYS entries are id:hex with an id of 1-%d", ErrInvalidKeyRing, MaxKeyID)
 		}
 		id := KeyID(n)
 		if seen[id] {
@@ -151,7 +151,7 @@ func (r *KeyRing) Active() KeyID { return r.active }
 // IDs lists the ids the ring holds, in ascending order.
 func (r *KeyRing) IDs() []KeyID {
 	ids := make([]KeyID, 0, len(r.ciphers))
-	for id := range KeyID(maxKeyID) + 1 {
+	for id := range KeyID(MaxKeyID) + 1 {
 		if _, ok := r.ciphers[id]; ok {
 			ids = append(ids, id)
 		}
@@ -210,7 +210,7 @@ func SplitKeyID(encoded string) (id KeyID, body string) {
 		return LegacyKeyID, encoded
 	}
 	n, err := strconv.Atoi(idText)
-	if err != nil || n < 1 || n > maxKeyID || strconv.Itoa(n) != idText {
+	if err != nil || n < 1 || n > MaxKeyID || strconv.Itoa(n) != idText {
 		// Not a value this package sealed; Open fails it as ErrUnknownKey.
 		return 0, rest
 	}

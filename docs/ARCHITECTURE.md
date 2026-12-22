@@ -455,7 +455,7 @@ The self-hosted Compose stack (`deploy/`, [SELF_HOSTING.md](SELF_HOSTING.md); Sl
 | Job queue         | Single asynq worker, with the scheduler  | asynq handles concurrent consumers via Redis, but the scheduler must stay a single instance: it would need a process of its own or leader election |
 | Rate limiting     | Redis-backed (already distributed)       | No change needed                                                               |
 | Database          | Single Postgres instance                 | Read replica for audit log queries; PgBouncer for connection pooling           |
-| Encryption        | Single master key in env var             | AWS KMS with envelope encryption; no schema changes required                   |
+| Encryption        | One master key, from the environment or opened by a KMS or Vault at startup (ADR-081) | No change needed: each instance opens it once |
 
 ---
 

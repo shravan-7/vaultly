@@ -150,7 +150,7 @@ job_api-integration() {
 	n=$(clamp $((cpus / 4)) 1 4)
 	go test -tags=integration -c -o "$bin" ./tests/integration
 	(cd tests/integration && "$bin" -test.list '^Test') | grep '^Test' >"$logs/tests.txt"
-	go test -tags=integration ./internal/repository/postgres/... ./internal/dbsetup/... ./internal/export/... &
+	go test -tags=integration ./internal/repository/postgres/... ./internal/dbsetup/... ./internal/export/... ./internal/keyprovider/... &
 	pids=$!
 	for i in $(seq 1 "$n"); do
 		(cd tests/integration && "$bin" -test.timeout 10m -test.run "^($(awk -v n="$n" -v i="$i" 'NR % n == i - 1' "$logs/tests.txt" | paste -sd'|' -))\$" >"$logs/integration-$i.log" 2>&1) &

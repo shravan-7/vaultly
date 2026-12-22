@@ -59,12 +59,12 @@ func createBackup(args []string) error {
 	if *out == "" && isTerminal(os.Stdout) {
 		return errTerminal
 	}
-	src, err := backupSource()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	src, err := backupSource(ctx)
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	if src.Conn, err = connectOwner(ctx, databaseURL); err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func createBackup(args []string) error {
 }
 
 // backupSource is everything about the backup but its connection.
-func backupSource() (*backup.Source, error) {
+func backupSource(ctx context.Context) (*backup.Source, error) {
 	files, err := exportFiles()
 	if err != nil {
 		return nil, err
@@ -95,7 +95,7 @@ func backupSource() (*backup.Source, error) {
 	if os.Getenv("VAULT_MASTER_KEY") == "" && os.Getenv("VAULT_MASTER_KEYS") == "" {
 		return src, nil
 	}
-	src.Ring, err = ringFromEnv()
+	src.Ring, err = ringFromEnv(ctx)
 	return src, err
 }
 
@@ -215,7 +215,7 @@ func restoreFrom(ctx context.Context, in io.Reader, ids []age.Identity, allowUnr
 	if err != nil {
 		return err
 	}
-	ring, err := ringFromEnv()
+	ring, err := ringFromEnv(ctx)
 	if err != nil {
 		return err
 	}

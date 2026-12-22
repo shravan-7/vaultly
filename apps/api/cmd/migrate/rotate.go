@@ -18,6 +18,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/dbsetup"
 	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/keyprovider"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 )
@@ -41,13 +42,12 @@ func rotateKeys(args []string) error {
 	if databaseURL == "" {
 		return errNoDatabaseURL
 	}
-	ring, err := ringFromEnv()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	ring, err := ringFromEnv(ctx)
 	if err != nil {
 		return err
 	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	pool, err := database.NewPool(ctx, databaseURL, 4, 1, 30*time.Minute)
 	if err != nil {
@@ -83,7 +83,7 @@ func rotateKeys(args []string) error {
 var errStillStale = errors.New("values are still sealed with old keys: run again")
 
 // ringFromEnv reads the master key settings the way the API does.
-func ringFromEnv() (*crypto.KeyRing, error) {
+func ringFromEnv(ctx context.Context) (*crypto.KeyRing, error) {
 	cfg := config.Config{
 		VaultMasterKey: os.Getenv("VAULT_MASTER_KEY"), VaultMasterKeys: os.Getenv("VAULT_MASTER_KEYS"),
 	}
@@ -93,6 +93,9 @@ func ringFromEnv() (*crypto.KeyRing, error) {
 			return nil, fmt.Errorf("VAULT_MASTER_KEY_ID: %w", err)
 		}
 		cfg.VaultMasterKeyID = n
+	}
+	if err := cfg.OpenMasterKeys(ctx, keyprovider.FromEnv()); err != nil {
+		return nil, err
 	}
 	return cfg.MasterKeyRing()
 }

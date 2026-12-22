@@ -18,6 +18,7 @@ spec:
         {{- with .Values.api.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
     spec:
       {{- include "vaultly.podSecurity" (dict "root" . "user" 65532) | nindent 6 }}
+      {{- include "vaultly.serviceAccount" . | nindent 6 }}
       {{- include "vaultly.placement" (list . "api") | nindent 6 }}
       terminationGracePeriodSeconds: 30
       containers:
@@ -48,9 +49,11 @@ spec:
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
             {{- include "vaultly.exportMount" . | nindent 12 }}
+            {{- include "vaultly.vaultMount" . | nindent 12 }}
       volumes:
         - { name: tmp, emptyDir: {} }
         {{- include "vaultly.exportVolume" . | nindent 8 }}
+        {{- include "vaultly.vaultVolume" . | nindent 8 }}
 ---
 apiVersion: v1
 kind: Service

@@ -58,7 +58,7 @@ func reset2FA(args []string) error {
 		return ownerErr
 	}
 
-	emails, closeEmails := operatorEmails(pool)
+	emails, closeEmails := operatorEmails(ctx, pool)
 	defer closeEmails()
 	svc := newTwoFactorReset(pool, emails)
 	return operator.ResetTwoFactor(ctx, svc, *email, *yes, os.Stdin, os.Stdout)
@@ -84,12 +84,12 @@ func newTwoFactorReset(pool *database.Pool, emails *service.AccountEmails) *serv
 
 // operatorEmails builds the account email sender from the environment, or
 // nil (with a note) when it can't: the reset doesn't depend on it.
-func operatorEmails(pool *database.Pool) (emails *service.AccountEmails, closeFn func()) {
+func operatorEmails(ctx context.Context, pool *database.Pool) (emails *service.AccountEmails, closeFn func()) {
 	redisURL, webURL := os.Getenv("REDIS_URL"), os.Getenv("APP_WEB_URL")
 	if redisURL == "" || webURL == "" {
 		return nil, func() {}
 	}
-	ring, err := ringFromEnv()
+	ring, err := ringFromEnv(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "reset-2fa: no email: master key: %v\n", err)
 		return nil, func() {}
@@ -100,7 +100,7 @@ func operatorEmails(pool *database.Pool) (emails *service.AccountEmails, closeFn
 		return nil, func() {}
 	}
 	queue := asynq.NewClient(opt)
-	rdb, err := database.NewRedis(context.Background(), redisURL, 1, 2)
+	rdb, err := database.NewRedis(ctx, redisURL, 1, 2)
 	if err != nil {
 		closeQuietly(queue)
 		fmt.Fprintf(os.Stderr, "reset-2fa: no email: redis: %v\n", err)

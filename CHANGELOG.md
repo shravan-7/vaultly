@@ -56,6 +56,16 @@ new since v0.5.0 is under 0.6.0, below.
 - The release workflow publishes the Helm chart: a push that GHCR answers with
   "not found" is tried again (Slice 11.3).
 
+### Added
+
+- Key providers (Slice 12.1, ADR-081): AWS KMS, Google Cloud KMS or HashiCorp
+  Vault's Transit engine can keep the master key, so that a copy of the settings
+  and the database opens nothing. `migrate seal-key` makes such a key, and
+  `migrate rotate-keys` moves an instance to it and back. The key in the
+  environment stays the default. The chart has a new value,
+  `serviceAccountName`, for pods that sign in as themselves
+  (docs/SELF_HOSTING.md, "Keeping the master key in a KMS").
+
 ## [0.6.0] - 2026-12-22
 
 **Breaking configuration changes:** none. Migration 000050 replaces one

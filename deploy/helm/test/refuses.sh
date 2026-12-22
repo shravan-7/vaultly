@@ -22,6 +22,7 @@ refuses "config.TRUSTED_PROXIES is required" --set url=https://vault.example.com
 {
 	refuses "is a secret" $ok --set config.VAULT_MASTER_KEY=x
 	refuses "is a secret" $ok --set config.SMTP_PASSWORD=x
+	refuses "is a secret" $ok --set config.VAULT_TOKEN=x
 	refuses "is a secret" $ok --set config.AUDIT_STREAM_URL=x
 	refuses "is a secret" $ok --set config.OTEL_EXPORTER_OTLP_HEADERS=x
 	refuses "is set by the chart" $ok --set config.APP_WEB_URL=x
@@ -47,6 +48,15 @@ refuses "config.TRUSTED_PROXIES is required" --set url=https://vault.example.com
 		if helm template vaultly "$chart" $ok --show-only "templates/$t.yaml" | grep -q vaultly-owner; then
 			fail "$t has the owner's Secret"
 		fi
+	done
+	# Every pod that opens the master keys can sign in to what keeps them, and
+	# no other pod can.
+	kms="--set serviceAccountName=kms --set config.VAULT_K8S_ROLE=vaultly --set backup.enabled=true --set backup.volume.existingClaim=b"
+	for t in api worker backup web migrate; do
+		out=$(helm template vaultly "$chart" $ok $kms --show-only "templates/$t.yaml")
+		got=$(echo "$out" | grep -cE 'serviceAccountName: kms|audience: vault|mountPath: /var/run/secrets/vaultly-vault' || true)
+		case $t in web | migrate) want=0 ;; *) want=3 ;; esac
+		[ "$got" = "$want" ] || fail "$t: $got of $want parts of the key provider's sign-in"
 	done
 	# With a bucket there's no volume to share.
 	if helm template vaultly "$chart" $ok --set exports.storage=s3 | grep -q PersistentVolumeClaim; then

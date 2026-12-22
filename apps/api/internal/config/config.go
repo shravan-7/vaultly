@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -19,6 +20,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/shravan-7/vaultly/internal/crypto"
+	"github.com/shravan-7/vaultly/internal/keyprovider"
 )
 
 // Sentinel errors for required/validated config. Load wraps them as
@@ -271,7 +273,9 @@ type Config struct {
 
 	// Encryption. VAULT_MASTER_KEY is key 1; VAULT_MASTER_KEYS ("id:hex,...")
 	// holds more, and VAULT_MASTER_KEY_ID picks the one that seals (Slice
-	// 6.4, ADR-058). MasterKeyRing builds the ring; validate checks it.
+	// 6.4, ADR-058). An entry may be sealed by a key provider instead; Load
+	// opens those, so from there on the list holds plain keys (Slice 12.1,
+	// ADR-081). MasterKeyRing builds the ring; validate checks it.
 	VaultMasterKey   string `env:"VAULT_MASTER_KEY"`
 	VaultMasterKeys  string `env:"VAULT_MASTER_KEYS"`
 	VaultMasterKeyID int    `env:"VAULT_MASTER_KEY_ID"`
@@ -377,6 +381,10 @@ func Load() (*Config, error) {
 		if cfg.AppEnv == AppEnvDevelopment {
 			cfg.SMTPTLS = SMTPTLSNone
 		}
+	}
+
+	if err := cfg.OpenMasterKeys(context.Background(), keyprovider.FromEnv()); err != nil {
+		return nil, err
 	}
 
 	// Validate required fields
@@ -640,6 +648,19 @@ func validateMasterKeys(cfg *Config) error {
 	if _, err := cfg.MasterKeyRing(); err != nil {
 		return fmt.Errorf("%w: %w", errInvalidMasterKeyRing, err)
 	}
+	return nil
+}
+
+// OpenMasterKeys has the key providers open the sealed entries of
+// VAULT_MASTER_KEYS (ADR-081). Without one it does nothing.
+func (c *Config) OpenMasterKeys(ctx context.Context, providers keyprovider.Providers) error {
+	ctx, cancel := context.WithTimeout(ctx, keyprovider.Timeout)
+	defer cancel()
+	opened, err := keyprovider.OpenAll(ctx, providers, c.VaultMasterKeys)
+	if err != nil {
+		return fmt.Errorf("VAULT_MASTER_KEYS: %w", err)
+	}
+	c.VaultMasterKeys = opened
 	return nil
 }
 

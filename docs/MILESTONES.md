@@ -1313,8 +1313,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#204](https://github.com/shravan-7/vaultly/issues/204)
 
 **Acceptance Criteria:**
-- [ ] Envelope encryption: data keys sealed by AWS KMS, Google Cloud KMS or HashiCorp Vault Transit instead of a master key in the environment; the env key stays the default
-- [ ] Moving an instance from the env key to a provider, and back, uses the rotation command (ADR-058)
+- [x] Envelope encryption: data keys sealed by AWS KMS, Google Cloud KMS or HashiCorp Vault Transit instead of a master key in the environment; the env key stays the default
+- [x] Moving an instance from the env key to a provider, and back, uses the rotation command (ADR-058)
 
 ### Slice 12.2: Passkeys
 
