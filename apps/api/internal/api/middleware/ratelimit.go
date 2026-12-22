@@ -113,6 +113,7 @@ func rateLimit(store RateLimitStore, scope string, window time.Duration, log *za
 			h.Set(HeaderRateLimitReset, strconv.FormatInt(resetAt.Unix(), 10))
 
 			if count > int64(limit) {
+				NoteLimit(r.Context(), scope)
 				retryAfter := max(int64(math.Ceil(time.Until(resetAt).Seconds())), 1)
 				h.Set("Retry-After", strconv.FormatInt(retryAfter, 10))
 				response.Error(w, apperrors.New(apperrors.ErrRateLimitExceeded,

@@ -287,6 +287,17 @@ Exports are built by the worker and downloaded through the API (local storage) o
 
 ---
 
+### 3.10a Metrics & Tracing (Slice 11.1, ADR-078)
+
+| Variable | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `API_METRICS_ADDR` | `string` | No | — | Where the API answers `GET /metrics` for Prometheus, e.g. `127.0.0.1:9464` or `:9464`. Empty: nowhere. Nobody signs in to read them, so never an address the internet reaches. |
+| `WORKER_METRICS_ADDR` | `string` | No | — | The same for the worker. On one machine, give the two different ports. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `string` | No | — | An OpenTelemetry collector's OTLP/HTTP address, e.g. `http://otel-collector:4318`. Setting it (or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, or `OTEL_TRACES_EXPORTER=otlp`) turns traces on, in the API and the worker. |
+| `OTEL_*` | `string` | No | — | The standard variables for the OTLP exporter, the sampler, batching and the resource are read too: `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG`, `OTEL_SERVICE_NAME` (default `vaultly-api`, `vaultly-worker`), `OTEL_RESOURCE_ATTRIBUTES` and so on. `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none` turns traces off. Only OTLP over `http/protobuf` is supported; startup fails on another exporter or protocol. |
+
+---
+
 ### 3.11 Rate Limiting
 
 | Variable              | Type  | Required | Default | Description                                                                                                     |
@@ -468,6 +479,9 @@ Quick reference — all variables, their service, and whether they are required.
 | `FEATURE_2FA_EMAIL_OTP`              | api         | ❌       |
 | `FEATURE_CROSS_ORG_SHARE`            | api         | ❌       |
 | `WORKER_HEALTH_ADDR`                 | worker      | ❌       |
+| `API_METRICS_ADDR`                   | api         | ❌       |
+| `WORKER_METRICS_ADDR`                | worker      | ❌       |
+| `OTEL_*`                             | api, worker | ❌       |
 | `NEXT_PUBLIC_API_URL`                | web         | ❌       |
 | `APP_WEB_URL`                        | web         | ❌       |
 | `API_URL_INTERNAL`                   | web         | ❌       |

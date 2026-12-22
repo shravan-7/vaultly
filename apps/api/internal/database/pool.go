@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/shravan-7/vaultly/internal/tracing"
 )
 
 // errInvalidMaxOpenConns is the static base for the maxOpenConns validation
@@ -39,6 +41,8 @@ func NewPool(ctx context.Context, databaseURL string, maxOpenConns, _ int, connM
 	config.MaxConns = int32(maxOpenConns)
 	config.MaxConnLifetime = connMaxLifetime
 	config.HealthCheckPeriod = 1 * time.Minute
+	// Queries show in traces, when tracing is on (Slice 11.1).
+	config.ConnConfig.Tracer = tracing.Queries{}
 
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/swagger"
+	"github.com/shravan-7/vaultly/internal/tracing"
 	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
@@ -110,6 +111,9 @@ type Middleware struct {
 	// 4.5, ADR-052). Required: Setup fails without them.
 	ManagerTwoFactor     func(http.Handler) http.Handler
 	ManagerTwoFactorPath func(http.Handler) http.Handler
+	// Observe counts and traces every request (middleware.Observe; Slice
+	// 11.1). Nil does neither.
+	Observe func(http.Handler) http.Handler
 }
 
 // gates are the per-route checks after sign-in, in the order they run:
@@ -152,7 +156,8 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	// via zap (carrying that IP), then enforce CORS. RealIP runs outer to
 	// accessLog so the logger reads the resolved IP from the request context,
 	// and before the auth handlers so ClientIPFromContext is always populated.
-	r.Use(chimw.Recoverer)
+	// Counting goes around all of it, so it sees a panic's 500 too.
+	r.Use(orPass(mw.Observe), chimw.Recoverer)
 	r.Use(chimw.RequestID)
 	r.Use(middleware.RealIP(trusted))
 	// Client IP and user agent for audit records (after RealIP; ADR-035).
@@ -634,7 +639,7 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 			start := time.Now()
 			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(ww, r)
-			log.Info("http request",
+			fields := []zap.Field{
 				zap.String(logger.AccessFieldMethod, r.Method),
 				zap.String(logger.AccessFieldPath, loggedPath(r.URL.Path)),
 				zap.Int(logger.AccessFieldStatus, ww.Status()),
@@ -642,7 +647,11 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 				zap.Duration(logger.AccessFieldDuration, time.Since(start)),
 				zap.String(logger.AccessFieldRequestID, chimw.GetReqID(r.Context())),
 				zap.String(logger.AccessFieldClientIP, middleware.ClientIPFromContext(r.Context())),
-			)
+			}
+			if id := tracing.ID(r.Context()); id != "" {
+				fields = append(fields, zap.String("trace_id", id))
+			}
+			log.Info("http request", fields...)
 		})
 	}
 }

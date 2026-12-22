@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
@@ -226,4 +227,22 @@ func TestMux_VaultExports(t *testing.T) {
 	exp.err = errors.New("db down")
 	require.Error(t, mux.ProcessTask(context.Background(), task))
 	assert.Equal(t, []uuid.UUID{id}, exp.failed)
+}
+
+type runLog map[string][]bool
+
+func (l runLog) JobDone(job string, ok bool, _ time.Duration) { l[job] = append(l[job], ok) }
+
+// Slice 11.1: every run is counted, a failed or panicking one as a failure.
+func TestMux_CountsRuns(t *testing.T) {
+	runs := runLog{}
+	email := &emailStub{}
+	mux := jobs.NewMux(&jobs.Handlers{Email: email, Metrics: runs}) // no Tokens: that job panics
+
+	require.NoError(t, mux.ProcessTask(context.Background(), jobs.NewSendEmailTask(nil)))
+	email.err = errors.New("smtp down")
+	require.Error(t, mux.ProcessTask(context.Background(), jobs.NewSendEmailTask(nil)))
+	assert.Panics(t, func() { _ = mux.ProcessTask(context.Background(), jobs.NewPurgeExpiredTokensTask()) })
+
+	assert.Equal(t, runLog{jobs.TypeSendEmail: {true, false}, jobs.TypePurgeExpiredTokens: {false}}, runs)
 }

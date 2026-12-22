@@ -13,6 +13,19 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+**Breaking configuration changes:** none.
+
+### Added
+
+- Metrics (Slice 11.1, ADR-078): the API and the worker answer Prometheus with
+  requests by route and status, latency, rate-limit refusals, job runs and
+  failures, queue depth and database pool use. The Compose stack serves them on
+  port 9464 of its own network. New, optional: `API_METRICS_ADDR`,
+  `WORKER_METRICS_ADDR`. A Grafana dashboard is in `deploy/grafana/`.
+- Tracing (Slice 11.1, ADR-078): set the standard
+  `OTEL_EXPORTER_OTLP_ENDPOINT` to send traces of requests, jobs and queries to
+  an OpenTelemetry collector over HTTP. Off by default.
+
 ## [0.5.0] - 2026-12-22
 
 **Breaking configuration changes:** none. Migration 000044 adds the

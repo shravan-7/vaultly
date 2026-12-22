@@ -13,6 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
+
+	"github.com/shravan-7/vaultly/internal/tracing"
 )
 
 // Queue names. All three must be configured on the asynq server or their
@@ -22,6 +24,9 @@ const (
 	QueueDefault  = "default"
 	QueueLow      = "low"
 )
+
+// QueueNames are all the queues.
+func QueueNames() []string { return []string{QueueCritical, QueueDefault, QueueLow} }
 
 // TypePurgeExpiredTokens deletes expired auth-token rows (refresh tokens, the
 // access-token denylist, password-reset and email-verification tokens).
@@ -246,6 +251,34 @@ type Handlers struct {
 	// Log records each scheduled job's start, result and duration. Nil
 	// logs nothing.
 	Log *zap.Logger
+	// Metrics counts every run (Slice 11.1). Nil counts nothing.
+	Metrics Recorder
+}
+
+// Recorder counts job runs; *metrics.Worker satisfies it.
+type Recorder interface {
+	JobDone(job string, ok bool, took time.Duration)
+}
+
+// observe counts and traces every task's run (Slice 11.1). One that panics
+// failed: asynq recovers it above and retries.
+func observe(m Recorder) asynq.MiddlewareFunc {
+	return func(next asynq.Handler) asynq.Handler {
+		return asynq.HandlerFunc(func(ctx context.Context, t *asynq.Task) (err error) {
+			start := time.Now()
+			ctx, end := tracing.StartJob(ctx, t.Type())
+			ok := false
+			defer func() {
+				end(ok)
+				if m != nil {
+					m.JobDone(t.Type(), ok, time.Since(start))
+				}
+			}()
+			err = next.ProcessTask(ctx, t)
+			ok = err == nil
+			return err
+		})
+	}
 }
 
 // scheduled are the task types the scheduler enqueues: each run is logged.
@@ -280,6 +313,7 @@ func logScheduled(log *zap.Logger) asynq.MiddlewareFunc {
 // NewMux routes every task type to its handler.
 func NewMux(h *Handlers) *asynq.ServeMux {
 	mux := asynq.NewServeMux()
+	mux.Use(observe(h.Metrics))
 	if h.Log != nil {
 		mux.Use(logScheduled(h.Log))
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/jobs"
 	"github.com/shravan-7/vaultly/internal/live"
 	"github.com/shravan-7/vaultly/internal/mail"
+	"github.com/shravan-7/vaultly/internal/metrics"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -36,6 +37,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
+	"github.com/shravan-7/vaultly/internal/tracing"
 	"github.com/shravan-7/vaultly/internal/webhook"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
@@ -82,6 +84,12 @@ func serve() {
 		zap.Int("port", cfg.AppPort),
 	)
 
+	stopTracing, err := tracing.Start(context.Background(), "vaultly-api", buildinfo.Version, zapLog)
+	if err != nil {
+		zapLog.Fatal("failed to set up tracing", zap.Error(err))
+	}
+	defer stopTracing()
+
 	// Postgres is the system of record; Redis backs the shared rate-limit
 	// counters (ADR-026). Both must be reachable at startup.
 	db := mustConnectDatabase(cfg, zapLog)
@@ -121,6 +129,13 @@ func serve() {
 	handlers := newHandlers(&svcs, db, rdb, jwtManager, cfg, zapLog)
 	handlers.Live = handler.NewLiveHandler(hub, live.NewLimiter(rdb.Client, cfg.RateLimitStreams), zapLog)
 	mw := newMiddleware(&svcs, db, jwtManager, zapLog)
+	counts := metrics.NewAPI(buildinfo.Version, db)
+	mw.Observe = middleware.Observe(counts)
+	stopMetrics, err := metrics.Serve(cfg.APIMetricsAddr, counts.Handler(), zapLog)
+	if err != nil {
+		zapLog.Fatal("failed to serve metrics", zap.Error(err))
+	}
+	defer stopMetrics()
 
 	// Setup router. Trusted-proxy configuration (loopback-only by default) fails
 	// fast here — a malformed TRUSTED_PROXIES entry is a startup error, not a

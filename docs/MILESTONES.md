@@ -1265,9 +1265,9 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#200](https://github.com/shravan-7/vaultly/issues/200)
 
 **Acceptance Criteria:**
-- [ ] The API and worker expose Prometheus metrics on an internal address: requests by route and status, latency, rate-limit refusals, job runs and failures, queue depth, database pool use
-- [ ] OpenTelemetry tracing can be turned on with the standard `OTEL_*` variables
-- [ ] A sample Grafana dashboard ships in `deploy/`
+- [x] The API and worker expose Prometheus metrics on an internal address: requests by route and status, latency, rate-limit refusals, job runs and failures, queue depth, database pool use
+- [x] OpenTelemetry tracing can be turned on with the standard `OTEL_*` variables
+- [x] A sample Grafana dashboard ships in `deploy/`
 
 ### Slice 11.2: Backup and Restore
 

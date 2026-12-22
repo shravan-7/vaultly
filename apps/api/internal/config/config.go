@@ -56,6 +56,7 @@ var (
 	errInvalidAuditStreamURL  = errors.New("AUDIT_STREAM_URL must be https://host/path, http://host/path or syslog+tls://host:6514")
 	errAuditCAWithoutURL      = errors.New("AUDIT_STREAM_CA_FILE is set but AUDIT_STREAM_URL isn't")
 	errInvalidAuditHeader     = errors.New("AUDIT_STREAM_HEADER must be one header but Host, e.g. \"Authorization: Splunk <token>\", and works only with an http(s) AUDIT_STREAM_URL")
+	errInvalidMetricsAddr     = errors.New("API_METRICS_ADDR and WORKER_METRICS_ADDR must be host:port or :port, e.g. 127.0.0.1:9464")
 	errInvalidWebhookNetworks = errors.New("WEBHOOK_ALLOWED_NETWORKS must be a comma-separated list of networks or addresses, e.g. 10.0.0.0/8,192.168.1.20")
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
 	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
@@ -296,6 +297,11 @@ type Config struct {
 	// reaches Postgres and Redis, 503 otherwise (Slice 6.3). Loopback by
 	// default; the Compose health check probes it from inside the container.
 	WorkerHealthAddr string `env:"WORKER_HEALTH_ADDR" envDefault:"127.0.0.1:8081"`
+	// APIMetricsAddr and WorkerMetricsAddr are where each answers GET
+	// /metrics (Slice 11.1, ADR-078); empty answers nowhere. Nobody signs in
+	// to read them, so never an address the internet reaches.
+	APIMetricsAddr    string `env:"API_METRICS_ADDR"`
+	WorkerMetricsAddr string `env:"WORKER_METRICS_ADDR"`
 	// TrashRetentionDays is how long a secret stays in the trash before the
 	// nightly purge (CRON_PURGE_SCHEDULE) deletes it for good (Slice 6.5).
 	TrashRetentionDays int `env:"TRASH_RETENTION_DAYS" envDefault:"30"`
@@ -505,9 +511,26 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateMetrics, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
 		if err := check(cfg); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// validateMetrics checks the metrics addresses, if set.
+func validateMetrics(cfg *Config) error {
+	for _, addr := range []string{cfg.APIMetricsAddr, cfg.WorkerMetricsAddr} {
+		if addr == "" {
+			continue
+		}
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return errInvalidMetricsAddr
+		}
+		if _, err = strconv.ParseUint(port, 10, 16); err != nil {
+			return errInvalidMetricsAddr
 		}
 	}
 	return nil

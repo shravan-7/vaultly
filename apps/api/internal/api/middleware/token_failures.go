@@ -58,6 +58,7 @@ func (b *FailureBudget) refuseIfBlocked(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return false
 	}
+	NoteLimit(r.Context(), b.scope)
 	tooMany(w, until)
 	return true
 }
@@ -82,6 +83,7 @@ func (b *FailureBudget) fail(w http.ResponseWriter, r *http.Request) bool {
 	b.makeRoom()
 	b.blocked[key] = resetAt
 	b.mu.Unlock()
+	NoteLimit(r.Context(), b.scope)
 	tooMany(w, resetAt)
 	return true
 }
