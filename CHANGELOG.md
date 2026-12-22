@@ -13,6 +13,8 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 **Breaking configuration changes:** none. Migration 000041 adds the
 `secure_note` secret type; migration 000042 makes the instance's oldest
 account its admin (see below); migration 000043 adds the `oidc` sign-in
@@ -260,7 +262,8 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/shravan-7/vaultly/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/shravan-7/vaultly/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/shravan-7/vaultly/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/shravan-7/vaultly/releases/tag/v0.1.0

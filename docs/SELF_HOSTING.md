@@ -17,24 +17,24 @@ Vaultly runs on one machine with Docker Compose: Postgres, Redis, the API, the b
 Check out the release you'll run, and pin its images:
 
 ```sh
-git clone --branch v0.3.0 https://github.com/shravan-7/vaultly.git
+git clone --branch v0.4.0 https://github.com/shravan-7/vaultly.git
 cd vaultly/deploy
 ```
 
 Releases are listed on the [releases page](https://github.com/shravan-7/vaultly/releases), with their notes from [CHANGELOG.md](../CHANGELOG.md). Each publishes signed images for amd64 and arm64:
 
 ```
-ghcr.io/shravan-7/vaultly-api:0.3.0
-ghcr.io/shravan-7/vaultly-worker:0.3.0
-ghcr.io/shravan-7/vaultly-web:0.3.0
+ghcr.io/shravan-7/vaultly-api:0.4.0
+ghcr.io/shravan-7/vaultly-worker:0.4.0
+ghcr.io/shravan-7/vaultly-web:0.4.0
 ```
 
-In step 2 you'll set `VAULTLY_VERSION=0.3.0` in `.env`, so the stack runs exactly that release; never `latest`. (The images are public once the repository is.) Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
+In step 2 you'll set `VAULTLY_VERSION=0.4.0` in `.env`, so the stack runs exactly that release; never `latest`. (The images are public once the repository is.) Without it (`local`), Compose builds the images from the checkout instead, which takes a few minutes.
 
 To check an image's signature (with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)):
 
 ```sh
-cosign verify ghcr.io/shravan-7/vaultly-api:0.3.0 \
+cosign verify ghcr.io/shravan-7/vaultly-api:0.4.0 \
   --certificate-identity-regexp '^https://github.com/shravan-7/vaultly/.github/workflows/release.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -48,7 +48,7 @@ cosign verify ghcr.io/shravan-7/vaultly-api:0.3.0 \
 This writes `deploy/.env` (readable only by you) with new random values for the settings below. Then pin the release in it:
 
 ```sh
-VAULTLY_VERSION=0.3.0
+VAULTLY_VERSION=0.4.0
 ```
 
 The secrets it generates:
@@ -190,8 +190,8 @@ You can skip releases; read the notes of each one you skip.
 3. Check out the new release's deploy files, pin it, and restart:
 
    ```sh
-   git fetch --tags && git checkout v0.3.0
-   # set VAULTLY_VERSION=0.3.0 in .env (add the line if it isn't there)
+   git fetch --tags && git checkout v0.4.0
+   # set VAULTLY_VERSION=0.4.0 in .env (add the line if it isn't there)
    docker compose pull
    docker compose up -d
    ```
