@@ -11,8 +11,8 @@
 # ci.yml has that this script doesn't is an error, so the two can't drift
 # apart unnoticed.
 #
-# E2E_WORKERS=8 runs more browser tests at once than CI does, on a computer
-# that can take it.
+# How much runs at once depends on the computer's CPUs and free memory;
+# E2E_WORKERS sets the number of browser tests.
 #
 # Not here: the half of the "action" job that needs a GitHub runner, and
 # CodeQL. Needs Docker, Go, Node (.nvmrc), jq and openssl, and the network.
@@ -37,9 +37,18 @@ from_ci() {
 use_go() { GOTOOLCHAIN="go$(sed -n 's/^go //p' "$src/$1/go.mod")"; export GOTOOLCHAIN; }
 golangci() {
 	go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(from_ci 'version: (v2[0-9.]+)')"
-	"$GOBIN/golangci-lint" run --timeout=5m
+	# Waits for another golangci-lint, an editor's say, instead of failing.
+	"$GOBIN/golangci-lint" run --timeout=5m --allow-serial-runners
 }
 govulncheck() { go run "golang.org/x/vuln/cmd/govulncheck@$(from_ci 'GOVULNCHECK_VERSION: (v[0-9.]+)')" ./...; }
+
+# clamp N MIN MAX
+clamp() { echo $(($1 < $2 ? $2 : $1 > $3 ? $3 : $1)); }
+cpus=$(getconf _NPROCESSORS_ONLN)
+# Gigabytes free now; half of all there is where /proc doesn't say.
+memory=$(awk '/^MemAvailable/ {print int($2 / 1048576)}' /proc/meminfo 2>/dev/null ||
+	echo $(($(sysctl -n hw.memsize) / 2147483648)))
+roomy() { [ "$cpus" -ge 8 ] && [ "$memory" -ge 8 ]; }
 
 # The branch's own changes are what isn't on main yet.
 base() {
@@ -77,7 +86,21 @@ job_api-lint() {
 job_api-integration() {
 	use_go apps/api
 	cd "$src/apps/api"
-	go test -tags=integration ./tests/integration/... ./internal/repository/postgres/... ./internal/dbsetup/... ./internal/export/...
+	# CI runs the suite in one go. Its tests share a database, so here it's
+	# split over a few processes, each with containers of its own.
+	local n bin="$cache/bin/integration.test" i pids failed=0
+	n=$(clamp $((cpus / 4)) 1 4)
+	go test -tags=integration -c -o "$bin" ./tests/integration
+	(cd tests/integration && "$bin" -test.list '^Test') | grep '^Test' >"$logs/tests.txt"
+	go test -tags=integration ./internal/repository/postgres/... ./internal/dbsetup/... ./internal/export/... &
+	pids=$!
+	for i in $(seq 1 "$n"); do
+		(cd tests/integration && "$bin" -test.timeout 10m -test.run "^($(awk -v n="$n" -v i="$i" 'NR % n == i - 1' "$logs/tests.txt" | paste -sd'|' -))\$" >"$logs/integration-$i.log" 2>&1) &
+		pids="$pids $!"
+	done
+	for i in $pids; do wait "$i" || failed=1; done
+	tail -n 3 "$logs"/integration-*.log
+	return "$failed"
 }
 
 job_api-compat() {
@@ -151,11 +174,20 @@ job_e2e() {
 	JWT_PRIVATE_KEY=$(openssl base64 -A <<<"$key")
 	JWT_PUBLIC_KEY=$(openssl rsa -pubout <<<"$key" 2>/dev/null | openssl base64 -A)
 	VAULT_MASTER_KEY=$(openssl rand -hex 32)
-	E2E_WORKERS=${E2E_WORKERS:-$(from_ci 'E2E_WORKERS: "([0-9]+)"')}
+	E2E_WORKERS=${E2E_WORKERS:-$(clamp $((cpus / 2 < memory ? cpus / 2 : memory)) "$(from_ci 'E2E_WORKERS: "([0-9]+)"')" 10)}
 	export DATABASE_URL REDIS_URL MAILPIT_SMTP MAILPIT_API JWT_PRIVATE_KEY JWT_PUBLIC_KEY VAULT_MASTER_KEY E2E_WORKERS
 	cd "$src/apps/web"
 	npx playwright install chromium
-	npm run test:e2e
+	if ! npm run test:e2e -- --reporter=list; then
+		# The next run starts over; what fails now and then is worth keeping.
+		local kept
+		kept="$logs/e2e-failed-$(date +%Y%m%d-%H%M%S)"
+		mkdir "$kept"
+		cp -R test-results "$logs/e2e.log" "$kept"
+		cp ../api/bin/*.log "$kept"
+		echo "Traces and server logs: $kept"
+		return 1
+	fi
 }
 
 job_dco() { .github/scripts/check-dco.sh "$(base)"; }
@@ -218,12 +250,21 @@ prepare
 rm -f "$logs/failed"
 trap 'trap - INT TERM; kill 0' INT TERM
 echo "Running CI's checks here:$wanted(logs in $logs)"
-# Side by side what can be; the browser tests alone, as they're about timing.
+# Side by side what this computer can take. But the browser tests never
+# overlap the integration tests: Chromium drops what it's loading
+# (ERR_NETWORK_CHANGED) when a container that stops takes its network
+# interface with it.
 run api-lint cli dco api-compat &
 run web &
-run api api-integration audit action &
-wait
-run e2e
+run api audit action &
+if roomy; then
+	run api-integration e2e &
+	wait
+else
+	run api-integration &
+	wait
+	run e2e
+fi
 
 if [ -s "$logs/failed" ]; then
 	while read -r job; do

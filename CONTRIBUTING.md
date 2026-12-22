@@ -75,6 +75,9 @@ git checkout -b fix/your-bug-fix
 > It works on a clean copy of your files, uncommitted ones too, with CI's
 > tool versions and its own database, so it doesn't touch your dev stack. It
 > needs Docker, Go, Node, `jq` and `openssl`. CodeQL runs on GitHub only.
+> How much runs at once depends on your CPUs and free memory. Starting or
+> stopping other containers meanwhile can fail a browser test with
+> `ERR_NETWORK_CHANGED`; run it again with `make ci JOBS=e2e`.
 > The commands below are quicker while you work.
 
 ### Backend (Go)
