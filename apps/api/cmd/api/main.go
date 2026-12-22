@@ -75,9 +75,6 @@ func serve() {
 	defer logger.Sync(zapLog)
 	defer logger.Sync(accessLogger)
 	setupLogLevelToggle(atom, zapLog)
-	for _, msg := range cfg.Deprecations {
-		zapLog.Warn("deprecated setting", zap.String("detail", msg))
-	}
 
 	zapLog.Info("starting vaultly api",
 		zap.String("env", cfg.AppEnv),

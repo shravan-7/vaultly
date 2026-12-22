@@ -62,7 +62,6 @@ func run() int {
 	defer logger.Sync(zapLog)
 
 	zapLog.Info("starting vaultly worker", zap.String("env", cfg.AppEnv))
-	logDeprecations(cfg, zapLog)
 
 	if err = work(cfg, zapLog); err != nil {
 		zapLog.Error("worker failed to start", zap.Error(err))
@@ -158,12 +157,6 @@ func serveMetrics(db *database.Pool, cfg *config.Config, log *zap.Logger) (*metr
 			log.Warn("close metrics redis client", zap.Error(closeErr))
 		}
 	}, nil
-}
-
-func logDeprecations(cfg *config.Config, log *zap.Logger) {
-	for _, msg := range cfg.Deprecations {
-		log.Warn("deprecated setting", zap.String("detail", msg))
-	}
 }
 
 // waitForSignal logs that the worker is running and blocks until SIGINT or

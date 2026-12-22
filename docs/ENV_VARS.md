@@ -305,7 +305,6 @@ Read by `migrate backup` and `migrate restore` only, never by the API or the wor
 | Variable              | Type  | Required | Default | Description                                                                                                     |
 | --------------------- | ----- | -------- | ------- | --------------------------------------------------------------------------------------------------------------- |
 | `RATE_LIMIT_USER_RPM` | `int` | No       | `300`   | Requests per minute allowed per user on authenticated endpoints, counted in Redis (ADR-028). The same for everyone: there are no plans (ADR-056). Must be at least 1. |
-| `RATE_LIMIT_FREE_RPM` | `int` | No       | —       | **Deprecated**, read for one release: the old name of `RATE_LIMIT_USER_RPM`. Used, with a warning at startup, only when `RATE_LIMIT_USER_RPM` isn't set; ignored (with a warning) when it is. |
 | `RATE_LIMIT_TOKEN_RPM` | `int` | No       | `600`   | Requests per minute allowed per service account token on the routes tokens may use, counted in Redis apart from people's budget (Slice 8.1, ADR-065). Refused tokens count against `RATE_LIMIT_TOKEN_FAIL_RPM` instead. Must be at least 1. |
 | `RATE_LIMIT_TOKEN_FAIL_RPM` | `int` | No       | `120`   | Refused service tokens (bad, revoked or expired) allowed per client IP per minute (Slice 8.1, ADR-065). Over it, every token from that IP gets 429 before any lookup until the minute ends, including working ones, so a job retrying a rotated token can hold up others behind the same IP. Must be at least 1. |
 | `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. |
@@ -444,7 +443,6 @@ Quick reference — all variables, their service, and whether they are required.
 | `AUDIT_STREAM_CA_FILE`               | worker      | ❌       |
 | `WEBHOOK_ALLOWED_NETWORKS`           | api, worker | ❌       |
 | `RATE_LIMIT_USER_RPM`                | api         | ❌       |
-| `RATE_LIMIT_FREE_RPM` (deprecated)   | api, worker | ❌       |
 | `RATE_LIMIT_AUTH_RPM`                | api         | ❌       |
 | `RATE_LIMIT_TOKEN_RPM`               | api         | ❌       |
 | `RATE_LIMIT_TOKEN_FAIL_RPM`          | api         | ❌       |

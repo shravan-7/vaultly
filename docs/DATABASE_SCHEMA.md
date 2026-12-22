@@ -63,7 +63,7 @@ CREATE EXTENSION IF NOT EXISTS "citext";    -- case-insensitive text for emails
 ```sql
 -- 000002_enums.up.sql
 
-CREATE TYPE app_env_type AS ENUM ('development', 'staging', 'production');
+-- app_env_type was dropped by 000051 (nothing used it).
 
 CREATE TYPE workspace_type AS ENUM ('personal', 'org');
 

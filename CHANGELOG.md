@@ -13,7 +13,13 @@ refuses a tag without one.
 
 ## [Unreleased]
 
-**Breaking configuration changes:** none.
+**Breaking configuration changes:**
+
+- `RATE_LIMIT_FREE_RPM` is no longer read. It has been deprecated since 0.1.0;
+  if you still set it, rename it to `RATE_LIMIT_USER_RPM`, or the limit becomes
+  the default (300). The Compose stack never passed it on.
+
+Migration 000051 drops a database type nothing used.
 
 ### Added
 

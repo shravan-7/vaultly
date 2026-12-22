@@ -19,13 +19,7 @@ var (
 
 // userIDKey is the context.Context key for the authenticated user's ID. The auth
 // middleware injects it via WithUserID; handlers read it via UserIDFromContext.
-// It replaces the previous gin.Context map value (c.Set/c.Get) so the principal
-// travels through a plain context.Context with no framework coupling.
-//
-// It is intentionally a distinct, unexported struct type rather than reusing the
-// pre-existing ctxKey string: the string key was only ever a lookup key into
-// Gin's request map, whereas this is a real context.WithValue key. The two
-// coexist only until the Gin auth middleware is removed (ADR-023 Phase 2).
+// It is a distinct, unexported type so no other package's key can collide.
 type userIDKey struct{}
 
 // WithUserID returns a copy of ctx carrying the given user ID. The auth
@@ -38,8 +32,7 @@ func WithUserID(ctx context.Context, id uuid.UUID) context.Context {
 // UserIDFromContext returns the user ID the auth middleware injected. It returns
 // errUserIDNotInContext when the middleware did not run (a programming error on
 // a route meant to be behind RequireAuth) and errInvalidUserIDType if the stored
-// value is corrupt. The sentinels are shared with the legacy gin-flavored
-// GetUserID so existing errors.Is callers keep matching during the migration.
+// value is corrupt.
 func UserIDFromContext(ctx context.Context) (uuid.UUID, error) {
 	v := ctx.Value(userIDKey{})
 	if v == nil {

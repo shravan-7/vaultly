@@ -121,6 +121,8 @@ Who can sign up after that is set in `deploy/.env` (apply a change with `docker 
 
 `SIGNUP_ALLOWED_DOMAINS=example.com,example.org` additionally limits sign-up to those email domains, in every mode, the first account included. People who already have an account can always sign in.
 
+`SHARE_LINKS_ENABLED=false` keeps secrets inside: nobody can make a link that opens one without an account, and links already sent stop opening.
+
 ## 6. Sign in with Google, GitHub or single sign-on (optional)
 
 Each provider is on when both its client id and secret are set.

@@ -74,8 +74,8 @@ func NewRefreshTokenService(store RefreshTokenStore, tx Transactor, sessions Ses
 
 // Issue generates and stores a new refresh token for a user.
 //
-// ipAddress is the requesting client's address (as resolved by Gin's
-// ClientIP, which honors X-Forwarded-For only from trusted proxies). It is
+// ipAddress is the requesting client's address (as resolved by the
+// realip middleware, which honors X-Forwarded-For only from trusted proxies). It is
 // parsed to a netip.Addr and stored for audit; a malformed or empty value is
 // stored as NULL rather than failing the request — the IP is for audit, not
 // auth.
