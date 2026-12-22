@@ -438,6 +438,10 @@ export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic)
       json: { data: [], meta: { nextCursor: "", hasMore: false, limit: 50 }, error: null },
     }),
   );
+  // Nor does the live stream (Slice 10.5) know that workspace. It would go on
+  // trying, find out about a sign-out by itself and leave for /signin in the
+  // middle of a test. A 404 has it wait for over a minute.
+  await page.route(/\/api\/v1\/events$/, (route) => route.fulfill({ status: 404 }));
   await page.route(/\/api\/v1\/(workspaces|access-requests)(\?.*)?$/, async (route) => {
     const request = route.request();
     const endpoint: DataEndpoint = new URL(request.url()).pathname.endsWith("/workspaces")
