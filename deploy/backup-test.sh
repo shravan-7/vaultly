@@ -77,14 +77,13 @@ step "wrote an account, a workspace, a secret with 2 versions and an export on $
 
 backup="$work/vaultly.backup"
 is_backup() { head -c 21 "$backup" | grep -q '^age-encryption.org/v1'; }
+# Its own command, or it isn't the previous release's backup that's tested.
 by=$version
-migrate migrate backup >"$backup" 2>"$work/log" || true
-if ! is_backup; then
-	by="this checkout"
-	set_images "$prefix" to
-	migrate migrate backup >"$backup" 2>"$work/log" || fail "backup: $(cat "$work/log")"
-	is_backup || fail "that isn't a backup"
-fi
+case $version in
+0.[0-5].*) by="this checkout" && set_images "$prefix" to ;;
+esac
+migrate migrate backup >"$backup" 2>"$work/log" || fail "backup: $(cat "$work/log")"
+is_backup || fail "that isn't a backup: $(head -c 300 "$backup")"
 step "backed up with $by, while it ran: $(wc -c <"$backup") bytes"
 for secret_value in "$(sed -n 's/^VAULT_MASTER_KEY=//p' "$env_file")" sk_before owner@example.com; do
 	if grep -qF "$secret_value" "$backup"; then fail "the backup isn't encrypted"; fi

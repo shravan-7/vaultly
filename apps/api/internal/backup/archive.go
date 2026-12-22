@@ -260,14 +260,25 @@ func (a *archiveReader) atFile() (string, bool) {
 
 // table reads one table's parts as one stream, leaving the reader at the
 // entry after them.
-func (a *archiveReader) table(name string) io.Reader { return &partReader{a: a, name: name} }
+func (a *archiveReader) table(name string) *partReader { return &partReader{a: a, name: name} }
 
 type partReader struct {
 	a    *archiveReader
 	name string
+	// err is what went wrong reading the archive. Postgres is given it as a
+	// message, and answers with an error of its own.
+	err error
 }
 
 func (p *partReader) Read(b []byte) (int, error) {
+	n, err := p.read(b)
+	if err != nil && !errors.Is(err, io.EOF) {
+		p.err = err
+	}
+	return n, err
+}
+
+func (p *partReader) read(b []byte) (int, error) {
 	for {
 		if name, ok := p.a.atTable(); !ok || name != p.name {
 			return 0, io.EOF

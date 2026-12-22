@@ -250,7 +250,9 @@ func TestBackup_FailedRestoreLeavesNothing(t *testing.T) {
 	wrongKey1, err := crypto.NewKeyRing(map[crypto.KeyID][]byte{1: app.masterKeys[2]}, 1)
 	require.NoError(t, err)
 	require.ErrorIs(t, restore(data, wrongKey1), backup.ErrKeys)
-	require.ErrorIs(t, restore(data[:len(data)-1], app.cipher), backup.ErrDamaged)
+	for _, cut := range []int{len(data) - 1, len(data) - 200, len(data) / 2} {
+		require.ErrorIs(t, restore(data[:cut], app.cipher), backup.ErrDamaged, "cut at %d", cut)
+	}
 	var users int
 	require.NoError(t, conn.QueryRow(t.Context(), `SELECT count(*) FROM users`).Scan(&users))
 	assert.Zero(t, users)
@@ -260,6 +262,66 @@ func TestBackup_FailedRestoreLeavesNothing(t *testing.T) {
 	assert.Positive(t, users)
 }
 
+// A value that was damaged in the database is warned of when it's backed up,
+// stops a restore, and doesn't stop one that's told to go on.
+func TestBackup_UnreadableValue(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	for _, label := range []string{"One", "Two"} {
+		e.create(t, map[string]any{"type": "api_key", "label": label, "fields": map[string]string{"key": "sk"}})
+	}
+	hook := e.createWebhook(t, "https://hooks.example.com/T0/secret", service.AuditVaultCreated)
+	_, err := app.pool.Exec(t.Context(), `UPDATE webhooks SET config_enc = 'k7:AAAA' WHERE id = $1`, hook.ID)
+	require.NoError(t, err)
+	withSchemaVersion(t)
+
+	key := newBackupKey(t)
+	var out bytes.Buffer
+	var warnings []string
+	m, _, err := backup.Create(t.Context(), &backup.Source{
+		Conn: ownerConn(t), Ring: app.cipher, Now: time.Now(), Warn: func(s string) { warnings = append(warnings, s) },
+	}, key.to, &out)
+	require.NoError(t, err)
+	assert.Equal(t, []int{1, 7}, m.MasterKeys)
+	require.Len(t, warnings, 2)
+	assert.Contains(t, warnings[0], "webhooks "+hook.ID)
+
+	databaseURL, conn := newDatabase(t)
+	to := targetFor(t, databaseURL, conn, app.cipher)
+	_, _, err = backup.Restore(t.Context(), bytes.NewReader(out.Bytes()), key.ids, to)
+	require.ErrorIs(t, err, backup.ErrKeys)
+	to.AllowUnreadable = true
+	_, done, err := backup.Restore(t.Context(), bytes.NewReader(out.Bytes()), key.ids, to)
+	require.NoError(t, err)
+	assert.Equal(t, 1, done.Unreadable)
+	assert.GreaterOrEqual(t, done.Sealed, 3)
+}
+
+// A migration that stops half way, before the load, says how to go on.
+func TestBackup_MigrationStopsHalfway(t *testing.T) {
+	ctx := t.Context()
+	oldURL, old := newDatabase(t)
+	require.NoError(t, dbsetup.MigrateTo(oldURL, 44))
+	key := newBackupKey(t)
+	_, _, data := takeBackup(t, old, nil, key.to)
+
+	databaseURL, conn := newDatabase(t)
+	to := targetFor(t, databaseURL, conn, app.cipher)
+	to.Migrate = func(uint) error {
+		require.NoError(t, dbsetup.MigrateTo(databaseURL, 20))
+		_, err := conn.Exec(ctx, `UPDATE schema_migrations SET dirty = true`)
+		require.NoError(t, err)
+		return io.ErrUnexpectedEOF
+	}
+	for range 2 { // the first time, and when it's run again
+		_, _, err := backup.Restore(ctx, bytes.NewReader(data), key.ids, to)
+		require.ErrorIs(t, err, backup.ErrHalfway)
+	}
+	// Taking a backup of that is refused too.
+	_, _, err := backup.Create(ctx, &backup.Source{Conn: conn, Now: time.Now()}, key.to, io.Discard)
+	require.ErrorIs(t, err, backup.ErrDirty)
+}
+
 // A backup from an older schema, before webhooks, restores and migrates on.
 func TestBackup_OlderSchema(t *testing.T) {
 	ctx := t.Context()
@@ -267,8 +329,9 @@ func TestBackup_OlderSchema(t *testing.T) {
 	require.NoError(t, dbsetup.MigrateTo(oldURL, 44))
 	_, err := old.Exec(ctx, `INSERT INTO users (email, full_name) VALUES ('ann@example.com', 'Ann')`)
 	require.NoError(t, err)
-	// Someone's own table doesn't stop either.
-	_, err = old.Exec(ctx, `CREATE TABLE our_notes (note text); INSERT INTO our_notes VALUES ('hi')`)
+	// Someone's own table and column don't stop either.
+	_, err = old.Exec(ctx, `CREATE TABLE our_notes (note text); INSERT INTO our_notes VALUES ('hi');
+		ALTER TABLE users ADD COLUMN "Our Badge" int[]; UPDATE users SET "Our Badge" = '{1,2}'`)
 	require.NoError(t, err)
 	key := newBackupKey(t)
 	m, _, data := takeBackup(t, old, nil, key.to)
@@ -281,7 +344,7 @@ func TestBackup_OlderSchema(t *testing.T) {
 	to.Warn = func(s string) { warnings = append(warnings, s) }
 	_, _, err = backup.Restore(ctx, bytes.NewReader(data), key.ids, to)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"table our_notes isn't Vaultly's: left out"}, warnings)
+	assert.Equal(t, []string{"table our_notes isn't Vaultly's: left out", "column users.Our Badge isn't Vaultly's: left out"}, warnings)
 	version, err := dbsetup.Migrate(databaseURL)
 	require.NoError(t, err)
 	assert.Equal(t, to.Latest, version)

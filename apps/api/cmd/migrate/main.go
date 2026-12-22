@@ -64,6 +64,11 @@ func main() {
 	}
 	wait := flag.Duration("wait", 60*time.Second, "how long to wait for the database to accept connections")
 	flag.Parse()
+	// A mistyped command would otherwise migrate and look like it worked.
+	if flag.NArg() > 0 {
+		fmt.Fprintf(os.Stderr, "migrate: no command %q\n", flag.Arg(0))
+		os.Exit(2)
+	}
 	if err := run(*wait); err != nil {
 		fmt.Fprintf(os.Stderr, "migrate: %v\n", err)
 		os.Exit(1)

@@ -59,40 +59,44 @@ func createBackup(args []string) error {
 	if *out == "" && isTerminal(os.Stdout) {
 		return errTerminal
 	}
-	files, err := exportFiles()
+	src, err := backupSource()
 	if err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	conn, err := connectOwner(ctx, databaseURL)
-	if err != nil {
+	if src.Conn, err = connectOwner(ctx, databaseURL); err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }() //nolint:errcheck // exiting anyway
+	defer func() { _ = src.Conn.Close(context.WithoutCancel(ctx)) }() //nolint:errcheck // exiting anyway
 
-	// Only for sealing export files: without a key they're left out.
-	ring, err := ringFromEnv()
-	if err != nil && (os.Getenv("VAULT_MASTER_KEY") != "" || os.Getenv("VAULT_MASTER_KEYS") != "") {
-		return err
-	}
-	src := &backup.Source{Conn: conn, Files: files, Ring: ring, Release: buildinfo.Version, Now: time.Now(), Warn: warn("backup")}
-	var m *backup.Manifest
-	var totals backup.Totals
-	err = writeOut(*out, func(w io.Writer) error {
-		var createErr error
-		m, totals, createErr = backup.Create(ctx, src, to, w)
-		return createErr
+	return writeOut(*out, func(w io.Writer) error {
+		m, totals, err := backup.Create(ctx, src, to, w)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "backup: %d rows and %d export files, schema %d\n", totals.AllRows(), totals.Files, m.Schema)
+		fmt.Fprintf(os.Stderr, "backup: %s\n", needsKeys(m))
+		return nil
 	})
+}
+
+// backupSource is everything about the backup but its connection.
+func backupSource() (*backup.Source, error) {
+	files, err := exportFiles()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	fmt.Fprintf(os.Stderr, "backup: %d rows and %d export files, schema %d\n", totals.AllRows(), totals.Files, m.Schema)
 	if files == nil {
 		fmt.Fprintln(os.Stderr, "backup: no export files: they're in a bucket, or EXPORT_DIR isn't set")
 	}
-	fmt.Fprintf(os.Stderr, "backup: %s\n", needsKeys(m))
-	return nil
+	src := &backup.Source{Files: files, Release: buildinfo.Version, Now: time.Now(), Warn: warn("backup")}
+	// To seal the export files, and to check that what's sealed still opens.
+	if os.Getenv("VAULT_MASTER_KEY") == "" && os.Getenv("VAULT_MASTER_KEYS") == "" {
+		return src, nil
+	}
+	src.Ring, err = ringFromEnv()
+	return src, err
 }
 
 func needsKeys(m *backup.Manifest) string {
@@ -135,7 +139,8 @@ func writeOut(path string, write func(io.Writer) error) error {
 
 // restoreBackup runs `migrate restore FILE` (- for standard input): put a
 // backup into an empty database, check that the configured master keys open
-// all of it, and bring it to this release's schema. With -check it only
+// all of it (or, with -allow-unreadable, name what they don't), and bring it to
+// this release's schema. With -check it only
 // reads the file, without a database: whether it's whole, and what it needs.
 //
 // Environment: as for backup, with BACKUP_IDENTITY (the age private key) for
@@ -143,6 +148,7 @@ func writeOut(path string, write func(io.Writer) error) error {
 // settings.
 func restoreBackup(args []string) error {
 	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	allow := fs.Bool("allow-unreadable", false, "restore values the configured master keys don't open too, and name them")
 	check := fs.Bool("check", false, "only read the backup: that it opens and is whole, and what it needs")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -164,7 +170,7 @@ func restoreBackup(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	return restoreFrom(ctx, in, ids)
+	return restoreFrom(ctx, in, ids, *allow)
 }
 
 func openIn(path string) (*os.File, error) {
@@ -192,7 +198,7 @@ func checkBackup(in io.Reader, ids []age.Identity) error {
 	return nil
 }
 
-func restoreFrom(ctx context.Context, in io.Reader, ids []age.Identity) error {
+func restoreFrom(ctx context.Context, in io.Reader, ids []age.Identity, allowUnreadable bool) error {
 	databaseURL, cfg, err := ownerConfig()
 	if err != nil {
 		return err
@@ -226,13 +232,14 @@ func restoreFrom(ctx context.Context, in io.Reader, ids []age.Identity) error {
 
 	m, done, err := backup.Restore(ctx, in, ids, &backup.Target{
 		Conn: conn, Latest: latest, Ring: ring, Files: files, Warn: warn("restore"),
-		Migrate: func(version uint) error { return dbsetup.MigrateTo(databaseURL, version) },
+		AllowUnreadable: allowUnreadable,
+		Migrate:         func(version uint) error { return dbsetup.MigrateTo(databaseURL, version) },
 	})
 	if err != nil {
 		return err
 	}
-	fmt.Printf("restore: %d rows and %d export files, taken %s by release %s; the configured keys open all %d sealed values\n",
-		done.AllRows(), done.Files, m.CreatedAt.Format(time.RFC3339), m.Release, done.Sealed)
+	fmt.Printf("restore: %d rows and %d export files, taken %s by release %s; the configured keys open %d of %d sealed values\n",
+		done.AllRows(), done.Files, m.CreatedAt.Format(time.RFC3339), m.Release, done.Sealed-done.Unreadable, done.Sealed)
 	version, err := dbsetup.Migrate(databaseURL)
 	if err != nil {
 		return fmt.Errorf("the data is restored, but not brought up to date: %w", err)

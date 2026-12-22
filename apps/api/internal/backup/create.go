@@ -21,7 +21,9 @@ var (
 	ErrNoSchema = errors.New("this database holds no Vaultly schema")
 	// ErrDirty means a migration failed half way: its data can't be trusted
 	// to fit any schema.
-	ErrDirty = errors.New("the database is marked dirty by a failed migration: fix that first")
+	ErrDirty = errors.New("the database is marked dirty by a failed migration")
+	// ErrChanged means a migration ran just as the backup began.
+	ErrChanged = errors.New("the schema changed while the backup started: run it again")
 )
 
 const (
@@ -57,46 +59,76 @@ type Source struct {
 // it is the database at one moment, whatever is written meanwhile. The
 // database may be of any older schema.
 func Create(ctx context.Context, src *Source, to []age.Recipient, w io.Writer) (*Manifest, Totals, error) {
-	tx, err := src.Conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, locked, err := beginSnapshot(ctx, src.Conn)
 	if err != nil {
-		return nil, Totals{}, fmt.Errorf("begin: %w", err)
+		return nil, Totals{}, err
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // read only: nothing to undo
-	if _, err = tx.Exec(ctx, sessionFormats); err != nil {
-		return nil, Totals{}, fmt.Errorf("set formats: %w", err)
-	}
-	m, files, err := describe(ctx, tx, src)
+	m, files, err := describe(ctx, tx, src, locked)
 	if err != nil {
 		return nil, Totals{}, err
 	}
+	err = warnUnreadable(ctx, tx, m, src)
+	if err != nil {
+		return nil, Totals{}, err
+	}
+	totals, err := write(ctx, tx, src, m, files, to, w)
+	return m, totals, err
+}
+
+// beginSnapshot starts the transaction that sees one moment, and returns the
+// tables it holds. They're locked before the snapshot is taken, against a
+// migration: LOCK TABLE takes none, but asking for the tables' names does.
+func beginSnapshot(ctx context.Context, conn *pgx.Conn) (pgx.Tx, []Table, error) {
+	tables, err := listTables(ctx, conn)
+	if err != nil {
+		return nil, nil, err
+	}
+	tx, err := conn.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, nil, fmt.Errorf("begin: %w", err)
+	}
+	setup := sessionFormats
+	for i := range tables {
+		setup += "; LOCK TABLE " + tableName(tables[i].Name) + " IN ACCESS SHARE MODE"
+	}
+	if _, err = tx.Exec(ctx, setup); err != nil {
+		_ = tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // already failing
+		return nil, nil, fmt.Errorf("lock the tables: %w", err)
+	}
+	return tx, tables, nil
+}
+
+// write writes the archive.
+func write(ctx context.Context, tx pgx.Tx, src *Source, m *Manifest, files []string, to []age.Recipient, w io.Writer) (Totals, error) {
 	a, err := newArchiveWriter(w, to, m.CreatedAt)
 	if err != nil {
-		return nil, Totals{}, err
+		return Totals{}, err
 	}
 	err = a.json(manifestName, m)
 	if err != nil {
-		return nil, Totals{}, err
+		return Totals{}, err
 	}
 	totals := Totals{Rows: make(map[string]int64, len(m.Tables))}
 	for i := range m.Tables {
 		t := &m.Tables[i]
 		if totals.Rows[t.Name], err = dumpTable(ctx, tx, a, t); err != nil {
-			return nil, Totals{}, err
+			return Totals{}, err
 		}
 	}
 	if totals.Files, err = dumpFiles(a, files, src); err != nil {
-		return nil, Totals{}, err
+		return Totals{}, err
 	}
 	err = a.json(endName, totals)
 	if err != nil {
-		return nil, Totals{}, err
+		return Totals{}, err
 	}
-	return m, totals, a.Close()
+	return totals, a.Close()
 }
 
-// describe reads the manifest and the export files to add, and locks the
-// tables against a migration.
-func describe(ctx context.Context, tx pgx.Tx, src *Source) (*Manifest, []string, error) {
+// describe reads the manifest and the export files to add. locked are the
+// tables the transaction holds.
+func describe(ctx context.Context, tx pgx.Tx, src *Source, locked []Table) (*Manifest, []string, error) {
 	schema, err := schemaVersion(ctx, tx)
 	if err != nil {
 		return nil, nil, err
@@ -108,11 +140,8 @@ func describe(ctx context.Context, tx pgx.Tx, src *Source) (*Manifest, []string,
 	if m.Tables, err = listTables(ctx, tx); err != nil {
 		return nil, nil, err
 	}
-	for i := range m.Tables {
-		t := &m.Tables[i]
-		if _, err = tx.Exec(ctx, "LOCK TABLE "+tableName(t.Name)+" IN ACCESS SHARE MODE"); err != nil {
-			return nil, nil, fmt.Errorf("lock %s: %w", t.Name, err)
-		}
+	if !slices.EqualFunc(m.Tables, locked, func(a, b Table) bool { return a.Name == b.Name && slices.Equal(a.Columns, b.Columns) }) {
+		return nil, nil, ErrChanged
 	}
 	if m.Sequences, err = listSequences(ctx, tx); err != nil {
 		return nil, nil, err
@@ -131,6 +160,26 @@ func describe(ctx context.Context, tx pgx.Tx, src *Source) (*Manifest, []string,
 		m.MasterKeys = slices.Compact(m.MasterKeys)
 	}
 	return m, files, nil
+}
+
+// warnUnreadable says now, not on the day of a restore, that a value doesn't
+// open with the configured master keys. It's backed up all the same.
+func warnUnreadable(ctx context.Context, q querier, m *Manifest, src *Source) error {
+	if src.Ring == nil {
+		return nil
+	}
+	n, bad, err := checkSealed(ctx, q, m, src.Ring)
+	if err != nil {
+		return err
+	}
+	for _, e := range bad {
+		src.Warn("WARNING: " + e.Error())
+	}
+	if len(bad) > 0 {
+		src.Warn(fmt.Sprintf("WARNING: %d of %d sealed values don't open with the configured master keys: "+
+			"restoring this backup will need the right keys, or -allow-unreadable", len(bad), n))
+	}
+	return nil
 }
 
 // querier is a connection or a transaction.

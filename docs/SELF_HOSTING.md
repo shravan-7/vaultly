@@ -196,6 +196,7 @@ cd /opt/vaultly/deploy
 dir=/var/backups/vaultly
 mkdir -p "$dir"
 file="$dir/vaultly-$(date +%F).backup"
+trap 'rm -f "$file.part"' EXIT
 docker compose run --rm -T migrate backup > "$file.part"
 docker compose run --rm -T migrate restore -check - < "$file.part"
 mv "$file.part" "$file"
@@ -208,7 +209,7 @@ And in root's crontab (`crontab -e`), at 02:30 every night:
 30 2 * * * /usr/local/bin/vaultly-backup
 ```
 
-If a step fails, the script stops before it deletes anything, and cron mails its output. Then copy the files off the machine, with whatever you use for that: a backup on the disk that failed is no backup.
+If a step fails, the script stops before it deletes a backup. Cron mails you what it printed: look for "the backup is whole", and for warnings. Then copy the files off the machine, with whatever you use for that: a backup on the disk that failed is no backup.
 
 ### Restore
 
@@ -220,7 +221,9 @@ docker compose run --rm -T migrate restore - < vaultly-2026-01-31.backup
 docker compose up -d
 ```
 
-It finishes only if the file is whole and the master keys in `.env` open every secret in it. If it fails, the database is still empty: fix what it names and run it again. It never overwrites data: if the stack has been used, it says the database isn't empty. To replace what's there, delete the volume first, as in [Rolling back](#8-upgrades-and-rollbacks).
+It finishes only if the file is whole and the master keys in `.env` open every secret in it. If it fails, nothing was restored: fix what it names and run it again. (If it says that setting up the schema stopped half way, delete the database volume first.) It never overwrites data: if the stack has been used, it says the database isn't empty. To replace what's there, delete the volume first, as in [Rolling back](#8-upgrades-and-rollbacks).
+
+If a few values don't open because they were damaged, `restore -allow-unreadable -` brings back everything else and names them. `backup` warns about such values every night, while there's still time to look.
 
 A restore goes back in time in every way. Check who has access afterwards: someone removed since the backup is a member again, and a password or session is as it was that day.
 
@@ -250,7 +253,7 @@ The format is open: `age --decrypt vaultly.backup | tar -tz` lists what's in a b
 You can skip releases; read the notes of each one you skip.
 
 1. Read the release notes ([CHANGELOG.md](../CHANGELOG.md)): each starts with its **breaking configuration changes**. Make them in `.env`.
-2. Take a backup (above), and keep it until you're sure of the new version.
+2. Take a backup (above; from 0.5.0 or older, a dump, below), and keep it until you're sure of the new version.
 3. Check out the new release's deploy files, pin it, and restart:
 
    ```sh
@@ -269,13 +272,13 @@ docker compose run --rm -T migrate restore -check - < vaultly-YYYY-MM-DD.backup 
 git checkout v0.6.0
 # set VAULTLY_VERSION=0.6.0 in .env
 docker compose down                     # keeps the volumes
-docker volume rm vaultly_postgres_data  # the upgraded database ("vaultly" is the project name, unless COMPOSE_PROJECT_NAME says otherwise)
+docker volume rm vaultly_postgres_data vaultly_exports  # the upgraded database and its export files ("vaultly" is the project name, unless COMPOSE_PROJECT_NAME says otherwise)
 # then restore the backup (section 7) and start the stack
 ```
 
-Don't remove the volume unless `-check` says the backup is whole: without it, the data is gone.
+Don't remove the volumes unless `-check` says the backup is whole: without it, the data is gone.
 
-0.5.0 and older have no `restore`. Before upgrading from one of them, also take a dump that its own guide can restore:
+**From 0.5.0 or older**, step 2 is different: they have no `backup` or `restore` command (`migrate backup` there runs the migrations and writes no backup). Take a dump, which that release's own guide can restore:
 
 ```sh
 docker compose exec -T postgres pg_dump -U vaultly -d vaultly --format=custom > vaultly-before-0.6.dump

@@ -24,6 +24,9 @@ var (
 	ErrNewerSchema = errors.New("the backup is from a newer release: restore it with that one")
 	// ErrKeys means the configured master keys don't open the data.
 	ErrKeys = errors.New("the configured master keys don't open this backup")
+	// ErrHalfway means a migration stopped before the restore could load
+	// anything.
+	ErrHalfway = errors.New("setting up the schema stopped half way: nothing was restored. Delete this database, make a new one and run the restore again")
 	// ErrMismatch means the backup doesn't fit the schema it says it has.
 	ErrMismatch = errors.New("the backup doesn't match its schema")
 )
@@ -41,14 +44,18 @@ type Target struct {
 	Ring   *crypto.KeyRing
 	// Files is where export files go; nil leaves them out.
 	Files *export.LocalStorage
-	Warn  func(string)
+	// AllowUnreadable restores values the configured master keys don't open,
+	// and names them, instead of refusing.
+	AllowUnreadable bool
+	Warn            func(string)
 }
 
 // Restored is what a restore brought back.
 type Restored struct {
 	Totals
-	// Sealed is how many sealed values the configured keys opened: all.
-	Sealed int
+	// Sealed is how many sealed values there are, and Unreadable how many of
+	// them the configured keys don't open: none, unless allowed.
+	Sealed, Unreadable int
 }
 
 // Restore puts a backup into an empty database, at the backup's schema; the
@@ -64,10 +71,13 @@ func Restore(ctx context.Context, r io.Reader, ids []age.Identity, to *Target) (
 	if m.Schema > to.Latest {
 		return nil, nil, fmt.Errorf("%w (%s, schema %d; this one knows %d)", ErrNewerSchema, m.Release, m.Schema, to.Latest)
 	}
-	if missing := missingKeys(m, to.Ring); len(missing) > 0 {
+	if missing := missingKeys(m, to.Ring); len(missing) > 0 && !to.AllowUnreadable {
 		return nil, nil, fmt.Errorf("%w: it needs master keys %v; %v aren't in VAULT_MASTER_KEY or VAULT_MASTER_KEYS", ErrKeys, m.MasterKeys, missing)
 	}
 	current, err := schemaVersion(ctx, to.Conn)
+	if errors.Is(err, ErrDirty) {
+		return nil, nil, fmt.Errorf("%w (%w)", ErrHalfway, err)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -80,7 +90,7 @@ func Restore(ctx context.Context, r io.Reader, ids []age.Identity, to *Target) (
 	}
 	err = to.Migrate(m.Schema)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("%w: %w", ErrHalfway, err)
 	}
 	l := &loader{a: a, m: m, to: to}
 	done, err := l.run(ctx)
@@ -174,9 +184,12 @@ func (l *loader) run(ctx context.Context) (*Restored, error) {
 	if err != nil {
 		return nil, err
 	}
-	if done.Sealed, err = checkSealed(ctx, tx, l.m, l.to.Ring); err != nil {
+	err = l.checkKeys(ctx, tx, done)
+	if err != nil {
 		return nil, err
 	}
+	// Its answer can get lost after it's done: the files stay from here on.
+	l.stored = nil
 	err = tx.Commit(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("commit: %w", err)
@@ -193,12 +206,16 @@ func matchTables(m *Manifest, known []Table) error {
 		if i < 0 {
 			return fmt.Errorf("%w: it has no table %s", ErrMismatch, t.Name)
 		}
-		got := slices.Sorted(slices.Values(m.Tables[i].Columns))
-		if want := slices.Sorted(slices.Values(t.Columns)); !slices.Equal(got, want) {
-			return fmt.Errorf("%w: table %s has columns %v, not %v", ErrMismatch, t.Name, got, want)
+		if missing := without(t.Columns, m.Tables[i].Columns); len(missing) > 0 {
+			return fmt.Errorf("%w: table %s has no %v", ErrMismatch, t.Name, missing)
 		}
 	}
 	return nil
+}
+
+// without is the names in a that aren't in b.
+func without(a, b []string) []string {
+	return slices.DeleteFunc(slices.Clone(a), func(name string) bool { return slices.Contains(b, name) })
 }
 
 // foreignKey is a constraint taken off while the rows load.
@@ -296,20 +313,36 @@ func (l *loader) load(ctx context.Context, tx pgx.Tx, known []Table) (Totals, er
 	return got, l.setSequences(ctx, tx)
 }
 
-// loadTable copies one table in. A table Vaultly doesn't have (someone added
-// it to the database) is left out, and said so.
+// loadTable copies one table in. A table or column Vaultly doesn't have
+// (someone added it to the database) is left out, and said so.
 func (l *loader) loadTable(ctx context.Context, tx pgx.Tx, name string, known []Table) (int64, error) {
 	rows := l.a.table(name)
-	if !slices.ContainsFunc(known, func(t Table) bool { return t.Name == name }) {
+	k := slices.IndexFunc(known, func(t Table) bool { return t.Name == name })
+	if k < 0 {
 		l.to.Warn("table " + name + " isn't Vaultly's: left out")
 		_, err := io.Copy(io.Discard, rows)
 		return 0, err
 	}
-	// The manifest has it, with the schema's columns: matchTables checked.
-	i := slices.IndexFunc(l.m.Tables, func(t Table) bool { return t.Name == name })
+	i := slices.IndexFunc(l.m.Tables, func(t Table) bool { return t.Name == name }) // matchTables: there is one
+	extra := without(l.m.Tables[i].Columns, known[k].Columns)
+	// COPY can't skip a column: it's there while the rows load.
+	for _, c := range extra {
+		l.to.Warn("column " + name + "." + c + " isn't Vaultly's: left out")
+		if _, err := tx.Exec(ctx, "ALTER TABLE "+tableName(name)+" ADD COLUMN "+pgx.Identifier{c}.Sanitize()+" text"); err != nil {
+			return 0, fmt.Errorf("load %s: %w", name, err)
+		}
+	}
 	tag, err := tx.Conn().PgConn().CopyFrom(ctx, rows, "COPY "+tableName(name)+" ("+columnList(l.m.Tables[i].Columns)+") FROM STDIN")
+	if rows.err != nil {
+		return 0, rows.err
+	}
 	if err != nil {
 		return 0, fmt.Errorf("load %s: %w", name, err)
+	}
+	for _, c := range extra {
+		if _, err := tx.Exec(ctx, "ALTER TABLE "+tableName(name)+" DROP COLUMN "+pgx.Identifier{c}.Sanitize()); err != nil {
+			return 0, fmt.Errorf("load %s: %w", name, err)
+		}
 	}
 	return tag.RowsAffected(), nil
 }
@@ -330,8 +363,15 @@ func (l *loader) loadFiles(ctx context.Context) (int, error) {
 				return 0, fmt.Errorf("%w: %w", ErrDamaged, err)
 			}
 			plain, err := l.to.Ring.Open(string(data), fileAAD(key))
-			if err != nil {
+			if err != nil && !l.to.AllowUnreadable {
 				return 0, fmt.Errorf("%w: export file %s: %w", ErrKeys, key, err)
+			}
+			if err != nil {
+				l.to.Warn("export file " + key + " doesn't open: left out")
+				if err := l.a.next(); err != nil {
+					return 0, err
+				}
+				continue
 			}
 			if err := l.to.Files.Put(ctx, key, plain); err != nil {
 				return 0, err
@@ -365,10 +405,29 @@ func (l *loader) setSequences(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
-// checkSealed opens every sealed value with the configured keys, and counts
-// them.
-func checkSealed(ctx context.Context, tx pgx.Tx, m *Manifest, ring *crypto.KeyRing) (int, error) {
-	n := 0
+// checkKeys opens every sealed value with the configured keys, and refuses if
+// one doesn't, unless that's allowed.
+func (l *loader) checkKeys(ctx context.Context, tx pgx.Tx, done *Restored) error {
+	n, bad, err := checkSealed(ctx, tx, l.m, l.to.Ring)
+	if err != nil {
+		return err
+	}
+	done.Sealed, done.Unreadable = n, len(bad)
+	if len(bad) == 0 {
+		return nil
+	}
+	if !l.to.AllowUnreadable {
+		return fmt.Errorf("%w: %d of %d values, the first: %w", ErrKeys, len(bad), n, bad[0])
+	}
+	for _, e := range bad {
+		l.to.Warn(e.Error())
+	}
+	return nil
+}
+
+// checkSealed opens every sealed value with ring. It returns how many there
+// are, and an error naming each that doesn't open.
+func checkSealed(ctx context.Context, q querier, m *Manifest, ring *crypto.KeyRing) (n int, bad []error, err error) {
 	for i := range sealedColumns {
 		c := &sealedColumns[i]
 		if !m.has(c.table, c.column) {
@@ -379,24 +438,24 @@ func checkSealed(ctx context.Context, tx pgx.Tx, m *Manifest, ring *crypto.KeyRi
 		if c.table == versionsTable {
 			parent = "secret_id"
 		}
-		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id, %s, %s FROM public.%s WHERE %[2]s IS NOT NULL`, parent, c.column, c.table))
+		rows, err := q.Query(ctx, fmt.Sprintf(`SELECT id, %s, %s FROM public.%s WHERE %[2]s IS NOT NULL ORDER BY id`, parent, c.column, c.table))
 		if err != nil {
-			return 0, fmt.Errorf("check %s: %w", c.table, err)
+			return 0, nil, fmt.Errorf("check %s: %w", c.table, err)
 		}
 		var id, parentID uuid.UUID
 		var sealed string
 		_, err = pgx.ForEachRow(rows, []any{&id, &parentID, &sealed}, func() error {
 			n++
 			if openErr := opens(ring, c.table, id, parentID, sealed); openErr != nil {
-				return fmt.Errorf("%w: %s %s: %w", ErrKeys, c.table, id, openErr)
+				bad = append(bad, fmt.Errorf("%s %s: %s: %w", c.table, id, c.column, openErr))
 			}
 			return nil
 		})
 		if err != nil {
-			return 0, err
+			return 0, nil, fmt.Errorf("check %s: %w", c.table, err)
 		}
 	}
-	return n, nil
+	return n, bad, nil
 }
 
 func opens(ring *crypto.KeyRing, table string, id, parentID uuid.UUID, sealed string) error {

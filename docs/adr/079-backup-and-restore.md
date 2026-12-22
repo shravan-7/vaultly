@@ -40,8 +40,12 @@ master key was gone, until the day they needed it.
 7. **All or nothing.** The rows load in one transaction. It commits only if
    the file was whole to its last byte, the row counts match, every foreign key
    holds, and the configured master keys open **every** sealed value: a wrong
-   key under the right id is caught too. After a failure the database is still
-   empty and the restore can be run again.
+   key under the right id is caught too. After a failure the
+   database is still empty and the restore can be run again. Only the
+   migrations before the load are outside the transaction: if one stops half
+   way, the command says to start with a new database. A damaged value would
+   block the restore of everything else, so `-allow-unreadable` lets it pass and
+   names it, and `backup` warns of it beforehand.
 8. **Triggers and foreign keys are taken off inside that transaction** and put
    back before it ends. The triggers guard history against people and queue
    webhooks for new entries; the foreign keys go in circles. Only ownership is
