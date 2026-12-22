@@ -39,6 +39,12 @@ refuses a tag without one.
   upgrade, several API and web replicas, and optional nightly backups. It's
   published to `ghcr.io/shravan-7/charts/vaultly`.
 
+### Changed
+
+- Search is about ten times faster in a workspace with many secrets, and every
+  request in it a little (Slice 11.4). [PERFORMANCE.md](docs/PERFORMANCE.md)
+  has the numbers, and `make load-test` measures them.
+
 ### Fixed
 
 - Migrations need no superuser. 000047 (0.5.0) did, so it failed on a managed

@@ -8,7 +8,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: dev-infra dev dev-api dev-worker dev-web \
-        prod-up prod-down prod-logs docker-build smoke-test upgrade-test backup-test kind-test \
+        prod-up prod-down prod-logs docker-build smoke-test upgrade-test backup-test kind-test load-test \
         migrate-up migrate-down migrate-create sqlc seed \
         test test-unit test-integration test-e2e \
         lint lint-api lint-web type-check fmt format-web \
@@ -65,6 +65,9 @@ backup-test: ## Restore a published release's backup with this checkout: make ba
 
 kind-test: ## Install the Helm chart in a kind cluster and use it (Docker, kind, kubectl, helm)
 	deploy/helm/kind-test.sh
+
+load-test: ## Measure sign-in, listing, search and reveal with k6 on 20,000 secrets (docs/PERFORMANCE.md; six minutes)
+	deploy/load/load-test.sh
 
 # -----------------------------------------------------------------------------
 # Database (delegates to apps/api)

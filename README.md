@@ -141,6 +141,7 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 | [DATABASE_SCHEMA](docs/DATABASE_SCHEMA.md) | Tables, indexes and constraints |
 | [SELF_HOSTING](docs/SELF_HOSTING.md) | Running your own instance |
 | [ENV_VARS](docs/ENV_VARS.md) | Configuration |
+| [PERFORMANCE](docs/PERFORMANCE.md) | What one instance can do, measured |
 | [CLI](apps/cli/README.md) | Installing and using `vaultly` |
 | [CI_RECIPES](docs/CI_RECIPES.md) | The GitHub Action, GitLab CI, Docker Compose, systemd |
 | [ADRs](docs/adr/) | Why things are the way they are |

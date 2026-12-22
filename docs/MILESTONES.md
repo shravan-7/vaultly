@@ -1293,8 +1293,8 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#203](https://github.com/shravan-7/vaultly/issues/203)
 
 **Acceptance Criteria:**
-- [ ] A load test (k6) for sign-in, listing, search and reveal, with numbers recorded for a reference machine
-- [ ] Slow queries found by it are fixed or recorded
+- [x] A load test (k6) for sign-in, listing, search and reveal, with numbers recorded for a reference machine
+- [x] Slow queries found by it are fixed or recorded
 
 ---
 

@@ -5,8 +5,9 @@
 #
 #   deploy/load/load-test.sh
 #
-# SECRETS (20000, in 20 vaults) and PEOPLE (50) set the size. Takes about four
-# minutes, one of them the load. Run it on a machine that does nothing else.
+# SECRETS (20000, in 20 vaults) and PEOPLE (50) set the size, and RUNS (3) how
+# often it's loaded: compare them before believing one. Takes about six minutes,
+# over one for each run. Run it on a machine that does nothing else.
 # Everything is removed on exit (KEEP=1 leaves the stack up). Needs Docker with
 # Compose, curl and openssl.
 set -eu
@@ -22,6 +23,7 @@ https_port=${HTTPS_PORT:-58443}
 mailpit_port=${MAILPIT_PORT:-58025}
 secrets=${SECRETS:-20000}
 people=${PEOPLE:-50}
+runs=${RUNS:-3}
 vaults=20
 k6=grafana/k6:2.4.0@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e
 # shellcheck source-path=SCRIPTDIR source=../smoke/stack.sh
@@ -106,15 +108,26 @@ EOT
 grep '^{' "$work/people" >"$work/data.json"
 chmod 644 "$work/data.json"
 
-step "loading: 105 requests a second for 30 s, then each alone for 8 s"
+# What the build and the import wrote goes to disk now, not under the load.
+sql -c CHECKPOINT
+sync
+sleep 10
 sql -c 'SELECT pg_stat_statements_reset()' >/dev/null
-docker run --rm --network host -v "$work/data.json:/work/data.json:ro" -v "$here/load/load.js:/load.js:ro" \
-	"$k6" run --quiet /load.js >"$work/report" 2>"$work/k6.log" || fail "k6: $(cat "$work/report"; tail -20 "$work/k6.log")"
-echo
-cat "$work/report"
+run=0
+while [ "$run" -lt "$runs" ]; do
+	run=$((run + 1))
+	step "run $run of $runs: 105 requests a second for 30 s, then each alone for 8 s"
+	docker run --rm --network host -v "$work/data.json:/work/data.json:ro" -v "$here/load/load.js:/load.js:ro" \
+		"$k6" run --quiet /load.js >"$work/report" 2>"$work/k6.log" || {
+		cat "$work/report"
+		[ -n "${ANYWAY:-}" ] || fail "k6: $(tail -20 "$work/k6.log")"
+	}
+	echo
+	cat "$work/report"
+	echo
+done
 
-echo
 echo "Queries that took the most of Postgres's time (mean ms, max ms, calls, query):"
 sql -F ' | ' -c "SELECT round(mean_exec_time::numeric, 2), round(max_exec_time::numeric, 1), calls,
 	left(regexp_replace(query, '\s+', ' ', 'g'), 90)
-	FROM pg_stat_statements WHERE query !~ '^(BEGIN|COMMIT|begin|commit)' ORDER BY total_exec_time DESC LIMIT 12"
+	FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 12"
