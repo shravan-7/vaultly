@@ -25,9 +25,10 @@ config:
   # SMTP_ADDR: smtp.example.com:587
   # SMTP_USERNAME: vaultly
   # SIGNUP_MODE: closed
-  # Who may say what a client's address is: your ingress controller's pods.
-  # Narrow it to their network, or people can hide from the rate limits.
-  TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+  # Required with an ingress: the network its controller's pods are on. They may
+  # say what a client's address is, so keep it as narrow as you can: anyone else
+  # in it can get round the rate limits.
+  # TRUSTED_PROXIES: 10.42.0.0/16
 
 image:
   # <prefix>-api, <prefix>-worker and <prefix>-web.

@@ -6,6 +6,7 @@ config:
   SMTP_TLS: none
   SMTP_ALLOW_INSECURE: "true"
   SIGNUP_MODE: closed
+  TRUSTED_PROXIES: 10.244.0.0/16 # kind's pods
   # The test asks more often than a person would.
   RATE_LIMIT_AUTH_RPM: 100000
 exports: { volume: { existingClaim: exports } }

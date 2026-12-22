@@ -2,7 +2,7 @@
 # What the chart must refuse, and what it must never contain. Needs helm.
 set -eu
 chart=$(CDPATH='' cd -- "$(dirname -- "$0")/../vaultly" && pwd)
-ok="--set url=https://vault.example.com"
+ok="--set url=https://vault.example.com --set config.TRUSTED_PROXIES=10.42.0.0/16"
 
 fail() {
 	echo "chart: FAIL: $*" >&2
@@ -17,10 +17,13 @@ refuses() {
 }
 
 refuses "url is required"
+refuses "config.TRUSTED_PROXIES is required" --set url=https://vault.example.com
 # shellcheck disable=SC2086 # two words
 {
 	refuses "is a secret" $ok --set config.VAULT_MASTER_KEY=x
 	refuses "is a secret" $ok --set config.SMTP_PASSWORD=x
+	refuses "is a secret" $ok --set config.AUDIT_STREAM_URL=x
+	refuses "is a secret" $ok --set config.OTEL_EXPORTER_OTLP_HEADERS=x
 	refuses "there is one worker" $ok --set worker.replicas=2
 	refuses "must be volume or s3" $ok --set exports.storage=disk
 	refuses "existingClaim is required" $ok --set backup.enabled=true
@@ -36,4 +39,15 @@ refuses "url is required"
 		fail "a volume with exports.storage=s3"
 	fi
 }
+
+# The owner's password must not reach the app's settings.
+secrets=$(mktemp -d)
+trap 'rm -rf "$secrets"' EXIT
+for bad in 'postgres://o:p@h' 'postgres://o:p@h/' 'postgres://o:p/w@h/db' 'postgres://o:p@w@h/db' 'mysql://o:p@h/db'; do
+	if OWNER_DATABASE_URL=$bad REDIS_URL=x "$chart/../init-secrets.sh" "$secrets/bad" >/dev/null 2>&1; then fail "accepted $bad"; fi
+done
+OWNER_DATABASE_URL='postgres://o:p%40w@h:1/db?sslmode=require' REDIS_URL=x "$chart/../init-secrets.sh" "$secrets/ok" >/dev/null
+grep -q '^DATABASE_URL=postgres://vaultly_app:[0-9a-f]*@h:1/db?sslmode=require$' "$secrets/ok/app.env" || fail "the app's DATABASE_URL"
+if grep -q 'p%40w' "$secrets/ok/app.env"; then fail "the owner's password is in app.env"; fi
+
 echo "chart: refuses what it should"

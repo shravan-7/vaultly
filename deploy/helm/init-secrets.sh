@@ -38,7 +38,16 @@ case "$scheme $authority" in
 	exit 1
 	;;
 esac
-# Everything after the last @: a password may hold one only if it's escaped.
+# A / or @ in the password that isn't escaped would end up in the app's URL.
+case $rest in
+*@*@*) odd=1 ;;
+*@*/?*) odd= ;;
+*) odd=1 ;;
+esac
+[ -z "$odd" ] || {
+	echo "init-secrets: OWNER_DATABASE_URL must name a database, and have / and @ in the password written as %2F and %40" >&2
+	exit 1
+}
 host=${authority##*@}
 
 umask 077

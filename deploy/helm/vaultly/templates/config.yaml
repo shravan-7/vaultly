@@ -1,8 +1,11 @@
 {{- $url := include "vaultly.url" . -}}
-{{- range $name := list "DATABASE_URL" "REDIS_URL" "VAULT_MASTER_KEY" "VAULT_MASTER_KEYS" "JWT_PRIVATE_KEY" "SMTP_PASSWORD" "RESEND_API_KEY" "GOOGLE_CLIENT_SECRET" "GITHUB_CLIENT_SECRET" "OIDC_CLIENT_SECRET" "AWS_SECRET_ACCESS_KEY" "AUDIT_STREAM_HEADER" "BACKUP_PASSPHRASE" "APP_DB_PASSWORD" -}}
+{{- range $name := list "DATABASE_URL" "REDIS_URL" "VAULT_MASTER_KEY" "VAULT_MASTER_KEYS" "JWT_PRIVATE_KEY" "SMTP_PASSWORD" "RESEND_API_KEY" "GOOGLE_CLIENT_SECRET" "GITHUB_CLIENT_SECRET" "OIDC_CLIENT_SECRET" "AWS_SECRET_ACCESS_KEY" "AUDIT_STREAM_HEADER" "AUDIT_STREAM_URL" "OTEL_EXPORTER_OTLP_HEADERS" "OTEL_EXPORTER_OTLP_TRACES_HEADERS" "BACKUP_IDENTITY" "POSTGRES_PASSWORD" "REDIS_PASSWORD" "BACKUP_PASSPHRASE" "APP_DB_PASSWORD" -}}
 {{- if hasKey $.Values.config $name -}}
 {{- fail (printf "config.%s is a secret: put it in the Secret %s instead" $name $.Values.secrets.app) -}}
 {{- end -}}
+{{- end -}}
+{{- if and .Values.ingress.enabled (not (get .Values.config "TRUSTED_PROXIES")) -}}
+{{- fail "config.TRUSTED_PROXIES is required with an ingress: the network of its controller's pods, e.g. 10.42.0.0/16. Without it, everyone shares one rate limit" -}}
 {{- end -}}
 apiVersion: v1
 kind: ConfigMap

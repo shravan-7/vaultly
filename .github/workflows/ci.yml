@@ -329,7 +329,7 @@ jobs:
           version: v0.33.0
           kubectl_version: v1.37.0
       - name: Lint
-        run: helm lint --strict deploy/helm/vaultly --set url=https://vault.example.com
+        run: helm lint --strict deploy/helm/vaultly -f deploy/helm/test/values.yaml --set url=https://vault.example.com
       - name: Refuses what it should
         run: deploy/helm/test/refuses.sh
       - name: Install it and use it

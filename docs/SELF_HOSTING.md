@@ -530,8 +530,9 @@ The Helm chart runs the API, the worker and the web app on your cluster, against
      EMAIL_FROM_ADDRESS: vaultly@example.com
      SMTP_ADDR: smtp.example.com:587
      SMTP_USERNAME: vaultly
-     # Your ingress controller's pod network, so that rate limits see each
-     # person's own address:
+     # The network your ingress controller's pods are on, so that rate limits
+     # see each person's own address. As narrow as you can: whoever else is in
+     # it can make addresses up.
      TRUSTED_PROXIES: 10.42.0.0/16
    ingress:
      className: nginx
