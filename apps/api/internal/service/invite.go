@@ -118,6 +118,8 @@ type InviteStore interface {
 	// GetByTokenHash returns the invite in any state, with workspace and
 	// inviter details, or ErrInviteNotFound.
 	GetByTokenHash(ctx context.Context, tokenHash string) (Invite, error)
+	// GetByID is the same by id, with the invite's current token hash.
+	GetByID(ctx context.Context, id uuid.UUID) (Invite, string, error)
 	// Accept marks an open, unexpired invite accepted by userID, if its token
 	// is still tokenHash (a resend replaces it); a lost race or a replaced
 	// token is ErrInviteNotFound.
@@ -157,9 +159,12 @@ type InviteDeps struct {
 	Members    MembershipStore
 	Users      UserStore
 	Mailer     InviteMailer
-	Limiter    InviteLimiter
-	Audit      AuditRecorder
-	Tx         Transactor
+	// Notifications, when set, tells an invitee who already has an account
+	// in the app (Slice 10.1).
+	Notifications *NotificationService
+	Limiter       InviteLimiter
+	Audit         AuditRecorder
+	Tx            Transactor
 	// TTL is the invite lifetime; zero means DefaultInviteTTL.
 	TTL time.Duration
 }
@@ -213,6 +218,10 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 	if budgetErr := s.spendInviteBudget(ctx, workspaceID, inviterID); budgetErr != nil {
 		return Invite{}, budgetErr
 	}
+	invitee, err := s.invitee(ctx, email)
+	if err != nil {
+		return Invite{}, err
+	}
 	token, err := opaquetoken.Generate(s.d.TTL)
 	if err != nil {
 		return Invite{}, err
@@ -241,7 +250,7 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 		}); auditErr != nil {
 			return auditErr
 		}
-		return nil
+		return s.notifyInvitee(ctx, &inv, &inviter, invitee)
 	})
 	if err != nil {
 		return Invite{}, err
@@ -249,10 +258,54 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 	// Queued after the commit, so no email ever carries a link to an invite
 	// that was rolled back. If queueing fails the invite exists without an
 	// email; the caller is told, and resending is safe.
-	if err := s.d.Mailer.SendInviteEmail(ctx, inviteEmail(&inv, token, &ws, &inviter)); err != nil {
-		return inv, fmt.Errorf("%w: %w", ErrInviteEmailNotQueued, err)
+	err = s.email(ctx, inviteEmail(&inv, token, &ws, &inviter), invitee)
+	return inv, err
+}
+
+// invitee is the account the invited address belongs to, if there is one
+// and it has proven the address: nobody else may learn of the invite. The
+// inviter is never told which it was.
+func (s *InviteService) invitee(ctx context.Context, email string) (*uuid.UUID, error) {
+	user, err := s.d.Users.GetUserByEmail(ctx, email)
+	switch {
+	case errors.Is(err, ErrUserNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	case !user.EmailVerified:
+		return nil, nil
 	}
-	return inv, nil
+	return &user.ID, nil
+}
+
+// notifyInvitee tells an invitee with an account in the app, inside the
+// invite's transaction, replacing what an earlier send told them.
+func (s *InviteService) notifyInvitee(ctx context.Context, inv *Invite, inviter *User, invitee *uuid.UUID) error {
+	if invitee == nil {
+		return nil
+	}
+	if err := s.d.Notifications.Settle(ctx, NotifyWorkspaceInvited, inv.ID); err != nil {
+		return err
+	}
+	return s.d.Notifications.Notify(ctx, &NewNotification{
+		Kind: NotifyWorkspaceInvited, WorkspaceID: &inv.WorkspaceID, SubjectID: &inv.ID,
+		Data: NotificationData{
+			InviteID: &inv.ID, Role: string(inv.Role), ExpiresAt: &inv.ExpiresAt,
+			PersonName: inviter.FullName, PersonEmail: inviter.Email,
+		},
+	}, *invitee)
+}
+
+// email queues the invitation, unless the invitee has an account and turned
+// that email off: they accept from the notification instead.
+func (s *InviteService) email(ctx context.Context, e *InviteEmail, invitee *uuid.UUID) error {
+	if invitee != nil && s.d.Notifications.MutedEmails(ctx, NotifyWorkspaceInvited, *invitee)[*invitee] {
+		return nil
+	}
+	if err := s.d.Mailer.SendInviteEmail(ctx, e); err != nil {
+		return fmt.Errorf("%w: %w", ErrInviteEmailNotQueued, err)
+	}
+	return nil
 }
 
 // checkInvitable is ErrAlreadyMember if the address belongs to a live
@@ -320,6 +373,10 @@ func (s *InviteService) Resend(ctx context.Context, userID, workspaceID, inviteI
 	if budgetErr := s.spendInviteBudget(ctx, workspaceID, userID); budgetErr != nil {
 		return Invite{}, budgetErr
 	}
+	invitee, err := s.invitee(ctx, open.Email)
+	if err != nil {
+		return Invite{}, err
+	}
 	token, err := opaquetoken.Generate(s.d.TTL)
 	if err != nil {
 		return Invite{}, err
@@ -340,16 +397,14 @@ func (s *InviteService) Resend(ctx context.Context, userID, workspaceID, inviteI
 		}); auditErr != nil {
 			return auditErr
 		}
-		return nil
+		return s.notifyInvitee(ctx, &inv, &inviter, invitee)
 	})
 	if err != nil {
 		return Invite{}, err
 	}
 	// After the commit, as in Create.
-	if err := s.d.Mailer.SendInviteEmail(ctx, inviteEmail(&inv, token, &ws, &inviter)); err != nil {
-		return inv, fmt.Errorf("%w: %w", ErrInviteEmailNotQueued, err)
-	}
-	return inv, nil
+	err = s.email(ctx, inviteEmail(&inv, token, &ws, &inviter), invitee)
+	return inv, err
 }
 
 // Cancel ends an open invite; its link stops working.
@@ -367,6 +422,9 @@ func (s *InviteService) Cancel(ctx context.Context, userID, workspaceID, inviteI
 	}
 	return s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		if err := s.d.Invites.Revoke(ctx, workspaceID, inviteID); err != nil {
+			return err
+		}
+		if err := s.d.Notifications.Settle(ctx, NotifyWorkspaceInvited, inviteID); err != nil {
 			return err
 		}
 		return s.d.Audit.Record(ctx, &AuditEvent{
@@ -389,11 +447,24 @@ func (s *InviteService) Inspect(ctx context.Context, userID uuid.UUID, token str
 	if err != nil {
 		return InviteView{}, err
 	}
+	return inviteView(&inv, &user), nil
+}
+
+// InspectByID is Inspect from a notification, without the link's token.
+func (s *InviteService) InspectByID(ctx context.Context, userID, inviteID uuid.UUID) (InviteView, error) {
+	inv, user, err := s.openByID(ctx, userID, inviteID)
+	if err != nil {
+		return InviteView{}, err
+	}
+	return inviteView(&inv, &user), nil
+}
+
+func inviteView(inv *Invite, user *User) InviteView {
 	return InviteView{
-		WorkspaceID: inv.WorkspaceID, WorkspaceName: inv.WorkspaceName, InviterName: inviterName(&inv),
+		WorkspaceID: inv.WorkspaceID, WorkspaceName: inv.WorkspaceName, InviterName: inviterName(inv),
 		Role: inv.Role, ExpiresAt: inv.ExpiresAt, MaskedEmail: maskAddress(inv.Email),
 		ForYou: strings.EqualFold(user.Email, inv.Email),
-	}, nil
+	}
 }
 
 // Accept makes the signed-in user a member with the invite's role. They must
@@ -414,6 +485,21 @@ func (s *InviteService) Accept(ctx context.Context, userID uuid.UUID, token stri
 	if !user.EmailVerified {
 		return Membership{}, ErrEmailNotVerified
 	}
+	return s.join(ctx, &inv, &user)
+}
+
+// AcceptByID is Accept from a notification, without the link's token.
+func (s *InviteService) AcceptByID(ctx context.Context, userID, inviteID uuid.UUID) (Membership, error) {
+	inv, user, err := s.openByID(ctx, userID, inviteID)
+	if err != nil {
+		return Membership{}, err
+	}
+	return s.join(ctx, &inv, &user)
+}
+
+// join makes user a member by inv, which is open and theirs.
+func (s *InviteService) join(ctx context.Context, inv *Invite, user *User) (Membership, error) {
+	userID := user.ID
 	switch _, liveErr := s.d.Members.GetLive(ctx, inv.WorkspaceID, userID); {
 	case liveErr == nil:
 		return Membership{}, ErrAlreadyMember
@@ -422,13 +508,16 @@ func (s *InviteService) Accept(ctx context.Context, userID uuid.UUID, token stri
 	}
 
 	var m Membership
-	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		if acceptErr := s.d.Invites.Accept(ctx, inv.ID, userID, inv.tokenHash); acceptErr != nil {
 			return acceptErr
 		}
 		var addErr error
 		if m, addErr = s.d.Members.Add(ctx, inv.WorkspaceID, userID, inv.Role, &inv.InvitedBy); addErr != nil {
 			return addErr
+		}
+		if settleErr := s.d.Notifications.Settle(ctx, NotifyWorkspaceInvited, inv.ID); settleErr != nil {
+			return settleErr
 		}
 		return s.d.Audit.Record(ctx, &AuditEvent{
 			WorkspaceID: inv.WorkspaceID, ActorID: actor(userID), Action: AuditMemberJoined,
@@ -515,6 +604,26 @@ func (s *InviteService) openByToken(ctx context.Context, token string) (Invite, 
 	}
 	inv.tokenHash = hash
 	return inv, nil
+}
+
+// openByID resolves an invite by id for the account its address belongs to.
+// The link's token proves its holder reads that mailbox; here the account's
+// own verified address does. An id is no secret, so to anyone else, or an
+// unverified account, there's no such invite.
+func (s *InviteService) openByID(ctx context.Context, userID, inviteID uuid.UUID) (Invite, User, error) {
+	user, err := s.d.Users.GetUserByID(ctx, userID)
+	if err != nil {
+		return Invite{}, User{}, err
+	}
+	inv, tokenHash, err := s.d.Invites.GetByID(ctx, inviteID)
+	if err != nil {
+		return Invite{}, User{}, err
+	}
+	if !user.EmailVerified || !strings.EqualFold(user.Email, inv.Email) || !inv.Open(s.now()) {
+		return Invite{}, User{}, ErrInviteNotFound
+	}
+	inv.tokenHash = tokenHash
+	return inv, user, nil
 }
 
 func inviteEmail(inv *Invite, token *opaquetoken.Token, ws *Workspace, inviter *User) *InviteEmail {

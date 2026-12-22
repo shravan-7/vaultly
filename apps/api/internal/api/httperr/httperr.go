@@ -66,7 +66,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromDeviceLoginError, fromInstanceAdminError,
+	fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromDeviceLoginError, fromInstanceAdminError,
 }
 
 // fromInstanceAdminError maps the admin area's errors (Slice 9.3, ADR-071).
@@ -494,4 +494,18 @@ func fromDeviceLoginError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrExpiredToken, "The sign-in code expired. Run vaultly login again.", http.StatusBadRequest)
 	}
 	return nil
+}
+
+// fromNotificationError maps the notification center (Slice 10.1).
+func fromNotificationError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrNotificationNotFound):
+		return apperrors.NotFound("Notification not found.")
+	case errors.Is(err, service.ErrInvalidNotificationKind):
+		return apperrors.ValidationError("Unknown notification kind.", "kind")
+	case errors.Is(err, service.ErrNotificationEmailRequired):
+		return apperrors.ValidationError("This email can't be turned off.", "email")
+	default:
+		return nil
+	}
 }

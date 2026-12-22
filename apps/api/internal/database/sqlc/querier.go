@@ -57,6 +57,7 @@ type Querier interface {
 	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	CountInstanceUsers(ctx context.Context, arg CountInstanceUsersParams) (int32, error)
+	CountNotifications(ctx context.Context, userID pgtype.UUID) (CountNotificationsRow, error)
 	// The requester's new requests since a time, across workspaces: the
 	// per-person budget.
 	CountRecentAccessRequests(ctx context.Context, arg CountRecentAccessRequestsParams) (int32, error)
@@ -87,6 +88,10 @@ type Querier interface {
 	// Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
 	// nor revoked; an open invite may still have expired.
 	CreateInvite(ctx context.Context, arg CreateInviteParams) (WorkspaceInvite, error)
+	// Notification queries (Slice 10.1, ADR-073). What a person reads or
+	// changes is scoped by user_id: notifications are private to them.
+	// One row per recipient. Service accounts and deleted accounts get none.
+	CreateNotifications(ctx context.Context, arg CreateNotificationsParams) error
 	CreateOAuthAccount(ctx context.Context, arg CreateOAuthAccountParams) (OauthAccount, error)
 	// An account made by signing up with a provider: its email is verified
 	// (the provider vouched for it) and it has no password.
@@ -136,6 +141,8 @@ type Querier interface {
 	DeleteUserBackupCodes(ctx context.Context, userID pgtype.UUID) error
 	// A deleted account forgets its browsers (Slice 7.2).
 	DeleteUserDevices(ctx context.Context, userID pgtype.UUID) error
+	DeleteUserNotificationPreferences(ctx context.Context, userID pgtype.UUID) error
+	DeleteUserNotifications(ctx context.Context, userID pgtype.UUID) error
 	DeleteUserOAuthAccounts(ctx context.Context, userID pgtype.UUID) error
 	// A deleted account's sessions go entirely, with the addresses and
 	// browsers they recorded.
@@ -143,6 +150,8 @@ type Querier interface {
 	// A person leaving or removed from a workspace takes their filters with them.
 	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
 	DeleteVaultExport(ctx context.Context, id pgtype.UUID) error
+	// A person leaving or removed from a workspace.
+	DeleteWorkspaceNotifications(ctx context.Context, arg DeleteWorkspaceNotificationsParams) error
 	DisableTOTP(ctx context.Context, id pgtype.UUID) error
 	// Opens the version trigger's re-encryption door for this transaction only;
 	// the trigger also requires the owner's privileges (000033).
@@ -168,6 +177,9 @@ type Querier interface {
 	// within 7 days, as the expiring card lists them.
 	GetDashboardCounts(ctx context.Context, arg GetDashboardCountsParams) (GetDashboardCountsRow, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
+	// The same, by id: from a notification (Slice 10.1), for the account the
+	// invite's address belongs to.
+	GetInviteByID(ctx context.Context, id pgtype.UUID) (GetInviteByIDRow, error)
 	// The invite a link names, with what the invitee is shown: the workspace
 	// and who invited them. Any state; the service decides what it allows.
 	GetInviteByTokenHash(ctx context.Context, tokenHash string) (GetInviteByTokenHashRow, error)
@@ -251,6 +263,8 @@ type Querier interface {
 	// One page, newest first. The cursor is the (created_at, id) of the last row
 	// of the previous page (keyset pagination: no OFFSET, stable under inserts).
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
+	// Which of these people turned the kind's email off.
+	ListEmailMuted(ctx context.Context, arg ListEmailMutedParams) ([]pgtype.UUID, error)
 	ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error)
 	// The next secrets to expire in a workspace, in the vaults the viewer can
 	// open (the dashboard's card, Slice 5.3).
@@ -274,6 +288,9 @@ type Querier interface {
 	// Who holds a live grant for a vault, with who granted it, soonest expiry
 	// last (permanent grants first), then by name.
 	ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGrantsParams) ([]ListLiveVaultGrantsRow, error)
+	ListNotificationPreferences(ctx context.Context, userID pgtype.UUID) ([]ListNotificationPreferencesRow, error)
+	// Newest first. A deleted workspace's are left out: they lead nowhere.
+	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
 	ListOAuthAccounts(ctx context.Context, userID pgtype.UUID) ([]OauthAccount, error)
 	// The workspace's open invites, newest first, with who sent each.
 	ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) ([]ListOpenInvitesRow, error)
@@ -286,7 +303,7 @@ type Querier interface {
 	// Who is told that a secret expires: the workspace's current owners and
 	// admins, and the secret's creator if they are still a member who can open
 	// the vault. Resolved when the warning is claimed.
-	ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]string, error)
+	ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]ListSecretExpiryRecipientsRow, error)
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
 	// With label_q, only versions whose label contains it (case-insensitive);
@@ -404,7 +421,10 @@ type Querier interface {
 	// share links are touched (removal, leaving, a role change), so those paths
 	// take grants before links, like the expiry job (ADR-046 §3).
 	LockVaultGrantsForUser(ctx context.Context, arg LockVaultGrantsForUserParams) ([]pgtype.UUID, error)
+	MarkAllNotificationsRead(ctx context.Context, userID pgtype.UUID) (int64, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
+	// Reading it again keeps the first time.
+	MarkNotificationRead(ctx context.Context, arg MarkNotificationReadParams) (int64, error)
 	// Conditional, so two requests racing with one token can't both spend it:
 	// the loser matches no row (single-use under concurrency).
 	MarkPasswordResetTokenUsed(ctx context.Context, id pgtype.UUID) (PasswordReset, error)
@@ -433,6 +453,7 @@ type Querier interface {
 	// Denylist rows whose access token has expired anyway (ADR-024). The worker's
 	// scheduled purge replaces the old per-logout purge.
 	PurgeExpiredRevokedAccessTokens(ctx context.Context) (int64, error)
+	PurgeNotifications(ctx context.Context, createdBefore pgtype.Timestamptz) (int64, error)
 	// Deletes up to batch_size secrets trashed longer ago than older_than,
 	// through the owner's function (migration 000034, ADR-059).
 	PurgeTrashedSecrets(ctx context.Context, arg PurgeTrashedSecretsParams) (int32, error)
@@ -518,6 +539,7 @@ type Querier interface {
 	// Promotes or demotes a live person. No row: gone, a service account, or
 	// already so. Only an enabled account is promoted.
 	SetInstanceAdmin(ctx context.Context, arg SetInstanceAdminParams) (int64, error)
+	SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) error
 	SetNotifyNewSignIn(ctx context.Context, arg SetNotifyNewSignInParams) (User, error)
 	SetPendingTOTPSecret(ctx context.Context, arg SetPendingTOTPSecretParams) error
 	// The label is a version's only mutable attribute; its values never change.
@@ -541,6 +563,8 @@ type Querier interface {
 	// workspace. Names are unique per owner, so this can hit
 	// workspaces_owner_name_unique_idx when the new owner has one of that name.
 	SetWorkspaceOwner(ctx context.Context, arg SetWorkspaceOwnerParams) (int64, error)
+	// What they were about has been dealt with: read, for everyone.
+	SettleNotifications(ctx context.Context, arg SettleNotificationsParams) error
 	// Holds a live grant steady while a share link into its vault is created, so
 	// a concurrent revoke waits and then revokes the new link too.
 	ShareLockLiveVaultGrant(ctx context.Context, arg ShareLockLiveVaultGrantParams) (pgtype.UUID, error)

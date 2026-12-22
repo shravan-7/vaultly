@@ -837,6 +837,26 @@ No session needed (the link may open on another device); under the auth rate lim
 
 None needs re-verification: signing sessions out only protects the account. Every sign-in sets the `vaultly_device` cookie.
 
+#### Notifications (Slice 10.1, ADR-073)
+
+- `GET /users/me/notifications`: the caller's, from every workspace they're in, newest first. `unread=true` for the unread only; `page` and `perPage` as elsewhere. `meta` is `{ page, perPage, total, unread }`, where `unread` counts them all. Each is `{ id, kind, workspace, data, createdAt, readAt }`; `workspace` is `{ id, name }`, or null for one about the account.
+- `POST /users/me/notifications/{id}/read`: **204**, again too. **404** for one that isn't the caller's.
+- `POST /users/me/notifications/read-all`: **200** `{ "read": 3 }`.
+- `GET /users/me/notification-preferences`: `[{ kind, email, required }]`, one per kind. `email` is whether it also comes by email (on until turned off); `required` marks the one that can't be turned off.
+- `PUT /users/me/notification-preferences`: `{ "kind": "role_changed", "email": false }`. **200** with every preference; **400** for an unknown kind, or for turning a required email off.
+
+| `kind` | Who gets it | `data` |
+|--------|-------------|--------|
+| `access_requested` | The owner and admins | `vaultId`, `vaultName`, `requestId`, `personName`, `personEmail` |
+| `access_decided` | The requester | `vaultId`, `vaultName`, `requestId`, `decision` (`approved`, `rejected`), `reason`, `expiresAt` |
+| `access_expiring` | Whoever holds the grant | `vaultId`, `vaultName`, `expiresAt`, `ended` |
+| `secret_expiring` | Whoever is emailed about it | `vaultId`, `vaultName`, `secretId`, `expiresAt` |
+| `workspace_invited` | The invitee, if an account has that address verified | `inviteId`, `role`, `personName`, `personEmail`, `expiresAt` |
+| `role_changed` | The person | `role`, `previousRole`, `personName`, `personEmail` |
+| `two_factor_reset` | The person | none |
+
+Fields that don't apply are left out, and clients should expect new kinds. No notification holds a secret's value or label. Ones about something since dealt with (a request decided, an invite accepted) are marked read; leaving a workspace deletes its own; all go after 90 days.
+
 #### DELETE /users/me
 
 Re-verified. **204**, and this browser's refresh cookie is cleared. A tombstone (ADR-062): workspaces the person owns alone are deleted; every other membership ends, with its grants, share links and open invites; pending access requests are withdrawn; every session ends; the address, name, password, two-factor and linked sign-ins are erased, and the address can register again. What they made stays, shown as "Deleted user". **409** `owns_shared_workspace` (naming the workspaces) while they own one that others belong to.
@@ -1109,10 +1129,13 @@ Cancels an open invite; its link stops working. **Response `200`.**
 
 **Auth required:** Yes (any account)
 
-What an invite link offers the signed-in user. The token goes in the body,
+What an invite offers the signed-in user. The token goes in the body,
 never the path.
 
-**Request:** `{ "token": "<invite-token-from-email>" }`
+**Request:** `{ "token": "<invite-token-from-email>" }`, or
+`{ "inviteId": "uuid" }` from a notification. An id works only for an account
+whose verified address is the invited one (ADR-073); for anyone else it's
+`not_found`.
 
 **Response `200`:**
 
@@ -1139,7 +1162,8 @@ made up, or the workspace is gone; one answer for all)
 
 **Auth required:** Yes: as the invited address, verified
 
-**Request:** `{ "token": "<invite-token-from-email>" }`
+**Request:** `{ "token": "<invite-token-from-email>" }` or
+`{ "inviteId": "uuid" }`, as for inspect
 
 **Response `200`:**
 

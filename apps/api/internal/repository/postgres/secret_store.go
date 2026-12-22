@@ -515,10 +515,18 @@ func (s *secretExpiryStore) ClaimWarnings(ctx context.Context, limit int) ([]ser
 	return out, nil
 }
 
-func (s *secretExpiryStore) Recipients(ctx context.Context, sec *service.ExpiringSecret) ([]string, error) {
-	return s.queries(ctx).ListSecretExpiryRecipients(ctx, sqlc.ListSecretExpiryRecipientsParams{
+func (s *secretExpiryStore) Recipients(ctx context.Context, sec *service.ExpiringSecret) ([]service.ExpiryRecipient, error) {
+	rows, err := s.queries(ctx).ListSecretExpiryRecipients(ctx, sqlc.ListSecretExpiryRecipientsParams{
 		WorkspaceID: toPgUUID(sec.WorkspaceID), VaultID: toPgUUID(sec.VaultID), CreatedBy: toPgUUID(sec.CreatedBy),
 	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.ExpiryRecipient, len(rows))
+	for i := range rows {
+		out[i] = service.ExpiryRecipient{UserID: uuid.UUID(rows[i].ID.Bytes), Email: rows[i].Email}
+	}
+	return out, nil
 }
 
 func (s *secretExpiryStore) ExpireDue(ctx context.Context) ([]service.ExpiredSecret, error) {

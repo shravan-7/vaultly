@@ -142,6 +142,21 @@ type VaultExporter interface {
 	PurgeExpired(ctx context.Context) error
 }
 
+// TypePurgeNotifications deletes notifications older than 90 days (Slice
+// 10.1, ADR-073). Scheduled by CRON_PURGE_SCHEDULE, with the other purges.
+const TypePurgeNotifications = "maintenance:purge_notifications"
+
+// NewPurgeNotificationsTask builds the notification purge task.
+func NewPurgeNotificationsTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeNotifications, nil, asynq.Queue(QueueLow))
+}
+
+// NotificationPurger runs the notification purge.
+// *service.NotificationService satisfies it.
+type NotificationPurger interface {
+	PurgeNotifications(ctx context.Context) error
+}
+
 // Enqueuer is the asynq client's enqueue method.
 type Enqueuer interface {
 	EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)
@@ -190,6 +205,8 @@ type Handlers struct {
 	VaultAccess VaultAccessExpirer
 	Trash       TrashPurger
 	Exports     VaultExporter
+	// Notifications purges old notifications (Slice 10.1).
+	Notifications NotificationPurger
 	// Log records each scheduled job's start, result and duration. Nil
 	// logs nothing.
 	Log *zap.Logger
@@ -199,6 +216,7 @@ type Handlers struct {
 var scheduled = map[string]bool{
 	TypePurgeExpiredTokens: true, TypeExpireSecrets: true, TypePurgeEndedShareLinks: true,
 	TypeExpireVaultAccess: true, TypePurgeTrashedSecrets: true, TypePurgeVaultExports: true,
+	TypePurgeNotifications: true,
 }
 
 // logScheduled logs a scheduled job's start, its result and its duration
@@ -263,6 +281,12 @@ func NewMux(h *Handlers) *asynq.ServeMux {
 	mux.HandleFunc(TypePurgeVaultExports, func(ctx context.Context, _ *asynq.Task) error {
 		if err := h.Exports.PurgeExpired(ctx); err != nil {
 			return fmt.Errorf("%s: %w", TypePurgeVaultExports, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypePurgeNotifications, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.Notifications.PurgeNotifications(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypePurgeNotifications, err)
 		}
 		return nil
 	})

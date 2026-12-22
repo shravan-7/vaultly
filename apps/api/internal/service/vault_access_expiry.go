@@ -81,14 +81,21 @@ func (s *VaultAccessService) warnEnding(ctx context.Context) (int, error) {
 		var batch []EndingGrant
 		err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 			var claimErr error
-			batch, claimErr = s.d.Grants.ClaimWarnings(ctx, grantExpiryBatch)
-			return claimErr
+			if batch, claimErr = s.d.Grants.ClaimWarnings(ctx, grantExpiryBatch); claimErr != nil {
+				return claimErr
+			}
+			for i := range batch {
+				if notifyErr := s.notify(ctx, &batch[i], false); notifyErr != nil {
+					return notifyErr
+				}
+			}
+			return nil
 		})
 		if err != nil {
 			return total, err
 		}
 		for i := range batch {
-			s.notify(ctx, &batch[i], VaultAccessEmailEnding)
+			s.email(ctx, &batch[i], VaultAccessEmailEnding)
 		}
 		total += len(batch)
 		if len(batch) < grantExpiryBatch {
@@ -121,7 +128,7 @@ func (s *VaultAccessService) expireDue(ctx context.Context) (int, error) {
 		}
 		for i := range batch {
 			if batch[i].Notify {
-				s.notify(ctx, &batch[i], VaultAccessEmailEnded)
+				s.email(ctx, &batch[i], VaultAccessEmailEnded)
 			}
 		}
 		total += len(batch)
@@ -156,13 +163,32 @@ func (s *VaultAccessService) expire(ctx context.Context, g *EndingGrant) error {
 		}
 	}
 	v := Vault{ID: g.VaultID, WorkspaceID: g.WorkspaceID, Name: g.VaultName}
-	return s.record(ctx, &v, nil, AuditVaultAccessExpired, meta)
+	if err := s.record(ctx, &v, nil, AuditVaultAccessExpired, meta); err != nil {
+		return err
+	}
+	if !g.Notify {
+		return nil
+	}
+	return s.notify(ctx, g, true)
 }
 
-// notify queues a grant expiry email. A failure is logged: the grant's
-// state has already changed, and the person sees it in the app.
-func (s *VaultAccessService) notify(ctx context.Context, g *EndingGrant, kind VaultAccessEmailKind) {
+// notify tells g's holder in the app that their access ends soon, or has
+// ended, inside the caller's transaction.
+func (s *VaultAccessService) notify(ctx context.Context, g *EndingGrant, ended bool) error {
+	return s.d.Notifications.Notify(ctx, &NewNotification{
+		Kind: NotifyAccessExpiring, WorkspaceID: &g.WorkspaceID, SubjectID: &g.VaultID,
+		Data: NotificationData{VaultID: &g.VaultID, VaultName: g.VaultName, ExpiresAt: g.ExpiresAt, Ended: ended},
+	}, g.UserID)
+}
+
+// email queues a grant expiry email, unless the person turned it off. A
+// failure is logged: the grant's state has already changed, and the person
+// sees it in the app.
+func (s *VaultAccessService) email(ctx context.Context, g *EndingGrant, kind VaultAccessEmailKind) {
 	if s.d.Mailer == nil || g.ExpiresAt == nil {
+		return
+	}
+	if s.d.Notifications.MutedEmails(ctx, NotifyAccessExpiring, g.UserID)[g.UserID] {
 		return
 	}
 	if err := s.d.Mailer.SendVaultAccessEmail(ctx, &VaultAccessEmail{

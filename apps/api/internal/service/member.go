@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 )
 
 // Member management audit actions and share-link revocation reasons
@@ -84,6 +85,24 @@ type MemberDeps struct {
 	Passwords    PasswordVerifier
 	Audit        AuditRecorder
 	Tx           Transactor
+	// Notifications and Mailer, when set, tell someone their role changed
+	// (Slice 10.1).
+	Notifications *NotificationService
+	Mailer        RoleChangeMailer
+	Log           *zap.Logger
+}
+
+// RoleChangeEmail tells someone their role in a workspace changed.
+type RoleChangeEmail struct {
+	To            string
+	WorkspaceName string
+	From          WorkspaceRole
+	Role          WorkspaceRole
+}
+
+// RoleChangeMailer queues the email (the sealing outbox, ADR-040).
+type RoleChangeMailer interface {
+	SendRoleChangeEmail(ctx context.Context, e *RoleChangeEmail) error
 }
 
 // MemberService manages the people already in a workspace: their roles,
@@ -102,20 +121,58 @@ type MemberService struct {
 
 // NewMemberService returns a MemberService.
 func NewMemberService(d *MemberDeps) *MemberService {
-	return &MemberService{d: *d}
+	deps := *d
+	if deps.Log == nil {
+		deps.Log = zap.NewNop()
+	}
+	return &MemberService{d: deps}
+}
+
+// memberIDs are the members' account ids.
+func memberIDs(members []Member) []uuid.UUID {
+	ids := make([]uuid.UUID, len(members))
+	for i := range members {
+		ids[i] = members[i].UserID
+	}
+	return ids
+}
+
+// notifyRole tells `to` in the app that by changed their role, inside the
+// change's transaction. to.Role is still the old one.
+func (s *MemberService) notifyRole(ctx context.Context, workspaceID uuid.UUID, by, to *Member, role WorkspaceRole) error {
+	return s.d.Notifications.Notify(ctx, &NewNotification{
+		Kind: NotifyRoleChanged, WorkspaceID: &workspaceID, SubjectID: &workspaceID,
+		Data: NotificationData{
+			PersonName: by.FullName, PersonEmail: by.Email, Role: string(role), PreviousRole: string(to.Role),
+		},
+	}, to.UserID)
+}
+
+// emailRole emails `to` about their new role once it's committed, unless
+// they turned that email off. to.Role is still the old one. A failure is
+// logged: the change stands, and the app tells them.
+func (s *MemberService) emailRole(ctx context.Context, workspaceName string, to *Member, role WorkspaceRole) {
+	if s.d.Mailer == nil || s.d.Notifications.MutedEmails(ctx, NotifyRoleChanged, to.UserID)[to.UserID] {
+		return
+	}
+	if err := s.d.Mailer.SendRoleChangeEmail(ctx, &RoleChangeEmail{
+		To: to.Email, WorkspaceName: workspaceName, From: to.Role, Role: role,
+	}); err != nil {
+		s.d.Log.Warn("member: queue role change email", zap.Error(err))
+	}
 }
 
 // authorizeManager is the up-front check that the caller may manage members
 // at all; the locked re-check in the transaction is the one that counts.
-func (s *MemberService) authorizeManager(ctx context.Context, callerID, workspaceID uuid.UUID) error {
+func (s *MemberService) authorizeManager(ctx context.Context, callerID, workspaceID uuid.UUID) (Workspace, error) {
 	ws, err := s.d.Workspaces.Authorize(ctx, callerID, workspaceID)
 	if err != nil {
-		return err
+		return Workspace{}, err
 	}
 	if !ws.Role.Can(PermManageMembers) {
-		return ErrForbidden
+		return Workspace{}, ErrForbidden
 	}
-	return nil
+	return ws, nil
 }
 
 // lockPair locks the caller's and the target's live memberships, always in
@@ -188,7 +245,8 @@ func mayManage(caller, target WorkspaceRole) bool {
 func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, targetID uuid.UUID, role WorkspaceRole) (Member, error) {
 	// Membership first: someone no longer in the workspace hears that
 	// (workspace_access_denied), whatever else is wrong with the request.
-	if err := s.authorizeManager(ctx, callerID, workspaceID); err != nil {
+	ws, err := s.authorizeManager(ctx, callerID, workspaceID)
+	if err != nil {
 		return Member{}, err
 	}
 	switch {
@@ -199,27 +257,30 @@ func (s *MemberService) ChangeRole(ctx context.Context, callerID, workspaceID, t
 	case callerID == targetID:
 		return Member{}, ErrCannotManageSelf
 	}
-	var target Member
-	err := s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
-		caller, t, err := s.lockPair(ctx, workspaceID, callerID, targetID)
-		if err != nil {
-			return err
+	var before, target Member
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		caller, t, lockErr := s.lockPair(ctx, workspaceID, callerID, targetID)
+		if lockErr != nil {
+			return lockErr
 		}
 		if !mayManage(caller.Role, t.Role) || !caller.Role.CanAssign(role) {
 			return ErrForbidden
 		}
-		target = t
+		before, target = t, t
 		if t.Role == role {
 			return nil
 		}
-		if err := s.setRole(ctx, workspaceID, callerID, &t, role); err != nil {
-			return err
+		if setErr := s.setRole(ctx, workspaceID, callerID, &t, role); setErr != nil {
+			return setErr
 		}
 		target.Role = role
-		return nil
+		return s.notifyRole(ctx, workspaceID, &caller, &t, role)
 	})
 	if err != nil {
 		return Member{}, err
+	}
+	if before.Role != role {
+		s.emailRole(ctx, ws.Name, &before, role)
 	}
 	return target, nil
 }
@@ -299,7 +360,7 @@ func (s *MemberService) endWhatTheRoleNoLongerAllows(ctx context.Context, worksp
 // themselves, an admin only members and viewers. Their share links in the
 // workspace are revoked; their secrets and history stay.
 func (s *MemberService) Remove(ctx context.Context, callerID, workspaceID, targetID uuid.UUID) error {
-	if err := s.authorizeManager(ctx, callerID, workspaceID); err != nil {
+	if _, err := s.authorizeManager(ctx, callerID, workspaceID); err != nil {
 		return err
 	}
 	if callerID == targetID {
@@ -370,6 +431,10 @@ func (s *MemberService) end(ctx context.Context, workspaceID, actorID uuid.UUID,
 			return err
 		}
 	}
+	// And what they were told about it (Slice 10.1).
+	if err := s.d.Notifications.Forget(ctx, workspaceID, m.UserID); err != nil {
+		return err
+	}
 	return s.d.Audit.Record(ctx, &AuditEvent{
 		WorkspaceID: workspaceID, ActorID: actor(actorID), Action: action,
 		ResourceType: ResourceMember, ResourceID: actor(m.UserID), ResourceLabel: m.Email,
@@ -398,6 +463,7 @@ func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspa
 	if pwErr := s.d.Passwords.VerifyPassword(ctx, callerID, password); pwErr != nil {
 		return Workspace{}, pwErr
 	}
+	var newOwner Member
 	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
 		caller, target, lockErr := s.lockPair(ctx, workspaceID, callerID, targetID)
 		switch {
@@ -410,11 +476,16 @@ func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspa
 		case target.Role != RoleAdmin:
 			return ErrTransferTarget
 		}
-		return s.swapOwner(ctx, &ws, &caller, &target)
+		newOwner = target
+		if swapErr := s.swapOwner(ctx, &ws, &caller, &target); swapErr != nil {
+			return swapErr
+		}
+		return s.notifyRole(ctx, workspaceID, &caller, &target, RoleOwner)
 	})
 	if err != nil {
 		return Workspace{}, err
 	}
+	s.emailRole(ctx, ws.Name, &newOwner, RoleOwner)
 	ws.OwnerID = targetID
 	ws.Role = RoleAdmin
 	return ws, nil

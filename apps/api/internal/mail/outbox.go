@@ -204,6 +204,17 @@ func (o *Outbox) SendVaultAccessEmail(ctx context.Context, e *service.VaultAcces
 	}})
 }
 
+// SendRoleChangeEmail queues the "your role changed" email (Slice 10.1). It
+// links to the app, and names the workspace and both roles.
+func (o *Outbox) SendRoleChangeEmail(ctx context.Context, e *service.RoleChangeEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateRoleChanged, To: e.To, Data: Data{
+		Link:          o.webURL + "/dashboard",
+		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
+		PreviousRole:  string(e.From),
+		Role:          string(e.Role),
+	}})
+}
+
 // SendShareOpenedEmail queues the "your share link was opened" email
 // (Slice 5.1). It links to the share links page, where the creator sees the
 // view; it never contains the secret, the link's URL or its token.

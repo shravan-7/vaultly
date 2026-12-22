@@ -528,7 +528,7 @@ func (q *Queries) ListExpiringSecrets(ctx context.Context, arg ListExpiringSecre
 }
 
 const listSecretExpiryRecipients = `-- name: ListSecretExpiryRecipients :many
-SELECT DISTINCT u.email
+SELECT u.id, u.email
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1
@@ -544,22 +544,27 @@ type ListSecretExpiryRecipientsParams struct {
 	VaultID     pgtype.UUID `json:"vault_id"`
 }
 
+type ListSecretExpiryRecipientsRow struct {
+	ID    pgtype.UUID `json:"id"`
+	Email string      `json:"email"`
+}
+
 // Who is told that a secret expires: the workspace's current owners and
 // admins, and the secret's creator if they are still a member who can open
 // the vault. Resolved when the warning is claimed.
-func (q *Queries) ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]string, error) {
+func (q *Queries) ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]ListSecretExpiryRecipientsRow, error) {
 	rows, err := q.db.Query(ctx, listSecretExpiryRecipients, arg.WorkspaceID, arg.CreatedBy, arg.VaultID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ListSecretExpiryRecipientsRow{}
 	for rows.Next() {
-		var email string
-		if err := rows.Scan(&email); err != nil {
+		var i ListSecretExpiryRecipientsRow
+		if err := rows.Scan(&i.ID, &i.Email); err != nil {
 			return nil, err
 		}
-		items = append(items, email)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

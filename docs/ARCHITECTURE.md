@@ -203,6 +203,7 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 | ------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `0 0 * * *`   | Expiry check          | Query secrets where `expires_at <= now()` and `status = active`; set `status = expired`; enqueue expiry warning emails             |
 | `0 2 * * *`   | Purge deleted secrets | Hard-delete secrets where `deleted_at` exceeds `TRASH_RETENTION_DAYS` (Slice 6.5)                                                  |
+| `0 2 * * *`   | Purge notifications   | Delete notifications older than 90 days (Slice 10.1), on `CRON_PURGE_SCHEDULE`                                                     |
 | `0 8 * * 1`   | Weekly digest         | Aggregate workspace activity for the past 7 days; enqueue digest emails                                                            |
 | `*/1 * * * *` | TTL grant check       | Query `access_requests` where `grant_expires_at <= now()` and `status = approved`; revoke vault_membership; notify affected member |
 
@@ -211,7 +212,7 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 ## 6. Live Updates
 
 There is no live channel today. The web app polls what can change under it:
-TanStack Query refetches the access-request badge, the dashboard's counts and
+TanStack Query refetches the notification bell, the access-request badge, the dashboard's counts and
 similar views on an interval (usually a minute), and every view refetches
 when it is opened again.
 

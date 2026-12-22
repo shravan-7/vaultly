@@ -75,6 +75,8 @@ type Handlers struct {
 	Account *handler.AccountHandler
 	// Sessions serves the caller's active sessions (Slice 7.3).
 	Sessions *handler.SessionListHandler
+	// Notifications serves the notification center (Slice 10.1).
+	Notifications *handler.NotificationHandler
 	// Instance serves GET /instance: signup mode and setup (ADR-056).
 	Instance *handler.InstanceHandler
 	// Dashboard serves the dashboard's counts (Slice 7.5).
@@ -199,6 +201,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 				r.Route("/admin", func(r chi.Router) { mountAdmin(r, h.Admin, g.reverified) })
 			}
 			mountSessions(r, h.Sessions)
+			mountNotifications(r, h.Notifications)
 			// Sign out everywhere (ADR-025). Behind auth, unlike /auth/logout,
 			// so the caller is identified by a valid, non-revoked token.
 			r.Post("/auth/logout-all", h.User.LogoutAll)
@@ -344,6 +347,19 @@ func mountSessions(r chi.Router, s *handler.SessionListHandler) {
 	r.Post("/users/me/sessions/sign-out-others", s.SignOutOthers)
 	r.Delete("/users/me/sessions/{id}", s.SignOut)
 	r.Put("/users/me/preferences", s.SetPreferences)
+}
+
+// mountNotifications mounts the caller's notification center (Slice 10.1,
+// ADR-073), across all their workspaces, if there is one.
+func mountNotifications(r chi.Router, n *handler.NotificationHandler) {
+	if n == nil {
+		return
+	}
+	r.Get("/users/me/notifications", n.List)
+	r.Post("/users/me/notifications/read-all", n.MarkAllRead)
+	r.Post("/users/me/notifications/{id}/read", n.MarkRead)
+	r.Get("/users/me/notification-preferences", n.Preferences)
+	r.Put("/users/me/notification-preferences", n.SetPreference)
 }
 
 // mountPublicAuth mounts the /auth routes that need no session: signing in

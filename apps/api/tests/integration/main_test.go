@@ -126,6 +126,10 @@ type testApp struct {
 	// expiryWarnMail records the warning emails.
 	secretExpiry   *service.SecretExpiryService
 	expiryWarnMail *mock.SecretExpiryMailer
+	// notifications is the notification center (Slice 10.1); roleMail
+	// records the role change emails.
+	notifications *service.NotificationService
+	roleMail      *mock.RoleChangeMailer
 	// signup is the instance's signup policy (ADR-056); tests switch its
 	// rules and restore them.
 	signup *service.SignupPolicy
@@ -300,11 +304,14 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	auditStore := postgres.NewAuditStore(dbPool)
 	memberships := postgres.NewMembershipStore(dbPool)
 	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), memberships, auditStore, transactor)
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(dbPool), logger)
+	roleMail := mock.NewRoleChangeMailer()
 	inviteMailer := mock.NewInviteMailer()
 	inviteStore := postgres.NewInviteStore(dbPool)
 	inviteSvc := service.NewInviteService(&service.InviteDeps{
 		Invites: inviteStore, Workspaces: workspaceSvc, Members: memberships, Users: userStore,
 		Mailer: inviteMailer, Limiter: ratelimit.NewRedisStore(rdb), Audit: auditStore, Tx: transactor,
+		Notifications: notifications,
 	})
 	vaultStore := postgres.NewVaultStore(dbPool)
 	// A fresh random master key per run: nothing committed, and ciphertext
@@ -339,7 +346,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	shareMail := mock.NewShareOpenedMailer()
 	expiryWarnMail := mock.NewSecretExpiryMailer()
 	secretExpiry := service.NewSecretExpiryService(postgres.NewSecretExpiryStore(dbPool), transactor, auditStore, logger).
-		WithWarnings(postgres.NewSecretExpiryStore(dbPool), expiryWarnMail)
+		WithWarnings(postgres.NewSecretExpiryStore(dbPool), expiryWarnMail).
+		WithNotifications(notifications)
 	shareSvc := service.NewShareService(&service.ShareDeps{
 		Links: shareLinks, Secrets: secretStore, Vaults: vaultStore,
 		Cipher: secretCipher, Unlocks: shareunlock.NewRedisStore(rdb),
@@ -350,12 +358,12 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	expiryMail := mock.NewVaultAccessMailer()
 	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
-		Mailer: expiryMail,
+		Mailer: expiryMail, Notifications: notifications,
 	})
 	accessMail := mock.NewAccessRequestMailer()
 	requestSvc := service.NewAccessRequestService(&service.AccessRequestDeps{
 		Requests: postgres.NewAccessRequestStore(dbPool), Access: vaultAccess, Workspaces: workspaceSvc,
-		Mailer: accessMail, Audit: auditStore, Tx: transactor,
+		Mailer: accessMail, Audit: auditStore, Tx: transactor, Notifications: notifications,
 	})
 	// Google sign-in (Slice 4.6) against a fake OpenID provider.
 	// The listener comes first: the provider needs its own URL (its
@@ -412,7 +420,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	memberSvc := service.NewMemberService(&service.MemberDeps{
 		Workspaces: workspaceSvc, Members: memberships, Links: shareLinks, Invites: inviteStore, Grants: grants, Passwords: userSvc, Audit: auditStore, Tx: transactor,
-		SavedFilters: postgres.NewSavedFilterStore(dbPool),
+		SavedFilters:  postgres.NewSavedFilterStore(dbPool),
+		Notifications: notifications, Mailer: roleMail, Log: logger,
 	})
 	// Account self-service (Slice 7.2).
 	accountSvc := service.NewAccountService(&service.AccountDeps{
@@ -422,31 +431,32 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	adminSettings := handler.InstanceSettings(cfg, "test")
 	handlers := router.Handlers{
-		Account:     handler.NewAccountHandler(accountSvc, userHandler),
-		Sessions:    handler.NewSessionListHandler(sessionListSvc),
-		Instance:    handler.NewInstanceHandler(signup),
-		OAuth:       handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
-		Health:      healthHandler,
-		User:        userHandler,
-		TwoFactor:   handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
-		Reverify:    handler.NewReverifyHandler(reverifySvc),
-		Workspace:   handler.NewWorkspaceHandler(workspaceSvc),
-		Vault:       handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
-		Access:      handler.NewVaultAccessHandler(vaultAccess),
-		Requests:    handler.NewAccessRequestHandler(requestSvc),
-		Dashboard:   handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc)),
-		Secret:      secretHandler,
-		Version:     handler.NewSecretVersionHandler(secretSvc, secretHandler),
-		Audit:       handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
-		Share:       handler.NewShareHandler(shareSvc, logger),
-		SavedFilter: handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
-		Invite:      handler.NewInviteHandler(inviteSvc),
-		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
-		Import:      handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor), logger),
-		Member:      handler.NewMemberHandler(memberSvc),
+		Account:       handler.NewAccountHandler(accountSvc, userHandler),
+		Sessions:      handler.NewSessionListHandler(sessionListSvc),
+		Notifications: handler.NewNotificationHandler(notifications),
+		Instance:      handler.NewInstanceHandler(signup),
+		OAuth:         handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
+		Health:        healthHandler,
+		User:          userHandler,
+		TwoFactor:     handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
+		Reverify:      handler.NewReverifyHandler(reverifySvc),
+		Workspace:     handler.NewWorkspaceHandler(workspaceSvc),
+		Vault:         handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor)),
+		Access:        handler.NewVaultAccessHandler(vaultAccess),
+		Requests:      handler.NewAccessRequestHandler(requestSvc),
+		Dashboard:     handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc)),
+		Secret:        secretHandler,
+		Version:       handler.NewSecretVersionHandler(secretSvc, secretHandler),
+		Audit:         handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
+		Share:         handler.NewShareHandler(shareSvc, logger),
+		SavedFilter:   handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
+		Invite:        handler.NewInviteHandler(inviteSvc),
+		Export:        handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
+		Import:        handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor), logger),
+		Member:        handler.NewMemberHandler(memberSvc),
 		// The admin area (Slice 9.3): its store on the app's pool, as in
 		// production.
-		Admin: handler.NewAdminHandler(newInstanceAdmin(dbPool, userStore, auditStore, sessions, accountEmails, userSvc, transactor, logger), userSvc,
+		Admin: handler.NewAdminHandler(newInstanceAdmin(dbPool, userStore, auditStore, sessions, accountEmails, notifications, userSvc, transactor, logger), userSvc,
 			&adminSettings, func() jobs.Health { return jobs.ReadHealth(asynq.NewInspectorFromRedisClient(rdb)) }, logger),
 		ServiceAccounts: handler.NewServiceAccountHandler(
 			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),
@@ -508,6 +518,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		shareMail:      shareMail,
 		secretExpiry:   secretExpiry,
 		expiryWarnMail: expiryWarnMail,
+		notifications:  notifications,
+		roleMail:       roleMail,
 		client:         &http.Client{Timeout: 30 * time.Second},
 		jwtPriv:        privB64,
 		jwtPub:         pubB64,
@@ -890,13 +902,14 @@ func (q *exportQueueStub) last() (uuid.UUID, bool) {
 
 // newInstanceAdmin builds the admin area's service as cmd/api does.
 func newInstanceAdmin(db *database.Pool, users service.UserStore, audit service.AuditRecorder, sessions *service.SessionRevoker,
-	emails *service.AccountEmails, verification service.VerificationResender, tx service.Transactor, logger *zap.Logger,
+	emails *service.AccountEmails, notifications *service.NotificationService, verification service.VerificationResender, tx service.Transactor, logger *zap.Logger,
 ) *service.InstanceAdminService {
 	store := postgres.NewInstanceAdminStore(db)
 	return service.NewInstanceAdminService(&service.InstanceAdminDeps{
 		Users: users, Store: store, Sessions: sessions, Verification: verification, Tx: tx,
 		TwoFactor: service.NewTwoFactorResetService(&service.TwoFactorResetDeps{
 			Users: users, Store: store, Workspaces: postgres.NewWorkspaceStore(db), Sessions: sessions, Audit: audit, Tx: tx, Emails: emails, Log: logger,
+			Notifications: notifications,
 		}),
 	})
 }
