@@ -13,6 +13,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -52,6 +53,38 @@ var (
 // ends at. It shares the schema_migrations table with the golang-migrate CLI
 // (`make migrate-up`), and takes its advisory lock, so two runs can't race.
 func Migrate(databaseURL string) (uint, error) {
+	return withMigrator(databaseURL, (*migrate.Migrate).Up)
+}
+
+// MigrateTo is Migrate up to version and no further, for restoring a backup
+// from an older release. There's no way down.
+func MigrateTo(databaseURL string, version uint) error {
+	_, err := withMigrator(databaseURL, func(m *migrate.Migrate) error { return m.Migrate(version) })
+	return err
+}
+
+// LatestVersion is the newest migration this binary holds.
+func LatestVersion() (uint, error) {
+	src, err := iofs.New(migrations.FS, ".")
+	if err != nil {
+		return 0, fmt.Errorf("read embedded migrations: %w", err)
+	}
+	defer src.Close() //nolint:errcheck // embedded: nothing to close
+	version, err := src.First()
+	for err == nil {
+		var next uint
+		if next, err = src.Next(version); err == nil {
+			version = next
+		}
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return 0, fmt.Errorf("read embedded migrations: %w", err)
+	}
+	return version, nil
+}
+
+// withMigrator runs step and returns the version the database is then at.
+func withMigrator(databaseURL string, step func(*migrate.Migrate) error) (uint, error) {
 	src, err := iofs.New(migrations.FS, ".")
 	if err != nil {
 		return 0, fmt.Errorf("read embedded migrations: %w", err)
@@ -62,7 +95,7 @@ func Migrate(databaseURL string) (uint, error) {
 	}
 	defer m.Close() //nolint:errcheck // the result is already decided
 
-	if err = m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+	if err = step(m); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		var dirty migrate.ErrDirty
 		if errors.As(err, &dirty) {
 			return 0, fmt.Errorf("%w (version %d): fix it by hand, then `migrate force`", ErrDirty, dirty.Version)

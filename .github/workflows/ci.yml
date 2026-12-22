@@ -50,6 +50,7 @@ jobs:
       api: ${{ github.event_name != 'pull_request' || steps.filter.outputs.api == 'true' || steps.filter.outputs.ci == 'true' }}
       web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' || steps.filter.outputs.ci == 'true' }}
       cli: ${{ github.event_name != 'pull_request' || steps.filter.outputs.cli == 'true' || steps.filter.outputs.ci == 'true' }}
+      deploy: ${{ github.event_name != 'pull_request' || steps.filter.outputs.deploy == 'true' || steps.filter.outputs.ci == 'true' }}
       action: ${{ github.event_name != 'pull_request' || steps.filter.outputs.action == 'true' || steps.filter.outputs.ci == 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,6 +69,9 @@ jobs:
               - 'apps/cli/**'
             action:
               - 'actions/**'
+            deploy:
+              - 'deploy/**'
+              - 'docker/**'
             ci:
               - '.github/workflows/**'
               - '.github/actions/**'
@@ -284,6 +288,24 @@ jobs:
       - name: Integration tests
         run: go test -tags=integration ./tests/integration/... ./internal/repository/postgres/... ./internal/dbsetup/... ./internal/export/...
 
+  # Backups (Slice 11.2): the last release's images run, data is written and
+  # backed up, and this checkout restores it on an empty stack and reads it
+  # back (deploy/backup-test.sh).
+  restore:
+    name: Self-hosting · restore the last release's backup
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(gh release view --json tagName --jq .tagName)"
+          deploy/backup-test.sh "$version"
+
   # Known vulnerabilities in what ships: govulncheck reports only those the
   # API's code can reach (the Go standard library included), npm audit the
   # web app's production dependencies.
@@ -424,7 +446,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, audit, e2e]
+    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, restore, audit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

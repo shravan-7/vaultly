@@ -26,6 +26,14 @@ refuses a tag without one.
   `OTEL_EXPORTER_OTLP_ENDPOINT` to send traces of requests, jobs and queries to
   an OpenTelemetry collector over HTTP. Off by default.
 
+- Backup and restore (Slice 11.2, ADR-079): `migrate backup` writes the
+  database and the export files to one encrypted file while the instance runs,
+  and `migrate restore` brings it back on an empty database, once it has checked
+  that the file is whole and the master keys open everything in it. Set
+  `BACKUP_PASSPHRASE` (new installs get one), or `BACKUP_RECIPIENT` with a
+  public key from `migrate backup-key`. The guide has a nightly script. Plain
+  `pg_dump` backups keep working.
+
 ## [0.5.0] - 2026-12-22
 
 **Breaking configuration changes:** none. Migration 000044 adds the
