@@ -140,7 +140,7 @@ build-web: ## Build the Next.js app
 # Every job of .github/workflows/ci.yml, E2E included, on a clean copy of the
 # working files. The script says how, and fails if ci.yml has a job it hasn't.
 
-ci: ## Run what CI runs, before a pull request does; some of it: make ci JOBS="web e2e"
+ci: ## Run what CI would for this branch's changes; JOBS=all for everything, JOBS="web e2e" for some
 	.github/scripts/ci-local.sh $(JOBS)
 
 ci-api: ## Run CI's API jobs (lint, tests, build)

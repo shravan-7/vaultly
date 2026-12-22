@@ -68,9 +68,13 @@ git checkout -b fix/your-bug-fix
 > A PR cannot merge until the full gate passes, so run it here first:
 >
 > ```bash
-> make ci                    # every CI job, E2E included
+> make ci                    # the CI jobs your changes call for, E2E included
+> make ci JOBS=all           # every CI job
 > make ci JOBS="web e2e"     # some of them, by their names in ci.yml
 > ```
+>
+> Like CI, it skips the jobs whose part of the repo your branch and your
+> uncommitted files don't change, and says which. The rules are `ci.yml`'s own.
 >
 > It works on a clean copy of your files, uncommitted ones too, with CI's
 > tool versions and its own database, so it doesn't touch your dev stack. It
