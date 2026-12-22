@@ -5,6 +5,7 @@ package integration
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"sync"
 	"testing"
@@ -272,4 +273,26 @@ func TestAuditRetention_FunctionIsTheOnlyDoor(t *testing.T) {
 			assert.False(t, publicExec, fn)
 		}
 	}
+}
+
+// Days are counted in the session's time zone, and any role may set one
+// whose clock jumped two weeks lately: 30 days there are 16.
+func TestAuditRetention_TimeZone(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	young := e.oldEntry(t, 20*24*time.Hour)
+	conn, err := asAppRole(t).Acquire(t.Context())
+	require.NoError(t, err)
+	defer conn.Release()
+	jump := time.Now().UTC().AddDate(0, 0, -10).YearDay() - 1
+	_, err = conn.Exec(t.Context(), fmt.Sprintf(`SET TimeZone = 'AAA-167BBB+167,%d,%d'`, (jump+60)%365, jump))
+	require.NoError(t, err)
+	var hours float64
+	require.NoError(t, conn.QueryRow(t.Context(), `SELECT extract(epoch FROM now() - (now() - interval '30 days')) / 3600`).Scan(&hours))
+	require.Less(t, hours, 480.0, "the zone must shorten the days for this test to mean anything")
+	_, err = conn.Exec(t.Context(), `SELECT purge_audit_logs(interval '30 days', 100)`)
+	require.ErrorContains(t, err, "at least 30 days")
+	assert.True(t, entryExists(t, young))
+	_, err = conn.Exec(t.Context(), `RESET TimeZone`)
+	require.NoError(t, err)
 }

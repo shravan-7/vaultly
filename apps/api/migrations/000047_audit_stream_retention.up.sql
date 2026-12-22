@@ -80,6 +80,8 @@ REVOKE ALL ON FUNCTION set_audit_stream(boolean) FROM PUBLIC;
 --     a trigger, so this one is nested. purge_audit_logs is the only
 --     owner-defined function that deletes from audit_logs;
 --   * the entry is over 30 days old, whatever the function was asked.
+--     In hours: days are counted in the session's time zone, which any role
+--     may set to one where 30 of them are 16.
 CREATE OR REPLACE FUNCTION audit_logs_append_only() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -106,7 +108,7 @@ BEGIN
             RETURN CASE WHEN TG_LEVEL = 'ROW' THEN OLD ELSE NULL END;
         END IF;
         IF TG_OP = 'DELETE' AND pg_trigger_depth() = 1 THEN
-            IF OLD.created_at < now() - interval '30 days' THEN
+            IF OLD.created_at < now() - interval '720 hours' THEN
                 RETURN OLD;
             END IF;
         END IF;
@@ -137,7 +139,7 @@ DECLARE
     cutoff timestamptz := now() - older_than;
     streaming boolean := (SELECT s.enabled FROM public.audit_stream s);
 BEGIN
-    IF cutoff IS NULL OR cutoff > now() - interval '30 days' THEN
+    IF cutoff IS NULL OR cutoff > now() - interval '720 hours' THEN
         RAISE EXCEPTION 'purge_audit_logs: older_than must be at least 30 days'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
