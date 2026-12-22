@@ -75,6 +75,7 @@ jobs:
             deploy:
               - 'deploy/**'
               - 'docker/**'
+              - '.github/scripts/kube-tools.sh'
             ci:
               - '.github/workflows/**'
               - '.github/actions/**'
@@ -309,6 +310,31 @@ jobs:
           version="$(gh release view --json tagName --jq .tagName)"
           deploy/backup-test.sh "$version"
 
+  # The Helm chart (Slice 11.3): linted, then installed in a kind cluster and
+  # used through an ingress (deploy/helm/kind-test.sh).
+  kubernetes:
+    name: Self-hosting · Helm chart in kind
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/api/go.mod
+          cache: false
+      - name: Install helm, kind and kubectl
+        run: |
+          .github/scripts/kube-tools.sh "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Lint
+        run: helm lint --strict deploy/helm/vaultly -f deploy/helm/test/values.yaml --set url=https://vault.example.com
+      - name: Refuses what it should
+        run: deploy/helm/test/refuses.sh
+      - name: Install it and use it
+        run: deploy/helm/kind-test.sh
+
   # Known vulnerabilities in what ships: govulncheck reports only those the
   # API's code can reach (the Go standard library included), npm audit the
   # web app's production dependencies.
@@ -449,7 +475,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, restore, audit, e2e]
+    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, restore, kubernetes, audit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

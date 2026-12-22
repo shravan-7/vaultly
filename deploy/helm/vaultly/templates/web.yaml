@@ -1,0 +1,72 @@
+{{- $name := printf "%s-web" (include "vaultly.fullname" .) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vaultly.labels" (list . "web") | nindent 4 }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels: {{- include "vaultly.selector" (list . "web") | nindent 6 }}
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: {{- include "vaultly.labels" (list . "web") | nindent 8 }}
+      {{- with .Values.web.podAnnotations }}
+      annotations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "vaultly.podSecurity" (dict "root" . "user" 1000) | nindent 6 }}
+      {{- include "vaultly.placement" (list . "web") | nindent 6 }}
+      containers:
+        - name: web
+          {{- include "vaultly.image" (list . "web") | nindent 10 }}
+          {{- include "vaultly.containerSecurity" . | nindent 10 }}
+          env:
+            - { name: APP_WEB_URL, value: {{ include "vaultly.url" . | quote }} }
+            {{- with .Values.config.SOURCE_URL }}
+            - { name: SOURCE_URL, value: {{ . | quote }} }
+            {{- end }}
+          ports:
+            - { name: http, containerPort: 3000 }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          lifecycle:
+            preStop: { sleep: { seconds: 5 } }
+          resources: {{- toYaml .Values.web.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: cache, mountPath: /app/.next/cache }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: cache, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vaultly.labels" (list . "web") | nindent 4 }}
+spec:
+  selector: {{- include "vaultly.selector" (list . "web") | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }
+{{- if gt (int .Values.web.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels: {{- include "vaultly.labels" (list . "web") | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {{- include "vaultly.selector" (list . "web") | nindent 6 }}
+{{- end }}

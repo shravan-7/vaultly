@@ -473,13 +473,13 @@ flowchart TD
 
 ## 13. Scale-Out Notes
 
-Vaultly is designed for a **single-instance deployment** (one API container, one worker container). The self-hosted Compose stack (`deploy/`, [SELF_HOSTING.md](SELF_HOSTING.md); Slice 6.3) is that deployment: Caddy terminates HTTPS and routes `/api/*` to the API and everything else to the web app on the same origin; a one-shot `migrate` container applies migrations and the app role's grants as the database owner before the API and worker start as `vaultly_app` (ADR-039). The following notes document what changes if scale-out becomes necessary:
+The self-hosted Compose stack (`deploy/`, [SELF_HOSTING.md](SELF_HOSTING.md); Slice 6.3) is a **single-instance deployment**: one API container and one worker. Caddy terminates HTTPS and routes `/api/*` to the API and everything else to the web app on the same origin; a one-shot `migrate` container applies migrations and the app role's grants as the database owner before the API and worker start as `vaultly_app` (ADR-039). The Helm chart (`deploy/helm/vaultly`, Slice 11.3, ADR-080) runs several API and web replicas and one worker on Kubernetes. What each part needs to scale out:
 
 | Concern           | Today                                    | Scale-Out Path                                                                 |
 | ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | Live updates      | Server-sent events through Redis pub/sub | Any instance serves any stream; Redis carries one small message per change |
 | Session state     | Stateless JWT; refresh token in Postgres | No change needed — already stateless                                           |
-| Job queue         | Single asynq worker                      | Multiple worker containers; asynq handles concurrent consumers via Redis       |
+| Job queue         | Single asynq worker, with the scheduler  | asynq handles concurrent consumers via Redis, but the scheduler must stay a single instance: it would need a process of its own or leader election |
 | Rate limiting     | Redis-backed (already distributed)       | No change needed                                                               |
 | Database          | Single Postgres instance                 | Read replica for audit log queries; PgBouncer for connection pooling           |
 | Encryption        | Single master key in env var             | AWS KMS with envelope encryption; no schema changes required                   |

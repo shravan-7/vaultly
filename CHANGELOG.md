@@ -34,6 +34,18 @@ refuses a tag without one.
   public key from `migrate backup-key`. The guide has a nightly script. Plain
   `pg_dump` backups keep working.
 
+- Kubernetes (Slice 11.3, ADR-080): a Helm chart runs the API, the worker and
+  the web app against your own Postgres and Redis, with migrations before each
+  upgrade, several API and web replicas, and optional nightly backups. It's
+  published to `ghcr.io/shravan-7/charts/vaultly`.
+
+### Fixed
+
+- Migrations need no superuser. 000047 (0.5.0) did, so it failed on a managed
+  Postgres such as RDS or Cloud SQL. If an upgrade to 0.5.0 failed there, the
+  database is marked dirty at 47: run `migrate force 46` with the golang-migrate
+  CLI, then upgrade to this release.
+
 ## [0.5.0] - 2026-12-22
 
 **Breaking configuration changes:** none. Migration 000044 adds the

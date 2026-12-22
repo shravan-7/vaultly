@@ -1284,9 +1284,9 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#202](https://github.com/shravan-7/vaultly/issues/202)
 
 **Acceptance Criteria:**
-- [ ] A Helm chart runs the API, worker and web app, with migrations as a pre-upgrade job, against an external Postgres and Redis
-- [ ] Several API and web replicas work behind one ingress; the guide says what must be shared (Redis, export storage) and what mustn't (the worker's scheduler, a single instance)
-- [ ] CI installs the chart in kind and runs the smoke test
+- [x] A Helm chart runs the API, worker and web app, with migrations as a pre-upgrade job, against an external Postgres and Redis
+- [x] Several API and web replicas work behind one ingress; the guide says what must be shared (Redis, export storage) and what mustn't (the worker's scheduler, a single instance)
+- [x] CI installs the chart in kind and runs the smoke test
 
 ### Slice 11.4: Performance Baseline
 

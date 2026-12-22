@@ -1,0 +1,102 @@
+# What the chart expects to find (kind-test.sh): Postgres, Redis, a mail
+# server, and a volume several pods can mount. For the test only.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: postgres-init }
+data:
+  # As on a managed Postgres: the database's owner isn't a superuser.
+  init.sql: |
+    CREATE ROLE vaultly_owner LOGIN CREATEROLE PASSWORD 'owner-password-1';
+    CREATE DATABASE vaultly OWNER vaultly_owner;
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: postgres, labels: { app: postgres } }
+spec:
+  containers:
+    - name: postgres
+      image: postgres:17-alpine
+      env: [{ name: POSTGRES_PASSWORD, value: superuser }]
+      readinessProbe:
+        exec: { command: [psql, -h, 127.0.0.1, -U, vaultly_owner, -d, vaultly, -c, SELECT 1] }
+        periodSeconds: 2
+      volumeMounts: [{ name: init, mountPath: /docker-entrypoint-initdb.d }]
+  volumes: [{ name: init, configMap: { name: postgres-init } }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres }
+spec: { selector: { app: postgres }, ports: [{ port: 5432 }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: redis, labels: { app: redis } }
+spec:
+  containers:
+    - name: redis
+      image: redis:7.4-alpine
+      args: [redis-server, --requirepass, redis-password-1]
+      readinessProbe: { tcpSocket: { port: 6379 }, periodSeconds: 2 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: redis }
+spec: { selector: { app: redis }, ports: [{ port: 6379 }] }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: mailpit, labels: { app: mailpit } }
+spec:
+  containers:
+    - name: mailpit
+      image: axllent/mailpit:v1.27
+      readinessProbe: { tcpSocket: { port: 8025 }, periodSeconds: 2 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mailpit }
+spec:
+  selector: { app: mailpit }
+  ports: [{ name: smtp, port: 1025 }, { name: http, port: 8025 }]
+---
+# kind's own storage class can't share a volume between pods. One node, so a
+# directory on it can.
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: vaultly-exports }
+spec:
+  accessModes: [ReadWriteMany]
+  capacity: { storage: 1Gi }
+  storageClassName: shared
+  hostPath: { path: /var/vaultly-exports, type: DirectoryOrCreate }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: exports }
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: shared
+  volumeName: vaultly-exports
+  resources: { requests: { storage: 1Gi } }
+---
+# hostPath ignores fsGroup: hand the directory to the images' user.
+apiVersion: batch/v1
+kind: Job
+metadata: { name: exports-owner }
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: chown
+          image: postgres:17-alpine
+          command: [chown, "65532:65532", /exports]
+          volumeMounts: [{ name: exports, mountPath: /exports }]
+      volumes: [{ name: exports, persistentVolumeClaim: { claimName: exports } }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: backups }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 1Gi } }

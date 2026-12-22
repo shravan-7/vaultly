@@ -1,0 +1,11 @@
+Vaultly {{ .Values.image.tag | default .Chart.AppVersion }} is at {{ include "vaultly.url" . }}
+
+The first account to sign up becomes the instance's admin.
+{{- if not .Values.config.EMAIL_FROM_ADDRESS }}
+
+config.EMAIL_FROM_ADDRESS isn't set. Nobody can sign up until email works:
+https://github.com/shravan-7/vaultly/blob/main/docs/SELF_HOSTING.md#3-email
+{{- end }}
+
+Keep a copy of the Secrets {{ .Values.secrets.app }} and {{ .Values.secrets.owner }} outside the cluster:
+without the master key, the database can't be read.

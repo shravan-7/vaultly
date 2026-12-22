@@ -1,0 +1,44 @@
+{{- if .Values.backup.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "vaultly.fullname" . }}-backup
+  labels: {{- include "vaultly.labels" (list . "backup") | nindent 4 }}
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels: {{- include "vaultly.labels" (list . "backup") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- include "vaultly.podSecurity" (dict "root" . "user" 65532) | nindent 10 }}
+          {{- include "vaultly.jobPlacement" . | nindent 10 }}
+          containers:
+            - name: backup
+              {{- include "vaultly.image" (list . "api") | nindent 14 }}
+              command: [/usr/local/bin/migrate, backup, -o, /backups/]
+              {{- include "vaultly.containerSecurity" . | nindent 14 }}
+              resources: {{- toYaml .Values.jobs.resources | nindent 16 }}
+              env:
+                - { name: EXPORT_STORAGE, value: {{ include "vaultly.exportStorage" . }} }
+                - { name: EXPORT_DIR, value: /var/lib/vaultly/exports }
+                # The master keys, to seal the export files with.
+                {{- range list "VAULT_MASTER_KEY" "VAULT_MASTER_KEYS" "VAULT_MASTER_KEY_ID" }}
+                - name: {{ . }}
+                  valueFrom: { secretKeyRef: { name: {{ $.Values.secrets.app }}, key: {{ . }}, optional: true } }
+                {{- end }}
+              envFrom:
+                - secretRef: { name: {{ .Values.secrets.owner }} }
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+                {{- include "vaultly.exportMount" . | nindent 16 }}
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: {{ required "backup.volume.existingClaim is required with backup.enabled" .Values.backup.volume.existingClaim }}
+            {{- include "vaultly.exportVolume" . | nindent 12 }}
+{{- end }}

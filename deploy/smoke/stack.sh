@@ -1,7 +1,8 @@
 # shellcheck shell=sh
-# What the upgrade and restore tests share (sourced by upgrade-test.sh and
-# backup-test.sh): a stack on https://localhost with Mailpit, data written to
-# it as a person would, and the same data read back. The caller sets:
+# What the deployment tests share (sourced by upgrade-test.sh, backup-test.sh
+# and, for the parts without Compose, helm/kind-test.sh): a stack on
+# https://localhost with Mailpit, data written to it as a person would, and the
+# same data read back. The caller sets:
 #
 #   here, work          the deploy directory; a temporary directory
 #   name, project       what messages start with; the Compose project
@@ -125,4 +126,31 @@ read_data() {
 	[ "$(grep -o '"versionNumber":[0-9]*' "$work/body" | sort -u | wc -l)" -eq 2 ] || fail "history: $(cat "$work/body")"
 	api POST /auth/login "{\"email\":\"$email\",\"password\":\"$password\"}" >/dev/null
 	grep -q '"mfaRequired":true' "$work/body" || fail "sign-in: $(cat "$work/body")"
+}
+
+# write_export: a .env export of the vault, once the worker has built it.
+write_export() {
+	delete_mail
+	api POST /auth/2fa/email/code "" "$access" >/dev/null
+	mail_text "verification code"
+	api POST /auth/reverify "{\"code\":\"$(grep -o '[0-9]\{6\}' "$work/mail" | head -1)\"}" "$access" >/dev/null
+	[ "$(status)" = 200 ] || fail "confirm it's you: $(status) $(cat "$work/body")"
+	api POST "/vaults/$vault/exports" '{"format":"env"}' "$access" "$ws" >/dev/null
+	[ "$(status)" = 202 ] || fail "export: $(status) $(cat "$work/body")"
+	export_id=$(field id)
+	for _ in $(seq 1 30); do
+		api GET "/vaults/$vault/exports" "" "$access" "$ws" >/dev/null
+		grep -q '"status":"ready"' "$work/body" && break
+		sleep 1
+	done
+	grep -q '"status":"ready"' "$work/body" || fail "the export isn't ready: $(cat "$work/body")"
+}
+
+# read_export: downloads it.
+read_export() {
+	api POST "/vaults/$vault/exports/$export_id/link" "" "$access" "$ws" >/dev/null
+	[ "$(status)" = 200 ] || fail "export link: $(status) $(cat "$work/body")"
+	link="$url/api/v1$(field path | sed 's/\\u0026/\&/g')"
+	c "$link" >"$work/export"
+	grep -q sk_before_v2 "$work/export" || fail "the export file didn't come back: $(head -c 300 "$work/export")"
 }

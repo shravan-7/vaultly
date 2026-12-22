@@ -31,6 +31,8 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}/vaultly-ci/$(printf %s "$repo" | cksum | 
 src="$cache/src"   # the copy; keeps node_modules and build caches between runs
 logs="$cache/logs"
 export GOBIN="$cache/bin"
+# Another checkout's results name its files, which no exclusion matches.
+export GOLANGCI_LINT_CACHE="$cache/golangci"
 export CI=true
 
 # from_ci REGEX: what REGEX's group matches first in ci.yml.
@@ -207,6 +209,16 @@ job_restore() {
 	"$src/deploy/backup-test.sh" "$version"
 }
 
+job_kubernetes() {
+	use_go apps/api
+	"$repo/.github/scripts/kube-tools.sh" "$GOBIN"
+	export PATH="$GOBIN:$PATH"
+	cd "$src"
+	helm lint --strict deploy/helm/vaultly -f deploy/helm/test/values.yaml --set url=https://vault.example.com
+	deploy/helm/test/refuses.sh
+	deploy/helm/kind-test.sh
+}
+
 # Its own Postgres, Redis and Mailpit on free ports, and keys for this run
 # only: nothing of the development stack is used.
 job_e2e() {
@@ -345,13 +357,13 @@ run api audit action &
 if roomy; then
 	(
 		run api-integration &
-		run restore &
+		run restore kubernetes &
 		wait
 		run e2e
 	) &
 	wait
 else
-	run api-integration restore &
+	run api-integration restore kubernetes &
 	wait
 	run e2e
 fi

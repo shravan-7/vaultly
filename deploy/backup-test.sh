@@ -57,21 +57,7 @@ write_env "$released" "$version"
 step "starting $version"
 dc up -d --wait --wait-timeout 300 --no-build --quiet-pull >/dev/null || fail "$version didn't become healthy"
 write_data
-# An export, so there's a file as well as rows.
-delete_mail
-api POST /auth/2fa/email/code "" "$access" >/dev/null
-mail_text "verification code"
-api POST /auth/reverify "{\"code\":\"$(grep -o '[0-9]\{6\}' "$work/mail" | head -1)\"}" "$access" >/dev/null
-[ "$(status)" = 200 ] || fail "confirm it's you: $(status) $(cat "$work/body")"
-api POST "/vaults/$vault/exports" '{"format":"env"}' "$access" "$ws" >/dev/null
-[ "$(status)" = 202 ] || fail "export: $(status) $(cat "$work/body")"
-export_id=$(field id)
-for _ in $(seq 1 30); do
-	api GET "/vaults/$vault/exports" "" "$access" "$ws" >/dev/null
-	grep -q '"status":"ready"' "$work/body" && break
-	sleep 1
-done
-grep -q '"status":"ready"' "$work/body" || fail "the export isn't ready: $(cat "$work/body")"
+write_export
 before=$(schema_version)
 step "wrote an account, a workspace, a secret with 2 versions and an export on $version (schema $before)"
 
@@ -106,11 +92,7 @@ dc up -d --wait --wait-timeout 300 --no-build --quiet-pull >/dev/null || fail "t
 step "restored: schema $before -> $(schema_version)"
 
 read_data
-api POST "/vaults/$vault/exports/$export_id/link" "" "$access" "$ws" >/dev/null
-[ "$(status)" = 200 ] || fail "export link: $(status) $(cat "$work/body")"
-link="$url/api/v1$(field path | sed 's/\\u0026/\&/g')"
-c "$link" >"$work/export"
-grep -q sk_before_v2 "$work/export" || fail "the export file didn't come back: $(head -c 300 "$work/export")"
+read_export
 step "the secret, its history and the export file read back, and sign-in still asks for the second factor"
 
 step "PASS"
