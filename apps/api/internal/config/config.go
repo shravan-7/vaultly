@@ -205,6 +205,11 @@ type Config struct {
 	// the comma-separated SIGNUP_ALLOWED_DOMAINS (lower-cased; empty = any).
 	SignupMode           string   `env:"SIGNUP_MODE" envDefault:"open"`
 	SignupAllowedDomains []string `env:"-"`
+
+	// ShareLinksEnabled lets people share a secret by link with someone who
+	// has no account. False: no new links, and existing ones don't open.
+	ShareLinksEnabled bool `env:"SHARE_LINKS_ENABLED" envDefault:"true"`
+
 	// EmailInviteTTLHours is how long a workspace invite link stays valid
 	// (Slice 2.5).
 	EmailInviteTTLHours int `env:"EMAIL_INVITE_TTL_HOURS" envDefault:"48"`

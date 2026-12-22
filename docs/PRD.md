@@ -1,9 +1,16 @@
 # Vaultly — Product Requirements Document
 
 **Version:** 1.2
-**Status:** Approved for Development
+**Status:** Historical: the plan as first written, not what Vaultly does today
 **Last Updated:** 2026-12-14
 **Author:** Engineering
+
+> **This describes intentions, not the product.** Parts were never built (magic
+> link sign-in, the weekly digest, personal workspaces) or were built
+> differently (Argon2id rather than bcrypt, chi rather than Gin). For what
+> Vaultly does, read [ARCHITECTURE](ARCHITECTURE.md), [API_SPEC](API_SPEC.md),
+> [SECURITY](SECURITY.md) and the [ADRs](adr/); for what's next, the
+> [milestones](MILESTONES.md) and the GitHub issues.
 
 ### Changelog
 

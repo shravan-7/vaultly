@@ -8,14 +8,14 @@ Go backend service for Vaultly. Handles authentication, vault management, secret
 
 | Aspect | Details |
 |--------|---------|
-| Language | Go 1.23+ |
-| Framework | Gin (gin-gonic/gin) |
+| Language | Go (version in `go.mod`) |
+| Router | chi (go-chi/chi/v5) |
 | Database | PostgreSQL 17 with pgx/v5 driver |
 | SQL Codegen | sqlc (type-safe queries from SQL) |
 | Migrations | golang-migrate/migrate |
 | Job Queue | asynq with Redis backend |
-| Email | Resend (resend-go) |
-| Storage | AWS S3 (aws-sdk-go-v2) |
+| Email | Any SMTP server, or Resend |
+| Export storage | A local directory, or an S3-compatible bucket |
 | Logging | uber-go/zap |
 
 ---
@@ -25,33 +25,28 @@ Go backend service for Vaultly. Handles authentication, vault management, secret
 ```
 apps/api/
 ├── cmd/
-│   ├── api/          # HTTP server entrypoint
-│   └── worker/       # Background job consumer entrypoint
+│   ├── api/          # HTTP server
+│   ├── worker/       # Background jobs
+│   ├── migrate/      # Migrations, database roles, backup and restore
+│   └── seed/         # Demo data
 ├── internal/
 │   ├── api/
-│   │   ├── handler/      # chi HTTP handlers
-│   │   ├── middleware/   # Auth, RBAC, rate limiting, CORS
+│   │   ├── handler/      # HTTP handlers
+│   │   ├── middleware/   # Auth, workspace, rate limiting, CORS
 │   │   ├── router/       # Route registration
+│   │   ├── swagger/      # openapi.yaml
 │   │   └── dto/          # Request/response structs
-│   ├── service/          # Business logic layer
-│   ├── repository/       # Data access layer (sqlc + hand-written)
-│   ├── domain/           # Core types, enums, domain errors
-│   ├── worker/
-│   │   ├── tasks/        # asynq task definitions & handlers
-│   │   └── scheduler/    # Cron job registrations
-│   ├── email/
-│   │   ├── templates/    # HTML email templates
-│   │   └── sender.go
-│   ├── storage/          # S3 upload/download/presign
-│   ├── crypto/           # AES-256-GCM encryption helpers
-│   └── config/           # Config struct (env-tag loader)
-├── pkg/                  # Shared utilities (errors, logger, pagination)
-├── migrations/           # Database migration files
-├── sqlc/
-│   ├── sqlc.yaml
-│   └── queries/          # SQL query files per domain
-└── tests/
-    └── integration/      # testcontainers-based tests
+│   ├── service/          # Business logic, and the ports it needs
+│   ├── repository/       # postgres/ (over sqlc) and mock/
+│   ├── jobs/             # Job types, queues and handlers
+│   ├── mail/             # Email templates and senders
+│   ├── export/           # Vault export files (local or S3)
+│   ├── crypto/           # AES-256-GCM and the master key ring
+│   └── config/           # Settings from the environment
+├── pkg/                  # Errors, logger, pagination, responses
+├── migrations/           # Database migrations
+├── sqlc/queries/         # SQL query files
+└── tests/integration/    # Tests against real Postgres and Redis
 ```
 
 ---
@@ -60,7 +55,7 @@ apps/api/
 
 ### Prerequisites
 
-- Go 1.23+
+- Go (version in `go.mod`)
 - PostgreSQL 17
 - Redis 7.4
 - golang-migrate (`migrate`)
@@ -88,15 +83,13 @@ Key environment variables:
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | PostgreSQL connection string |
-| `REDIS_ADDR` | Yes | Redis address (e.g., `localhost:6379`) |
+| `REDIS_URL` | Yes | Redis connection string |
 | `VAULT_MASTER_KEY` | Yes | 32-byte hex key for secret encryption |
 | `JWT_PRIVATE_KEY` | Yes | Base64-encoded RSA private key |
 | `JWT_PUBLIC_KEY` | Yes | Base64-encoded RSA public key |
-| `RESEND_API_KEY` | Yes | Resend API key for emails |
-| `AWS_ACCESS_KEY_ID` | Yes | AWS access key for S3 |
-| `AWS_SECRET_ACCESS_KEY` | Yes | AWS secret key for S3 |
-| `AWS_REGION` | Yes | AWS region for S3 |
-| `AWS_S3_BUCKET` | Yes | S3 bucket name for exports |
+| `APP_CORS_ORIGINS` | Yes | The web app's origin (e.g., `http://localhost:3000`) |
+
+Email goes to Mailpit and exports to a local directory unless you change them.
 
 For all environment variables, see [docs/ENV_VARS.md](../../docs/ENV_VARS.md).
 
@@ -181,7 +174,7 @@ from `apps/api/`). They require these CLIs on your PATH:
 ## Architecture Layers
 
 ```
-Handler ( Gin HTTP handlers )
+Handler ( chi HTTP handlers )
     ↓
 Service ( Business logic, RBAC, encryption )
     ↓
@@ -193,7 +186,6 @@ PostgreSQL
 - **Handlers**: Thin HTTP layer — parse request, call service, write response
 - **Services**: Core business logic — permissions, encryption, audit logging
 - **Repositories**: Data access — type-safe SQL queries via sqlc
-- **Domain**: Shared types, enums, and error definitions
 
 ---
 
@@ -210,21 +202,8 @@ WebSocket endpoint. See
 
 The worker processes jobs from Redis queues using asynq.
 
-**Job queues:**
-
-| Queue | Priority | Jobs |
-|-------|----------|------|
-| `critical` | 5 | Magic links, OTP emails, email verification, invites |
-| `default` | 1 | Access request notifications, expiry warnings |
-| `low` | 1 | Weekly digest, exports, CSV exports, cleanup |
-
-**Cron jobs:**
-
-- `0 0 * * *` — Transition expired secrets to `expired` status
-- `0 2 * * *` — Purge soft-deleted secrets past retention window
-- `0 8 * * 1` — Send weekly team digest emails
-- `*/5 * * * *` — Refresh `workspace_usage` materialized view
-- `*/1 * * * *` — Revoke expired TTL grants
+See [ARCHITECTURE.md §5](../../docs/ARCHITECTURE.md#5-worker--background-jobs)
+for the queues, jobs and schedules.
 
 ---
 

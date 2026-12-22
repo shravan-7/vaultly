@@ -8,7 +8,7 @@ Next.js 16 frontend for Vaultly. Provides vault management, secret viewing, acce
 
 | Aspect           | Details                        |
 | ---------------- | ------------------------------ |
-| Framework        | Next.js 15 (App Router)        |
+| Framework        | Next.js 16 (App Router)        |
 | Language         | TypeScript                     |
 | Styling          | TailwindCSS + shadcn/ui        |
 | State Management | Zustand (client state)         |
@@ -36,14 +36,14 @@ apps/web/
 │   │   ├── access-requests/
 │   │   ├── admin/
 │   │   └── settings/
-│   ├── share/[token]/        # Public share link viewer
-│   └── api/                  # Next.js API routes (OAuth proxy)
+│   └── share/[token]/        # Public share link viewer
 ├── components/
-│   ├── ui/                   # shadcn/ui primitives
-│   └── features/             # Domain-specific components
+│   ├── app/                  # Shared building blocks
+│   └── vaults/, secrets/, …  # One folder per area
 ├── lib/
-│   ├── api.ts                # Axios instance + interceptors
-│   └── store/                # Zustand stores
+│   ├── auth/                 # Session: tokens, refresh, interceptors
+│   └── vaults/, secrets/, …  # Query hooks and helpers per area
+├── services/                 # API calls (Axios)
 ├── hooks/                    # Custom React hooks
 ├── types/                    # Shared TypeScript types
 └── proxy.ts                  # Auth guard (middleware)
@@ -74,14 +74,8 @@ cp .env.local.example .env.local
 # Edit .env.local with your configuration
 ```
 
-Required environment variables:
-
-| Variable                             | Description                                    |
-| ------------------------------------ | ---------------------------------------------- |
-| `NEXT_PUBLIC_API_URL`                | API server URL (e.g., `http://localhost:8080`) |
-| `NEXT_PUBLIC_APP_URL`                | Frontend URL (e.g., `http://localhost:3000`)   |
-| `NEXT_PUBLIC_GOOGLE_OAUTH_CLIENT_ID` | Google OAuth client ID                         |
-| `NEXT_PUBLIC_GITHUB_OAUTH_CLIENT_ID` | GitHub OAuth client ID                         |
+The defaults work with a local API: `NEXT_PUBLIC_API_URL` is
+`http://localhost:8080/api/v1`. OAuth needs nothing here; the API runs it.
 
 3. **Run the development server**
 
@@ -109,7 +103,7 @@ The app will be available at http://localhost:3000.
 
 ### App Router Structure
 
-Next.js 15 uses route groups to organize layouts:
+Next.js uses route groups to organize layouts:
 
 - **(marketing)**: Public pages with marketing layout (nav + footer). Server Components for SEO.
 - **(auth)**: Signin/signup pages with centered card layout.
@@ -192,11 +186,8 @@ export default function VaultDetail() {
 
 ### Zustand Stores
 
-Located in `lib/store/`:
-
-- `authStore.ts` — User session, access token, logout
-- `workspaceStore.ts` — Current workspace, member list
-- `uiStore.ts` — Sidebar state, modals, toasts
+- `lib/auth/store.ts` — session: user and access token; use `useSession()`
+- `lib/workspace/store.ts` — the chosen workspace
 
 ### TanStack Query
 
@@ -286,23 +277,22 @@ These stay in sync with the backend API spec.
 
 ### Public Pages
 
-| Route            | Purpose                           |
-| ---------------- | --------------------------------- |
-| `/`              | Homepage with features overview   |
-| `/signin`        | Email/password, OAuth, magic link |
-| `/signup`        | New user signup                   |
-| `/share/[token]` | Public share link viewer          |
+| Route            | Purpose                         |
+| ---------------- | ------------------------------- |
+| `/`              | Homepage with features overview |
+| `/signin`        | Email/password, OAuth, SSO      |
+| `/signup`        | New user signup                 |
+| `/share/[token]` | Public share link viewer        |
 
 ### App Pages (authenticated)
 
-| Route                      | Purpose                             |
-| -------------------------- | ----------------------------------- |
-| `/dashboard`               | Dashboard with recent activity      |
-| `/vaults`                  | Vault list and search               |
-| `/vaults/[id]`             | Vault detail with secrets           |
-| `/vaults/[id]/secrets/new` | Create new secret                   |
-| `/access-requests`         | My access requests                  |
-| `/audit-log`               | Audit log viewer (filtered by role) |
-| `/admin`                   | Admin dashboard                     |
-| `/admin/access-requests`   | Approve/reject requests             |
-| `/settings/*`              | Profile, 2FA, workspace, members    |
+| Route                      | Purpose                                |
+| -------------------------- | -------------------------------------- |
+| `/dashboard`               | Dashboard with recent activity         |
+| `/vaults`                  | Vault list and search                  |
+| `/vaults/[id]`             | Vault detail with secrets              |
+| `/vaults/[id]/secrets/new` | Create new secret                      |
+| `/access-requests`         | My access requests                     |
+| `/audit-log`               | Audit log viewer (filtered by role)    |
+| `/admin`                   | Instance admin: users, audit, settings |
+| `/settings/*`              | Profile, 2FA, workspace, members       |

@@ -160,11 +160,12 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [signupMode, setupRequired, signupDomainsRestricted]
+                    required: [signupMode, setupRequired, signupDomainsRestricted, shareLinksEnabled]
                     properties:
                       signupMode: { type: string, enum: [open, invite, closed] }
                       setupRequired: { type: boolean }
                       signupDomainsRestricted: { type: boolean }
+                      shareLinksEnabled: { type: boolean, description: "Whether secrets can be shared by link on this instance." }
   /api/v1/auth/register:
     post:
       tags: [Auth]
@@ -3548,7 +3549,7 @@ paths:
       tags: [Share links]
       operationId: createShareLink
       summary: Share a secret's current version
-      description: The token (and path) is returned only here; only its hash is stored.
+      description: The token (and path) is returned only here; only its hash is stored. Refused with 403 `feature_disabled` when the instance has share links turned off.
       security:
         - bearerAuth: []
       requestBody:

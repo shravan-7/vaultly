@@ -78,6 +78,7 @@ export interface InstanceSettings {
   signupMode: "open" | "invite" | "closed";
   signupDomains: string[];
   signInProviders: string[];
+  shareLinksEnabled: boolean;
   mail: { driver: string; fromAddress: string; fromName: string; smtpServer?: string };
   exportStorage: string;
   exportBucket?: string;

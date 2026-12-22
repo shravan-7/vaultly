@@ -23,8 +23,7 @@
    - 3.10 [Worker & Queues (asynq)](#310-worker--queues-asynq)
    - 3.11 [Rate Limiting](#311-rate-limiting)
    - 3.11a [Signup](#311a-signup-adr-056)
-   - 3.12 [TOTP / 2FA](#312-totp--2fa)
-   - 3.13 [Feature Flags](#313-feature-flags)
+   - 3.11b [Share links](#311b-share-links)
 4. [Web (Next.js) Variables](#4-web-nextjs-variables)
    - 4.1 [API Connection](#41-api-connection)
    - 4.2 [OAuth (Client-side)](#42-oauth-client-side)
@@ -81,12 +80,7 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 | ------------------------------ | -------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_ENV`                      | `string` | Yes      | —       | Runtime environment. One of: `development`, `staging`, `production`. Controls log format (pretty vs JSON) and certain security defaults.                                              |
 | `APP_PORT`                     | `int`    | No       | `8080`  | Port the HTTP server listens on.                                                                                                                                                      |
-| `APP_BASE_URL`                 | `string` | Yes      | —       | Publicly reachable base URL of the API, no trailing slash. Used to construct callback URLs and email links. Example: `http://localhost:8080` (dev), `https://api.vaultly.com` (prod). |
 | `APP_CORS_ORIGINS`             | `string` | Yes      | —       | Comma-separated list of allowed CORS origins. Required — credentials mode is on, so the allowlist is security-critical and has no implicit default. Example: `http://localhost:3000,https://vaultly.com`.                   |
-| `APP_LOG_LEVEL`                | `string` | No       | `info`  | Zap log level. One of: `debug`, `info`, `warn`, `error`.                                                                                                                              |
-| `APP_READ_TIMEOUT_SECONDS`     | `int`    | No       | `30`    | HTTP server read timeout in seconds.                                                                                                                                                  |
-| `APP_WRITE_TIMEOUT_SECONDS`    | `int`    | No       | `30`    | HTTP server write timeout in seconds.                                                                                                                                                 |
-| `APP_SHUTDOWN_TIMEOUT_SECONDS` | `int`    | No       | `15`    | Graceful shutdown timeout in seconds.                                                                                                                                                 |
 | `TRUSTED_PROXIES`              | `string` | No       | loopback (`127.0.0.0/8, ::1/128`) | Comma-separated list of IPs/CIDRs trusted to set `X-Forwarded-For` (used by `ClientIP` for audit IP recording). Set to your reverse proxy's address behind a load balancer. A bad entry fails fast at startup. See ADR-020. |
 
 ---
@@ -236,9 +230,6 @@ The API queues emails; the worker sends them with `MAIL_DRIVER`: any SMTP server
 | `RESEND_API_KEY`               | `string` | Yes\*    | —         | Resend API key. Obtain from resend.com/api-keys. \*Required by the worker when `MAIL_DRIVER=resend`; the API never needs it.  |
 | `EMAIL_FROM_ADDRESS`           | `string` | No       | `no-reply@vaultly.localhost` | The `From` address for all outgoing emails: a bare address, no display name. Outside development it must be a real address (with Resend, a sender verified in your account); the default is refused. Example: `noreply@vaultly.com`. |
 | `EMAIL_FROM_NAME`              | `string` | No       | `Vaultly` | Display name shown alongside the from address. Example: `Vaultly Security`.                                                   |
-| `EMAIL_MAGIC_LINK_TTL_MINUTES` | `int`    | No       | `15`      | Expiry window for magic link tokens in minutes.                                                                               |
-| `EMAIL_OTP_TTL_MINUTES`        | `int`    | No       | `10`      | Expiry window for email OTP codes in minutes.                                                                                 |
-| `EMAIL_OTP_MAX_ATTEMPTS`       | `int`    | No       | `5`       | Maximum failed OTP verification attempts before a 15-minute lockout.                                                          |
 | `EMAIL_INVITE_TTL_HOURS`       | `int`    | No       | `48`      | Expiry window for workspace invite links in hours.                                                                            |
 
 ---
@@ -266,13 +257,12 @@ Exports are built by the worker and downloaded through the API (local storage) o
 | -------------------------------- | -------- | -------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
 | `WORKER_CONCURRENCY`             | `int`    | No       | `10`          | Number of concurrent asynq worker goroutines. Increase if the worker is CPU/IO bound on large export jobs. |
 | `WORKER_QUEUE_DEFAULT_PRIORITY`  | `int`    | No       | `1`           | Priority weight for the `default` asynq queue.                                                             |
-| `WORKER_QUEUE_CRITICAL_PRIORITY` | `int`    | No       | `5`           | Priority weight for the `critical` asynq queue (used for auth emails — magic link, OTP, verification).     |
-| `WORKER_QUEUE_LOW_PRIORITY`      | `int`    | No       | `1`           | Priority weight for the `low` asynq queue (used for weekly digests, CSV exports).                          |
+| `WORKER_QUEUE_CRITICAL_PRIORITY` | `int`    | No       | `5`           | Priority weight for the `critical` asynq queue (emails).     |
+| `WORKER_QUEUE_LOW_PRIORITY`      | `int`    | No       | `1`           | Priority weight for the `low` asynq queue (purges and vault exports).                          |
 | `WORKER_TASK_RETENTION_HOURS`    | `int`    | No       | `24`          | How long asynq retains completed/failed task records in Redis for inspection.                              |
 | `CRON_EXPIRY_CHECK_SCHEDULE`     | `string` | No       | `0 0 * * *`   | Cron expression for the daily secret expiry check (00:00 UTC by default).                                  |
 | `CRON_VAULT_ACCESS_SCHEDULE`     | `string` | No       | `* * * * *`   | Cron expression for the grant expiry job (every minute by default): warns of grants ending within the hour, expires the ones that ran out (ADR-046). |
 | `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) share links that ended over 30 days ago (ADR-036), notifications over 90 days old (Slice 10.1, ADR-073), webhook deliveries over 30 days old (Slice 10.2, ADR-074), audit entries older than `AUDIT_RETENTION_DAYS` if it's set (Slice 10.4, ADR-076), and secrets in the trash longer than `TRASH_RETENTION_DAYS` (Slice 6.5, ADR-059). |
-| `CRON_DIGEST_SCHEDULE`           | `string` | No       | `0 8 * * 1`   | Cron expression for the weekly team digest email (Monday 08:00 UTC by default).                            |
 | `TRASH_RETENTION_DAYS`           | `int`    | No       | `30`          | Days a secret stays in the trash, restorable, before the nightly purge deletes it for good with its versions and share links (Slice 6.5). 1–3650; the database function refuses under a day. |
 | `AUDIT_RETENTION_DAYS`           | `int`    | No       | `0`           | Days audit entries are kept before the nightly purge deletes them for good; `0` keeps them forever (Slice 10.4, ADR-076). Otherwise 30–36500; the database function refuses under 30. Doesn't touch the instance audit log. |
 | `AUDIT_STREAM_URL`               | `string` | No       | —             | Where the worker sends every audit entry (Slice 10.4, ADR-076): `https://…` or `http://…` gets JSON lines by `POST`, `syslog+tls://host[:6514]` gets RFC 5424 messages over TLS. Empty: nowhere. Use `http://` only inside a network you trust. |
@@ -336,25 +326,11 @@ Who may create an account, by password or Google/GitHub. On an instance with no 
 
 ---
 
-### 3.12 TOTP / 2FA
+### 3.11b Share links
 
-| Variable                 | Type     | Required | Default   | Description                                                                                                    |
-| ------------------------ | -------- | -------- | --------- | -------------------------------------------------------------------------------------------------------------- |
-| `TOTP_ISSUER`            | `string` | No       | `Vaultly` | Issuer name shown in authenticator apps (e.g. Google Authenticator, Authy) alongside the user's account entry. |
-| `TOTP_BACKUP_CODE_COUNT` | `int`    | No       | `8`       | Number of single-use backup codes generated when a user enables TOTP.                                          |
-
----
-
-### 3.13 Feature Flags
-
-Feature flags allow individual auth methods and non-critical features to be toggled without a code change. All default to `true` in development.
-
-| Variable                  | Type   | Required | Default | Description                                                                                                                                                      |
-| ------------------------- | ------ | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FEATURE_MAGIC_LINK`      | `bool` | No       | `true`  | Enable magic link (passwordless email) auth.                                                                                                                     |
-| `FEATURE_2FA_TOTP`        | `bool` | No       | `true`  | Enable TOTP 2FA setup and verification.                                                                                                                          |
-| `FEATURE_2FA_EMAIL_OTP`   | `bool` | No       | `true`  | Enable email OTP as a 2FA method and TOTP fallback.                                                                                                              |
-| `FEATURE_CROSS_ORG_SHARE` | `bool` | No       | `true`  | Enable cross-org share link generation. When `false`, the share link creation endpoint returns `501`.                                                            |
+| Variable              | Type   | Required | Default | Description |
+| --------------------- | ------ | -------- | ------- | ----------- |
+| `SHARE_LINKS_ENABLED` | `bool` | No       | `true`  | Whether a secret can be shared by link with someone who has no account. `false`: creating a link answers `403 feature_disabled`, and existing links answer as expired. People can still list and revoke them; they open again if this is turned back on, unless they've expired or been revoked. |
 
 ---
 
@@ -365,7 +341,6 @@ Feature flags allow individual auth methods and non-critical features to be togg
 | Variable              | Type     | Required | Default               | Visible in browser | Description                                                                                                                                                                                                                         |
 | --------------------- | -------- | -------- | --------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_API_URL` | `string` | No       | `http://localhost:8080/api/v1` | **Yes** (build time) | Base URL of the Go API, used by client components for Axios requests. The container image builds with `/api/v1`: the browser calls the API on its own origin through the reverse proxy, so one image serves any domain (Slice 6.3). Set it only for development or a build whose API lives on another origin. |
-| `API_URL_INTERNAL`    | `string` | No       | `NEXT_PUBLIC_API_URL` | No                 | Internal URL of the Go API used by server components and middleware (useful when running in Docker where `localhost` doesn't resolve correctly). Example: `http://api:8080/api/v1`. Falls back to `NEXT_PUBLIC_API_URL` if not set. |
 
 ---
 
@@ -379,9 +354,6 @@ None. "Continue with Google" is a link to the API (`NEXT_PUBLIC_API_URL`), which
 
 | Variable                          | Type     | Required | Default   | Visible in browser | Description                                                                                                                             |
 | --------------------------------- | -------- | -------- | --------- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_APP_NAME`            | `string` | No       | `Vaultly` | **Yes**            | Application name used in page titles, email previews, and UI copy.                                                                      |
-| `NEXT_PUBLIC_APP_URL`             | `string` | Yes      | —         | **Yes**            | Publicly reachable URL of the Next.js app. Used for constructing share link preview URLs and OG tags. Example: `http://localhost:3000`. |
-| `NEXT_PUBLIC_ENABLE_MAGIC_LINK`   | `bool`   | No       | `true`    | **Yes**            | Controls whether the magic link tab is shown on the login page.                                                                         |
 | `APP_WEB_URL`                     | `string` | No       | `http://localhost:3000` | No (server) | The instance's public URL (the variable the API uses for links in emails). Read when the server runs; robots.txt and the sitemap use it. |
 | `SOURCE_URL`                      | `string` | No       | this repository | No (server)  | Where the app's "Source code" links point (AGPL §13, ADR-056). Read when the server runs, not at build time. An operator running a changed Vaultly sets it to their source. Must be an http(s) URL; anything else falls back to the default. |
 
@@ -395,12 +367,7 @@ Quick reference — all variables, their service, and whether they are required.
 | ------------------------------------ | ----------- | -------- |
 | `APP_ENV`                            | api, worker | ✅       |
 | `APP_PORT`                           | api         | ❌       |
-| `APP_BASE_URL`                       | api, worker | ✅       |
 | `APP_CORS_ORIGINS`                   | api         | ✅       |
-| `APP_LOG_LEVEL`                      | api, worker | ❌       |
-| `APP_READ_TIMEOUT_SECONDS`           | api         | ❌       |
-| `APP_WRITE_TIMEOUT_SECONDS`          | api         | ❌       |
-| `APP_SHUTDOWN_TIMEOUT_SECONDS`       | api         | ❌       |
 | `TRUSTED_PROXIES`                    | api         | ❌       |
 | `DATABASE_URL`                       | api, worker | ✅       |
 | `DATABASE_MAX_OPEN_CONNS`            | api, worker | ❌       |
@@ -446,12 +413,10 @@ Quick reference — all variables, their service, and whether they are required.
 | `SMTP_ALLOW_INSECURE`                | api, worker | ❌       |
 | `SIGNUP_MODE`                        | api         | ❌       |
 | `SIGNUP_ALLOWED_DOMAINS`             | api         | ❌       |
+| `SHARE_LINKS_ENABLED`                | api         | ❌       |
 | `RESEND_API_KEY`                     | worker      | ✅\*     |
 | `EMAIL_FROM_ADDRESS`                 | worker      | ❌       |
 | `EMAIL_FROM_NAME`                    | worker      | ❌       |
-| `EMAIL_MAGIC_LINK_TTL_MINUTES`       | api         | ❌       |
-| `EMAIL_OTP_TTL_MINUTES`              | api         | ❌       |
-| `EMAIL_OTP_MAX_ATTEMPTS`             | api         | ❌       |
 | `EMAIL_INVITE_TTL_HOURS`             | api         | ❌       |
 | `EXPORT_STORAGE`                     | api, worker | ❌       |
 | `EXPORT_DIR`                         | api, worker | ❌*      |
@@ -478,7 +443,6 @@ Quick reference — all variables, their service, and whether they are required.
 | `AUDIT_STREAM_HEADER`                | worker      | ❌       |
 | `AUDIT_STREAM_CA_FILE`               | worker      | ❌       |
 | `WEBHOOK_ALLOWED_NETWORKS`           | api, worker | ❌       |
-| `CRON_DIGEST_SCHEDULE`               | worker      | ❌       |
 | `RATE_LIMIT_USER_RPM`                | api         | ❌       |
 | `RATE_LIMIT_FREE_RPM` (deprecated)   | api, worker | ❌       |
 | `RATE_LIMIT_AUTH_RPM`                | api         | ❌       |
@@ -487,25 +451,15 @@ Quick reference — all variables, their service, and whether they are required.
 | `LOGIN_MAX_FAILED_ATTEMPTS`          | api         | ❌       |
 | `LOGIN_LOCKOUT_MINUTES`              | api         | ❌       |
 | `RATE_LIMIT_WS_CONNECTIONS`          | api         | ❌       |
-| `TOTP_ISSUER`                        | api         | ❌       |
-| `TOTP_BACKUP_CODE_COUNT`             | api         | ❌       |
-| `FEATURE_MAGIC_LINK`                 | api         | ❌       |
-| `FEATURE_2FA_TOTP`                   | api         | ❌       |
-| `FEATURE_2FA_EMAIL_OTP`              | api         | ❌       |
-| `FEATURE_CROSS_ORG_SHARE`            | api         | ❌       |
 | `WORKER_HEALTH_ADDR`                 | worker      | ❌       |
 | `API_METRICS_ADDR`                   | api         | ❌       |
 | `WORKER_METRICS_ADDR`                | worker      | ❌       |
 | `OTEL_*`                             | api, worker | ❌       |
 | `NEXT_PUBLIC_API_URL`                | web         | ❌       |
 | `APP_WEB_URL`                        | web         | ❌       |
-| `API_URL_INTERNAL`                   | web         | ❌       |
-| `NEXT_PUBLIC_APP_NAME`               | web         | ❌       |
-| `NEXT_PUBLIC_APP_URL`                | web         | ✅       |
 | `SOURCE_URL`                         | web         | ❌       |
-| `NEXT_PUBLIC_ENABLE_MAGIC_LINK`      | web         | ❌       |
 
-\*Required only when the corresponding feature flag is enabled.
+\*Required only with the driver or feature that uses it.
 
 ---
 
@@ -524,7 +478,7 @@ The Compose stack in `deploy/` (Slice 6.3) is configured by one file, `deploy/.e
 | `VAULT_MASTER_KEY`, `VAULT_MASTER_KEYS`, `VAULT_MASTER_KEY_ID` | Passed to the API, the worker and `migrate` (which uses them for `rotate-keys`). |
 | `VAULTLY_VERSION`, `VAULTLY_IMAGE_PREFIX` | Which images to run (`vaultly-api:local` etc., built from the checkout, by default). |
 
-The others (`JWT_*`, email, signup, OAuth client ids, `SOURCE_URL`, rate limits) are the variables above, passed through.
+The others (`JWT_*`, email, signup, share links, OAuth client ids, `SOURCE_URL`, rate limits) are the variables above, passed through.
 
 ---
 

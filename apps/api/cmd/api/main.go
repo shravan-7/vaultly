@@ -196,7 +196,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		WithTwoFactor(svcs.twoFactor).WithSignInNotices(svcs.sessionList)
 	return router.Handlers{
 		Health:        handler.NewHealthHandler(db, rdb),
-		Instance:      handler.NewInstanceHandler(svcs.signup),
+		Instance:      handler.NewInstanceHandler(svcs.signup, cfg.ShareLinksEnabled),
 		User:          userHandler,
 		TwoFactor:     handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
 		Reverify:      handler.NewReverifyHandler(svcs.reverify),
@@ -538,7 +538,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 		shares: service.NewShareService(&service.ShareDeps{
 			Links: shareLinks, Secrets: secretStore, Vaults: vaultStore, Cipher: cipher,
 			Unlocks: shareunlock.NewRedisStore(rdb.Client), Throttle: ratelimit.NewRedisLoginThrottle(rdb.Client),
-			Audit: auditStore, Tx: transactor, Mailer: outbox, Log: log,
+			Audit: auditStore, Tx: transactor, Mailer: outbox, Log: log, Disabled: !cfg.ShareLinksEnabled,
 		}),
 	}
 }

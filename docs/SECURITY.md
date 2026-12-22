@@ -218,15 +218,6 @@ OAuth sign-in stores no provider tokens (ADR-053, ADR-054, ADR-072).
 
 **Client IP & trusted proxies:** the recorded IP comes from the `realip` middleware (`internal/api/middleware/realip.go`), which honors `X-Forwarded-For` **only** from the addresses in `TRUSTED_PROXIES` (loopback-only by default). A request that is not from a trusted proxy has its `X-Forwarded-For` ignored, so a client cannot spoof its address to populate the audit field. Set `TRUSTED_PROXIES` to your reverse proxy's address when deployed behind one (see ADR-020).
 
-### 3.3 Magic Link Token
-
-| Property   | Value                                                             |
-| ---------- | ----------------------------------------------------------------- |
-| Format     | `crypto/rand` 32 bytes, hex-encoded, signed with HMAC-SHA256      |
-| TTL        | 15 minutes (`EMAIL_MAGIC_LINK_TTL_MINUTES`)                       |
-| Single-use | Yes — token marked used on first successful verification          |
-| Storage    | SHA-256 hash stored in a short-lived Redis key; not in PostgreSQL |
-
 ### 3.4 Invite Token
 
 | Property   | Value                                                                                   |
@@ -566,7 +557,7 @@ SHA-256 is used (rather than bcrypt) for share link tokens because:
 
 ### 5.2 Access Control Layers
 
-A share link access attempt must pass **all** of the following checks before the decrypted secret is returned:
+The operator can turn share links off for the whole instance with `SHARE_LINKS_ENABLED=false`: none can be created, and every existing link answers as expired. With them on, an access attempt must pass **all** of the following checks before the decrypted secret is returned:
 
 1. **Token exists:** `token_hash` found in `share_links`.
 2. **Not revoked:** `revoked_at IS NULL`.

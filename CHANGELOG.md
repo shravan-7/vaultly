@@ -15,6 +15,21 @@ refuses a tag without one.
 
 **Breaking configuration changes:** none.
 
+### Added
+
+- `SHARE_LINKS_ENABLED=false` turns share links off for the whole instance: no
+  new ones, and links already sent stop opening. They can still be listed and
+  revoked. On by default. `ENV_VARS.md` used to describe a
+  `FEATURE_CROSS_ORG_SHARE` that did this; nothing ever read it, so if you set
+  it, set this instead.
+
+### Removed
+
+- Documentation of settings and features that never existed: 19 environment
+  variables nothing read (`FEATURE_*`, `TOTP_*`, `APP_BASE_URL`,
+  `APP_LOG_LEVEL`, the `APP_*_TIMEOUT_SECONDS` and others), magic link sign-in
+  and the weekly digest. Removing them from your `.env` changes nothing.
+
 ## [0.6.1] - 2026-12-22
 
 **Breaking configuration changes:** none. The application is the same as

@@ -67,6 +67,7 @@ function Settings({ settings: s }: { settings: InstanceSettings }) {
       s.signupMode + (s.signupDomains.length > 0 ? ` (${s.signupDomains.join(", ")})` : ""),
     ],
     ["Sign-in", s.signInProviders.join(", ")],
+    ["Share links", s.shareLinksEnabled ? "on" : "off: none can be created or opened"],
     ...(s.oidc
       ? ([
           [

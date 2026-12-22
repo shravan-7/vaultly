@@ -39,10 +39,7 @@ app/
 ├── share/[token]/         # Public — Server Component
 │   └── page.tsx           # Share link viewer
 │
-└── api/                   # Next.js API routes (server-side)
-    └── auth/
-        ├── google/callback/route.ts  # OAuth proxy → Go API
-        └── github/callback/route.ts
+└── healthz/route.ts       # Health check
 ```
 
 ### Route Groups
@@ -121,13 +118,10 @@ It gates routes: authenticated users are redirected away from `/signin`/`/signup
 unauthenticated users are redirected away from protected routes. Real session
 enforcement happens client-side (above) and at the API.
 
-### OAuth Callback Flow
+### OAuth
 
-1. Browser redirects to `https://accounts.google.com/o/oauth2/v2/auth`
-2. Google redirects back to `http://localhost:3000/api/auth/google/callback?code=...`
-3. Next.js API route exchanges code with Go API (avoiding CORS issues)
-4. Go API returns tokens; Next.js sets HttpOnly cookies
-5. Browser redirects to authenticated app
+The API runs the whole flow (ADR-053): "Continue with Google" links to it, and it
+redirects back to `/oauth/[provider]`.
 
 ---
 
@@ -138,7 +132,7 @@ enforcement happens client-side (above) and at the API.
 Used for:
 
 - **Session store** — current user + access token; internal to `lib/auth/`, consumed via `useSession()` (not imported directly)
-- **UI store** — Modals, sidebars, theme
+- **Workspace store** — the chosen workspace (`lib/workspace/store.ts`)
 
 ### TanStack Query (React Query)
 
@@ -217,7 +211,7 @@ Prefix conventions:
 Key variables:
 
 - `NEXT_PUBLIC_API_URL` — Go API base URL
-- `NEXT_PUBLIC_APP_URL` — Frontend base URL
+- `APP_WEB_URL` — the site's own public URL (read at run time)
 
 ---
 

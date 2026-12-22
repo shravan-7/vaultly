@@ -11,6 +11,8 @@ export interface InstanceInfo {
   setupRequired: boolean;
   /** Only some email domains may sign up (the list isn't disclosed). */
   signupDomainsRestricted: boolean;
+  /** Secrets can be shared by link (SHARE_LINKS_ENABLED). */
+  shareLinksEnabled: boolean;
 }
 
 export const instanceService = {

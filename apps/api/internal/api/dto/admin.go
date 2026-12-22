@@ -62,6 +62,7 @@ type InstanceSettingsResponse struct {
 	SignupMode         string               `json:"signupMode"`
 	SignupDomains      []string             `json:"signupDomains"`
 	SignInProviders    []string             `json:"signInProviders"`
+	ShareLinksEnabled  bool                 `json:"shareLinksEnabled"`
 	Mail               InstanceMailSettings `json:"mail"`
 	ExportStorage      string               `json:"exportStorage"`
 	ExportBucket       string               `json:"exportBucket,omitempty"`

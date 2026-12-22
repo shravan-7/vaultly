@@ -24,6 +24,8 @@ vi.mock("@/lib/secrets/hooks", () => {
     useSecret: vi.fn(),
   };
 });
+let sharingOn = true;
+vi.mock("@/lib/shares/hooks", () => ({ useShareLinksEnabled: () => sharingOn }));
 vi.mock("@/components/shares/share-dialog", () => ({
   ShareDialog: function Dialog({ open }: { open: boolean }) {
     const [link] = useState(() => `link ${Math.random()}`);
@@ -115,6 +117,14 @@ describe("secret page controls by role", () => {
       restore: false,
       shareLinks: true,
     });
+  });
+
+  it("nobody can share with share links off, but existing ones stay listed", () => {
+    sharingOn = false;
+    const shown = controlsFor("owner");
+    sharingOn = true;
+    expect(shown.share).toBe(false);
+    expect(shown.shareLinks).toBe(true);
   });
 
   it("a viewer sees no reveal, edit, share or trash control", () => {

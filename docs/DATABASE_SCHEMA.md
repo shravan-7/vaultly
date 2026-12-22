@@ -140,7 +140,7 @@ CREATE INDEX users_deleted_at_idx ON users (deleted_at);
 **Notes:**
 
 - `email` uses `CITEXT` so lookups are case-insensitive without explicit `LOWER()` calls.
-- `password_hash` is NULL for users who signed up via OAuth or magic link only.
+- `password_hash` is NULL for users who signed up through a provider (Google, GitHub or single sign-on) only.
 - `totp_secret_enc` stores the TOTP secret encrypted with the master key — it is never stored plaintext.
 - `kind` (000040) is `person` or `service` (Slice 8.1, ADR-065). A service account has no password (`users_service_no_password_chk`), an address under `service-accounts.vaultly.invalid`, and is verified at creation. Lookups by email find people only.
 - A deleted account is a tombstone (Slice 7.2, ADR-062): `deleted_at` is set, `email` is emptied, `full_name` becomes "Deleted user", and the password and two-factor columns are cleared. The row stays so vaults, secrets, versions and share links keep their `created_by`; the partial unique index lets the address register again.

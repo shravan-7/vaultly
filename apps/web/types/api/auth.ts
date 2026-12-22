@@ -75,13 +75,6 @@ export interface VerifyEmailRequest {
 }
 
 /**
- * Magic link request.
- */
-export interface MagicLinkRequest {
-  email: string;
-}
-
-/**
  * 2FA TOTP verify request.
  */
 export interface TwoFactorVerifyRequest {

@@ -9,7 +9,7 @@ The API service (`apps/api/`) is a Go backend (version in `go.mod`) that provide
 - `cmd/worker/main.go` — Background job consumer
 - `cmd/migrate/main.go` — One-shot database setup as the owner: migrations, then the `vaultly_app` role (ADR-057)
 
-**Key tech:** Gin, sqlc, pgx, asynq, Redis, AES-256-GCM
+**Key tech:** chi, sqlc, pgx, asynq, Redis, AES-256-GCM
 
 ---
 
@@ -111,8 +111,8 @@ Handler → Service → Repository → Database
 - **Mail** (`internal/mail/`) — the sealing `Outbox` (API side, queues
   `email:send`), the `Dispatcher` (worker side), templates, and the Resend and
   SMTP (local Mailpit) senders. ADR-040.
-- **Storage** (`internal/storage/`) — AWS S3 client for exports
-- **Worker** (`internal/worker/`) — Background job tasks and scheduler
+- **Export** (`internal/export/`) — vault export files, in a local directory or an S3-compatible bucket
+- **Jobs** (`internal/jobs/`) — job types, queues and handlers; `cmd/worker` schedules them
 
 ---
 
@@ -163,7 +163,7 @@ Every authenticated, workspace-scoped request passes through:
   atomic: the old token is revoked and its replacement issued in one
   transaction (§3.2 step 3) via the `Transactor` seam — see ADR-017. The
   requesting client IP is recorded on each row (`ip_address`) for audit, taken
-  from Gin's `ClientIP` which honors `X-Forwarded-For` only from
+  from the `realip` middleware, which honors `X-Forwarded-For` only from
   `TRUSTED_PROXIES` (loopback-only by default) — see ADR-020
 - Refresh-cookie policy — the cookie name (`vaultly_refresh`) and the §3.2
   attributes (HttpOnly; Secure; SameSite=Strict; the set/clear ceremony) are
@@ -200,26 +200,16 @@ tokens for three flows: refresh, password-reset, and email-verification.
 
 ### OAuth Providers
 
-- Google, GitHub (via `oauth_accounts` table)
+- Google, GitHub and any OpenID Connect provider (via `oauth_accounts` table)
 
 ---
 
 ## Background Jobs (asynq)
 
-Queues:
-- `critical` — Magic links, OTPs, verification emails (priority 5)
-- `default` — Notifications, expiry warnings (priority 1)
-- `low` — Weekly digests, exports, cleanup (priority 1)
-
-Task types: `email:*`, `vault_export`, `audit_csv_export`, `revoke_ttl_grant`, `purge_deleted_secrets`
-
-Cron jobs (registered in `internal/worker/scheduler/`):
-- `0 0 * * *` — Expiry check
-- `0 2 * * *` — Purge deleted secrets
-- `0 8 * * 1` — Weekly digest
-- `CRON_PURGE_SCHEDULE` — Purge expired tokens, ended share links and notifications over 90 days old
-- `*/5 * * * *` — Usage view refresh
-- `*/1 * * * *` — TTL grant check
+Queues: `critical` (every email, weight 5), `default` (secret and access
+expiry), `low` (vault exports, purges). Job types are in
+`internal/jobs/jobs.go` and `cmd/worker/main.go` schedules them; see
+[ARCHITECTURE.md §5](../../docs/ARCHITECTURE.md#5-worker--background-jobs).
 
 ---
 
@@ -278,7 +268,7 @@ Append-only `audit_logs` table. Every secret interaction, access change, and con
 | HTTP error resolver | `internal/api/httperr/` |
 | Transaction seam | `internal/service/transactor.go` (+ `repository/postgres/tx.go`) |
 | Services | `internal/service/` |
-| Worker tasks | `internal/worker/tasks/` |
+| Jobs | `internal/jobs/` |
 | Crypto | `internal/crypto/` |
 
 ---
@@ -311,7 +301,7 @@ make test
 - [ADR 003 — Worker Architecture](../../docs/adr/003-worker-shared-codebase.md)
 - [ADR 056 — Open source, self-hosted, no plans](../../docs/adr/056-open-source-self-hosted.md)
 - [ADR 008 — JWT RS256](../../docs/adr/008-jwt-rs256.md)
-- [ADR 009 — Gin Router](../../docs/adr/009-router-gin-over-chi.md)
+- [ADR 023 — chi over Gin](../../docs/adr/023-router-chi-over-gin.md)
 - [ADR 010 — AES-256-GCM](../../docs/adr/010-encryption-aes-256-gcm.md)
 - [ADR 011 — Opaque-token module](../../docs/adr/011-opaque-token-module.md)
 - [ADR 013 — UserRepository segregation](../../docs/adr/013-user-repository-segregation.md)

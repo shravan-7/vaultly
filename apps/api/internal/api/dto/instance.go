@@ -9,4 +9,6 @@ type InstanceResponse struct {
 	SetupRequired bool `json:"setupRequired"`
 	// SignupDomainsRestricted: only some email domains may sign up.
 	SignupDomainsRestricted bool `json:"signupDomainsRestricted"`
+	// ShareLinksEnabled: secrets can be shared by link.
+	ShareLinksEnabled bool `json:"shareLinksEnabled"`
 }
