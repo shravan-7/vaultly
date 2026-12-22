@@ -8,7 +8,7 @@
 # Dependabot updates the digests (.github/dependabot.yml).
 # The build runs on the builder's own platform and cross-compiles for the
 # target (amd64, arm64): no emulation, so multi-arch release builds are fast.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:d8fb4fff81351d1107e8cf6e1e542e556dcb78bb55e70631c65813e4a4e685dd AS build
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
 ARG TARGETOS=linux
 ARG TARGETARCH
 # The release, shown in the admin area (Slice 9.3); "dev" for a local build.
