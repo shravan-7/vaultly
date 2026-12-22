@@ -146,12 +146,28 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 | Variable           | Type     | Required | Default | Description                                                                                                                                                                                                                                                                          |
 | ------------------ | -------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `VAULT_MASTER_KEY` | `string` | Yes*     | —       | 32-byte (256-bit) AES master key, hex-encoded (64 hex characters): **key 1**. The application exits on startup if it's malformed. Used for AES-256-GCM encryption of all secret values. **Never commit this value. Never log it.** Generate with: `openssl rand -hex 32`. |
-| `VAULT_MASTER_KEYS` | `string` | No     | —       | More master keys, as `id:hex` pairs separated by commas (ids 1–9999), for rotation (Slice 6.4, ADR-058). Key 1 may repeat `VAULT_MASTER_KEY` but not differ from it; a key may not appear under two ids. |
+| `VAULT_MASTER_KEYS` | `string` | No     | —       | More master keys, as `id:hex` pairs separated by commas (ids 1–9999), for rotation (Slice 6.4, ADR-058). Key 1 may repeat `VAULT_MASTER_KEY` but not differ from it; a key may not appear under two ids. An entry may be a key that a provider seals instead, `id:provider:name:sealed`, as `migrate seal-key` prints it (below). |
 | `VAULT_MASTER_KEY_ID` | `int` | With `VAULT_MASTER_KEYS` | `1` | The id of the key that seals new values. Every configured key still opens what it sealed. |
 
 \* At least one key is required: `VAULT_MASTER_KEY`, or `VAULT_MASTER_KEYS` once key 1 is retired.
 
-> **Critical:** This is the most sensitive variable in the entire system. Losing it means losing access to all encrypted secrets. To rotate it, add a key and run `migrate rotate-keys` (`SECURITY.md` §2.2a). Store it in a secrets manager (e.g. AWS Secrets Manager, HashiCorp Vault) in any non-local environment.
+> **Critical:** This is the most sensitive variable in the entire system. Losing it means losing access to all encrypted secrets. To rotate it, add a key and run `migrate rotate-keys` (`SECURITY.md` §2.2a). Store it in a secrets manager (e.g. AWS Secrets Manager, HashiCorp Vault) in any non-local environment, or have a key provider keep it.
+
+#### Key providers (Slice 12.1, ADR-081)
+
+Read by the API, the worker and `migrate`, only when `VAULT_MASTER_KEYS` has an entry of that provider's (or `migrate seal-key` makes one). How to set them up: [SELF_HOSTING.md](SELF_HOSTING.md#keeping-the-master-key-in-a-kms).
+
+| Variable | Provider | Description |
+| --- | --- | --- |
+| `AWS_KMS_ACCESS_KEY_ID`, `AWS_KMS_SECRET_ACCESS_KEY` | `awskms` | An access key for KMS. Without them, AWS's usual order applies: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, a shared profile, a web identity (EKS), the machine's role. `AWS_ACCESS_KEY_ID` is also the export bucket's: if that bucket isn't on AWS, set these. The region comes from the key's ARN. The Compose stack passes on only these four; for a session token, a profile or a web identity, add them in `docker-compose.override.yml`. |
+| `GOOGLE_APPLICATION_CREDENTIALS` | `gcpkms` | A credentials file. Without it, the machine's or pod's own identity is used. |
+| `VAULT_ADDR` | `vault` | Vault's URL. `https`, except on this machine. |
+| `VAULT_TOKEN` | `vault` | A token that may encrypt and decrypt with the key. It must still be valid at the next restart. |
+| `VAULT_TOKEN_FILE` | `vault` | Instead: a file with the token, such as Vault Agent's. |
+| `VAULT_K8S_ROLE` | `vault` | Instead: sign in with the pod's token, as this role. The token is read from `VAULT_K8S_TOKEN_FILE` (default: where the Helm chart mounts it), and the auth method is at `VAULT_K8S_MOUNT` (default `kubernetes`). |
+| `VAULT_NAMESPACE` | `vault` | Vault Enterprise's namespace. |
+| `VAULT_CACERT`, `VAULT_CACERT_BYTES` | `vault` | The authority that signed Vault's certificate, if the system doesn't know it: a PEM file, or the PEM itself. The Compose stack passes on only the file. |
+| `VAULT_ALLOW_INSECURE` | `vault` | `true` allows an `http` address elsewhere. The master key then crosses the network unencrypted. |
 
 ---
 
@@ -383,6 +399,19 @@ Quick reference — all variables, their service, and whether they are required.
 | `VAULT_MASTER_KEY`                   | api, worker | ✅*      |
 | `VAULT_MASTER_KEYS`                  | api, worker | ❌       |
 | `VAULT_MASTER_KEY_ID`                | api, worker | ❌       |
+| `AWS_KMS_ACCESS_KEY_ID`              | api, worker | ❌       |
+| `AWS_KMS_SECRET_ACCESS_KEY`          | api, worker | ❌       |
+| `GOOGLE_APPLICATION_CREDENTIALS`     | api, worker | ❌       |
+| `VAULT_ADDR`                         | api, worker | ❌       |
+| `VAULT_TOKEN`                        | api, worker | ❌       |
+| `VAULT_TOKEN_FILE`                   | api, worker | ❌       |
+| `VAULT_K8S_ROLE`                     | api, worker | ❌       |
+| `VAULT_K8S_TOKEN_FILE`               | api, worker | ❌       |
+| `VAULT_K8S_MOUNT`                    | api, worker | ❌       |
+| `VAULT_NAMESPACE`                    | api, worker | ❌       |
+| `VAULT_CACERT`                       | api, worker | ❌       |
+| `VAULT_CACERT_BYTES`                 | api, worker | ❌       |
+| `VAULT_ALLOW_INSECURE`               | api, worker | ❌       |
 | `ARGON2_MEMORY_KIB`                  | api         | ❌       |
 | `ARGON2_ITERATIONS`                  | api         | ❌       |
 | `ARGON2_PARALLELISM`                 | api         | ❌       |

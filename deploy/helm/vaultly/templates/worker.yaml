@@ -20,6 +20,7 @@ spec:
         {{- with .Values.worker.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
     spec:
       {{- include "vaultly.podSecurity" (dict "root" . "user" 65532) | nindent 6 }}
+      {{- include "vaultly.serviceAccount" . | nindent 6 }}
       {{- include "vaultly.placement" (list . "worker") | nindent 6 }}
       terminationGracePeriodSeconds: 60
       containers:
@@ -37,13 +38,20 @@ spec:
           readinessProbe:
             httpGet: { path: /healthz, port: health }
             timeoutSeconds: 5
+          # Longer than a key provider's 45 seconds to answer (ADR-081), so the
+          # worker can say what went wrong.
+          startupProbe:
+            tcpSocket: { port: health }
+            periodSeconds: 2
+            failureThreshold: 45
           livenessProbe:
             tcpSocket: { port: health }
-            initialDelaySeconds: 15
           resources: {{- toYaml .Values.worker.resources | nindent 12 }}
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
             {{- include "vaultly.exportMount" . | nindent 12 }}
+            {{- include "vaultly.vaultMount" . | nindent 12 }}
       volumes:
         - { name: tmp, emptyDir: {} }
         {{- include "vaultly.exportVolume" . | nindent 8 }}
+        {{- include "vaultly.vaultVolume" . | nindent 8 }}

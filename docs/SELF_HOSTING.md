@@ -321,6 +321,57 @@ Replace `VAULT_MASTER_KEY` routinely, or at once if it may have leaked. There's 
 
 For a leaked key, also treat the backups made before the rotation as exposed, and follow the steps in `docs/SECURITY.md` §2.2a.
 
+### Keeping the master key in a KMS
+
+Instead of the key itself, `.env` can hold one that only AWS KMS, Google Cloud KMS or HashiCorp Vault can open. Then the right to use the provider's key is what opens the secrets, and you can log it and take it away.
+
+- **Best, a machine or pod identity:** a stolen `.env`, even with a copy of the database, opens nothing.
+- **With a credential stored in `.env`** (an AWS access key, a Vault token): whoever steals the file can use it, and opens the secrets if they have the database too, until you revoke it.
+
+The API and worker ask the provider once, when they start, and keep the key in memory. So do `rotate-keys`, `restore` and **every backup**: while the provider is down, or its token has expired, the app runs on but the nightly backup fails. Watch that job.
+
+[SECURITY.md](SECURITY.md) §2.2e says what this protects against and what it doesn't.
+
+> **The provider's key becomes the one thing you can't lose.** If it is deleted, the secrets are gone, and so are the backups. Turn on deletion protection, and test a restore.
+
+1. **Make a key and give Vaultly the use of it**, to encrypt and decrypt with and nothing else:
+
+   | Provider | The key | Its name, for `-key` | What it needs | In `.env` |
+   | --- | --- | --- | --- | --- |
+   | `awskms` | A symmetric KMS key | Its ARN: `arn:aws:kms:eu-west-1:111122223333:key/...` | `kms:Encrypt`, `kms:Decrypt` | `AWS_KMS_ACCESS_KEY_ID` and `AWS_KMS_SECRET_ACCESS_KEY`; nothing on a machine with a role (on EC2, containers need a metadata hop limit of 2) |
+   | `gcpkms` | A symmetric Cloud KMS key | `projects/P/locations/L/keyRings/R/cryptoKeys/K` | `roles/cloudkms.cryptoKeyEncrypterDecrypter` | `GOOGLE_APPLICATION_CREDENTIALS`; nothing on a machine with a service account, whose access scopes include `cloud-platform` or `cloudkms` (a Compute Engine VM's default ones don't) |
+   | `vault` | `vault write -f transit/keys/vaultly` | `transit/vaultly` | `update` on `transit/encrypt/vaultly` and `transit/decrypt/vaultly` | `VAULT_ADDR`, and `VAULT_TOKEN` or `VAULT_TOKEN_FILE` |
+
+   A setting that names a file needs that file in the containers. In `docker-compose.override.yml`, readable by user 65532:
+
+   ```yaml
+   services:
+     api: &kms
+       volumes: [./kms:/run/kms:ro]
+     worker: *kms
+     migrate: *kms
+   ```
+
+   Compose takes a variable from your shell before `.env`. If you use Vault's or AWS's own tools there, unset `VAULT_ADDR`, `VAULT_TOKEN` and the `AWS_` ones before `docker compose up`.
+
+   A Vault token must still be valid at the next restart: use a periodic one that something renews, or a file Vault Agent keeps fresh.
+
+2. **Seal a new master key**, under an id you haven't used:
+
+   ```sh
+   docker compose run --rm migrate seal-key -id 2 -provider awskms -key arn:aws:kms:...
+   ```
+
+   It prints an entry like `2:awskms:arn:aws:kms:...:AQICAH...` and changes nothing.
+
+3. **Rotate to it**, as above: put the entry in `VAULT_MASTER_KEYS`, set `VAULT_MASTER_KEY_ID=2`, `docker compose up -d`, run `rotate-keys`, and retire key 1 when `-check` says so. Keep a copy of the entry with your backups. It is no secret by itself, but they can't be restored without it.
+
+**To go back**, or to another provider, do the same with a new id: `VAULT_MASTER_KEYS=2:awskms:...,3:<openssl rand -hex 32>` and `VAULT_MASTER_KEY_ID=3`. Keep the old provider's key for as long as you keep backups made under it.
+
+The provider can rotate its own key whenever it likes. Keep the old version enabled: it is the one that opens the entry. To stop depending on it, seal a new key and rotate to that.
+
+If the API doesn't start, its log names the key's id and the provider's reason. On Kubernetes, see [Keys in a KMS](#keys-in-a-kms).
+
 ## 10. Vault exports
 
 People who can reveal a vault's secrets can export it, as an encrypted ZIP or a `.env` file. The worker builds the file and emails a link; files are deleted after 7 days.
@@ -585,6 +636,26 @@ The new version's migrations run first. If they fail, the upgrade stops and the 
 `helm uninstall` also deletes the exports volume the chart made. The database, Redis, both Secrets and your backups stay.
 
 After changing a Secret, restart the pods: `kubectl -n vaultly rollout restart deployment`.
+
+### Keys in a KMS
+
+[Keeping the master key in a KMS](#keeping-the-master-key-in-a-kms) works the same here, and the pods can sign in as themselves, with no stored credentials. The entry goes in the Secret `vaultly-app`, as `VAULT_MASTER_KEYS`, with `VAULT_MASTER_KEY_ID`.
+
+- **EKS and GKE:** give a service account the use of the key (IAM roles for service accounts, or Workload Identity Federation), and set `serviceAccountName` to it. The API, the worker and the backup job run as it.
+- **Vault:** enable its Kubernetes auth method, with a role bound to the pods' service account and namespace, `audience=vault`, and a policy for the key. Then:
+
+  ```yaml
+  serviceAccountName: vaultly
+  config:
+    VAULT_ADDR: https://vault.vault.svc:8200
+    VAULT_K8S_ROLE: vaultly
+    # VAULT_CACERT_BYTES: |        # if a private authority signed its certificate
+    #   -----BEGIN CERTIFICATE-----
+  ```
+
+- **Stored credentials** (`VAULT_TOKEN`, `AWS_KMS_ACCESS_KEY_ID` and `AWS_KMS_SECRET_ACCESS_KEY`) go in the Secret `vaultly-app`.
+
+`seal-key` and `rotate-keys` run from any machine that reaches the provider, or the database, as for a restore below; there, sign in with credentials of your own (for Google, a service account's: a personal `gcloud` login hasn't been tested).
 
 ### Backups
 

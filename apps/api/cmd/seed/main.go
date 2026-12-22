@@ -93,7 +93,7 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	cfg, err := config.Load()
+	cfg, err := config.Load() //nolint:contextcheck // bounded by itself; the API and worker load it the same way
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
