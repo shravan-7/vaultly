@@ -8,6 +8,9 @@ name: CI
 # and dependencies, the Playwright browser and Next.js's build cache are
 # cached. E2E runs its specs on several workers in one job.
 #
+# `make ci` runs these jobs on a developer's computer
+# (.github/scripts/ci-local.sh): change a job's commands there too.
+#
 # Third-party actions are pinned to commit SHAs (the tag in the comment);
 # Dependabot keeps them current (.github/dependabot.yml).
 on:
