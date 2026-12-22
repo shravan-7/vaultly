@@ -13,7 +13,7 @@
         test test-unit test-integration \
         lint fmt \
         build-api build-worker \
-        ci clean help
+        clean help
 
 # -----------------------------------------------------------------------------
 # Development
@@ -98,16 +98,6 @@ build-api: ## Build the API server binary to bin/api
 
 build-worker: ## Build the worker binary to bin/worker
 	go build -o bin/worker ./cmd/worker
-
-# -----------------------------------------------------------------------------
-# CI gate (local mirror)
-# -----------------------------------------------------------------------------
-# `ci` mirrors the test + build steps CI runs for the API (CI invokes go
-# directly). Lint is excluded so `make ci` (root) can run it once via `lint-api`;
-# CI lints separately via the golangci-lint-action. Keep in sync with
-# .github/workflows/ci.yml.
-
-ci: test build-api build-worker ## Run the CI gate (test + build)
 
 # -----------------------------------------------------------------------------
 # Cleanup

@@ -65,8 +65,17 @@ git checkout -b fix/your-bug-fix
 > **CI enforces all of these checks.** Every pull request — and every push to
 > `main` — runs linting, formatting, type-checking, tests, and a build for both
 > the API and the web app via the `CI` workflow (`.github/workflows/ci.yml`).
-> A PR cannot merge until the full gate passes, so run the commands below to
-> catch issues locally first.
+> A PR cannot merge until the full gate passes, so run it here first:
+>
+> ```bash
+> make ci                    # every CI job, E2E included
+> make ci JOBS="web e2e"     # some of them, by their names in ci.yml
+> ```
+>
+> It works on a clean copy of your files, uncommitted ones too, with CI's
+> tool versions and its own database, so it doesn't touch your dev stack. It
+> needs Docker, Go, Node, `jq` and `openssl`. CodeQL runs on GitHub only.
+> The commands below are quicker while you work.
 
 ### Backend (Go)
 
@@ -214,6 +223,9 @@ git push origin feature/your-feature-name
   such as session recovery. `make test-e2e` boots its own API (:18080) on a
   throwaway `<db>_e2e` database and a production web build (:13000), so your
   dev servers on :8080/:3000 keep running. First run: `npx playwright install chromium`.
+  One pass misses a spec that fails now and then: after a change to sign-in,
+  live updates or navigation, repeat the specs it touches, with
+  `npx playwright test <spec> --repeat-each=20` in `apps/web`.
 - Manual testing for UI flows
 
 ---

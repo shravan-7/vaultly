@@ -137,17 +137,17 @@ build-web: ## Build the Next.js app
 # -----------------------------------------------------------------------------
 # CI gate (local mirror of what CI runs)
 # -----------------------------------------------------------------------------
-# `make ci` is a local convenience that mirrors the checks CI runs in
-# .github/workflows/ci.yml (which invokes go/npm directly, not make). Keep
-# these targets in sync if the CI commands change.
+# Every job of .github/workflows/ci.yml, E2E included, on a clean copy of the
+# working files. The script says how, and fails if ci.yml has a job it hasn't.
 
-ci: lint-api ci-api ci-web ## Run the full local gate (API lint + test/build + web checks)
+ci: ## Run what CI runs, before a pull request does; some of it: make ci JOBS="web e2e"
+	.github/scripts/ci-local.sh $(JOBS)
 
-ci-api: ## Run the API CI gate (test + build)
-	make -C apps/api ci
+ci-api: ## Run CI's API jobs (lint, tests, build)
+	.github/scripts/ci-local.sh api-lint api api-integration
 
-ci-web: ## Run the web CI gate (validate + build)
-	cd apps/web && npm run validate && npm run build
+ci-web: ## Run CI's web job (types, lint, format, unit tests, build)
+	.github/scripts/ci-local.sh web
 
 # -----------------------------------------------------------------------------
 # Cleanup
