@@ -31,6 +31,8 @@ cache="${XDG_CACHE_HOME:-$HOME/.cache}/vaultly-ci/$(printf %s "$repo" | cksum | 
 src="$cache/src"   # the copy; keeps node_modules and build caches between runs
 logs="$cache/logs"
 export GOBIN="$cache/bin"
+# Another checkout's results name its files, which no exclusion matches.
+export GOLANGCI_LINT_CACHE="$cache/golangci"
 export CI=true
 
 # from_ci REGEX: what REGEX's group matches first in ci.yml.
@@ -207,6 +209,29 @@ job_restore() {
 	"$src/deploy/backup-test.sh" "$version"
 }
 
+job_kubernetes() {
+	use_go apps/api
+	local kubectl os arch
+	kubectl=$(from_ci 'kubectl_version: (v[0-9.]+)')
+	go install "helm.sh/helm/v4/cmd/helm@$(from_ci 'version: (v4[0-9.]+)')"
+	go install "sigs.k8s.io/kind@$(from_ci 'version: (v0[0-9.]+)')"
+	if [ ! -x "$GOBIN/kubectl-$kubectl" ]; then
+		os=$(go env GOOS) arch=$(go env GOARCH)
+		curl -fsSL -o "$GOBIN/kubectl.new" "https://dl.k8s.io/release/$kubectl/bin/$os/$arch/kubectl"
+		[ "$(openssl dgst -sha256 -r "$GOBIN/kubectl.new" | cut -d' ' -f1)" = \
+			"$(curl -fsSL "https://dl.k8s.io/release/$kubectl/bin/$os/$arch/kubectl.sha256")" ] ||
+			{ echo "kubectl's checksum is wrong"; return 1; }
+		chmod +x "$GOBIN/kubectl.new"
+		mv "$GOBIN/kubectl.new" "$GOBIN/kubectl-$kubectl"
+	fi
+	ln -sf "kubectl-$kubectl" "$GOBIN/kubectl"
+	export PATH="$GOBIN:$PATH"
+	cd "$src"
+	helm lint --strict deploy/helm/vaultly -f deploy/helm/test/values.yaml --set url=https://vault.example.com
+	deploy/helm/test/refuses.sh
+	deploy/helm/kind-test.sh
+}
+
 # Its own Postgres, Redis and Mailpit on free ports, and keys for this run
 # only: nothing of the development stack is used.
 job_e2e() {
@@ -345,13 +370,13 @@ run api audit action &
 if roomy; then
 	(
 		run api-integration &
-		run restore &
+		run restore kubernetes &
 		wait
 		run e2e
 	) &
 	wait
 else
-	run api-integration restore &
+	run api-integration restore kubernetes &
 	wait
 	run e2e
 fi
