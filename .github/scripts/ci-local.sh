@@ -211,20 +211,7 @@ job_restore() {
 
 job_kubernetes() {
 	use_go apps/api
-	local kubectl os arch
-	kubectl=$(from_ci 'kubectl_version: (v[0-9.]+)')
-	go install "helm.sh/helm/v4/cmd/helm@$(from_ci 'version: (v4[0-9.]+)')"
-	go install "sigs.k8s.io/kind@$(from_ci 'version: (v0[0-9.]+)')"
-	if [ ! -x "$GOBIN/kubectl-$kubectl" ]; then
-		os=$(go env GOOS) arch=$(go env GOARCH)
-		curl -fsSL -o "$GOBIN/kubectl.new" "https://dl.k8s.io/release/$kubectl/bin/$os/$arch/kubectl"
-		[ "$(openssl dgst -sha256 -r "$GOBIN/kubectl.new" | cut -d' ' -f1)" = \
-			"$(curl -fsSL "https://dl.k8s.io/release/$kubectl/bin/$os/$arch/kubectl.sha256")" ] ||
-			{ echo "kubectl's checksum is wrong"; return 1; }
-		chmod +x "$GOBIN/kubectl.new"
-		mv "$GOBIN/kubectl.new" "$GOBIN/kubectl-$kubectl"
-	fi
-	ln -sf "kubectl-$kubectl" "$GOBIN/kubectl"
+	"$repo/.github/scripts/kube-tools.sh" "$GOBIN"
 	export PATH="$GOBIN:$PATH"
 	cd "$src"
 	helm lint --strict deploy/helm/vaultly -f deploy/helm/test/values.yaml --set url=https://vault.example.com
