@@ -86,7 +86,7 @@ const listInstanceUsers = `-- name: ListInstanceUsers :many
 
 SELECT u.id, u.email, u.full_name, u.created_at, u.email_verified_at,
        (u.password_hash IS NOT NULL)::boolean AS has_password,
-       u.totp_enabled, u.email_otp_enabled, u.is_instance_admin, u.disabled_at,
+       u.totp_enabled, u.email_otp_enabled, u.passkeys_enabled, u.is_instance_admin, u.disabled_at,
        COALESCE((SELECT array_agg(oa.provider ORDER BY oa.provider)
                  FROM oauth_accounts oa WHERE oa.user_id = u.id), '{}')::text[] AS providers,
        (SELECT max(rt.created_at) FROM refresh_tokens rt WHERE rt.user_id = u.id)::timestamptz AS last_seen_at,
@@ -124,6 +124,7 @@ type ListInstanceUsersRow struct {
 	HasPassword     bool               `json:"has_password"`
 	TotpEnabled     bool               `json:"totp_enabled"`
 	EmailOtpEnabled bool               `json:"email_otp_enabled"`
+	PasskeysEnabled bool               `json:"passkeys_enabled"`
 	IsInstanceAdmin bool               `json:"is_instance_admin"`
 	DisabledAt      pgtype.Timestamptz `json:"disabled_at"`
 	Providers       []string           `json:"providers"`
@@ -161,6 +162,7 @@ func (q *Queries) ListInstanceUsers(ctx context.Context, arg ListInstanceUsersPa
 			&i.HasPassword,
 			&i.TotpEnabled,
 			&i.EmailOtpEnabled,
+			&i.PasskeysEnabled,
 			&i.IsInstanceAdmin,
 			&i.DisabledAt,
 			&i.Providers,

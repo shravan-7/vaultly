@@ -11,6 +11,9 @@ import { buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/comp
 import { ME_QUERY_KEY } from "@/lib/account/hooks";
 import { adoptSession } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/api-errors";
+import { passkeysSupported } from "@/lib/auth/webauthn";
+import { useLocationValue } from "@/lib/use-location";
+import { passkeyService } from "@/services/passkeys";
 import { twoFactorService, type TOTPSetup, type TwoFactorChanged } from "@/services/two-factor";
 
 const STATUS_KEY = ["two-factor"] as const;
@@ -36,8 +39,8 @@ export function TwoFactorSettings() {
   if (status.isError) {
     return <LoadError what="your two-factor settings" onRetry={() => void status.refetch()} />;
   }
-  const { totpEnabled, emailEnabled, backupCodesLeft } = status.data;
-  const on = totpEnabled || emailEnabled;
+  const { totpEnabled, emailEnabled, passkeysEnabled, backupCodesLeft } = status.data;
+  const on = totpEnabled || emailEnabled || passkeysEnabled;
   const close = () => setDialog(null);
 
   return (
@@ -48,7 +51,7 @@ export function TwoFactorSettings() {
             Two-factor authentication
           </h2>
           <p className="text-muted-foreground mt-0.5 text-[13px]">
-            A code asked for after your password, from an app or by email.
+            A second step after your password: a passkey, or a code from an app or by email.
           </p>
         </div>
         <StatusBadge on={on} />
@@ -93,6 +96,7 @@ export function TwoFactorSettings() {
         open={dialog === "regenerate"}
         onClose={close}
         canEmail={emailEnabled}
+        canPasskey={passkeysEnabled}
         title="New backup codes"
         description="Your current backup codes stop working. Confirm with your password and a code."
         submitLabel="Make new codes"
@@ -103,6 +107,7 @@ export function TwoFactorSettings() {
         open={dialog === "disable"}
         onClose={close}
         canEmail={emailEnabled}
+        canPasskey={passkeysEnabled}
         title="Turn off the authenticator app?"
         description="Every other device is signed out. Confirm with your password and a code."
         submitLabel="Turn off"
@@ -113,6 +118,7 @@ export function TwoFactorSettings() {
         open={dialog === "email-disable"}
         onClose={close}
         canEmail={emailEnabled}
+        canPasskey={passkeysEnabled}
         title="Turn off email codes?"
         description="Every other device is signed out. Confirm with your password and a code."
         submitLabel="Turn off"
@@ -179,7 +185,7 @@ function MethodRow({
 }
 
 /** Adopt the session a change handed back, and refresh the status. */
-function useAfterChange() {
+export function useAfterTwoFactorChange() {
   const queryClient = useQueryClient();
   return (changed: TwoFactorChanged) => {
     if (changed.session) adoptSession(changed.session.accessToken, changed.session.user);
@@ -196,7 +202,7 @@ function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const afterChange = useAfterChange();
+  const afterChange = useAfterTwoFactorChange();
 
   const start = useMutation({
     mutationFn: () => twoFactorService.setup(password),
@@ -382,7 +388,7 @@ function QRImage({ uri }: { uri: string }) {
   );
 }
 
-function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const text = codes.join("\n");
   return (
     <div className="space-y-4">
@@ -440,6 +446,7 @@ function ConfirmCodeDialog({
   open,
   onClose,
   canEmail,
+  canPasskey,
   title,
   description,
   submitLabel,
@@ -450,6 +457,8 @@ function ConfirmCodeDialog({
   onClose: () => void;
   /** Email codes are on: offer to email a confirmation code. */
   canEmail: boolean;
+  /** The account has a passkey: it can confirm instead of a code. */
+  canPasskey: boolean;
   title: string;
   description: string;
   submitLabel: string;
@@ -460,15 +469,17 @@ function ConfirmCodeDialog({
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const afterChange = useAfterChange();
+  const afterChange = useAfterTwoFactorChange();
   const [emailed, setEmailed] = useState(false);
   const sendCode = useMutation({
     mutationFn: () => twoFactorService.sendConfirmCode(),
     onSuccess: () => setEmailed(true),
     onError: (err) => setError(getErrorMessage(err)),
   });
+  const passkeyUsable = useLocationValue(() => passkeysSupported()) && canPasskey;
   const action = useMutation({
-    mutationFn: () => run(password, code.trim()),
+    mutationFn: async (withPasskey: boolean) =>
+      run(password, withPasskey ? await passkeyService.confirmCode() : code.trim()),
     onSuccess: (changed) => {
       afterChange(changed);
       if (changed.backupCodes?.length) {
@@ -505,7 +516,7 @@ function ConfirmCodeDialog({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            action.mutate();
+            action.mutate(false);
           }}
           className="space-y-4"
         >
@@ -547,6 +558,16 @@ function ConfirmCodeDialog({
                 {emailed ? "Code sent. Email another" : "Email me a code"}
               </button>
             )}
+            {passkeyUsable && (
+              <button
+                type="button"
+                className={`${buttonStyles.ghost} mt-2`}
+                disabled={action.isPending || password === ""}
+                onClick={() => action.mutate(true)}
+              >
+                Use a passkey instead
+              </button>
+            )}
           </div>
           {error && (
             <p role="alert" className={fieldErrorStyles}>
@@ -578,7 +599,7 @@ function EmailSetupDialog({ open, onClose }: { open: boolean; onClose: () => voi
   const [code, setCode] = useState("");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const afterChange = useAfterChange();
+  const afterChange = useAfterTwoFactorChange();
 
   const start = useMutation({
     mutationFn: () => twoFactorService.startEmail(password),

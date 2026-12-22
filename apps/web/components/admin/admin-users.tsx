@@ -223,6 +223,7 @@ function UserRow({
   const factors = [
     user.totpEnabled && "authenticator",
     user.emailOtpEnabled && "email codes",
+    user.passkeysEnabled && "passkeys",
   ].filter(Boolean);
   const actions: { action: Action; label: string }[] = [];
   if (!self) {

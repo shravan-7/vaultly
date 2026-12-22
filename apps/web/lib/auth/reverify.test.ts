@@ -1,6 +1,13 @@
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { __resetReverify, onReverifyError, reverifyWith, setReverifyPrompter } from "./reverify";
+import {
+  __resetReverify,
+  onReverifyError,
+  reverifyWith,
+  setReverifyPrompter,
+  withReverification,
+} from "./reverify";
+import { pendingSessionSwap, swapSession } from "./swap";
 
 const required = {
   error: { code: "reverification_required", message: "Confirm it's you to continue." },
@@ -160,5 +167,38 @@ describe("onReverifyError", () => {
     setReverifyPrompter(prompt);
     await expect(client.get("/x")).rejects.toBeInstanceOf(AxiosError);
     expect(prompt).not.toHaveBeenCalled();
+  });
+});
+
+describe("withReverification", () => {
+  it("asks between two swaps, never during one", async () => {
+    const { client, calls, verify } = makeClient();
+    // A 401 during a swap waits for it, so a dialog inside one would hang.
+    const prompt = vi.fn(async () => {
+      expect(pendingSessionSwap()).toBeNull();
+      verify();
+    });
+    setReverifyPrompter(prompt);
+    const done = await withReverification((noPrompt) =>
+      swapSession(async (config) => {
+        await client.post("/action", {}, { ...config, ...noPrompt });
+        return {};
+      }),
+    );
+    expect(done).toEqual({});
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual(["/action", "/action"]);
+  });
+
+  it("fails with the action's own error when cancelled, and passes others on", async () => {
+    const { client } = makeClient();
+    setReverifyPrompter(async () => {
+      throw new Error("Cancelled");
+    });
+    await expect(
+      withReverification((noPrompt) => client.post("/action", {}, noPrompt)),
+    ).rejects.toMatchObject({ response: { status: 403 } });
+    const other = new Error("other");
+    await expect(withReverification(() => Promise.reject(other))).rejects.toBe(other);
   });
 });

@@ -141,7 +141,7 @@ func adminUser(u *service.InstanceUser) dto.AdminUserResponse {
 	}
 	return dto.AdminUserResponse{
 		ID: u.ID.String(), Email: u.Email, FullName: u.FullName, CreatedAt: formatTime(u.CreatedAt),
-		EmailVerified: u.EmailVerified, SignInMethods: methods, TOTPEnabled: u.TOTPEnabled, EmailOTPEnabled: u.EmailOTPEnabled,
+		EmailVerified: u.EmailVerified, SignInMethods: methods, TOTPEnabled: u.TOTPEnabled, EmailOTPEnabled: u.EmailOTPEnabled, PasskeysEnabled: u.PasskeysEnabled,
 		IsInstanceAdmin: u.IsInstanceAdmin, DisabledAt: optFormat(u.DisabledAt), LastSeenAt: optFormat(u.LastSeenAt), Workspaces: workspaces,
 	}
 }
@@ -212,7 +212,7 @@ func (h *AdminHandler) ResetTwoFactor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, dto.AdminTwoFactorResetResponse{
-		Authenticator: res.User.TOTPEnabled, EmailCodes: res.User.EmailOTPEnabled, BackupCodes: res.BackupCodes, Emailed: res.Emailed,
+		Authenticator: res.User.TOTPEnabled, EmailCodes: res.User.EmailOTPEnabled, Passkeys: res.User.PasskeysEnabled, BackupCodes: res.BackupCodes, Emailed: res.Emailed,
 	})
 }
 

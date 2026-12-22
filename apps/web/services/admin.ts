@@ -18,6 +18,7 @@ export interface AdminUser {
   signInMethods: string[];
   totpEnabled: boolean;
   emailOtpEnabled: boolean;
+  passkeysEnabled: boolean;
   isInstanceAdmin: boolean;
   disabledAt: string | null;
   lastSeenAt: string | null;
@@ -34,6 +35,7 @@ export interface AdminUserList {
 export interface TwoFactorResetResult {
   authenticator: boolean;
   emailCodes: boolean;
+  passkeys: boolean;
   backupCodes: number;
   emailed: boolean;
 }

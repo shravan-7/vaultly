@@ -191,13 +191,15 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 	secretHandler := handler.NewSecretHandler(svcs.secrets, log)
 	userHandler := handler.NewUserHandler(svcs.user, svcs.refresh, svcs.accessTokens, svcs.sessions, jwtManager, cfg, log).
 		WithTwoFactor(svcs.twoFactor).WithSignInNotices(svcs.sessionList)
+	twoFactorHandler := handler.NewTwoFactorHandler(svcs.twoFactor, userHandler)
 	return router.Handlers{
 		Health:        handler.NewHealthHandler(db, rdb),
 		Instance:      handler.NewInstanceHandler(svcs.signup, cfg.ShareLinksEnabled),
 		User:          userHandler,
-		TwoFactor:     handler.NewTwoFactorHandler(svcs.twoFactor, userHandler),
+		TwoFactor:     twoFactorHandler,
+		Passkeys:      handler.NewPasskeyHandler(svcs.passkeys, twoFactorHandler),
 		Reverify:      handler.NewReverifyHandler(svcs.reverify),
-		OAuth:         handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log),
+		OAuth:         handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log).WithPasskeys(svcs.passkeys.Available()),
 		Workspace:     handler.NewWorkspaceHandler(svcs.workspaces),
 		Vault:         handler.NewVaultHandler(svcs.vaults),
 		Access:        handler.NewVaultAccessHandler(svcs.vaultAccess),
@@ -392,6 +394,7 @@ type services struct {
 	vaultAccess  *service.VaultAccessService
 	requests     *service.AccessRequestService
 	twoFactor    *service.TwoFactorService
+	passkeys     *service.PasskeyService
 	reverify     *service.ReverifyService
 	oauth        *service.OAuthService
 	admin        *service.InstanceAdminService
@@ -436,6 +439,21 @@ func newExportStorage(cfg *config.Config) (export.Storage, *export.LocalStorage,
 		return nil, nil, fmt.Errorf("export storage: %w", err)
 	}
 	return storage, files, nil
+}
+
+// newPasskeys wires passkeys (Slice 12.2), bound to APP_WEB_URL's host.
+func newPasskeys(db *database.Pool, rdb *database.Redis, twoFactor *service.TwoFactorService, sso *service.SSOPolicy, cfg *config.Config, log *zap.Logger) *service.PasskeyService {
+	passkeys, err := service.NewPasskeyService(&service.PasskeyDeps{
+		WebURL: cfg.AppWebURL, Store: postgres.NewPasskeyStore(db), Ceremonies: mfachallenge.NewPasskeyCeremonies(rdb.Client),
+		TwoFactor: twoFactor, SSO: sso, Log: log,
+	})
+	if err != nil {
+		log.Fatal("failed to set up passkeys", zap.Error(err))
+	}
+	if !passkeys.Available() {
+		log.Info("passkeys are off: APP_WEB_URL is an IP address, and browsers only offer them to a host name")
+	}
+	return passkeys
 }
 
 // newSignupPolicy decides who may create an account (ADR-056), for password
@@ -506,6 +524,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 		sessionList:  service.NewSessionListService(postgres.NewSessionListStore(db), refreshService, accountEmails, transactor, log).WithLive(updates),
 		admin:        newInstanceAdmin(db, userStore, workspaceStore, auditStore, sessionRevoker, accountEmails, notifications, userService, transactor, log),
 		twoFactor:    twoFactor,
+		passkeys:     newPasskeys(db, rdb, twoFactor, signup.SSO(), cfg, log),
 		reverify:     service.NewReverifyService(refreshService, mfachallenge.NewReverifyMarks(rdb.Client), twoFactor),
 		user:         userService,
 		refresh:      refreshService,

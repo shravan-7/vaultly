@@ -130,6 +130,9 @@ func factors(u *service.User, backupCodes int) string {
 	if u.EmailOTPEnabled {
 		parts = append(parts, "email codes")
 	}
+	if u.PasskeysEnabled {
+		parts = append(parts, "passkeys")
+	}
 	parts = append(parts, fmt.Sprintf("%d backup code(s)", backupCodes))
 	return strings.Join(parts, ", ")
 }

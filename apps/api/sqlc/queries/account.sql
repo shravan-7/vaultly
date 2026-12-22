@@ -120,6 +120,7 @@ SET deleted_at = now(),
     totp_enabled = FALSE,
     email_otp_enabled = FALSE,
     email_otp_attempts = 0,
-    email_otp_locked_until = NULL
+    email_otp_locked_until = NULL,
+    passkeys_enabled = FALSE
 WHERE id = @id
   AND deleted_at IS NULL;

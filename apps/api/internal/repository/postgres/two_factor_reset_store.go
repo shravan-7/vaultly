@@ -43,6 +43,9 @@ func (s *twoFactorResetStore) ResetTwoFactor(ctx context.Context, userID uuid.UU
 	if n == 0 {
 		return service.ErrNoSecondFactor
 	}
+	if err := q.DeleteUserPasskeys(ctx, toPgUUID(userID)); err != nil {
+		return err
+	}
 	return q.DeleteUserBackupCodes(ctx, toPgUUID(userID))
 }
 

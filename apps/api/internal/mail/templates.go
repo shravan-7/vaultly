@@ -20,6 +20,9 @@ const (
 	TemplateTwoFactorEnabled  Template = "two_factor_enabled"
 	TemplateTwoFactorDisabled Template = "two_factor_disabled"
 	TemplateTwoFactorCode     Template = "two_factor_code"
+	// Passkey notices (Slice 12.2).
+	TemplatePasskeyAdded   Template = "passkey_added"
+	TemplatePasskeyRemoved Template = "passkey_removed"
 	// Sign-in method notices (Slice 4.6).
 	TemplateGoogleLinked   Template = "google_linked"
 	TemplateGoogleUnlinked Template = "google_unlinked"
@@ -83,6 +86,8 @@ var subjects = map[Template]string{
 	TemplateTwoFactorReset:       "Two-factor authentication was reset for your Vaultly account",
 	TemplateTwoFactorEnabled:     "Two-factor authentication was turned on",
 	TemplateTwoFactorDisabled:    "Two-factor authentication was turned off",
+	TemplatePasskeyAdded:         "A passkey was added to your Vaultly account",
+	TemplatePasskeyRemoved:       "A passkey was removed from your Vaultly account",
 	TemplateGoogleLinked:         "Google was linked to your Vaultly account",
 	TemplateGoogleUnlinked:       "Google was unlinked from your Vaultly account",
 	TemplateGitHubLinked:         "GitHub was linked to your Vaultly account",

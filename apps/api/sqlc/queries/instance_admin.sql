@@ -9,7 +9,7 @@
 -- sso_unlinked keeps those who must still link single sign-on.
 SELECT u.id, u.email, u.full_name, u.created_at, u.email_verified_at,
        (u.password_hash IS NOT NULL)::boolean AS has_password,
-       u.totp_enabled, u.email_otp_enabled, u.is_instance_admin, u.disabled_at,
+       u.totp_enabled, u.email_otp_enabled, u.passkeys_enabled, u.is_instance_admin, u.disabled_at,
        COALESCE((SELECT array_agg(oa.provider ORDER BY oa.provider)
                  FROM oauth_accounts oa WHERE oa.user_id = u.id), '{}')::text[] AS providers,
        (SELECT max(rt.created_at) FROM refresh_tokens rt WHERE rt.user_id = u.id)::timestamptz AS last_seen_at,

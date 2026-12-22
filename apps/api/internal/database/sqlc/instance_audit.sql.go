@@ -48,14 +48,16 @@ SET totp_secret_enc = NULL,
     email_otp_enabled = false,
     email_otp_attempts = 0,
     email_otp_locked_until = NULL,
+    passkeys_enabled = false,
     updated_at = now()
 WHERE id = $1
   AND deleted_at IS NULL
-  AND (totp_enabled OR email_otp_enabled)
+  AND (totp_enabled OR email_otp_enabled OR passkeys_enabled)
 `
 
 // Turns off every second factor (Slice 7.4): the authenticator, its
-// pending setup and last step, and email codes with their failure count.
+// pending setup and last step, email codes with their failure count, and
+// passkeys (whose rows the caller deletes).
 // No row: the account is gone, or has no second factor any more (changed
 // since the operator was shown it).
 func (q *Queries) ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error) {

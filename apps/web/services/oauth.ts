@@ -36,6 +36,8 @@ export interface ProviderInfo {
    * signs in only through it (ADR-072).
    */
   ssoRequired: boolean;
+  /** Passkeys work on this instance's address (Slice 12.2). */
+  passkeys?: boolean;
 }
 
 /** A sign-in identity linked to the account. */

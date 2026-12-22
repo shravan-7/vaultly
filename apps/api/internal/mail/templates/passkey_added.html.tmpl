@@ -1,0 +1,7 @@
+{{template "header" .}}
+<p style="margin:0 0 16px;">Hi,</p>
+<p style="margin:0 0 16px;">A passkey was just added to the Vaultly account using this address. It can sign in without the password, and every device signed in to the account was signed out.</p>
+<p style="margin:0 0 16px;">If this was you, there's nothing to do.</p>
+<p style="margin:0;">If it wasn't, someone else can get into your account. Remove the passkey you don't recognize, then change your password:</p>
+{{template "button" (button .Link "Review passkeys")}}
+{{template "footer" .}}

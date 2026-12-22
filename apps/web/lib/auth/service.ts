@@ -6,6 +6,7 @@ import type {
   RefreshResponse,
 } from "@/types";
 import { REFRESH_PATH } from "./constants";
+import { getPasskey, type PasskeyPrompt } from "./webauthn";
 
 /**
  * Thin HTTP wrappers over the session endpoints. These throw on any non-2xx
@@ -35,6 +36,33 @@ export async function verifyTwoFactorRequest(
   code: string,
 ): Promise<LoginResponse> {
   const response = await apiClient.post<LoginResponse>("/auth/2fa/verify", { mfaToken, code });
+  return response.data;
+}
+
+/** Sign in with a passkey, no email or password (Slice 12.2). */
+export async function passkeySignInRequest(): Promise<LoginResponse> {
+  const begin = await apiClient.post<{ data: PasskeyPrompt }>("/auth/passkeys/signin/begin");
+  const { token, options } = begin.data.data;
+  const credential = await getPasskey(options);
+  const response = await apiClient.post<LoginResponse>("/auth/passkeys/signin/finish", {
+    token,
+    credential,
+  });
+  return response.data;
+}
+
+/** The second sign-in step with a passkey (Slice 12.2). */
+export async function verifyPasskeyRequest(mfaToken: string): Promise<LoginResponse> {
+  const begin = await apiClient.post<{ data: PasskeyPrompt }>("/auth/2fa/passkey/begin", {
+    mfaToken,
+  });
+  const { token, options } = begin.data.data;
+  const credential = await getPasskey(options);
+  const response = await apiClient.post<LoginResponse>("/auth/2fa/passkey/verify", {
+    mfaToken,
+    token,
+    credential,
+  });
   return response.data;
 }
 

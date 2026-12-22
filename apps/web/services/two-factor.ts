@@ -7,6 +7,8 @@ export interface TwoFactorStatus {
   totpEnabled: boolean;
   /** Email codes as a second factor (Slice 4.3). */
   emailEnabled: boolean;
+  /** The account has a passkey (Slice 12.2). */
+  passkeysEnabled: boolean;
   backupCodesLeft: number;
 }
 

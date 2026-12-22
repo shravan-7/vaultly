@@ -23,6 +23,7 @@ type MFAVerifyRequest struct {
 type TwoFactorStatusResponse struct {
 	TOTPEnabled     bool `json:"totpEnabled"`
 	EmailEnabled    bool `json:"emailEnabled"`
+	PasskeysEnabled bool `json:"passkeysEnabled"`
 	BackupCodesLeft int  `json:"backupCodesLeft"`
 }
 

@@ -394,7 +394,7 @@ Keep the bucket private (downloads use presigned URLs) and give the keys only `s
 
 ## 11. Two-factor recovery
 
-Someone who has lost their authenticator app and their backup codes can't sign in. You, the operator, can turn their two-factor off:
+Someone who has lost their authenticator app or passkeys, and their backup codes, can't sign in. You, the operator, can turn their two-factor off:
 
 1. **Check it's really them, out of band**: call them on a number you already have, ask in a chat you know is theirs, or see them. Anyone with their password who talks you into this gets into their account.
 2. Run, from `deploy/`:
@@ -403,10 +403,12 @@ Someone who has lost their authenticator app and their backup codes can't sign i
    docker compose run --rm migrate reset-2fa -email person@example.com
    ```
 
-   It shows the account and what will be turned off, and asks you to type the address back. It then turns off their authenticator, email codes and backup codes, signs them out everywhere, records the reset in the instance audit log (with the command as the actor) and in each of their workspaces' audit logs, and emails them.
+   It shows the account and what will be turned off, and asks you to type the address back. It then turns off their authenticator and email codes, deletes their passkeys and backup codes, signs them out everywhere, records the reset in the instance audit log (with the command as the actor) and in each of their workspaces' audit logs, and emails them.
 3. They sign in with their password. If they own or administer a workspace, Vaultly sends them straight to set two-factor up again.
 
 The email needs `APP_WEB_URL`, Redis and the master key, which the Compose stack gives the `migrate` service; without them the command still resets and tells you to let the person know yourself.
+
+**Passkeys belong to your domain.** They're tied to the host in `APP_WEB_URL`. If you move Vaultly to another one, none of them work there: people sign in with their password and a backup code or another second factor, then add new passkeys. Tell them before you move. Passkeys need a domain name and HTTPS; on an IP address Vaultly doesn't offer them.
 
 ## 12. Instance admins
 

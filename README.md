@@ -50,8 +50,9 @@ instance holds.
 **Accounts and audit**
 
 - Email and password (Argon2id), Google and GitHub sign-in, and single sign-on with any OpenID Connect provider (optionally required)
-- Two-factor authentication by authenticator app or email code, mandatory for
-  owners and admins
+- Passkeys, alone or as the second step
+- Two-factor authentication by passkey, authenticator app or email code,
+  mandatory for owners and admins
 - Rotating refresh tokens and session management
 - An append-only audit log, enforced by the database, that can be streamed to
   a SIEM (JSON lines or syslog) and given a retention

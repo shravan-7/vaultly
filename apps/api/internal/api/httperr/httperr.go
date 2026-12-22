@@ -66,7 +66,28 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
+	fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromPasskeyError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
+}
+
+// fromPasskeyError maps the passkey errors (Slice 12.2, ADR-082).
+func fromPasskeyError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrPasskeyInvalid):
+		return apperrors.ValidationError("That passkey wasn't accepted. Try another, or another way to confirm it's you.", "credential")
+	case errors.Is(err, service.ErrPasskeyCeremonyExpired):
+		return apperrors.ValidationError("That took too long. Try the passkey again.", "token")
+	case errors.Is(err, service.ErrPasskeyName):
+		return apperrors.ValidationError("Use a name of 1 to 64 characters.", "name")
+	case errors.Is(err, service.ErrPasskeyExists):
+		return apperrors.Conflict("That passkey is registered already.")
+	case errors.Is(err, service.ErrPasskeyLimit):
+		return apperrors.Conflict("You have as many passkeys as an account can. Remove one first.")
+	case errors.Is(err, service.ErrPasskeysUnavailable):
+		return apperrors.Conflict("Passkeys don't work on this address. They need a domain name.")
+	case errors.Is(err, service.ErrPasskeyNotFound):
+		return apperrors.NotFound("Passkey not found.")
+	}
+	return nil
 }
 
 // fromInstanceAdminError maps the admin area's errors (Slice 9.3, ADR-071).

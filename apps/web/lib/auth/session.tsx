@@ -10,6 +10,8 @@ import {
   loginRequest,
   logoutAllRequest,
   logoutRequest,
+  passkeySignInRequest,
+  verifyPasskeyRequest,
   verifyTwoFactorRequest,
 } from "./service";
 import { registerAuthInterceptors } from "./interceptors";
@@ -48,6 +50,18 @@ export type LoginOutcome = { signedIn: true } | { mfaToken: string; methods: str
 /** Complete a sign-in challenge with an authenticator or backup code. */
 export async function verifyTwoFactor(mfaToken: string, code: string): Promise<void> {
   const response = await verifyTwoFactorRequest(mfaToken, code);
+  authStore.getState().setSession(response.data.accessToken, response.data.user);
+}
+
+/** Sign in with a passkey alone (Slice 12.2). */
+export async function signInWithPasskey(): Promise<void> {
+  const response = await passkeySignInRequest();
+  authStore.getState().setSession(response.data.accessToken, response.data.user);
+}
+
+/** Complete a sign-in challenge with a passkey (Slice 12.2). */
+export async function verifyWithPasskey(mfaToken: string): Promise<void> {
+  const response = await verifyPasskeyRequest(mfaToken);
   authStore.getState().setSession(response.data.accessToken, response.data.user);
 }
 
@@ -112,7 +126,16 @@ function clearLocalSessionAndRedirect(): void {
 export function useSession() {
   const user = authStore((state) => state.user);
   const isAuthenticated = authStore((state) => state.isAuthenticated);
-  return { user, isAuthenticated, login, verifyTwoFactor, logout, logoutEverywhere };
+  return {
+    user,
+    isAuthenticated,
+    login,
+    signInWithPasskey,
+    verifyTwoFactor,
+    verifyWithPasskey,
+    logout,
+    logoutEverywhere,
+  };
 }
 
 /**

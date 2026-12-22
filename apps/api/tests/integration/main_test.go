@@ -241,6 +241,18 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// newPasskeys wires passkeys (Slice 12.2) for testWebURL.
+func newPasskeys(db *database.Pool, rdb *redis.Client, twoFactor *service.TwoFactorService, sso *service.SSOPolicy, logger *zap.Logger) *service.PasskeyService {
+	svc, err := service.NewPasskeyService(&service.PasskeyDeps{
+		WebURL: testWebURL, Store: postgres.NewPasskeyStore(db), Ceremonies: mfachallenge.NewPasskeyCeremonies(rdb),
+		TwoFactor: twoFactor, SSO: sso, Log: logger,
+	})
+	if err != nil {
+		log.Fatalf("integration harness: passkeys: %v", err)
+	}
+	return svc
+}
+
 // newTestApp wires the real API stack over pool and returns it behind an
 // httptest.Server. JWT keys are generated in-memory (nothing committed); config
 // is built directly (no config.Load / env). AppEnv is "development" so the
@@ -345,6 +357,8 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Emails: accountEmails, Managers: memberships, Tx: transactor, Log: logger,
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
+	twoFactorHandler := handler.NewTwoFactorHandler(twoFactorSvc, userHandler)
+	passkeySvc := newPasskeys(dbPool, rdb, twoFactorSvc, signup.SSO(), logger)
 	// Active sessions and new-browser notices (Slice 7.3).
 	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, transactor, logger).WithLive(updates)
 	userHandler.WithSignInNotices(sessionListSvc)
@@ -449,10 +463,11 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Sessions:      handler.NewSessionListHandler(sessionListSvc),
 		Notifications: handler.NewNotificationHandler(notifications),
 		Instance:      handler.NewInstanceHandler(signup, true),
-		OAuth:         handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
+		OAuth:         handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger).WithPasskeys(passkeySvc.Available()),
 		Health:        healthHandler,
 		User:          userHandler,
-		TwoFactor:     handler.NewTwoFactorHandler(twoFactorSvc, userHandler),
+		TwoFactor:     twoFactorHandler,
+		Passkeys:      handler.NewPasskeyHandler(passkeySvc, twoFactorHandler),
 		Reverify:      handler.NewReverifyHandler(reverifySvc),
 		Workspace:     handler.NewWorkspaceHandler(workspaceSvc),
 		Vault:         handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor, notifications)),

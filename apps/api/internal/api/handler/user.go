@@ -202,12 +202,15 @@ func (h *UserHandler) signIn(w http.ResponseWriter, r *http.Request, user *servi
 			response.Error(w, apperrors.Internal(chErr, "Failed to start two-factor sign-in."))
 			return
 		}
-		methods := make([]string, 0, 2)
+		methods := make([]string, 0, 3)
 		if user.TOTPEnabled {
 			methods = append(methods, "totp")
 		}
 		if user.EmailOTPEnabled {
 			methods = append(methods, "email")
+		}
+		if user.PasskeysEnabled {
+			methods = append(methods, "passkey")
 		}
 		response.Success(w, http.StatusOK, dto.MFAChallengeResponse{MFARequired: true, MFAToken: token, Methods: methods})
 		return

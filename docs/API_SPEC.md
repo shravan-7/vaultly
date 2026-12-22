@@ -608,7 +608,7 @@ The second sign-in step.
 
 #### GET /auth/2fa
 
-**Auth required:** Yes. `{ "totpEnabled": true, "backupCodesLeft": 9 }`
+**Auth required:** Yes. `{ "totpEnabled": true, "emailEnabled": false, "passkeysEnabled": true, "backupCodesLeft": 9 }`
 
 #### POST /auth/2fa/totp/setup
 
@@ -652,7 +652,7 @@ Rules:
 - A code is valid for 10 minutes, works once, and is replaced by the next one sent.
 - Sends are limited to one a minute per purpose (sign-in, setup, confirming a change) and 5 an hour in all.
 - 5 wrong email codes in a row lock email codes for 15 minutes (429: "Too many wrong codes. Try again in 15 minutes.").
-- The challenge from `POST /auth/login` lists the methods the account has (`"totp"`, `"email"`). An email code is checked by the same `POST /auth/2fa/verify`, in its `code` field, after the authenticator.
+- The challenge from `POST /auth/login` lists the methods the account has (`"totp"`, `"email"`, `"passkey"`). An email code is checked by the same `POST /auth/2fa/verify`, in its `code` field, after the authenticator.
 
 #### POST /auth/2fa/email/send
 
@@ -674,14 +674,34 @@ Rules:
 
 **Auth required:** Yes. Emails a code to confirm a change (turning a method off, new backup codes). **202**.
 
+### Passkeys (Slice 12.2, ADR-082)
+
+Every use of a passkey is two calls. The first returns `{ "token": "…", "options": { … } }`: WebAuthn's JSON options for the browser's `navigator.credentials`. The second sends `token` back with `credential`, the browser's answer as its `toJSON()` gives it. A prompt lasts 5 minutes and is answered once. On an instance whose `APP_WEB_URL` is an IP address, the first call is **409**; `GET /auth/oauth/providers` says `"passkeys": false`.
+
+| Endpoint | Auth | Does |
+| --- | --- | --- |
+| `POST /auth/passkeys/signin/begin` | No | Ask for any passkey. Takes no body, and no email |
+| `POST /auth/passkeys/signin/finish` | No | `{ token, credential }`. A whole sign-in, answered as `POST /auth/login` without two-factor. **403** `sso_required` or `account_disabled` |
+| `POST /auth/2fa/passkey/begin` | No | `{ mfaToken }`. Ask for one of the account's passkeys as the second step |
+| `POST /auth/2fa/passkey/verify` | No | `{ mfaToken, token, credential }`. Answers as `POST /auth/2fa/verify`, and counts as one of its attempts |
+| `GET /auth/passkeys` | Yes | `{ available, passkeys: [{ id, name, synced, createdAt, lastUsedAt }] }` |
+| `POST /auth/passkeys/register/begin` | Yes ✱ | Ask the browser to make one |
+| `POST /auth/passkeys/register/finish` | Yes ✱ | `{ token, credential, name }`. Ends every session and emails the account. Response as `/auth/2fa/totp/enable`, with backup codes only for the first second factor |
+| `PATCH /auth/passkeys/{id}` | Yes | `{ name }`, up to 64 characters. **204** |
+| `DELETE /auth/passkeys/{id}` | Yes ✱ | Ends every session and emails the account. **409** when it's an owner's or admin's last second factor. Response as `/auth/2fa/totp/disable` |
+| `POST /auth/passkeys/confirm/begin` | Yes | Ask for a passkey to confirm it's you |
+| `POST /auth/passkeys/confirm/finish` | Yes | `{ token, credential }` → `{ code }`: works once, for 2 minutes, as the `code` of `POST /auth/reverify`, of turning a factor off and of new backup codes |
+
+✱ needs a recent re-verification. The calls without auth are rate limited like `/auth/login`. A passkey that isn't accepted is **400**, whatever the reason.
+
 ### Two-factor for owners and admins (Slice 4.5, ADR-052)
 
-Owners and admins must have a second factor (an authenticator app or email codes). Without one, their workspace's routes (`X-Workspace-ID` routes and `/workspaces/{id}/…`) answer **403** `two_factor_required`: "As an owner or admin of this workspace, you must turn on two-factor authentication to continue." Account routes, `/auth/2fa/*`, `GET /workspaces`, accepting invites and `POST /workspaces/{id}/leave` stay open. Members and viewers aren't affected.
+Owners and admins must have a second factor (an authenticator app, email codes or a passkey). Without one, their workspace's routes (`X-Workspace-ID` routes and `/workspaces/{id}/…`) answer **403** `two_factor_required`: "As an owner or admin of this workspace, you must turn on two-factor authentication to continue." Account routes, `/auth/2fa/*`, `GET /workspaces`, accepting invites and `POST /workspaces/{id}/leave` stay open. Members and viewers aren't affected.
 
 - `GET /users/me` includes `twoFactorEnabled`.
 - Members (`GET /workspaces/{id}/members`) include `twoFactorEnabled`.
 - `PATCH /workspaces/{id}/members/{uid}/role` returns the member plus `twoFactorRequired`: true when they were made an admin without a second factor.
-- Turning off your last second factor (`/auth/2fa/totp/disable`, `/auth/2fa/email/disable`) is **409** while you're an owner or admin of any workspace.
+- Turning off your last second factor (`/auth/2fa/totp/disable`, `/auth/2fa/email/disable`, `DELETE /auth/passkeys/{id}`) is **409** while you're an owner or admin of any workspace.
 
 ### Re-verification (Slice 4.4, ADR-051)
 
@@ -693,12 +713,13 @@ Gated actions:
 - `GET /audit-logs/export`
 - `GET /vault-access/export`
 - `POST /users/me/password`, `POST /users/me/email` and `DELETE /users/me` (Slice 7.2)
+- Adding and removing a passkey (Slice 12.2)
 
 Turning a second factor off and new backup codes already take the password and a code, so they aren't gated again.
 
 #### POST /auth/reverify
 
-**Auth required:** Yes. `{ "password": "…" }` for an account without two-factor, or `{ "code": "<app, email or backup code>" }` with it. Codes by email come from `POST /auth/2fa/email/code`.
+**Auth required:** Yes. `{ "password": "…" }` for an account without two-factor, or `{ "code": "<app, email or backup code>" }` with it. A passkey gives a code too (`POST /auth/passkeys/confirm/begin`). Codes by email come from `POST /auth/2fa/email/code`.
 
 **200:** `{ "verifiedUntil": "2026-12-08T10:10:00Z" }`. This session only (it lasts across token refreshes; other devices re-verify on their own).
 
@@ -719,7 +740,7 @@ workspace: nothing here returns a vault or a secret.
 | `GET /admin/users?q=&page=&sso=` | 50 accounts a page, newest first; `q` matches part of the email or name; `sso=unlinked` keeps who must still link single sign-on (Slice 9.4) |
 | `POST /admin/users/:id/disable` | Disable: every session ends, every token is refused, no new session can be made ✱ |
 | `POST /admin/users/:id/enable` | Enable again ✱ |
-| `POST /admin/users/:id/two-factor-reset` | Turn off the authenticator, email codes and backup codes, end every session, email them ✱ |
+| `POST /admin/users/:id/two-factor-reset` | Turn off the authenticator and email codes, delete the passkeys and backup codes, end every session, email them ✱ |
 | `POST /admin/users/:id/verification` | Email a new verification link (paced, `429` within a minute) |
 | `PUT /admin/users/:id/admin` | Make an instance admin ✱ |
 | `DELETE /admin/users/:id/admin` | Remove the admin role ✱ |

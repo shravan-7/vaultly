@@ -43,7 +43,7 @@ func (s *instanceAdminStore) ListUsers(ctx context.Context, filter service.Insta
 		page.Users[i] = service.InstanceUser{
 			ID: uuid.UUID(r.ID.Bytes), Email: r.Email, FullName: r.FullName, CreatedAt: r.CreatedAt.Time,
 			EmailVerified: r.EmailVerifiedAt.Valid, HasPassword: r.HasPassword, Providers: r.Providers,
-			TOTPEnabled: r.TotpEnabled, EmailOTPEnabled: r.EmailOtpEnabled, IsInstanceAdmin: r.IsInstanceAdmin,
+			TOTPEnabled: r.TotpEnabled, EmailOTPEnabled: r.EmailOtpEnabled, PasskeysEnabled: r.PasskeysEnabled, IsInstanceAdmin: r.IsInstanceAdmin,
 			DisabledAt: optTime(r.DisabledAt), LastSeenAt: optTime(r.LastSeenAt), Workspaces: r.Workspaces,
 		}
 	}

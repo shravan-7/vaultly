@@ -52,7 +52,15 @@ type OAuthHandler struct {
 	webURL  string
 	// oidcName is OIDC_DISPLAY_NAME.
 	oidcName string
+	// passkeys: the sign-in page may offer them (Slice 12.2).
+	passkeys bool
 	log      *zap.Logger
+}
+
+// WithPasskeys says whether passkeys can be used on this instance.
+func (h *OAuthHandler) WithPasskeys(available bool) *OAuthHandler {
+	h.passkeys = available
+	return h
 }
 
 // NewOAuthHandler returns an OAuthHandler. users signs in the account a
@@ -69,10 +77,10 @@ func NewOAuthHandler(svc OAuthService, users *UserHandler, cfg *config.Config, l
 }
 
 // Providers handles GET /auth/oauth/providers: the providers that are on,
-// the OpenID Connect provider's name, and whether single sign-on is
-// required.
+// the OpenID Connect provider's name, whether single sign-on is required,
+// and whether passkeys can be used.
 func (h *OAuthHandler) Providers(w http.ResponseWriter, _ *http.Request) {
-	out := dto.OAuthProvidersResponse{Providers: h.svc.Providers(), SSORequired: h.svc.SSORequired()}
+	out := dto.OAuthProvidersResponse{Providers: h.svc.Providers(), SSORequired: h.svc.SSORequired(), Passkeys: h.passkeys}
 	if slices.Contains(out.Providers, service.ProviderOIDC) {
 		out.OIDCName = h.oidcName
 	}

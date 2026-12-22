@@ -46,6 +46,9 @@ type Enqueuer interface {
 // forgotPasswordPath is where a notice's "wasn't you?" link goes.
 const forgotPasswordPath = "/forgot-password"
 
+// securityPath is where someone reviews how their account signs in.
+const securityPath = "/settings/security"
+
 // accountEmails maps each account email to its template and the web page
 // its link opens. Notices (no token) link to a page that acts on nothing by
 // itself.
@@ -65,12 +68,16 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	service.AccountEmailEmailChangeRequested: {TemplateEmailChangeRequested, forgotPasswordPath},
 	service.AccountEmailAccountDeleted:       {TemplateAccountDeleted, "/"},
 	// A new browser signed in (Slice 7.3): review the sessions.
-	service.AccountEmailNewSignIn: {TemplateNewSignIn, "/settings/security"},
+	service.AccountEmailNewSignIn: {TemplateNewSignIn, securityPath},
 	// The operator reset two-factor (Slice 7.4): sign in and set it up.
 	service.AccountEmailTwoFactorReset: {TemplateTwoFactorReset, "/signin"},
 	// Two-factor notices (Slice 4.2): if it wasn't you, reset the password.
 	service.AccountEmailTwoFactorEnabled:  {TemplateTwoFactorEnabled, forgotPasswordPath},
 	service.AccountEmailTwoFactorDisabled: {TemplateTwoFactorDisabled, forgotPasswordPath},
+	// Passkeys (Slice 12.2). Resetting the password wouldn't remove one that
+	// someone else added: that's done in the settings.
+	service.AccountEmailPasskeyAdded:   {TemplatePasskeyAdded, securityPath},
+	service.AccountEmailPasskeyRemoved: {TemplatePasskeyRemoved, securityPath},
 	// A two-factor code (Slice 4.3); its link is the way out if it wasn't you.
 	service.AccountEmailTwoFactorCode: {TemplateTwoFactorCode, forgotPasswordPath},
 	// A sign-in provider linked or unlinked (Slices 4.6, 4.7).

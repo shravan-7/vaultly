@@ -47,6 +47,9 @@ type Handlers struct {
 	User   *handler.UserHandler
 	// TwoFactor serves /auth/2fa (Slice 4.2).
 	TwoFactor *handler.TwoFactorHandler
+	// Passkeys serves /auth/passkeys and /auth/2fa/passkey (Slice 12.2);
+	// nil leaves them unmounted.
+	Passkeys *handler.PasskeyHandler
 	// DeviceLogin serves /auth/device, the CLI's browser sign-in (Slice
 	// 8.2); nil leaves it unmounted.
 	DeviceLogin *handler.DeviceLoginHandler
@@ -307,9 +310,37 @@ func mountAuth(r chi.Router, h *Handlers, mw Middleware, limits RateLimits, g ga
 	if h.OAuth != nil {
 		mountOAuth(r, h.OAuth, limits, chi.Chain(mw.Auth.RequireAuth(), limits.User), g.reverified)
 	}
+	if h.Passkeys != nil {
+		mountPasskeys(r, h.Passkeys, limits, chi.Chain(mw.Auth.RequireAuth(), limits.User), g.reverified)
+	}
 	if h.DeviceLogin != nil {
 		mountDeviceLogin(r, h.DeviceLogin, limits, chi.Chain(mw.Auth.RequireAuth(), limits.User), g.reverified)
 	}
+}
+
+// mountPasskeys mounts passkey sign-in, the passkey second step, and the
+// signed-in person's passkeys (Slice 12.2, ADR-082). Signing in shares the
+// per-IP budget of the other unauthenticated entry points. Adding one adds a
+// way in and removing one may turn two-factor off, so both need a recent
+// re-verification (ADR-051).
+func mountPasskeys(r chi.Router, h *handler.PasskeyHandler, limits RateLimits, signedIn chi.Middlewares, reverified func(http.Handler) http.Handler) {
+	r.Group(func(r chi.Router) {
+		r.Use(limits.Auth)
+		r.Post("/passkeys/signin/begin", h.BeginSignIn)
+		r.Post("/passkeys/signin/finish", h.FinishSignIn)
+		r.Post("/2fa/passkey/begin", h.BeginSecondStep)
+		r.Post("/2fa/passkey/verify", h.FinishSecondStep)
+	})
+	r.Group(func(r chi.Router) {
+		r.Use(signedIn...)
+		r.Get("/passkeys", h.List)
+		r.With(reverified).Post("/passkeys/register/begin", h.BeginRegistration)
+		r.With(reverified).Post("/passkeys/register/finish", h.FinishRegistration)
+		r.Patch("/passkeys/{id}", h.Rename)
+		r.With(reverified).Delete("/passkeys/{id}", h.Remove)
+		r.Post("/passkeys/confirm/begin", h.BeginConfirm)
+		r.Post("/passkeys/confirm/finish", h.FinishConfirm)
+	})
 }
 
 // mountDeviceLogin mounts /auth/device (Slice 8.2, ADR-066). Starting one

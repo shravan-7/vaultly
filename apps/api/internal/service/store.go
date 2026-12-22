@@ -42,6 +42,8 @@ type User struct {
 	TOTPEnabled bool
 	// EmailOTPEnabled: a code by email works as the second step (4.3).
 	EmailOTPEnabled bool
+	// PasskeysEnabled: the account has a passkey (12.2).
+	PasskeysEnabled bool
 	// NotifyNewSignIn: email the owner when a browser the account hasn't
 	// used before signs in (Slice 7.3).
 	NotifyNewSignIn bool
@@ -55,7 +57,9 @@ type User struct {
 }
 
 // TwoFactorEnabled reports whether signing in needs a second step.
-func (u *User) TwoFactorEnabled() bool { return u.TOTPEnabled || u.EmailOTPEnabled }
+func (u *User) TwoFactorEnabled() bool {
+	return u.TOTPEnabled || u.EmailOTPEnabled || u.PasskeysEnabled
+}
 
 // HasPassword reports whether the account has a password. One created by
 // signing up with Google has none until its owner sets one (Slice 4.6).

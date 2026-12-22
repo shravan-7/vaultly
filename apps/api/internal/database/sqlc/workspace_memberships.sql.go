@@ -128,7 +128,7 @@ func (q *Queries) HoldsManagerRole(ctx context.Context, userID pgtype.UUID) (boo
 
 const listWorkspaceMembers = `-- name: ListWorkspaceMembers :many
 SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
-       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled, u.kind
+       (u.totp_enabled OR u.email_otp_enabled OR u.passkeys_enabled) AS two_factor_enabled, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1
@@ -195,7 +195,7 @@ func (q *Queries) ListWorkspaceMembers(ctx context.Context, arg ListWorkspaceMem
 
 const lockLiveWorkspaceMember = `-- name: LockLiveWorkspaceMember :one
 SELECT m.user_id, m.role, m.joined_at, u.email, u.full_name, u.avatar_url,
-       (u.totp_enabled OR u.email_otp_enabled) AS two_factor_enabled, u.kind
+       (u.totp_enabled OR u.email_otp_enabled OR u.passkeys_enabled) AS two_factor_enabled, u.kind
 FROM workspace_memberships m
 JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1

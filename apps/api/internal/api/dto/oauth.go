@@ -12,6 +12,8 @@ type OAuthProvidersResponse struct {
 	// SSORequired: new accounts come through the OpenID Connect provider,
 	// and an account linked to it signs in only through it (ADR-072).
 	SSORequired bool `json:"ssoRequired"`
+	// Passkeys: this instance's address can use them (Slice 12.2).
+	Passkeys bool `json:"passkeys"`
 }
 
 // OAuthCompleteRequest collects a Google sign-in the callback checked: the
