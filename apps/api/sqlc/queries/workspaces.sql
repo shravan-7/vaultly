@@ -13,9 +13,13 @@ SELECT w.*,
        m.role AS member_role,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
-       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
-          AND can_open_vault(v.id, @user_id))::int AS secret_count
+       (SELECT count(*) FROM secrets s
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed'
+          -- Decided once per vault, not once per secret (Slice 11.4).
+          AND s.vault_id = ANY(ARRAY(
+              SELECT v.id FROM vaults v
+              WHERE v.workspace_id = w.id AND v.deleted_at IS NULL
+                AND can_open_vault(v.id, @user_id))))::int AS secret_count
 FROM workspaces w
 JOIN workspace_memberships m
   ON m.workspace_id = w.id
@@ -26,17 +30,25 @@ ORDER BY w.created_at, w.id;
 
 -- name: GetWorkspaceByID :one
 -- Not membership-filtered on purpose: the service must tell "no such
--- workspace" (404) from "not yours" (403). secret_count counts only the
--- vaults user_id can open (ADR-044).
-SELECT w.*,
-       (SELECT count(*) FROM vaults v
-        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
-       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
-          AND can_open_vault(v.id, @user_id))::int AS secret_count
-FROM workspaces w
-WHERE w.id = @id
-  AND w.deleted_at IS NULL;
+-- workspace" (404) from "not yours" (403). Runs on every workspace request,
+-- so it counts nothing (Slice 11.4).
+SELECT *
+FROM workspaces
+WHERE id = @id
+  AND deleted_at IS NULL;
+
+-- name: CountWorkspaceContents :one
+-- A workspace's live vaults, and the secrets in those user_id can open
+-- (ADR-044).
+SELECT (SELECT count(*) FROM vaults v
+        WHERE v.workspace_id = @id AND v.deleted_at IS NULL)::int AS vault_count,
+       (SELECT count(*) FROM secrets s
+        WHERE s.workspace_id = @id AND s.status <> 'trashed'
+          -- Decided once per vault, not once per secret (Slice 11.4).
+          AND s.vault_id = ANY(ARRAY(
+              SELECT v.id FROM vaults v
+              WHERE v.workspace_id = @id AND v.deleted_at IS NULL
+                AND can_open_vault(v.id, @user_id))))::int AS secret_count;
 
 -- name: RenameWorkspace :one
 UPDATE workspaces

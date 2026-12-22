@@ -21,7 +21,7 @@ import (
 type WorkspaceService interface {
 	Create(ctx context.Context, ownerID uuid.UUID, name, slug string) (service.Workspace, error)
 	List(ctx context.Context, userID uuid.UUID) ([]service.Workspace, error)
-	Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error)
+	Get(ctx context.Context, userID, workspaceID uuid.UUID) (service.Workspace, error)
 	Rename(ctx context.Context, userID, workspaceID uuid.UUID, name string) (service.Workspace, error)
 	Delete(ctx context.Context, userID, workspaceID uuid.UUID) error
 	ListMembers(ctx context.Context, userID, workspaceID uuid.UUID, role service.WorkspaceRole, limit, offset int) (service.MemberPage, error)
@@ -123,7 +123,7 @@ func (h *WorkspaceHandler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ws, err := h.workspaces.Authorize(r.Context(), userID, id)
+	ws, err := h.workspaces.Get(r.Context(), userID, id)
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to load workspace."))
 		return

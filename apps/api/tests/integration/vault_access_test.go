@@ -253,6 +253,14 @@ func TestVaultAccess_LockedVaultsLeakNothing(t *testing.T) {
 	decodeData(t, app.do(t, http.MethodGet, "/api/v1/workspaces/"+e.ws, nil, withBearer(e.people["member"].token)).body, &ws)
 	assert.Equal(t, 2, ws.VaultCount)
 	assert.Equal(t, 1, ws.SecretCount, "only the secrets the member can open")
+
+	// Renaming answers with the counts too.
+	res = app.authed(t, e.people["owner"].token, http.MethodPatch, "/workspaces/"+e.ws, map[string]string{"name": "Renamed"})
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	decodeData(t, res.body, &ws)
+	assert.Equal(t, "Renamed", ws.Name)
+	assert.Equal(t, 2, ws.VaultCount)
+	assert.Equal(t, 2, ws.SecretCount, "owners open every vault")
 }
 
 // Only owners and admins manage access, and the rules for whom.

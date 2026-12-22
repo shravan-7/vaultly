@@ -66,9 +66,12 @@ type WorkspaceStore interface {
 	// of, oldest first, each with the user's Role.
 	ListForMember(ctx context.Context, userID uuid.UUID) ([]Workspace, error)
 	// GetByID returns a live workspace regardless of membership, or
-	// ErrWorkspaceNotFound. Its secret count covers the vaults viewerID can
-	// open (ADR-044).
-	GetByID(ctx context.Context, id, viewerID uuid.UUID) (Workspace, error)
+	// ErrWorkspaceNotFound. It carries no counts: every workspace request
+	// reads it.
+	GetByID(ctx context.Context, id uuid.UUID) (Workspace, error)
+	// CountContents counts a workspace's live vaults, and the secrets in the
+	// ones viewerID can open (ADR-044).
+	CountContents(ctx context.Context, id, viewerID uuid.UUID) (vaults, secrets int, err error)
 	// Rename sets the name of a live workspace the owner owns, or
 	// ErrWorkspaceNotFound; ErrWorkspaceNameTaken on conflict.
 	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
@@ -165,7 +168,7 @@ func (s *WorkspaceService) List(ctx context.Context, userID uuid.UUID) ([]Worksp
 // check: both the /workspaces/{id} routes and the X-Workspace-ID middleware
 // go through it (ADR-041).
 func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
-	ws, err := s.store.GetByID(ctx, workspaceID, userID)
+	ws, err := s.store.GetByID(ctx, workspaceID)
 	if err != nil {
 		return Workspace{}, err
 	}
@@ -178,6 +181,16 @@ func (s *WorkspaceService) Authorize(ctx context.Context, userID, workspaceID uu
 	}
 	ws.Role = m.Role
 	return ws, nil
+}
+
+// Get is Authorize with the workspace's counts, to show it.
+func (s *WorkspaceService) Get(ctx context.Context, userID, workspaceID uuid.UUID) (Workspace, error) {
+	ws, err := s.Authorize(ctx, userID, workspaceID)
+	if err != nil {
+		return Workspace{}, err
+	}
+	ws.VaultCount, ws.SecretCount, err = s.store.CountContents(ctx, workspaceID, userID)
+	return ws, err
 }
 
 // authorizeOwner is Authorize for renaming and deleting the workspace
@@ -221,6 +234,9 @@ func (s *WorkspaceService) Rename(ctx context.Context, userID, workspaceID uuid.
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
 		var renameErr error
 		if ws, renameErr = s.store.Rename(ctx, workspaceID, userID, name); renameErr != nil {
+			return renameErr
+		}
+		if ws.VaultCount, ws.SecretCount, renameErr = s.store.CountContents(ctx, workspaceID, userID); renameErr != nil {
 			return renameErr
 		}
 		return s.audit.Record(ctx, &AuditEvent{

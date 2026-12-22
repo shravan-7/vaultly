@@ -486,6 +486,11 @@ func (s *MemberService) TransferOwnership(ctx context.Context, callerID, workspa
 		if swapErr := s.swapOwner(ctx, &ws, &caller, &target); swapErr != nil {
 			return swapErr
 		}
+		// For the answer. Here, so that it can't fail once it's done.
+		var countErr error
+		if ws.VaultCount, ws.SecretCount, countErr = s.d.Workspaces.store.CountContents(ctx, workspaceID, callerID); countErr != nil {
+			return countErr
+		}
 		return s.notifyRole(ctx, workspaceID, &caller, &target, RoleOwner)
 	})
 	if err != nil {

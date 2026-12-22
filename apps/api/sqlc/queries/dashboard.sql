@@ -13,7 +13,10 @@ SELECT
      WHERE v.workspace_id = @workspace_id
        AND v.deleted_at IS NULL
        AND s.status <> 'trashed'
-       AND can_open_vault(v.id, @user_id))::int AS secrets,
+       AND s.vault_id = ANY(ARRAY(
+             SELECT o.id FROM vaults o
+             WHERE o.workspace_id = @workspace_id AND o.deleted_at IS NULL
+               AND can_open_vault(o.id, @user_id))))::int AS secrets,
     (SELECT count(*) FROM secrets s
      JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
      WHERE s.workspace_id = @workspace_id
@@ -21,4 +24,7 @@ SELECT
        AND s.deleted_at IS NULL
        AND s.expires_at > now()
        AND s.expires_at <= now() + interval '7 days'
-       AND can_open_vault(s.vault_id, @user_id))::int AS expiring_soon;
+       AND s.vault_id = ANY(ARRAY(
+             SELECT o.id FROM vaults o
+             WHERE o.workspace_id = @workspace_id AND o.deleted_at IS NULL
+               AND can_open_vault(o.id, @user_id))))::int AS expiring_soon;
