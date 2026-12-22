@@ -92,6 +92,17 @@ function clearSessionAndRedirect(): void {
 }
 
 /**
+ * The session's token, if it's newer than the one this request was sent
+ * with: another request that found the old one expired has refreshed since,
+ * and refreshing again would rotate the session for nothing.
+ */
+function refreshedSince(config: InternalAxiosRequestConfig): string | null {
+  const { accessToken } = authStore.getState();
+  const sent = config.headers.Authorization;
+  return accessToken && sent && sent !== `Bearer ${accessToken}` ? accessToken : null;
+}
+
+/**
  * 401 recovery: refresh-once-and-retry on the same client, terminal logout on
  * unrecoverable failure.
  */
@@ -136,7 +147,7 @@ async function onResponseError(client: AxiosInstance, error: AxiosError): Promis
     return client.request(config);
   }
   try {
-    const token = await refreshAccessToken();
+    const token = refreshedSince(config) ?? (await refreshAccessToken());
     config.headers.Authorization = `Bearer ${token}`;
     return client.request(config);
   } catch {

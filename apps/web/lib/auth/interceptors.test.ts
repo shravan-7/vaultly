@@ -36,6 +36,10 @@ describe("auth interceptors: 401 recovery", () => {
   beforeEach(() => {
     mockRefresh.mockReset();
     authStore.getState().clearSession();
+    // As in the app: requests carry the store's current token.
+    vi.mocked(ensureValidAccessToken).mockImplementation(
+      async () => authStore.getState().accessToken ?? "",
+    );
   });
 
   it("refreshes once on a 401 while the session is live", async () => {
@@ -96,6 +100,27 @@ describe("auth interceptors: 401 recovery", () => {
   // (#56, E2E scenario C).
   it("does not start a refresh once the session has been cleared", async () => {
     await expect(clientWithInterceptors().get("/workspaces")).rejects.toBeInstanceOf(AxiosError);
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
+  // Several requests go out with a token that has just expired. One's 401
+  // can arrive after another's refresh has already finished: it retries with
+  // that token rather than rotate the session again.
+  it("retries with the current token when another request already refreshed", async () => {
+    const user = { id: "u1", email: "u@example.com", fullName: "U", emailVerified: true };
+    authStore.getState().setSession("old-token", user);
+    const adapter: AxiosAdapter = (config) => {
+      if (config.headers.Authorization === "Bearer new-token") {
+        return Promise.resolve({ status: 200, statusText: "OK", data: "ok", headers: {}, config });
+      }
+      authStore.getState().setAccessToken("new-token"); // the other request's refresh
+      return unauthorized(config);
+    };
+    const client = axios.create({ adapter });
+    __resetInterceptorRegistration();
+    registerAuthInterceptors(client);
+
+    expect((await client.get("/workspaces")).data).toBe("ok");
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 });
