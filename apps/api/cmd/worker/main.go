@@ -211,7 +211,7 @@ func newWebhookDispatcher(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 		Sender:   webhook.NewSender(webhook.Policy{Allowed: cfg.WebhookAllowedNetworks}),
 		Managers: postgres.NewVaultGrantStore(db), Tx: postgres.NewTransactor(db), Audit: postgres.NewAuditStore(db),
 		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log),
-		Mailer:        mail.NewOutbox(queue, ring, cfg.AppWebURL), Log: log,
+		Mailer:        mail.NewOutbox(queue, ring, cfg.AppWebURL), WebURL: cfg.AppWebURL, Log: log,
 	}), nil
 }
 

@@ -1340,17 +1340,17 @@ A workspace's audit events, sent to a URL as they happen. Owners and admins (`ma
 | Method and path | Body | Result |
 |---|---|---|
 | `GET /webhooks` | | `{ webhooks: Webhook[], events: string[] }`: the webhooks by name, and every event there is to choose |
-| `POST /webhooks` | `{ name, url, events }` | 201 `Webhook` with `secret`, **the only time it's returned**. At most 20 (409). Re-verified |
+| `POST /webhooks` | `{ name, url, events, format? }` | 201 `Webhook` with `secret`, **the only time it's returned** (null for a chat format). At most 20 (409). Re-verified |
 | `GET /webhooks/:id` | | `Webhook` with `deliveries: Delivery[]`, the latest 50 |
 | `PATCH /webhooks/:id` | `{ name?, url?, events?, enabled? }` | `Webhook`. Turning it off drops what's queued. Re-verified |
 | `DELETE /webhooks/:id` | | 204; what's queued is dropped |
-| `POST /webhooks/:id/rotate-secret` | | `{ secret }`, returned once; the old one stops at once. Re-verified |
+| `POST /webhooks/:id/rotate-secret` | | `{ secret }`, returned once; the old one stops at once. 409 for a chat format. Re-verified |
 | `POST /webhooks/:id/test` | | 202 `Delivery`: one `webhook.test`, sent even if it's off, not retried |
 | `POST /webhooks/:id/deliveries/:delivery_id/redeliver` | | 202 `Delivery`; 409 while it's still pending, or the webhook is off |
 
 ```json
 // Webhook. disabledReason: null, or why Vaultly turned it off ("failing", "gone")
-{ "id": "uuid", "name": "Deploy bot", "host": "example.com", "events": ["secret.updated"], "enabled": true,
+{ "id": "uuid", "name": "Deploy bot", "format": "json", "host": "example.com", "events": ["secret.updated"], "enabled": true,
   "disabledReason": null, "failingSince": null, "lastStatus": "delivered", "lastDeliveryAt": "2026-12-22T10:00:00Z",
   "createdByName": "Ada", "createdAt": "2026-12-22T09:00:00Z" }
 // Delivery. status: pending, delivered or failed. error: why there was no response
@@ -1360,6 +1360,8 @@ A workspace's audit events, sent to a URL as they happen. Owners and admins (`ma
 ```
 
 `url` is a full `https://` URL and is never returned, only its `host`. Private addresses, and `http://`, work only where the operator set `WEBHOOK_ALLOWED_NETWORKS`; an address that isn't allowed is a 400 when it's written in the URL, and a failed delivery when a name resolves to it.
+
+**Formats** (Slice 10.3, ADR-075). `format` is `json` (the default), `slack`, `discord` or `teams`, and can't be changed later. A chat format posts a message to that service's incoming webhook, with a link into the app: for `access.requested`, to the review page. It isn't signed. `slack` suits Mattermost and Rocket.Chat too. The rest of this section is about `json`.
 
 **What a receiver gets:** a `POST` with a JSON body. `data` is the audit entry; fields that don't apply are left out, `actor` is null for the system (someone without an account, such as a share link's recipient, has no `id`, and `email` says what they are), and a test has only the `workspace`. Expect new fields.
 

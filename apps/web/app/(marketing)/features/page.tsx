@@ -145,8 +145,8 @@ const CATEGORIES = [
       },
       {
         id: "webhooks",
-        name: "Webhooks",
-        line: "The audit events you choose, posted to your own URL, signed and retried.",
+        name: "Chat and webhooks",
+        line: "The events you choose, in Slack, Discord or Teams, or sent signed to your own URL.",
       },
     ],
   },

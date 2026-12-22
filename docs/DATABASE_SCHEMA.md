@@ -959,6 +959,7 @@ CREATE TABLE webhooks (
     id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     name            TEXT        NOT NULL,
+    format          TEXT        NOT NULL DEFAULT 'json',  -- json, slack, discord, teams (000046, Slice 10.3)
     host            TEXT        NOT NULL,              -- what's shown of the URL
     config_enc      TEXT        NOT NULL,              -- the URL and signing secret, sealed with the master key
     events          TEXT[]      NOT NULL,              -- audit actions

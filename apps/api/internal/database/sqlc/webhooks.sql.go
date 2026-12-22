@@ -51,7 +51,7 @@ WITH due AS (
     RETURNING wd.id, wd.webhook_id, wd.audit_log_id, wd.event, wd.attempts, wd.created_at
 )
 SELECT c.id, c.webhook_id, c.audit_log_id, c.event, c.attempts, c.created_at,
-       w.workspace_id, w.name AS webhook_name, w.config_enc, w.url_version,
+       w.workspace_id, w.name AS webhook_name, w.format, w.config_enc, w.url_version,
        (w.enabled AND w.deleted_at IS NULL)::bool AS live,
        ws.name AS workspace_name,
        a.actor_id, a.actor_email, a.resource_type, a.resource_id, a.resource_label,
@@ -78,6 +78,7 @@ type ClaimWebhookDeliveriesRow struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
 	WebhookName   string             `json:"webhook_name"`
+	Format        string             `json:"format"`
 	ConfigEnc     string             `json:"config_enc"`
 	UrlVersion    int32              `json:"url_version"`
 	Live          bool               `json:"live"`
@@ -119,6 +120,7 @@ func (q *Queries) ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDe
 			&i.CreatedAt,
 			&i.WorkspaceID,
 			&i.WebhookName,
+			&i.Format,
 			&i.ConfigEnc,
 			&i.UrlVersion,
 			&i.Live,
@@ -206,14 +208,15 @@ func (q *Queries) CreateTestWebhookDelivery(ctx context.Context, arg CreateTestW
 }
 
 const createWebhook = `-- name: CreateWebhook :exec
-INSERT INTO webhooks (id, workspace_id, name, host, config_enc, events, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO webhooks (id, workspace_id, name, format, host, config_enc, events, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateWebhookParams struct {
 	ID          pgtype.UUID `json:"id"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 	Name        string      `json:"name"`
+	Format      string      `json:"format"`
 	Host        string      `json:"host"`
 	ConfigEnc   string      `json:"config_enc"`
 	Events      []string    `json:"events"`
@@ -225,6 +228,7 @@ func (q *Queries) CreateWebhook(ctx context.Context, arg CreateWebhookParams) er
 		arg.ID,
 		arg.WorkspaceID,
 		arg.Name,
+		arg.Format,
 		arg.Host,
 		arg.ConfigEnc,
 		arg.Events,
@@ -404,7 +408,7 @@ func (q *Queries) ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeli
 }
 
 const listWebhooks = `-- name: ListWebhooks :many
-SELECT w.id, w.workspace_id, w.name, w.host, w.config_enc, w.events, w.enabled, w.disabled_reason,
+SELECT w.id, w.workspace_id, w.name, w.format, w.host, w.config_enc, w.events, w.enabled, w.disabled_reason,
        w.failing_since, w.created_at, COALESCE(u.full_name, '')::text AS created_by_name,
        COALESCE(d.status, '')::text AS last_status, d.created_at AS last_created_at
 FROM webhooks w
@@ -430,6 +434,7 @@ type ListWebhooksRow struct {
 	ID             pgtype.UUID        `json:"id"`
 	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
 	Name           string             `json:"name"`
+	Format         string             `json:"format"`
 	Host           string             `json:"host"`
 	ConfigEnc      string             `json:"config_enc"`
 	Events         []string           `json:"events"`
@@ -456,6 +461,7 @@ func (q *Queries) ListWebhooks(ctx context.Context, arg ListWebhooksParams) ([]L
 			&i.ID,
 			&i.WorkspaceID,
 			&i.Name,
+			&i.Format,
 			&i.Host,
 			&i.ConfigEnc,
 			&i.Events,

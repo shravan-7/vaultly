@@ -6,6 +6,7 @@ import { API_BASE } from "./env";
 import {
   apiToken,
   confirmItsYou,
+  joinWorkspace,
   registerUser,
   seedVault,
   seedWorkspace,
@@ -124,6 +125,58 @@ test("an owner adds a webhook, gets signed events, and hears when it's turned of
     await page.getByRole("button", { name: "Delete" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("No webhooks")).toBeVisible();
+  } finally {
+    await hook.close();
+  }
+});
+
+/**
+ * Slice 10.3: an access request arrives in a chat channel as a sentence, and
+ * its link opens the review page in the right workspace, whatever workspace
+ * the reviewer was in.
+ */
+test("an access request in Slack links to its review", async ({ page, request }) => {
+  const hook = await receiver();
+  try {
+    const owner = await registerUser(request);
+    const ws = await seedWorkspace(request, owner, "Chat Co");
+    const vault = await seedVault(request, owner, ws, "Production");
+    await seedWorkspace(request, owner, "Elsewhere Co");
+    const member = await joinWorkspace(request, owner, ws, "member");
+    await signInForFeatureTest(page, owner);
+
+    await page.goto(`/settings/webhooks?workspace=${ws}`);
+    await page.getByRole("button", { name: "New webhook" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Name", { exact: true }).fill("Ops channel");
+    await form.getByLabel("Sent as").selectOption({ label: "Slack" });
+    await form.getByLabel("URL", { exact: true }).fill(hook.url);
+    await form.getByLabel("Access requested").check();
+    await form.getByRole("button", { name: "Create webhook" }).click();
+    await confirmItsYou(page, owner);
+    // No signing secret to show: straight to its page.
+    await expect(page.getByRole("heading", { name: "Ops channel" })).toBeVisible();
+    await expect(page.getByText("Requests are signed.")).toHaveCount(0);
+
+    // Elsewhere when the message comes.
+    await page.getByRole("button", { name: /Chat Co/ }).click();
+    await page.getByRole("menuitem", { name: /Elsewhere Co/ }).click();
+    await expect(page.getByRole("button", { name: /Elsewhere Co/ })).toBeVisible();
+
+    const asked = await request.post(`${API_BASE}/access-requests`, {
+      data: { vaultId: vault, message: "Paged for the outage" },
+      headers: { Authorization: `Bearer ${await apiToken(request, member)}`, "X-Workspace-ID": ws },
+    });
+    expect(asked.status(), await asked.text()).toBe(201);
+    await expect.poll(() => hook.got.length, { timeout: 15_000 }).toBe(1);
+    const { text } = JSON.parse((hook.got[0] as Received).body) as { text: string };
+    expect(text).toContain(`*${member}* asked for access to the vault *Production*`);
+    expect(text).toContain("> Paged for the outage");
+
+    const link = /<([^|]+)\|Review the request>/.exec(text)?.[1];
+    await page.goto(link as string);
+    await expect(page.getByText("Paged for the outage")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Chat Co/ })).toBeVisible();
   } finally {
     await hook.close();
   }

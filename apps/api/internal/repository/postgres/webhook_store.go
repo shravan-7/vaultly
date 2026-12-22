@@ -61,7 +61,7 @@ func (s *WebhookStore) list(ctx context.Context, workspaceID uuid.UUID, id *uuid
 	for i := range rows {
 		r := &rows[i]
 		out[i] = service.Webhook{
-			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), Name: r.Name, Host: r.Host,
+			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), Name: r.Name, Format: service.WebhookFormat(r.Format), Host: r.Host,
 			Events: r.Events, Enabled: r.Enabled, DisabledReason: r.DisabledReason.String,
 			FailingSince: optTime(r.FailingSince), CreatedAt: r.CreatedAt.Time, CreatedByName: r.CreatedByName,
 			LastStatus: r.LastStatus, LastAt: optTime(r.LastCreatedAt),
@@ -84,7 +84,7 @@ func (s *WebhookStore) CountForCreate(ctx context.Context, workspaceID uuid.UUID
 // Create inserts a webhook.
 func (s *WebhookStore) Create(ctx context.Context, w *service.WebhookRow) error {
 	return s.queries(ctx).CreateWebhook(ctx, sqlc.CreateWebhookParams{
-		ID: toPgUUID(w.ID), WorkspaceID: toPgUUID(w.WorkspaceID), Name: w.Name, Host: w.Host,
+		ID: toPgUUID(w.ID), WorkspaceID: toPgUUID(w.WorkspaceID), Name: w.Name, Format: string(w.Format), Host: w.Host,
 		ConfigEnc: w.ConfigEnc, Events: w.Events, CreatedBy: toPgUUID(w.CreatedBy),
 	})
 }
@@ -196,7 +196,7 @@ func (s *WebhookStore) Claim(ctx context.Context, l *service.WebhookClaim) ([]se
 		out[i] = service.ClaimedDelivery{
 			ID: uuid.UUID(r.ID.Bytes), WebhookID: uuid.UUID(r.WebhookID.Bytes), Test: !r.AuditLogID.Valid,
 			Event: r.Event, Attempts: int(r.Attempts), CreatedAt: r.CreatedAt.Time, Live: r.Live,
-			WebhookName: r.WebhookName, ConfigEnc: r.ConfigEnc, URLVersion: int(r.UrlVersion),
+			WebhookName: r.WebhookName, Format: service.WebhookFormat(r.Format), ConfigEnc: r.ConfigEnc, URLVersion: int(r.UrlVersion),
 			WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), WorkspaceName: r.WorkspaceName,
 		}
 		if !r.AuditLogID.Valid {

@@ -8,12 +8,12 @@ SELECT pg_advisory_xact_lock(hashtextextended('webhooks:' || sqlc.arg(workspace_
 SELECT count(*) FROM webhooks WHERE workspace_id = $1 AND deleted_at IS NULL;
 
 -- name: CreateWebhook :exec
-INSERT INTO webhooks (id, workspace_id, name, host, config_enc, events, created_by)
-VALUES (@id, @workspace_id, @name, @host, @config_enc, @events, @created_by);
+INSERT INTO webhooks (id, workspace_id, name, format, host, config_enc, events, created_by)
+VALUES (@id, @workspace_id, @name, @format, @host, @config_enc, @events, @created_by);
 
 -- name: ListWebhooks :many
 -- A workspace's webhooks, by name, with how the newest delivery went.
-SELECT w.id, w.workspace_id, w.name, w.host, w.config_enc, w.events, w.enabled, w.disabled_reason,
+SELECT w.id, w.workspace_id, w.name, w.format, w.host, w.config_enc, w.events, w.enabled, w.disabled_reason,
        w.failing_since, w.created_at, COALESCE(u.full_name, '')::text AS created_by_name,
        COALESCE(d.status, '')::text AS last_status, d.created_at AS last_created_at
 FROM webhooks w
@@ -125,7 +125,7 @@ WITH due AS (
     RETURNING wd.id, wd.webhook_id, wd.audit_log_id, wd.event, wd.attempts, wd.created_at
 )
 SELECT c.id, c.webhook_id, c.audit_log_id, c.event, c.attempts, c.created_at,
-       w.workspace_id, w.name AS webhook_name, w.config_enc, w.url_version,
+       w.workspace_id, w.name AS webhook_name, w.format, w.config_enc, w.url_version,
        (w.enabled AND w.deleted_at IS NULL)::bool AS live,
        ws.name AS workspace_name,
        a.actor_id, a.actor_email, a.resource_type, a.resource_id, a.resource_label,

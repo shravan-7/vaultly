@@ -44,7 +44,7 @@ func optString(s string) *string {
 
 func toWebhookResponse(w *service.Webhook) dto.WebhookResponse {
 	return dto.WebhookResponse{
-		ID: w.ID.String(), Name: w.Name, Host: w.Host, Events: w.Events, Enabled: w.Enabled,
+		ID: w.ID.String(), Name: w.Name, Format: string(w.Format), Host: w.Host, Events: w.Events, Enabled: w.Enabled,
 		DisabledReason: optString(w.DisabledReason), FailingSince: formatOptTime(w.FailingSince),
 		LastStatus: optString(w.LastStatus), LastDeliveryAt: formatOptTime(w.LastAt),
 		CreatedByName: w.CreatedByName, CreatedAt: formatTime(w.CreatedAt),
@@ -124,14 +124,16 @@ func (h *WebhookHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	created, err := h.webhooks.Create(r.Context(), scope.ID, &service.NewWebhook{Name: req.Name, URL: req.URL, Events: req.Events})
+	created, err := h.webhooks.Create(r.Context(), scope.ID, &service.NewWebhook{
+		Name: req.Name, URL: req.URL, Format: service.WebhookFormat(req.Format), Events: req.Events,
+	})
 	if err != nil {
 		h.fail(w, err, "Failed to create the webhook.")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	response.Success(w, http.StatusCreated, dto.CreatedWebhookResponse{
-		WebhookResponse: toWebhookResponse(&created.Webhook), Secret: created.Secret,
+		WebhookResponse: toWebhookResponse(&created.Webhook), Secret: optString(created.Secret),
 	})
 }
 

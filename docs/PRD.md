@@ -499,6 +499,8 @@ email; the two-factor reset email always does (ADR-073).
 
 - Owners and admins send a workspace's audit events, chosen one by one, to
   their own URLs: who did what, to what, signed, never a secret's value
+- Or to a Slack, Discord or Microsoft Teams channel, as a message; an access
+  request links to where it's reviewed (Slice 10.3)
 - Failed deliveries are retried for about 11 hours; the latest are shown with
   the receiver's answer and can be sent again
 - One that keeps failing for three days is turned off, and the owner and

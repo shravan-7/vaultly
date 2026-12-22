@@ -94,7 +94,7 @@ func newLoggingDispatcher(mailer service.WebhookDisabledMailer, log *zap.Logger)
 	return service.NewWebhookDispatcher(&service.WebhookDispatcherDeps{
 		Store: postgres.NewWebhookStore(db), Sealer: app.cipher, Sender: webhook.NewSender(loopbackOnly),
 		Managers: postgres.NewVaultGrantStore(db), Tx: postgres.NewTransactor(db), Audit: postgres.NewAuditStore(db),
-		Notifications: app.notifications, Mailer: mailer, Log: log,
+		Notifications: app.notifications, Mailer: mailer, WebURL: "https://vaultly.test", Log: log,
 	})
 }
 
@@ -167,7 +167,7 @@ func TestWebhooks_DeliverSignedEvents(t *testing.T) {
 	for i := range got {
 		r := &got[i]
 		assert.NotContains(t, string(r.body), "hunter2")
-		sig, err := service.SignWebhook(w.Secret, r.header.Get("Webhook-Id"), r.header.Get("Webhook-Timestamp"), r.body)
+		sig, err := service.SignWebhook(*w.Secret, r.header.Get("Webhook-Id"), r.header.Get("Webhook-Timestamp"), r.body)
 		require.NoError(t, err)
 		assert.Equal(t, sig, r.header.Get("Webhook-Signature"))
 		p := r.payload(t)
@@ -357,7 +357,7 @@ func TestWebhooks_Lifecycle(t *testing.T) {
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT count(*), string_agg(action || metadata::text, ' ')
 		FROM audit_logs WHERE resource_id = $1`, w.ID).Scan(&n, &log))
 	assert.Equal(t, 6, n, "created, updated ×3, rotated, deleted: %s", log)
-	for _, hidden := range []string{"old-token", "new-token", w.Secret, rotated.Secret} {
+	for _, hidden := range []string{"old-token", "new-token", *w.Secret, rotated.Secret} {
 		assert.NotContains(t, log, hidden)
 	}
 }
@@ -676,4 +676,49 @@ func TestWebhooks_Purge(t *testing.T) {
 	var n int
 	require.NoError(t, app.pool.QueryRow(t.Context(), `SELECT count(*) FROM webhooks WHERE id = $1`, w.ID).Scan(&n))
 	assert.Zero(t, n)
+}
+
+// A chat webhook gets a message instead of the signed payload, and an access
+// request in it links to where it's reviewed, in the right workspace.
+func TestWebhooks_ChatFormats(t *testing.T) {
+	e := newAccessEnv(t)
+	rc := newReceiver(t)
+	app.reverify(t, e.people["admin"].token)
+	for _, format := range []string{"slack", "discord", "teams"} {
+		res := e.as(t, "admin", http.MethodPost, "/webhooks", map[string]any{
+			"name": format, "format": format, "url": rc.URL, "events": []string{service.AuditAccessRequested},
+		})
+		require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+		var w dto.CreatedWebhookResponse
+		decodeData(t, res.body, &w)
+		assert.Equal(t, format, w.Format)
+		assert.Nil(t, w.Secret, "a chat webhook has no signing secret")
+
+		res = e.as(t, "admin", http.MethodPost, "/webhooks/"+w.ID+"/rotate-secret", nil)
+		assert.Equal(t, http.StatusConflict, res.statusCode)
+	}
+
+	e.requestAccess(t, "member", "Need it for the migration")
+	require.Equal(t, 3, dispatch(t, newDispatcher(nil)))
+	link := "https://vaultly.test/access-requests?workspace=" + e.ws
+	shapes := map[string]bool{}
+	for _, r := range rc.all() {
+		assert.Empty(t, r.header.Get("Webhook-Signature"))
+		assert.Equal(t, "application/json", r.header.Get("Content-Type"))
+		assert.Contains(t, string(r.body), "Need it for the migration")
+		assert.Contains(t, string(r.body), link)
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(r.body, &body))
+		for _, k := range []string{"text", "embeds", "attachments"} {
+			if _, ok := body[k]; ok {
+				shapes[k] = true
+			}
+		}
+	}
+	assert.Len(t, shapes, 3, "each its own shape")
+
+	res := e.as(t, "admin", http.MethodPost, "/webhooks", map[string]any{
+		"name": "X", "format": "irc", "url": rc.URL, "events": []string{service.AuditAccessRequested},
+	})
+	require.Equal(t, http.StatusBadRequest, res.statusCode)
 }

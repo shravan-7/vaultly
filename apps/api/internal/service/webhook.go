@@ -64,6 +64,10 @@ var (
 	ErrWebhookAddress = errors.New("webhook address not allowed")
 	// ErrWebhookEvents: no events, or one that doesn't exist.
 	ErrWebhookEvents = errors.New("invalid webhook events")
+	// ErrWebhookFormat: not a format there is.
+	ErrWebhookFormat = errors.New("invalid webhook format")
+	// ErrWebhookUnsigned: a chat webhook has no signing secret.
+	ErrWebhookUnsigned = errors.New("webhook is not signed")
 	// ErrWebhookLimit: the workspace has WebhookMaxPerSpace.
 	ErrWebhookLimit = errors.New("too many webhooks")
 	// ErrWebhookDeliveryNotFound: no such delivery of this webhook.
@@ -80,6 +84,7 @@ type Webhook struct {
 	ID             uuid.UUID
 	WorkspaceID    uuid.UUID
 	Name           string
+	Format         WebhookFormat
 	Host           string
 	Events         []string
 	Enabled        bool
@@ -103,6 +108,7 @@ func (w Webhook) WithConfig(enc string) Webhook { //nolint:gocritic // a value o
 type WebhookRow struct {
 	ID, WorkspaceID uuid.UUID
 	Name, Host      string
+	Format          WebhookFormat // set once, by Create
 	ConfigEnc       string
 	Events          []string
 	CreatedBy       uuid.UUID
@@ -250,10 +256,13 @@ func (s *WebhookService) Get(ctx context.Context, workspaceID, id uuid.UUID) (We
 // NewWebhook is a webhook someone asks for.
 type NewWebhook struct {
 	Name, URL string
-	Events    []string
+	// Format is WebhookJSON when empty.
+	Format WebhookFormat
+	Events []string
 }
 
-// CreatedWebhook is a new webhook and, this once, its signing secret.
+// CreatedWebhook is a new webhook and, this once, its signing secret (""
+// for a chat webhook, which has none).
 type CreatedWebhook struct {
 	Webhook
 	Secret string
@@ -277,7 +286,7 @@ func (s *WebhookService) Create(ctx context.Context, workspaceID uuid.UUID, in *
 	if err != nil {
 		return CreatedWebhook{}, err
 	}
-	secret, err := newWebhookSecret()
+	format, secret, err := webhookFormatAndSecret(in.Format)
 	if err != nil {
 		return CreatedWebhook{}, err
 	}
@@ -295,17 +304,34 @@ func (s *WebhookService) Create(ctx context.Context, workspaceID uuid.UUID, in *
 			return ErrWebhookLimit
 		}
 		if createErr := s.d.Store.Create(ctx, &WebhookRow{
-			ID: id, WorkspaceID: workspaceID, Name: name, Host: host, ConfigEnc: enc, Events: events, CreatedBy: a.UserID,
+			ID: id, WorkspaceID: workspaceID, Name: name, Format: format, Host: host, ConfigEnc: enc, Events: events, CreatedBy: a.UserID,
 		}); createErr != nil {
 			return createErr
 		}
-		return s.record(ctx, workspaceID, a.UserID, id, name, AuditWebhookCreated, map[string]any{"host": host, "events": events})
+		return s.record(ctx, workspaceID, a.UserID, id, name, AuditWebhookCreated,
+			map[string]any{metaFormat: string(format), "host": host, "events": events})
 	})
 	if err != nil {
 		return CreatedWebhook{}, err
 	}
 	w, err := s.d.Store.Get(ctx, workspaceID, id)
 	return CreatedWebhook{Webhook: w, Secret: secret}, err
+}
+
+// webhookFormatAndSecret checks a format and makes its signing secret, if it
+// has one.
+func webhookFormatAndSecret(f WebhookFormat) (format WebhookFormat, secret string, err error) {
+	if f == "" {
+		f = WebhookJSON
+	}
+	if !f.valid() {
+		return "", "", ErrWebhookFormat
+	}
+	if f != WebhookJSON {
+		return f, "", nil
+	}
+	secret, err = newWebhookSecret()
+	return f, secret, err
 }
 
 // WebhookUpdate changes what isn't nil.
@@ -476,6 +502,9 @@ func (s *WebhookService) RotateSecret(ctx context.Context, workspaceID, id uuid.
 		w, lockErr := s.lock(ctx, workspaceID, id)
 		if lockErr != nil {
 			return lockErr
+		}
+		if w.Format != WebhookJSON {
+			return ErrWebhookUnsigned
 		}
 		c, openErr := openWebhookConfig(s.d.Sealer, id, w.configEnc)
 		if openErr != nil {

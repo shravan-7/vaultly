@@ -667,6 +667,7 @@ type Webhook struct {
 	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+	Format         string             `json:"format"`
 }
 
 type WebhookDelivery struct {
