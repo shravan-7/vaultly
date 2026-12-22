@@ -53,6 +53,9 @@ const (
 	// Someone's role in a workspace changed (Slice 10.1).
 	TemplateRoleChanged Template = "role_changed"
 
+	// A webhook that kept failing was turned off (Slice 10.2).
+	TemplateWebhookDisabled Template = "webhook_disabled"
+
 	// A share link was opened (Slice 5.1).
 	TemplateShareOpened Template = "share_opened"
 
@@ -96,6 +99,7 @@ var subjects = map[Template]string{
 	TemplateAccessEnding:    "Your access to a Vaultly vault ends soon",
 	TemplateAccessEnded:     "Your access to a Vaultly vault has ended",
 	TemplateRoleChanged:     "Your role in a Vaultly workspace changed",
+	TemplateWebhookDisabled: "A Vaultly webhook was turned off",
 	// Fixed, like every subject: the secret's label stays out of headers.
 	TemplateShareOpened: "A Vaultly share link you made was opened",
 	// No label in the subject or body: labels are sensitive (ADR-046 §6).
@@ -136,6 +140,8 @@ type Data struct {
 	Role          string `json:"role,omitempty"`
 	// Role changes: the role Role replaced.
 	PreviousRole string `json:"previousRole,omitempty"`
+	// A webhook turned off: its name, given by the workspace's admins.
+	WebhookName string `json:"webhookName,omitempty"`
 
 	// Access requests: the vault asked for (named by the workspace's
 	// admins), who asked (a verified address), until when an approval

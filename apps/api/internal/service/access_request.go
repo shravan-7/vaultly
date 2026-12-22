@@ -411,7 +411,7 @@ func (s *AccessRequestService) Reject(ctx context.Context, workspaceID, id uuid.
 		}); txErr != nil {
 			return txErr
 		}
-		if txErr := s.record(ctx, &r, a.UserID, AuditAccessRejected, map[string]any{"reason": reason}); txErr != nil {
+		if txErr := s.record(ctx, &r, a.UserID, AuditAccessRejected, map[string]any{metaReason: reason}); txErr != nil {
 			return txErr
 		}
 		if gone {

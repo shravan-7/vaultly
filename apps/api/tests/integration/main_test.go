@@ -461,6 +461,11 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		ServiceAccounts: handler.NewServiceAccountHandler(
 			service.NewServiceAccountService(serviceAccounts, transactor, auditStore),
 		),
+		// Webhooks (Slice 10.2): the tests' receivers are on the loopback.
+		Webhooks: handler.NewWebhookHandler(service.NewWebhookService(&service.WebhookDeps{
+			Store: postgres.NewWebhookStore(dbPool), Sealer: secretCipher, Policy: loopbackOnly, AllowHTTP: true,
+			Tx: transactor, Audit: auditStore,
+		})),
 		DeviceLogin: handler.NewDeviceLoginHandler(
 			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb)), userHandler, userSvc, cfg.AppWebURL,
 		),

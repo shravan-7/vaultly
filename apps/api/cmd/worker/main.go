@@ -21,6 +21,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/mail"
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/internal/webhook"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
@@ -54,9 +55,7 @@ func run() int {
 	defer logger.Sync(zapLog)
 
 	zapLog.Info("starting vaultly worker", zap.String("env", cfg.AppEnv))
-	for _, msg := range cfg.Deprecations {
-		zapLog.Warn("deprecated setting", zap.String("detail", msg))
-	}
+	logDeprecations(cfg, zapLog)
 
 	db, err := database.NewPool(context.Background(), cfg.DatabaseURL, cfg.DatabaseMaxOpenConns,
 		cfg.DatabaseMaxIdleConns, time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute)
@@ -80,11 +79,12 @@ func run() int {
 			zapLog.Warn("close task queue", zap.Error(closeErr))
 		}
 	}()
-	handlers, err := newHandlers(db, queue, cfg, zapLog)
+	handlers, webhooks, err := newHandlers(db, queue, cfg, zapLog)
 	if err != nil {
 		zapLog.Error("failed to set up task handlers", zap.Error(err))
 		return 1
 	}
+	defer runInBackground(webhooks.Run)()
 
 	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
 	if err = srv.Start(jobs.NewMux(&handlers)); err != nil {
@@ -115,6 +115,12 @@ func run() int {
 	return 0
 }
 
+func logDeprecations(cfg *config.Config, log *zap.Logger) {
+	for _, msg := range cfg.Deprecations {
+		log.Warn("deprecated setting", zap.String("detail", msg))
+	}
+}
+
 // waitForSignal logs that the worker is running and blocks until SIGINT or
 // SIGTERM.
 func waitForSignal(cfg *config.Config, log *zap.Logger) {
@@ -132,29 +138,34 @@ func waitForSignal(cfg *config.Config, log *zap.Logger) {
 	log.Info("worker shutting down...")
 }
 
-// newHandlers builds the services behind every task type.
-func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (jobs.Handlers, error) {
+// newHandlers builds the services behind every task type, and the webhook
+// dispatcher, which also runs on its own.
+func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (jobs.Handlers, *service.WebhookDispatcher, error) {
 	email, err := newEmailDispatcher(cfg, log)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("email delivery: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("email delivery: %w", err)
 	}
 	vaultAccess, err := newVaultAccessExpiry(db, queue, cfg, log)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("vault access expiry: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("vault access expiry: %w", err)
 	}
 	cipher, err := cfg.MasterKeyRing()
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("master key: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("master key: %w", err)
 	}
 	expiryStore := postgres.NewSecretExpiryStore(db)
 	trash, err := service.NewTrashPurgeService(postgres.NewTrashPurgeStore(db),
 		time.Duration(cfg.TrashRetentionDays)*24*time.Hour, log)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("trash purge: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("trash purge: %w", err)
 	}
 	exports, err := newVaultExports(db, queue, cfg, log)
 	if err != nil {
-		return jobs.Handlers{}, fmt.Errorf("vault exports: %w", err)
+		return jobs.Handlers{}, nil, fmt.Errorf("vault exports: %w", err)
+	}
+	webhooks, err := newWebhookDispatcher(db, queue, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("webhooks: %w", err)
 	}
 	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log)
 	return jobs.Handlers{
@@ -168,8 +179,40 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 		Trash:         trash,
 		Exports:       exports,
 		Notifications: notifications,
+		Webhooks:      webhooks,
 		Log:           log,
-	}, nil
+	}, webhooks, nil
+}
+
+// runInBackground starts run and returns a function that ends its context and
+// waits for it.
+func runInBackground(run func(context.Context)) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		run(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// newWebhookDispatcher builds what sends webhooks (Slice 10.2, ADR-074):
+// only to the public internet and the networks the operator allows.
+func newWebhookDispatcher(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.WebhookDispatcher, error) {
+	ring, err := cfg.MasterKeyRing()
+	if err != nil {
+		return nil, fmt.Errorf("master key: %w", err)
+	}
+	return service.NewWebhookDispatcher(&service.WebhookDispatcherDeps{
+		Store: postgres.NewWebhookStore(db), Sealer: ring,
+		Sender:   webhook.NewSender(webhook.Policy{Allowed: cfg.WebhookAllowedNetworks}),
+		Managers: postgres.NewVaultGrantStore(db), Tx: postgres.NewTransactor(db), Audit: postgres.NewAuditStore(db),
+		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log),
+		Mailer:        mail.NewOutbox(queue, ring, cfg.AppWebURL), Log: log,
+	}), nil
 }
 
 // newVaultExports builds the export handlers (Slice 6.6): decrypting with
@@ -272,6 +315,9 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	}
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeNotificationsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register notification purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeWebhookDeliveriesTask(), retention); err != nil {
+		return nil, fmt.Errorf("register webhook delivery purge (%q): %w", cfg.CronPurgeSchedule, err)
 	}
 	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)

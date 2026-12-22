@@ -928,7 +928,7 @@ CREATE TABLE notifications (
     id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     workspace_id UUID        REFERENCES workspaces (id) ON DELETE CASCADE,  -- NULL: about the account
-    kind         TEXT        NOT NULL,                       -- CHECK: the seven kinds
+    kind         TEXT        NOT NULL,                       -- CHECK: the eight kinds
     actor_id     UUID        REFERENCES users (id) ON DELETE SET NULL,  -- who did it; name and address are read from there
     subject_id   UUID,                                       -- the request, invite, vault or secret
     data         JSONB       NOT NULL DEFAULT '{}'::jsonb,   -- what the app shows; never a secret's value or label
@@ -947,6 +947,54 @@ CREATE TABLE notification_preferences (
 The app role may DELETE from both: the worker purges notifications after 90
 days, leaving a workspace deletes its own, and deleting an account deletes
 its notifications and preferences.
+
+### 4.18 webhooks and webhook_deliveries
+
+Slice 10.2, ADR-074. Where a workspace's audit events are sent, and each
+event's delivery.
+
+```sql
+-- 000045_webhooks.up.sql
+CREATE TABLE webhooks (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    name            TEXT        NOT NULL,
+    host            TEXT        NOT NULL,              -- what's shown of the URL
+    config_enc      TEXT        NOT NULL,              -- the URL and signing secret, sealed with the master key
+    events          TEXT[]      NOT NULL,              -- audit actions
+    enabled         BOOLEAN     NOT NULL DEFAULT true,
+    disabled_reason TEXT,                              -- failing or gone; NULL when a person turned it off
+    failing_since   TIMESTAMPTZ,                       -- first failure since the last success
+    url_version     INT         NOT NULL DEFAULT 1,    -- goes up when the URL changes
+    created_by      UUID        REFERENCES users (id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at      TIMESTAMPTZ
+);
+CREATE TABLE webhook_deliveries (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    webhook_id      UUID        NOT NULL REFERENCES webhooks (id) ON DELETE CASCADE,
+    audit_log_id    UUID        REFERENCES audit_logs (id) ON DELETE CASCADE,  -- NULL: a test
+    event           TEXT        NOT NULL,
+    status          TEXT        NOT NULL DEFAULT 'pending',  -- pending, delivered, failed
+    attempts        INT         NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_until   TIMESTAMPTZ,                             -- a worker is sending it, until then at most
+    last_attempt_at TIMESTAMPTZ,
+    response_status INT,
+    response_body   TEXT,                                    -- its first 1,024 bytes
+    error           TEXT,
+    duration_ms     INT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+```
+
+`audit_logs_queue_webhooks` (`AFTER INSERT ON audit_logs`) inserts a delivery
+for every enabled webhook of the workspace that chose the action, unless the
+workspace is deleted (its deletion is still sent). Because of the foreign
+key, emptying `audit_logs` by hand takes `TRUNCATE … CASCADE`. The app
+role may DELETE from both: the worker purges deliveries, and webhooks
+deleted, after 30 days.
 
 ---
 
@@ -1000,6 +1048,12 @@ never built; plans were dropped by ADR-056.
 | notifications         | `notifications_subject_idx`              | `subject_id` WHERE unread                            | B-tree | Settling               |
 | notifications         | `notifications_workspace_idx`            | `workspace_id` WHERE unread                          | B-tree | Settling a workspace's |
 | notifications         | `notifications_created_idx`              | `created_at`                                         | B-tree | Scheduled purge        |
+| webhooks              | `webhooks_workspace_idx`                 | `workspace_id` WHERE not deleted                     | B-tree | A workspace's webhooks |
+| webhook_deliveries    | `webhook_deliveries_due_idx`             | `webhook_id, next_attempt_at` WHERE pending          | B-tree | Claiming what's due    |
+| webhook_deliveries    | `webhook_deliveries_claimed_idx`         | `webhook_id` WHERE claimed                           | B-tree | Limits on what is on its way |
+| webhook_deliveries    | `webhook_deliveries_recent_idx`          | `webhook_id, created_at DESC, id DESC`               | B-tree | The latest shown       |
+| webhook_deliveries    | `webhook_deliveries_audit_idx`           | `audit_log_id`                                       | B-tree | Cascade                |
+| webhook_deliveries    | `webhook_deliveries_created_idx`         | `created_at`                                         | B-tree | Scheduled purge        |
 | workspace_usage       | `workspace_usage_pk`                     | `workspace_id`                                       | Unique | Concurrent refresh     |
 
 ---
@@ -1029,6 +1083,8 @@ graph TD
     users --> notification_preferences
 
     workspaces --> notifications_ws["notifications (workspace_id)"]
+    workspaces --> webhooks_ws["webhooks (workspace_id)"]
+    webhooks_ws --> webhook_deliveries
     workspaces --> workspace_memberships_ws["workspace_memberships (workspace_id)"]
     workspaces --> workspace_invites_ws["workspace_invites (workspace_id)"]
     workspaces --> vaults_ws["vaults (workspace_id)"]

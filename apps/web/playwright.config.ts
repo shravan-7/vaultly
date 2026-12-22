@@ -102,6 +102,8 @@ export default defineConfig({
         CRON_VAULT_ACCESS_SCHEDULE: "@every 3s",
         // The secret expiry job, and its warnings (Slice 5.3), likewise.
         CRON_EXPIRY_CHECK_SCHEDULE: "@every 3s",
+        // Webhooks (Slice 10.2): the specs' receivers are on the loopback.
+        WEBHOOK_ALLOWED_NETWORKS: "127.0.0.0/8",
         // Any free port, so the E2E worker's health check (Slice 6.3) never
         // clashes with a development worker's.
         WORKER_HEALTH_ADDR: "127.0.0.1:0",

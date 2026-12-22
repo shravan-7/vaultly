@@ -1213,10 +1213,10 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#196](https://github.com/shravan-7/vaultly/issues/196)
 
 **Acceptance Criteria:**
-- [ ] Owners and admins add webhooks per workspace for chosen audit event types
-- [ ] Each delivery is signed (HMAC-SHA256 with a per-webhook secret and a timestamp) and never carries a secret value
-- [ ] Deliveries run in the worker with retries and backoff; the last deliveries and their responses are shown; a webhook that keeps failing is turned off and its owner told
-- [ ] Webhook URLs can't reach the instance's private network unless the operator allows it (SSRF)
+- [x] Owners and admins add webhooks per workspace for chosen audit event types
+- [x] Each delivery is signed (HMAC-SHA256 with a per-webhook secret and a timestamp) and never carries a secret value
+- [x] Deliveries run in the worker with retries and backoff; the last deliveries and their responses are shown; a webhook that keeps failing is turned off and its owner told
+- [x] Webhook URLs can't reach the instance's private network unless the operator allows it (SSRF)
 
 ### Slice 10.3: Chat Notifications
 

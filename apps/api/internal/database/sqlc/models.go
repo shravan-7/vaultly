@@ -652,6 +652,40 @@ type VaultMembership struct {
 	WarnedAt        pgtype.Timestamptz `json:"warned_at"`
 }
 
+type Webhook struct {
+	ID             pgtype.UUID        `json:"id"`
+	WorkspaceID    pgtype.UUID        `json:"workspace_id"`
+	Name           string             `json:"name"`
+	Host           string             `json:"host"`
+	ConfigEnc      string             `json:"config_enc"`
+	Events         []string           `json:"events"`
+	Enabled        bool               `json:"enabled"`
+	DisabledReason pgtype.Text        `json:"disabled_reason"`
+	FailingSince   pgtype.Timestamptz `json:"failing_since"`
+	UrlVersion     int32              `json:"url_version"`
+	CreatedBy      pgtype.UUID        `json:"created_by"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt      pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type WebhookDelivery struct {
+	ID             pgtype.UUID        `json:"id"`
+	WebhookID      pgtype.UUID        `json:"webhook_id"`
+	AuditLogID     pgtype.UUID        `json:"audit_log_id"`
+	Event          string             `json:"event"`
+	Status         string             `json:"status"`
+	Attempts       int32              `json:"attempts"`
+	NextAttemptAt  pgtype.Timestamptz `json:"next_attempt_at"`
+	ClaimedUntil   pgtype.Timestamptz `json:"claimed_until"`
+	LastAttemptAt  pgtype.Timestamptz `json:"last_attempt_at"`
+	ResponseStatus pgtype.Int4        `json:"response_status"`
+	ResponseBody   pgtype.Text        `json:"response_body"`
+	Error          pgtype.Text        `json:"error"`
+	DurationMs     pgtype.Int4        `json:"duration_ms"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+}
+
 type Workspace struct {
 	ID        pgtype.UUID        `json:"id"`
 	Name      string             `json:"name"`

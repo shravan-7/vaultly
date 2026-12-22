@@ -69,6 +69,11 @@ BEGIN
     IF to_regclass('public.notifications') IS NOT NULL THEN
         GRANT DELETE ON notifications, notification_preferences TO vaultly_app;
     END IF;
+    -- Webhooks and their deliveries (Slice 10.2, ADR-074): the worker purges
+    -- old deliveries and deleted webhooks; the audit log keeps the history.
+    IF to_regclass('public.webhooks') IS NOT NULL THEN
+        GRANT DELETE ON webhooks, webhook_deliveries TO vaultly_app;
+    END IF;
     -- The instance audit log (Slice 7.4, ADR-064) is the operator's: the
     -- app may read it, never write or change it.
     IF to_regclass('public.instance_audit_logs') IS NOT NULL THEN

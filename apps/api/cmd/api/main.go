@@ -34,6 +34,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/repository/postgres"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/internal/shareunlock"
+	"github.com/shravan-7/vaultly/internal/webhook"
 	"github.com/shravan-7/vaultly/pkg/logger"
 )
 
@@ -196,6 +197,12 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		ServiceAccounts: handler.NewServiceAccountHandler(service.NewServiceAccountService(
 			postgres.NewServiceAccountStore(db), postgres.NewTransactor(db), postgres.NewAuditStore(db),
 		)),
+		// Webhooks (Slice 10.2, ADR-074); the worker sends them.
+		Webhooks: handler.NewWebhookHandler(service.NewWebhookService(&service.WebhookDeps{
+			Store: postgres.NewWebhookStore(db), Sealer: newCipher(cfg, log),
+			Policy: webhook.Policy{Allowed: cfg.WebhookAllowedNetworks}, AllowHTTP: len(cfg.WebhookAllowedNetworks) > 0,
+			Tx: postgres.NewTransactor(db), Audit: postgres.NewAuditStore(db),
+		})),
 		// The CLI's browser sign-in (Slice 8.2, ADR-066).
 		DeviceLogin: handler.NewDeviceLoginHandler(
 			service.NewDeviceLoginService(devicelogin.NewRedisStore(rdb.Client)), userHandler, svcs.user, cfg.AppWebURL,

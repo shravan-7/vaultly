@@ -204,8 +204,22 @@ Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
 | `0 0 * * *`   | Expiry check          | Query secrets where `expires_at <= now()` and `status = active`; set `status = expired`; enqueue expiry warning emails             |
 | `0 2 * * *`   | Purge deleted secrets | Hard-delete secrets where `deleted_at` exceeds `TRASH_RETENTION_DAYS` (Slice 6.5)                                                  |
 | `0 2 * * *`   | Purge notifications   | Delete notifications older than 90 days (Slice 10.1), on `CRON_PURGE_SCHEDULE`                                                     |
+| `0 2 * * *`   | Purge deliveries      | Delete webhook deliveries, and webhooks deleted, over 30 days ago (Slice 10.2), on `CRON_PURGE_SCHEDULE`                           |
 | `0 8 * * 1`   | Weekly digest         | Aggregate workspace activity for the past 7 days; enqueue digest emails                                                            |
 | `*/1 * * * *` | TTL grant check       | Query `access_requests` where `grant_expires_at <= now()` and `status = approved`; revoke vault_membership; notify affected member |
+
+### Webhook Deliveries (Slice 10.2, ADR-074)
+
+Not an asynq job: the queue is the `webhook_deliveries` table. A trigger on
+`audit_logs` adds a row per subscribed webhook in the event's transaction;
+a loop in the worker (`service.WebhookDispatcher`) claims due rows every two
+seconds, sends them through `internal/webhook` (which refuses private
+addresses) and records the outcome.
+
+```
+event tx ── audit_logs row ── trigger ──▶ webhook_deliveries (pending)
+worker   ── claim (lease) ── sign ── POST ──▶ delivered | retry later | failed
+```
 
 ---
 

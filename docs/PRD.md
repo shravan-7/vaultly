@@ -491,9 +491,19 @@ stateDiagram-v2
 | TTL grant ending  | Affected member     | Affected member           |
 | TTL grant expired | Affected member     | Affected member           |
 
-Secrets about to expire, invitations, role changes and two-factor resets
-notify the same way. Each person chooses per kind whether it also comes by
+Secrets about to expire, invitations, role changes, two-factor resets and
+webhooks turned off notify the same way. Each person chooses per kind whether it also comes by
 email; the two-factor reset email always does (ADR-073).
+
+### 11.4 Webhooks (Slice 10.2)
+
+- Owners and admins send a workspace's audit events, chosen one by one, to
+  their own URLs: who did what, to what, signed, never a secret's value
+- Failed deliveries are retried for about 11 hours; the latest are shown with
+  the receiver's answer and can be sent again
+- One that keeps failing for three days is turned off, and the owner and
+  admins are told
+- They reach only the public internet unless the operator allows a network
 
 ---
 

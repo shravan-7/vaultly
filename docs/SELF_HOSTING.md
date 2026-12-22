@@ -294,6 +294,21 @@ docker compose run --rm migrate make-admin -email person@example.com
 
 It asks you to type the address back, enables the account if it was disabled, and records it in the instance audit log.
 
+## 13. Webhooks
+
+Owners and admins can send a workspace's events to their own URLs
+(Settings → Webhooks). The worker makes the requests, so it needs outbound
+https. It refuses private addresses. To allow receivers on your own network,
+list the network or address and restart the API and the worker:
+
+```bash
+WEBHOOK_ALLOWED_NETWORKS=10.20.0.0/16,192.168.1.20
+```
+
+Every workspace's owner and admins can then send requests there and see the
+start of the answers, so keep the list as small as you can. `http://` works
+only to what's listed.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.

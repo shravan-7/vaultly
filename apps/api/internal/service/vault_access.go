@@ -432,7 +432,7 @@ func revokeShareLinks(ctx context.Context, links ShareLinkRevoker, audit AuditRe
 	}
 	for i := range revoked {
 		if err := audit.Record(ctx, shareLinkEvent(&revoked[i], actorID, "", AuditShareLinkRevoked, map[string]any{
-			metaViewCount: revoked[i].ViewCount, "reason": reason, "createdBy": createdBy.String(),
+			metaViewCount: revoked[i].ViewCount, metaReason: reason, "createdBy": createdBy.String(),
 		})); err != nil {
 			return 0, err
 		}

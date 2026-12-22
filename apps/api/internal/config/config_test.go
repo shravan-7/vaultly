@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"strings"
 	"testing"
 	"time"
@@ -736,5 +737,25 @@ func TestValidate_OIDCSettings(t *testing.T) {
 			}
 			require.ErrorIs(t, err, tc.want)
 		})
+	}
+}
+
+func TestParseNetworks(t *testing.T) {
+	nets, err := parseNetworks(" 10.1.2.3/8, 192.168.1.20 ,fd00::/8, ::ffff:172.16.0.0/108")
+	require.NoError(t, err)
+	require.Equal(t, []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("192.168.1.20/32"),
+		netip.MustParsePrefix("fd00::/8"),
+		netip.MustParsePrefix("172.16.0.0/12"),
+	}, nets)
+
+	nets, err = parseNetworks("")
+	require.NoError(t, err)
+	require.Empty(t, nets)
+
+	for _, bad := range []string{"example.com", "10.0.0.0/33", "10.0.0", "fe80::1%eth0", "::ffff:0:0/90"} {
+		_, err = parseNetworks(bad)
+		require.ErrorIs(t, err, errInvalidWebhookNetworks, bad)
 	}
 }

@@ -9,6 +9,7 @@ export type NotificationKind =
   | "secret_expiring"
   | "workspace_invited"
   | "role_changed"
+  | "webhook_disabled"
   | "two_factor_reset";
 
 /** What a notification shows and links to; which fields are set depends on its kind. */
@@ -18,6 +19,8 @@ export interface NotificationData {
   secretId?: string;
   requestId?: string;
   inviteId?: string;
+  webhookId?: string;
+  webhookName?: string;
   /** Who did it: the requester, the inviter, or whoever changed the role. */
   personName?: string;
   personEmail?: string;

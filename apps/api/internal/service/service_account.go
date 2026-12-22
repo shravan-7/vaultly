@@ -190,7 +190,7 @@ type CreatedServiceToken struct {
 	Value string
 }
 
-func cleanName(raw string, maxLen int, bad error) (string, error) {
+func cleanName(raw string, maxLen int, bad error) (string, error) { //nolint:unparam // each kind has its own limit, equal for now
 	name := strings.Join(strings.Fields(raw), " ")
 	if name == "" || utf8.RuneCountInString(name) > maxLen {
 		return "", bad

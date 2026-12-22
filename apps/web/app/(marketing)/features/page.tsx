@@ -143,6 +143,11 @@ const CATEGORIES = [
         name: "Email notifications",
         line: "Email carries access requests and decisions, expiry warnings and new sign-ins.",
       },
+      {
+        id: "webhooks",
+        name: "Webhooks",
+        line: "The audit events you choose, posted to your own URL, signed and retried.",
+      },
     ],
   },
 ];

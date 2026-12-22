@@ -14,7 +14,7 @@ refuses a tag without one.
 ## [Unreleased]
 
 **Breaking configuration changes:** none. Migration 000044 adds the
-notification tables. If you run `app-role.sql` yourself rather than through
+notification tables and 000045 the webhook tables. If you run `app-role.sql` yourself rather than through
 the Compose stack's `migrate`, run it again.
 
 ### Added
@@ -29,6 +29,14 @@ the Compose stack's `migrate`, run it again.
 - An email when your role in a workspace changes.
 - An invitation to an address that already has an account can be accepted
   from the bell, without the emailed link.
+- Webhooks (Slice 10.2, ADR-074): owners and admins send a workspace's audit
+  events to their own URLs from Settings → Webhooks. Requests are signed as
+  in Standard Webhooks and never hold a secret's value; failed ones are
+  retried for about 11 hours, the latest are shown with the receiver's
+  answer, and a webhook failing for three days is turned off. They reach
+  only the public internet, over https, unless `WEBHOOK_ALLOWED_NETWORKS`
+  (new, optional) lists a private network. API: `/webhooks`; the
+  notification kind `webhook_disabled`.
 
 ### Fixed
 

@@ -84,6 +84,8 @@ type Handlers struct {
 	// ServiceAccounts serves /service-accounts (Slice 8.1); nil leaves the
 	// routes unmounted.
 	ServiceAccounts *handler.ServiceAccountHandler
+	// Webhooks serves /webhooks (Slice 10.2); nil leaves it unmounted.
+	Webhooks *handler.WebhookHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -562,6 +564,20 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 		r.Delete("/service-accounts/{id}", h.ServiceAccounts.Delete)
 		r.With(reverified).Post("/service-accounts/{id}/tokens", h.ServiceAccounts.CreateToken)
 		r.Delete("/service-accounts/{id}/tokens/{tokenId}", h.ServiceAccounts.RevokeToken)
+	}
+
+	// Webhooks (Slice 10.2, ADR-074): owners and admins. Choosing where a
+	// workspace's events go is like exporting its audit log, so it needs
+	// recent re-verification.
+	if h.Webhooks != nil {
+		r.Get("/webhooks", h.Webhooks.List)
+		r.With(reverified).Post("/webhooks", h.Webhooks.Create)
+		r.Get("/webhooks/{id}", h.Webhooks.Get)
+		r.With(reverified).Patch("/webhooks/{id}", h.Webhooks.Update)
+		r.Delete("/webhooks/{id}", h.Webhooks.Delete)
+		r.With(reverified).Post("/webhooks/{id}/rotate-secret", h.Webhooks.RotateSecret)
+		r.Post("/webhooks/{id}/test", h.Webhooks.Test)
+		r.Post("/webhooks/{id}/deliveries/{deliveryId}/redeliver", h.Webhooks.Redeliver)
 	}
 }
 
