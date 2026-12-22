@@ -60,7 +60,7 @@ func (s *notificationStore) List(ctx context.Context, userID uuid.UUID, unreadOn
 	}
 	rows, err := q.ListNotifications(ctx, sqlc.ListNotificationsParams{
 		UserID: toPgUUID(userID), UnreadOnly: unreadOnly,
-		RowLimit: int32(limit), RowOffset: int32(offset), //nolint:gosec // G115: bounded by pkg/pagination
+		RowLimit: clampInt32(limit), RowOffset: clampInt32(offset),
 	})
 	if err != nil {
 		return service.NotificationPage{}, err
