@@ -14,6 +14,11 @@ export async function proxy(request: NextRequest) {
   // from flickering before the client session hydrates.
   const hasRefreshCookie = request.cookies.has(REFRESH_COOKIE);
 
+  // An instance has no homepage: the root is the way in.
+  if (pathname === "/") {
+    return NextResponse.redirect(new URL(hasRefreshCookie ? "/dashboard" : "/signin", request.url));
+  }
+
   // Redirect authenticated users away from auth pages
   if (isAuthPath(pathname) && hasRefreshCookie) {
     return NextResponse.redirect(new URL("/dashboard", request.url));

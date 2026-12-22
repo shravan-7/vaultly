@@ -2,10 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Vaultly - Secure Credential Sharing",
+    name: "Vaultly",
     short_name: "Vaultly",
-    description:
-      "Secure, team-oriented credential and secret sharing platform with AES-256-GCM encryption and full audit logging.",
+    description: "Your team's secrets, on your own server.",
     start_url: "/",
     display: "standalone",
     background_color: "#101318",

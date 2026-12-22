@@ -293,3 +293,34 @@ func TestShare_UnlockGroupsIPv6ByPrefix(t *testing.T) {
 	_, err = f.shares.Unlock(other64, created.Token, "correct horse")
 	require.NoError(t, err)
 }
+
+// SHARE_LINKS_ENABLED=false: no new links, and the ones already out don't
+// open, spend a view or say why. They can still be listed and revoked.
+func TestShare_DisabledForTheInstance(t *testing.T) {
+	ctx := asOwner(context.Background())
+	f := newShareFixture(t)
+	open := f.share(t, service.ShareInput{TTL: "1h"})
+	protected := f.share(t, service.ShareInput{TTL: "1h", Password: "correct horse"})
+	off := service.NewShareService(&service.ShareDeps{
+		Links: f.links, Secrets: f.store, Vaults: f.vaults, Cipher: f.cipher,
+		Unlocks: mock.NewShareUnlockStore(), Throttle: mock.NewLoginThrottle(), Audit: f.audit,
+		Tx: mock.NewTransactor(), BcryptCost: 4, Disabled: true,
+	})
+
+	_, err := off.Create(ctx, f.ref(f.secret.ID), f.user, service.ShareInput{TTL: "1h"})
+	require.ErrorIs(t, err, service.ErrSharingDisabled)
+	_, err = off.Inspect(ctx, open.Token)
+	require.ErrorIs(t, err, service.ErrShareLinkExpired)
+	_, _, err = off.Reveal(ctx, open.Token, "")
+	require.ErrorIs(t, err, service.ErrShareLinkExpired)
+	_, err = off.Unlock(ctx, protected.Token, "correct horse")
+	require.ErrorIs(t, err, service.ErrShareLinkExpired)
+
+	page, err := off.List(ctx, f.ref(f.secret.ID).WorkspaceID, nil, service.ShareStatusActive, 10, 0)
+	require.NoError(t, err)
+	require.Len(t, page.Links, 2)
+	for i := range page.Links {
+		assert.Zero(t, page.Links[i].ViewCount)
+	}
+	require.NoError(t, off.Revoke(ctx, f.ref(f.secret.ID).WorkspaceID, open.Link.ID))
+}

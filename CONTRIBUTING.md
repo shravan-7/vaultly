@@ -10,7 +10,7 @@ Vaultly is a monorepo containing:
 
 - **apps/api** — Go backend service (REST API + background worker)
 - **apps/web** — Next.js 16 frontend application
-- **docs/** — Project documentation (PRD, architecture, API spec, security design)
+- **docs/** — Project documentation (architecture, API spec, security design, decisions)
 
 ---
 

@@ -448,7 +448,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Account:       handler.NewAccountHandler(accountSvc, userHandler),
 		Sessions:      handler.NewSessionListHandler(sessionListSvc),
 		Notifications: handler.NewNotificationHandler(notifications),
-		Instance:      handler.NewInstanceHandler(signup),
+		Instance:      handler.NewInstanceHandler(signup, true),
 		OAuth:         handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger),
 		Health:        healthHandler,
 		User:          userHandler,

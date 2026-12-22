@@ -66,8 +66,7 @@ func NewAuthMiddleware(validator TokenValidator, revocations RevocationChecker) 
 // RequireAuth validates the JWT bearer token and, on success, injects the user
 // ID into the request context via WithUserID so downstream handlers read it with
 // UserIDFromContext. On any failure it writes a 401 envelope and does not call
-// the next handler. It is plain net/http middleware (ADR-023), replacing the
-// previous gin.HandlerFunc.
+// the next handler. It is plain net/http middleware (ADR-023).
 func (m *AuthMiddleware) RequireAuth() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

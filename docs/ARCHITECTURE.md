@@ -165,49 +165,27 @@ The worker is an asynq consumer. It reads jobs from Redis queues and executes th
 
 ### Queue Priority
 
-| Queue      | Priority | Job types                                                     |
-| ---------- | -------- | ------------------------------------------------------------- |
-| `critical` | 5        | Magic link email, OTP email, email verification, invite email |
-| `default`  | 1        | Access request notifications, expiry warnings, member events  |
-| `low`      | 1        | Weekly digest, vault export, CSV export, audit log cleanup    |
+| Queue      | Weight | Jobs                                          |
+| ---------- | ------ | --------------------------------------------- |
+| `critical` | 5      | Every email (`email:send`)                    |
+| `default`  | 1      | Secret expiry, expiry of time-limited access  |
+| `low`      | 1      | Vault exports, the nightly purges             |
 
 ### Job Definitions
 
-All jobs are defined in `internal/worker/tasks/`. Each job type has:
-
-- A `TaskType` constant (e.g. `"email:magic_link"`)
-- A payload struct (serialised to JSON for Redis)
-- A handler function that the asynq server calls on dequeue
-
-```
-internal/worker/tasks/
-  email_magic_link.go
-  email_otp.go
-  email_verification.go
-  email_invite.go
-  email_access_request.go
-  email_expiry_warning.go
-  email_weekly_digest.go
-  email_export_ready.go
-  vault_export.go
-  audit_csv_export.go
-  revoke_ttl_grant.go
-  purge_deleted_secrets.go
-```
+Jobs are defined in `internal/jobs/jobs.go`: each has a type constant (e.g.
+`"maintenance:expire_secrets"`), a constructor that picks its queue, and a
+handler. Email jobs carry a sealed, already rendered message (ADR-040).
 
 ### Cron Jobs
 
-Registered in `internal/worker/scheduler/scheduler.go` using `robfig/cron/v3`:
+Registered in `cmd/worker/main.go` with asynq's scheduler, in UTC:
 
-| Schedule      | Job                   | Action                                                                                                                             |
-| ------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `0 0 * * *`   | Expiry check          | Query secrets where `expires_at <= now()` and `status = active`; set `status = expired`; enqueue expiry warning emails             |
-| `0 2 * * *`   | Purge deleted secrets | Hard-delete secrets where `deleted_at` exceeds `TRASH_RETENTION_DAYS` (Slice 6.5)                                                  |
-| `0 2 * * *`   | Purge notifications   | Delete notifications older than 90 days (Slice 10.1), on `CRON_PURGE_SCHEDULE`                                                     |
-| `0 2 * * *`   | Purge deliveries      | Delete webhook deliveries, and webhooks deleted, over 30 days ago (Slice 10.2), on `CRON_PURGE_SCHEDULE`                           |
-| `0 2 * * *`   | Audit retention       | Delete audit entries older than `AUDIT_RETENTION_DAYS`, when it's set (Slice 10.4), on `CRON_PURGE_SCHEDULE`                       |
-| `0 8 * * 1`   | Weekly digest         | Aggregate workspace activity for the past 7 days; enqueue digest emails                                                            |
-| `*/1 * * * *` | TTL grant check       | Query `access_requests` where `grant_expires_at <= now()` and `status = approved`; revoke vault_membership; notify affected member |
+| Setting (default)                          | Jobs |
+| ------------------------------------------ | ---- |
+| `CRON_EXPIRY_CHECK_SCHEDULE` (`0 0 * * *`) | Mark secrets past their expiry date expired, and email warnings |
+| `CRON_VAULT_ACCESS_SCHEDULE` (`* * * * *`) | Warn of time-limited vault access about to end, and end what ran out |
+| `CRON_PURGE_SCHEDULE` (`0 2 * * *`)        | Purge expired tokens, ended share links, trash past `TRASH_RETENTION_DAYS`, old exports, notifications over 90 days old, webhook deliveries over 30 days old, and audit entries past `AUDIT_RETENTION_DAYS` when it's set |
 
 ### Webhook Deliveries (Slice 10.2, ADR-074)
 
@@ -303,10 +281,6 @@ SELECT * FROM secrets WHERE type = 'api_key'  -- missing workspace_id — forbid
 ```
 apps/web/app/
 │
-├── (marketing)/              ← Route group — public layout (no auth)
-│   ├── layout.tsx            ← Marketing nav + footer (Server Component)
-│   └── page.tsx              ← Homepage (Server Component — full SSR)
-│
 ├── (auth)/                   ← Route group — auth layout
 │   ├── layout.tsx            ← Centered card layout
 │   ├── signin/page.tsx       ← Client Component (form interactions)
@@ -330,17 +304,16 @@ apps/web/app/
 ├── share/[token]/            ← Public — Server Component fetches link metadata
 │   └── page.tsx              ← Renders password gate or secret viewer
 │
-└── api/                      ← Next.js API routes (server-side only)
-    └── auth/
-        ├── google/callback/route.ts   ← OAuth proxy → Go API
-        └── github/callback/route.ts
+└── healthz/route.ts          ← Health check
+
+"/" has no page: proxy.ts sends it to the dashboard, or to sign-in.
 ```
 
 ### Data Fetching Strategy
 
 | Component type                              | Data fetching                           | Notes                           |
 | ------------------------------------------- | --------------------------------------- | ------------------------------- |
-| Server Components (marketing, share link)   | `fetch()` directly to Go API            | No client JS; cached by Next.js |
+| Server Components (share link)              | `fetch()` directly to Go API            | No client JS; cached by Next.js |
 | Server Components (app layout initial data) | `fetch()` with access token from cookie | Workspace list, user profile    |
 | Client Components (vault/secret lists)      | TanStack Query + Axios                  | SWR caching; optimistic updates |
 | Next.js middleware                          | `fetch()` for token refresh             | Transparent; user never sees it |

@@ -367,8 +367,9 @@ func InstanceSettings(cfg *config.Config, version string) dto.InstanceSettingsRe
 	}
 	out := dto.InstanceSettingsResponse{
 		Version: version, WebURL: cfg.AppWebURL, SignupMode: cfg.SignupMode, SignupDomains: domains, SignInProviders: providers,
-		Mail:          dto.InstanceMailSettings{Driver: cfg.MailDriver, FromAddress: cfg.EmailFromAddress, FromName: cfg.EmailFromName},
-		ExportStorage: cfg.ExportStorage, TrashRetentionDays: cfg.TrashRetentionDays, MasterKeyID: cfg.VaultMasterKeyID,
+		ShareLinksEnabled: cfg.ShareLinksEnabled,
+		Mail:              dto.InstanceMailSettings{Driver: cfg.MailDriver, FromAddress: cfg.EmailFromAddress, FromName: cfg.EmailFromName},
+		ExportStorage:     cfg.ExportStorage, TrashRetentionDays: cfg.TrashRetentionDays, MasterKeyID: cfg.VaultMasterKeyID,
 		AuditRetentionDays: cfg.AuditRetentionDays, AuditStream: auditStreamKind(cfg.AuditStreamURL),
 	}
 	if cfg.MailDriver == config.MailDriverSMTP {

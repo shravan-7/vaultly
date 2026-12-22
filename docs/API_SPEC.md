@@ -176,7 +176,8 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 422         | `secret_expired`       | Secret status is expired; action blocked     |
 | 429         | `rate_limit_exceeded`  | Too many requests                            |
 | 500         | `internal_error`       | Unexpected server error                      |
-| 501         | `feature_disabled`     | Feature flag is off for this deployment      |
+| 403         | `feature_disabled`     | The operator turned the feature off (share links, `SHARE_LINKS_ENABLED`) |
+| 503         | `feature_disabled`     | Social sign-in: the provider isn't configured, or can't be reached |
 
 ---
 
@@ -232,7 +233,8 @@ What the sign-up page needs before anyone types (ADR-056). Public, `Cache-Contro
   "data": {
     "signupMode": "invite",
     "setupRequired": false,
-    "signupDomainsRestricted": true
+    "signupDomainsRestricted": true,
+    "shareLinksEnabled": true
   }
 }
 ```
@@ -240,6 +242,7 @@ What the sign-up page needs before anyone types (ADR-056). Public, `Cache-Contro
 - `signupMode`: `open`, `invite` or `closed`.
 - `setupRequired`: the instance has no account yet, so the next registration is admitted whatever the mode.
 - `signupDomainsRestricted`: only some email domains may sign up. The list itself isn't returned.
+- `shareLinksEnabled`: whether secrets can be shared by link (`SHARE_LINKS_ENABLED`).
 
 ---
 
@@ -462,53 +465,6 @@ changed" notice, which carries no token.
 
 **Errors:** `invalid_auth` (`401`: invalid, expired, used or replaced
 token), `validation_error` (`400`: password out of bounds)
-
----
-
-### POST /auth/magic-link
-
-**Auth required:** No
-
-Sends a magic link to the provided email. If no account exists, returns the same response (no account enumeration).
-
-**Request:**
-
-```json
-{ "email": "jane@example.com" }
-```
-
-**Response `200`:**
-
-```json
-{ "data": { "message": "If an account exists, a magic link has been sent." } }
-```
-
----
-
-### POST /auth/magic-link/verify
-
-**Auth required:** No
-
-**Request:**
-
-```json
-{ "token": "<token-from-email-link>" }
-```
-
-**Response `200`:**
-
-```json
-{
-  "data": {
-    "accessToken": "eyJ...",
-    "user": { "id": "uuid", "email": "...", "fullName": "..." }
-  }
-}
-```
-
-Refresh token set as `HttpOnly` cookie.
-
-**Errors:** `bad_request` (invalid or expired token)
 
 ---
 
@@ -795,7 +751,7 @@ verified is `409`. Each is recorded in the instance audit log.
 ```
 
 **`GET /admin/settings` response:** `version`, `webUrl`, `signupMode`,
-`signupDomains`, `signInProviders`, `mail` (`driver`, `fromAddress`,
+`signupDomains`, `signInProviders`, `shareLinksEnabled`, `mail` (`driver`, `fromAddress`,
 `fromName`, `smtpServer` as host:port), `exportStorage`, `exportBucket`,
 `trashRetentionDays`, `auditRetentionDays` (0: kept forever), `auditStream`
 (`off`, `http` or `syslog`; never where to), `masterKeyId`, `oidc` when single sign-on is set up
@@ -2104,7 +2060,9 @@ Each item: `id`, `vaultId`, `vaultName`, `type`, `label`, `expiresAt`.
 
 Creates a share link for the secret's **current version** (a snapshot: later
 edits don't change what the link shows). Trashed secrets are `not_found`;
-expired ones `422 secret_expired`.
+expired ones `422 secret_expired`. With share links turned off for the
+instance (`SHARE_LINKS_ENABLED=false`) it's `403 feature_disabled`, and every
+existing link answers `410 share_link_expired`.
 
 **Request:**
 

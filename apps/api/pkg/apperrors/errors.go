@@ -139,15 +139,6 @@ func New(code ErrorCode, message string, status int) *AppError {
 	}
 }
 
-// Newf creates a new AppError with formatted message
-func Newf(code ErrorCode, format string, args ...interface{}) *AppError {
-	return &AppError{
-		Code:       code,
-		Message:    fmt.Sprintf(format, args...),
-		HTTPStatus: http.StatusBadRequest,
-	}
-}
-
 // Wrap wraps an existing error with an error code
 func Wrap(code ErrorCode, err error, message string) *AppError {
 	return &AppError{

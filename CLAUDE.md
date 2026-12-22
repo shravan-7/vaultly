@@ -12,7 +12,7 @@ Open-source (AGPL-3.0-only), self-hosted credential and secret sharing for teams
 
 | Document | Description |
 |----------|-------------|
-| [PRD](docs/PRD.md) | Product requirements, user personas, and milestones |
+| [PRD](docs/PRD.md) | Historical: the original requirements, not what's built |
 | [ARCHITECTURE](docs/ARCHITECTURE.md) | System design, data flows, and scaling strategy |
 | [API_SPEC](docs/API_SPEC.md) | Complete API endpoint documentation |
 | [SECURITY](docs/SECURITY.md) | Threat model, encryption design, and security decisions |

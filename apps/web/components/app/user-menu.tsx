@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { ChevronsUpDown, LogOut, MonitorSmartphone } from "lucide-react";
+import { ChevronsUpDown, Code2, LogOut, MonitorSmartphone } from "lucide-react";
 import { toast } from "@/components/app/toast";
 import { useSession } from "@/lib/auth";
+import { useSourceUrl } from "@/components/site-context";
 import { THEME_OPTIONS } from "@/components/app/theme-choice";
 import type { ThemeChoice } from "@/lib/theme-choice";
 import { useThemeChoice } from "@/hooks/use-theme-choice";
@@ -17,6 +18,7 @@ import { useThemeChoice } from "@/hooks/use-theme-choice";
  * and the way out. Signing out
  * is reversible, so it stays an ordinary item - never the red stamp. That
  * includes "Sign out everywhere": every device signs in again, nothing is lost.
+ * It also links to this instance's source, as the AGPL asks (§13, ADR-056).
  */
 
 function initialsFor(fullName: string, email: string) {
@@ -33,6 +35,7 @@ function initialsFor(fullName: string, email: string) {
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, logout, logoutEverywhere } = useSession();
+  const sourceUrl = useSourceUrl();
   const { choice: themeChoice, choose: chooseTheme } = useThemeChoice();
   const [signingOut, setSigningOut] = useState<"here" | "everywhere" | null>(null);
 
@@ -160,6 +163,14 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                   className="text-faint"
                 />
                 {signingOut === "everywhere" ? "Signing out everywhere" : "Sign out everywhere"}
+              </Menu.Item>
+              <Menu.Separator className="bg-border mx-1 my-1.5 h-px" />
+              <Menu.Item
+                render={<a href={sourceUrl} target="_blank" rel="noreferrer" />}
+                className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
+              >
+                <Code2 size={16} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
+                Source code
               </Menu.Item>
             </Menu.Group>
           </Menu.Popup>

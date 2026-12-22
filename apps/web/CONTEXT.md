@@ -2,7 +2,7 @@
 
 ## Overview
 
-The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 19, and the App Router. It provides both public pages (marketing, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
+The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 19, and the App Router. It provides both public pages (sign-in, share link viewer) and an authenticated application shell for managing secrets, vaults, and workspace settings.
 
 **Key tech:** Next.js 16, React 19, TypeScript, TanStack Query, Zustand, React Hook Form, Zod
 
@@ -12,10 +12,6 @@ The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 1
 
 ```
 app/
-├── (marketing)/           # Public pages — no auth required
-│   ├── layout.tsx         # Marketing nav + footer (Server Component)
-│   └── page.tsx           # Homepage (Server Component)
-│
 ├── (auth)/                # Authentication flow
 │   ├── layout.tsx         # Centered card layout
 │   ├── signin/page.tsx     # Login form (Client Component)
@@ -39,15 +35,11 @@ app/
 ├── share/[token]/         # Public — Server Component
 │   └── page.tsx           # Share link viewer
 │
-└── api/                   # Next.js API routes (server-side)
-    └── auth/
-        ├── google/callback/route.ts  # OAuth proxy → Go API
-        └── github/callback/route.ts
+└── healthz/route.ts       # Health check
 ```
 
 ### Route Groups
 
-- **`(marketing)`** — Public-facing pages, SEO-optimized with Server Components
 - **`(auth)`** — Authentication pages, centered card layout
 - **`(app)`** — Protected application shell, requires authentication
 
@@ -57,7 +49,7 @@ app/
 
 | Component Type                         | Data Fetching                           | Notes                                           |
 | -------------------------------------- | --------------------------------------- | ----------------------------------------------- |
-| Server Components (marketing, share)   | `fetch()` directly to Go API            | No client JS; cached by Next.js                 |
+| Server Components (share)              | `fetch()` directly to Go API            | No client JS; cached by Next.js                 |
 | Server Components (app layout)         | `fetch()` with access token from cookie | Workspace list, user profile                    |
 | Client Components (vault/secret lists) | TanStack Query + Axios                  | SWR caching; optimistic updates                 |
 | Edge proxy (`proxy.ts`)                | (none — route gating only)              | Refresh-cookie presence check; client owns auth |
@@ -66,7 +58,6 @@ app/
 
 Used for:
 
-- Marketing pages
 - Share link viewer
 - App layout initial data
 
@@ -121,13 +112,10 @@ It gates routes: authenticated users are redirected away from `/signin`/`/signup
 unauthenticated users are redirected away from protected routes. Real session
 enforcement happens client-side (above) and at the API.
 
-### OAuth Callback Flow
+### OAuth
 
-1. Browser redirects to `https://accounts.google.com/o/oauth2/v2/auth`
-2. Google redirects back to `http://localhost:3000/api/auth/google/callback?code=...`
-3. Next.js API route exchanges code with Go API (avoiding CORS issues)
-4. Go API returns tokens; Next.js sets HttpOnly cookies
-5. Browser redirects to authenticated app
+The API runs the whole flow (ADR-053): "Continue with Google" links to it, and it
+redirects back to `/oauth/[provider]`.
 
 ---
 
@@ -138,7 +126,7 @@ enforcement happens client-side (above) and at the API.
 Used for:
 
 - **Session store** — current user + access token; internal to `lib/auth/`, consumed via `useSession()` (not imported directly)
-- **UI store** — Modals, sidebars, theme
+- **Workspace store** — the chosen workspace (`lib/workspace/store.ts`)
 
 ### TanStack Query (React Query)
 
@@ -217,7 +205,7 @@ Prefix conventions:
 Key variables:
 
 - `NEXT_PUBLIC_API_URL` — Go API base URL
-- `NEXT_PUBLIC_APP_URL` — Frontend base URL
+- `SOURCE_URL` — where the "Source code" links point (read at run time)
 
 ---
 

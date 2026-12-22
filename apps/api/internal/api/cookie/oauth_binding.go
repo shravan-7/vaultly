@@ -5,11 +5,11 @@ import (
 	"time"
 )
 
-// OAuthBindingCookieName binds a Google sign-in to the browser that
-// started it (Slice 4.6, ADR-053).
+// OAuthBindingCookieName binds a sign-in through a provider (Google,
+// GitHub or single sign-on) to the browser that started it (ADR-053).
 const OAuthBindingCookieName = "vaultly_oauth"
 
-// oauthBindingPath scopes the cookie to the Google sign-in endpoints.
+// oauthBindingPath scopes the cookie to the provider sign-in endpoints.
 const oauthBindingPath = "/api/v1/auth/oauth"
 
 // OAuthBinding owns the binding cookie: a random value set when a flow
@@ -18,7 +18,7 @@ const oauthBindingPath = "/api/v1/auth/oauth"
 // in this browser.
 //
 // SameSite=Lax, not Strict: the callback is a top-level navigation coming
-// from Google, and a Strict cookie isn't sent on it.
+// from the provider, and a Strict cookie isn't sent on it.
 type OAuthBinding struct {
 	secure bool
 }

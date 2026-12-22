@@ -8,18 +8,15 @@ import { E2E_SOURCE_URL } from "./env";
  * stubbed; the API's own refusals are covered by the integration suite.
  */
 
-test("the footer and the homepage link to the instance's source", async ({ page }) => {
+test("the root is the way in, and public pages link to the instance's source", async ({ page }) => {
   await page.goto("/");
+  await expect(page).toHaveURL(/\/signin$/);
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "Source code" })).toHaveAttribute(
     "href",
     E2E_SOURCE_URL,
   );
   await expect(footer.getByText("AGPL-3.0-only")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Read the source" })).toHaveAttribute(
-    "href",
-    E2E_SOURCE_URL,
-  );
 });
 
 async function stubInstance(page: Page, signupMode: string, setupRequired = false) {

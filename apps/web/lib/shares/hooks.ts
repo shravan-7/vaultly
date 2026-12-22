@@ -2,8 +2,22 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
+import { instanceService } from "@/services/instance";
 import { shareService, type ShareInput } from "@/services/shares";
 import type { ShareStatusFilter } from "@/types";
+
+/**
+ * Whether this instance has share links on. True until it's known: the API
+ * has the last word.
+ */
+export function useShareLinksEnabled(): boolean {
+  const instance = useQuery({
+    queryKey: ["instance"],
+    queryFn: instanceService.get,
+    staleTime: 60_000,
+  });
+  return instance.data?.shareLinksEnabled !== false;
+}
 
 /** Share links in the current workspace (or for one secret). */
 export function useShareLinks(

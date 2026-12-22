@@ -480,7 +480,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		"APP_ENV", "APP_PORT",
 		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_ACCESS_TOKEN_TTL_SECONDS", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
 		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
-		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_USER_RPM", "RATE_LIMIT_FREE_RPM", "RATE_LIMIT_TOKEN_RPM", "RATE_LIMIT_TOKEN_FAIL_RPM",
+		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_USER_RPM", "RATE_LIMIT_TOKEN_RPM", "RATE_LIMIT_TOKEN_FAIL_RPM",
 		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
 		"APP_WEB_URL", "MAIL_DRIVER", "EMAIL_FROM_ADDRESS", "EMAIL_FROM_NAME", "SMTP_ADDR", "SMTP_TLS", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_ALLOW_INSECURE", "EMAIL_INVITE_TTL_HOURS",
@@ -555,12 +555,10 @@ func TestLoad_RateLimitAuthRPM(t *testing.T) {
 	}
 	t.Setenv("RATE_LIMIT_AUTH_RPM", "")
 	t.Setenv("RATE_LIMIT_USER_RPM", "")
-	t.Setenv("RATE_LIMIT_FREE_RPM", "")
 	cfg, err := Load()
 	require.NoError(t, err)
 	assert.Equal(t, 10, cfg.RateLimitAuthRPM)
-	assert.Equal(t, DefaultRateLimitUserRPM, cfg.RateLimitUserRPM, "one default for everyone (ADR-056)")
-	assert.Empty(t, cfg.Deprecations)
+	assert.Equal(t, 300, cfg.RateLimitUserRPM, "one default for everyone (ADR-056)")
 
 	t.Setenv("RATE_LIMIT_AUTH_RPM", "0")
 	_, err = Load()
@@ -582,33 +580,6 @@ func TestLoad_RateLimitAuthRPM(t *testing.T) {
 	cfg, err = Load()
 	require.NoError(t, err)
 	assert.Equal(t, 100, cfg.RateLimitTokenFailRPM)
-}
-
-// RATE_LIMIT_FREE_RPM, from when there were plans, is still read for one
-// release, with a deprecation; RATE_LIMIT_USER_RPM wins when both are set.
-func TestLoad_RateLimitUserRPMDeprecatedName(t *testing.T) {
-	for k, v := range baseEnv() {
-		t.Setenv(k, v)
-	}
-	t.Setenv("RATE_LIMIT_USER_RPM", "")
-	t.Setenv("RATE_LIMIT_FREE_RPM", "45")
-	cfg, err := Load()
-	require.NoError(t, err)
-	assert.Equal(t, 45, cfg.RateLimitUserRPM)
-	require.Len(t, cfg.Deprecations, 1)
-	assert.Contains(t, cfg.Deprecations[0], "RATE_LIMIT_USER_RPM")
-
-	t.Setenv("RATE_LIMIT_USER_RPM", "120")
-	cfg, err = Load()
-	require.NoError(t, err)
-	assert.Equal(t, 120, cfg.RateLimitUserRPM)
-	require.Len(t, cfg.Deprecations, 1)
-	assert.Contains(t, cfg.Deprecations[0], "ignored")
-
-	t.Setenv("RATE_LIMIT_USER_RPM", "")
-	t.Setenv("RATE_LIMIT_FREE_RPM", "0")
-	_, err = Load()
-	assert.ErrorIs(t, err, errInvalidRateLimit)
 }
 
 // The failed-login lockout (ADR-027) defaults to 5 attempts / 15 minutes, and

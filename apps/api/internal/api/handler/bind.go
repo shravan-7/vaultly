@@ -11,13 +11,9 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
-// validate is the package-level validator. Gin previously drove validation
-// through ShouldBindJSON, which did two things our net/http path must replicate:
-// (1) it read the `binding:` struct tag, and (2) it registered a tag-name
-// function so FieldError.Field() reports the JSON field name (not the Go field
-// name). The DTOs were re-tagged to `validate:`, which validator reads by
-// default, and RegisterTagNameFunc restores the JSON-name behavior — so the
-// validation error output (field names as clients see them) is byte-identical.
+// validate is the package-level validator. It reads the DTOs' `validate:` tags,
+// and its tag-name function makes FieldError.Field() report the JSON field
+// name clients see, not the Go field name.
 var validate = func() *validator.Validate {
 	v := validator.New()
 	v.RegisterTagNameFunc(func(fld reflect.StructField) string {

@@ -66,16 +66,6 @@ func NewKeyRing(keys map[KeyID][]byte, active KeyID) (*KeyRing, error) {
 	return r, nil
 }
 
-// NewKeyRingFromHex returns a ring holding one hex key as key 1, the
-// VAULT_MASTER_KEY-only setup.
-func NewKeyRingFromHex(hexKey string) (*KeyRing, error) {
-	key, err := ParseKey(hexKey)
-	if err != nil {
-		return nil, err
-	}
-	return NewKeyRing(map[KeyID][]byte{LegacyKeyID: key}, LegacyKeyID)
-}
-
 // ParseKeyRing builds the ring from the settings (ENV_VARS.md §3.5):
 //
 //   - single is VAULT_MASTER_KEY, key 1;

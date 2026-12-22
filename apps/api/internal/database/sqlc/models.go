@@ -57,49 +57,6 @@ func (ns NullAccessRequestStatus) Value() (driver.Value, error) {
 	return string(ns.AccessRequestStatus), nil
 }
 
-type AppEnvType string
-
-const (
-	AppEnvTypeDevelopment AppEnvType = "development"
-	AppEnvTypeStaging     AppEnvType = "staging"
-	AppEnvTypeProduction  AppEnvType = "production"
-)
-
-func (e *AppEnvType) Scan(src interface{}) error {
-	switch s := src.(type) {
-	case []byte:
-		*e = AppEnvType(s)
-	case string:
-		*e = AppEnvType(s)
-	default:
-		return fmt.Errorf("unsupported scan type for AppEnvType: %T", src)
-	}
-	return nil
-}
-
-type NullAppEnvType struct {
-	AppEnvType AppEnvType `json:"app_env_type"`
-	Valid      bool       `json:"valid"` // Valid is true if AppEnvType is not NULL
-}
-
-// Scan implements the Scanner interface.
-func (ns *NullAppEnvType) Scan(value interface{}) error {
-	if value == nil {
-		ns.AppEnvType, ns.Valid = "", false
-		return nil
-	}
-	ns.Valid = true
-	return ns.AppEnvType.Scan(value)
-}
-
-// Value implements the driver Valuer interface.
-func (ns NullAppEnvType) Value() (driver.Value, error) {
-	if !ns.Valid {
-		return nil, nil
-	}
-	return string(ns.AppEnvType), nil
-}
-
 type EnvironmentTag string
 
 const (

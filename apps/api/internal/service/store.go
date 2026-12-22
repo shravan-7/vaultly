@@ -144,8 +144,7 @@ type AccessTokenRevocationStore interface {
 
 // SingleUseKind identifies a single-use opaque-token flow. Password-reset and
 // email-verification share one store because their rows are structurally
-// identical (single-use, UsedAt, same create/get/mark-used lifecycle);
-// magic-link and org-invite tokens will join this store as additional kinds.
+// identical (single-use, UsedAt, same create/get/mark-used lifecycle).
 type SingleUseKind string
 
 const (

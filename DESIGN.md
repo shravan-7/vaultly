@@ -127,7 +127,7 @@ The system refuses both the SaaS-default look (gradient heroes, icon-in-tinted-s
 
 ## Theming
 
-Dark is the default ground, but the app follows the OS preference: an inline script in the root layout resolves `localStorage["vaultly.theme"]` (falling back to `prefers-color-scheme`) and sets the `dark` class on `<html>` before first paint — no flash. The choice control — one pill showing System / Light / Dark simultaneously, the worn segment reading in the sage wash — sits in the console's user menu and the marketing footer's bottom bar; the command palette keeps a quick light/dark flip. "System" is stored as the key's absence, so the OS preference keeps deciding live. All colors are CSS variables that flip with the class; components consume semantic utilities (`bg-card`, `text-muted-foreground`, `border-border`) and never branch on theme.
+Dark is the default ground, but the app follows the OS preference: an inline script in the root layout resolves `localStorage["vaultly.theme"]` (falling back to `prefers-color-scheme`) and sets the `dark` class on `<html>` before first paint — no flash. The choice control — one pill showing System / Light / Dark simultaneously, the worn segment reading in the sage wash — sits in the console's user menu; the command palette keeps a quick light/dark flip. "System" is stored as the key's absence, so the OS preference keeps deciding live. All colors are CSS variables that flip with the class; components consume semantic utilities (`bg-card`, `text-muted-foreground`, `border-border`) and never branch on theme.
 
 ## Colors
 
@@ -182,7 +182,7 @@ One color per meaning, both themes: **success = sage** (the record color), **war
 
 ## Layout
 
-Console: a 256px (collapsible to 72px) sidebar — brand, search row, destinations, session at the foot — beside the working surface; the top bar spans the surface only (rail control, workspace pill, theme toggle). Content columns cap at ~5xl for working pages, 6xl for the marketing page; page rhythm 20–32px padding, 80–96px marketing sections. Rows are roomy (36px nav, 44–56px list rows) — the density is deliberately airy.
+Console: a 256px (collapsible to 72px) sidebar — brand, search row, destinations, session at the foot — beside the working surface; the top bar spans the surface only (rail control, workspace pill, theme toggle). Content columns cap at ~5xl for working pages; page rhythm 20–32px padding. Rows are roomy (36px nav, 44–56px list rows) — the density is deliberately airy.
 
 ## Elevation & Depth
 
@@ -200,7 +200,7 @@ Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chip
 
 ### Buttons (`components/app/styles.ts`)
 
-- **Primary:** sage fill, sage ink text, 8px radius, 40px height (56px hero CTAs on marketing). Hover brightens the fill — never scales, never glows.
+- **Primary:** sage fill, sage ink text, 8px radius, 40px height. Hover brightens the fill — never scales, never glows.
 - **Outline:** hairline border, transparent ground, hover washes `muted`. Never a filled neutral button.
 - **Ghost:** muted text, hover wash. Row and menu actions.
 - **Danger:** 40% error border, error text, hover error wash. Reserved for irreversible confirmations.
@@ -225,7 +225,7 @@ Two pagination dialects, chosen by volume, and no third: the **secrets** list (t
 
 ## Assets
 
-All rasters are self-authored: the mark is a hand-written SVG (`public/logo.svg`), and `app/icon.png`, `app/apple-icon.png`, `app/favicon.ico` are rendered from it with `rsvg-convert`/ImageMagick. No third-party imagery exists in the product; demonstration data in marketing is synthetic and labeled (PRODUCT.md).
+All rasters are self-authored: the mark is a hand-written SVG (`public/logo.svg`), and `app/icon.png`, `app/apple-icon.png`, `app/favicon.ico` are rendered from it with `rsvg-convert`/ImageMagick. No third-party imagery exists in the product.
 
 ## Do's and Don'ts
 

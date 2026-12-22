@@ -34,6 +34,9 @@ var (
 	ErrShareLinkNeedsUnlock = errors.New("share link must be unlocked first")
 	// ErrShareLinkNotProtected: unlock on a link without a password.
 	ErrShareLinkNotProtected = errors.New("share link has no password")
+	// ErrSharingDisabled: the operator turned share links off
+	// (SHARE_LINKS_ENABLED=false).
+	ErrSharingDisabled = errors.New("share links are turned off on this instance")
 	// ErrSecretExpired: the action is blocked because the secret expired.
 	ErrSecretExpired = errors.New("secret expired")
 )
@@ -313,6 +316,7 @@ type ShareService struct {
 	mailer     ShareOpenedMailer
 	log        *zap.Logger
 	bcryptCost int
+	disabled   bool
 	now        func() time.Time
 }
 
@@ -332,6 +336,9 @@ type ShareDeps struct {
 	Log *zap.Logger
 	// BcryptCost for link passwords; 0 means 12 (SECURITY.md §6).
 	BcryptCost int
+	// Disabled turns share links off for the instance: none can be created,
+	// and existing ones don't open. They can still be listed and revoked.
+	Disabled bool
 }
 
 // NewShareService returns a ShareService.
@@ -346,7 +353,7 @@ func NewShareService(d *ShareDeps) *ShareService {
 	}
 	return &ShareService{
 		links: d.Links, secrets: d.Secrets, vaults: d.Vaults, cipher: d.Cipher, unlocks: d.Unlocks,
-		throttle: d.Throttle, audit: d.Audit, tx: d.Tx, mailer: d.Mailer, log: log, bcryptCost: cost, now: time.Now,
+		throttle: d.Throttle, audit: d.Audit, tx: d.Tx, mailer: d.Mailer, log: log, bcryptCost: cost, disabled: d.Disabled, now: time.Now,
 	}
 }
 
@@ -375,6 +382,9 @@ type CreatedShareLink struct {
 // Create shares a secret's current version (a snapshot: later edits don't
 // change what the link shows).
 func (s *ShareService) Create(ctx context.Context, ref SecretRef, userID uuid.UUID, in ShareInput) (CreatedShareLink, error) {
+	if s.disabled {
+		return CreatedShareLink{}, ErrSharingDisabled
+	}
 	// The store re-checks access under row locks when it inserts.
 	if err := openVault(ctx, s.vaults, ref.WorkspaceID, ref.VaultID, PermShareSecrets); err != nil {
 		return CreatedShareLink{}, err
@@ -516,7 +526,8 @@ func shareLinkEvent(l *ShareLink, actorID *uuid.UUID, actorLabel, action string,
 }
 
 // lookup resolves a token to a link, mapping every unusable state to its
-// error. A malformed token is simply not found.
+// error. A malformed token is simply not found. With sharing off, every link
+// answers as expired: the recipient learns nothing about the setting.
 func (s *ShareService) lookup(ctx context.Context, token string) (ShareLink, string, error) {
 	hash, err := opaquetoken.Hash(token)
 	if err != nil || len(token) != 64 {
@@ -525,6 +536,9 @@ func (s *ShareService) lookup(ctx context.Context, token string) (ShareLink, str
 	link, err := s.links.GetByTokenHash(ctx, hash)
 	if err != nil {
 		return ShareLink{}, "", err
+	}
+	if s.disabled {
+		return ShareLink{}, "", ErrShareLinkExpired
 	}
 	return link, hash, stateErr(link.State(s.now()))
 }

@@ -26,7 +26,7 @@ func TestInstanceSettings_NoSecrets(t *testing.T) {
 		ExportStorage: config.ExportStorageS3, S3Bucket: "exports", S3SecretKey: secrets[5], S3AccessKeyID: secrets[6],
 		DatabaseURL: secrets[7], RedisURL: secrets[8], VaultMasterKey: secrets[9], JWTPrivateKey: secrets[10], TrashRetentionDays: 30,
 		OIDCIssuerURL: "https://sso.example.com", OIDCClientID: "vaultly", OIDCClientSecret: secrets[11],
-		OIDCDisplayName: "Acme SSO", SSORequired: true,
+		OIDCDisplayName: "Acme SSO", SSORequired: true, ShareLinksEnabled: true,
 		AuditRetentionDays: 90, AuditStreamURL: "https://siem.example.com/" + secrets[12], AuditStreamHeader: "Authorization: " + secrets[13],
 	}
 	s := handler.InstanceSettings(cfg, "0.4.0")
@@ -39,6 +39,7 @@ func TestInstanceSettings_NoSecrets(t *testing.T) {
 	assert.Equal(t, "exports", s.ExportBucket)
 	assert.Equal(t, "http", s.AuditStream)
 	assert.Equal(t, 90, s.AuditRetentionDays)
+	assert.True(t, s.ShareLinksEnabled)
 	assert.Equal(t, []string{"password", "google", "github", "oidc"}, s.SignInProviders)
 	require.NotNil(t, s.OIDC)
 	assert.Equal(t, "https://sso.example.com", s.OIDC.Issuer)

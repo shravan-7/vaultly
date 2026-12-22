@@ -1,3 +1,5 @@
+import { SourceFooter } from "@/components/source-footer";
+
 /**
  * Auth Layout - Authentication pages (signin, signup)
  *
@@ -13,16 +15,15 @@
  * @see apps/web/app/(auth)/signin/page.tsx - Login page
  * @see apps/web/app/(auth)/signup/page.tsx - Registration page
  */
-
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main
-      id="main"
-      className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased"
-    >
-      <div className="relative flex flex-1 items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">{children}</div>
-      </div>
-    </main>
+    <div className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased">
+      <main id="main" className="flex flex-1 flex-col">
+        <div className="relative flex flex-1 items-center justify-center px-4 py-12">
+          <div className="w-full max-w-md">{children}</div>
+        </div>
+      </main>
+      <SourceFooter />
+    </div>
   );
 }

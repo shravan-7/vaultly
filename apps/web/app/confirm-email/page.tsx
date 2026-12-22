@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SourceFooter } from "@/components/source-footer";
 import { ConfirmEmailView } from "@/components/account/confirm-email-view";
 
 /**
@@ -17,11 +18,11 @@ export const metadata: Metadata = {
 
 export default function ConfirmEmailPage() {
   return (
-    <main
-      id="main"
-      className="bg-background text-foreground flex min-h-screen items-center justify-center px-4 py-12 font-sans antialiased"
-    >
-      <ConfirmEmailView />
-    </main>
+    <div className="bg-background text-foreground flex min-h-screen flex-col font-sans antialiased">
+      <main id="main" className="flex flex-1 items-center justify-center px-4 py-12">
+        <ConfirmEmailView />
+      </main>
+      <SourceFooter />
+    </div>
   );
 }

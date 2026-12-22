@@ -12,17 +12,20 @@ import (
 // InstanceHandler serves what the web app must know about this instance
 // before anyone signs in (ADR-056).
 type InstanceHandler struct {
-	signup *service.SignupPolicy
+	signup     *service.SignupPolicy
+	shareLinks bool
 }
 
-// NewInstanceHandler returns an InstanceHandler.
-func NewInstanceHandler(signup *service.SignupPolicy) *InstanceHandler {
-	return &InstanceHandler{signup: signup}
+// NewInstanceHandler returns an InstanceHandler. shareLinks is whether share
+// links are on (SHARE_LINKS_ENABLED).
+func NewInstanceHandler(signup *service.SignupPolicy, shareLinks bool) *InstanceHandler {
+	return &InstanceHandler{signup: signup, shareLinks: shareLinks}
 }
 
 // Get handles GET /api/v1/instance: the signup mode, whether the instance
-// still needs its first account, and whether signup is limited to some
-// email domains (the list itself isn't disclosed). Public, never cached.
+// still needs its first account, whether signup is limited to some email
+// domains (the list itself isn't disclosed), and whether share links are on.
+// Public, never cached.
 func (h *InstanceHandler) Get(w http.ResponseWriter, r *http.Request) {
 	status, err := h.signup.Status(r.Context())
 	if err != nil {
@@ -34,5 +37,6 @@ func (h *InstanceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		SignupMode:              status.Mode,
 		SetupRequired:           status.SetupRequired,
 		SignupDomainsRestricted: status.DomainsRestricted,
+		ShareLinksEnabled:       h.shareLinks,
 	})
 }

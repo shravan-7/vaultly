@@ -23,11 +23,10 @@ spec:
         - name: web
           {{- include "vaultly.image" (list . "web") | nindent 10 }}
           {{- include "vaultly.containerSecurity" . | nindent 10 }}
+          {{- with .Values.config.SOURCE_URL }}
           env:
-            - { name: APP_WEB_URL, value: {{ include "vaultly.url" . | quote }} }
-            {{- with .Values.config.SOURCE_URL }}
             - { name: SOURCE_URL, value: {{ . | quote }} }
-            {{- end }}
+          {{- end }}
           ports:
             - { name: http, containerPort: 3000 }
           startupProbe:

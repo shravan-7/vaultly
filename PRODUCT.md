@@ -31,7 +31,7 @@ Success means: teams stop moving secrets through chat, email, and unencrypted sp
 - Core loops: create/version/rotate secrets; request access → admin approval (optionally time-limited) → retrieve; share via link cross-org with optional password; review audit trails for compliance.
 - Recipients of share links are outside the product's accounts entirely — the share page is their only Vaultly surface.
 - Email carries approval workflow and team activity and an in-app notification center with email preferences per kind (Slice 10.1); live updates (server-sent events) come later in Milestone 10.
-- Early open-source stage: the marketing pages, onboarding and share pages are first-impression surfaces for teams and operators with no prior trust in the product.
+- Early open-source stage: the README, onboarding and share pages are first-impression surfaces for teams and operators with no prior trust in the product.
 
 ## Capabilities and Constraints
 
@@ -62,7 +62,7 @@ Open decisions:
 - Approved product documentation: `docs/PRD.md`, `docs/MILESTONES.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `docs/DATABASE_SCHEMA.md`, `docs/API_SPEC.md`, ADRs in `docs/adr/`
 - Hand-written OpenAPI 3.1 spec with Swagger UI (commit 47fd350 lineage)
 - Integration test suite covering token expiry, enumeration-safety, and exact error codes
-- Working web app: marketing, auth, app, and share surfaces under `apps/web/app/`
+- Working web app: auth, app, and share surfaces under `apps/web/app/`
 - Icon assets listed under Brand Commitments
 
 Absences future work must not fabricate: no customers, testimonials, case studies, usage metrics, benchmarks, or third-party security audits exist. Trust surfaces may only use the evidence above.

@@ -392,6 +392,8 @@ func fromExportError(err error) *apperrors.AppError {
 // look the same to a recipient (410 share_link_expired).
 func fromShareError(err error) *apperrors.AppError {
 	switch {
+	case errors.Is(err, service.ErrSharingDisabled):
+		return apperrors.New(apperrors.ErrFeatureDisabled, "Share links are turned off on this instance.", http.StatusForbidden)
 	case errors.Is(err, service.ErrShareLinkNotFound):
 		return apperrors.NotFound("This share link doesn't exist.")
 	case errors.Is(err, service.ErrShareLinkExpired):

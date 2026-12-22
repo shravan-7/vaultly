@@ -13,7 +13,36 @@ refuses a tag without one.
 
 ## [Unreleased]
 
-**Breaking configuration changes:** none.
+**Breaking configuration changes:**
+
+- `RATE_LIMIT_FREE_RPM` is no longer read. It has been deprecated since 0.1.0;
+  if you still set it, rename it to `RATE_LIMIT_USER_RPM`, or the limit becomes
+  the default (300). The Compose stack never passed it on.
+
+Migration 000051 drops a database type nothing used.
+
+### Added
+
+- `SHARE_LINKS_ENABLED=false` turns share links off for the whole instance: no
+  new ones, and links already sent stop opening. They can still be listed and
+  revoked. On by default. `ENV_VARS.md` used to describe a
+  `FEATURE_CROSS_ORG_SHARE` that did this; nothing ever read it, so if you set
+  it, set this instead.
+
+### Changed
+
+- An instance no longer serves Vaultly's marketing pages. `/` goes to the
+  dashboard or sign-in, `/features` and `/security` are gone, and `robots.txt`
+  keeps crawlers out of the whole site. The links to the instance's source code
+  (`SOURCE_URL`) moved to the user menu and the foot of the pages that open
+  without signing in. The web container no longer reads `APP_WEB_URL`.
+
+### Removed
+
+- Documentation of settings and features that never existed: 19 environment
+  variables nothing read (`FEATURE_*`, `TOTP_*`, `APP_BASE_URL`,
+  `APP_LOG_LEVEL`, the `APP_*_TIMEOUT_SECONDS` and others), magic link sign-in
+  and the weekly digest. Removing them from your `.env` changes nothing.
 
 ## [0.6.1] - 2026-12-22
 

@@ -19,6 +19,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useRestoreSecret, useRevealSecret, useSecret, useTrashSecret } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
+import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
@@ -119,6 +120,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const [sealedAt, setSealedAt] = useState(0);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const sharingOn = useShareLinksEnabled();
   const [extending, setExtending] = useState(false);
   const trashed = secret.status === "trashed";
   // A new version or a restore seals the values again. Only them: someone
@@ -193,7 +195,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                   Edit
                 </Link>
               )}
-              {secret.status === "active" && allowed("share_secrets") && (
+              {secret.status === "active" && allowed("share_secrets") && sharingOn && (
                 <button
                   type="button"
                   className={buttonStyles.outline}
@@ -366,7 +368,11 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
           </h2>
           <ShareLinkList
             secretId={secret.id}
-            emptyText="Not shared. Share creates a link for someone without an account."
+            emptyText={
+              sharingOn
+                ? "Not shared. Share creates a link for someone without an account."
+                : "Not shared. Share links are turned off on this instance."
+            }
           />
         </section>
       )}

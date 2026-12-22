@@ -39,6 +39,7 @@ x-server-env: &server-env
   EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Vaultly}
   SIGNUP_MODE: ${SIGNUP_MODE:-open}
   SIGNUP_ALLOWED_DOMAINS: ${SIGNUP_ALLOWED_DOMAINS:-}
+  SHARE_LINKS_ENABLED: ${SHARE_LINKS_ENABLED:-true}
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
   GOOGLE_REDIRECT_URL: ${VAULTLY_URL:-https://${VAULTLY_DOMAIN}}/api/v1/auth/oauth/google/callback
@@ -214,7 +215,6 @@ services:
       context: ../apps/web
       dockerfile: ../../docker/web.Dockerfile
     environment:
-      APP_WEB_URL: *public-url
       SOURCE_URL: ${SOURCE_URL:-}
     healthcheck:
       <<: *healthcheck

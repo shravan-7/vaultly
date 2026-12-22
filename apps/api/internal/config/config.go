@@ -99,10 +99,8 @@ const (
 // Resend would refuse it, so it's rejected with MAIL_DRIVER=resend.
 const DefaultEmailFromAddress = "no-reply@vaultly.localhost"
 
-// Canonical APP_ENV values. Defined here in the config layer rather than reused
-// from the sqlc-generated database AppEnvType: that type maps a DB enum column
-// and importing it would make config reach into the persistence layer. Callers
-// comparing cfg.AppEnv should use these constants instead of literal strings.
+// Canonical APP_ENV values. Callers comparing cfg.AppEnv should use these
+// constants instead of literal strings.
 const (
 	AppEnvDevelopment = "development"
 	AppEnvStaging     = "staging"
@@ -205,6 +203,11 @@ type Config struct {
 	// the comma-separated SIGNUP_ALLOWED_DOMAINS (lower-cased; empty = any).
 	SignupMode           string   `env:"SIGNUP_MODE" envDefault:"open"`
 	SignupAllowedDomains []string `env:"-"`
+
+	// ShareLinksEnabled lets people share a secret by link with someone who
+	// has no account. False: no new links, and existing ones don't open.
+	ShareLinksEnabled bool `env:"SHARE_LINKS_ENABLED" envDefault:"true"`
+
 	// EmailInviteTTLHours is how long a workspace invite link stays valid
 	// (Slice 2.5).
 	EmailInviteTTLHours int `env:"EMAIL_INVITE_TTL_HOURS" envDefault:"48"`
@@ -227,14 +230,8 @@ type Config struct {
 
 	// RateLimitUserRPM is each user's request budget per minute across the
 	// authenticated endpoints (PRD §17, ADR-028). The same for everyone: there
-	// are no plans (ADR-056). Resolved in Load from RATE_LIMIT_USER_RPM, else
-	// the deprecated RATE_LIMIT_FREE_RPM, else DefaultRateLimitUserRPM.
-	RateLimitUserRPM int `env:"-"`
-
-	// The raw rate limit variables, nil when unset, so an explicit 0 is still
-	// refused rather than taken as "not set". Read RateLimitUserRPM instead.
-	RateLimitUserRPMEnv    *int `env:"RATE_LIMIT_USER_RPM"`
-	LegacyRateLimitFreeRPM *int `env:"RATE_LIMIT_FREE_RPM"`
+	// are no plans (ADR-056).
+	RateLimitUserRPM int `env:"RATE_LIMIT_USER_RPM" envDefault:"300"`
 
 	// RateLimitTokenRPM is each service account token's request budget per
 	// minute, apart from people's (Slice 8.1, ADR-065): a CI job reading a
@@ -251,10 +248,6 @@ type Config struct {
 	// RateLimitStreams is how many live-update streams each user may have
 	// open at once, across API instances (Slice 10.5): one per visible tab.
 	RateLimitStreams int `env:"RATE_LIMIT_WS_CONNECTIONS" envDefault:"10"`
-
-	// Deprecations lists the deprecated settings in use, one message each,
-	// for the binaries to log at startup.
-	Deprecations []string `env:"-"`
 
 	// Failed-login lockout (ADR-027): after LoginMaxFailedAttempts failed
 	// sign-ins for one email, that email is locked for LoginLockoutMinutes
@@ -385,8 +378,6 @@ func Load() (*Config, error) {
 			cfg.SMTPTLS = SMTPTLSNone
 		}
 	}
-
-	resolveDeprecated(&cfg)
 
 	// Validate required fields
 	if err := validate(&cfg); err != nil {
@@ -660,31 +651,6 @@ func (c *Config) MasterKeyRing() (*crypto.KeyRing, error) {
 		return nil, fmt.Errorf("master keys: %w", err)
 	}
 	return ring, nil
-}
-
-// DefaultRateLimitUserRPM is the per-user limit when neither
-// RATE_LIMIT_USER_RPM nor the deprecated RATE_LIMIT_FREE_RPM is set.
-const DefaultRateLimitUserRPM = 300
-
-// resolveDeprecated maps deprecated settings onto their replacements and
-// records each one in use. A replacement that's set always wins.
-//   - RATE_LIMIT_FREE_RPM (plans are gone, ADR-056) → RATE_LIMIT_USER_RPM.
-//     Still read for one release.
-func resolveDeprecated(cfg *Config) {
-	switch {
-	case cfg.RateLimitUserRPMEnv != nil:
-		cfg.RateLimitUserRPM = *cfg.RateLimitUserRPMEnv
-		if cfg.LegacyRateLimitFreeRPM != nil {
-			cfg.Deprecations = append(cfg.Deprecations,
-				"RATE_LIMIT_FREE_RPM is deprecated and ignored because RATE_LIMIT_USER_RPM is set; remove it")
-		}
-	case cfg.LegacyRateLimitFreeRPM != nil:
-		cfg.RateLimitUserRPM = *cfg.LegacyRateLimitFreeRPM
-		cfg.Deprecations = append(cfg.Deprecations,
-			"RATE_LIMIT_FREE_RPM is deprecated: rename it to RATE_LIMIT_USER_RPM; it will stop being read in the next release")
-	default:
-		cfg.RateLimitUserRPM = DefaultRateLimitUserRPM
-	}
 }
 
 // validateAppEnv checks APP_ENV and the development-only overrides that

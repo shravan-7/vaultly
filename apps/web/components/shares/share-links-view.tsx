@@ -7,6 +7,7 @@ import { PageHeader, buttonStyles } from "@/components/app";
 import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { can } from "@/lib/workspace/permissions";
+import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import type { ShareStatusFilter } from "@/types";
 import { ShareLinkList } from "./share-link-list";
 
@@ -26,6 +27,7 @@ const TABS: { value: ShareStatusFilter; label: string; empty: string }[] = [
 /** ShareLinksView - every share link in the workspace, revocable in place. */
 export function ShareLinksView() {
   const [status, setStatus] = useState<ShareStatusFilter>("active");
+  const enabled = useShareLinksEnabled();
   const tab = TABS.find((t) => t.value === status) ?? TABS[0];
   return (
     <div className="mx-auto max-w-5xl">
@@ -49,6 +51,12 @@ export function ShareLinksView() {
                   </Link>
                 }
               />
+              {!enabled && (
+                <p role="status" className="border-border mt-6 border px-4 py-3 text-[13px]">
+                  Share links are turned off on this instance. No link can be created, and none of
+                  these open while it stays off. You can still revoke them.
+                </p>
+              )}
               <div role="group" aria-label="Link status" className="mt-6 flex flex-wrap gap-2">
                 {TABS.map((t) => (
                   <button
