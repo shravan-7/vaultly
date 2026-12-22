@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/shravan-7/vaultly/internal/api/dto"
 )
 
 // Slice 12.2: the rules around passkeys that only show when broken.
@@ -254,4 +256,32 @@ func TestPasskeys_HeldUnderRequiredSSO(t *testing.T) {
 	requireErrorCode(t, app.passkeySignIn(t, d).body, "passkey_needs_password")
 	app.requireSSO(t)
 	requireErrorCode(t, app.passkeySignIn(t, d).body, "sso_required")
+}
+
+// A held passkey can't confirm it's you: whoever has it and a stolen session
+// could add another that isn't held.
+func TestPasskeys_HeldDoesntConfirm(t *testing.T) {
+	p := app.newPlainPerson(t)
+	d, codes := app.addPasskey(t, &p, passwordProof())
+	app.resetPasswordDirectly(t, p.email)
+	res := app.secondStep(t, app.passwordStep(t, p.email), codes[0])
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var in dto.LoginResponse
+	decodeData(t, res.body, &in)
+	p.token = in.AccessToken
+	confirm := func() response {
+		prompt := app.passkeyPrompt(t, p.token, "/auth/passkeys/confirm/begin", nil)
+		return app.authed(t, p.token, http.MethodPost, "/auth/passkeys/confirm/finish",
+			map[string]any{"token": prompt.Token, "credential": d.get(t, prompt)})
+	}
+	res = confirm()
+	assert.Equal(t, http.StatusForbidden, res.statusCode, string(res.body))
+	requireErrorCode(t, res.body, "passkey_needs_password")
+
+	mfa := app.passwordStep(t, p.email)
+	prompt := app.passkeyPrompt(t, "", "/auth/2fa/passkey/begin", map[string]string{"mfaToken": mfa})
+	res = app.authed(t, "", http.MethodPost, "/auth/2fa/passkey/verify",
+		map[string]any{"mfaToken": mfa, "token": prompt.Token, "credential": d.get(t, prompt)})
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Equal(t, http.StatusOK, confirm().statusCode, "after the new password it confirms again")
 }

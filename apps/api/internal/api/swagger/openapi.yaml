@@ -882,7 +882,7 @@ paths:
       tags: [Auth]
       operationId: finishPasskeyConfirm
       summary: Confirm it's you with a passkey
-      description: A code that works once, for 2 minutes, wherever this account confirms with a two-factor code, such as POST /auth/reverify.
+      description: A code that works once, for 2 minutes, wherever this account confirms with a two-factor code, such as POST /auth/reverify. 403 passkey_needs_password when the password has changed and this passkey hasn't followed it once as the second step.
       security:
         - bearerAuth: []
       requestBody:
@@ -902,6 +902,7 @@ paths:
                   data: { $ref: "#/components/schemas/PasskeyConfirmed" }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/auth/2fa:

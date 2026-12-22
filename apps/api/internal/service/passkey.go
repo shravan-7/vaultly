@@ -87,7 +87,7 @@ type Passkey struct {
 	SignCount      uint32
 	BackupEligible bool
 	BackedUp       bool // synced between the person's devices
-	NeedsPassword  bool // the password changed since: not a sign-in alone
+	NeedsPassword  bool // the password changed since: not a sign-in or a confirmation alone
 	CreatedAt      time.Time
 	LastUsedAt     *time.Time
 }
@@ -631,14 +631,15 @@ func (s *PasskeyService) checkLocked(ctx context.Context, use *passkeyUse, sessi
 }
 
 // passwordFirst keeps a passkey that someone with the old password may have
-// added from outliving it: it signs in alone again once it has been the
-// second step after the new password. After Google, GitHub or single sign-on
-// it passes as the second step, but proves no password.
+// added from outliving it: it signs in alone, and confirms it's them, again
+// once it has been the second step after the new password. Confirming would let
+// it add a passkey that isn't held. After Google, GitHub or single sign-on it
+// passes as the second step, but proves no password.
 func (s *PasskeyService) passwordFirst(ctx context.Context, use *passkeyUse, p *Passkey) error {
 	switch {
 	case !p.NeedsPassword:
 		return nil
-	case use.purpose == passkeySignIn:
+	case use.purpose == passkeySignIn, use.purpose == passkeyConfirm:
 		return ErrPasskeyNeedsPassword
 	case use.challenge != nil && use.challenge.ByPassword:
 		return s.d.Store.Release(ctx, p.ID)

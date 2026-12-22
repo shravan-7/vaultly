@@ -690,7 +690,7 @@ Every use of a passkey is two calls. The first returns `{ "token": "…", "optio
 | `PATCH /auth/passkeys/{id}` | Yes | `{ name }`, up to 64 characters. **204** |
 | `DELETE /auth/passkeys/{id}` | Yes ✱ | Ends every session and emails the account. **409** when it's an owner's or admin's last second factor. Response as `/auth/2fa/totp/disable` |
 | `POST /auth/passkeys/confirm/begin` | Yes | Ask for a passkey to confirm it's you |
-| `POST /auth/passkeys/confirm/finish` | Yes | `{ token, credential }` → `{ code }`: works once, for 2 minutes, as the `code` of `POST /auth/reverify`, of turning a factor off and of new backup codes |
+| `POST /auth/passkeys/confirm/finish` | Yes | `{ token, credential }` → `{ code }`: works once, for 2 minutes, as the `code` of `POST /auth/reverify`, of turning a factor off and of new backup codes. **403** `passkey_needs_password`: the password has changed, as for signing in |
 
 ✱ needs a recent re-verification. The calls without auth are rate limited like `/auth/login`. A passkey that isn't accepted is **400**, whatever the reason.
 

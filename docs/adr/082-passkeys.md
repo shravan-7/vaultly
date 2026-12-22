@@ -42,7 +42,9 @@ passkey was made for. Slice 12.2 adds them as a second factor and as a sign-in o
 4. **Confirming with a passkey gives a code.** Re-verification, turning a factor off and new
    backup codes already take "a code". A passkey check, with the PIN or biometric, returns a
    random code that works once, for two minutes, for that account, and only to confirm. It
-   can't sign in.
+   can't sign in. A held passkey (decision 3) can't confirm either: with a stolen session it could
+   otherwise add a passkey that isn't held. Someone who can't use a password, because single
+   sign-on is required, confirms with another factor or a backup code.
 
 5. **The lockout doesn't stop a passkey sign-in.** It exists to stop guessing (ADR-027), and a
    signature can't be guessed. This also means a stranger who keeps locking someone's password
