@@ -114,7 +114,7 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 
 | Variable            | Type     | Required | Default | Description                                                                                                                                                          |
 | ------------------- | -------- | -------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `REDIS_URL`         | `string` | Yes      | —       | Redis connection URL. Example: `redis://localhost:6379/0`. The API connects and pings it at startup and `/readyz` checks it. It backs the rate limiters and sign-in lockouts (ADR-026, ADR-027), the asynq job queue (emails, exports), share-link unlocks and two-factor challenges; live updates' pub/sub (Slice 10.5) will use it too. DB 15 is reserved for the E2E suite. |
+| `REDIS_URL`         | `string` | Yes      | —       | Redis connection URL. Example: `redis://localhost:6379/0`. The API connects and pings it at startup and `/readyz` checks it. It backs the rate limiters and sign-in lockouts (ADR-026, ADR-027), the asynq job queue (emails, exports), share-link unlocks, two-factor challenges and live updates' pub/sub (ADR-077). DB 15 is reserved for the E2E suite. |
 | `REDIS_MAX_RETRIES` | `int`    | No       | `3`     | Maximum number of retries on a failed Redis command before returning an error.                                                                                       |
 | `REDIS_POOL_SIZE`   | `int`    | No       | `10`    | Size of the Redis connection pool.                                                                                                                                   |
 
@@ -298,7 +298,7 @@ Exports are built by the worker and downloaded through the API (local storage) o
 | `RATE_LIMIT_AUTH_RPM` | `int` | No       | `10`    | Requests per minute allowed per client IP, shared across the unauthenticated auth endpoints (login, register, password-reset request/confirm, email-verification request, verify-email). Counted in Redis (ADR-026). Must be at least 1. |
 | `LOGIN_MAX_FAILED_ATTEMPTS` | `int` | No | `5` | Failed sign-ins for one email before it is locked (ADR-027). Counted in Redis, keyed by a hash of the normalized email; unknown emails lock the same way. Must be at least 1. |
 | `LOGIN_LOCKOUT_MINUTES` | `int` | No | `15` | How long a locked email stays locked, from its last failed attempt. A successful sign-in clears the count. Must be at least 1. |
-| `RATE_LIMIT_WS_CONNECTIONS` | `int` | No | `10` | Maximum concurrent real-time connections per user. **Not read yet:** live updates arrive in Slice 10.5, over server-sent events (docs/MILESTONES.md). |
+| `RATE_LIMIT_WS_CONNECTIONS` | `int` | No | `10` | Live-update streams (`GET /events`, server-sent events) each user may have open at once, across API instances (Slice 10.5, ADR-077). A visible browser tab holds one; over the limit a tab polls instead. The name is from the WebSockets first planned. Must be at least 1. |
 
 ---
 

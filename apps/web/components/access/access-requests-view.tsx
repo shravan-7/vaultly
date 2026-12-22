@@ -70,7 +70,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
       <div className="mt-3">
         {queue.isPending ? (
           <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
-        ) : queue.isError ? (
+        ) : queue.isLoadingError ? (
           <LoadError what="the requests" onRetry={() => void queue.refetch()} />
         ) : queue.data.length === 0 ? (
           <EmptyState
@@ -345,7 +345,7 @@ function MyRequests() {
       <div className="mt-3">
         {mine.isPending ? (
           <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
-        ) : mine.isError ? (
+        ) : mine.isLoadingError ? (
           <LoadError what="your requests" onRetry={() => void mine.refetch()} />
         ) : mine.data.length === 0 ? (
           <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">

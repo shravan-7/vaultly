@@ -49,7 +49,7 @@ const LABELS: Record<NotificationKind, { label: string; hint: string }> = {
  * two-factor reset email can't be turned off.
  */
 export function NotificationSettings() {
-  const { data: preferences, isPending, isError, refetch } = useNotificationPreferences();
+  const { data: preferences, isPending, isLoadingError, refetch } = useNotificationPreferences();
   const save = useSetNotificationPreference();
 
   return (
@@ -63,7 +63,7 @@ export function NotificationSettings() {
         </p>
       </header>
       {isPending && <div className="bg-muted m-5 h-40 animate-pulse rounded-sm" aria-busy="true" />}
-      {isError && (
+      {isLoadingError && (
         <div className="p-5">
           <LoadError what="your preferences" onRetry={() => void refetch()} />
         </div>

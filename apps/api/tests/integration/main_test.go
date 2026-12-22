@@ -41,6 +41,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/router"
+	"github.com/shravan-7/vaultly/internal/background"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/crypto"
 	"github.com/shravan-7/vaultly/internal/database"
@@ -48,6 +49,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/devicelogin"
 	"github.com/shravan-7/vaultly/internal/export"
 	"github.com/shravan-7/vaultly/internal/jobs"
+	"github.com/shravan-7/vaultly/internal/live"
 	"github.com/shravan-7/vaultly/internal/mfachallenge"
 	"github.com/shravan-7/vaultly/internal/oauth"
 	"github.com/shravan-7/vaultly/internal/pkg/jwt"
@@ -104,8 +106,11 @@ type testApp struct {
 	// buildRouter assembles another router over the same stack with its own
 	// auth rate-limit scope and budget (for the rate-limit tests).
 	buildRouter func(scope string, authLimit, userLimit int) http.Handler
-	db          *sqlc.Queries
-	logs        *observer.ObservedLogs
+	// liveInstance is another API instance: the same stack with its own hub
+	// and stream limit (Slice 10.5).
+	liveInstance func(h *live.Hub, streams int) http.Handler
+	db           *sqlc.Queries
+	logs         *observer.ObservedLogs
 
 	// mail records the account emails the stack sends instead of queueing
 	// them; cooldown is their per-account pacing, cleared by the request
@@ -278,7 +283,11 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	core, logs := observer.New(zap.DebugLevel)
 	logger := zap.New(core)
-	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger)
+	// Live updates (Slice 10.5) run for the whole suite, as in production.
+	updates := live.NewPublisher(rdb, zap.NewNop())
+	hub := live.NewHub(rdb, zap.NewNop())
+	background.Start(updates.Run, hub.Run)
+	accessSvc := service.NewAccessTokenService(postgres.NewAccessTokenStore(dbPool), logger).WithLive(updates)
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, transactor).WithEmailChanges(postgres.NewAccountStore(dbPool))
 	refreshSvc := service.NewRefreshTokenService(refreshStore, transactor, sessions, refreshsuccessor.NewRedisStore(rdb))
 	// The real Redis-backed failed-login guard (ADR-027). Tests use unique
@@ -301,10 +310,11 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	serviceAccounts := postgres.NewServiceAccountStore(dbPool)
 	authMiddleware := middleware.NewAuthMiddleware(jwtManager, accessSvc).
 		WithServiceTokens(service.NewServiceTokenAuthenticator(serviceAccounts))
-	auditStore := postgres.NewAuditStore(dbPool)
+	auditLog := postgres.NewAuditStore(dbPool)
+	auditStore := service.NewLiveAudit(auditLog, updates)
 	memberships := postgres.NewMembershipStore(dbPool)
 	workspaceSvc := service.NewWorkspaceService(postgres.NewWorkspaceStore(dbPool), memberships, auditStore, transactor)
-	notifications := service.NewNotificationService(postgres.NewNotificationStore(dbPool), logger)
+	notifications := service.NewNotificationService(postgres.NewNotificationStore(dbPool), logger).WithLive(updates)
 	roleMail := mock.NewRoleChangeMailer()
 	inviteMailer := mock.NewInviteMailer()
 	inviteStore := postgres.NewInviteStore(dbPool)
@@ -333,7 +343,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	userHandler.WithTwoFactor(twoFactorSvc)
 	// Active sessions and new-browser notices (Slice 7.3).
-	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, transactor, logger)
+	sessionListSvc := service.NewSessionListService(postgres.NewSessionListStore(dbPool), refreshSvc, accountEmails, transactor, logger).WithLive(updates)
 	userHandler.WithSignInNotices(sessionListSvc)
 	reverifyMarks := mfachallenge.NewReverifyMarks(rdb)
 	reverifySvc := service.NewReverifyService(refreshSvc, reverifyMarks, twoFactorSvc)
@@ -431,6 +441,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	})
 	adminSettings := handler.InstanceSettings(cfg, "test")
 	handlers := router.Handlers{
+		Live:          handler.NewLiveHandler(hub, live.NewLimiter(rdb, 100), zap.NewNop()),
 		Account:       handler.NewAccountHandler(accountSvc, userHandler),
 		Sessions:      handler.NewSessionListHandler(sessionListSvc),
 		Notifications: handler.NewNotificationHandler(notifications),
@@ -447,7 +458,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Dashboard:     handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc)),
 		Secret:        secretHandler,
 		Version:       handler.NewSecretVersionHandler(secretSvc, secretHandler),
-		Audit:         handler.NewAuditHandler(service.NewAuditService(auditStore), logger),
+		Audit:         handler.NewAuditHandler(service.NewAuditService(auditLog), logger),
 		Share:         handler.NewShareHandler(shareSvc, logger),
 		SavedFilter:   handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
 		Invite:        handler.NewInviteHandler(inviteSvc),
@@ -482,7 +493,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	// buildRouter assembles the real router over this stack with a real
 	// Redis-backed auth rate limiter. Access logger is a nop. enableDocs=false
 	// keeps the surface minimal.
-	buildRouter := func(scope string, authLimit, userLimit int) http.Handler {
+	setup := func(handlers *router.Handlers, scope string, authLimit, userLimit int) http.Handler {
 		store := ratelimit.NewRedisStore(rdb)
 		limits := router.RateLimits{
 			Auth: middleware.RateLimit(store, scope, authLimit, time.Minute, zap.NewNop()),
@@ -492,7 +503,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			TokenFailures: middleware.NewFailureBudget(store, scope+"-token-fail", authLimit, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
-			&handlers, mw, limits, zap.NewNop(),
+			handlers, mw, limits, zap.NewNop(),
 			config.DefaultTrustedProxies, []string{"https://example.com"}, false,
 		)
 		if err != nil {
@@ -500,8 +511,16 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		}
 		return r
 	}
+	buildRouter := func(scope string, authLimit, userLimit int) http.Handler {
+		return setup(&handlers, scope, authLimit, userLimit)
+	}
 
 	return &testApp{
+		liveInstance: func(h *live.Hub, streams int) http.Handler {
+			other := handlers
+			other.Live = handler.NewLiveHandler(h, live.NewLimiter(rdb, streams), zap.NewNop()).WithHeartbeat(200 * time.Millisecond)
+			return setup(&other, "live", 100_000, 100_000)
+		},
 		rdb:    rdb,
 		signup: signup,
 		// The suite's server: every auth request still runs through the real

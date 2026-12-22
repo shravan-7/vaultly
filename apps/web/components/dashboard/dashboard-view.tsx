@@ -93,13 +93,13 @@ function Overview({ workspace }: { workspace: Workspace }) {
           href="/vaults"
         />
       </dl>
-      {summary.isError && (
+      {summary.isLoadingError && (
         <div className="mt-4">
           <LoadError what="the counts" onRetry={() => void summary.refetch()} />
         </div>
       )}
 
-      <NeedsAttention counts={counts} countsFailed={summary.isError} mayShare={mayShare} />
+      <NeedsAttention counts={counts} countsFailed={summary.isLoadingError} mayShare={mayShare} />
 
       {/* The ledger's newest page — for roles allowed to read it. */}
       {mayAudit && <RecentCustody />}
@@ -136,7 +136,10 @@ function NeedsAttention({
   const linksSettled = !mayShare || !links.isPending;
   const settled = counts !== undefined && linksSettled;
   const attention =
-    pending > 0 || expiringCount > 0 || endingLinks.length > 0 || (mayShare && links.isError);
+    pending > 0 ||
+    expiringCount > 0 ||
+    endingLinks.length > 0 ||
+    (mayShare && links.isLoadingError);
 
   return (
     <section aria-label="Needs attention" aria-live="polite" className="mt-10">
@@ -176,7 +179,7 @@ function NeedsAttention({
               </Link>
             </div>
           )}
-          {mayShare && links.isError && (
+          {mayShare && links.isLoadingError && (
             <div className="border-border bg-card rounded-lg border p-5">
               <LoadError what="share links" onRetry={() => void links.refetch()} />
             </div>
@@ -235,7 +238,7 @@ function NeedsAttention({
               </div>
               {expiring.isPending ? (
                 <div className="bg-muted h-20 animate-pulse" aria-busy="true" />
-              ) : expiring.isError ? (
+              ) : expiring.isLoadingError ? (
                 <div className="p-4">
                   <LoadError what="expiring secrets" onRetry={() => void expiring.refetch()} />
                 </div>
@@ -288,7 +291,7 @@ function NeedsAttention({
 /** The ledger's newest page. Rendered only for roles with audit access,
  * so the query never fires where the API would refuse it. */
 function RecentCustody() {
-  const { data: auditPages, isPending, isError, refetch } = useAuditLog({});
+  const { data: auditPages, isPending, isLoadingError, refetch } = useAuditLog({});
   const recent = (auditPages?.pages[0]?.entries ?? []).slice(0, 8);
 
   return (
@@ -307,7 +310,7 @@ function RecentCustody() {
       <div className="border-border bg-card mt-4 overflow-hidden rounded-lg border">
         {isPending ? (
           <div className="bg-muted h-24 animate-pulse" aria-busy="true" />
-        ) : isError ? (
+        ) : isLoadingError ? (
           <div className="p-4">
             <LoadError what="recent activity" onRetry={() => refetch()} />
           </div>

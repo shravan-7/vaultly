@@ -20,12 +20,12 @@ export function WorkspaceGate({
 }: {
   children: (workspace: Workspace) => React.ReactNode;
 }) {
-  const { current, isPending, isError, refetch } = useCurrentWorkspace();
+  const { current, isPending, isLoadingError, refetch } = useCurrentWorkspace();
 
   if (isPending) {
     return <div className="bg-muted h-32 animate-pulse rounded-sm" aria-busy="true" />;
   }
-  if (isError) return <LoadError what="your workspaces" onRetry={() => void refetch()} />;
+  if (isLoadingError) return <LoadError what="your workspaces" onRetry={() => void refetch()} />;
   if (!current) {
     return (
       <EmptyState

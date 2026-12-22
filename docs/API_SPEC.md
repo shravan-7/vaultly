@@ -162,6 +162,8 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | 403         | `vault_access_denied`  | The vault is in your workspace, but you hold no live grant for it (ADR-044) |
 | 404         | `not_found`            | Resource does not exist or is not visible    |
 | 400         | `authorization_pending` | Device sign-in: not approved yet; poll again (RFC 8628) |
+| 429         | `too_many_streams`     | More live streams open than the user may have (§14) |
+| 503         | `live_updates_unavailable` | The live stream can't be served now (§14); poll instead |
 | 400         | `slow_down`            | Device sign-in: polled sooner than `interval`; wait 5 s longer |
 | 400         | `access_denied`        | Device sign-in: denied in the browser        |
 | 400         | `expired_token`        | Device sign-in: the codes expired            |
@@ -2726,15 +2728,41 @@ guard).
 
 ## 14. Live Updates
 
-There is no WebSocket endpoint, and no live channel yet: the web app polls
-(the access-request badge and the dashboard's counts refresh every minute).
+### `GET /events`
 
-Live updates are planned as Slice 10.5 (docs/MILESTONES.md): server-sent
-events, authenticated like any other request, published through Redis
-pub/sub so they reach a user on any API instance. This section will
-describe the endpoint and its event types when that slice ships. The
-`GET /ws` hub once specified here was dropped with the original real-time
-milestone.
+A stream of server-sent events for the workspace in `X-Workspace-ID`, saying
+which kinds of things changed so an open page can load them again. For people
+only: service tokens are refused. Needs the same headers as any workspace
+request, so `EventSource`, which can't send them, won't do; read the response
+with `fetch`. The request has no body.
+
+```
+event: ready
+data: {}
+
+event: change
+data: {"topics":["vaults","audit"]}
+
+: still here
+```
+
+| Topic | What changed |
+|-------|--------------|
+| `secrets`, `vaults`, `share-links`, `access-requests` | One or more of them |
+| `access` | Who may open a vault |
+| `members` | Members, roles or invitations |
+| `workspace` | The workspace itself |
+| `service-accounts`, `webhooks`, `audit` | The same; owners and admins only |
+| `notifications` | The caller's notifications, in any workspace |
+
+- Ignore topics you don't know. Changes close together come as one event.
+- A comment comes every 25 seconds. Longer silence means the connection is dead.
+- The stream ends when the caller is signed out, removed, or given another
+  role; when the access token expires; and after about five minutes in any
+  case. Open another, and load everything again: events aren't kept.
+- `429 too_many_streams`: over `RATE_LIMIT_WS_CONNECTIONS` (10) for the user.
+  `503 live_updates_unavailable`: the instance can't hear events now. Try
+  again later, waiting longer each time, and poll meanwhile.
 
 ---
 

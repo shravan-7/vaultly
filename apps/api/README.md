@@ -199,10 +199,10 @@ PostgreSQL
 
 ## Live updates
 
-There is no WebSocket endpoint; the web app polls. Live updates are planned
-as server-sent events through Redis pub/sub (Slice 10.5, see
-[MILESTONES.md](../../docs/MILESTONES.md) and
-[API_SPEC.md - Live Updates](../../docs/API_SPEC.md#14-live-updates)).
+`GET /events` sends server-sent events, through Redis pub/sub; there is no
+WebSocket endpoint. See
+[API_SPEC.md - Live Updates](../../docs/API_SPEC.md#14-live-updates) and
+[ADR-077](../../docs/adr/077-live-updates.md).
 
 ---
 

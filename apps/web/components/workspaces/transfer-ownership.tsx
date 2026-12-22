@@ -45,7 +45,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
         </p>
         {admins.isPending ? (
           <div className="bg-muted h-10 animate-pulse rounded-sm" aria-busy="true" />
-        ) : admins.isError ? (
+        ) : admins.isLoadingError ? (
           <LoadError what="the admins" onRetry={() => void admins.refetch()} />
         ) : list.length === 0 ? (
           <p className="text-faint text-[13px]">

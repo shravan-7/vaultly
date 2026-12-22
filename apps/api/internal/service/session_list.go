@@ -66,6 +66,7 @@ type SessionListService struct {
 	tx       Transactor
 	log      *zap.Logger
 	now      func() time.Time
+	live     LivePublisher
 }
 
 // NewSessionListService returns a SessionListService. families resolves
@@ -73,6 +74,12 @@ type SessionListService struct {
 // lock and its marking together.
 func NewSessionListService(store SessionListStore, families SessionFamilies, emails *AccountEmails, tx Transactor, log *zap.Logger) *SessionListService {
 	return &SessionListService{store: store, families: families, emails: emails, tx: tx, log: log, now: time.Now}
+}
+
+// WithLive ends the live streams of the sessions signed out (Slice 10.5).
+func (s *SessionListService) WithLive(p LivePublisher) *SessionListService {
+	s.live = p
+	return s
 }
 
 // List returns the user's live sessions, newest use first, marking the one
@@ -107,6 +114,7 @@ func (s *SessionListService) SignOut(ctx context.Context, userID, sessionID uuid
 	if !ok {
 		return ErrSessionNotFound
 	}
+	endStreams(ctx, s.live, userID)
 	return nil
 }
 
@@ -127,6 +135,9 @@ func (s *SessionListService) SignOutOthers(ctx context.Context, userID uuid.UUID
 		n, signErr = s.store.SignOutOtherSessions(ctx, userID, current)
 		return signErr
 	})
+	if err == nil && n > 0 {
+		endStreams(ctx, s.live, userID)
+	}
 	return n, err
 }
 

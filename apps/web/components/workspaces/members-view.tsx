@@ -41,7 +41,7 @@ const memberName = (m: Member) => m.fullName || m.email;
 export function MembersView() {
   const { current, isPending: workspacePending } = useCurrentWorkspace();
   const { user } = useSession();
-  const { data, isPending, isError, refetch } = useMembers(current?.id);
+  const { data, isPending, isLoadingError, refetch } = useMembers(current?.id);
 
   if (!workspacePending && !current) {
     return (
@@ -60,7 +60,7 @@ export function MembersView() {
   if (workspacePending || isPending || !current) {
     return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
-  if (isError) return <LoadError what="the members" onRetry={() => void refetch()} />;
+  if (isLoadingError) return <LoadError what="the members" onRetry={() => void refetch()} />;
   if (data.members.length === 0) {
     return (
       <EmptyState icon={Users} title="No members" description="Nobody is in this workspace." />

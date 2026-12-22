@@ -149,11 +149,11 @@ type NotificationStore interface {
 	MarkRead(ctx context.Context, userID, id uuid.UUID) error
 	MarkAllRead(ctx context.Context, userID uuid.UUID) (int, error)
 	// Settle marks everyone's unread notifications of kind about subjectID
-	// read.
-	Settle(ctx context.Context, kind NotificationKind, subjectID uuid.UUID) error
+	// read, and returns whose they were.
+	Settle(ctx context.Context, kind NotificationKind, subjectID uuid.UUID) ([]uuid.UUID, error)
 	// SettleStale marks read what nobody in the workspace can act on any
 	// more: requests that can't be reviewed and invitations that ended.
-	SettleStale(ctx context.Context, workspaceID uuid.UUID) error
+	SettleStale(ctx context.Context, workspaceID uuid.UUID) ([]uuid.UUID, error)
 	DeleteAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error
 	Purge(ctx context.Context, before time.Time) (int64, error)
 	// Preferences are the choices userID has made; a kind without one is on.
@@ -172,6 +172,7 @@ type NotificationService struct {
 	store NotificationStore
 	log   *zap.Logger
 	now   func() time.Time
+	live  LivePublisher
 }
 
 // NewNotificationService returns a NotificationService over store.
@@ -182,13 +183,38 @@ func NewNotificationService(store NotificationStore, log *zap.Logger) *Notificat
 	return &NotificationService{store: store, log: log, now: time.Now}
 }
 
+// WithLive tells people's open pages at once (Slice 10.5).
+func (s *NotificationService) WithLive(p LivePublisher) *NotificationService {
+	s.live = p
+	return s
+}
+
+// changed tells users' open pages that their notifications did.
+func (s *NotificationService) changed(ctx context.Context, userIDs ...uuid.UUID) {
+	publishAfterCommit(ctx, s.live, &LiveEvent{Users: userIDs, Topics: []string{LiveNotifications}})
+}
+
+// settled tells those whose notifications were marked read, if any.
+func (s *NotificationService) settled(ctx context.Context) func([]uuid.UUID, error) error {
+	return func(userIDs []uuid.UUID, err error) error {
+		if err == nil && len(userIDs) > 0 {
+			s.changed(ctx, userIDs...)
+		}
+		return err
+	}
+}
+
 // Notify stores n for each of userIDs. Call it inside the event's
 // transaction.
 func (s *NotificationService) Notify(ctx context.Context, n *NewNotification, userIDs ...uuid.UUID) error {
 	if s == nil || len(userIDs) == 0 {
 		return nil
 	}
-	return s.store.Create(ctx, n, userIDs)
+	if err := s.store.Create(ctx, n, userIDs); err != nil {
+		return err
+	}
+	s.changed(ctx, userIDs...)
+	return nil
 }
 
 // Settle marks the notifications of kind about subjectID read for everyone:
@@ -198,7 +224,7 @@ func (s *NotificationService) Settle(ctx context.Context, kind NotificationKind,
 	if s == nil {
 		return nil
 	}
-	return s.store.Settle(ctx, kind, subjectID)
+	return s.settled(ctx)(s.store.Settle(ctx, kind, subjectID))
 }
 
 // SettleStale marks read, for everyone, what can no longer be acted on in a
@@ -209,7 +235,7 @@ func (s *NotificationService) SettleStale(ctx context.Context, workspaceID uuid.
 	if s == nil {
 		return nil
 	}
-	return s.store.SettleStale(ctx, workspaceID)
+	return s.settled(ctx)(s.store.SettleStale(ctx, workspaceID))
 }
 
 // Forget deletes userID's notifications about a workspace they're leaving.
@@ -217,7 +243,11 @@ func (s *NotificationService) Forget(ctx context.Context, workspaceID, userID uu
 	if s == nil {
 		return nil
 	}
-	return s.store.DeleteAllFor(ctx, workspaceID, userID)
+	if err := s.store.DeleteAllFor(ctx, workspaceID, userID); err != nil {
+		return err
+	}
+	s.changed(ctx, userID)
+	return nil
 }
 
 // MutedEmails are the ones among userIDs who turned kind's email off. If
@@ -246,13 +276,21 @@ func (s *NotificationService) List(ctx context.Context, userID uuid.UUID, unread
 
 // MarkRead marks one of userID's notifications read. Again is fine.
 func (s *NotificationService) MarkRead(ctx context.Context, userID, id uuid.UUID) error {
-	return s.store.MarkRead(ctx, userID, id)
+	if err := s.store.MarkRead(ctx, userID, id); err != nil {
+		return err
+	}
+	s.changed(ctx, userID)
+	return nil
 }
 
 // MarkAllRead marks all of userID's notifications read and returns how many
 // were unread.
 func (s *NotificationService) MarkAllRead(ctx context.Context, userID uuid.UUID) (int, error) {
-	return s.store.MarkAllRead(ctx, userID)
+	n, err := s.store.MarkAllRead(ctx, userID)
+	if err == nil && n > 0 {
+		s.changed(ctx, userID)
+	}
+	return n, err
 }
 
 // Preferences are userID's choices, one per kind.

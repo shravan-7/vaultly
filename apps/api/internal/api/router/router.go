@@ -86,6 +86,8 @@ type Handlers struct {
 	ServiceAccounts *handler.ServiceAccountHandler
 	// Webhooks serves /webhooks (Slice 10.2); nil leaves it unmounted.
 	Webhooks *handler.WebhookHandler
+	// Live serves GET /events (Slice 10.5); nil leaves it unmounted.
+	Live *handler.LiveHandler
 }
 
 // Middleware bundles the request-scoped middleware the router mounts.
@@ -234,6 +236,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 		})
 
 		mountWorkspaceGroup(r, h, mw, limits, g)
+		mountLive(r, h.Live, mw, limits, g)
 
 		// Ping endpoint for testing
 		r.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
@@ -259,6 +262,17 @@ func mountWorkspaceGroup(r chi.Router, h *Handlers, mw Middleware, limits RateLi
 		r.Use(g.managerTwoFactor)
 		mountWorkspaceScoped(r, h, g.reverified)
 	})
+}
+
+// mountLive mounts the live updates of the current workspace (Slice 10.5,
+// ADR-077), behind the checks of any workspace route, for people only. The
+// time is noted first: access that changes while they run refuses the stream.
+func mountLive(r chi.Router, h *handler.LiveHandler, mw Middleware, limits RateLimits, g gates) {
+	if h == nil {
+		return
+	}
+	r.With(middleware.NoteStart, mw.Auth.RequireAuth(), limits.User, g.verified, mw.Workspace, g.managerTwoFactor).
+		Get("/events", h.Stream)
 }
 
 // mountPublic mounts the endpoints that need no account, under the per-IP

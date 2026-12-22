@@ -117,8 +117,15 @@ export function SecretList({ vault }: { vault: Vault }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const { data, isPending, isError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } =
-    useSecrets(vault.id, filters);
+  const {
+    data,
+    isPending,
+    isLoadingError,
+    refetch,
+    hasNextPage,
+    isFetchingNextPage,
+    fetchNextPage,
+  } = useSecrets(vault.id, filters);
   // An edit between pages can repeat a secret across them: show each once.
   const secrets = useMemo(() => {
     const seen = new Set<string>();
@@ -187,7 +194,7 @@ export function SecretList({ vault }: { vault: Vault }) {
   const addTag = (tag: string) =>
     !filters.tags.includes(tag) && setFilters({ ...filters, tags: [...filters.tags, tag] });
 
-  if (!isPending && !isError && secrets.length === 0 && !filtered) {
+  if (!isPending && !isLoadingError && secrets.length === 0 && !filtered) {
     return (
       <EmptyState
         icon={KeyRound}
@@ -300,7 +307,7 @@ export function SecretList({ vault }: { vault: Vault }) {
 
       {isPending ? (
         <div className="border-border h-40 animate-pulse rounded-lg border" aria-busy="true" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <LoadError what="secrets" onRetry={() => void refetch()} />
       ) : secrets.length === 0 ? (
         <div className="border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border px-5 py-6">

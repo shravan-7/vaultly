@@ -1242,11 +1242,11 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** 10.1 · **Issue:** [#199](https://github.com/shravan-7/vaultly/issues/199)
 
 **Acceptance Criteria:**
-- [ ] The web app receives notifications and changes to what's on screen over server-sent events, authenticated like any request
-- [ ] Events go through Redis pub/sub, so they reach users on any API instance
-- [ ] A user removed from a workspace, or signed out, loses the stream at once
-- [ ] The app works the same, a little later, when the stream is down (it reconnects with backoff)
-- [ ] `RATE_LIMIT_WS_CONNECTIONS` becomes the stream connection limit per user
+- [x] The web app receives notifications and changes to what's on screen over server-sent events, authenticated like any request
+- [x] Events go through Redis pub/sub, so they reach users on any API instance
+- [x] A user removed from a workspace, or signed out, loses the stream at once
+- [x] The app works the same, a little later, when the stream is down (it reconnects with backoff)
+- [x] `RATE_LIMIT_WS_CONNECTIONS` becomes the stream connection limit per user
 
 ---
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -102,12 +103,26 @@ func (s *notificationStore) MarkAllRead(ctx context.Context, userID uuid.UUID) (
 	return int(n), err
 }
 
-func (s *notificationStore) Settle(ctx context.Context, kind service.NotificationKind, subjectID uuid.UUID) error {
-	return s.queries(ctx).SettleNotifications(ctx, sqlc.SettleNotificationsParams{SubjectID: toPgUUID(subjectID), Kind: string(kind)})
+func (s *notificationStore) Settle(ctx context.Context, kind service.NotificationKind, subjectID uuid.UUID) ([]uuid.UUID, error) {
+	return owners(s.queries(ctx).SettleNotifications(ctx, sqlc.SettleNotificationsParams{SubjectID: toPgUUID(subjectID), Kind: string(kind)}))
 }
 
-func (s *notificationStore) SettleStale(ctx context.Context, workspaceID uuid.UUID) error {
-	return s.queries(ctx).SettleStaleNotifications(ctx, toPgUUID(workspaceID))
+func (s *notificationStore) SettleStale(ctx context.Context, workspaceID uuid.UUID) ([]uuid.UUID, error) {
+	return owners(s.queries(ctx).SettleStaleNotifications(ctx, toPgUUID(workspaceID)))
+}
+
+// owners are the people in rows, each once.
+func owners(rows []pgtype.UUID, err error) ([]uuid.UUID, error) {
+	if err != nil {
+		return nil, err
+	}
+	var ids []uuid.UUID
+	for _, row := range rows {
+		if id := uuid.UUID(row.Bytes); !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
 }
 
 func (s *notificationStore) DeleteAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error {

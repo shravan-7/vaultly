@@ -12,7 +12,7 @@ import { useExpiringSecrets } from "@/lib/secrets/hooks";
  * the person can open (Slice 5.3).
  */
 export function ExpiringSoonCard() {
-  const { data, isPending, isError, refetch } = useExpiringSecrets(5);
+  const { data, isPending, isLoadingError, refetch } = useExpiringSecrets(5);
   return (
     <section aria-labelledby="expiring-heading" className="border-border rounded-lg border">
       <h2
@@ -23,7 +23,7 @@ export function ExpiringSoonCard() {
       </h2>
       {isPending ? (
         <div className="h-20 animate-pulse" aria-busy="true" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <div className="p-4">
           <LoadError what="expiring secrets" onRetry={() => void refetch()} />
         </div>

@@ -44,12 +44,12 @@ type RenameValues = z.infer<typeof renameSchema>;
  * action that can't be taken back
  */
 export function WorkspaceSettings() {
-  const { current, isPending, isError, refetch } = useCurrentWorkspace();
+  const { current, isPending, isLoadingError, refetch } = useCurrentWorkspace();
 
   if (isPending) {
     return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
-  if (isError) return <LoadError what="this workspace" onRetry={() => void refetch()} />;
+  if (isLoadingError) return <LoadError what="this workspace" onRetry={() => void refetch()} />;
   if (!current) {
     return (
       <EmptyState

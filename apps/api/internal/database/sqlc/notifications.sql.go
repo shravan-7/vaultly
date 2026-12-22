@@ -299,10 +299,11 @@ func (q *Queries) SetNotificationPreference(ctx context.Context, arg SetNotifica
 	return err
 }
 
-const settleNotifications = `-- name: SettleNotifications :exec
+const settleNotifications = `-- name: SettleNotifications :many
 UPDATE notifications
 SET read_at = now()
 WHERE subject_id = $1 AND kind = $2 AND read_at IS NULL
+RETURNING user_id
 `
 
 type SettleNotificationsParams struct {
@@ -310,13 +311,29 @@ type SettleNotificationsParams struct {
 	Kind      string      `json:"kind"`
 }
 
-// What they were about has been dealt with: read, for everyone.
-func (q *Queries) SettleNotifications(ctx context.Context, arg SettleNotificationsParams) error {
-	_, err := q.db.Exec(ctx, settleNotifications, arg.SubjectID, arg.Kind)
-	return err
+// What they were about has been dealt with: read, for everyone. Returns who
+// had them.
+func (q *Queries) SettleNotifications(ctx context.Context, arg SettleNotificationsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, settleNotifications, arg.SubjectID, arg.Kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const settleStaleNotifications = `-- name: SettleStaleNotifications :exec
+const settleStaleNotifications = `-- name: SettleStaleNotifications :many
 UPDATE notifications n
 SET read_at = now()
 WHERE n.workspace_id = $1
@@ -332,13 +349,29 @@ WHERE n.workspace_id = $1
             JOIN workspace_memberships m ON m.workspace_id = r.workspace_id
                  AND m.user_id = n.user_id AND m.removed_at IS NULL AND m.role IN ('owner', 'admin')
             WHERE r.id = n.subject_id AND r.status = 'pending')))
+RETURNING n.user_id
 `
 
 // What nobody can act on any more, however that came about: an invitation
 // that has ended, or a request to review that isn't pending, is for a
 // deleted vault, is from someone who left, or was told to someone who can
-// no longer review.
-func (q *Queries) SettleStaleNotifications(ctx context.Context, workspaceID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, settleStaleNotifications, workspaceID)
-	return err
+// no longer review. Returns who had them.
+func (q *Queries) SettleStaleNotifications(ctx context.Context, workspaceID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, settleStaleNotifications, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

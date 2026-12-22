@@ -53,6 +53,8 @@ tags:
     description: |
       Non-person members for scripts and CI (Slice 8.1, ADR-065), managed by
       owners and admins. Requires `X-Workspace-ID`; people only.
+  - name: Live updates
+    description: What changed, as it happens (Slice 10.5, ADR-077).
   - name: Webhooks
     description: |
       A workspace's audit events, sent signed to a URL (Slice 10.2, ADR-074),
@@ -2941,6 +2943,41 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/events:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Live updates]
+      operationId: streamEvents
+      summary: Hear what changes, as server-sent events
+      description: |
+        `event: ready` once, then `event: change` with
+        `data: {"topics":["vaults"]}` whenever something the caller's pages may
+        show has changed; load it again. A comment every 25 seconds shows the
+        stream is alive. It ends when the caller's access changes or their
+        token expires, and after about five minutes. People only, no service
+        tokens. No request body.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429":
+          description: "`rate_limit_exceeded`, or `too_many_streams` over the user's limit of open streams."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+        "503":
+          description: "`live_updates_unavailable`: poll, and try again later."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
   /api/v1/webhooks:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"

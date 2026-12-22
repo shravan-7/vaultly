@@ -614,13 +614,14 @@ type Querier interface {
 	// workspace. Names are unique per owner, so this can hit
 	// workspaces_owner_name_unique_idx when the new owner has one of that name.
 	SetWorkspaceOwner(ctx context.Context, arg SetWorkspaceOwnerParams) (int64, error)
-	// What they were about has been dealt with: read, for everyone.
-	SettleNotifications(ctx context.Context, arg SettleNotificationsParams) error
+	// What they were about has been dealt with: read, for everyone. Returns who
+	// had them.
+	SettleNotifications(ctx context.Context, arg SettleNotificationsParams) ([]pgtype.UUID, error)
 	// What nobody can act on any more, however that came about: an invitation
 	// that has ended, or a request to review that isn't pending, is for a
 	// deleted vault, is from someone who left, or was told to someone who can
-	// no longer review.
-	SettleStaleNotifications(ctx context.Context, workspaceID pgtype.UUID) error
+	// no longer review. Returns who had them.
+	SettleStaleNotifications(ctx context.Context, workspaceID pgtype.UUID) ([]pgtype.UUID, error)
 	// Holds a live grant steady while a share link into its vault is created, so
 	// a concurrent revoke waits and then revokes the new link too.
 	ShareLockLiveVaultGrant(ctx context.Context, arg ShareLockLiveVaultGrantParams) (pgtype.UUID, error)

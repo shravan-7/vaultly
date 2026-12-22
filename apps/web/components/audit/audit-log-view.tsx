@@ -225,7 +225,7 @@ function Ledger() {
       <div className="mt-6">
         {log.isPending ? (
           <div className="border-border h-64 animate-pulse rounded-lg border" aria-busy="true" />
-        ) : log.isError ? (
+        ) : log.isLoadingError ? (
           <LoadError what="the audit log" onRetry={() => void log.refetch()} />
         ) : entries.length === 0 ? (
           <EmptyState

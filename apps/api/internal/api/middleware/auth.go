@@ -165,6 +165,13 @@ func (m *AuthMiddleware) authenticateJWT(w http.ResponseWriter, r *http.Request)
 	}
 
 	ctx := WithUserID(r.Context(), userID)
+	if claims.ExpiresAt != nil {
+		ctx = WithTokenExpiry(ctx, claims.ExpiresAt.Time)
+	}
+	ctx = WithRecheck(ctx, func(ctx context.Context) (bool, error) {
+		revoked, err := m.revocations.IsRevoked(ctx, jti, userID, claims.IssuedAt.Time, claims.RefreshTokenID)
+		return !revoked, err
+	})
 	if claims.RefreshTokenID != nil {
 		// The session, for re-verification (ADR-051).
 		ctx = WithRefreshTokenID(ctx, *claims.RefreshTokenID)

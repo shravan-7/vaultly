@@ -39,7 +39,7 @@ var (
 	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
-	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM, RATE_LIMIT_USER_RPM, RATE_LIMIT_TOKEN_RPM and RATE_LIMIT_TOKEN_FAIL_RPM must be at least 1")
+	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM, RATE_LIMIT_USER_RPM, RATE_LIMIT_TOKEN_RPM, RATE_LIMIT_TOKEN_FAIL_RPM and RATE_LIMIT_WS_CONNECTIONS must be at least 1")
 	errInvalidLoginLockout    = errors.New("LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
@@ -246,6 +246,10 @@ type Config struct {
 	// RATE_LIMIT_AUTH_RPM: a lookup is cheap next to a password check, and a
 	// job retrying a rotated token shouldn't lock its neighbors out.
 	RateLimitTokenFailRPM int `env:"RATE_LIMIT_TOKEN_FAIL_RPM" envDefault:"120"`
+
+	// RateLimitStreams is how many live-update streams each user may have
+	// open at once, across API instances (Slice 10.5): one per visible tab.
+	RateLimitStreams int `env:"RATE_LIMIT_WS_CONNECTIONS" envDefault:"10"`
 
 	// Deprecations lists the deprecated settings in use, one message each,
 	// for the binaries to log at startup.
@@ -675,7 +679,7 @@ func validateAppEnv(cfg *Config) error {
 // validateAbuseLimits rejects a rate limit or lockout below 1: a zero would
 // silently disable the control rather than configure it (ADR-026, ADR-027).
 func validateAbuseLimits(cfg *Config) error {
-	if cfg.RateLimitAuthRPM < 1 || cfg.RateLimitUserRPM < 1 || cfg.RateLimitTokenRPM < 1 || cfg.RateLimitTokenFailRPM < 1 {
+	if cfg.RateLimitAuthRPM < 1 || cfg.RateLimitUserRPM < 1 || cfg.RateLimitTokenRPM < 1 || cfg.RateLimitTokenFailRPM < 1 || cfg.RateLimitStreams < 1 {
 		return errInvalidRateLimit
 	}
 	if cfg.LoginMaxFailedAttempts < 1 || cfg.LoginLockoutMinutes < 1 {

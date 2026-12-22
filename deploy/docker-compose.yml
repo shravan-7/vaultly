@@ -56,6 +56,7 @@ x-server-env: &server-env
   RATE_LIMIT_AUTH_RPM: ${RATE_LIMIT_AUTH_RPM:-10}
   RATE_LIMIT_TOKEN_RPM: ${RATE_LIMIT_TOKEN_RPM:-600}
   RATE_LIMIT_TOKEN_FAIL_RPM: ${RATE_LIMIT_TOKEN_FAIL_RPM:-120}
+  RATE_LIMIT_WS_CONNECTIONS: ${RATE_LIMIT_WS_CONNECTIONS:-10}
   # Days a secret stays in the trash before the nightly purge (Slice 6.5).
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
   # Days audit entries are kept, 0 for ever, and where they're streamed

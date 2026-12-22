@@ -37,7 +37,7 @@ function LoadVault({
   vaultId: string;
   children: (vault: Vault) => React.ReactNode;
 }) {
-  const { data: vault, isPending, isError, error, refetch } = useVault(vaultId);
+  const { data: vault, isPending, isError, isLoadingError, error, refetch } = useVault(vaultId);
   // Whether this page has shown the vault open, so losing access reads as
   // "no longer" rather than "never".
   const [openedId, setOpenedId] = useState<string | null>(null);
@@ -50,23 +50,22 @@ function LoadVault({
   if (isPending) {
     return <div className="bg-muted h-28 animate-pulse rounded-sm" aria-busy="true" />;
   }
-  if (isError) {
-    if (getErrorCode(error) === "not_found") {
-      return (
-        <EmptyState
-          icon={KeyRound}
-          title="Vault not found"
-          description="It may have been deleted, or it belongs to another workspace."
-          action={
-            <Link href="/vaults" className={`${buttonStyles.outline}`}>
-              Back to vaults
-            </Link>
-          }
-        />
-      );
-    }
-    return <LoadError what="this vault" onRetry={() => void refetch()} />;
+  if (isError && getErrorCode(error) === "not_found") {
+    return (
+      <EmptyState
+        icon={KeyRound}
+        title="Vault not found"
+        description="It may have been deleted, or it belongs to another workspace."
+        action={
+          <Link href="/vaults" className={`${buttonStyles.outline}`}>
+            Back to vaults
+          </Link>
+        }
+      />
+    );
   }
+  // Not when loading it *again* fails: the page may hold a half-filled form.
+  if (isLoadingError) return <LoadError what="this vault" onRetry={() => void refetch()} />;
   if (vault.access === "none") {
     return (
       <EmptyState
