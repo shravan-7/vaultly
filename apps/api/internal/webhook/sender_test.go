@@ -1,6 +1,8 @@
 package webhook
 
 import (
+	"context"
+	"encoding/binary"
 	"io"
 	"net"
 	"net/http"
@@ -70,17 +72,39 @@ func TestSender_DoesNotFollowRedirects(t *testing.T) {
 	assert.False(t, followed.Load())
 }
 
+// noSuchNames answers every lookup in the test with "no such name", so it
+// doesn't depend on the machine's DNS.
+func noSuchNames(t *testing.T) {
+	t.Helper()
+	system := net.DefaultResolver
+	t.Cleanup(func() { net.DefaultResolver = system })
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer server.Close()
+			// Over a stream, a message comes after its length (RFC 1035).
+			var size [2]byte
+			if _, err := io.ReadFull(server, size[:]); err != nil {
+				return
+			}
+			msg := make([]byte, binary.BigEndian.Uint16(size[:]))
+			if _, err := io.ReadFull(server, msg); err != nil {
+				return
+			}
+			msg[2], msg[3] = 0x81, 0x83 // an answer: NXDOMAIN
+			_, _ = server.Write(append(size[:], msg...))
+		}()
+		return client, nil
+	}}
+}
+
 func TestSender_ErrorsDontRepeatTheURL(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
-	// Go's own resolver says there is no .onion name without asking anyone
-	// (RFC 7686), so this needs no network.
-	system := net.DefaultResolver
-	net.DefaultResolver = &net.Resolver{PreferGo: true}
-	defer func() { net.DefaultResolver = system }()
+	noSuchNames(t)
 	for u, want := range map[string]string{
 		closed.URL + "/T0/secret-path":        "Couldn't connect",
-		"https://nope.onion/T0/secret-path": "Refused: the host name doesn't resolve to an address this webhook may reach",
+		"https://nope.invalid/T0/secret-path": "Refused: the host name doesn't resolve to an address this webhook may reach",
 	} {
 		res := NewSender(loopback).Send(t.Context(), u, nil, nil)
 		assert.Equal(t, want, res.Error)
