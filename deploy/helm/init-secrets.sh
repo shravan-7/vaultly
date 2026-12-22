@@ -28,27 +28,23 @@ command -v openssl >/dev/null 2>&1 || {
 	exit 1
 }
 
+# The app's URL is made from the owner's, so nothing of the owner's may be left
+# in it: exactly one user and password, before the host, and in the query only
+# parameters that can't name a user, a password or a file that holds one.
+param='(sslmode|sslrootcert|sslsni|channel_binding|connect_timeout|target_session_attrs)=[^&@/?#]*(/[^&@?#]*)?'
+if [ "$(printf '%s\n' "$OWNER_DATABASE_URL" | wc -l)" -ne 1 ] ||
+	! printf '%s\n' "$OWNER_DATABASE_URL" |
+	grep -Eqx "postgres(ql)?://[^:/@?#]+:[^/@?#]+@[^/@?#]+/[^/@?#]+([?]$param(&$param)*)?"; then
+	cat >&2 <<EOT
+init-secrets: OWNER_DATABASE_URL must be postgres://user:password@host:port/database
+  Write / @ ? and # in the password as %2F %40 %3F and %23. After the database,
+  only sslmode, sslrootcert, sslsni, channel_binding, connect_timeout and
+  target_session_attrs may follow; add any other to both files by hand.
+EOT
+	exit 1
+fi
 scheme=${OWNER_DATABASE_URL%%://*}
-rest=${OWNER_DATABASE_URL#*://}
-authority=${rest%%/*}
-case "$scheme $authority" in
-"postgres "*@* | "postgresql "*@*) ;;
-*)
-	echo "init-secrets: OWNER_DATABASE_URL must be postgres://user:password@host:port/database" >&2
-	exit 1
-	;;
-esac
-# A / or @ in the password that isn't escaped would end up in the app's URL.
-case $rest in
-*@*@*) odd=1 ;;
-*@*/?*) odd= ;;
-*) odd=1 ;;
-esac
-[ -z "$odd" ] || {
-	echo "init-secrets: OWNER_DATABASE_URL must name a database, and have / and @ in the password written as %2F and %40" >&2
-	exit 1
-}
-host=${authority##*@}
+rest=${OWNER_DATABASE_URL#*@}
 
 umask 077
 mkdir -p "$dir"
@@ -64,7 +60,7 @@ jwt_private=$(openssl base64 -A -in "$tmp/jwt.pem")
 jwt_public=$(openssl base64 -A -in "$tmp/jwt.pub")
 
 cat >"$tmp/app.env" <<EOT
-DATABASE_URL=$scheme://vaultly_app:$app_db_password@$host/${rest#*/}
+DATABASE_URL=$scheme://vaultly_app:$app_db_password@$rest
 REDIS_URL=$REDIS_URL
 VAULT_MASTER_KEY=$master_key
 JWT_PRIVATE_KEY=$jwt_private

@@ -43,11 +43,14 @@ refuses "config.TRUSTED_PROXIES is required" --set url=https://vault.example.com
 # The owner's password must not reach the app's settings.
 secrets=$(mktemp -d)
 trap 'rm -rf "$secrets"' EXIT
-for bad in 'postgres://o:p@h' 'postgres://o:p@h/' 'postgres://o:p/w@h/db' 'postgres://o:p@w@h/db' 'mysql://o:p@h/db'; do
+for bad in 'postgres://o:p@h' 'postgres://o:p@h/' 'postgres://o:p/w@h/db' 'postgres://o:p@w@h/db' 'mysql://o:p@h/db' \
+	'postgres://o@h/db?user=o&password=p' 'postgres://o:p@h/db?password=p' 'postgres://o:p@h/db?sslmode=require&pass%77ord=p' \
+	'postgres://o:p@h/db?passfile=/x' 'postgres://o:p@h?x/db' 'postgres://o:p@h/db
+password=p'; do
 	if OWNER_DATABASE_URL=$bad REDIS_URL=x "$chart/../init-secrets.sh" "$secrets/bad" >/dev/null 2>&1; then fail "accepted $bad"; fi
 done
-OWNER_DATABASE_URL='postgres://o:p%40w@h:1/db?sslmode=require' REDIS_URL=x "$chart/../init-secrets.sh" "$secrets/ok" >/dev/null
-grep -q '^DATABASE_URL=postgres://vaultly_app:[0-9a-f]*@h:1/db?sslmode=require$' "$secrets/ok/app.env" || fail "the app's DATABASE_URL"
+OWNER_DATABASE_URL='postgres://o:p%40w@h:1/db?sslmode=verify-full&sslrootcert=/ca.pem' REDIS_URL=x "$chart/../init-secrets.sh" "$secrets/ok" >/dev/null
+grep -q '^DATABASE_URL=postgres://vaultly_app:[0-9a-f]*@h:1/db?sslmode=verify-full&sslrootcert=/ca.pem$' "$secrets/ok/app.env" || fail "the app's DATABASE_URL"
 if grep -q 'p%40w' "$secrets/ok/app.env"; then fail "the owner's password is in app.env"; fi
 
 echo "chart: refuses what it should"
