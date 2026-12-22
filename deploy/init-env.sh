@@ -45,6 +45,7 @@ postgres_password=$(openssl rand -hex 24)
 app_db_password=$(openssl rand -hex 24)
 redis_password=$(openssl rand -hex 24)
 master_key=$(openssl rand -hex 32)
+backup_passphrase=$(openssl rand -hex 24)
 jwt_private=$(openssl base64 -A -in "$tmp/jwt.pem")
 jwt_public=$(openssl base64 -A -in "$tmp/jwt.pub")
 
@@ -54,10 +55,11 @@ set_var POSTGRES_PASSWORD "$postgres_password"
 set_var APP_DB_PASSWORD "$app_db_password"
 set_var REDIS_PASSWORD "$redis_password"
 set_var VAULT_MASTER_KEY "$master_key"
+set_var BACKUP_PASSPHRASE "$backup_passphrase"
 set_var JWT_PRIVATE_KEY "$jwt_private"
 set_var JWT_PUBLIC_KEY "$jwt_public"
 chmod 600 "$out"
 
 echo "init-env: wrote $out for https://$domain"
 echo "init-env: next, set EMAIL_FROM_ADDRESS and the SMTP settings in it, then: docker compose up -d"
-echo "init-env: back up VAULT_MASTER_KEY somewhere apart from the database backups"
+echo "init-env: keep a copy of VAULT_MASTER_KEY and BACKUP_PASSPHRASE off this machine, apart from the backups"

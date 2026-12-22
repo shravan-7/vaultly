@@ -123,8 +123,10 @@ services:
 
   # One-shot: as the database owner, applies the migrations and the app
   # role's grants, then exits. Runs on every start; the API and worker wait
-  # for it. Also re-encrypts with a new master key, on request:
+  # for it. On request it also re-encrypts with a new master key, and writes
+  # and restores encrypted backups (docs/SELF_HOSTING.md, "Backups"):
   #   docker compose run --rm migrate rotate-keys
+  #   docker compose run --rm -T migrate backup > vaultly.backup
   migrate:
     image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-api:${VAULTLY_VERSION:-local}
     build:
@@ -143,6 +145,13 @@ services:
       VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:-}
       VAULT_MASTER_KEY_ID: ${VAULT_MASTER_KEY_ID:-}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      # For backup and restore: what encrypts them, and the export files.
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      BACKUP_RECIPIENT: ${BACKUP_RECIPIENT:-}
+      EXPORT_STORAGE: ${EXPORT_STORAGE:-local}
+      EXPORT_DIR: /var/lib/vaultly/exports
+    volumes:
+      - exports:/var/lib/vaultly/exports
     healthcheck:
       disable: true
     depends_on:

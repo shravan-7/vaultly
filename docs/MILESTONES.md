@@ -1274,10 +1274,10 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#201](https://github.com/shravan-7/vaultly/issues/201)
 
 **Acceptance Criteria:**
-- [ ] A `backup` command writes a consistent dump of the database and the export volume, encrypted with a key or passphrase separate from the master keys; `restore` brings it back on an empty instance
-- [ ] Backups never contain the master keys or the JWT key. `restore` checks that the configured keys open the restored data before it finishes, and the guide says how to keep the keys and which backups older keys are still needed for (ADR-058)
-- [ ] CI restores a backup taken from the previous release and reads the data back
-- [ ] The self-hosting guide's backup section uses the commands, with an example schedule
+- [x] A `backup` command writes a consistent dump of the database and the export volume, encrypted with a key or passphrase separate from the master keys; `restore` brings it back on an empty instance
+- [x] Backups never contain the master keys or the JWT key. `restore` checks that the configured keys open the restored data before it finishes, and the guide says how to keep the keys and which backups older keys are still needed for (ADR-058)
+- [x] CI restores a backup taken from the previous release and reads the data back
+- [x] The self-hosting guide's backup section uses the commands, with an example schedule
 
 ### Slice 11.3: Kubernetes
 

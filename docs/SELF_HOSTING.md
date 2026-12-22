@@ -59,11 +59,12 @@ The secrets it generates:
 | `APP_DB_PASSWORD` | `vaultly_app`, the restricted role the API and worker connect as. It can't change the schema, rewrite the audit log or delete history (ADR-039). |
 | `REDIS_PASSWORD` | Redis, which holds the job queue and rate-limit counters. |
 | `VAULT_MASTER_KEY` | Encrypts every secret (AES-256-GCM). |
+| `BACKUP_PASSPHRASE` | Encrypts [backups](#7-backups). |
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | Sign sessions (RS256). |
 
 It won't overwrite an existing `.env`: new keys can't read data the old ones encrypted.
 
-> **Back up `VAULT_MASTER_KEY` now**, somewhere apart from the database backups (a password manager, a printed copy in a safe). Without it, the database is unreadable; with it and a database backup, someone has your secrets.
+> **Copy `VAULT_MASTER_KEY` and `BACKUP_PASSPHRASE` off this machine now**, somewhere apart from the backups (a password manager, a printed copy in a safe). Without them, a backup is unreadable; with them and a backup, someone has your secrets.
 
 To write the file by hand instead, copy `.env.example` and fill in the same values: passwords of letters and digits (at least 16 characters, the two database passwords different), `openssl rand -hex 32` for the master key, and for the JWT keys:
 
@@ -152,34 +153,97 @@ Turning someone off at the provider stops them signing in, but doesn't end a ses
 
 ## 7. Backups
 
-What to keep, and where it lives:
-
-| What | Where | How |
-| --- | --- | --- |
-| The database: users, encrypted secrets, the audit log | the `postgres_data` volume | `pg_dump`, below |
-| The keys and settings | `deploy/.env` | Copy it somewhere safe, apart from the dumps. |
-| Vault exports | the `exports` volume (or your bucket) | Not needed: they're deleted after 7 days. |
-| Redis (queued jobs) | the `redis_data` volume | Not needed: losing it loses at most a few unsent emails. |
-
-A nightly dump, run from `deploy/` (for example from cron):
+`migrate backup` writes the database and the export files, as they are at one moment, to one encrypted file. The instance stays up. Run it from `deploy/`:
 
 ```sh
-docker compose exec -T postgres pg_dump -U vaultly -d vaultly --format=custom \
-  > "vaultly-$(date +%F).dump"
+docker compose run --rm -T migrate backup > "vaultly-$(date +%F).backup"
 ```
 
-The dump holds secrets encrypted with `VAULT_MASTER_KEY`, so it's only as safe as that key is separate from it. Store dumps off the machine and test a restore now and then.
+The file is encrypted with `BACKUP_PASSPHRASE` from `.env`. `init-env.sh` generates it; for an `.env` made before 0.6.0, add one: `BACKUP_PASSPHRASE=<output of: openssl rand -hex 24>`.
 
-To restore into a fresh stack (the same `.env`):
+| What | In the backup? |
+| --- | --- |
+| The database: users, encrypted secrets, the audit log | Yes |
+| Vault exports | Yes, from the `exports` volume. No, if they're in your bucket. |
+| **The keys and settings in `deploy/.env`** | **No. Keep a copy yourself.** |
+| Redis (queued jobs) | No: losing it loses at most a few unsent emails. |
+
+### Keep the keys
+
+A restore needs both of these, and neither is in the backup:
+
+- **The master keys** (`VAULT_MASTER_KEY`, `VAULT_MASTER_KEYS`). Without them the secrets in it don't open.
+- **`BACKUP_PASSPHRASE`.** Without it the file doesn't open.
+
+Copy `.env` to a password manager or a safe now, and again after every change to it. Don't store it with the backups: together they are everything.
+
+Each backup says which master keys it needs, by id. After a [rotation](#9-rotating-the-master-key), older backups still need the old key, so keep it for as long as you keep them. To see what a backup needs, and that it's whole:
 
 ```sh
-docker compose up -d postgres
-docker compose run --rm migrate      # creates vaultly_app, which the dump's grants name
-docker compose exec -T postgres pg_restore -U vaultly -d vaultly --clean --if-exists < vaultly-2026-01-31.dump
+docker compose run --rm -T migrate restore -check - < vaultly-2026-01-31.backup
+```
+
+### Every night
+
+Save this as `/usr/local/bin/vaultly-backup`, make it executable, and set the two paths:
+
+```sh
+#!/bin/sh
+# Backs Vaultly up and keeps 30 days.
+set -eu
+umask 077
+cd /opt/vaultly/deploy
+dir=/var/backups/vaultly
+mkdir -p "$dir"
+file="$dir/vaultly-$(date +%F).backup"
+docker compose run --rm -T migrate backup > "$file.part"
+docker compose run --rm -T migrate restore -check - < "$file.part"
+mv "$file.part" "$file"
+find "$dir" -name 'vaultly-*.backup' -mtime +30 -delete
+```
+
+And in root's crontab (`crontab -e`), at 02:30 every night:
+
+```
+30 2 * * * /usr/local/bin/vaultly-backup
+```
+
+If a step fails, the script stops before it deletes anything, and cron mails its output. Then copy the files off the machine, with whatever you use for that: a backup on the disk that failed is no backup.
+
+### Restore
+
+Into an empty database, with the release that made the backup or a newer one, and the same keys in `.env`. On a new machine, put your copy of `.env` in `deploy/` first.
+
+```sh
+docker compose up -d --wait postgres
+docker compose run --rm -T migrate restore - < vaultly-2026-01-31.backup
 docker compose up -d
 ```
 
-The last step runs `migrate` again, which brings the restored database up to date and resets `vaultly_app`'s grants and password.
+It finishes only if the file is whole and the master keys in `.env` open every secret in it. If it fails, the database is still empty: fix what it names and run it again. It never overwrites data: if the stack has been used, it says the database isn't empty. To replace what's there, delete the volume first, as in [Rolling back](#8-upgrades-and-rollbacks).
+
+A restore goes back in time in every way. Check who has access afterwards: someone removed since the backup is a member again, and a password or session is as it was that day.
+
+Try a restore now and then on another machine.
+
+### Backups this machine can't read (optional)
+
+With a passphrase, whoever takes over the machine can also open its backups. A key pair avoids that:
+
+```sh
+docker compose run --rm migrate backup-key
+```
+
+Put the public key it prints in `.env` as `BACKUP_RECIPIENT`, and remove `BACKUP_PASSPHRASE`. Keep the private key (`AGE-SECRET-KEY-PQ-1...`) somewhere else. To restore, or to use `restore -check`, pass it in for that one command (the nightly script then can't use `-check`; leave that line out):
+
+```sh
+read -rs BACKUP_IDENTITY && export BACKUP_IDENTITY   # paste the private key
+docker compose run --rm -T -e BACKUP_IDENTITY migrate restore - < vaultly-2026-01-31.backup
+```
+
+Anyone with the public key can make a file that `restore` accepts, so only restore backups from a place you trust.
+
+The format is open: `age --decrypt vaultly.backup | tar -tz` lists what's in a backup, without Vaultly ([ADR-079](adr/079-backup-and-restore.md)).
 
 ## 8. Upgrades and rollbacks
 
@@ -201,17 +265,23 @@ You can skip releases; read the notes of each one you skip.
 **Rolling back.** Migrations only go forward, and an older release may not run on a newer schema. To go back, return to the previous release and restore the backup from step 2:
 
 ```sh
-pg_restore -l vaultly-YYYY-MM-DD.dump >/dev/null && echo "backup readable"   # your pre-upgrade dump (section 7); check it first: the next steps delete the database
-git checkout v0.1.0
-# set VAULTLY_VERSION=0.1.0 in .env
+docker compose run --rm -T migrate restore -check - < vaultly-YYYY-MM-DD.backup   # first: the next steps delete the database
+git checkout v0.6.0
+# set VAULTLY_VERSION=0.6.0 in .env
 docker compose down                     # keeps the volumes
 docker volume rm vaultly_postgres_data  # the upgraded database ("vaultly" is the project name, unless COMPOSE_PROJECT_NAME says otherwise)
 # then restore the backup (section 7) and start the stack
 ```
 
-Don't remove the volume unless the backup lists its contents: without it, the data is gone.
+Don't remove the volume unless `-check` says the backup is whole: without it, the data is gone.
 
-Anything written since the upgrade is lost, so roll back soon or not at all. Every release is checked with `deploy/upgrade-test.sh` (`make upgrade-test FROM=v0.1.0`), which starts the previous release, writes data, upgrades and reads it back.
+0.5.0 and older have no `restore`. Before upgrading from one of them, also take a dump that its own guide can restore:
+
+```sh
+docker compose exec -T postgres pg_dump -U vaultly -d vaultly --format=custom > vaultly-before-0.6.dump
+```
+
+Anything written since the upgrade is lost, so roll back soon or not at all. Every release is checked with `deploy/upgrade-test.sh` (`make upgrade-test FROM=v0.1.0`), which starts the previous release, writes data, upgrades and reads it back, and with `deploy/backup-test.sh`, which restores the previous release's backup.
 
 ## 9. Rotating the master key
 

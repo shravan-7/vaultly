@@ -287,6 +287,18 @@ Exports are built by the worker and downloaded through the API (local storage) o
 
 ---
 
+### 3.9b Backups (Slice 11.2, ADR-079)
+
+Read by `migrate backup` and `migrate restore` only, never by the API or the worker. They also read `DATABASE_URL` (the owner's), `EXPORT_STORAGE` and `EXPORT_DIR`; `restore` needs `APP_DB_PASSWORD` and the master key settings too.
+
+| Variable | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `BACKUP_PASSPHRASE` | `string` | One of these | — | Encrypts and opens backups. At least 16 characters, and not a master key or a database password. |
+| `BACKUP_RECIPIENT` | `string` | One of these | — | Encrypts backups for one or more age public keys (`age1pq1...`, separated by commas) instead. `migrate backup-key` makes a pair. Setting both stops `backup`. |
+| `BACKUP_IDENTITY` | `string` | To restore those | — | The private key (`AGE-SECRET-KEY-PQ-1...`). Keep it off the host; pass it to the one `restore` command. |
+
+---
+
 ### 3.10a Metrics & Tracing (Slice 11.1, ADR-078)
 
 | Variable | Type | Required | Default | Description |
@@ -443,6 +455,9 @@ Quick reference — all variables, their service, and whether they are required.
 | `EMAIL_INVITE_TTL_HOURS`             | api         | ❌       |
 | `EXPORT_STORAGE`                     | api, worker | ❌       |
 | `EXPORT_DIR`                         | api, worker | ❌*      |
+| `BACKUP_PASSPHRASE`                  | migrate     | ❌*      |
+| `BACKUP_RECIPIENT`                   | migrate     | ❌*      |
+| `BACKUP_IDENTITY`                    | migrate     | ❌*      |
 | `AWS_ACCESS_KEY_ID`                  | api, worker | ❌*      |
 | `AWS_SECRET_ACCESS_KEY`              | api, worker | ❌*      |
 | `AWS_REGION`                         | api, worker | ❌*      |

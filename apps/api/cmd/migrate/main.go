@@ -19,7 +19,9 @@
 // reset-2fa -email ...` turns off a locked-out account's two-factor for
 // the operator (Slice 7.4, ADR-064); see reset_2fa.go. `migrate make-admin
 // -email ...` makes an account an instance admin (Slice 9.3, ADR-071); see
-// make_admin.go.
+// make_admin.go. `migrate backup` writes the database and export files to an
+// encrypted file and `migrate restore` brings them back (Slice 11.2,
+// ADR-079); see backup.go.
 package main
 
 import (
@@ -40,27 +42,25 @@ var (
 	errNoAppPassword = errors.New("APP_DB_PASSWORD is not set: the password the API and worker log in with as " + dbsetup.AppRole)
 )
 
+// commands are what migrate does besides migrating.
+var commands = map[string]func(args []string) error{
+	"rotate-keys": rotateKeys,
+	"make-admin":  makeAdmin,
+	"reset-2fa":   reset2FA,
+	"backup":      createBackup,
+	"backup-key":  newBackupKey,
+	"restore":     restoreBackup,
+}
+
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "rotate-keys" {
-		if err := rotateKeys(os.Args[2:]); err != nil {
-			fmt.Fprintf(os.Stderr, "migrate rotate-keys: %v\n", err)
-			os.Exit(1)
+	if len(os.Args) > 1 {
+		if command, ok := commands[os.Args[1]]; ok {
+			if err := command(os.Args[2:]); err != nil {
+				fmt.Fprintf(os.Stderr, "migrate %s: %v\n", os.Args[1], err)
+				os.Exit(1)
+			}
+			return
 		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "make-admin" {
-		if err := makeAdmin(os.Args[2:]); err != nil {
-			fmt.Fprintf(os.Stderr, "migrate make-admin: %v\n", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "reset-2fa" {
-		if err := reset2FA(os.Args[2:]); err != nil {
-			fmt.Fprintf(os.Stderr, "migrate reset-2fa: %v\n", err)
-			os.Exit(1)
-		}
-		return
 	}
 	wait := flag.Duration("wait", 60*time.Second, "how long to wait for the database to accept connections")
 	flag.Parse()
