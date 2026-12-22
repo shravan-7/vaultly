@@ -172,7 +172,14 @@ jobs:
         run: |
           set -o pipefail
           helm package deploy/helm/vaultly --version "$VERSION" --app-version "$VERSION"
-          helm push "vaultly-$VERSION.tgz" "oci://$REGISTRY" 2>&1 | tee push.log
+          # Helm reads the manifest back before it tags it, and GHCR may not
+          # have it yet ("Tag" on destination: not found; oras-go#1946). Pushing
+          # the same package again finds it there.
+          for attempt in 1 2 3 4 5; do
+            if helm push "vaultly-$VERSION.tgz" "oci://$REGISTRY" 2>&1 | tee push.log; then break; fi
+            [ "$attempt" -lt 5 ] || { echo "::error::couldn't push the chart"; exit 1; }
+            sleep 10
+          done
           digest="$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' push.log)"
           [ -n "$digest" ] || { echo "::error::no digest for the pushed chart"; exit 1; }
           echo "ref=$REGISTRY/vaultly@$digest" >> "$GITHUB_OUTPUT"
