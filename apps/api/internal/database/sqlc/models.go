@@ -393,6 +393,17 @@ type AuditLog struct {
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
 }
 
+type AuditStream struct {
+	OnlyRow bool `json:"only_row"`
+	Enabled bool `json:"enabled"`
+}
+
+type AuditStreamQueue struct {
+	ID            int64       `json:"id"`
+	AuditLogID    pgtype.UUID `json:"audit_log_id"`
+	InstanceLogID pgtype.UUID `json:"instance_log_id"`
+}
+
 type EmailChangeToken struct {
 	ID        pgtype.UUID        `json:"id"`
 	UserID    pgtype.UUID        `json:"user_id"`

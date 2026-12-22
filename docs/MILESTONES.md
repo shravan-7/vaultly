@@ -1231,11 +1231,11 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Type:** AFK · **Blocked by:** Milestone 9 · **Issue:** [#198](https://github.com/shravan-7/vaultly/issues/198)
 
 **Acceptance Criteria:**
-- [ ] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
-- [ ] `AUDIT_RETENTION_DAYS` (default: keep forever; at least 30, checked at startup) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
-- [ ] A migration changes the purge guard (migration 000016 refuses any login role but the owner, so a definer function called by the app is refused today) to allow exactly one owner-defined purge function, which deletes only rows older than its argument and refuses an argument under 30 days
-- [ ] An integration test shows the app role still can't update or delete an audit row directly
-- [ ] Integration tests for the stream and the retention boundary
+- [x] The operator can stream every audit event to syslog (RFC 5424, TLS) or as JSON lines over HTTP to a SIEM
+- [x] `AUDIT_RETENTION_DAYS` (default: keep forever; at least 30, checked at startup) lets the worker purge older entries. This reverses ADR-035's "never physically deleted", so an ADR amends it
+- [x] A migration changes the purge guard (migration 000016 refuses any login role but the owner, so a definer function called by the app is refused today) to allow exactly one owner-defined purge function, which deletes only rows older than its argument and refuses an argument under 30 days
+- [x] An integration test shows the app role still can't update or delete an audit row directly
+- [x] Integration tests for the stream and the retention boundary
 
 ### Slice 10.5: Live Updates
 

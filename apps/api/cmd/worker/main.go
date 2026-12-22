@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/hibiken/asynq"
 	"go.uber.org/zap"
 
+	"github.com/shravan-7/vaultly/internal/auditstream"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/export"
@@ -79,12 +81,12 @@ func run() int {
 			zapLog.Warn("close task queue", zap.Error(closeErr))
 		}
 	}()
-	handlers, webhooks, err := newHandlers(db, queue, cfg, zapLog)
+	handlers, loops, err := newHandlers(db, queue, cfg, zapLog)
 	if err != nil {
 		zapLog.Error("failed to set up task handlers", zap.Error(err))
 		return 1
 	}
-	defer runInBackground(webhooks.Run)()
+	defer runInBackground(loops...)()
 
 	srv := asynq.NewServer(redisOpt, serverConfig(cfg, zapLog))
 	if err = srv.Start(jobs.NewMux(&handlers)); err != nil {
@@ -130,6 +132,8 @@ func waitForSignal(cfg *config.Config, log *zap.Logger) {
 		zap.String("expiry_schedule", cfg.CronExpiryCheckSchedule),
 		zap.String("vault_access_schedule", cfg.CronVaultAccessSchedule),
 		zap.Int("trash_retention_days", cfg.TrashRetentionDays),
+		zap.Int("audit_retention_days", cfg.AuditRetentionDays),
+		zap.Bool("audit_stream", cfg.AuditStreamURL != ""),
 		zap.String("mail_driver", cfg.MailDriver),
 	)
 	quit := make(chan os.Signal, 1)
@@ -138,9 +142,9 @@ func waitForSignal(cfg *config.Config, log *zap.Logger) {
 	log.Info("worker shutting down...")
 }
 
-// newHandlers builds the services behind every task type, and the webhook
-// dispatcher, which also runs on its own.
-func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (jobs.Handlers, *service.WebhookDispatcher, error) {
+// newHandlers builds the services behind every task type, and the loops that
+// run beside them: sending webhooks and streaming the audit log.
+func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (jobs.Handlers, []func(context.Context), error) {
 	email, err := newEmailDispatcher(cfg, log)
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("email delivery: %w", err)
@@ -168,6 +172,14 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 		return jobs.Handlers{}, nil, fmt.Errorf("webhooks: %w", err)
 	}
 	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log)
+	audit, err := newAuditPurge(db, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("audit retention: %w", err)
+	}
+	stream, err := newAuditStreamer(db, cfg, log)
+	if err != nil {
+		return jobs.Handlers{}, nil, fmt.Errorf("audit streaming: %w", err)
+	}
 	return jobs.Handlers{
 		Tokens: service.NewTokenCleanupService(postgres.NewTokenCleanupStore(db), log),
 		Secrets: service.NewSecretExpiryService(expiryStore, postgres.NewTransactor(db), postgres.NewAuditStore(db), log).
@@ -180,22 +192,22 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 		Exports:       exports,
 		Notifications: notifications,
 		Webhooks:      webhooks,
+		Audit:         audit,
 		Log:           log,
-	}, webhooks, nil
+	}, []func(context.Context){webhooks.Run, stream.Run}, nil
 }
 
-// runInBackground starts run and returns a function that ends its context and
-// waits for it.
-func runInBackground(run func(context.Context)) (stop func()) {
+// runInBackground starts each run and returns a function that ends their
+// context and waits for them.
+func runInBackground(runs ...func(context.Context)) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		run(ctx)
-	}()
+	var wg sync.WaitGroup
+	for _, run := range runs {
+		wg.Go(func() { run(ctx) })
+	}
 	return func() {
 		cancel()
-		<-done
+		wg.Wait()
 	}
 }
 
@@ -213,6 +225,32 @@ func newWebhookDispatcher(db *database.Pool, queue mail.Enqueuer, cfg *config.Co
 		Notifications: service.NewNotificationService(postgres.NewNotificationStore(db), log),
 		Mailer:        mail.NewOutbox(queue, ring, cfg.AppWebURL), WebURL: cfg.AppWebURL, Log: log,
 	}), nil
+}
+
+// newAuditPurge builds the audit retention, or nothing when entries are kept
+// forever.
+func newAuditPurge(db *database.Pool, cfg *config.Config, log *zap.Logger) (jobs.AuditPurger, error) {
+	if cfg.AuditRetentionDays == 0 {
+		return nil, nil //nolint:nilnil // no retention is a setting, not a failure
+	}
+	return service.NewAuditPurgeService(postgres.NewAuditStreamStore(db), time.Duration(cfg.AuditRetentionDays)*24*time.Hour, log)
+}
+
+// newAuditStreamer builds what sends the audit log to the operator's
+// collector (Slice 10.4, ADR-076); without one it only turns the queue off.
+func newAuditStreamer(db *database.Pool, cfg *config.Config, log *zap.Logger) (*service.AuditStreamer, error) {
+	var sink service.AuditSink
+	if cfg.AuditStreamURL != "" {
+		name, value, _ := cfg.AuditStreamHeaderPair()
+		var err error
+		sink, err = auditstream.New(&auditstream.Config{
+			URL: cfg.AuditStreamURL, HeaderName: name, HeaderValue: value, CAFile: cfg.AuditStreamCAFile, WebURL: cfg.AppWebURL,
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return service.NewAuditStreamer(postgres.NewAuditStreamStore(db), postgres.NewTransactor(db), sink, log), nil
 }
 
 // newVaultExports builds the export handlers (Slice 6.6): decrypting with
@@ -318,6 +356,11 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 	}
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeWebhookDeliveriesTask(), retention); err != nil {
 		return nil, fmt.Errorf("register webhook delivery purge (%q): %w", cfg.CronPurgeSchedule, err)
+	}
+	if cfg.AuditRetentionDays > 0 {
+		if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeAuditLogsTask(), retention); err != nil {
+			return nil, fmt.Errorf("register audit retention (%q): %w", cfg.CronPurgeSchedule, err)
+		}
 	}
 	if _, err := scheduler.Register(cfg.CronExpiryCheckSchedule, jobs.NewExpireSecretsTask(), retention); err != nil {
 		return nil, fmt.Errorf("register secret expiry (%q): %w", cfg.CronExpiryCheckSchedule, err)

@@ -334,6 +334,19 @@ func jobHealth(j *jobs.Health) dto.JobHealthResponse {
 	return out
 }
 
+// auditStreamKind says how the audit log is streamed, never where: the URL
+// may hold a token.
+func auditStreamKind(rawURL string) string {
+	switch {
+	case rawURL == "":
+		return "off"
+	case strings.HasPrefix(rawURL, config.SchemeSyslogTLS+":"):
+		return "syslog"
+	default:
+		return "http"
+	}
+}
+
 // InstanceSettings is the configuration the admin area shows: an
 // allowlist of settings that say nothing secret. No key, password, token,
 // client secret or connection string is read here.
@@ -356,6 +369,7 @@ func InstanceSettings(cfg *config.Config, version string) dto.InstanceSettingsRe
 		Version: version, WebURL: cfg.AppWebURL, SignupMode: cfg.SignupMode, SignupDomains: domains, SignInProviders: providers,
 		Mail:          dto.InstanceMailSettings{Driver: cfg.MailDriver, FromAddress: cfg.EmailFromAddress, FromName: cfg.EmailFromName},
 		ExportStorage: cfg.ExportStorage, TrashRetentionDays: cfg.TrashRetentionDays, MasterKeyID: cfg.VaultMasterKeyID,
+		AuditRetentionDays: cfg.AuditRetentionDays, AuditStream: auditStreamKind(cfg.AuditStreamURL),
 	}
 	if cfg.MailDriver == config.MailDriverSMTP {
 		out.Mail.SMTPServer = cfg.SMTPAddr

@@ -299,6 +299,47 @@ func TestValidate_TrashRetention(t *testing.T) {
 	}
 }
 
+// The audit log's retention and where it's streamed (Slice 10.4).
+func TestValidate_Audit(t *testing.T) {
+	for _, days := range []int{0, 30, 36500} {
+		cfg := validConfig()
+		cfg.AuditRetentionDays = days
+		require.NoError(t, validate(cfg), days)
+	}
+	for _, days := range []int{-1, 1, 29, 36501} {
+		cfg := validConfig()
+		cfg.AuditRetentionDays = days
+		require.ErrorIs(t, validate(cfg), errInvalidAuditRetention, days)
+	}
+	for _, c := range []struct {
+		url, header string
+		want        error
+	}{
+		{"https://siem.example.com/in?x=1", "Authorization: Splunk abc", nil},
+		{"http://collector:8080", "", nil},
+		{"syslog+tls://logs.example.com", "", nil},
+		{"syslog+tls://logs.example.com:6514", "", nil},
+		{"siem.example.com", "", errInvalidAuditStreamURL},
+		{"syslog://logs.example.com", "", errInvalidAuditStreamURL},
+		{"syslog+tls://logs.example.com/path", "", errInvalidAuditStreamURL},
+		{"https://", "", errInvalidAuditStreamURL},
+		{"syslog+tls://logs.example.com", "Authorization: x", errInvalidAuditHeader},
+		{"https://siem.example.com", "no colon", errInvalidAuditHeader},
+		{"https://siem.example.com", "Bad Name: x", errInvalidAuditHeader},
+		{"https://siem.example.com", "X-Token:", errInvalidAuditHeader},
+		{"", "Authorization: x", errInvalidAuditHeader},
+	} {
+		cfg := validConfig()
+		cfg.AuditStreamURL, cfg.AuditStreamHeader = c.url, c.header
+		err := validate(cfg)
+		if c.want == nil {
+			require.NoError(t, err, c.url)
+			continue
+		}
+		require.ErrorIs(t, err, c.want, "%s %s", c.url, c.header)
+	}
+}
+
 // Several master keys (Slice 6.4): VAULT_MASTER_KEYS adds keys by id and
 // VAULT_MASTER_KEY_ID picks the one that seals.
 func TestValidate_MasterKeyRing(t *testing.T) {

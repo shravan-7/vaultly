@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -50,6 +51,9 @@ var (
 	errInvalidSMTPAddr        = errors.New("SMTP_ADDR must be host:port")
 	errInvalidSignupMode      = errors.New("SIGNUP_MODE must be one of: open, invite, closed")
 	errInvalidSignupDomain    = errors.New("SIGNUP_ALLOWED_DOMAINS must be a comma-separated list of domains, e.g. example.com,example.org")
+	errInvalidAuditRetention  = errors.New("AUDIT_RETENTION_DAYS must be 0 (keep forever) or between 30 and 36500")
+	errInvalidAuditStreamURL  = errors.New("AUDIT_STREAM_URL must be https://host/path, http://host/path or syslog+tls://host:6514")
+	errInvalidAuditHeader     = errors.New("AUDIT_STREAM_HEADER must be one header, e.g. \"Authorization: Splunk <token>\", and works only with an http(s) AUDIT_STREAM_URL")
 	errInvalidWebhookNetworks = errors.New("WEBHOOK_ALLOWED_NETWORKS must be a comma-separated list of networks or addresses, e.g. 10.0.0.0/8,192.168.1.20")
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
 	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
@@ -290,6 +294,16 @@ type Config struct {
 	// nightly purge (CRON_PURGE_SCHEDULE) deletes it for good (Slice 6.5).
 	TrashRetentionDays int `env:"TRASH_RETENTION_DAYS" envDefault:"30"`
 
+	// AuditRetentionDays is how long audit entries are kept; 0, the default,
+	// is forever (Slice 10.4, ADR-076).
+	AuditRetentionDays int `env:"AUDIT_RETENTION_DAYS" envDefault:"0"`
+	// AuditStreamURL is where the worker sends every audit entry, as JSON
+	// lines over HTTP or syslog over TLS; empty sends none. The header may
+	// hold the collector's token. The CA file is for a private CA.
+	AuditStreamURL    string `env:"AUDIT_STREAM_URL"`
+	AuditStreamHeader string `env:"AUDIT_STREAM_HEADER"`
+	AuditStreamCAFile string `env:"AUDIT_STREAM_CA_FILE"`
+
 	// WebhookAllowedNetworks (WEBHOOK_ALLOWED_NETWORKS) are the private
 	// networks webhooks may reach, over http too (Slice 10.2, ADR-074).
 	// Empty: only the public internet, over https.
@@ -485,7 +499,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -526,6 +540,62 @@ func validateTrashRetention(cfg *Config) error {
 		return errInvalidTrashRetention
 	}
 	return nil
+}
+
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
+// SchemeSyslogTLS is AUDIT_STREAM_URL's scheme for syslog over TLS.
+const SchemeSyslogTLS = "syslog+tls"
+
+// validateAudit bounds AUDIT_RETENTION_DAYS (the purge function refuses
+// under 30 days) and checks where the audit log is streamed to. The errors
+// never echo the URL or the header, which may hold a token.
+func validateAudit(cfg *Config) error {
+	if d := cfg.AuditRetentionDays; d != 0 && (d < 30 || d > 36500) {
+		return errInvalidAuditRetention
+	}
+	overHTTP := false
+	if cfg.AuditStreamURL != "" {
+		u, err := url.Parse(cfg.AuditStreamURL)
+		if err != nil || !validAuditStreamURL(u) {
+			return errInvalidAuditStreamURL
+		}
+		overHTTP = u.Scheme != SchemeSyslogTLS
+	}
+	if cfg.AuditStreamHeader != "" {
+		if _, _, ok := cfg.AuditStreamHeaderPair(); !ok || !overHTTP {
+			return errInvalidAuditHeader
+		}
+	}
+	return nil
+}
+
+// validAuditStreamURL: any http(s) URL, or only a host and port for syslog.
+func validAuditStreamURL(u *url.URL) bool {
+	if u.Hostname() == "" {
+		return false
+	}
+	if u.Scheme == SchemeSyslogTLS {
+		return strings.Trim(u.Path, "/") == "" && u.RawQuery == "" && u.User == nil
+	}
+	return u.Scheme == schemeHTTPS || u.Scheme == schemeHTTP
+}
+
+// What RFC 9110 allows in a header, without the exotic: a token, and
+// printable ASCII.
+var (
+	headerName  = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_|~-]+$`)
+	headerValue = regexp.MustCompile(`^[\x20-\x7e]+$`)
+)
+
+// AuditStreamHeaderPair splits AUDIT_STREAM_HEADER into its name and value.
+func (c *Config) AuditStreamHeaderPair() (name, value string, ok bool) {
+	name, value, ok = strings.Cut(c.AuditStreamHeader, ":")
+	name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+	return name, value, ok && headerName.MatchString(name) && headerValue.MatchString(value)
 }
 
 // validateMasterKeys checks the master key settings. SECURITY.md §2.2: a
@@ -694,7 +764,7 @@ func validWebOrigin(raw string, dev bool) bool {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return false
 	}
-	return u.Scheme == "https" || (u.Scheme == "http" && dev)
+	return u.Scheme == schemeHTTPS || (u.Scheme == schemeHTTP && dev)
 }
 
 // validateArgon2Params enforces sane ranges for the Argon2id cost parameters:
@@ -839,7 +909,7 @@ func validIssuerURL(raw string, dev bool) bool {
 
 // secureScheme reports whether u is https, or http in development.
 func secureScheme(u *url.URL, dev bool) bool {
-	return u.Scheme == "https" || (u.Scheme == "http" && dev)
+	return u.Scheme == schemeHTTPS || (u.Scheme == schemeHTTP && dev)
 }
 
 // validDisplayName reports whether name is 1-40 printable characters.

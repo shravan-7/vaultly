@@ -16,7 +16,7 @@ func TestInstanceSettings_NoSecrets(t *testing.T) {
 	secrets := []string{
 		"resend-key-xyz", "smtp-pass-xyz", "smtp-user-xyz", "google-secret-xyz", "github-secret-xyz",
 		"aws-secret-xyz", "aws-access-xyz", "postgres://u:pw-xyz@db/v", "redis://:redis-xyz@r:6379", "master-key-xyz", "jwt-private-xyz",
-		"oidc-secret-xyz",
+		"oidc-secret-xyz", "stream-token-xyz", "stream-header-xyz",
 	}
 	cfg := &config.Config{
 		AppWebURL: "https://vault.example.com", SignupMode: "invite", SignupAllowedDomains: []string{"example.com"},
@@ -27,6 +27,7 @@ func TestInstanceSettings_NoSecrets(t *testing.T) {
 		DatabaseURL: secrets[7], RedisURL: secrets[8], VaultMasterKey: secrets[9], JWTPrivateKey: secrets[10], TrashRetentionDays: 30,
 		OIDCIssuerURL: "https://sso.example.com", OIDCClientID: "vaultly", OIDCClientSecret: secrets[11],
 		OIDCDisplayName: "Acme SSO", SSORequired: true,
+		AuditRetentionDays: 90, AuditStreamURL: "https://siem.example.com/" + secrets[12], AuditStreamHeader: "Authorization: " + secrets[13],
 	}
 	s := handler.InstanceSettings(cfg, "0.4.0")
 	body, err := json.Marshal(s)
@@ -36,6 +37,8 @@ func TestInstanceSettings_NoSecrets(t *testing.T) {
 	}
 	assert.Equal(t, "smtp.example.com:587", s.Mail.SMTPServer)
 	assert.Equal(t, "exports", s.ExportBucket)
+	assert.Equal(t, "http", s.AuditStream)
+	assert.Equal(t, 90, s.AuditRetentionDays)
 	assert.Equal(t, []string{"password", "google", "github", "oidc"}, s.SignInProviders)
 	require.NotNil(t, s.OIDC)
 	assert.Equal(t, "https://sso.example.com", s.OIDC.Issuer)

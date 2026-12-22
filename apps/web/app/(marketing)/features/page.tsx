@@ -119,7 +119,7 @@ const CATEGORIES = [
       {
         id: "kept-for-good",
         name: "Kept for good",
-        line: "The whole history stays queryable; rows are never rewritten or deleted.",
+        line: "The whole history stays queryable and is never rewritten. Rows go only if the operator sets a retention, 30 days at least.",
       },
     ],
   },

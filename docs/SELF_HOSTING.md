@@ -309,6 +309,57 @@ Every workspace's owner and admins can then send requests there and see the
 start of the answers, so keep the list as small as you can. `http://` works
 only to what's listed.
 
+## 14. The audit log: streaming and retention
+
+**Streaming.** The worker can send every audit entry, every workspace's and
+the instance's, to your log collector as it happens. Set one of these in
+`.env` and restart the API and the worker:
+
+```bash
+# JSON lines over HTTP: Splunk's raw endpoint, Vector, Fluent Bit, Logstash…
+AUDIT_STREAM_URL=https://siem.example.com/services/collector/raw
+AUDIT_STREAM_HEADER=Authorization: Splunk <token>
+
+# or syslog (RFC 5424) over TLS: rsyslog, syslog-ng…
+AUDIT_STREAM_URL=syslog+tls://logs.example.com:6514
+```
+
+Each line, or syslog message, is one JSON object:
+
+```json
+{"id":"…","timestamp":"2026-12-22T10:00:00.123456Z","action":"secret.viewed","source":"workspace","workspace":{"id":"…","name":"Acme"},"actor":{"id":"…","name":"ada@example.com"},"resource":{"type":"secret","id":"…","label":"Stripe"},"ipAddress":"203.0.113.7","userAgent":"…","metadata":{}}
+```
+
+It never holds a secret's value. `source` is `instance` for what admins and
+the operator do to accounts; those have no workspace. Entries come in order,
+starting with those made after you turn streaming on. If the collector is
+down, or answers anything but a 2xx, they wait in the database and the worker
+tries again, at least once a minute; look for `audit stream` in its logs. An
+entry may arrive twice, with the same `id`. Turning streaming off forgets
+what was waiting; the audit log itself keeps everything.
+
+For a collector whose certificate your own CA signed, mount the CA into the
+worker in a `docker-compose.override.yml` and set
+`AUDIT_STREAM_CA_FILE=/etc/vaultly/collector-ca.pem`:
+
+```yaml
+services:
+  worker:
+    volumes:
+      - ./collector-ca.pem:/etc/vaultly/collector-ca.pem:ro
+```
+
+**Retention.** Entries are kept forever unless you set a limit:
+
+```bash
+AUDIT_RETENTION_DAYS=365
+```
+
+The nightly purge then deletes older entries for good, in every workspace.
+30 days is the least it accepts. With streaming on, an entry the collector
+doesn't have yet is kept until it does. Each purge is recorded in the
+instance audit log, which has no retention.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.
