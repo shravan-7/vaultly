@@ -12,8 +12,7 @@ import {
 
 /**
  * Slice 2.6 against the live stack: owners and admins change roles and
- * remove people from Settings → Members, and the people affected see it on
- * their next request.
+ * remove people from Settings → Members, and the people affected see it.
  */
 
 async function seedTeam(request: APIRequestContext, name: string) {
@@ -76,11 +75,7 @@ test("an admin demotes a member to viewer and their reveal control disappears", 
   await context.close();
 });
 
-test("the owner removes a member, who is moved out on their next request", async ({
-  page,
-  browser,
-  request,
-}) => {
+test("the owner removes a member, who is moved out at once", async ({ page, browser, request }) => {
   const team = await seedTeam(request, "Remove Co");
 
   const context = await browser.newContext();
@@ -100,12 +95,8 @@ test("the owner removes a member, who is moved out on their next request", async
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(members.getByRole("row").filter({ hasText: team.member })).toHaveCount(0);
 
-  // The member's open app: the next workspace request is refused, and the
-  // app drops the workspace and says so.
-  await memberPage
-    .getByRole("link", { name: /Production/ })
-    .first()
-    .click();
+  // The member's open app drops the workspace by itself, and says so (Slice
+  // 10.5).
   await expect(memberPage.getByText("You no longer have access to Remove Co")).toBeVisible();
   await context.close();
 });
