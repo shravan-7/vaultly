@@ -41,7 +41,7 @@ const connectWait = 30 * time.Second
 // the master key settings to seal the export files with.
 func createBackup(args []string) error {
 	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
-	out := fs.String("o", "", "the file to write (default: standard output)")
+	out := fs.String("o", "", "the file to write, or a directory to put one named after the time in (default: standard output)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -111,6 +111,9 @@ func needsKeys(m *backup.Manifest) string {
 func writeOut(path string, write func(io.Writer) error) error {
 	if path == "" {
 		return write(os.Stdout)
+	}
+	if info, statErr := os.Stat(path); statErr == nil && info.IsDir() {
+		path = filepath.Join(path, "vaultly-"+time.Now().UTC().Format("2006-01-02T150405Z")+".backup")
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".backup-*") // 0600
 	if err != nil {

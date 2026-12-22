@@ -1,0 +1,110 @@
+# Vaultly on Kubernetes (docs/SELF_HOSTING.md, "Kubernetes").
+#
+# Postgres and Redis aren't in this chart: bring your own. Secrets aren't in
+# these values either, since Helm keeps every release's values in the cluster:
+# make the two Kubernetes Secrets below first (deploy/helm/init-secrets.sh).
+
+# The address people open, without a trailing slash. Required.
+url: ""
+
+secrets:
+  # For the API and the worker, as environment variables: DATABASE_URL (as
+  # vaultly_app), REDIS_URL, VAULT_MASTER_KEY, JWT_PRIVATE_KEY, JWT_PUBLIC_KEY,
+  # and any other secret setting (SMTP_PASSWORD, OIDC_CLIENT_SECRET, ...).
+  app: vaultly-app
+  # For migrations and backups only: DATABASE_URL (as the database's owner),
+  # APP_DB_PASSWORD, BACKUP_PASSPHRASE.
+  owner: vaultly-owner
+
+# Settings that aren't secret, for the API and the worker (docs/ENV_VARS.md).
+# Changing one restarts them; changing a Secret doesn't
+# (kubectl rollout restart).
+config:
+  MAIL_DRIVER: smtp
+  # EMAIL_FROM_ADDRESS: vaultly@example.com
+  # SMTP_ADDR: smtp.example.com:587
+  # SMTP_USERNAME: vaultly
+  # SIGNUP_MODE: closed
+  # Who may say what a client's address is: your ingress controller's pods.
+  # Narrow it to their network, or people can hide from the rate limits.
+  TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
+
+image:
+  # <prefix>-api, <prefix>-worker and <prefix>-web.
+  prefix: ghcr.io/shravan-7/vaultly
+  # Default: the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+
+api:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+web:
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Always one: it holds the scheduler, and two would run every periodic job
+# twice. While it restarts, jobs wait in Redis. For more throughput raise
+# WORKER_CONCURRENCY in config.
+worker:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Where vault exports are kept. The worker writes them and every API replica
+# serves them, so it must be shared.
+exports:
+  # volume: a volume all of them mount (ReadWriteMany: NFS, EFS, Filestore,
+  # CephFS...). s3: a bucket; set AWS_S3_BUCKET, AWS_REGION and so on in config,
+  # and the credentials in the app Secret.
+  storage: volume
+  volume:
+    # Use this claim instead of making one.
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteMany
+    size: 5Gi
+
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  # The TLS certificate's Secret, for the url's host. Empty: the controller's
+  # default certificate.
+  tlsSecret: ""
+
+# Prometheus metrics (Slice 11.1) on port 9464 of the API and worker pods. No
+# Service has it, but any pod in the cluster can reach it: nobody signs in.
+metrics:
+  enabled: true
+  # For the Prometheus Operator.
+  podMonitor:
+    enabled: false
+    labels: {}
+
+# Encrypted backups (docs/SELF_HOSTING.md, "Backups") written to a volume. They
+# aren't pruned: do that, and copying them elsewhere, where the volume lives.
+backup:
+  enabled: false
+  schedule: "30 2 * * *"
+  volume:
+    # Required with enabled.
+    existingClaim: ""

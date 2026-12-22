@@ -52,8 +52,6 @@ func newDatabase(t *testing.T) (string, *pgx.Conn) {
 	for _, sql := range []string{
 		"CREATE ROLE " + name + " LOGIN CREATEROLE PASSWORD 'owner'",
 		"CREATE DATABASE " + name + " OWNER " + name,
-		// The one thing the migrations (000047) need a superuser for.
-		"GRANT SET ON PARAMETER vaultly.audit_purge TO " + name,
 	} {
 		_, err := app.pool.Exec(ctx, sql)
 		require.NoError(t, err)

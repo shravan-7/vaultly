@@ -8,7 +8,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: dev-infra dev dev-api dev-worker dev-web \
-        prod-up prod-down prod-logs docker-build smoke-test upgrade-test backup-test \
+        prod-up prod-down prod-logs docker-build smoke-test upgrade-test backup-test kind-test \
         migrate-up migrate-down migrate-create sqlc seed \
         test test-unit test-integration test-e2e \
         lint lint-api lint-web type-check fmt format-web \
@@ -62,6 +62,9 @@ upgrade-test: ## Upgrade a running stack from a ref to this checkout: make upgra
 backup-test: ## Restore a published release's backup with this checkout: make backup-test FROM=v0.5.0
 	@[ -n "$(FROM)" ] || { echo "ERROR: FROM is required, e.g. make backup-test FROM=v0.5.0"; exit 1; }
 	deploy/backup-test.sh $(FROM)
+
+kind-test: ## Install the Helm chart in a kind cluster and use it (Docker, kind, kubectl, helm)
+	deploy/helm/kind-test.sh
 
 # -----------------------------------------------------------------------------
 # Database (delegates to apps/api)

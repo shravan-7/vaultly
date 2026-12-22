@@ -1,0 +1,28 @@
+{{- $url := include "vaultly.url" . -}}
+{{- range $name := list "DATABASE_URL" "REDIS_URL" "VAULT_MASTER_KEY" "VAULT_MASTER_KEYS" "JWT_PRIVATE_KEY" "SMTP_PASSWORD" "RESEND_API_KEY" "GOOGLE_CLIENT_SECRET" "GITHUB_CLIENT_SECRET" "OIDC_CLIENT_SECRET" "AWS_SECRET_ACCESS_KEY" "AUDIT_STREAM_HEADER" "BACKUP_PASSPHRASE" "APP_DB_PASSWORD" -}}
+{{- if hasKey $.Values.config $name -}}
+{{- fail (printf "config.%s is a secret: put it in the Secret %s instead" $name $.Values.secrets.app) -}}
+{{- end -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "vaultly.fullname" . }}
+  labels: {{- include "vaultly.labels" (list . "config") | nindent 4 }}
+data:
+  APP_ENV: production
+  APP_WEB_URL: {{ $url | quote }}
+  APP_CORS_ORIGINS: {{ $url | quote }}
+  GOOGLE_REDIRECT_URL: {{ printf "%s/api/v1/auth/oauth/google/callback" $url | quote }}
+  GITHUB_REDIRECT_URL: {{ printf "%s/api/v1/auth/oauth/github/callback" $url | quote }}
+  OIDC_REDIRECT_URL: {{ printf "%s/api/v1/auth/oauth/oidc/callback" $url | quote }}
+  EXPORT_STORAGE: {{ include "vaultly.exportStorage" . }}
+  EXPORT_DIR: /var/lib/vaultly/exports
+  WORKER_HEALTH_ADDR: ":8081"
+  {{- if .Values.metrics.enabled }}
+  API_METRICS_ADDR: ":9464"
+  WORKER_METRICS_ADDR: ":9464"
+  {{- end }}
+  {{- range $k, $v := .Values.config }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}

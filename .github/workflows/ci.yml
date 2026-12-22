@@ -309,6 +309,32 @@ jobs:
           version="$(gh release view --json tagName --jq .tagName)"
           deploy/backup-test.sh "$version"
 
+  # The Helm chart (Slice 11.3): linted, checked against the Kubernetes API's
+  # schemas, then installed in a kind cluster and used through an ingress
+  # (deploy/helm/kind-test.sh).
+  kubernetes:
+    name: Self-hosting · Helm chart in kind
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          install_only: true
+          version: v0.33.0
+          kubectl_version: v1.37.0
+      - name: Lint
+        run: helm lint --strict deploy/helm/vaultly --set url=https://vault.example.com
+      - name: Refuses what it should
+        run: deploy/helm/test/refuses.sh
+      - name: Install it and use it
+        run: deploy/helm/kind-test.sh
+
   # Known vulnerabilities in what ships: govulncheck reports only those the
   # API's code can reach (the Go standard library included), npm audit the
   # web app's production dependencies.
@@ -449,7 +475,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, restore, audit, e2e]
+    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, restore, kubernetes, audit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -7,6 +7,8 @@ name: Release
 #   - each with an SBOM and build provenance attached (BuildKit
 #     attestations), and signed with cosign, keyless (Sigstore, the
 #     workflow's GitHub identity);
+#   - the Helm chart (Slice 11.3), pushed to ghcr.io/<owner>/charts/vaultly as
+#     1.2.3 and signed the same way;
 #   - the vaultly CLI (Slice 8.2) for Linux, macOS and Windows on amd64 and
 #     arm64, with a SHA-256 checksums file signed with cosign, keyless;
 #   - a GitHub release whose notes are the tag's section of CHANGELOG.md,
@@ -137,6 +139,43 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "$IMAGE@$DIGEST"
 
+  chart:
+    name: Helm chart
+    # After the images it runs.
+    needs: [notes, images]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # keyless cosign signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        name: Package and push
+        env:
+          VERSION: ${{ needs.notes.outputs.version }}
+          REGISTRY: ghcr.io/${{ github.repository_owner }}/charts
+        run: |
+          helm package deploy/helm/vaultly --version "$VERSION" --app-version "$VERSION"
+          helm push "vaultly-$VERSION.tgz" "oci://$REGISTRY" 2>&1 | tee push.log
+          digest="$(grep -o 'sha256:[0-9a-f]\{64\}' push.log | head -1)"
+          [ -n "$digest" ] || { echo "::error::no digest for the pushed chart"; exit 1; }
+          echo "ref=$REGISTRY/vaultly@$digest" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign
+        env:
+          REF: ${{ steps.push.outputs.ref }}
+        run: cosign sign --yes "$REF"
+
   cli:
     name: CLI binaries
     needs: notes
@@ -196,7 +235,7 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [notes, images, cli]
+    needs: [notes, images, chart, cli]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

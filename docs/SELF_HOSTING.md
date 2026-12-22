@@ -492,6 +492,116 @@ Compose passes on the `OTEL_*` variables listed in [ENV_VARS.md](ENV_VARS.md)
 §3.10a. For any other, such as `OTEL_EXPORTER_OTLP_CERTIFICATE` for a private CA
 (mount the file too), use a `docker-compose.override.yml`.
 
+## 16. Kubernetes
+
+The Helm chart runs the API, the worker and the web app on your cluster, against a Postgres and a Redis you already have. It needs:
+
+- Kubernetes 1.30 or newer, Helm 3.14 or newer, and an ingress controller with a certificate for your domain;
+- **PostgreSQL 17**, with a database and a role that owns it. The role needn't be a superuser, but must be able to create roles (`CREATEROLE`): it makes `vaultly_app`, which the API and worker use;
+- **Redis 7** with a password and persistence (append-only): it holds the job queue;
+- **shared storage for vault exports**: a storage class that offers `ReadWriteMany`, or an S3-compatible bucket.
+
+### Install
+
+1. **Make the keys.** From a checkout of the release:
+
+   ```sh
+   cd deploy/helm
+   OWNER_DATABASE_URL='postgres://owner:password@db.example.com:5432/vaultly?sslmode=require' \
+   REDIS_URL='rediss://:password@redis.example.com:6379/0' \
+     ./init-secrets.sh
+   ```
+
+   It writes `secrets/app.env` and `secrets/owner.env`. Add your other secret settings to `app.env`, such as `SMTP_PASSWORD`. Then:
+
+   ```sh
+   kubectl create namespace vaultly
+   kubectl -n vaultly create secret generic vaultly-app --from-env-file=secrets/app.env
+   kubectl -n vaultly create secret generic vaultly-owner --from-env-file=secrets/owner.env
+   ```
+
+   Move both files to a password manager or a safe, and delete them here. Without the master key, the database can't be read.
+
+2. **Write `values.yaml`:**
+
+   ```yaml
+   url: https://vault.example.com
+   config:
+     EMAIL_FROM_ADDRESS: vaultly@example.com
+     SMTP_ADDR: smtp.example.com:587
+     SMTP_USERNAME: vaultly
+     # Your ingress controller's pod network, so that rate limits see each
+     # person's own address:
+     TRUSTED_PROXIES: 10.42.0.0/16
+   ingress:
+     className: nginx
+     tlsSecret: vault-example-com-tls
+   exports:
+     volume:
+       storageClass: nfs     # one that offers ReadWriteMany
+   ```
+
+   Settings that aren't secret go in `config`, under their names in [ENV_VARS.md](ENV_VARS.md). The chart refuses a secret there, because Helm stores the values in the cluster.
+
+3. **Install it:**
+
+   ```sh
+   helm install vaultly oci://ghcr.io/shravan-7/charts/vaultly --version 0.6.0 -n vaultly -f values.yaml
+   ```
+
+   The migrations run first, as a job. Then sign up: the first account is the instance's admin.
+
+### What is shared, and what isn't
+
+| | |
+| --- | --- |
+| **API and web replicas** | As many as you like (`api.replicas`, `web.replicas`; 2 each by default). They keep nothing of their own, so any replica can answer anything, without sticky sessions. |
+| **Postgres and Redis** | Shared by all of them. Rate limits, revoked sessions, the job queue and live updates between replicas go through Redis: every pod must use the same one. |
+| **Vault exports** | Shared. The worker writes the file and any API replica serves it: a `ReadWriteMany` volume, or `exports.storage: s3` with `AWS_S3_BUCKET` and `AWS_REGION` in `config` and the credentials in `vaultly-app`. |
+| **The worker** | **Exactly one.** It holds the scheduler: two would run every periodic job twice. The chart has no setting for it. Don't scale it by hand, and don't run the Compose stack's worker against the same Redis. To do more at once, raise `WORKER_CONCURRENCY` in `config`. |
+
+Each API replica and the worker open up to 25 database connections each (`DATABASE_MAX_OPEN_CONNS` in `config`). Keep the total under what your Postgres allows.
+
+### Upgrades
+
+Read the release notes and take a backup, as in [Upgrades and rollbacks](#8-upgrades-and-rollbacks). Then:
+
+```sh
+helm upgrade vaultly oci://ghcr.io/shravan-7/charts/vaultly --version X.Y.Z -n vaultly -f values.yaml
+```
+
+The new version's migrations run first. If they fail, the upgrade stops and the old version keeps running. `helm rollback` goes back to the old images, **not** to the old schema: to undo a migration, restore the backup.
+
+After changing a Secret, restart the pods: `kubectl -n vaultly rollout restart deployment`.
+
+### Backups
+
+With a volume for them, the chart runs `migrate backup` every night:
+
+```yaml
+backup:
+  enabled: true
+  schedule: "30 2 * * *"
+  volume:
+    existingClaim: vaultly-backups
+```
+
+It adds a file each time and deletes none. Copy them elsewhere, and prune them, with whatever backs up that volume. [Section 7](#7-backups) says what a restore needs. To restore into an empty database, run the command from any machine that reaches it, with both Secrets' settings:
+
+```sh
+docker run --rm -i --entrypoint /usr/local/bin/migrate \
+  --env-file secrets/app.env --env-file secrets/owner.env \
+  ghcr.io/shravan-7/vaultly-api:0.6.0 restore - < vaultly-2026-01-31T023000Z.backup
+```
+
+In that order: the later file's `DATABASE_URL`, the owner's, is used. This leaves the vault export files out; people can make them again.
+
+The other `migrate` commands in this guide (`rotate-keys`, `reset-2fa`, `make-admin`) run the same way; `reset-2fa` also needs `-e APP_WEB_URL=https://vault.example.com`.
+
+### Monitoring
+
+The API and worker pods serve metrics on port 9464 (`metrics.enabled`). With the Prometheus Operator, set `metrics.podMonitor.enabled: true`. Any pod in the cluster can read them; add a NetworkPolicy if that matters to you.
+
 ## Operating notes
 
 - **Logs:** `docker compose logs -f api worker`.

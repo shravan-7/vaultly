@@ -1,0 +1,13 @@
+# kind-test.sh's settings.
+image: { prefix: vaultly-kind, tag: test, pullPolicy: Never }
+config:
+  EMAIL_FROM_ADDRESS: vaultly@example.com
+  SMTP_ADDR: mailpit:1025
+  SMTP_TLS: none
+  SMTP_ALLOW_INSECURE: "true"
+  SIGNUP_MODE: closed
+  # The test asks more often than a person would.
+  RATE_LIMIT_AUTH_RPM: 100000
+exports: { volume: { existingClaim: exports } }
+ingress: { className: traefik }
+backup: { enabled: true, volume: { existingClaim: backups } }

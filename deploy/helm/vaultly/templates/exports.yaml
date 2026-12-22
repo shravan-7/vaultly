@@ -1,0 +1,14 @@
+{{- if and (eq .Values.exports.storage "volume") (not .Values.exports.volume.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "vaultly.exportClaim" . }}
+  labels: {{- include "vaultly.labels" (list . "exports") | nindent 4 }}
+spec:
+  accessModes: [{{ .Values.exports.volume.accessMode }}]
+  {{- with .Values.exports.volume.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ .Values.exports.volume.size }} }
+{{- end }}
