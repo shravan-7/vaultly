@@ -804,6 +804,8 @@ CREATE INDEX audit_logs_resource_idx
 -- Filter by action type
 CREATE INDEX audit_logs_action_idx
     ON audit_logs (workspace_id, action);
+CREATE INDEX audit_logs_created_at_idx   -- the retention's purge (000048)
+    ON audit_logs (created_at);
 
 -- Append-only (ADR-035): a row trigger refuses UPDATE (except the users FK's
 -- own ON DELETE SET NULL of actor_id) and DELETE, a statement trigger refuses
@@ -811,7 +813,7 @@ CREATE INDEX audit_logs_action_idx
 -- the current and the login role have the table owner's privileges
 -- (migrations 000014, 000016). One more way in (000047): the owner's
 -- purge_audit_logs(older_than, batch_size), which vaultly_app may execute,
--- deletes rows over 30 days old. The trigger tells it by current_user being
+-- deletes rows over 30 days (720 hours) old. The trigger tells it by current_user being
 -- the owner and pg_trigger_depth() = 1, which a cascade never has.
 CREATE TRIGGER audit_logs_no_update_delete
     BEFORE UPDATE OR DELETE ON audit_logs
@@ -843,7 +845,7 @@ CREATE TABLE instance_audit_logs (
 
 ### 4.13b audit_stream, audit_stream_queue
 
-What is still to be sent to the operator's log collector (Slice 10.4, ADR-076). While `audit_stream.enabled`, a trigger on `audit_logs` and `instance_audit_logs` queues each entry in its own transaction; the worker sends them in order and deletes them once the collector has them. The app role may read both tables and delete from the queue; it turns the stream on or off only with `set_audit_stream(boolean)`, an owner-defined `SECURITY DEFINER` function that records the change in `instance_audit_logs` and empties the queue when it's off.
+What is still to be sent to the operator's log collector (Slice 10.4, ADR-076). While `audit_stream.enabled`, a trigger on `audit_logs` and `instance_audit_logs` queues each entry in its own transaction; the worker sends them in order and deletes them once the collector has them. The app role may read both tables and delete from the queue; it turns the stream on or off only with `set_audit_stream(boolean)`, an owner-defined `SECURITY DEFINER` function that records the change in `instance_audit_logs` and, when it's turned off, empties the queue but for that record.
 
 ```sql
 -- 000047_audit_stream_retention.up.sql

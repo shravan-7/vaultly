@@ -25,6 +25,8 @@ type Querier interface {
 	// Live accounts only: an instance whose every account was deleted
 	// (Slice 7.2) is set up again by the next one.
 	AnyUserExists(ctx context.Context) (bool, error)
+	// When the oldest entry still to be sent was made; now without one.
+	AuditStreamBacklog(ctx context.Context) (pgtype.Timestamptz, error)
 	// The token behind a bearer value, if it still works: not revoked or
 	// expired, its account and workspace live. Membership is checked after,
 	// by RequireWorkspace.
@@ -578,7 +580,8 @@ type Querier interface {
 	// grant_expires_at follows it, so the requester sees when access ends.
 	SetAccessRequestGrantExpiry(ctx context.Context, arg SetAccessRequestGrantExpiryParams) (int64, error)
 	// Audit streaming and retention (Slice 10.4, ADR-076).
-	SetAuditStream(ctx context.Context, turnOn bool) error
+	// Whether that changed anything.
+	SetAuditStream(ctx context.Context, turnOn bool) (bool, error)
 	// Email codes on or off (Slice 4.3). Either way the failure count starts
 	// afresh.
 	SetEmailOTPEnabled(ctx context.Context, arg SetEmailOTPEnabledParams) error

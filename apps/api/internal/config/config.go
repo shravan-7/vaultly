@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -53,7 +54,8 @@ var (
 	errInvalidSignupDomain    = errors.New("SIGNUP_ALLOWED_DOMAINS must be a comma-separated list of domains, e.g. example.com,example.org")
 	errInvalidAuditRetention  = errors.New("AUDIT_RETENTION_DAYS must be 0 (keep forever) or between 30 and 36500")
 	errInvalidAuditStreamURL  = errors.New("AUDIT_STREAM_URL must be https://host/path, http://host/path or syslog+tls://host:6514")
-	errInvalidAuditHeader     = errors.New("AUDIT_STREAM_HEADER must be one header, e.g. \"Authorization: Splunk <token>\", and works only with an http(s) AUDIT_STREAM_URL")
+	errAuditCAWithoutURL      = errors.New("AUDIT_STREAM_CA_FILE is set but AUDIT_STREAM_URL isn't")
+	errInvalidAuditHeader     = errors.New("AUDIT_STREAM_HEADER must be one header but Host, e.g. \"Authorization: Splunk <token>\", and works only with an http(s) AUDIT_STREAM_URL")
 	errInvalidWebhookNetworks = errors.New("WEBHOOK_ALLOWED_NETWORKS must be a comma-separated list of networks or addresses, e.g. 10.0.0.0/8,192.168.1.20")
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
 	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
@@ -564,6 +566,8 @@ func validateAudit(cfg *Config) error {
 			return errInvalidAuditStreamURL
 		}
 		overHTTP = u.Scheme != SchemeSyslogTLS
+	} else if cfg.AuditStreamCAFile != "" {
+		return errAuditCAWithoutURL
 	}
 	if cfg.AuditStreamHeader != "" {
 		if _, _, ok := cfg.AuditStreamHeaderPair(); !ok || !overHTTP {
@@ -577,6 +581,11 @@ func validateAudit(cfg *Config) error {
 func validAuditStreamURL(u *url.URL) bool {
 	if u.Hostname() == "" {
 		return false
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.ParseUint(p, 10, 16); err != nil || n == 0 {
+			return false
+		}
 	}
 	if u.Scheme == SchemeSyslogTLS {
 		return strings.Trim(u.Path, "/") == "" && u.RawQuery == "" && u.User == nil
@@ -595,7 +604,7 @@ var (
 func (c *Config) AuditStreamHeaderPair() (name, value string, ok bool) {
 	name, value, ok = strings.Cut(c.AuditStreamHeader, ":")
 	name, value = strings.TrimSpace(name), strings.TrimSpace(value)
-	return name, value, ok && headerName.MatchString(name) && headerValue.MatchString(value)
+	return name, value, ok && headerName.MatchString(name) && !strings.EqualFold(name, "Host") && headerValue.MatchString(value)
 }
 
 // validateMasterKeys checks the master key settings. SECURITY.md §2.2: a

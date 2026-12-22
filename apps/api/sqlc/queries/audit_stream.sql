@@ -1,7 +1,19 @@
 -- Audit streaming and retention (Slice 10.4, ADR-076).
 
--- name: SetAuditStream :exec
-SELECT set_audit_stream(sqlc.arg(turn_on)::boolean);
+-- name: SetAuditStream :one
+-- Whether that changed anything.
+SELECT set_audit_stream(sqlc.arg(turn_on)::boolean)::boolean AS changed;
+
+-- name: AuditStreamBacklog :one
+-- When the oldest entry still to be sent was made; now without one.
+SELECT COALESCE((
+    SELECT COALESCE(a.created_at, i.created_at)
+    FROM audit_stream_queue q
+    LEFT JOIN audit_logs a ON a.id = q.audit_log_id
+    LEFT JOIN instance_audit_logs i ON i.id = q.instance_log_id
+    ORDER BY q.id
+    LIMIT 1
+), now())::timestamptz AS oldest;
 
 -- name: TryLockAuditStream :one
 -- One worker streams at a time, so entries leave in order. Held until the

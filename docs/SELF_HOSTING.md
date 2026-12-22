@@ -338,6 +338,11 @@ tries again, at least once a minute; look for `audit stream` in its logs. An
 entry may arrive twice, with the same `id`. Turning streaming off forgets
 what was waiting; the audit log itself keeps everything.
 
+A syslog server must end the connection when the worker does, as rsyslog and
+syslog-ng do; until it has, the worker counts the entries as not received.
+rsyslog cuts messages longer than 8 KB unless you raise its `maxMessageSize`;
+64 KB is ample.
+
 For a collector whose certificate your own CA signed, mount the CA into the
 worker in a `docker-compose.override.yml` and set
 `AUDIT_STREAM_CA_FILE=/etc/vaultly/collector-ca.pem`:

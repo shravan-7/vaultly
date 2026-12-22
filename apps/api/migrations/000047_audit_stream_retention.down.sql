@@ -1,6 +1,5 @@
 DROP FUNCTION IF EXISTS purge_audit_logs(interval, integer);
 DROP FUNCTION IF EXISTS set_audit_stream(boolean);
-DROP INDEX IF EXISTS audit_logs_created_at_idx;
 DROP TRIGGER IF EXISTS instance_audit_logs_queue_stream ON instance_audit_logs;
 DROP TRIGGER IF EXISTS audit_logs_queue_stream ON audit_logs;
 DROP FUNCTION IF EXISTS queue_audit_stream();

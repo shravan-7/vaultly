@@ -58,9 +58,12 @@ func newStreamer(t *testing.T, pool *pgxpool.Pool, sink service.AuditSink) *serv
 	t.Helper()
 	db := &database.Pool{Pool: pool}
 	s := service.NewAuditStreamer(postgres.NewAuditStreamStore(db), postgres.NewTransactor(db), sink, zap.NewNop())
-	require.NoError(t, s.Start(t.Context()))
+	_, err := s.Start(t.Context())
+	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, err := app.pool.Exec(context.Background(), `SELECT set_audit_stream(false)`)
+		assert.NoError(t, err)
+		_, err = app.pool.Exec(context.Background(), `DELETE FROM audit_stream_queue`)
 		assert.NoError(t, err)
 	})
 	return s
@@ -124,10 +127,17 @@ func TestAuditStream(t *testing.T) {
 	e.create(t, map[string]any{"type": "api_key", "label": "Other", "fields": map[string]string{"key": "k"}})
 	assert.Equal(t, 1, queued(t))
 	newStreamer(t, pool, nil)
-	assert.Zero(t, queued(t))
+	assert.Equal(t, 1, queued(t), "only the record of that")
 	assert.Equal(t, 1, countWhere(t, `SELECT count(*) FROM instance_audit_logs WHERE action = 'audit_stream.disabled'`))
-	require.NoError(t, s.Start(t.Context()))
-	require.NoError(t, s.Start(t.Context()))
+	for i := range 2 {
+		changed, startErr := s.Start(t.Context())
+		require.NoError(t, startErr)
+		assert.Equal(t, i == 0, changed)
+	}
+	c.got = nil
+	_, err = s.SendNext(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"audit_stream.disabled", "audit_stream.enabled"}, c.actions(), "the collector learns of the gap")
 	assert.Equal(t, 2, countWhere(t, `SELECT count(*) FROM instance_audit_logs WHERE action = 'audit_stream.enabled'`), "only when it changes")
 }
 
@@ -192,6 +202,19 @@ func TestAuditRetention_Boundary(t *testing.T) {
 	assert.False(t, entryExists(t, waiting))
 }
 
+// refusedToApp runs sql as the app's role with the purge flag set, in a
+// transaction of its own, and expects the refusal.
+func refusedToApp(t *testing.T, pool *pgxpool.Pool, refusal, sql string, args ...any) {
+	t.Helper()
+	tx, err := pool.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, tx.Rollback(context.Background())) }()
+	_, err = tx.Exec(t.Context(), `SET LOCAL vaultly.audit_purge = 'on'`)
+	require.NoError(t, err)
+	_, err = tx.Exec(t.Context(), sql, args...)
+	require.ErrorContains(t, err, refusal, sql)
+}
+
 // The app's role can neither change nor delete an entry itself, whatever it
 // sets, nor through a cascade; the one function it may call refuses less
 // than 30 days; and it can't stop the stream without a record.
@@ -200,7 +223,7 @@ func TestAuditRetention_FunctionIsTheOnlyDoor(t *testing.T) {
 	ctx := t.Context()
 	e := newSecretEnv(t)
 	pool := asAppRole(t)
-	old, young := e.oldEntry(t, 400*24*time.Hour), e.oldEntry(t, 29*24*time.Hour)
+	old := e.oldEntry(t, 400*24*time.Hour)
 
 	for _, sql := range []string{
 		`DELETE FROM audit_logs`,
@@ -213,13 +236,7 @@ func TestAuditRetention_FunctionIsTheOnlyDoor(t *testing.T) {
 		`INSERT INTO audit_stream_queue (audit_log_id) SELECT id FROM audit_logs`,
 		`UPDATE audit_stream_queue SET audit_log_id = NULL`,
 	} {
-		tx, err := pool.Begin(ctx)
-		require.NoError(t, err)
-		_, err = tx.Exec(ctx, `SET LOCAL vaultly.audit_purge = 'on'`)
-		require.NoError(t, err)
-		_, err = tx.Exec(ctx, sql)
-		require.ErrorContains(t, err, "permission denied", sql)
-		require.NoError(t, tx.Rollback(ctx))
+		refusedToApp(t, pool, "permission denied", sql)
 	}
 
 	// Even with DELETE granted by mistake, the trigger holds: directly, and
@@ -231,14 +248,31 @@ func TestAuditRetention_FunctionIsTheOnlyDoor(t *testing.T) {
 		assert.NoError(t, revokeErr)
 	})
 	for _, sql := range []string{`DELETE FROM audit_logs WHERE created_at < now() - interval '300 days'`, `DELETE FROM workspaces`} {
-		tx, beginErr := pool.Begin(ctx)
-		require.NoError(t, beginErr)
-		_, err = tx.Exec(ctx, `SET LOCAL vaultly.audit_purge = 'on'`)
-		require.NoError(t, err)
-		_, err = tx.Exec(ctx, sql)
-		require.ErrorContains(t, err, "append-only", sql)
-		require.NoError(t, tx.Rollback(ctx))
+		refusedToApp(t, pool, "append-only", sql)
 	}
+
+	// All its entries old enough to purge: only being a cascade refuses it.
+	tx, err := app.pool.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `SET LOCAL vaultly.audit_purge = 'on'`)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `DELETE FROM audit_logs WHERE created_at > now() - interval '40 days' AND workspace_id = $1`, e.ws)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+	refusedToApp(t, pool, "append-only", `DELETE FROM workspaces WHERE id = $1`, e.ws)
+	assert.True(t, entryExists(t, old))
+	young := e.oldEntry(t, 29*24*time.Hour)
+
+	// Even a function of the owner's can't delete a young entry for it.
+	_, err = app.pool.Exec(ctx, `CREATE FUNCTION test_careless_purge() RETURNS void LANGUAGE sql SECURITY DEFINER
+		SET vaultly.audit_purge = 'on' AS $$DELETE FROM public.audit_logs WHERE created_at > now() - interval '720 hours'$$`)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, dropErr := app.pool.Exec(context.Background(), `DROP FUNCTION test_careless_purge()`)
+		assert.NoError(t, dropErr)
+	})
+	_, err = pool.Exec(ctx, `SELECT test_careless_purge()`)
+	require.ErrorContains(t, err, "append-only")
 
 	for name, sql := range map[string]string{
 		"29 days":               `SELECT purge_audit_logs(interval '29 days', 10)`,
@@ -246,7 +280,7 @@ func TestAuditRetention_FunctionIsTheOnlyDoor(t *testing.T) {
 		"negative":              `SELECT purge_audit_logs(interval '-90 days', 10)`,
 		"null":                  `SELECT purge_audit_logs(NULL, 10)`,
 		"two months less 40":    `SELECT purge_audit_logs(interval '2 months -40 days', 10)`,
-		"a huge batch":          `SELECT purge_audit_logs(interval '90 days', 100000)`,
+		"a huge batch":          `SELECT purge_audit_logs(interval '90 days', 100001)`,
 		"an empty one":          `SELECT purge_audit_logs(interval '90 days', 0)`,
 		"neither on nor off":    `SELECT set_audit_stream(NULL)`,
 		"infinitely long ahead": `SELECT purge_audit_logs(interval '-infinity', 10)`,
@@ -275,24 +309,46 @@ func TestAuditRetention_FunctionIsTheOnlyDoor(t *testing.T) {
 	}
 }
 
-// Days are counted in the session's time zone, and any role may set one
-// whose clock jumped two weeks lately: 30 days there are 16.
+// bentDays sets a zone whose clock jumped two weeks ahead lately, which any
+// role may: days are counted in the session's zone, and 30 there are 16.
+func bentDays(t *testing.T, conn *pgxpool.Conn) {
+	t.Helper()
+	jump := time.Now().UTC().AddDate(0, 0, -10).YearDay() - 1
+	_, err := conn.Exec(t.Context(), fmt.Sprintf(`SET TimeZone = 'AAA-167BBB+167,%d,%d'`, (jump+60)%365, jump))
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, resetErr := conn.Exec(context.Background(), `RESET TimeZone`)
+		assert.NoError(t, resetErr)
+		conn.Release()
+	})
+}
+
 func TestAuditRetention_TimeZone(t *testing.T) {
 	app.resetTables(t)
 	e := newSecretEnv(t)
 	young := e.oldEntry(t, 20*24*time.Hour)
 	conn, err := asAppRole(t).Acquire(t.Context())
 	require.NoError(t, err)
-	defer conn.Release()
-	jump := time.Now().UTC().AddDate(0, 0, -10).YearDay() - 1
-	_, err = conn.Exec(t.Context(), fmt.Sprintf(`SET TimeZone = 'AAA-167BBB+167,%d,%d'`, (jump+60)%365, jump))
-	require.NoError(t, err)
+	bentDays(t, conn)
 	var hours float64
 	require.NoError(t, conn.QueryRow(t.Context(), `SELECT extract(epoch FROM now() - (now() - interval '30 days')) / 3600`).Scan(&hours))
 	require.Less(t, hours, 480.0, "the zone must shorten the days for this test to mean anything")
 	_, err = conn.Exec(t.Context(), `SELECT purge_audit_logs(interval '30 days', 100)`)
 	require.ErrorContains(t, err, "at least 30 days")
 	assert.True(t, entryExists(t, young))
-	_, err = conn.Exec(t.Context(), `RESET TimeZone`)
+}
+
+// The worker puts the switch back if something else flips it, and says so.
+func TestAuditStream_SwitchedOffBehindItsBack(t *testing.T) {
+	app.resetTables(t)
+	pool := asAppRole(t)
+	s := newStreamer(t, pool, &collector{})
+	_, err := pool.Exec(t.Context(), `SELECT set_audit_stream(false)`)
 	require.NoError(t, err)
+	changed, err := s.Start(t.Context())
+	require.NoError(t, err)
+	assert.True(t, changed)
+	since, err := postgres.NewAuditStreamStore(&database.Pool{Pool: pool}).WaitingSince(t.Context())
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), since, time.Minute)
 }

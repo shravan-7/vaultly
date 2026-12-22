@@ -12,6 +12,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const auditStreamBacklog = `-- name: AuditStreamBacklog :one
+SELECT COALESCE((
+    SELECT COALESCE(a.created_at, i.created_at)
+    FROM audit_stream_queue q
+    LEFT JOIN audit_logs a ON a.id = q.audit_log_id
+    LEFT JOIN instance_audit_logs i ON i.id = q.instance_log_id
+    ORDER BY q.id
+    LIMIT 1
+), now())::timestamptz AS oldest
+`
+
+// When the oldest entry still to be sent was made; now without one.
+func (q *Queries) AuditStreamBacklog(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, auditStreamBacklog)
+	var oldest pgtype.Timestamptz
+	err := row.Scan(&oldest)
+	return oldest, err
+}
+
 const deleteAuditStreamed = `-- name: DeleteAuditStreamed :exec
 DELETE FROM audit_stream_queue WHERE id = ANY ($1::bigint[])
 `
@@ -114,15 +133,18 @@ func (q *Queries) PurgeAuditLogs(ctx context.Context, arg PurgeAuditLogsParams) 
 	return purged, err
 }
 
-const setAuditStream = `-- name: SetAuditStream :exec
+const setAuditStream = `-- name: SetAuditStream :one
 
-SELECT set_audit_stream($1::boolean)
+SELECT set_audit_stream($1::boolean)::boolean AS changed
 `
 
 // Audit streaming and retention (Slice 10.4, ADR-076).
-func (q *Queries) SetAuditStream(ctx context.Context, turnOn bool) error {
-	_, err := q.db.Exec(ctx, setAuditStream, turnOn)
-	return err
+// Whether that changed anything.
+func (q *Queries) SetAuditStream(ctx context.Context, turnOn bool) (bool, error) {
+	row := q.db.QueryRow(ctx, setAuditStream, turnOn)
+	var changed bool
+	err := row.Scan(&changed)
+	return changed, err
 }
 
 const tryLockAuditStream = `-- name: TryLockAuditStream :one

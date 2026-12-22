@@ -327,6 +327,8 @@ func TestValidate_Audit(t *testing.T) {
 		{"https://siem.example.com", "no colon", errInvalidAuditHeader},
 		{"https://siem.example.com", "Bad Name: x", errInvalidAuditHeader},
 		{"https://siem.example.com", "X-Token:", errInvalidAuditHeader},
+		{"https://siem.example.com", "Host: x", errInvalidAuditHeader},
+		{"https://siem.example.com:70000", "", errInvalidAuditStreamURL},
 		{"", "Authorization: x", errInvalidAuditHeader},
 	} {
 		cfg := validConfig()

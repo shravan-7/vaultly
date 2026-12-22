@@ -16,7 +16,7 @@ const spec: Array<[string, string]> = [
   ["Key custody", "server environment only"],
   ["Nonce", "12 bytes, unique per operation"],
   ["Storage unit", "one encrypted blob per version"],
-  ["Audit log", "append-only, immutable"],
+  ["Audit log", "append-only, never rewritten"],
   ["Tenancy", "workspace-scoped isolation"],
   ["Share links", "optional password + expiry"],
 ];

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -337,14 +338,13 @@ func jobHealth(j *jobs.Health) dto.JobHealthResponse {
 // auditStreamKind says how the audit log is streamed, never where: the URL
 // may hold a token.
 func auditStreamKind(rawURL string) string {
-	switch {
-	case rawURL == "":
+	if rawURL == "" {
 		return "off"
-	case strings.HasPrefix(rawURL, config.SchemeSyslogTLS+":"):
-		return "syslog"
-	default:
-		return "http"
 	}
+	if u, err := url.Parse(rawURL); err == nil && u.Scheme == config.SchemeSyslogTLS {
+		return "syslog"
+	}
+	return "http"
 }
 
 // InstanceSettings is the configuration the admin area shows: an

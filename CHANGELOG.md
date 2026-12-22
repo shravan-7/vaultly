@@ -15,8 +15,9 @@ refuses a tag without one.
 
 **Breaking configuration changes:** none. Migration 000044 adds the
 notification tables, 000045 the webhook tables, 000046 their format and
-000047 the audit stream and its retention, with an index on the audit log
-that takes a moment on a large one. If you run
+000047 the audit stream and its retention. 000048 indexes the audit log, which
+takes a while on a large one but holds nothing up, and 000049 closes a gap in
+the trash purge (Security, below). If you run
 `app-role.sql` yourself rather than through the Compose stack's `migrate`,
 run it again.
 
@@ -51,6 +52,12 @@ run it again.
 - Audit retention: `AUDIT_RETENTION_DAYS` (new, optional, at least 30) has
   the worker delete older audit entries. By default they are kept forever,
   as before.
+
+### Security
+
+- The app's database role could purge secrets from the trash sooner than a
+  day after they were trashed, by setting its session's time zone. It needed
+  the app's database credentials. Migration 000049 counts hours.
 
 ### Fixed
 

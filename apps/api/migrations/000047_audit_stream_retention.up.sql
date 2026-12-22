@@ -46,27 +46,43 @@ CREATE TRIGGER instance_audit_logs_queue_stream
     FOR EACH ROW EXECUTE FUNCTION queue_audit_stream();
 
 -- The switch, as a function so that using it leaves a record: whoever has the
--- app's credentials can't stop the stream unseen. What was queued goes when
--- it's turned off; the entries themselves stay.
+-- app's credentials can't stop the stream unseen. Returns whether it changed
+-- anything. What was queued goes when it's turned off, except the record of
+-- that, which the collector gets if the stream comes back; the entries
+-- themselves stay.
 CREATE FUNCTION set_audit_stream(turn_on boolean)
-RETURNS void
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
 AS $$
+DECLARE
+    was_on boolean;
+    record_id uuid;
 BEGIN
     IF turn_on IS NULL THEN
         RAISE EXCEPTION 'set_audit_stream: true or false'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    UPDATE public.audit_stream SET enabled = turn_on WHERE enabled <> turn_on;
-    IF FOUND THEN
-        INSERT INTO public.instance_audit_logs (actor_label, action)
-        VALUES ('system', CASE WHEN turn_on THEN 'audit_stream.enabled' ELSE 'audit_stream.disabled' END);
+    SELECT s.enabled INTO was_on FROM public.audit_stream s;
+    IF was_on = turn_on THEN
+        RETURN false;
     END IF;
-    IF NOT turn_on THEN
-        DELETE FROM public.audit_stream_queue;
+    SELECT s.enabled INTO was_on FROM public.audit_stream s FOR UPDATE;
+    IF was_on = turn_on THEN
+        RETURN false; -- someone else just did
     END IF;
+    -- Recorded while it's on either way, so the record is queued too.
+    IF turn_on THEN
+        UPDATE public.audit_stream SET enabled = true;
+        INSERT INTO public.instance_audit_logs (actor_label, action) VALUES ('system', 'audit_stream.enabled');
+    ELSE
+        INSERT INTO public.instance_audit_logs (actor_label, action) VALUES ('system', 'audit_stream.disabled')
+        RETURNING id INTO record_id;
+        UPDATE public.audit_stream SET enabled = false;
+        DELETE FROM public.audit_stream_queue q WHERE q.instance_log_id IS DISTINCT FROM record_id;
+    END IF;
+    RETURN true;
 END;
 $$;
 REVOKE ALL ON FUNCTION set_audit_stream(boolean) FROM PUBLIC;
@@ -118,13 +134,11 @@ BEGIN
 END;
 $$;
 
--- For the purge; the other indexes start with the workspace.
-CREATE INDEX audit_logs_created_at_idx ON audit_logs (created_at);
-
 -- Deletes up to batch_size entries older than older_than, oldest first, and
 -- returns how many. Refuses under 30 days. While streaming is on, entries
--- still to be streamed wait until they have been. What it deleted is recorded in the instance
--- audit log, which has no retention.
+-- still to be streamed wait until they have been. What each call deleted is
+-- recorded in the instance audit log, which has no retention, so batches may
+-- be large: a first purge of millions shouldn't bury that log.
 CREATE FUNCTION purge_audit_logs(older_than interval, batch_size integer)
 RETURNS integer
 LANGUAGE plpgsql
@@ -143,8 +157,8 @@ BEGIN
         RAISE EXCEPTION 'purge_audit_logs: older_than must be at least 30 days'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    IF batch_size IS NULL OR batch_size < 1 OR batch_size > 10000 THEN
-        RAISE EXCEPTION 'purge_audit_logs: batch_size must be 1-10000'
+    IF batch_size IS NULL OR batch_size < 1 OR batch_size > 100000 THEN
+        RAISE EXCEPTION 'purge_audit_logs: batch_size must be 1-100000'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
 

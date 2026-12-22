@@ -21,9 +21,17 @@ const (
 	auditStreamBatch   = 200
 	auditStreamTimeout = 45 * time.Second
 	auditStreamMaxWait = time.Minute
+	// auditStreamCheck is how often a streaming worker makes sure that
+	// queueing is still on; one that doesn't stream, that it's still off.
+	// The second is rarer, so two workers configured differently don't fill
+	// the instance audit log.
+	auditStreamCheck    = time.Minute
+	auditStreamOffCheck = time.Hour
+	// auditStreamLate is when entries waiting are worth a warning.
+	auditStreamLate = 5 * time.Minute
 	// auditPurgeBatch is how many entries one call deletes, each call in its
-	// own transaction.
-	auditPurgeBatch = 5000
+	// own transaction and with its own record in the instance audit log.
+	auditPurgeBatch = 100_000
 )
 
 // MinAuditRetention is the shortest retention the purge accepts; the
@@ -109,10 +117,14 @@ type AuditSink interface {
 	Send(ctx context.Context, entries []AuditStreamEntry) error
 }
 
-// AuditStreamStore is the queue. All but SetStreaming are tx-aware.
+// AuditStreamStore is the queue, tx-aware.
 type AuditStreamStore interface {
-	// SetStreaming turns queueing on or off; off forgets what was queued.
-	SetStreaming(ctx context.Context, on bool) error
+	// SetStreaming turns queueing on or off, and returns whether that
+	// changed it; off forgets what was queued.
+	SetStreaming(ctx context.Context, on bool) (changed bool, err error)
+	// WaitingSince is when the oldest entry still queued was made, now
+	// without one.
+	WaitingSince(ctx context.Context) (time.Time, error)
 	// TryLock is false while another worker is sending. Held until the
 	// transaction ends.
 	TryLock(ctx context.Context) (bool, error)
@@ -137,49 +149,89 @@ func NewAuditStreamer(store AuditStreamStore, tx Transactor, sink AuditSink, log
 // ends. After a failure it waits 1 second, then twice as long each time, up
 // to a minute.
 func (s *AuditStreamer) Run(ctx context.Context) {
+	poll, every := auditStreamPoll, auditStreamCheck
+	if s.sink == nil {
+		poll, every = auditStreamOffCheck, auditStreamOffCheck
+	}
 	var wait time.Duration
-	ready := false
+	var checked time.Time
 	for ctx.Err() == nil {
-		n, err := 0, error(nil)
-		if !ready {
-			err = s.Start(ctx)
-			ready = err == nil
-			if ready && s.sink == nil {
-				return
-			}
-		}
-		if err == nil {
-			n, err = s.SendNext(ctx)
-		}
-		switch {
-		case err != nil && ctx.Err() == nil:
-			wait = min(max(2*wait, time.Second), auditStreamMaxWait)
-			s.log.Error("audit stream: will try again", zap.Duration("in", wait), zap.Error(err))
-		case n == auditStreamBatch:
+		n, err := s.step(ctx, &checked, every)
+		if err == nil && n == auditStreamBatch {
 			wait = 0
 			continue
-		default:
+		}
+		pause := poll
+		if err != nil && ctx.Err() == nil {
+			wait = min(max(2*wait, time.Second), auditStreamMaxWait)
+			pause = max(wait, auditStreamPoll)
+			s.log.Error("audit stream: will try again", zap.Duration("in", pause), zap.Error(err))
+		} else {
 			wait = 0
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(max(wait, auditStreamPoll)):
+		case <-time.After(pause):
 		}
 	}
 }
 
-// Start tells the database whether to queue entries.
-func (s *AuditStreamer) Start(ctx context.Context) error {
+// step checks the switch if that's due, then sends.
+func (s *AuditStreamer) step(ctx context.Context, checked *time.Time, every time.Duration) (int, error) {
+	if checked.IsZero() || time.Since(*checked) >= every {
+		if err := s.check(ctx, !checked.IsZero()); err != nil {
+			return 0, err
+		}
+		*checked = time.Now()
+	}
+	if s.sink == nil {
+		return 0, nil
+	}
+	return s.SendNext(ctx)
+}
+
+// check sets queueing as configured, and says so if something else had
+// changed it since this worker started: anyone with the app's database
+// credentials can. It also says when entries have waited long, as they do
+// while something else holds the stream's lock.
+func (s *AuditStreamer) check(ctx context.Context, again bool) error {
+	changed, err := s.Start(ctx)
+	if err != nil {
+		return err
+	}
+	if changed && again {
+		s.log.Error("audit stream: something else had switched it; set it back. Entries made meanwhile aren't streamed",
+			zap.Bool("streaming", s.sink != nil))
+	}
+	if s.sink == nil {
+		return nil
+	}
+	oldest, err := s.store.WaitingSince(ctx)
+	if err != nil {
+		return err
+	}
+	if late := time.Since(oldest); late > auditStreamLate {
+		s.log.Warn("audit stream: entries are waiting", zap.Duration("oldest", late))
+	}
+	return nil
+}
+
+// Start tells the database whether to queue entries, and returns whether
+// that changed anything.
+func (s *AuditStreamer) Start(ctx context.Context) (bool, error) {
 	return s.store.SetStreaming(ctx, s.sink != nil)
 }
 
 // SendNext sends the next entries, oldest first, and returns how many. Zero
-// also when another worker is sending.
+// also when another worker is sending. Ending ctx ends the sending, but what
+// the collector already took is still forgotten, not sent again.
 func (s *AuditStreamer) SendNext(ctx context.Context) (int, error) {
-	ctx, cancel := context.WithTimeout(ctx, auditStreamTimeout)
+	sendCtx, cancelSend := context.WithTimeout(ctx, auditStreamTimeout)
+	defer cancelSend()
+	txCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditStreamTimeout+5*time.Second)
 	defer cancel()
 	sent := 0
-	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+	err := s.tx.RunInTx(txCtx, func(ctx context.Context) error {
 		mine, err := s.store.TryLock(ctx)
 		if err != nil || !mine {
 			return err
@@ -192,7 +244,7 @@ func (s *AuditStreamer) SendNext(ctx context.Context) (int, error) {
 		for i := range queued {
 			entries[i], ids[i] = queued[i].streamed(), queued[i].QueueID
 		}
-		if err := s.sink.Send(ctx, entries); err != nil {
+		if err := s.sink.Send(sendCtx, entries); err != nil {
 			return err
 		}
 		sent = len(queued)

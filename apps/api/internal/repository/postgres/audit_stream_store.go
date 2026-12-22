@@ -30,9 +30,15 @@ func (s *AuditStreamStore) queries(ctx context.Context) *sqlc.Queries {
 	return sqlc.New(s.pool)
 }
 
-// SetStreaming turns queueing on or off.
-func (s *AuditStreamStore) SetStreaming(ctx context.Context, on bool) error {
+// SetStreaming turns queueing on or off, and returns whether that changed it.
+func (s *AuditStreamStore) SetStreaming(ctx context.Context, on bool) (bool, error) {
 	return s.queries(ctx).SetAuditStream(ctx, on)
+}
+
+// WaitingSince is when the oldest entry still queued was made.
+func (s *AuditStreamStore) WaitingSince(ctx context.Context) (time.Time, error) {
+	at, err := s.queries(ctx).AuditStreamBacklog(ctx)
+	return at.Time, err
 }
 
 // TryLock takes the stream for this transaction, if no other worker has it.

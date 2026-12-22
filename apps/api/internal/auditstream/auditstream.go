@@ -24,9 +24,7 @@ import (
 )
 
 const (
-	timeout = 30 * time.Second
-	// closeWait is how long a syslog server gets to close its side.
-	closeWait         = 5 * time.Second
+	timeout           = 30 * time.Second
 	defaultSyslogPort = "6514"
 )
 
@@ -144,8 +142,8 @@ func newSyslogSink(u *url.URL, webURL string, tlsConfig *tls.Config) *syslogSink
 }
 
 // Send writes the entries on one connection, ends it, and waits for the
-// server to end its side: syslog has no other acknowledgement, and without
-// one a connection reset would lose what was on its way.
+// server to end its side: syslog has no other acknowledgement. A server that
+// resets it, or keeps it open, may have left entries unread in a buffer.
 func (s *syslogSink) Send(ctx context.Context, entries []service.AuditStreamEntry) error {
 	var out bytes.Buffer
 	for i := range entries {
@@ -164,6 +162,8 @@ func (s *syslogSink) Send(ctx context.Context, entries []service.AuditStreamEntr
 		return fmt.Errorf("connect to the syslog server: %w", err)
 	}
 	defer raw.Close() //nolint:errcheck // ended below
+	// Reads and writes don't heed ctx: closing ends them.
+	defer context.AfterFunc(ctx, func() { raw.Close() })() //nolint:errcheck // to end them
 	conn, ok := raw.(*tls.Conn)
 	if !ok {
 		return errScheme
@@ -178,20 +178,11 @@ func (s *syslogSink) Send(ctx context.Context, entries []service.AuditStreamEntr
 	if err = conn.CloseWrite(); err != nil {
 		return fmt.Errorf("end the syslog connection: %w", err)
 	}
-	if err = conn.SetReadDeadline(time.Now().Add(closeWait)); err != nil {
-		return fmt.Errorf("syslog: %w", err)
-	}
-	if _, err = io.Copy(io.Discard, conn); err != nil && !closedQuietly(err) {
-		return fmt.Errorf("the syslog server broke off: %w", err)
+	// ErrUnexpectedEOF: some close without TLS's goodbye, having read all.
+	if _, err = io.Copy(io.Discard, conn); err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return fmt.Errorf("the syslog server didn't end the connection, so it may not have read everything: %w", err)
 	}
 	return nil
-}
-
-// closedQuietly: servers that close without TLS's goodbye, or keep their
-// side open, have read what they were sent; a reset one may not have.
-func closedQuietly(err error) bool {
-	var netErr net.Error
-	return errors.Is(err, io.ErrUnexpectedEOF) || (errors.As(err, &netErr) && netErr.Timeout())
 }
 
 // priority is facility 13 (log audit), severity 6 (informational).

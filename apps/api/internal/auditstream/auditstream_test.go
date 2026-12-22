@@ -2,6 +2,7 @@ package auditstream
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"encoding/pem"
@@ -155,6 +156,44 @@ func TestSyslog_Failures(t *testing.T) {
 	sink, err = New(&Config{URL: "syslog+tls://" + addr, CAFile: caFile(t, web)})
 	require.NoError(t, err)
 	require.Error(t, sink.Send(t.Context(), someEntries()))
+}
+
+// A server that never reads hasn't got anything, however long it's given;
+// and ending the context ends the wait.
+func TestSyslog_NeverRead(t *testing.T) {
+	web := httptest.NewTLSServer(http.NotFoundHandler())
+	defer web.Close()
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", web.TLS)
+	require.NoError(t, err)
+	defer ln.Close()
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		for {
+			conn, acceptErr := ln.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go func() {
+				if tlsConn, ok := conn.(*tls.Conn); ok && tlsConn.HandshakeContext(context.Background()) == nil {
+					<-done
+				}
+				_ = conn.Close()
+			}()
+		}
+	}()
+	sink, err := New(&Config{URL: "syslog+tls://" + ln.Addr().String(), CAFile: caFile(t, web)})
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+	defer cancel()
+	require.Error(t, sink.Send(ctx, someEntries()))
+
+	ctx, cancel = context.WithCancel(t.Context())
+	time.AfterFunc(300*time.Millisecond, cancel)
+	began := time.Now()
+	require.Error(t, sink.Send(ctx, someEntries()))
+	assert.Less(t, time.Since(began), 5*time.Second)
 }
 
 func TestNew_CAFile(t *testing.T) {
