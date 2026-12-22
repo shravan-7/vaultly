@@ -11,6 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countWorkspaceContents = `-- name: CountWorkspaceContents :one
+SELECT (SELECT count(*) FROM vaults v
+        WHERE v.workspace_id = $1 AND v.deleted_at IS NULL)::int AS vault_count,
+       (SELECT count(*) FROM secrets s
+        WHERE s.workspace_id = $1 AND s.status <> 'trashed'
+          -- Decided once per vault, not once per secret (Slice 11.4).
+          AND s.vault_id = ANY(ARRAY(
+              SELECT v.id FROM vaults v
+              WHERE v.workspace_id = $1 AND v.deleted_at IS NULL
+                AND can_open_vault(v.id, $2))))::int AS secret_count
+`
+
+type CountWorkspaceContentsParams struct {
+	ID     pgtype.UUID `json:"id"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+type CountWorkspaceContentsRow struct {
+	VaultCount  int32 `json:"vault_count"`
+	SecretCount int32 `json:"secret_count"`
+}
+
+// A workspace's live vaults, and the secrets in those user_id can open
+// (ADR-044).
+func (q *Queries) CountWorkspaceContents(ctx context.Context, arg CountWorkspaceContentsParams) (CountWorkspaceContentsRow, error) {
+	row := q.db.QueryRow(ctx, countWorkspaceContents, arg.ID, arg.UserID)
+	var i CountWorkspaceContentsRow
+	err := row.Scan(&i.VaultCount, &i.SecretCount)
+	return i, err
+}
+
 const createWorkspace = `-- name: CreateWorkspace :one
 
 INSERT INTO workspaces (name, slug, owner_id, type)
@@ -44,42 +75,18 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 }
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
-SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
-       (SELECT count(*) FROM vaults v
-        WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
-       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
-          AND can_open_vault(v.id, $1))::int AS secret_count
-FROM workspaces w
-WHERE w.id = $2
-  AND w.deleted_at IS NULL
+SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at
+FROM workspaces
+WHERE id = $1
+  AND deleted_at IS NULL
 `
 
-type GetWorkspaceByIDParams struct {
-	UserID pgtype.UUID `json:"user_id"`
-	ID     pgtype.UUID `json:"id"`
-}
-
-type GetWorkspaceByIDRow struct {
-	ID          pgtype.UUID        `json:"id"`
-	Name        string             `json:"name"`
-	Slug        string             `json:"slug"`
-	Type        WorkspaceType      `json:"type"`
-	OwnerID     pgtype.UUID        `json:"owner_id"`
-	LogoUrl     pgtype.Text        `json:"logo_url"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
-	VaultCount  int32              `json:"vault_count"`
-	SecretCount int32              `json:"secret_count"`
-}
-
 // Not membership-filtered on purpose: the service must tell "no such
-// workspace" (404) from "not yours" (403). secret_count counts only the
-// vaults user_id can open (ADR-044).
-func (q *Queries) GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDParams) (GetWorkspaceByIDRow, error) {
-	row := q.db.QueryRow(ctx, getWorkspaceByID, arg.UserID, arg.ID)
-	var i GetWorkspaceByIDRow
+// workspace" (404) from "not yours" (403). Runs on every workspace request,
+// so it counts nothing (Slice 11.4).
+func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceByID, id)
+	var i Workspace
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
@@ -90,8 +97,6 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
-		&i.VaultCount,
-		&i.SecretCount,
 	)
 	return i, err
 }
@@ -101,9 +106,13 @@ SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.upd
        m.role AS member_role,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
-       (SELECT count(*) FROM secrets s JOIN vaults v ON v.id = s.vault_id
-        WHERE s.workspace_id = w.id AND s.status <> 'trashed' AND v.deleted_at IS NULL
-          AND can_open_vault(v.id, $1))::int AS secret_count
+       (SELECT count(*) FROM secrets s
+        WHERE s.workspace_id = w.id AND s.status <> 'trashed'
+          -- Decided once per vault, not once per secret (Slice 11.4).
+          AND s.vault_id = ANY(ARRAY(
+              SELECT v.id FROM vaults v
+              WHERE v.workspace_id = w.id AND v.deleted_at IS NULL
+                AND can_open_vault(v.id, $1))))::int AS secret_count
 FROM workspaces w
 JOIN workspace_memberships m
   ON m.workspace_id = w.id

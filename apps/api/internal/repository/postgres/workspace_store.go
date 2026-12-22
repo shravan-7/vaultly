@@ -52,18 +52,6 @@ func toWorkspace(w *sqlc.Workspace) service.Workspace {
 	return ws
 }
 
-// toCountedWorkspace maps a workspace row that carries live contents counts.
-func toCountedWorkspace(row *sqlc.GetWorkspaceByIDRow) service.Workspace {
-	ws := toWorkspace(&sqlc.Workspace{
-		ID: row.ID, Name: row.Name, Slug: row.Slug, Type: row.Type,
-		OwnerID: row.OwnerID, LogoUrl: row.LogoUrl, CreatedAt: row.CreatedAt,
-		UpdatedAt: row.UpdatedAt, DeletedAt: row.DeletedAt,
-	})
-	ws.VaultCount = int(row.VaultCount)
-	ws.SecretCount = int(row.SecretCount)
-	return ws
-}
-
 // uniqueViolation reports the constraint a unique-violation error names, if
 // err is one.
 func uniqueViolation(err error) (string, bool) {
@@ -106,29 +94,34 @@ func (s *workspaceStore) ListForMember(ctx context.Context, userID uuid.UUID) ([
 	out := make([]service.Workspace, len(rows))
 	for i := range rows {
 		r := &rows[i]
-		out[i] = toCountedWorkspace(&sqlc.GetWorkspaceByIDRow{
+		out[i] = toWorkspace(&sqlc.Workspace{
 			ID: r.ID, Name: r.Name, Slug: r.Slug, Type: r.Type, OwnerID: r.OwnerID,
 			LogoUrl: r.LogoUrl, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
-			VaultCount: r.VaultCount, SecretCount: r.SecretCount,
 		})
+		out[i].VaultCount, out[i].SecretCount = int(r.VaultCount), int(r.SecretCount)
 		out[i].Role = service.WorkspaceRole(r.MemberRole)
 	}
 	return out, nil
 }
 
-func (s *workspaceStore) GetByID(ctx context.Context, id, viewerID uuid.UUID) (service.Workspace, error) {
-	w, err := s.queries(ctx).GetWorkspaceByID(ctx, sqlc.GetWorkspaceByIDParams{ID: toPgUUID(id), UserID: toPgUUID(viewerID)})
+func (s *workspaceStore) GetByID(ctx context.Context, id uuid.UUID) (service.Workspace, error) {
+	w, err := s.queries(ctx).GetWorkspaceByID(ctx, toPgUUID(id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return service.Workspace{}, service.ErrWorkspaceNotFound
 		}
 		return service.Workspace{}, err
 	}
-	return toCountedWorkspace(&w), nil
+	return toWorkspace(&w), nil
+}
+
+func (s *workspaceStore) CountContents(ctx context.Context, id, viewerID uuid.UUID) (vaults, secrets int, err error) {
+	n, err := s.queries(ctx).CountWorkspaceContents(ctx, sqlc.CountWorkspaceContentsParams{ID: toPgUUID(id), UserID: toPgUUID(viewerID)})
+	return int(n.VaultCount), int(n.SecretCount), err
 }
 
 func (s *workspaceStore) Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (service.Workspace, error) {
-	_, err := s.queries(ctx).RenameWorkspace(ctx, sqlc.RenameWorkspaceParams{
+	w, err := s.queries(ctx).RenameWorkspace(ctx, sqlc.RenameWorkspaceParams{
 		Name:    name,
 		ID:      toPgUUID(id),
 		OwnerID: toPgUUID(ownerID),
@@ -139,8 +132,7 @@ func (s *workspaceStore) Rename(ctx context.Context, id, ownerID uuid.UUID, name
 		}
 		return service.Workspace{}, workspaceConflict(err)
 	}
-	// Re-read so the response carries the live counts like every other read.
-	return s.GetByID(ctx, id, ownerID)
+	return toWorkspace(&w), nil
 }
 
 func (s *workspaceStore) SetOwner(ctx context.Context, id, ownerID, newOwnerID uuid.UUID) error {

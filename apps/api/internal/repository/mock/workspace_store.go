@@ -174,7 +174,7 @@ func (s *WorkspaceStore) ListMembers(_ context.Context, workspaceID uuid.UUID, r
 	return page, nil
 }
 
-func (s *WorkspaceStore) GetByID(_ context.Context, id, _ uuid.UUID) (service.Workspace, error) {
+func (s *WorkspaceStore) GetByID(_ context.Context, id uuid.UUID) (service.Workspace, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w, ok := s.rows[id]
@@ -182,6 +182,11 @@ func (s *WorkspaceStore) GetByID(_ context.Context, id, _ uuid.UUID) (service.Wo
 		return service.Workspace{}, service.ErrWorkspaceNotFound
 	}
 	return w, nil
+}
+
+// CountContents counts nothing: the stores' own tests cover it.
+func (s *WorkspaceStore) CountContents(_ context.Context, _, _ uuid.UUID) (vaults, secrets int, err error) {
+	return 0, 0, nil
 }
 
 func (s *WorkspaceStore) Rename(_ context.Context, id, ownerID uuid.UUID, name string) (service.Workspace, error) {

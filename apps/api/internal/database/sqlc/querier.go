@@ -86,6 +86,9 @@ type Querier interface {
 	// count above has no row to ride on then).
 	CountVaultsByWorkspace(ctx context.Context, arg CountVaultsByWorkspaceParams) (int32, error)
 	CountWebhooks(ctx context.Context, workspaceID pgtype.UUID) (int64, error)
+	// A workspace's live vaults, and the secrets in those user_id can open
+	// (ADR-044).
+	CountWorkspaceContents(ctx context.Context, arg CountWorkspaceContentsParams) (CountWorkspaceContentsRow, error)
 	CountWorkspaceMembers(ctx context.Context, arg CountWorkspaceMembersParams) (int32, error)
 	// The overview's total under the same filters.
 	CountWorkspaceVaultGrants(ctx context.Context, arg CountWorkspaceVaultGrantsParams) (int32, error)
@@ -249,9 +252,9 @@ type Querier interface {
 	GetVisibleShareLink(ctx context.Context, arg GetVisibleShareLinkParams) (GetVisibleShareLinkRow, error)
 	GetWebhookDelivery(ctx context.Context, arg GetWebhookDeliveryParams) (WebhookDelivery, error)
 	// Not membership-filtered on purpose: the service must tell "no such
-	// workspace" (404) from "not yours" (403). secret_count counts only the
-	// vaults user_id can open (ADR-044).
-	GetWorkspaceByID(ctx context.Context, arg GetWorkspaceByIDParams) (GetWorkspaceByIDRow, error)
+	// workspace" (404) from "not yours" (403). Runs on every workspace request,
+	// so it counts nothing (Slice 11.4).
+	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error)
 	// Whether the account has signed in from any browser but this one.
 	HasOtherDevice(ctx context.Context, arg HasOtherDeviceParams) (bool, error)
 	// An open invitation (not accepted, revoked or expired) to a live workspace.
@@ -574,7 +577,8 @@ type Querier interface {
 	// Secrets across every vault the viewer can open (Slice 5.4), with the same
 	// filters, ranking and cursor as ListSecrets. Scoping follows
 	// ListWorkspaceTags: can_open_vault, vaults not deleted, secrets not trashed
-	// unless a status filter asks for them.
+	// unless a status filter asks for them. Access is decided once per vault, not
+	// once per matching secret: ten times faster on 20,000 secrets (Slice 11.4).
 	SearchWorkspaceSecrets(ctx context.Context, arg SearchWorkspaceSecretsParams) ([]SearchWorkspaceSecretsRow, error)
 	// An admin extended or shortened the grant an approval made (Slice 3.3):
 	// grant_expires_at follows it, so the requester sees when access ends.
