@@ -61,24 +61,24 @@ export function ServiceAccountDetailView({ id }: { id: string }) {
 }
 
 function Detail({ id }: { id: string }) {
-  const { data, isPending, isError, error, refetch } = useServiceAccount(id);
+  const { data, isPending, isError, isLoadingError, error, refetch } = useServiceAccount(id);
 
   if (isPending) return <div className="bg-muted h-64 animate-pulse rounded-sm" aria-busy="true" />;
-  if (isError) {
-    if (getErrorCode(error) === "not_found") {
-      return (
-        <EmptyState
-          icon={KeyRound}
-          title="Service account not found"
-          description="It may have been deleted."
-          action={
-            <Link href="/settings/service-accounts" className={buttonStyles.outline}>
-              All service accounts
-            </Link>
-          }
-        />
-      );
-    }
+  if (isError && getErrorCode(error) === "not_found") {
+    return (
+      <EmptyState
+        icon={KeyRound}
+        title="Service account not found"
+        description="It may have been deleted."
+        action={
+          <Link href="/settings/service-accounts" className={buttonStyles.outline}>
+            All service accounts
+          </Link>
+        }
+      />
+    );
+  }
+  if (isLoadingError) {
     return <LoadError what="the service account" onRetry={() => void refetch()} />;
   }
   return <AccountPage account={data} />;

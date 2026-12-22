@@ -10,7 +10,7 @@ type AdminUserResponse struct {
 	FullName        string   `json:"fullName"`
 	CreatedAt       string   `json:"createdAt"`
 	EmailVerified   bool     `json:"emailVerified"`
-	SignInMethods   []string `json:"signInMethods"` // "password", "google", "github"
+	SignInMethods   []string `json:"signInMethods"` // "password", "google", "github", "oidc"
 	TOTPEnabled     bool     `json:"totpEnabled"`
 	EmailOTPEnabled bool     `json:"emailOtpEnabled"`
 	IsInstanceAdmin bool     `json:"isInstanceAdmin"`
@@ -66,8 +66,23 @@ type InstanceSettingsResponse struct {
 	ExportStorage      string               `json:"exportStorage"`
 	ExportBucket       string               `json:"exportBucket,omitempty"`
 	TrashRetentionDays int                  `json:"trashRetentionDays"`
-	MasterKeyID        int                  `json:"masterKeyId"`
-	Jobs               JobHealthResponse    `json:"jobs"`
+	// AuditRetentionDays is 0 when audit entries are kept forever.
+	AuditRetentionDays int `json:"auditRetentionDays"`
+	// AuditStream is how the audit log is streamed: off, http or syslog.
+	AuditStream string `json:"auditStream"`
+	MasterKeyID int    `json:"masterKeyId"`
+	// OIDC is the OpenID Connect provider, when there is one (Slice 9.4).
+	OIDC *InstanceOIDCSettings `json:"oidc,omitempty"`
+	Jobs JobHealthResponse     `json:"jobs"`
+}
+
+// InstanceOIDCSettings is the OpenID Connect provider: never its secret.
+type InstanceOIDCSettings struct {
+	Issuer      string `json:"issuer"`
+	ClientID    string `json:"clientId"`
+	DisplayName string `json:"displayName"`
+	TrustEmail  bool   `json:"trustEmail"`
+	SSORequired bool   `json:"ssoRequired"`
 }
 
 // InstanceMailSettings is how email is sent.

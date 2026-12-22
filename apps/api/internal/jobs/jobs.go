@@ -142,6 +142,52 @@ type VaultExporter interface {
 	PurgeExpired(ctx context.Context) error
 }
 
+// TypePurgeNotifications deletes notifications older than 90 days (Slice
+// 10.1, ADR-073). Scheduled by CRON_PURGE_SCHEDULE, with the other purges.
+const TypePurgeNotifications = "maintenance:purge_notifications"
+
+// NewPurgeNotificationsTask builds the notification purge task.
+func NewPurgeNotificationsTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeNotifications, nil, asynq.Queue(QueueLow))
+}
+
+// NotificationPurger runs the notification purge.
+// *service.NotificationService satisfies it.
+type NotificationPurger interface {
+	PurgeNotifications(ctx context.Context) error
+}
+
+// TypePurgeWebhookDeliveries deletes webhook deliveries older than 30 days
+// (Slice 10.2, ADR-074). Scheduled by CRON_PURGE_SCHEDULE.
+const TypePurgeWebhookDeliveries = "maintenance:purge_webhook_deliveries"
+
+// NewPurgeWebhookDeliveriesTask builds the webhook delivery purge task.
+func NewPurgeWebhookDeliveriesTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeWebhookDeliveries, nil, asynq.Queue(QueueLow))
+}
+
+// WebhookPurger runs the webhook delivery purge.
+// *service.WebhookDispatcher satisfies it.
+type WebhookPurger interface {
+	PurgeWebhookDeliveries(ctx context.Context) error
+}
+
+// TypePurgeAuditLogs deletes audit entries older than AUDIT_RETENTION_DAYS
+// (Slice 10.4, ADR-076). Scheduled by CRON_PURGE_SCHEDULE, and only when a
+// retention is set.
+const TypePurgeAuditLogs = "maintenance:purge_audit_logs"
+
+// NewPurgeAuditLogsTask builds the audit retention task.
+func NewPurgeAuditLogsTask() *asynq.Task {
+	return asynq.NewTask(TypePurgeAuditLogs, nil, asynq.Queue(QueueLow), asynq.Timeout(trashPurgeTimeout))
+}
+
+// AuditPurger runs the audit retention. *service.AuditPurgeService
+// satisfies it.
+type AuditPurger interface {
+	PurgeAuditLogs(ctx context.Context) error
+}
+
 // Enqueuer is the asynq client's enqueue method.
 type Enqueuer interface {
 	EnqueueContext(ctx context.Context, task *asynq.Task, opts ...asynq.Option) (*asynq.TaskInfo, error)
@@ -190,6 +236,13 @@ type Handlers struct {
 	VaultAccess VaultAccessExpirer
 	Trash       TrashPurger
 	Exports     VaultExporter
+	// Notifications purges old notifications (Slice 10.1).
+	Notifications NotificationPurger
+	// Webhooks purges old webhook deliveries (Slice 10.2).
+	Webhooks WebhookPurger
+	// Audit deletes entries past the retention (Slice 10.4). Nil when
+	// they're kept forever.
+	Audit AuditPurger
 	// Log records each scheduled job's start, result and duration. Nil
 	// logs nothing.
 	Log *zap.Logger
@@ -199,6 +252,7 @@ type Handlers struct {
 var scheduled = map[string]bool{
 	TypePurgeExpiredTokens: true, TypeExpireSecrets: true, TypePurgeEndedShareLinks: true,
 	TypeExpireVaultAccess: true, TypePurgeTrashedSecrets: true, TypePurgeVaultExports: true,
+	TypePurgeNotifications: true, TypePurgeWebhookDeliveries: true, TypePurgeAuditLogs: true,
 }
 
 // logScheduled logs a scheduled job's start, its result and its duration
@@ -266,6 +320,21 @@ func NewMux(h *Handlers) *asynq.ServeMux {
 		}
 		return nil
 	})
+	mux.HandleFunc(TypePurgeNotifications, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.Notifications.PurgeNotifications(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypePurgeNotifications, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypePurgeWebhookDeliveries, func(ctx context.Context, _ *asynq.Task) error {
+		if err := h.Webhooks.PurgeWebhookDeliveries(ctx); err != nil {
+			return fmt.Errorf("%s: %w", TypePurgeWebhookDeliveries, err)
+		}
+		return nil
+	})
+	mux.HandleFunc(TypePurgeAuditLogs, func(ctx context.Context, _ *asynq.Task) error {
+		return purgeAudit(ctx, h.Audit)
+	})
 	mux.HandleFunc(TypeBuildVaultExport, func(ctx context.Context, t *asynq.Task) error {
 		return buildExport(ctx, h.Exports, t)
 	})
@@ -276,6 +345,18 @@ func NewMux(h *Handlers) *asynq.ServeMux {
 		return nil
 	})
 	return mux
+}
+
+// purgeAudit runs the audit retention. No purger: the task was queued before
+// the retention was turned off.
+func purgeAudit(ctx context.Context, p AuditPurger) error {
+	if p == nil {
+		return nil
+	}
+	if err := p.PurgeAuditLogs(ctx); err != nil {
+		return fmt.Errorf("%s: %w", TypePurgeAuditLogs, err)
+	}
+	return nil
 }
 
 // buildExport runs an export build. On the last attempt's failure the

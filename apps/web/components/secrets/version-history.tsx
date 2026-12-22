@@ -67,7 +67,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
   const {
     data: versions,
     isPending,
-    isError,
+    isLoadingError,
     refetch,
   } = useSecretVersions(vault.id, secret.id, { ...filter, q: deferredQ });
   const [viewing, setViewing] = useState<SecretVersion | null>(null);
@@ -174,7 +174,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
 
       {isPending ? (
         <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <LoadError what="the version history" onRetry={() => void refetch()} />
       ) : versions.length === 0 ? (
         <p className="text-muted-foreground border-border rounded-lg border px-5 py-4 text-[13.5px]">
@@ -300,7 +300,7 @@ function RestorePreviewList({
   secret: Secret;
   versionId: string;
 }) {
-  const { data, isPending, isError } = useRestorePreview(vaultId, secret.id, versionId);
+  const { data, isPending, isLoadingError } = useRestorePreview(vaultId, secret.id, versionId);
   return (
     <span className="block space-y-2">
       <span className="block">
@@ -310,7 +310,7 @@ function RestorePreviewList({
         <span className="block" aria-busy="true">
           Checking what would change…
         </span>
-      ) : isError ? (
+      ) : isLoadingError ? (
         <span className="block">Couldn&apos;t check what would change.</span>
       ) : data.changes.length === 0 ? (
         <span className="block">Nothing would change: its values match the current ones.</span>

@@ -78,6 +78,8 @@ var accountEmails = map[service.AccountEmailKind]struct {
 	service.AccountEmailGoogleUnlinked: {TemplateGoogleUnlinked, forgotPasswordPath},
 	service.AccountEmailGitHubLinked:   {TemplateGitHubLinked, forgotPasswordPath},
 	service.AccountEmailGitHubUnlinked: {TemplateGitHubUnlinked, forgotPasswordPath},
+	service.AccountEmailOIDCLinked:     {TemplateOIDCLinked, forgotPasswordPath},
+	service.AccountEmailOIDCUnlinked:   {TemplateOIDCUnlinked, forgotPasswordPath},
 }
 
 // Outbox is the API side of email: it satisfies service.AccountMailer by
@@ -199,6 +201,27 @@ func (o *Outbox) SendVaultAccessEmail(ctx context.Context, e *service.VaultAcces
 		VaultName:     clip(e.VaultName, inviteTextMax),
 		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
 		EndsAt:        e.ExpiresAt.UTC().Format("2 Jan 2006, 15:04 UTC"),
+	}})
+}
+
+// SendRoleChangeEmail queues the "your role changed" email (Slice 10.1). It
+// links to the app, and names the workspace and both roles.
+func (o *Outbox) SendRoleChangeEmail(ctx context.Context, e *service.RoleChangeEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateRoleChanged, To: e.To, Data: Data{
+		Link:          o.webURL + "/dashboard",
+		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
+		PreviousRole:  string(e.From),
+		Role:          string(e.Role),
+	}})
+}
+
+// SendWebhookDisabledEmail queues "a webhook was turned off" (Slice 10.2). It
+// links to the webhook in the app; its URL is never in the email.
+func (o *Outbox) SendWebhookDisabledEmail(ctx context.Context, e *service.WebhookDisabledEmail) error {
+	return o.enqueue(ctx, &envelope{Template: TemplateWebhookDisabled, To: e.To, Data: Data{
+		Link:          o.webURL + "/settings/webhooks/" + e.WebhookID.String(),
+		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),
+		WebhookName:   clip(e.WebhookName, inviteTextMax),
 	}})
 }
 

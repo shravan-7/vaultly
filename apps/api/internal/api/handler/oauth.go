@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -23,6 +24,7 @@ import (
 // *service.OAuthService satisfies it.
 type OAuthService interface {
 	Providers() []string
+	SSORequired() bool
 	StartSignIn(ctx context.Context, provider, binding, next string) (string, error)
 	StartLink(ctx context.Context, userID uuid.UUID, provider, binding string) (string, error)
 	Callback(ctx context.Context, cb *service.OAuthCallback) (service.OAuthOutcome, error)
@@ -48,24 +50,33 @@ type OAuthHandler struct {
 	users   *UserHandler
 	binding *cookie.OAuthBinding
 	webURL  string
-	log     *zap.Logger
+	// oidcName is OIDC_DISPLAY_NAME.
+	oidcName string
+	log      *zap.Logger
 }
 
 // NewOAuthHandler returns an OAuthHandler. users signs in the account a
 // hand-off names, two-factor included.
 func NewOAuthHandler(svc OAuthService, users *UserHandler, cfg *config.Config, log *zap.Logger) *OAuthHandler {
 	return &OAuthHandler{
-		svc:     svc,
-		users:   users,
-		binding: cookie.NewOAuthBinding(cfg.AppEnv),
-		webURL:  strings.TrimRight(cfg.AppWebURL, "/"),
-		log:     log,
+		svc:      svc,
+		users:    users,
+		binding:  cookie.NewOAuthBinding(cfg.AppEnv),
+		webURL:   strings.TrimRight(cfg.AppWebURL, "/"),
+		oidcName: cfg.OIDCDisplayName,
+		log:      log,
 	}
 }
 
-// Providers handles GET /auth/oauth/providers: the providers that are on.
+// Providers handles GET /auth/oauth/providers: the providers that are on,
+// the OpenID Connect provider's name, and whether single sign-on is
+// required.
 func (h *OAuthHandler) Providers(w http.ResponseWriter, _ *http.Request) {
-	response.Success(w, http.StatusOK, dto.OAuthProvidersResponse{Providers: h.svc.Providers()})
+	out := dto.OAuthProvidersResponse{Providers: h.svc.Providers(), SSORequired: h.svc.SSORequired()}
+	if slices.Contains(out.Providers, service.ProviderOIDC) {
+		out.OIDCName = h.oidcName
+	}
+	response.Success(w, http.StatusOK, out)
 }
 
 // Start handles GET /auth/oauth/{provider}: sends the browser to the
@@ -148,7 +159,9 @@ func (h *OAuthHandler) SignInMethods(w http.ResponseWriter, r *http.Request) {
 		a := &methods.Accounts[i]
 		accounts = append(accounts, dto.LinkedAccountResponse{Provider: a.Provider, Email: a.Email, LinkedAt: formatTime(a.CreatedAt)})
 	}
-	response.Success(w, http.StatusOK, dto.SignInMethodsResponse{HasPassword: methods.HasPassword, Accounts: accounts})
+	response.Success(w, http.StatusOK, dto.SignInMethodsResponse{
+		HasPassword: methods.HasPassword, Accounts: accounts, SSOLinkRequired: methods.LinkRequired,
+	})
 }
 
 // Link handles POST /auth/oauth/{provider}/link: the signed-in user links
@@ -236,6 +249,8 @@ var oauthErrorCodes = []struct {
 	{service.ErrSignupClosed, "signup_closed"},
 	{service.ErrSignupInviteRequired, "signup_invite_required"},
 	{service.ErrSignupDomainNotAllowed, "signup_domain_not_allowed"},
+	// Single sign-on is required here (ADR-072).
+	{service.ErrSSORequired, "sso_required"},
 }
 
 // redirectError sends the browser to the page for mode with the error's
@@ -266,7 +281,7 @@ func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, pro
 
 // knownProviders are the provider names echoed back to the web app; any
 // other path segment isn't.
-var knownProviders = map[string]struct{}{service.ProviderGoogle: {}, service.ProviderGitHub: {}}
+var knownProviders = map[string]struct{}{service.ProviderGoogle: {}, service.ProviderGitHub: {}, service.ProviderOIDC: {}}
 
 // withQuery adds key=value to path's query.
 func withQuery(path, key, value string) string {

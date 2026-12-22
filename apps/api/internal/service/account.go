@@ -36,6 +36,10 @@ const (
 // metaReason is the audit metadata key for why something ended.
 const metaReason = "reason"
 
+// metaFormat is the audit metadata key for the format something was written
+// or read in.
+const metaFormat = "format"
+
 // EmailChangeTTL is how long the link to confirm a new address works.
 const EmailChangeTTL = 24 * time.Hour
 

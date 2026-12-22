@@ -30,7 +30,7 @@ Success means: teams stop moving secrets through chat, email, and unencrypted sp
 - Daily use happens inside technical workflows: IDE side-panels, terminal splits, dense dashboards on large monitors. High information density is acceptable when organized.
 - Core loops: create/version/rotate secrets; request access → admin approval (optionally time-limited) → retrieve; share via link cross-org with optional password; review audit trails for compliance.
 - Recipients of share links are outside the product's accounts entirely — the share page is their only Vaultly surface.
-- Email carries approval workflow and team activity today; in-app notifications and live updates (server-sent events) come in Milestone 10.
+- Email carries approval workflow and team activity and an in-app notification center with email preferences per kind (Slice 10.1); live updates (server-sent events) come later in Milestone 10.
 - Early open-source stage: the marketing pages, onboarding and share pages are first-impression surfaces for teams and operators with no prior trust in the product.
 
 ## Capabilities and Constraints

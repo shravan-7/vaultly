@@ -13,14 +13,87 @@ refuses a tag without one.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+**Breaking configuration changes:** none. Migration 000044 adds the
+notification tables, 000045 the webhook tables, 000046 their format and
+000047 the audit stream and its retention. 000048 indexes the audit log, which
+takes a while on a large one but holds nothing up, and 000049 closes a gap in
+the trash purge (Security, below). If you run
+`app-role.sql` yourself rather than through the Compose stack's `migrate`,
+run it again.
+
+### Added
+
+- Notification center (Slice 10.1, ADR-073): a bell in the app shows access
+  requests to review, decisions on your own, access and secrets about to
+  expire, invitations, role changes and two-factor resets, from every
+  workspace. Mark them read one by one or all at once; the worker deletes
+  them after 90 days.
+- Settings → Notifications: choose per kind whether it also comes by email.
+  All are on to start with; the two-factor reset email can't be turned off.
+- An email when your role in a workspace changes.
+- An invitation to an address that already has an account can be accepted
+  from the bell, without the emailed link.
+- Webhooks (Slice 10.2, ADR-074): owners and admins send a workspace's audit
+  events to their own URLs from Settings → Webhooks. Requests are signed as
+  in Standard Webhooks and never hold a secret's value; failed ones are
+  retried for about 11 hours, the latest are shown with the receiver's
+  answer, and a webhook failing for three days is turned off. They reach
+  only the public internet, over https, unless `WEBHOOK_ALLOWED_NETWORKS`
+  (new, optional) lists a private network. API: `/webhooks`; the
+  notification kind `webhook_disabled`.
+- Slack, Discord and Microsoft Teams (Slice 10.3, ADR-075): a webhook can
+  post events to a channel as messages. An access request links straight to
+  its review, in the right workspace. The Slack format suits Mattermost and
+  Rocket.Chat too. API: `format` on `/webhooks`.
+- Audit streaming (Slice 10.4, ADR-076): send every audit entry to a log
+  collector as JSON lines over HTTP or as syslog (RFC 5424) over TLS. New,
+  optional: `AUDIT_STREAM_URL`, `AUDIT_STREAM_HEADER`,
+  `AUDIT_STREAM_CA_FILE`.
+- Audit retention: `AUDIT_RETENTION_DAYS` (new, optional, at least 30) has
+  the worker delete older audit entries. By default they are kept forever,
+  as before.
+- Live updates (Slice 10.5, ADR-077): notifications and others' changes appear
+  in open pages by themselves, over server-sent events (`GET /events`).
+  `RATE_LIMIT_WS_CONNECTIONS` (default 10), unused until now, limits each
+  user's streams. Behind a proxy of your own, see SELF_HOSTING.md: one that
+  holds responses back leaves the app polling, as before.
+
+### Security
+
+- The app's database role could purge secrets from the trash sooner than a
+  day after they were trashed, by setting its session's time zone. It needed
+  the app's database credentials. Migration 000049 counts hours.
+
+### Fixed
+
+- Requests that hit an expired session at the same moment no longer refresh
+  it twice.
+
+## [0.4.0] - 2026-12-22
+
 **Breaking configuration changes:** none. Migration 000041 adds the
 `secure_note` secret type; migration 000042 makes the instance's oldest
-account its admin (see below). If you run `app-role.sql` yourself rather
+account its admin (see below); migration 000043 adds the `oidc` sign-in
+provider. If you run `app-role.sql` yourself rather
 than through the Compose stack's `migrate`, run it again: it grants the
 app the instance log's new function.
 
 ### Added
 
+- Single sign-on with any OpenID Connect provider (Slice 9.4, ADR-072):
+  Keycloak, Authentik, Okta, Entra ID and others, set with
+  `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and
+  `OIDC_DISPLAY_NAME` ("Continue with Acme SSO"), under the same rules as
+  Google. `OIDC_TRUST_EMAIL=true` accepts a provider that sends no
+  `email_verified` claim (Entra ID). `SSO_REQUIRED=true` makes new accounts
+  come through it and linked accounts sign in only through it; accounts not
+  linked yet are asked to link first, and the admin area lists them.
+  Instance admins keep their password. API: `oidc` as a provider;
+  `GET /auth/oauth/providers` gains `oidcName` and `ssoRequired`,
+  `GET /auth/oauth/accounts` gains `ssoLinkRequired`, and sign-in and
+  registration can answer `403 sso_required`.
 - Instance administration (Slice 9.3, ADR-071): the instance's first
   account is its admin, and admins make others (or the operator, with
   `migrate make-admin -email ...`). **Instance admin** in the sidebar lists
@@ -247,7 +320,9 @@ before this release):
   ADR-059).
 - Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/shravan-7/vaultly/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/shravan-7/vaultly/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/shravan-7/vaultly/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/shravan-7/vaultly/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/shravan-7/vaultly/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/shravan-7/vaultly/releases/tag/v0.1.0

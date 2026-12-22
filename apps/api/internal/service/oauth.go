@@ -16,8 +16,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// Sign in with a provider: Google (Slice 4.6, ADR-053) and GitHub (Slice
-// 4.7, ADR-054). The authorization-code flow runs with PKCE, a state and a
+// Sign in with a provider: Google (Slice 4.6, ADR-053), GitHub (Slice
+// 4.7, ADR-054) and any OpenID Connect provider (Slice 9.4, ADR-072). The authorization-code flow runs with PKCE, a state and a
 // nonce, all kept server-side, single-use and short-lived; the flow is also
 // bound to the browser that started it, so a callback link can't be
 // replayed in someone else's browser (login CSRF). Only the identity is
@@ -27,6 +27,9 @@ import (
 const (
 	ProviderGoogle = "google"
 	ProviderGitHub = "github"
+	// ProviderOIDC is the operator's OpenID Connect provider, named on
+	// screen by OIDC_DISPLAY_NAME.
+	ProviderOIDC = "oidc"
 )
 
 const (
@@ -45,6 +48,8 @@ const (
 	AccountEmailGoogleUnlinked AccountEmailKind = "google_unlinked"
 	AccountEmailGitHubLinked   AccountEmailKind = "github_linked"
 	AccountEmailGitHubUnlinked AccountEmailKind = "github_unlinked"
+	AccountEmailOIDCLinked     AccountEmailKind = "oidc_linked"
+	AccountEmailOIDCUnlinked   AccountEmailKind = "oidc_unlinked"
 )
 
 // linkNotices are each provider's linked and unlinked notices. It also
@@ -52,6 +57,7 @@ const (
 var linkNotices = map[string][2]AccountEmailKind{
 	ProviderGoogle: {AccountEmailGoogleLinked, AccountEmailGoogleUnlinked},
 	ProviderGitHub: {AccountEmailGitHubLinked, AccountEmailGitHubUnlinked},
+	ProviderOIDC:   {AccountEmailOIDCLinked, AccountEmailOIDCUnlinked},
 }
 
 var (
@@ -180,6 +186,9 @@ type OAuthDeps struct {
 	Log       *zap.Logger
 	// Signup decides who may sign up (ADR-056). Nil admits everyone.
 	Signup *SignupPolicy
+	// SSO holds accounts to single sign-on when it's required (ADR-072).
+	// Nil: off.
+	SSO *SSOPolicy
 }
 
 // OAuthService runs provider sign-in, linking and unlinking.
@@ -384,12 +393,8 @@ func checkCallback(flow *OAuthFlow, cb *OAuthCallback) error {
 // signInUser finds (or, for a new email, creates) the account an identity
 // signs in to. An existing account is never linked by email alone.
 func (s *OAuthService) signInUser(ctx context.Context, provider string, identity *OAuthIdentity) (User, error) {
-	linked, err := s.d.Accounts.GetOAuthAccount(ctx, provider, identity.Subject)
-	if err == nil {
-		return s.d.Users.GetUserByID(ctx, linked.UserID)
-	}
-	if !errors.Is(err, ErrUserNotFound) {
-		return User{}, err
+	if user, found, err := s.linkedUser(ctx, provider, identity.Subject); found || err != nil {
+		return user, err
 	}
 	switch _, lookupErr := s.d.Users.GetUserByEmail(ctx, identity.Email); {
 	case lookupErr == nil:
@@ -398,7 +403,10 @@ func (s *OAuthService) signInUser(ctx context.Context, provider string, identity
 		return User{}, lookupErr
 	}
 
-	var user User
+	var (
+		user User
+		err  error
+	)
 	create := func(ctx context.Context) error {
 		created, createErr := s.d.Accounts.CreateOAuthUser(ctx, identity.Email, strings.TrimSpace(identity.Name))
 		if createErr != nil {
@@ -410,8 +418,11 @@ func (s *OAuthService) signInUser(ctx context.Context, provider string, identity
 	if s.d.Signup != nil {
 		// A new account: the signup policy decides, as for a password
 		// registration (ADR-056).
-		err = s.d.Signup.Admit(ctx, identity.Email, create)
+		err = s.d.Signup.Admit(ctx, identity.Email, provider, create)
 	} else {
+		if ssoErr := s.d.SSO.CheckSignup(provider); ssoErr != nil {
+			return User{}, ssoErr
+		}
 		err = s.d.Tx.RunInTx(ctx, create)
 	}
 	switch {
@@ -427,6 +438,26 @@ func (s *OAuthService) signInUser(ctx context.Context, provider string, identity
 		return User{}, err
 	}
 	return user, nil
+}
+
+// linkedUser returns the account an identity is linked to, if any, once
+// single sign-on allows it to sign in this way (ADR-072).
+func (s *OAuthService) linkedUser(ctx context.Context, provider, subject string) (User, bool, error) {
+	linked, err := s.d.Accounts.GetOAuthAccount(ctx, provider, subject)
+	if errors.Is(err, ErrUserNotFound) {
+		return User{}, false, nil
+	}
+	if err != nil {
+		return User{}, false, err
+	}
+	user, err := s.d.Users.GetUserByID(ctx, linked.UserID)
+	if err != nil {
+		return User{}, true, err
+	}
+	if err := s.d.SSO.CheckSignIn(ctx, &user, provider); err != nil {
+		return User{}, true, err
+	}
+	return user, true, nil
 }
 
 // link links identity to the flow's account, and tells its owner. The
@@ -480,6 +511,14 @@ func (s *OAuthService) Complete(ctx context.Context, code, binding string) (User
 type SignInMethods struct {
 	HasPassword bool
 	Accounts    []OAuthAccount
+	// LinkRequired: single sign-on is required and the account isn't
+	// linked to it yet (never an instance admin).
+	LinkRequired bool
+}
+
+// SSORequired reports whether single sign-on is required (ADR-072).
+func (s *OAuthService) SSORequired() bool {
+	return s.d.SSO.Required()
 }
 
 // SignInMethods lists the account's password (whether it has one) and
@@ -493,7 +532,11 @@ func (s *OAuthService) SignInMethods(ctx context.Context, userID uuid.UUID) (Sig
 	if err != nil {
 		return SignInMethods{}, err
 	}
-	return SignInMethods{HasPassword: user.HasPassword(), Accounts: accounts}, nil
+	linkRequired, err := s.d.SSO.LinkRequired(ctx, &user)
+	if err != nil {
+		return SignInMethods{}, err
+	}
+	return SignInMethods{HasPassword: user.HasPassword(), Accounts: accounts, LinkRequired: linkRequired}, nil
 }
 
 // Unlink removes the account's link to provider. It's refused when it
@@ -519,6 +562,9 @@ func (s *OAuthService) Unlink(ctx context.Context, userID uuid.UUID, provider st
 		if !hasPassword && len(accounts) == 1 {
 			return ErrOAuthLastSignInMethod
 		}
+		if ssoErr := s.ssoKeepsLink(ctx, userID, provider); ssoErr != nil {
+			return ssoErr
+		}
 		_, err = s.d.Accounts.DeleteOAuthAccount(ctx, userID, provider)
 		return err
 	})
@@ -527,6 +573,23 @@ func (s *OAuthService) Unlink(ctx context.Context, userID uuid.UUID, provider st
 	}
 	if user, getErr := s.d.Users.GetUserByID(ctx, userID); getErr == nil {
 		s.notify(ctx, linkNotices[provider][1], &user)
+	}
+	return nil
+}
+
+// ssoKeepsLink refuses to unlink the OpenID Connect provider while single
+// sign-on is required, except for an instance admin: unlinking would put
+// the password back in reach (ADR-072).
+func (s *OAuthService) ssoKeepsLink(ctx context.Context, userID uuid.UUID, provider string) error {
+	if provider != ProviderOIDC || !s.d.SSO.Required() {
+		return nil
+	}
+	user, err := s.d.Users.GetUserByID(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !user.IsInstanceAdmin {
+		return ErrSSORequired
 	}
 	return nil
 }

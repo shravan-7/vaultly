@@ -22,6 +22,8 @@ type InviteService interface {
 	Cancel(ctx context.Context, userID, workspaceID, inviteID uuid.UUID) error
 	Inspect(ctx context.Context, userID uuid.UUID, token string) (service.InviteView, error)
 	Accept(ctx context.Context, userID uuid.UUID, token string) (service.Membership, error)
+	InspectByID(ctx context.Context, userID, inviteID uuid.UUID) (service.InviteView, error)
+	AcceptByID(ctx context.Context, userID, inviteID uuid.UUID) (service.Membership, error)
 }
 
 // InviteHandler serves workspace invitations (Slice 2.5, ADR-043): the
@@ -133,8 +135,24 @@ func (h *InviteHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusOK, map[string]string{messageKey: "Invite canceled."})
 }
 
-// Inspect handles POST /invites/inspect: what the link offers the signed-in
-// user.
+// byTokenOrID runs byToken with the request's token, or byID with its invite
+// id when there's no token.
+func byTokenOrID[T any](ctx context.Context, userID uuid.UUID, req *dto.InviteTokenRequest,
+	byToken func(context.Context, uuid.UUID, string) (T, error), byID func(ctx context.Context, userID, inviteID uuid.UUID) (T, error),
+) (T, error) {
+	if req.Token != "" {
+		return byToken(ctx, userID, req.Token)
+	}
+	id, err := uuid.Parse(req.InviteID)
+	if err != nil {
+		var none T
+		return none, service.ErrInviteNotFound
+	}
+	return byID(ctx, userID, id)
+}
+
+// Inspect handles POST /invites/inspect: what the invite offers the
+// signed-in user.
 func (h *InviteHandler) Inspect(w http.ResponseWriter, r *http.Request) {
 	userID, ok := currentUser(w, r)
 	if !ok {
@@ -144,7 +162,7 @@ func (h *InviteHandler) Inspect(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	v, err := h.invites.Inspect(r.Context(), userID, req.Token)
+	v, err := byTokenOrID(r.Context(), userID, &req, h.invites.Inspect, h.invites.InspectByID)
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to open the invite."))
 		return
@@ -165,7 +183,7 @@ func (h *InviteHandler) Accept(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	m, err := h.invites.Accept(r.Context(), userID, req.Token)
+	m, err := byTokenOrID(r.Context(), userID, &req, h.invites.Accept, h.invites.AcceptByID)
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to accept the invite."))
 		return

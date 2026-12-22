@@ -29,7 +29,7 @@ function viewsText(l: Pick<ShareLinkDetail, "viewCount" | "maxViews">): string {
  * creator's alone: the public page never shows anything about viewers.
  */
 export function ShareLinkSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const { data, isPending, isError, refetch } = useShareLinkDetail(id);
+  const { data, isPending, isLoadingError, refetch } = useShareLinkDetail(id);
   return (
     <Modal
       open={!!id}
@@ -40,7 +40,7 @@ export function ShareLinkSheet({ id, onClose }: { id: string | null; onClose: ()
     >
       {isPending ? (
         <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
-      ) : isError ? (
+      ) : isLoadingError ? (
         <LoadError what="this share link" onRetry={() => void refetch()} />
       ) : (
         // Keyed by link, so older pages loaded for one never show under another.

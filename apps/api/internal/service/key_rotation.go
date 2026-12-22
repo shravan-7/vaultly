@@ -27,6 +27,20 @@ type SealedTOTP struct {
 	Secret, Pending *string
 }
 
+// SealedWebhook is a webhook's sealed URL and signing secret, for rotation.
+type SealedWebhook struct {
+	ID        uuid.UUID
+	ConfigEnc string
+}
+
+// StaleValues counts what is still sealed with old keys.
+type StaleValues struct {
+	Versions, TOTP, Webhooks int64
+}
+
+// Total is all of it.
+func (v StaleValues) Total() int64 { return v.Versions + v.TOTP + v.Webhooks }
+
 // KeyRotationStore reads values sealed with another key than the active one
 // and writes them back re-encrypted. activePrefix is crypto.Prefix of the
 // active key; a value that starts with it is current. Writes are
@@ -42,6 +56,10 @@ type KeyRotationStore interface {
 	CountStaleTOTP(ctx context.Context, activePrefix string) (int64, error)
 	ListStaleTOTP(ctx context.Context, activePrefix string, after uuid.UUID, limit int) ([]SealedTOTP, error)
 	ReencryptTOTP(ctx context.Context, old, updated SealedTOTP) (bool, error)
+
+	CountStaleWebhooks(ctx context.Context, activePrefix string) (int64, error)
+	ListStaleWebhooks(ctx context.Context, activePrefix string, after uuid.UUID, limit int) ([]SealedWebhook, error)
+	ReencryptWebhook(ctx context.Context, id uuid.UUID, oldEnc, newEnc string) (bool, error)
 }
 
 // RotationProgress reports one kind of value: how many were stale when the
@@ -75,58 +93,77 @@ func NewKeyRotation(store KeyRotationStore, tx Transactor, ring *crypto.KeyRing,
 }
 
 // Stale counts the values still sealed with another key than the active one.
-func (k *KeyRotation) Stale(ctx context.Context) (versions, totp int64, err error) {
-	versions, err = k.store.CountStaleVersions(ctx, k.versionPrefix())
-	if err != nil {
-		return 0, 0, fmt.Errorf("count stale versions: %w", err)
+func (k *KeyRotation) Stale(ctx context.Context) (StaleValues, error) {
+	var v StaleValues
+	var err error
+	if v.Versions, err = k.store.CountStaleVersions(ctx, k.versionPrefix()); err != nil {
+		return StaleValues{}, fmt.Errorf("count stale versions: %w", err)
 	}
-	totp, err = k.store.CountStaleTOTP(ctx, crypto.Prefix(k.ring.Active()))
-	if err != nil {
-		return 0, 0, fmt.Errorf("count stale TOTP secrets: %w", err)
+	if v.TOTP, err = k.store.CountStaleTOTP(ctx, k.prefix()); err != nil {
+		return StaleValues{}, fmt.Errorf("count stale TOTP secrets: %w", err)
 	}
-	return versions, totp, nil
+	if v.Webhooks, err = k.store.CountStaleWebhooks(ctx, k.prefix()); err != nil {
+		return StaleValues{}, fmt.Errorf("count stale webhooks: %w", err)
+	}
+	return v, nil
 }
 
 // Run re-encrypts every stale value, calling report after each batch. It
 // stops at the first value that can't be re-encrypted, or when ctx ends;
 // what it finished stays finished.
 func (k *KeyRotation) Run(ctx context.Context, report func(RotationProgress)) error {
-	if err := k.runVersions(ctx, report); err != nil {
+	stale, err := k.Stale(ctx)
+	if err != nil {
 		return err
 	}
-	return k.runTOTP(ctx, report)
-}
-
-func (k *KeyRotation) versionPrefix() string {
-	return sealedV2Prefix + crypto.Prefix(k.ring.Active())
-}
-
-func (k *KeyRotation) runVersions(ctx context.Context, report func(RotationProgress)) error {
-	prefix := k.versionPrefix()
-	total, err := k.store.CountStaleVersions(ctx, prefix)
-	if err != nil {
-		return fmt.Errorf("count stale versions: %w", err)
+	if err := rotateKind(ctx, k, "secret versions", stale.Versions, report, func(ctx context.Context, after uuid.UUID) ([]SealedVersion, error) {
+		return k.store.ListStaleVersions(ctx, k.versionPrefix(), after, k.batch)
+	}, func(v *SealedVersion) uuid.UUID { return v.ID }, k.versionBatch); err != nil {
+		return err
 	}
-	p := RotationProgress{Kind: "secret versions", Total: total}
+	if err := rotateKind(ctx, k, "TOTP secrets", stale.TOTP, report, func(ctx context.Context, after uuid.UUID) ([]SealedTOTP, error) {
+		return k.store.ListStaleTOTP(ctx, k.prefix(), after, k.batch)
+	}, func(t *SealedTOTP) uuid.UUID { return t.UserID }, k.totpBatch); err != nil {
+		return err
+	}
+	return rotateKind(ctx, k, "webhooks", stale.Webhooks, report, func(ctx context.Context, after uuid.UUID) ([]SealedWebhook, error) {
+		return k.store.ListStaleWebhooks(ctx, k.prefix(), after, k.batch)
+	}, func(w *SealedWebhook) uuid.UUID { return w.ID }, k.webhookBatch)
+}
+
+// rotateKind re-encrypts one kind of value, a transaction per batch, in id
+// order, reporting after each.
+func rotateKind[T any](
+	ctx context.Context, k *KeyRotation, kind string, total int64, report func(RotationProgress),
+	list func(ctx context.Context, after uuid.UUID) ([]T, error), id func(*T) uuid.UUID,
+	reseal func(ctx context.Context, rows []T, p *RotationProgress) error,
+) error {
+	p := RotationProgress{Kind: kind, Total: total}
 	after := uuid.Nil
 	for {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		rows, listErr := k.store.ListStaleVersions(ctx, prefix, after, k.batch)
-		if listErr != nil {
-			return fmt.Errorf("list stale versions: %w", listErr)
+		rows, err := list(ctx, after)
+		if err != nil {
+			return fmt.Errorf("list stale %s: %w", kind, err)
 		}
 		if len(rows) == 0 {
 			report(p)
 			return nil
 		}
-		if txErr := k.tx.RunInTx(ctx, func(ctx context.Context) error { return k.versionBatch(ctx, rows, &p) }); txErr != nil {
-			return txErr
+		if err := k.tx.RunInTx(ctx, func(ctx context.Context) error { return reseal(ctx, rows, &p) }); err != nil {
+			return err
 		}
-		after = rows[len(rows)-1].ID
+		after = id(&rows[len(rows)-1])
 		report(p)
 	}
+}
+
+func (k *KeyRotation) prefix() string { return crypto.Prefix(k.ring.Active()) }
+
+func (k *KeyRotation) versionPrefix() string {
+	return sealedV2Prefix + k.prefix()
 }
 
 // versionBatch re-encrypts one batch of versions, in the caller's
@@ -164,34 +201,6 @@ func (k *KeyRotation) resealVersion(r *SealedVersion) (string, error) {
 	return sealedV2Prefix + sealed, nil
 }
 
-func (k *KeyRotation) runTOTP(ctx context.Context, report func(RotationProgress)) error {
-	prefix := crypto.Prefix(k.ring.Active())
-	total, err := k.store.CountStaleTOTP(ctx, prefix)
-	if err != nil {
-		return fmt.Errorf("count stale TOTP secrets: %w", err)
-	}
-	p := RotationProgress{Kind: "TOTP secrets", Total: total}
-	after := uuid.Nil
-	for {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return ctxErr
-		}
-		rows, listErr := k.store.ListStaleTOTP(ctx, prefix, after, k.batch)
-		if listErr != nil {
-			return fmt.Errorf("list stale TOTP secrets: %w", listErr)
-		}
-		if len(rows) == 0 {
-			report(p)
-			return nil
-		}
-		if txErr := k.tx.RunInTx(ctx, func(ctx context.Context) error { return k.totpBatch(ctx, rows, &p) }); txErr != nil {
-			return txErr
-		}
-		after = rows[len(rows)-1].UserID
-		report(p)
-	}
-}
-
 // totpBatch re-encrypts one batch of TOTP secrets, in the caller's
 // transaction.
 func (k *KeyRotation) totpBatch(ctx context.Context, rows []SealedTOTP, p *RotationProgress) error {
@@ -222,6 +231,24 @@ func (k *KeyRotation) resealTOTP(r SealedTOTP) (SealedTOTP, error) {
 		*v.out = &sealed
 	}
 	return out, nil
+}
+
+// webhookBatch re-encrypts one batch of webhooks, in the caller's
+// transaction.
+func (k *KeyRotation) webhookBatch(ctx context.Context, rows []SealedWebhook, p *RotationProgress) error {
+	for i := range rows {
+		r := &rows[i]
+		updated, _, err := k.ring.Reseal(r.ConfigEnc, webhookAAD(r.ID))
+		if err != nil {
+			return fmt.Errorf("%w: webhook %s: %w", ErrRotationValue, r.ID, err)
+		}
+		ok, err := k.store.ReencryptWebhook(ctx, r.ID, r.ConfigEnc, updated)
+		if err != nil {
+			return fmt.Errorf("re-encrypt webhook %s: %w", r.ID, err)
+		}
+		countRow(p, ok)
+	}
+	return nil
 }
 
 func countRow(p *RotationProgress, ok bool) {

@@ -87,6 +87,29 @@ func (s *keyRotationStore) ReencryptTOTP(ctx context.Context, old, updated servi
 	return n == 1, err
 }
 
+func (s *keyRotationStore) CountStaleWebhooks(ctx context.Context, activePrefix string) (int64, error) {
+	return s.queries(ctx).CountStaleWebhookConfigs(ctx, activePrefix)
+}
+
+func (s *keyRotationStore) ListStaleWebhooks(ctx context.Context, activePrefix string, after uuid.UUID, limit int) ([]service.SealedWebhook, error) {
+	rows, err := s.queries(ctx).ListStaleWebhookConfigs(ctx, sqlc.ListStaleWebhookConfigsParams{
+		ActivePrefix: activePrefix, AfterID: toPgUUID(after), BatchSize: clampInt32(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.SealedWebhook, len(rows))
+	for i := range rows {
+		out[i] = service.SealedWebhook{ID: uuid.UUID(rows[i].ID.Bytes), ConfigEnc: rows[i].ConfigEnc}
+	}
+	return out, nil
+}
+
+func (s *keyRotationStore) ReencryptWebhook(ctx context.Context, id uuid.UUID, oldEnc, newEnc string) (bool, error) {
+	n, err := s.queries(ctx).ReencryptWebhookConfig(ctx, sqlc.ReencryptWebhookConfigParams{ID: toPgUUID(id), OldEnc: oldEnc, NewEnc: newEnc})
+	return n == 1, err
+}
+
 func textPtr(t pgtype.Text) *string {
 	if !t.Valid {
 		return nil

@@ -58,6 +58,9 @@ const (
 	ResourceVaultAccess = "vault_access"
 )
 
+// systemActor is the actor_email of what Vaultly does by itself.
+const systemActor = "system"
+
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
 	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
@@ -72,6 +75,7 @@ var AuditActions = []string{
 	AuditUserPasswordChanged, AuditUserNameChanged, AuditUserEmailChanged, AuditUserDeleted, AuditUserTwoFactorReset,
 	AuditServiceAccountCreated, AuditServiceAccountRenamed, AuditServiceAccountRoleChanged, AuditServiceAccountDeleted,
 	AuditServiceAccountTokenCreated, AuditServiceAccountTokenRevoked,
+	AuditWebhookCreated, AuditWebhookUpdated, AuditWebhookDeleted, AuditWebhookSecretRotated, AuditWebhookDisabled,
 }
 
 // ErrInvalidAuditCursor: the pagination cursor isn't one this API issued.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { NOTIFICATIONS_KEY } from "@/lib/notifications/hooks";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { accessRequestService, type AccessRequestListParams } from "@/services/access-requests";
@@ -24,8 +25,8 @@ export function useAccessRequests(params: AccessRequestListParams, enabled = tru
 }
 
 /**
- * Refresh requests, and what a decision changes: vaults (access) and the
- * workspace list (its counts).
+ * Refresh requests, and what a decision changes: vaults (access), the
+ * workspace list (its counts) and the bell (nothing left to review).
  */
 function useInvalidateRequests() {
   const queryClient = useQueryClient();
@@ -37,6 +38,7 @@ function useInvalidateRequests() {
       }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "vaults") }),
       queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
     ]);
   };
 }

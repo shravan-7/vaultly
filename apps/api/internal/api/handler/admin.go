@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,7 @@ import (
 // satisfies it.
 type InstanceAdmin interface {
 	IsAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
-	ListUsers(ctx context.Context, adminID uuid.UUID, q string, page int) (service.InstanceUserPage, error)
+	ListUsers(ctx context.Context, adminID uuid.UUID, filter service.InstanceUserFilter, page int) (service.InstanceUserPage, error)
 	ListAudit(ctx context.Context, adminID uuid.UUID, before *service.InstanceAuditCursor) ([]service.InstanceAuditEntry, error)
 	SetDisabled(ctx context.Context, adminID, userID uuid.UUID, disabled bool) error
 	SetAdmin(ctx context.Context, adminID, userID uuid.UUID, admin bool) error
@@ -96,7 +97,7 @@ func (h *AdminHandler) fail(w http.ResponseWriter, err error) {
 	response.Error(w, httperr.FromService(err, "Something went wrong."))
 }
 
-// ListUsers handles GET /admin/users?q=&page=.
+// ListUsers handles GET /admin/users?q=&page=&sso=unlinked.
 func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	adminID, ok := caller(w, r)
 	if !ok {
@@ -115,7 +116,8 @@ func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperrors.ValidationError("The search is too long.", "q"))
 		return
 	}
-	res, err := h.admin.ListUsers(r.Context(), adminID, q, page)
+	filter := service.InstanceUserFilter{Q: q, SSOUnlinked: r.URL.Query().Get("sso") == "unlinked"}
+	res, err := h.admin.ListUsers(r.Context(), adminID, filter, page)
 	if err != nil {
 		h.fail(w, err)
 		return
@@ -333,6 +335,18 @@ func jobHealth(j *jobs.Health) dto.JobHealthResponse {
 	return out
 }
 
+// auditStreamKind says how the audit log is streamed, never where: the URL
+// may hold a token.
+func auditStreamKind(rawURL string) string {
+	if rawURL == "" {
+		return "off"
+	}
+	if u, err := url.Parse(rawURL); err == nil && u.Scheme == config.SchemeSyslogTLS {
+		return "syslog"
+	}
+	return "http"
+}
+
 // InstanceSettings is the configuration the admin area shows: an
 // allowlist of settings that say nothing secret. No key, password, token,
 // client secret or connection string is read here.
@@ -344,6 +358,9 @@ func InstanceSettings(cfg *config.Config, version string) dto.InstanceSettingsRe
 	if cfg.GitHubEnabled() {
 		providers = append(providers, "github")
 	}
+	if cfg.OIDCEnabled() {
+		providers = append(providers, "oidc")
+	}
 	domains := cfg.SignupAllowedDomains
 	if domains == nil {
 		domains = []string{}
@@ -352,12 +369,21 @@ func InstanceSettings(cfg *config.Config, version string) dto.InstanceSettingsRe
 		Version: version, WebURL: cfg.AppWebURL, SignupMode: cfg.SignupMode, SignupDomains: domains, SignInProviders: providers,
 		Mail:          dto.InstanceMailSettings{Driver: cfg.MailDriver, FromAddress: cfg.EmailFromAddress, FromName: cfg.EmailFromName},
 		ExportStorage: cfg.ExportStorage, TrashRetentionDays: cfg.TrashRetentionDays, MasterKeyID: cfg.VaultMasterKeyID,
+		AuditRetentionDays: cfg.AuditRetentionDays, AuditStream: auditStreamKind(cfg.AuditStreamURL),
 	}
 	if cfg.MailDriver == config.MailDriverSMTP {
 		out.Mail.SMTPServer = cfg.SMTPAddr
 	}
 	if cfg.ExportStorage == config.ExportStorageS3 {
 		out.ExportBucket = cfg.S3Bucket
+	}
+	if cfg.OIDCEnabled() {
+		// The issuer and client id are public: the provider's discovery
+		// document and every authorization URL show them.
+		out.OIDC = &dto.InstanceOIDCSettings{
+			Issuer: cfg.OIDCIssuerURL, ClientID: cfg.OIDCClientID, DisplayName: cfg.OIDCDisplayName,
+			TrustEmail: cfg.OIDCTrustEmail, SSORequired: cfg.SSORequired,
+		}
 	}
 	return out
 }

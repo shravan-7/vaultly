@@ -88,6 +88,8 @@ CREATE TYPE environment_tag AS ENUM ('production', 'staging', 'development', 'ot
 CREATE TYPE access_request_status AS ENUM ('pending', 'approved', 'rejected', 'expired');
 
 CREATE TYPE oauth_provider AS ENUM ('google', 'github');
+-- 000043 (Slice 9.4, ADR-072): the operator's OpenID Connect provider.
+ALTER TYPE oauth_provider ADD VALUE 'oidc';
 ```
 
 ---
@@ -155,7 +157,7 @@ Links a user to a sign-in identity at a provider (Slice 4.6, ADR-053). Matching 
 CREATE TABLE oauth_accounts (
     id                UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id           UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    provider          oauth_provider NOT NULL,          -- enum from 000002: google, github
+    provider          oauth_provider NOT NULL,          -- enum from 000002: google, github; oidc (000043)
     provider_user_id  TEXT        NOT NULL,             -- the provider's subject (stable)
     email             CITEXT      NOT NULL,             -- the identity's email when linked (display only)
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -762,7 +764,7 @@ A view is spent atomically (`UPDATE … SET view_count = view_count + 1 WHERE <v
 
 ### 4.13 audit_logs
 
-Append-only event log. Rows are never updated or deleted.
+Append-only event log. Rows are never updated, and deleted only by the operator's retention (`AUDIT_RETENTION_DAYS`, ADR-076).
 
 ```sql
 -- 000012_audit_logs.up.sql
@@ -802,12 +804,17 @@ CREATE INDEX audit_logs_resource_idx
 -- Filter by action type
 CREATE INDEX audit_logs_action_idx
     ON audit_logs (workspace_id, action);
+CREATE INDEX audit_logs_created_at_idx   -- the retention's purge (000048)
+    ON audit_logs (created_at);
 
 -- Append-only (ADR-035): a row trigger refuses UPDATE (except the users FK's
 -- own ON DELETE SET NULL of actor_id) and DELETE, a statement trigger refuses
 -- TRUNCATE, unless the transaction set vaultly.audit_purge = 'on' and both
 -- the current and the login role have the table owner's privileges
--- (migrations 000014, 000016).
+-- (migrations 000014, 000016). One more way in (000047): the owner's
+-- purge_audit_logs(older_than, batch_size), which vaultly_app may execute,
+-- deletes rows over 30 days (720 hours) old. The trigger tells it by current_user being
+-- the owner and pg_trigger_depth() = 1, which a cascade never has.
 CREATE TRIGGER audit_logs_no_update_delete
     BEFORE UPDATE OR DELETE ON audit_logs
     FOR EACH ROW EXECUTE FUNCTION audit_logs_append_only();
@@ -833,6 +840,24 @@ CREATE TABLE instance_audit_logs (
     target_email   TEXT,                   -- snapshot
     metadata       JSONB       NOT NULL DEFAULT '{}',
     created_at     TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+```
+
+### 4.13b audit_stream, audit_stream_queue
+
+What is still to be sent to the operator's log collector (Slice 10.4, ADR-076). While `audit_stream.enabled`, a trigger on `audit_logs` and `instance_audit_logs` queues each entry in its own transaction; the worker sends them in order and deletes them once the collector has them. The app role may read both tables and delete from the queue; it turns the stream on or off only with `set_audit_stream(boolean)`, an owner-defined `SECURITY DEFINER` function that records the change in `instance_audit_logs` and, when it's turned off, empties the queue but for that record.
+
+```sql
+-- 000047_audit_stream_retention.up.sql
+CREATE TABLE audit_stream (
+    only_row BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (only_row),
+    enabled  BOOLEAN NOT NULL DEFAULT FALSE
+);
+CREATE TABLE audit_stream_queue (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    audit_log_id    UUID REFERENCES audit_logs (id) ON DELETE CASCADE,
+    instance_log_id UUID REFERENCES instance_audit_logs (id) ON DELETE CASCADE,
+    CONSTRAINT audit_stream_queue_one_entry CHECK (num_nonnulls(audit_log_id, instance_log_id) = 1)
 );
 ```
 
@@ -915,6 +940,86 @@ CREATE TABLE service_account_tokens (
 - Neither is ever deleted by the app: an account is soft-deleted (with its `users` row, which keeps its name for the audit log), and a token is revoked.
 - `workspace_invites_role_chk` (000040) refuses `owner` and `reader`: nobody is invited as a reader.
 
+### 4.17 notifications and notification_preferences
+
+Slice 10.1, ADR-073. One row per person per event; which kinds they also want
+by email (no row: yes).
+
+```sql
+-- 000044_notifications.up.sql
+CREATE TABLE notifications (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    workspace_id UUID        REFERENCES workspaces (id) ON DELETE CASCADE,  -- NULL: about the account
+    kind         TEXT        NOT NULL,                       -- CHECK: the eight kinds
+    actor_id     UUID        REFERENCES users (id) ON DELETE SET NULL,  -- who did it; name and address are read from there
+    subject_id   UUID,                                       -- the request, invite, vault or secret
+    data         JSONB       NOT NULL DEFAULT '{}'::jsonb,   -- what the app shows; never a secret's value or label
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    read_at      TIMESTAMPTZ
+);
+CREATE TABLE notification_preferences (
+    user_id    UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    kind       TEXT        NOT NULL,
+    email      BOOLEAN     NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, kind)
+);
+```
+
+The app role may DELETE from both: the worker purges notifications after 90
+days, leaving a workspace deletes its own, and deleting an account deletes
+its notifications and preferences.
+
+### 4.18 webhooks and webhook_deliveries
+
+Slice 10.2, ADR-074. Where a workspace's audit events are sent, and each
+event's delivery.
+
+```sql
+-- 000045_webhooks.up.sql
+CREATE TABLE webhooks (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id    UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    name            TEXT        NOT NULL,
+    format          TEXT        NOT NULL DEFAULT 'json',  -- json, slack, discord, teams (000046, Slice 10.3)
+    host            TEXT        NOT NULL,              -- what's shown of the URL
+    config_enc      TEXT        NOT NULL,              -- the URL and signing secret, sealed with the master key
+    events          TEXT[]      NOT NULL,              -- audit actions
+    enabled         BOOLEAN     NOT NULL DEFAULT true,
+    disabled_reason TEXT,                              -- failing or gone; NULL when a person turned it off
+    failing_since   TIMESTAMPTZ,                       -- first failure since the last success
+    url_version     INT         NOT NULL DEFAULT 1,    -- goes up when the URL changes
+    created_by      UUID        REFERENCES users (id) ON DELETE SET NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at      TIMESTAMPTZ
+);
+CREATE TABLE webhook_deliveries (
+    id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    webhook_id      UUID        NOT NULL REFERENCES webhooks (id) ON DELETE CASCADE,
+    audit_log_id    UUID        REFERENCES audit_logs (id) ON DELETE CASCADE,  -- NULL: a test
+    event           TEXT        NOT NULL,
+    status          TEXT        NOT NULL DEFAULT 'pending',  -- pending, delivered, failed
+    attempts        INT         NOT NULL DEFAULT 0,
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    claimed_until   TIMESTAMPTZ,                             -- a worker is sending it, until then at most
+    last_attempt_at TIMESTAMPTZ,
+    response_status INT,
+    response_body   TEXT,                                    -- its first 1,024 bytes
+    error           TEXT,
+    duration_ms     INT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+```
+
+`audit_logs_queue_webhooks` (`AFTER INSERT ON audit_logs`) inserts a delivery
+for every enabled webhook of the workspace that chose the action, unless the
+workspace is deleted (its deletion is still sent). Because of the foreign
+key, emptying `audit_logs` by hand takes `TRUNCATE … CASCADE`. The app
+role may DELETE from both: the worker purges deliveries, and webhooks
+deleted, after 30 days.
+
 ---
 
 ## 5. Materialized View
@@ -962,6 +1067,17 @@ never built; plans were dropped by ADR-056.
 | audit_logs            | `audit_logs_actor_id_idx`                | `workspace_id, actor_id`                             | B-tree | Filter by actor        |
 | audit_logs            | `audit_logs_resource_idx`                | `workspace_id, resource_type, resource_id`           | B-tree | Filter by resource     |
 | audit_logs            | `audit_logs_action_idx`                  | `workspace_id, action`                               | B-tree | Filter by action       |
+| notifications         | `notifications_user_idx`                 | `user_id, created_at DESC, id DESC`                  | B-tree | A person's newest      |
+| notifications         | `notifications_unread_idx`               | `user_id` WHERE unread                               | B-tree | Unread count           |
+| notifications         | `notifications_subject_idx`              | `subject_id` WHERE unread                            | B-tree | Settling               |
+| notifications         | `notifications_workspace_idx`            | `workspace_id` WHERE unread                          | B-tree | Settling a workspace's |
+| notifications         | `notifications_created_idx`              | `created_at`                                         | B-tree | Scheduled purge        |
+| webhooks              | `webhooks_workspace_idx`                 | `workspace_id` WHERE not deleted                     | B-tree | A workspace's webhooks |
+| webhook_deliveries    | `webhook_deliveries_due_idx`             | `webhook_id, next_attempt_at` WHERE pending          | B-tree | Claiming what's due    |
+| webhook_deliveries    | `webhook_deliveries_claimed_idx`         | `webhook_id` WHERE claimed                           | B-tree | Limits on what is on its way |
+| webhook_deliveries    | `webhook_deliveries_recent_idx`          | `webhook_id, created_at DESC, id DESC`               | B-tree | The latest shown       |
+| webhook_deliveries    | `webhook_deliveries_audit_idx`           | `audit_log_id`                                       | B-tree | Cascade                |
+| webhook_deliveries    | `webhook_deliveries_created_idx`         | `created_at`                                         | B-tree | Scheduled purge        |
 | workspace_usage       | `workspace_usage_pk`                     | `workspace_id`                                       | Unique | Concurrent refresh     |
 
 ---
@@ -986,6 +1102,13 @@ graph TD
     users --> share_links_created["share_links (created_by)"]
     users --> audit_logs_actor["audit_logs (actor_id) SET NULL"]
 
+    users --> notifications_user["notifications (user_id)"]
+    users --> notifications_actor["notifications (actor_id) SET NULL"]
+    users --> notification_preferences
+
+    workspaces --> notifications_ws["notifications (workspace_id)"]
+    workspaces --> webhooks_ws["webhooks (workspace_id)"]
+    webhooks_ws --> webhook_deliveries
     workspaces --> workspace_memberships_ws["workspace_memberships (workspace_id)"]
     workspaces --> workspace_invites_ws["workspace_invites (workspace_id)"]
     workspaces --> vaults_ws["vaults (workspace_id)"]

@@ -103,7 +103,7 @@ func TestAudit_VaultAndWorkspaceEvents(t *testing.T) {
 	_, err = workspaces.Rename(ctx, owner, ws.ID, "Acme 2")
 	require.NoError(t, err)
 
-	vaults := service.NewVaultService(mock.NewVaultStore(), audit, tx)
+	vaults := service.NewVaultService(mock.NewVaultStore(), audit, tx, nil)
 	v, err := vaults.Create(ctx, ws.ID, owner, service.VaultInput{Name: "Prod"})
 	require.NoError(t, err)
 	name := "Production"

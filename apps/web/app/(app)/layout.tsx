@@ -1,11 +1,15 @@
+import { Suspense } from "react";
 import { ReverifyDialog } from "@/components/account/reverify-dialog";
 import { SessionBootstrap } from "@/components/auth/session-bootstrap";
+import { SsoLinkGate } from "@/components/account/sso-link-gate";
 import { TwoFactorGate } from "@/components/account/two-factor-gate";
 import { VerificationGate } from "@/components/account/verification-gate";
 import { CommandPalette } from "@/components/app/command-palette";
+import { LiveUpdates } from "@/components/app/live-updates";
 import { Sidebar } from "@/components/app/sidebar";
 import { Toaster } from "@/components/app/toast";
 import { TopBar } from "@/components/app/top-bar";
+import { WorkspaceFromLink } from "@/components/app/workspace-from-link";
 import { SourceUrlProvider } from "@/components/site-context";
 import { getSourceUrl } from "@/lib/site-server";
 
@@ -47,16 +51,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
  free. */}
         <Toaster />
         <SessionBootstrap />
+        <Suspense>
+          <WorkspaceFromLink />
+        </Suspense>
+        <LiveUpdates />
         <div className="flex">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar />
             <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
-              {/* Workspaces need a verified email (Slice 4.1), and owners and
+              {/* Single sign-on linked first when it's required (Slice 9.4).
+ Workspaces need a verified email (Slice 4.1), and owners and
  admins a second factor (Slice 4.5). */}
-              <VerificationGate>
-                <TwoFactorGate>{children}</TwoFactorGate>
-              </VerificationGate>
+              <SsoLinkGate>
+                <VerificationGate>
+                  <TwoFactorGate>{children}</TwoFactorGate>
+                </VerificationGate>
+              </SsoLinkGate>
             </main>
           </div>
         </div>

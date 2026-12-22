@@ -49,11 +49,14 @@ instance holds.
 
 **Accounts and audit**
 
-- Email and password (Argon2id), Google and GitHub sign-in
+- Email and password (Argon2id), Google and GitHub sign-in, and single sign-on with any OpenID Connect provider (optionally required)
 - Two-factor authentication by authenticator app or email code, mandatory for
   owners and admins
 - Rotating refresh tokens and session management
-- An append-only audit log, enforced by the database
+- An append-only audit log, enforced by the database, that can be streamed to
+  a SIEM (JSON lines or syslog) and given a retention
+- The events you choose in Slack, Discord or Microsoft Teams, or sent to
+  your own systems as signed webhooks
 
 **Scripts, CI and the terminal**
 
@@ -97,10 +100,10 @@ worker sends email and runs scheduled jobs
 On a machine with Docker and a domain pointing at it:
 
 ```bash
-git clone --branch v0.3.0 https://github.com/shravan-7/vaultly.git
+git clone --branch v0.5.0 https://github.com/shravan-7/vaultly.git
 cd vaultly/deploy
 ./init-env.sh vault.example.com   # writes .env with new keys
-# in .env: set VAULTLY_VERSION=0.3.0, and your email settings
+# in .env: set VAULTLY_VERSION=0.5.0, and your email settings
 docker compose pull && docker compose up -d
 ```
 

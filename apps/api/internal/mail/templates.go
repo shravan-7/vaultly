@@ -21,10 +21,13 @@ const (
 	TemplateTwoFactorDisabled Template = "two_factor_disabled"
 	TemplateTwoFactorCode     Template = "two_factor_code"
 	// Sign-in method notices (Slice 4.6).
-	TemplateGoogleLinked    Template = "google_linked"
-	TemplateGoogleUnlinked  Template = "google_unlinked"
-	TemplateGitHubLinked    Template = "github_linked"
-	TemplateGitHubUnlinked  Template = "github_unlinked"
+	TemplateGoogleLinked   Template = "google_linked"
+	TemplateGoogleUnlinked Template = "google_unlinked"
+	TemplateGitHubLinked   Template = "github_linked"
+	TemplateGitHubUnlinked Template = "github_unlinked"
+	// Single sign-on (Slice 9.4).
+	TemplateOIDCLinked      Template = "oidc_linked"
+	TemplateOIDCUnlinked    Template = "oidc_unlinked"
 	TemplatePasswordReset   Template = "password_reset"
 	TemplatePasswordChanged Template = "password_changed"
 	TemplateWorkspaceInvite Template = "workspace_invite"
@@ -46,6 +49,12 @@ const (
 	// Grant expiry (Slice 3.3).
 	TemplateAccessEnding Template = "access_ending"
 	TemplateAccessEnded  Template = "access_ended"
+
+	// Someone's role in a workspace changed (Slice 10.1).
+	TemplateRoleChanged Template = "role_changed"
+
+	// A webhook that kept failing was turned off (Slice 10.2).
+	TemplateWebhookDisabled Template = "webhook_disabled"
 
 	// A share link was opened (Slice 5.1).
 	TemplateShareOpened Template = "share_opened"
@@ -78,6 +87,8 @@ var subjects = map[Template]string{
 	TemplateGoogleUnlinked:       "Google was unlinked from your Vaultly account",
 	TemplateGitHubLinked:         "GitHub was linked to your Vaultly account",
 	TemplateGitHubUnlinked:       "GitHub was unlinked from your Vaultly account",
+	TemplateOIDCLinked:           "Single sign-on was linked to your Vaultly account",
+	TemplateOIDCUnlinked:         "Single sign-on was unlinked from your Vaultly account",
 	// No code in the subject: it would show on a locked phone screen.
 	TemplateTwoFactorCode: "Your Vaultly verification code",
 	// Fixed, like every subject: no user-written text goes in a header.
@@ -87,6 +98,8 @@ var subjects = map[Template]string{
 	TemplateAccessRejected:  "Your Vaultly access request was declined",
 	TemplateAccessEnding:    "Your access to a Vaultly vault ends soon",
 	TemplateAccessEnded:     "Your access to a Vaultly vault has ended",
+	TemplateRoleChanged:     "Your role in a Vaultly workspace changed",
+	TemplateWebhookDisabled: "A Vaultly webhook was turned off",
 	// Fixed, like every subject: the secret's label stays out of headers.
 	TemplateShareOpened: "A Vaultly share link you made was opened",
 	// No label in the subject or body: labels are sensitive (ADR-046 §6).
@@ -125,6 +138,10 @@ type Data struct {
 	InviterEmail  string `json:"inviterEmail,omitempty"`
 	WorkspaceName string `json:"workspaceName,omitempty"`
 	Role          string `json:"role,omitempty"`
+	// Role changes: the role Role replaced.
+	PreviousRole string `json:"previousRole,omitempty"`
+	// A webhook turned off: its name, given by the workspace's admins.
+	WebhookName string `json:"webhookName,omitempty"`
 
 	// Access requests: the vault asked for (named by the workspace's
 	// admins), who asked (a verified address), until when an approval

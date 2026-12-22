@@ -1,0 +1,9 @@
+Hi,
+
+The webhook "Deploys <prod>" in the workspace "Acme & Co" stopped accepting deliveries, so Vaultly turned it off. Events since then haven't been sent to it. Check its latest deliveries, fix the receiver, then turn it on again.
+
+See the webhook:
+https://app.vaultly.test/verify-email#token=abc123
+
+--
+Vaultly. We never ask for your password by email.

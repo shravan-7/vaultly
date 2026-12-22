@@ -5,10 +5,15 @@ import (
 	"fmt"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
@@ -34,7 +39,7 @@ var (
 	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
-	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM, RATE_LIMIT_USER_RPM, RATE_LIMIT_TOKEN_RPM and RATE_LIMIT_TOKEN_FAIL_RPM must be at least 1")
+	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM, RATE_LIMIT_USER_RPM, RATE_LIMIT_TOKEN_RPM, RATE_LIMIT_TOKEN_FAIL_RPM and RATE_LIMIT_WS_CONNECTIONS must be at least 1")
 	errInvalidLoginLockout    = errors.New("LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
 	errInvalidArgon2Params    = errors.New("ARGON2_* params out of range: memory 1–1048576 KiB, iterations 1–10, parallelism 1–16")
@@ -47,6 +52,11 @@ var (
 	errInvalidSMTPAddr        = errors.New("SMTP_ADDR must be host:port")
 	errInvalidSignupMode      = errors.New("SIGNUP_MODE must be one of: open, invite, closed")
 	errInvalidSignupDomain    = errors.New("SIGNUP_ALLOWED_DOMAINS must be a comma-separated list of domains, e.g. example.com,example.org")
+	errInvalidAuditRetention  = errors.New("AUDIT_RETENTION_DAYS must be 0 (keep forever) or between 30 and 36500")
+	errInvalidAuditStreamURL  = errors.New("AUDIT_STREAM_URL must be https://host/path, http://host/path or syslog+tls://host:6514")
+	errAuditCAWithoutURL      = errors.New("AUDIT_STREAM_CA_FILE is set but AUDIT_STREAM_URL isn't")
+	errInvalidAuditHeader     = errors.New("AUDIT_STREAM_HEADER must be one header but Host, e.g. \"Authorization: Splunk <token>\", and works only with an http(s) AUDIT_STREAM_URL")
+	errInvalidWebhookNetworks = errors.New("WEBHOOK_ALLOWED_NETWORKS must be a comma-separated list of networks or addresses, e.g. 10.0.0.0/8,192.168.1.20")
 	errMissingEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be a plain email address, with no display name (use EMAIL_FROM_NAME)")
 	errInvalidInviteTTL       = errors.New("EMAIL_INVITE_TTL_HOURS must be between 1 and 720")
 	errDefaultEmailFrom       = errors.New("EMAIL_FROM_ADDRESS must be set to a real sender address outside development (with Resend, one verified in your account)")
@@ -56,6 +66,11 @@ var (
 	errGitHubHalfConfigured   = errors.New("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must be set together")
 	errInvalidGitHubRedirect  = errors.New("GITHUB_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/github/callback (https outside development)")
 	errGitHubURLNotDev        = errors.New("GITHUB_URL and GITHUB_API_URL are development-only overrides (APP_ENV=development)")
+	errOIDCHalfConfigured     = errors.New("OIDC_ISSUER_URL, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET must be set together")
+	errInvalidOIDCIssuer      = errors.New("OIDC_ISSUER_URL must be an absolute https URL with no query or fragment, e.g. https://sso.example.com/realms/acme (http only in development)")
+	errInvalidOIDCRedirect    = errors.New("OIDC_REDIRECT_URL must be an absolute http(s) URL ending in /api/v1/auth/oauth/oidc/callback (https outside development)")
+	errInvalidOIDCName        = errors.New("OIDC_DISPLAY_NAME must be 1-40 printable characters")
+	errSSONeedsOIDC           = errors.New("SSO_REQUIRED=true needs OpenID Connect sign-in set up (OIDC_ISSUER_URL, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET)")
 )
 
 // Mail drivers (ADR-040, ADR-056): Resend, or any SMTP server (Mailpit in
@@ -154,6 +169,22 @@ type Config struct {
 	GitHubURL          string `env:"GITHUB_URL"`
 	GitHubAPIURL       string `env:"GITHUB_API_URL"`
 
+	// Sign in with any OpenID Connect provider (Slice 9.4, ADR-072): on
+	// when the issuer, client id and secret are set. OIDCDisplayName names
+	// it on the buttons ("Continue with Acme SSO"). OIDCTrustEmail accepts
+	// an email the provider doesn't mark verified at all (no
+	// email_verified claim, as with Entra ID); one it marks unverified is
+	// refused regardless. SSORequired makes new accounts come through it,
+	// and an account linked to it sign in only through it; instance admins
+	// keep their password.
+	OIDCIssuerURL    string `env:"OIDC_ISSUER_URL"`
+	OIDCClientID     string `env:"OIDC_CLIENT_ID"`
+	OIDCClientSecret string `env:"OIDC_CLIENT_SECRET"`
+	OIDCDisplayName  string `env:"OIDC_DISPLAY_NAME" envDefault:"single sign-on"`
+	OIDCRedirectURL  string `env:"OIDC_REDIRECT_URL"`
+	OIDCTrustEmail   bool   `env:"OIDC_TRUST_EMAIL" envDefault:"false"`
+	SSORequired      bool   `env:"SSO_REQUIRED" envDefault:"false"`
+
 	// Email (ADR-040). The API only queues emails; the worker sends them with
 	// MailDriver. RESEND_API_KEY is checked when the worker builds its sender,
 	// so the API never needs it.
@@ -216,6 +247,10 @@ type Config struct {
 	// job retrying a rotated token shouldn't lock its neighbors out.
 	RateLimitTokenFailRPM int `env:"RATE_LIMIT_TOKEN_FAIL_RPM" envDefault:"120"`
 
+	// RateLimitStreams is how many live-update streams each user may have
+	// open at once, across API instances (Slice 10.5): one per visible tab.
+	RateLimitStreams int `env:"RATE_LIMIT_WS_CONNECTIONS" envDefault:"10"`
+
 	// Deprecations lists the deprecated settings in use, one message each,
 	// for the binaries to log at startup.
 	Deprecations []string `env:"-"`
@@ -264,6 +299,21 @@ type Config struct {
 	// TrashRetentionDays is how long a secret stays in the trash before the
 	// nightly purge (CRON_PURGE_SCHEDULE) deletes it for good (Slice 6.5).
 	TrashRetentionDays int `env:"TRASH_RETENTION_DAYS" envDefault:"30"`
+
+	// AuditRetentionDays is how long audit entries are kept; 0, the default,
+	// is forever (Slice 10.4, ADR-076).
+	AuditRetentionDays int `env:"AUDIT_RETENTION_DAYS" envDefault:"0"`
+	// AuditStreamURL is where the worker sends every audit entry, as JSON
+	// lines over HTTP or syslog over TLS; empty sends none. The header may
+	// hold the collector's token. The CA file is for a private CA.
+	AuditStreamURL    string `env:"AUDIT_STREAM_URL"`
+	AuditStreamHeader string `env:"AUDIT_STREAM_HEADER"`
+	AuditStreamCAFile string `env:"AUDIT_STREAM_CA_FILE"`
+
+	// WebhookAllowedNetworks (WEBHOOK_ALLOWED_NETWORKS) are the private
+	// networks webhooks may reach, over http too (Slice 10.2, ADR-074).
+	// Empty: only the public internet, over https.
+	WebhookAllowedNetworks []netip.Prefix `env:"-"`
 
 	// Vault exports (Slice 6.6, ADR-060): files are kept in EXPORT_DIR (a
 	// volume the API and worker share) or an S3-compatible bucket.
@@ -320,6 +370,9 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("config validation failed: %w", err)
 	}
 	cfg.SignupAllowedDomains = domains
+	if cfg.WebhookAllowedNetworks, err = parseNetworks(os.Getenv("WEBHOOK_ALLOWED_NETWORKS")); err != nil {
+		return nil, fmt.Errorf("config validation failed: %w", err)
+	}
 	if cfg.SMTPTLS == "" {
 		cfg.SMTPTLS = SMTPTLSStartTLS
 		if cfg.AppEnv == AppEnvDevelopment {
@@ -402,6 +455,31 @@ func parseSignupDomains(raw string) ([]string, error) {
 	return out, nil
 }
 
+// parseNetworks reads WEBHOOK_ALLOWED_NETWORKS: comma-separated CIDR ranges
+// or single addresses.
+func parseNetworks(raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, v := range splitCSV(raw, nil) {
+		n, err := netip.ParsePrefix(v)
+		if err != nil {
+			addr, addrErr := netip.ParseAddr(v)
+			if addrErr != nil || addr.Zone() != "" {
+				return nil, errInvalidWebhookNetworks
+			}
+			n = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		// ::ffff:10.0.0.0/104 is 10.0.0.0/8, which is how it's compared.
+		if n.Addr().Is4In6() {
+			if n.Bits() < 96 {
+				return nil, errInvalidWebhookNetworks
+			}
+			n = netip.PrefixFrom(n.Addr().Unmap(), n.Bits()-96)
+		}
+		out = append(out, n.Masked())
+	}
+	return out, nil
+}
+
 func validate(cfg *Config) error {
 	// Required fields
 	if cfg.DatabaseURL == "" {
@@ -427,7 +505,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -468,6 +546,69 @@ func validateTrashRetention(cfg *Config) error {
 		return errInvalidTrashRetention
 	}
 	return nil
+}
+
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
+// SchemeSyslogTLS is AUDIT_STREAM_URL's scheme for syslog over TLS.
+const SchemeSyslogTLS = "syslog+tls"
+
+// validateAudit bounds AUDIT_RETENTION_DAYS (the purge function refuses
+// under 30 days) and checks where the audit log is streamed to. The errors
+// never echo the URL or the header, which may hold a token.
+func validateAudit(cfg *Config) error {
+	if d := cfg.AuditRetentionDays; d != 0 && (d < 30 || d > 36500) {
+		return errInvalidAuditRetention
+	}
+	overHTTP := false
+	if cfg.AuditStreamURL != "" {
+		u, err := url.Parse(cfg.AuditStreamURL)
+		if err != nil || !validAuditStreamURL(u) {
+			return errInvalidAuditStreamURL
+		}
+		overHTTP = u.Scheme != SchemeSyslogTLS
+	} else if cfg.AuditStreamCAFile != "" {
+		return errAuditCAWithoutURL
+	}
+	if cfg.AuditStreamHeader != "" {
+		if _, _, ok := cfg.AuditStreamHeaderPair(); !ok || !overHTTP {
+			return errInvalidAuditHeader
+		}
+	}
+	return nil
+}
+
+// validAuditStreamURL: any http(s) URL, or only a host and port for syslog.
+func validAuditStreamURL(u *url.URL) bool {
+	if u.Hostname() == "" {
+		return false
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.ParseUint(p, 10, 16); err != nil || n == 0 {
+			return false
+		}
+	}
+	if u.Scheme == SchemeSyslogTLS {
+		return strings.Trim(u.Path, "/") == "" && u.RawQuery == "" && u.User == nil
+	}
+	return u.Scheme == schemeHTTPS || u.Scheme == schemeHTTP
+}
+
+// What RFC 9110 allows in a header, without the exotic: a token, and
+// printable ASCII.
+var (
+	headerName  = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_|~-]+$`)
+	headerValue = regexp.MustCompile(`^[\x20-\x7e]+$`)
+)
+
+// AuditStreamHeaderPair splits AUDIT_STREAM_HEADER into its name and value.
+func (c *Config) AuditStreamHeaderPair() (name, value string, ok bool) {
+	name, value, ok = strings.Cut(c.AuditStreamHeader, ":")
+	name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+	return name, value, ok && headerName.MatchString(name) && !strings.EqualFold(name, "Host") && headerValue.MatchString(value)
 }
 
 // validateMasterKeys checks the master key settings. SECURITY.md §2.2: a
@@ -538,7 +679,7 @@ func validateAppEnv(cfg *Config) error {
 // validateAbuseLimits rejects a rate limit or lockout below 1: a zero would
 // silently disable the control rather than configure it (ADR-026, ADR-027).
 func validateAbuseLimits(cfg *Config) error {
-	if cfg.RateLimitAuthRPM < 1 || cfg.RateLimitUserRPM < 1 || cfg.RateLimitTokenRPM < 1 || cfg.RateLimitTokenFailRPM < 1 {
+	if cfg.RateLimitAuthRPM < 1 || cfg.RateLimitUserRPM < 1 || cfg.RateLimitTokenRPM < 1 || cfg.RateLimitTokenFailRPM < 1 || cfg.RateLimitStreams < 1 {
 		return errInvalidRateLimit
 	}
 	if cfg.LoginMaxFailedAttempts < 1 || cfg.LoginLockoutMinutes < 1 {
@@ -636,7 +777,7 @@ func validWebOrigin(raw string, dev bool) bool {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return false
 	}
-	return u.Scheme == "https" || (u.Scheme == "http" && dev)
+	return u.Scheme == schemeHTTPS || (u.Scheme == schemeHTTP && dev)
 }
 
 // validateArgon2Params enforces sane ranges for the Argon2id cost parameters:
@@ -722,6 +863,81 @@ func validateGitHub(cfg *Config) error {
 	return nil
 }
 
+// Generic OpenID Connect sign-in defaults (Slice 9.4).
+const (
+	// OIDCCallbackPath is the API's callback path.
+	OIDCCallbackPath = "/api/v1/auth/oauth/oidc/callback"
+	// DefaultOIDCRedirectURL is the callback in local development.
+	DefaultOIDCRedirectURL = "http://localhost:8080" + OIDCCallbackPath
+	maxOIDCNameLen         = 40
+)
+
+// OIDCEnabled reports whether OpenID Connect sign-in is configured.
+func (c *Config) OIDCEnabled() bool {
+	return c.OIDCIssuerURL != "" && c.OIDCClientID != "" && c.OIDCClientSecret != ""
+}
+
+// validateOIDC checks the OpenID Connect settings when they're used,
+// filling in the defaults. SSO_REQUIRED needs them.
+func validateOIDC(cfg *Config) error {
+	set := 0
+	for _, v := range []string{cfg.OIDCIssuerURL, cfg.OIDCClientID, cfg.OIDCClientSecret} {
+		if v != "" {
+			set++
+		}
+	}
+	if set != 0 && set != 3 {
+		return errOIDCHalfConfigured
+	}
+	if cfg.SSORequired && set == 0 {
+		return errSSONeedsOIDC
+	}
+	if set == 0 {
+		return nil
+	}
+	dev := cfg.AppEnv == AppEnvDevelopment
+	if !validIssuerURL(cfg.OIDCIssuerURL, dev) {
+		return errInvalidOIDCIssuer
+	}
+	cfg.OIDCDisplayName = strings.TrimSpace(cfg.OIDCDisplayName)
+	if !validDisplayName(cfg.OIDCDisplayName) {
+		return errInvalidOIDCName
+	}
+	cfg.OIDCRedirectURL = orDefault(cfg.OIDCRedirectURL, DefaultOIDCRedirectURL)
+	if !validCallbackURL(cfg.OIDCRedirectURL, OIDCCallbackPath, dev) {
+		return errInvalidOIDCRedirect
+	}
+	return nil
+}
+
+// validIssuerURL reports whether raw can be an issuer: https (http in
+// development), a host, and no credentials, query or fragment.
+func validIssuerURL(raw string, dev bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	return secureScheme(u, dev)
+}
+
+// secureScheme reports whether u is https, or http in development.
+func secureScheme(u *url.URL, dev bool) bool {
+	return u.Scheme == schemeHTTPS || (u.Scheme == schemeHTTP && dev)
+}
+
+// validDisplayName reports whether name is 1-40 printable characters.
+func validDisplayName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > maxOIDCNameLen {
+		return false
+	}
+	for _, r := range name {
+		if !unicode.IsPrint(r) {
+			return false
+		}
+	}
+	return true
+}
+
 func orDefault(v, fallback string) string {
 	if v == "" {
 		return fallback
@@ -736,5 +952,5 @@ func validCallbackURL(raw, path string, dev bool) bool {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != path {
 		return false
 	}
-	return u.Scheme == "https" || (u.Scheme == "http" && dev)
+	return secureScheme(u, dev)
 }

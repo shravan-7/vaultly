@@ -115,6 +115,8 @@ func (s *accountStore) Erase(ctx context.Context, userID uuid.UUID) error {
 		q.DeleteUserBackupCodes,
 		q.DeleteUserOAuthAccounts,
 		q.DeleteAllSavedFiltersForUser,
+		q.DeleteUserNotifications,
+		q.DeleteUserNotificationPreferences,
 		q.RevokeUserPasswordResets,
 		q.RevokeUserEmailVerifications,
 		q.RevokeEmailChangeTokens,

@@ -82,16 +82,28 @@ export interface InstanceSettings {
   exportStorage: string;
   exportBucket?: string;
   trashRetentionDays: number;
+  /** 0: kept forever (Slice 10.4). */
+  auditRetentionDays: number;
+  auditStream: "off" | "http" | "syslog";
   masterKeyId: number;
+  /** The OpenID Connect provider, when there is one (Slice 9.4). */
+  oidc?: {
+    issuer: string;
+    clientId: string;
+    displayName: string;
+    trustEmail: boolean;
+    ssoRequired: boolean;
+  };
   jobs: JobHealth;
 }
 
 const user = (id: string) => `/admin/users/${encodeURIComponent(id)}`;
 
 export const adminService = {
-  async listUsers(q: string, page: number): Promise<AdminUserList> {
+  /** `ssoUnlinked` keeps those who must still link single sign-on. */
+  async listUsers(q: string, page: number, ssoUnlinked = false): Promise<AdminUserList> {
     const res = await apiClient.get<ApiResponse<AdminUserList>>("/admin/users", {
-      params: { q: q || undefined, page },
+      params: { q: q || undefined, page, sso: ssoUnlinked ? "unlinked" : undefined },
     });
     return res.data.data as AdminUserList;
   },

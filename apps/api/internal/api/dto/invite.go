@@ -20,10 +20,13 @@ type InviteResponse struct {
 	CreatedAt   string `json:"createdAt"`
 }
 
-// InviteTokenRequest carries an invite link's token in the body, never the
-// path, so access logs never see it (POST /invites/inspect, /invites/accept).
+// InviteTokenRequest names an invite (POST /invites/inspect,
+// /invites/accept): by its link's token, in the body and never the path so
+// access logs never see it, or by its id, from a notification (Slice 10.1).
+// The token wins if both are sent.
 type InviteTokenRequest struct {
-	Token string `json:"token" validate:"required,max=256"`
+	Token    string `json:"token" validate:"required_without=InviteID,max=256"`
+	InviteID string `json:"inviteId" validate:"omitempty,uuid"`
 }
 
 // InviteViewResponse is what an invitee is shown before accepting.

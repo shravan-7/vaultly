@@ -1,6 +1,8 @@
 package config
 
 import (
+	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +33,7 @@ func validConfig() *Config {
 		RateLimitUserRPM:       300,
 		RateLimitTokenRPM:      600,
 		RateLimitTokenFailRPM:  120,
+		RateLimitStreams:       10,
 		LoginMaxFailedAttempts: 5,
 		LoginLockoutMinutes:    15,
 		EmailInviteTTLHours:    48,
@@ -294,6 +297,49 @@ func TestValidate_TrashRetention(t *testing.T) {
 		cfg := validConfig()
 		cfg.TrashRetentionDays = days
 		require.ErrorIs(t, validate(cfg), errInvalidTrashRetention, days)
+	}
+}
+
+// The audit log's retention and where it's streamed (Slice 10.4).
+func TestValidate_Audit(t *testing.T) {
+	for _, days := range []int{0, 30, 36500} {
+		cfg := validConfig()
+		cfg.AuditRetentionDays = days
+		require.NoError(t, validate(cfg), days)
+	}
+	for _, days := range []int{-1, 1, 29, 36501} {
+		cfg := validConfig()
+		cfg.AuditRetentionDays = days
+		require.ErrorIs(t, validate(cfg), errInvalidAuditRetention, days)
+	}
+	for _, c := range []struct {
+		url, header string
+		want        error
+	}{
+		{"https://siem.example.com/in?x=1", "Authorization: Splunk abc", nil},
+		{"http://collector:8080", "", nil},
+		{"syslog+tls://logs.example.com", "", nil},
+		{"syslog+tls://logs.example.com:6514", "", nil},
+		{"siem.example.com", "", errInvalidAuditStreamURL},
+		{"syslog://logs.example.com", "", errInvalidAuditStreamURL},
+		{"syslog+tls://logs.example.com/path", "", errInvalidAuditStreamURL},
+		{"https://", "", errInvalidAuditStreamURL},
+		{"syslog+tls://logs.example.com", "Authorization: x", errInvalidAuditHeader},
+		{"https://siem.example.com", "no colon", errInvalidAuditHeader},
+		{"https://siem.example.com", "Bad Name: x", errInvalidAuditHeader},
+		{"https://siem.example.com", "X-Token:", errInvalidAuditHeader},
+		{"https://siem.example.com", "Host: x", errInvalidAuditHeader},
+		{"https://siem.example.com:70000", "", errInvalidAuditStreamURL},
+		{"", "Authorization: x", errInvalidAuditHeader},
+	} {
+		cfg := validConfig()
+		cfg.AuditStreamURL, cfg.AuditStreamHeader = c.url, c.header
+		err := validate(cfg)
+		if c.want == nil {
+			require.NoError(t, err, c.url)
+			continue
+		}
+		require.ErrorIs(t, err, c.want, "%s %s", c.url, c.header)
 	}
 }
 
@@ -680,5 +726,80 @@ func TestValidate_GitHubSettings(t *testing.T) {
 			}
 			require.ErrorIs(t, err, tc.want)
 		})
+	}
+}
+
+func TestValidate_OIDCSettings(t *testing.T) {
+	prod := func(c *Config) {
+		c.AppEnv, c.MailDriver, c.AppWebURL = AppEnvProduction, MailDriverResend, "https://app.vaultly.com"
+		c.EmailFromAddress = "no-reply@vaultly.com"
+	}
+	on := func(c *Config) {
+		c.OIDCIssuerURL, c.OIDCClientID, c.OIDCClientSecret = "https://sso.example.com/realms/acme", "id", "secret"
+		c.OIDCDisplayName = "Acme SSO"
+	}
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+		want   error
+	}{
+		{"off", func(*Config) {}, nil},
+		{"on with the local callback", on, nil},
+		{"the issuer alone", func(c *Config) { c.OIDCIssuerURL = "https://sso.example.com" }, errOIDCHalfConfigured},
+		{"no secret", func(c *Config) { on(c); c.OIDCClientSecret = "" }, errOIDCHalfConfigured},
+		{"production over https", func(c *Config) {
+			prod(c)
+			on(c)
+			c.OIDCRedirectURL = "https://api.vaultly.com" + OIDCCallbackPath
+		}, nil},
+		{"an http issuer outside development", func(c *Config) {
+			prod(c)
+			on(c)
+			c.OIDCIssuerURL = "http://sso.example.com"
+			c.OIDCRedirectURL = "https://api.vaultly.com" + OIDCCallbackPath
+		}, errInvalidOIDCIssuer},
+		{"an http issuer in development", func(c *Config) { on(c); c.OIDCIssuerURL = "http://localhost:18090" }, nil},
+		{"an issuer with a query", func(c *Config) { on(c); c.OIDCIssuerURL = "https://sso.example.com/?x=1" }, errInvalidOIDCIssuer},
+		{"github's callback", func(c *Config) { on(c); c.OIDCRedirectURL = DefaultGitHubRedirectURL }, errInvalidOIDCRedirect},
+		{"a blank name", func(c *Config) { on(c); c.OIDCDisplayName = "  " }, errInvalidOIDCName},
+		{"a long name", func(c *Config) { on(c); c.OIDCDisplayName = strings.Repeat("x", 41) }, errInvalidOIDCName},
+		{"a control character in the name", func(c *Config) { on(c); c.OIDCDisplayName = "Acme\nSSO" }, errInvalidOIDCName},
+		{"SSO required without a provider", func(c *Config) { c.SSORequired = true }, errSSONeedsOIDC},
+		{"SSO required with one", func(c *Config) { on(c); c.SSORequired = true }, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := validConfig()
+			tc.mutate(cfg)
+			err := validate(cfg)
+			if tc.want == nil {
+				require.NoError(t, err)
+				if cfg.OIDCEnabled() {
+					assert.NotEmpty(t, cfg.OIDCRedirectURL)
+				}
+				return
+			}
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}
+
+func TestParseNetworks(t *testing.T) {
+	nets, err := parseNetworks(" 10.1.2.3/8, 192.168.1.20 ,fd00::/8, ::ffff:172.16.0.0/108")
+	require.NoError(t, err)
+	require.Equal(t, []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("192.168.1.20/32"),
+		netip.MustParsePrefix("fd00::/8"),
+		netip.MustParsePrefix("172.16.0.0/12"),
+	}, nets)
+
+	nets, err = parseNetworks("")
+	require.NoError(t, err)
+	require.Empty(t, nets)
+
+	for _, bad := range []string{"example.com", "10.0.0.0/33", "10.0.0", "fe80::1%eth0", "::ffff:0:0/90"} {
+		_, err = parseNetworks(bad)
+		require.ErrorIs(t, err, errInvalidWebhookNetworks, bad)
 	}
 }

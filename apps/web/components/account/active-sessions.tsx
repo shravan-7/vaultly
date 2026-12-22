@@ -24,7 +24,7 @@ export function ActiveSessions() {
   const {
     data: sessions,
     isPending,
-    isError,
+    isLoadingError,
     refetch,
   } = useQuery({
     queryKey: SESSIONS_KEY,
@@ -75,7 +75,7 @@ export function ActiveSessions() {
       </header>
 
       {isPending && <div className="bg-muted m-5 h-20 animate-pulse rounded-sm" aria-busy="true" />}
-      {isError && (
+      {isLoadingError && (
         <div className="p-5">
           <LoadError what="your sessions" onRetry={() => void refetch()} />
         </div>

@@ -111,12 +111,13 @@ type VaultService struct {
 	store VaultStore
 	audit AuditRecorder
 	tx    Transactor
+	notes *NotificationService
 }
 
 // NewVaultService returns a VaultService over store. Every change is recorded
-// in the audit log in the same transaction (ADR-035).
-func NewVaultService(store VaultStore, audit AuditRecorder, tx Transactor) *VaultService {
-	return &VaultService{store: store, audit: audit, tx: tx}
+// in the audit log in the same transaction (ADR-035). notes may be nil.
+func NewVaultService(store VaultStore, audit AuditRecorder, tx Transactor, notes *NotificationService) *VaultService {
+	return &VaultService{store: store, audit: audit, tx: tx, notes: notes}
 }
 
 func (s *VaultService) record(ctx context.Context, v *Vault, userID uuid.UUID, action string, meta map[string]any) error {
@@ -267,6 +268,10 @@ func (s *VaultService) Delete(ctx context.Context, workspaceID, id, userID uuid.
 			return err
 		}
 		if err := s.store.SoftDelete(ctx, workspaceID, id); err != nil {
+			return err
+		}
+		// Requests for it have nothing left to review.
+		if err := s.notes.SettleStale(ctx, workspaceID); err != nil {
 			return err
 		}
 		return s.record(ctx, &v, userID, AuditVaultDeleted, map[string]any{"secretCount": v.SecretCount})

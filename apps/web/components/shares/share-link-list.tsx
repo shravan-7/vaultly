@@ -38,7 +38,7 @@ export function ShareLinkList({
   showSecret?: boolean;
   emptyText: string;
 }) {
-  const { data, isPending, isError, refetch } = useShareLinks({
+  const { data, isPending, isLoadingError, refetch } = useShareLinks({
     ...(secretId ? { secretId } : {}),
     status,
   });
@@ -50,7 +50,7 @@ export function ShareLinkList({
   if (isPending) {
     return <div className="border-border h-20 animate-pulse rounded-lg border" aria-busy="true" />;
   }
-  if (isError) return <LoadError what="share links" onRetry={() => void refetch()} />;
+  if (isLoadingError) return <LoadError what="share links" onRetry={() => void refetch()} />;
   if (links.length === 0) {
     return (
       <p className="text-muted-foreground border-border rounded-lg border px-5 py-5 text-[13.5px]">

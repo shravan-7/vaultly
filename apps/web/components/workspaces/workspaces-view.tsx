@@ -20,7 +20,7 @@ import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 export function WorkspacesView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { workspaces, current, isPending, isError, refetch } = useCurrentWorkspace();
+  const { workspaces, current, isPending, isLoadingError, refetch } = useCurrentWorkspace();
   const setWorkspace = useWorkspaceStore((state) => state.setWorkspace);
   const [creating, setCreating] = useState(searchParams.get("new") === "1");
 
@@ -47,7 +47,7 @@ export function WorkspacesView() {
       <div className="mt-8">
         {isPending ? (
           <WorkspaceRowsSkeleton />
-        ) : isError ? (
+        ) : isLoadingError ? (
           <LoadError what="your workspaces" onRetry={() => void refetch()} />
         ) : workspaces.length === 0 ? (
           <EmptyState

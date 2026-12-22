@@ -49,6 +49,7 @@ const (
 	// Signup refusals (ADR-056): the instance is closed, invite-only, or
 	// limited to some email domains.
 	ErrSignupClosed           ErrorCode = "signup_closed"
+	ErrSSORequired            ErrorCode = "sso_required"
 	ErrSignupInviteRequired   ErrorCode = "signup_invite_required"
 	ErrSignupDomainNotAllowed ErrorCode = "signup_domain_not_allowed"
 
@@ -90,6 +91,11 @@ const (
 
 	// Feature flags
 	ErrFeatureDisabled ErrorCode = "feature_disabled"
+
+	// Live updates (Slice 10.5): refusals of the stream alone. The app
+	// goes on polling.
+	ErrLiveUnavailable ErrorCode = "live_updates_unavailable"
+	ErrTooManyStreams  ErrorCode = "too_many_streams"
 )
 
 // AppError represents an application error with additional context

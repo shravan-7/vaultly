@@ -1,0 +1,11 @@
+Hi,
+
+Single sign-on was just unlinked from the Vaultly account using this address. It can no longer be used to sign in to it.
+
+If this was you, there's nothing more to do.
+
+If it wasn't, someone has signed in to your account. Reset your password now, and tell whoever runs your Vaultly:
+https://app.vaultly.test/verify-email#token=abc123
+
+--
+Vaultly. We never ask for your password by email.

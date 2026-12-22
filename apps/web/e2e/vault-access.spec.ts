@@ -12,7 +12,7 @@ import {
 /**
  * Slice 3.1 against the live stack: members open only the vaults they've
  * been granted. An admin grants and revokes access from the vault's Access
- * panel, and the member sees it on their next request.
+ * panel, and the member's open page shows it.
  */
 test("an admin grants a member a vault, then revokes it and the member is locked out", async ({
   page,
@@ -75,11 +75,7 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   await expect(page.getByText("Access revoked")).toBeVisible();
   await expect(panel.getByRole("listitem").filter({ hasText: member })).toHaveCount(0);
 
-  // The member's open page finds out on its next request.
-  await memberPage
-    .getByRole("link", { name: /Prod DB/ })
-    .first()
-    .click();
+  // The member's open page finds out by itself (Slice 10.5).
   await expect(memberPage.getByText("Your access to this vault ended")).toBeVisible();
   await context.close();
 });

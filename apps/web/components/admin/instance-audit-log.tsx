@@ -9,7 +9,7 @@ import { AdminLoadError } from "./admin-frame";
 
 /**
  * InstanceAuditLog - what admins and the operator did to accounts
- * (Slices 7.4 and 9.3). Append-only: nobody, the database owner included,
+ * (Slices 7.4 and 9.3), and what the worker did to the audit log (10.4). Append-only: nobody, the database owner included,
  * can change or delete an entry.
  */
 
@@ -22,7 +22,19 @@ const ACTIONS: Record<string, string> = {
   "user.admin_revoked": "removed the admin role of",
 };
 
+/** What the worker did to the audit log itself (Slice 10.4): no account. */
+const INSTANCE_WIDE: Record<string, (metadata: Record<string, unknown>) => string> = {
+  "audit_log.purged": ({ entries, before }) => {
+    const n = Number(entries);
+    return `${n.toLocaleString("en")} audit ${n === 1 ? "entry" : "entries"} from before ${formatDateTime(String(before))} deleted: past the retention`;
+  },
+  "audit_stream.enabled": () => "Audit log streaming turned on",
+  "audit_stream.disabled": () => "Audit log streaming turned off",
+};
+
 export function describeInstanceEntry(e: InstanceAuditEntry): string {
+  const about = INSTANCE_WIDE[e.action];
+  if (about) return about(e.metadata);
   const did = ACTIONS[e.action] ?? e.action;
   return `${e.actor} ${did} ${e.targetEmail || "an account since deleted"}`;
 }
@@ -56,7 +68,7 @@ export function InstanceAuditLog() {
       <EmptyState
         icon={ScrollText}
         title="Nothing yet"
-        description="What admins and the operator do to accounts is recorded here, and can't be changed."
+        description="What admins and the operator do to accounts and to the audit log is recorded here, and can't be changed."
       />
     );
   }
@@ -68,8 +80,8 @@ export function InstanceAuditLog() {
           Audit log
         </h2>
         <p className="text-muted-foreground mt-1 text-[13px]">
-          What admins and the operator did to accounts, newest first. Entries can&apos;t be changed
-          or deleted.
+          What admins and the operator did to accounts and to the audit log, newest first. Entries
+          can&apos;t be changed or deleted.
         </p>
       </div>
       <ol

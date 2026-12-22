@@ -12,34 +12,35 @@ import { ME_QUERY_KEY, useMe } from "@/lib/account/hooks";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useSession } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
+import { NOTIFICATIONS_KEY } from "@/lib/notifications/hooks";
 import { fragmentParam, useLocationValue } from "@/lib/use-location";
+import {
+  clearPendingInvite,
+  pendingInviteRef,
+  readPendingInvite,
+  storePendingInvite,
+} from "@/lib/workspace/pending-invite";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import { workspaceService } from "@/services/workspaces";
 import type { WorkspaceRole } from "@/types";
 
-/** Where the token waits while the invitee signs in or signs up. */
-const PENDING_INVITE_KEY = "vaultly-pending-invite";
 const noSubscription = () => () => {};
 
 /**
- * The invite token: from the link's fragment on arrival, then from this
+ * The invite: its token from the link's fragment on arrival, then from this
  * tab's session storage, so it survives a detour through sign-in or sign-up
- * (?next=/invite). It's dropped from the address bar once stored; null
+ * (?next=/invite), or was left there by a notification. It's dropped from the address bar once stored; null
  * until the client has read it.
  */
 function useInviteToken(): string | null {
   const fromLink = useLocationValue((location) => fragmentParam(location, "token"));
   useEffect(() => {
     if (!fromLink) return;
-    sessionStorage.setItem(PENDING_INVITE_KEY, fromLink);
+    storePendingInvite(fromLink);
     window.history.replaceState(null, "", "/invite");
   }, [fromLink]);
-  const stored = useSyncExternalStore(
-    noSubscription,
-    () => sessionStorage.getItem(PENDING_INVITE_KEY) ?? "",
-    () => null,
-  );
+  const stored = useSyncExternalStore(noSubscription, readPendingInvite, () => null);
   if (fromLink === null || stored === null) return null;
   return fromLink || stored;
 }
@@ -135,13 +136,16 @@ function Invitation({ token }: { token: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const invite = useQuery({
     queryKey: ["invite", token],
-    queryFn: () => workspaceService.inspectInvite(token),
+    queryFn: () => workspaceService.inspectInvite(pendingInviteRef(token)),
     retry: false,
+    // Once this page is left the answer is forgotten: by then the invite
+    // may have been accepted, canceled or replaced.
+    gcTime: 0,
   });
   // A dead link's token is of no further use: forget it.
   const dead = invite.isError && getErrorCode(invite.error) === "not_found";
   useEffect(() => {
-    if (dead) sessionStorage.removeItem(PENDING_INVITE_KEY);
+    if (dead) clearPendingInvite();
   }, [dead]);
 
   if (invite.isPending || !me) {
@@ -183,8 +187,9 @@ function Invitation({ token }: { token: string }) {
     setAccepting(true);
     setProblem(null);
     try {
-      const joined = await workspaceService.acceptInvite(token);
-      sessionStorage.removeItem(PENDING_INVITE_KEY);
+      const joined = await workspaceService.acceptInvite(pendingInviteRef(token));
+      clearPendingInvite();
+      void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY });
       await queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });
       setWorkspace(joined.workspaceId);
       toast.success(`Welcome to ${v.workspaceName}`, `You joined as ${ROLE_LABEL[joined.role]}.`);
@@ -193,7 +198,7 @@ function Invitation({ token }: { token: string }) {
       const code = getErrorCode(err);
       if (code === "email_not_verified") void refetchMe();
       // Already in: the invite is of no further use in this tab.
-      if (code === "conflict") sessionStorage.removeItem(PENDING_INVITE_KEY);
+      if (code === "conflict") clearPendingInvite();
       setProblem(getErrorMessage(err));
       setAccepting(false);
     }

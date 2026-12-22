@@ -1,6 +1,7 @@
-// Package oauth is Google sign-in's plumbing (Slice 4.6, ADR-053): the
+// Package oauth is provider sign-in's plumbing (Slice 4.6, ADR-053): the
 // OpenID Connect client that builds authorization URLs and checks ID
-// tokens, and the Redis store for flows in progress.
+// tokens, for Google and for any other provider (Slice 9.4, ADR-072); the
+// GitHub client; and the Redis store for flows in progress.
 package oauth
 
 import (
@@ -39,6 +40,14 @@ type Config struct {
 	ClientSecret string
 	// RedirectURL is the API's callback, registered with the provider.
 	RedirectURL string
+	// Prompt is the authorization request's prompt parameter, if any
+	// ("select_account" for Google: pick which account rather than sign in
+	// silently with whichever is open).
+	Prompt string
+	// TrustEmail accepts an email the ID token says nothing about: no
+	// email_verified claim at all (Entra ID sends none). An email the claim
+	// marks unverified is refused either way (ADR-072).
+	TrustEmail bool
 }
 
 // OIDC satisfies service.OAuthProvider. The provider's discovery document
@@ -53,8 +62,8 @@ type OIDC struct {
 }
 
 // NewOIDC returns an OIDC client for cfg.
-func NewOIDC(cfg Config) *OIDC {
-	return &OIDC{cfg: cfg, client: &http.Client{Timeout: providerTimeout}}
+func NewOIDC(cfg *Config) *OIDC {
+	return &OIDC{cfg: *cfg, client: &http.Client{Timeout: providerTimeout}}
 }
 
 func (o *OIDC) ctx(ctx context.Context) context.Context {
@@ -95,13 +104,11 @@ func (o *OIDC) AuthCodeURL(ctx context.Context, state, nonce, verifier string) (
 	if err != nil {
 		return "", err
 	}
-	return o.oauth2Config(p).AuthCodeURL(state,
-		oidc.Nonce(nonce),
-		oauth2.S256ChallengeOption(verifier),
-		// Let the user pick which Google account, rather than signing in
-		// silently with whichever is open.
-		oauth2.SetAuthURLParam("prompt", "select_account"),
-	), nil
+	opts := []oauth2.AuthCodeOption{oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)}
+	if o.cfg.Prompt != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("prompt", o.cfg.Prompt))
+	}
+	return o.oauth2Config(p).AuthCodeURL(state, opts...), nil
 }
 
 // idClaims are the ID token claims used, named as OpenID Connect names
@@ -146,9 +153,18 @@ func (o *OIDC) Exchange(ctx context.Context, code, verifier, nonce string) (serv
 	return service.OAuthIdentity{
 		Subject:       idToken.Subject,
 		Email:         claims.Email,
-		EmailVerified: isTrue(claims.EmailVerified),
+		EmailVerified: emailVerified(claims.EmailVerified, o.cfg.TrustEmail),
 		Name:          claims.Name,
 	}, nil
+}
+
+// emailVerified reads the email_verified claim: what it says when it's
+// there, and trust when the provider didn't send one.
+func emailVerified(claim any, trust bool) bool {
+	if claim == nil {
+		return trust
+	}
+	return isTrue(claim)
 }
 
 // isTrue reads email_verified, which some providers send as the string

@@ -11,7 +11,7 @@ import { useSession } from "@/lib/auth";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { Logo } from "@/components/logo";
 import { TwoFactorStep } from "@/components/auth/two-factor-step";
-import { ProviderButtons } from "@/components/auth/provider-buttons";
+import { ProviderButtons, useProviderInfo } from "@/components/auth/provider-buttons";
 import { oauthErrorMessage } from "@/services/oauth";
 import { safeNextPath, useLocationValue } from "@/lib/use-location";
 
@@ -41,7 +41,9 @@ export default function LoginPage() {
   const justReset = useLocationValue(
     (location) => new URLSearchParams(location.search).get("reset") === "1",
   );
-  // Back from a provider without signing in (Slices 4.6, 4.7): why.
+  // Back from a provider without signing in (Slices 4.6, 4.7): why. Read
+  // again once the providers (and the instance's name for its own) load.
+  useProviderInfo();
   const oauthError = useLocationValue((location) => {
     const params = new URLSearchParams(location.search);
     const code = params.get("oauth_error");

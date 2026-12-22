@@ -61,7 +61,10 @@ type TwoFactorResetDeps struct {
 	Tx         Transactor
 	// Emails, when set, tells the person. Without it the operator must.
 	Emails *AccountEmails
-	Log    *zap.Logger
+	// Notifications, when set, also tells them in the app, once they've
+	// signed in again (Slice 10.1).
+	Notifications *NotificationService
+	Log           *zap.Logger
 }
 
 // TwoFactorReset is what a reset is about to do, or did.
@@ -159,7 +162,7 @@ func (s *TwoFactorResetService) ResetBy(ctx context.Context, email string, by Re
 				return recErr
 			}
 		}
-		return nil
+		return s.d.Notifications.Notify(ctx, &NewNotification{Kind: NotifyTwoFactorReset}, user.ID)
 	})
 	if err != nil {
 		return plan, err

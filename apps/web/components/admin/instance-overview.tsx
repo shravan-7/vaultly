@@ -56,6 +56,8 @@ function Panel({
   );
 }
 
+const AUDIT_STREAM = { off: "no", http: "as JSON lines over HTTP", syslog: "to syslog over TLS" };
+
 function Settings({ settings: s }: { settings: InstanceSettings }) {
   const rows: [string, string][] = [
     ["Version", s.version],
@@ -65,12 +67,28 @@ function Settings({ settings: s }: { settings: InstanceSettings }) {
       s.signupMode + (s.signupDomains.length > 0 ? ` (${s.signupDomains.join(", ")})` : ""),
     ],
     ["Sign-in", s.signInProviders.join(", ")],
+    ...(s.oidc
+      ? ([
+          [
+            "Single sign-on",
+            `${s.oidc.displayName}: ${s.oidc.issuer} (client ${s.oidc.clientId})${s.oidc.trustEmail ? ", email trusted without email_verified" : ""}`,
+          ],
+          [
+            "Single sign-on required",
+            s.oidc.ssoRequired
+              ? "Yes: new accounts come through it, and linked accounts sign in only through it. Instance admins keep their password."
+              : "No",
+          ],
+        ] as [string, string][])
+      : []),
     [
       "Email",
       `${s.mail.driver}${s.mail.smtpServer ? ` via ${s.mail.smtpServer}` : ""}, from ${s.mail.fromName ? `${s.mail.fromName} <${s.mail.fromAddress}>` : s.mail.fromAddress}`,
     ],
     ["Export storage", s.exportStorage + (s.exportBucket ? ` (bucket ${s.exportBucket})` : "")],
     ["Trash kept for", `${s.trashRetentionDays} days`],
+    ["Audit log kept", s.auditRetentionDays > 0 ? `for ${s.auditRetentionDays} days` : "forever"],
+    ["Audit log streamed", AUDIT_STREAM[s.auditStream]],
     ["Active master key", `#${s.masterKeyId}`],
   ];
   return (
