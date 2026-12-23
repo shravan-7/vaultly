@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { registerUser, signInForFeatureTest } from "./support";
+import { ignoreOwnRedirect, registerUser, signInForFeatureTest } from "./support";
 
 /**
  * Active sessions (Slice 7.3) against the live stack: two browsers signed
@@ -26,11 +26,8 @@ test("two browsers: one signs the other out", async ({ browser, request }) => {
   await expect(sessions.getByRole("listitem")).toHaveCount(1);
 
   // B is out at once: its next page sends it to sign in. The page it has
-  // open may notice first and get there before this navigation does, which
-  // Chromium reports in either of two ways.
-  await pageB.goto("/vaults").catch((error: unknown) => {
-    if (!/interrupted by another navigation|net::ERR_ABORTED/.test(String(error))) throw error;
-  });
+  // open may notice first and get there before this navigation does.
+  await pageB.goto("/vaults").catch(ignoreOwnRedirect);
   await pageB.waitForURL("**/signin**");
 
   // A carries on, even after B's browser tried its old session again.
