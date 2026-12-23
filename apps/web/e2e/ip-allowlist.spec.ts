@@ -38,7 +38,13 @@ test("a workspace limited to an address is closed from another", async ({ page, 
   ).toBeVisible();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ip-gate.png` });
 
+  // Back on the network. The app also asks again by itself (when live updates
+  // reconnect), and may open the page before the button is pressed.
+  const tryAgain = page.getByRole("button", { name: "Try again" });
+  await expect(tryAgain).toBeEnabled();
   ip = "198.51.100.20";
-  await page.getByRole("button", { name: "Try again" }).click();
+  await tryAgain.click({ timeout: 5_000 }).catch(async (err: unknown) => {
+    if (await tryAgain.isVisible()) throw err;
+  });
   await expect(page.getByRole("heading", { name: "Vaults", exact: true })).toBeVisible();
 });
