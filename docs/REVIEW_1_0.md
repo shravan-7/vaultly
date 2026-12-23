@@ -34,7 +34,7 @@ by line, so this isn't a security audit; that review is a separate item of Slice
 | --- | --- | --- | --- |
 | A1 ✓ | 2 | A body over the limit answers 400 "validation failed". | 413, with its own error code. |
 | A2 ✓ | 2 | An unknown path or method answers plain text, not the API's error format. | JSON 404 and 405. |
-| A3 | 2 | `openapi.yaml` lacks 28 routes the API serves (#215), so the stability promise doesn't cover them. | Add them, and a test that walks the router. |
+| A3 ✓ | 2 | `openapi.yaml` lacks 28 routes the API serves (#215), so the stability promise doesn't cover them. | Add them, and a test that walks the router. |
 | A4 ✓ | 3 | Text after the JSON body is ignored. | Refuse it. |
 | A5 ✓ | 3 | The server doesn't set how long an idle connection or slow headers may take; it inherits other limits. | Set them. |
 | A6 ✓ | 3 | `NewCipherFromHex` is used only by a test. | Remove it. |
@@ -43,8 +43,8 @@ by line, so this isn't a security audit; that review is a separate item of Slice
 
 | # | P | Finding | Fix |
 | --- | --- | --- | --- |
-| W1 | 2 | Requests to the API have no timeout: if it stops answering, a page loads for ever. | A default, longer for imports. |
-| W2 | 3 | About 40 exports nothing imports, an unused component (#217) and two unneeded lint packages. | Remove them, and check in CI. |
+| W1 ✓ | 2 | Requests to the API have no timeout: if it stops answering, a page loads for ever. | A default, longer for imports. |
+| W2 ✓ | 3 | About 40 exports nothing imports, an unused component (#217) and four unneeded packages, one of them a whole command-line tool. | Remove them, and check in CI. |
 
 ## Local development
 
@@ -65,7 +65,7 @@ by line, so this isn't a security audit; that review is a separate item of Slice
 | # | P | Finding | Fix |
 | --- | --- | --- | --- |
 | T1 ✓ | 2 | `TestSecretSearch_IndexesAreUsed` fails now and then (#218). | Make it deterministic. |
-| T2 | 3 | Some docs describe directories and versions that are gone (#216). | Correct them; `PRD.md` is history and stays. |
+| T2 ✓ | 3 | Some docs describe directories and versions that are gone (#216). | Correct them; `PRD.md` is history and stays. |
 
 ## Left for a decision
 

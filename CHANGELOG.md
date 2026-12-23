@@ -80,8 +80,15 @@ nightly trash purge is much faster on a large instance.
 - A `.env` export could give two API keys the same variable name, so a program
   reading it saw only one of them. It took labels like "Token", "Token 2" and
   "Token" again; the third is now `TOKEN_3`.
-- A password change or reset also ends sign-ins that were waiting for their
-  second step, and CLI sign-ins approved but not collected yet.
+- Anything that ends every session (a new password, turning two-factor on or off,
+  signing out everywhere) also ends sign-ins that were waiting for their second
+  step, CLI sign-ins approved but not collected yet, and a sign-in or refresh
+  under way at the same moment.
+- The web app gives up on a request after 35 seconds (5 minutes for files) and
+  says so; if the API stopped answering, a page loaded for ever. It also says
+  when it can't reach the server, instead of "An unexpected error occurred".
+- The OpenAPI file has every endpoint. 28 were missing, such as the admin area,
+  saved filters, workspace search and your own sessions.
 - A client could choose the address Vaultly recorded for it, and the one rate
   limits count, behind a proxy that adds its own `X-Forwarded-For` line or
   writes `address:port`. Caddy, in the Compose stack, does neither.

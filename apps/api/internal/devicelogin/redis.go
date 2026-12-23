@@ -109,7 +109,7 @@ func (s *RedisStore) Decide(ctx context.Context, userCode, state string, by serv
 	if by.UserID != uuid.Nil {
 		uid = by.UserID.String()
 	}
-	n, err := decideScript.Run(ctx, s.rdb, []string{deviceKeyHex(devHex)}, state, uid, by.Password).Int()
+	n, err := decideScript.Run(ctx, s.rdb, []string{deviceKeyHex(devHex)}, state, uid, by.Mark).Int()
 	if err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func (s *RedisStore) Poll(ctx context.Context, deviceHash []byte, interval time.
 		if parseErr != nil {
 			return "", service.DeviceLoginApproval{}, service.ErrDeviceLoginNotFound
 		}
-		return res[0], service.DeviceLoginApproval{UserID: userID, Password: res[2]}, nil
+		return res[0], service.DeviceLoginApproval{UserID: userID, Mark: res[2]}, nil
 	default:
 		return res[0], service.DeviceLoginApproval{}, nil
 	}

@@ -42,7 +42,7 @@ func (s *RedisStore) Create(ctx context.Context, c service.MFAChallenge, ttl tim
 	token := base64.RawURLEncoding.EncodeToString(buf)
 	k := key(token)
 	pipe := s.rdb.TxPipeline()
-	pipe.HSet(ctx, k, "uid", c.UserID.String(), "pw", c.Password, "by_pw", c.ByPassword, "n", 0)
+	pipe.HSet(ctx, k, "uid", c.UserID.String(), "pw", c.Mark, "by_pw", c.ByPassword, "n", 0)
 	pipe.Expire(ctx, k, ttl)
 	if _, err := pipe.Exec(ctx); err != nil {
 		return "", err
@@ -106,7 +106,7 @@ func challenge(uid, password, byPassword any) (service.MFAChallenge, error) {
 	if !okUID || !okMark || err != nil {
 		return service.MFAChallenge{}, service.ErrMFAChallengeInvalid
 	}
-	return service.MFAChallenge{UserID: userID, Password: mark, ByPassword: byPassword == "1"}, nil
+	return service.MFAChallenge{UserID: userID, Mark: mark, ByPassword: byPassword == "1"}, nil
 }
 
 // EmailCodes satisfies service.EmailCodeStore (Slice 4.3): one code per user

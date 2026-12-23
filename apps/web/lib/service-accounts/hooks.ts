@@ -18,7 +18,7 @@ export interface Grantee {
 }
 
 /** One cache entry for every grantee picker, so they share a shape. */
-export const granteesKey = (workspaceId: string | undefined) =>
+const granteesKey = (workspaceId: string | undefined) =>
   workspaceScopedKey(workspaceId, "members", "grantees");
 
 /**

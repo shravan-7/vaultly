@@ -18,7 +18,7 @@ import { vaultService, type VaultInput } from "@/services/vaults";
  */
 
 /** Large enough to list every vault on one page for any realistic workspace. */
-export const VAULT_PAGE_SIZE = 100;
+const VAULT_PAGE_SIZE = 100;
 
 /**
  * The registry's list with append pagination: pages stack until the meta's

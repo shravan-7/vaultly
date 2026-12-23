@@ -596,7 +596,7 @@ func (s *PasskeyService) checkLocked(ctx context.Context, use *passkeyUse, sessi
 		return lockErr
 	}
 	if use.challenge != nil {
-		if oldErr := use.challenge.still(st.PasswordHash); oldErr != nil {
+		if oldErr := use.challenge.still(st.sessionBasis()); oldErr != nil {
 			return oldErr
 		}
 	}

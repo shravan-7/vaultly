@@ -55,6 +55,7 @@ func toUser(u *sqlc.User) service.User {
 		NotifyNewSignIn: u.NotifyNewSignIn,
 		IsInstanceAdmin: u.IsInstanceAdmin,
 		Disabled:        u.DisabledAt.Valid,
+		SessionsEndedAt: u.AccessTokensRevokedAt.Time,
 		CreatedAt:       u.CreatedAt.Time,
 	}
 }

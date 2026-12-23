@@ -58,7 +58,7 @@ export function ProviderButtons({ next, disabled }: { next?: string | null; disa
 }
 
 /** Each provider's mark, as its brand guidelines ask. */
-export function ProviderMark({ provider }: { provider: Provider }) {
+function ProviderMark({ provider }: { provider: Provider }) {
   if (provider === "oidc") {
     return <KeyRound className="size-4" aria-hidden="true" />;
   }

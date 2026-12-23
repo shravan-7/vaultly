@@ -1,5 +1,5 @@
 import type { SecretFilters } from "@/lib/secrets/filters";
-import { apiClient } from "./api-client";
+import { FILE_TIMEOUT_MS, apiClient } from "./api-client";
 import type {
   ApiResponse,
   EnvironmentTag,
@@ -78,6 +78,7 @@ export const secretService = {
     const response = await apiClient.post<ApiResponse<ImportPlan>>(
       `/vaults/${vaultId}/imports/preview`,
       req,
+      { timeout: FILE_TIMEOUT_MS },
     );
     return response.data.data as ImportPlan;
   },
@@ -87,6 +88,7 @@ export const secretService = {
     const response = await apiClient.post<ApiResponse<ImportPlan>>(
       `/vaults/${vaultId}/imports`,
       req,
+      { timeout: FILE_TIMEOUT_MS },
     );
     return response.data.data as ImportPlan;
   },

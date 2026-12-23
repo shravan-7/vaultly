@@ -98,6 +98,8 @@ jobs:
         run: npm run type-check
       - name: Lint (ESLint, zero warnings)
         run: npm run lint:ci
+      - name: Unused files, exports and packages (knip)
+        run: npm run unused
       - name: Format check (Prettier)
         run: npm run format:check
       - name: Unit tests (Vitest)

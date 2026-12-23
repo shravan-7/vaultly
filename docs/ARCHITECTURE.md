@@ -27,7 +27,7 @@
 
 ```mermaid
 graph TD
-    subgraph Client["Browser Client — Next.js 15 · React · TypeScript"]
+    subgraph Client["Browser Client — Next.js 16 · React · TypeScript"]
         SC["Server Components"]
         CC["Client Components"]
     end
@@ -67,8 +67,8 @@ graph TD
 | `migrate`  | Go            | `cmd/migrate/main.go` | None        | One-shot, as the DB owner: migrations and the app role (ADR-057) |
 | `caddy`    | Caddy         | `deploy/Caddyfile`   | `80`, `443`  | HTTPS, routes `/api/*` to `api`, the rest to `web` |
 | `web`      | Next.js       | `app/` (App Router)  | `3000`       | Frontend — SSR + client SPA              |
-| `postgres` | PostgreSQL 16 | —                    | `5432`       | Primary relational database              |
-| `redis`    | Redis 7       | —                    | `6379`       | Job queue, cache, ephemeral state        |
+| `postgres` | PostgreSQL 17 | —                    | `5432`       | Primary relational database              |
+| `redis`    | Redis 7.4     | —                    | `6379`       | Job queue, cache, ephemeral state        |
 
 `api` and `worker` are compiled from the **same Go module** (`apps/api/go.mod`) with different `main` packages. They share all `internal/` code — service, repository, crypto, email, storage layers.
 
@@ -280,68 +280,48 @@ SELECT * FROM secrets WHERE type = 'api_key'  -- missing workspace_id — forbid
 
 ```
 apps/web/app/
-│
-├── (auth)/                   ← Route group — auth layout
-│   ├── layout.tsx            ← Centered card layout
-│   ├── signin/page.tsx       ← Client Component (form interactions)
-│   └── signup/page.tsx       ← Client Component
-│
-├── (app)/                    ← Route group — authenticated app shell
-│   ├── layout.tsx            ← Sidebar + topbar (Server+Client)
-│   ├── dashboard/page.tsx
-│   ├── vaults/
-│   │   ├── page.tsx          ← Vault list
-│   │   └── [id]/
-│   │       ├── page.tsx      ← Vault detail
-│   │       └── secrets/
-│   │           ├── new/page.tsx
-│   │           └── [sid]/page.tsx
-│   ├── audit-log/page.tsx
-│   ├── access-requests/page.tsx
-│   ├── admin/
-│   └── settings/
-│
-├── share/[token]/            ← Public — Server Component fetches link metadata
-│   └── page.tsx              ← Renders password gate or secret viewer
-│
-└── healthz/route.ts          ← Health check
-
-"/" has no page: proxy.ts sends it to the dashboard, or to sign-in.
+├── (auth)/               # Sign-in, sign-up, password reset, return from a provider
+├── (app)/                # Signed in: sidebar and top bar
+│   ├── dashboard/
+│   ├── vaults/           # Vaults, their secrets, imports and exports
+│   ├── share-links/
+│   ├── access/           # Who can open which vault
+│   ├── access-requests/
+│   ├── audit-log/
+│   ├── workspaces/
+│   ├── settings/         # Profile, security, members, webhooks, service accounts, …
+│   ├── admin/            # Instance admins only
+│   └── device/           # Approve a CLI sign-in
+├── share/[token]/        # A share link, no account needed
+├── invite/               # Accept an invitation
+├── verify-email/, confirm-email/
+└── healthz/route.ts      # Health check
 ```
+
+`/` has no page: `proxy.ts` sends it to the dashboard, or to sign-in.
 
 ### Data Fetching Strategy
 
-| Component type                              | Data fetching                           | Notes                           |
-| ------------------------------------------- | --------------------------------------- | ------------------------------- |
-| Server Components (share link)              | `fetch()` directly to Go API            | No client JS; cached by Next.js |
-| Server Components (app layout initial data) | `fetch()` with access token from cookie | Workspace list, user profile    |
-| Client Components (vault/secret lists)      | TanStack Query + Axios                  | SWR caching; optimistic updates |
-| Next.js middleware                          | `fetch()` for token refresh             | Transparent; user never sees it |
+The browser fetches everything: TanStack Query for caching, one Axios client (`services/`) for
+the API. Server Components render the layout and pass settings such as the source link; they
+never hold a token or a secret. The share link page calls the public API with `fetch`, uncached.
 
 ### Authentication Flow (Next.js side)
 
 ```mermaid
 flowchart TD
-    NAV(["Navigate to /vaults"])
-    MW["proxy.ts\nmiddleware"]
-    MISSING{"Token\npresent?"}
-    EXPIRED{"Token\nexpired?"}
-    REFRESH["Call /auth/refresh\nserver-side"]
-    REFRESH_OK{"Refresh\nsuccessful?"}
-    LOGIN(["Redirect to /signin"])
-    SC["Server Component\nfetches initial data with token"]
-    CC(["Client Component mounts\nZustand · TanStack Query"])
-
-    NAV --> MW --> MISSING
-    MISSING -- "missing" --> LOGIN
-    MISSING -- "present" --> EXPIRED
-    EXPIRED -- "no" --> SC
-    EXPIRED -- "yes" --> REFRESH
-    REFRESH --> REFRESH_OK
-    REFRESH_OK -- "success" --> SC
-    REFRESH_OK -- "failure" --> LOGIN
-    SC --> CC
+    NAV(["Open /vaults"]) --> COOKIE{"proxy.ts: refresh\ncookie present?"}
+    COOKIE -- "no" --> LOGIN(["Redirect to /signin?next=…"])
+    COOKIE -- "yes" --> PAGE["Page loads, without data"]
+    PAGE --> TOKEN{"Access token in memory,\nnot about to expire?"}
+    TOKEN -- "yes" --> CALL(["API call"])
+    TOKEN -- "no" --> REFRESH["POST /auth/refresh\nfrom the browser"]
+    REFRESH -- "new token" --> CALL
+    REFRESH -- "refused" --> LOGIN
 ```
+
+`proxy.ts` only checks that the cookie is there, so signed-out people don't see an empty page
+first. The API enforces the session (ADR-012).
 
 ---
 

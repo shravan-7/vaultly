@@ -70,7 +70,7 @@ type UserService interface {
 // UserService (ADR-014); the concrete *service.RefreshTokenService satisfies it
 // structurally at the call site.
 type RefreshService interface {
-	Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*service.RefreshTokenData, error)
+	Issue(ctx context.Context, user *service.User, ttl time.Duration, ipAddress, userAgent string) (*service.RefreshTokenData, error)
 	Rotate(ctx context.Context, plainToken string, ttl time.Duration, ipAddress, userAgent string) (uuid.UUID, *service.RefreshTokenData, error)
 	Revoke(ctx context.Context, tokenID uuid.UUID) error
 }
@@ -244,7 +244,7 @@ func (h *UserHandler) issueSession(w http.ResponseWriter, r *http.Request, user 
 func (h *UserHandler) newSession(w http.ResponseWriter, r *http.Request, user *service.User) (dto.LoginResponse, error) {
 	refreshToken, err := h.refreshService.Issue(
 		r.Context(),
-		user.ID,
+		user,
 		h.cfg.JWTRefreshTTL,
 		middleware.ClientIPFromContext(r.Context()),
 		r.Header.Get("User-Agent"),
@@ -278,7 +278,7 @@ func (h *UserHandler) newSession(w http.ResponseWriter, r *http.Request, user *s
 // sign-in from somewhere new.
 func (h *UserHandler) IssueCLISession(r *http.Request, user *service.User) (dto.CLISessionResponse, error) {
 	ip, ua := middleware.ClientIPFromContext(r.Context()), r.Header.Get("User-Agent")
-	refreshToken, err := h.refreshService.Issue(r.Context(), user.ID, h.cfg.JWTRefreshTTL, ip, ua)
+	refreshToken, err := h.refreshService.Issue(r.Context(), user, h.cfg.JWTRefreshTTL, ip, ua)
 	if err != nil {
 		return dto.CLISessionResponse{}, err
 	}

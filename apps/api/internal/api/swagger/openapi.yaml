@@ -19,9 +19,8 @@ info:
     tokens are short-lived; a long-lived refresh token is carried in the
     `vaultly_refresh` HttpOnly cookie and rotated on each refresh.
 
-    This spec documents only the endpoints currently implemented (Milestone 1
-    complete). The broader product design lives in `docs/API_SPEC.md` and is
-    added here as each feature ships.
+    Every endpoint is here (a test compares this file with the router).
+    `docs/API_SPEC.md` says more about each.
 
     The Swagger UI is served at `/docs` in development and staging only — it is
     disabled when `APP_ENV=production`.
@@ -42,9 +41,7 @@ tags:
     description: The authenticated user's own profile.
   - name: Workspaces
     description: |
-      The tenancy boundary for vaults and secrets. In Milestone 1 the owner is
-      the only principal: every other user gets 403. Workspace-scoped
-      endpoints name their workspace in the `X-Workspace-ID` header.
+      The tenancy boundary for vaults and secrets. Workspace-scoped endpoints name their workspace in the `X-Workspace-ID` header.
   - name: Vaults
     description: Groups of secrets inside a workspace. Requires `X-Workspace-ID`.
   - name: Share links
@@ -55,6 +52,10 @@ tags:
       owners and admins. Requires `X-Workspace-ID`; people only.
   - name: Live updates
     description: What changed, as it happens (Slice 10.5, ADR-077).
+  - name: Admin
+    description: |
+      The instance's accounts and settings (Slice 9.3, ADR-071), for instance
+      admins with two-factor on. Opens no workspace.
   - name: Webhooks
     description: |
       A workspace's audit events, sent signed to a URL (Slice 10.2, ADR-074),
@@ -1458,6 +1459,39 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorEnvelope" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/auth/email-change/confirm:
+    post:
+      tags: [Auth]
+      operationId: confirmEmailChange
+      summary: Confirm a new email
+      description: |
+        With the token of the link sent to it. No session needed. Codes `invalid_auth` or
+        `validation_error` (400) for a used, expired or unknown link, `email_taken` (409).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+      responses:
+        "200":
+          description: The account uses the new address.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: object, required: [message, email], properties: { message: { type: string }, email: { type: string, format: email } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/users/me:
     get:
       tags: [Users]
@@ -1479,6 +1513,221 @@ paths:
                   meta: { type: [object, "null"] }
                   error: { type: [object, "null"] }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Users]
+      operationId: updateProfile
+      summary: Change your name
+      description: |
+        Trimmed. The same name changes and records nothing.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName]
+              properties:
+                fullName: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/UserResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Users]
+      operationId: deleteAccount
+      summary: Delete your account
+      description: |
+        Needs `POST /auth/reverify` first. Workspaces you own alone go too. What you made in
+        others stays, shown as "Deleted user" (Slice 7.2, ADR-062). Code
+        `owns_shared_workspace` (409) while you own one that others belong to.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Deleted; the refresh cookie is cleared. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/users/me/password:
+    post:
+      tags: [Users]
+      operationId: changePassword
+      summary: Change or set your password
+      description: |
+        Needs `POST /auth/reverify` first. Every session ends, this one included; the answer is a
+        new sign-in, with a new refresh cookie.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              properties:
+                newPassword: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        "200":
+          description: Signed in again.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/LoginOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/users/me/email:
+    post:
+      tags: [Users]
+      operationId: requestEmailChange
+      summary: Ask to change your email
+      description: |
+        Needs `POST /auth/reverify` first. Sends a link to the new address; nothing changes until
+        it's followed. Codes `email_taken` (409), `signup_domain_not_allowed` (403), and
+        `rate_limit_exceeded` within a minute of the last link.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        "202":
+          description: A link was sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/users/me/preferences:
+    put:
+      tags: [Users]
+      operationId: setPreferences
+      summary: Set your account preferences
+      description: |
+        `notifyNewSignIn`: an email when a browser the account hasn't used signs in.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notifyNewSignIn]
+              properties:
+                notifyNewSignIn: { type: boolean }
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/UserResponse" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/users/me/sessions:
+    get:
+      tags: [Users]
+      operationId: listSessions
+      summary: List your active sessions
+      description: |
+        Newest use first (Slice 7.3, ADR-063).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Session" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/users/me/sessions/sign-out-others:
+    post:
+      tags: [Users]
+      operationId: signOutOtherSessions
+      summary: Sign out every session but this one
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: How many ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: object, required: [signedOut], properties: { signedOut: { type: integer } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/users/me/sessions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [Users]
+      operationId: signOutSession
+      summary: Sign a session out
+      description: |
+        Its tokens stop working at once.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Signed out. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -2852,11 +3101,16 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
-        - { name: type, in: query, schema: { $ref: "#/components/schemas/SecretType" } }
-        - { name: environmentTag, in: query, schema: { $ref: "#/components/schemas/EnvironmentTag" } }
-        - { name: status, in: query, schema: { type: string, enum: [active, expired, trashed] } }
-        - { name: tags, in: query, description: Comma-separated; matches secrets carrying all of them., schema: { type: string } }
-        - { name: search, in: query, description: Case-insensitive substring of label, description or any tag., schema: { type: string } }
+        - { name: type, in: query, description: "One or several, repeated or comma-separated, like environment and status.", schema: { type: string } }
+        - { name: environment, in: query, schema: { type: string } }
+        - { name: status, in: query, description: "`active`, `expired`, `trashed` or `expiring` (within 7 days).", schema: { type: string } }
+        - { name: tags, in: query, description: "Comma-separated or repeated.", schema: { type: string } }
+        - { name: tagMatch, in: query, schema: { type: string, enum: [all, any], default: all } }
+        - { name: q, in: query, description: "Case-insensitive substring of label, description or any tag; best match first.", schema: { type: string, maxLength: 100 } }
+        - { name: environmentTag, in: query, deprecated: true, description: "Older name of `environment`.", schema: { type: string } }
+        - { name: search, in: query, deprecated: true, description: "Older name of `q`.", schema: { type: string } }
+        - { name: cursor, in: query, description: "The previous page's `nextCursor`.", schema: { type: string } }
+        - { name: limit, in: query, description: "Pages by cursor.", schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
         "200":
           description: One page of secrets.
@@ -2987,6 +3241,46 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/secrets/{sid}/extend:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Secrets]
+      operationId: extendSecret
+      summary: Move a secret's expiry forward
+      description: |
+        From now or from the current expiry, whichever is later (Slice 5.3). An expired secret
+        becomes active again.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [days]
+              properties:
+                days: { type: integer, enum: [30, 90, 365] }
+      responses:
+        "200":
+          description: The secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Secret" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/vaults/{id}/secrets/{sid}/restore:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -3231,6 +3525,228 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/dashboard:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Workspaces]
+      operationId: getDashboard
+      summary: The dashboard's counts
+      description: |
+        Each is the number the page it links to shows the caller (Slice 7.5).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Dashboard" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/saved-filters:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Secrets]
+      operationId: listSavedFilters
+      summary: List your saved filters
+      description: |
+        A vault's, or without `vaultId` those of workspace search (Slice 5.5).
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: vaultId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Your filters.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/SavedFilter" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Secrets]
+      operationId: createSavedFilter
+      summary: Save a filter
+      description: |
+        Private to you; at most 25 per workspace. Names are unique per vault.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, filters]
+              properties:
+                vaultId: { type: [string, "null"], format: uuid, description: "Null: a filter of workspace search." }
+                name: { type: string, maxLength: 200 }
+                filters: { $ref: "#/components/schemas/SecretFilters" }
+      responses:
+        "201":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/SavedFilter" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: "Past a limit, or the state doesn't allow it.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/saved-filters/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Secrets]
+      operationId: updateSavedFilter
+      summary: Rename or change a saved filter
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 200 }
+                filters: { $ref: "#/components/schemas/SecretFilters" }
+      responses:
+        "200":
+          description: The filter.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/SavedFilter" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Secrets]
+      operationId: deleteSavedFilter
+      summary: Delete a saved filter
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/secrets/expiring:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Secrets]
+      operationId: listExpiringSecrets
+      summary: The next secrets to expire
+      description: |
+        Active, within 7 days, soonest first, in the vaults you can open.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 5 } }
+      responses:
+        "200":
+          description: The secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/ExpiringSecret" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/secrets/search:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Secrets]
+      operationId: searchSecrets
+      summary: Search every vault you can open
+      description: |
+        With the filters, ranking and paging of a vault's list (docs/API_SPEC.md §9). Never values.
+      security:
+        - bearerAuth: []
+        - serviceToken: []
+      parameters:
+        - { name: type, in: query, description: "One or several, repeated or comma-separated, like environment and status.", schema: { type: string } }
+        - { name: environment, in: query, schema: { type: string } }
+        - { name: status, in: query, description: "`active`, `expired`, `trashed` or `expiring` (within 7 days).", schema: { type: string } }
+        - { name: tags, in: query, description: "Comma-separated or repeated.", schema: { type: string } }
+        - { name: tagMatch, in: query, schema: { type: string, enum: [all, any], default: all } }
+        - { name: q, in: query, description: "Case-insensitive substring of label, description or any tag; best match first.", schema: { type: string, maxLength: 100 } }
+        - { name: cursor, in: query, description: "The previous page's `nextCursor`.", schema: { type: string } }
+        - { name: limit, in: query, description: "Pages by cursor.", schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: One page of secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/FoundSecret" } }
+                  meta: { type: object, description: "`nextCursor`, `hasMore` and `limit` with cursor paging; else `page`, `perPage` and `total`." }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
@@ -3926,7 +4442,7 @@ paths:
         - bearerAuth: []
       parameters:
         - { name: secretId, in: query, schema: { type: string, format: uuid } }
-        - { name: status, in: query, schema: { type: string, enum: [active, all], default: active } }
+        - { name: status, in: query, schema: { type: string, enum: [active, expired, revoked, exhausted, locked, all], default: active } }
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
@@ -3972,6 +4488,60 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+    get:
+      tags: [Share links]
+      operationId: getShareLink
+      summary: A share link and its newest views
+      description: |
+        50 views, newest first; `nextCursor` reads older ones. 404 for a link you may not see.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ShareLinkDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/share-links/{id}/views:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Share links]
+      operationId: listShareLinkViews
+      summary: Older views of a share link
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: cursor, in: query, description: "The previous page's `nextCursor`.", schema: { type: string } }
+      responses:
+        "200":
+          description: Up to 50 views.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/ShareViews" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/share/{token}:
     parameters:
       - { name: token, in: path, required: true, schema: { type: string } }
@@ -4041,13 +4611,218 @@ paths:
         "429": { $ref: "#/components/responses/RateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      operationId: listUsers
+      summary: List accounts
+      description: |
+        50 a page, newest first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: q, in: query, description: Part of the email or name., schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: sso, in: query, description: "`unlinked`: those who must still link single sign-on.", schema: { type: string, enum: [unlinked] } }
+      responses:
+        "200":
+          description: One page of accounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/AdminUserList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/admin/users/{id}/disable:
+    parameters:
+      - { name: id, in: path, required: true, description: Account id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Admin]
+      operationId: disableUser
+      summary: Disable an account
+      description: |
+        Needs `POST /auth/reverify` first. Ends its sessions and refuses its tokens.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/admin/users/{id}/enable:
+    parameters:
+      - { name: id, in: path, required: true, description: Account id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Admin]
+      operationId: enableUser
+      summary: Enable an account again
+      description: |
+        Needs `POST /auth/reverify` first.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/admin/users/{id}/two-factor-reset:
+    parameters:
+      - { name: id, in: path, required: true, description: Account id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Admin]
+      operationId: resetUserTwoFactor
+      summary: Turn off an account's two-factor
+      description: |
+        Needs `POST /auth/reverify` first. Deletes its passkeys and backup codes too, ends its
+        sessions, and emails it.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: What was turned off.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/TwoFactorReset" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/admin/users/{id}/verification:
+    parameters:
+      - { name: id, in: path, required: true, description: Account id., schema: { type: string, format: uuid } }
+    post:
+      tags: [Admin]
+      operationId: resendUserVerification
+      summary: Email a new verification link
+      description: |
+        At most one a minute.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/admin/users/{id}/admin:
+    parameters:
+      - { name: id, in: path, required: true, description: Account id., schema: { type: string, format: uuid } }
+    put:
+      tags: [Admin]
+      operationId: promoteUser
+      summary: Make an account an instance admin
+      description: |
+        Needs `POST /auth/reverify` first.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Admin]
+      operationId: demoteUser
+      summary: Remove the admin role
+      description: |
+        Needs `POST /auth/reverify` first.
+      security:
+        - bearerAuth: []
+      responses:
+        "204": { description: Done. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/admin/settings:
+    get:
+      tags: [Admin]
+      operationId: getInstanceSettings
+      summary: The instance's settings and the worker's health
+      description: |
+        Nothing secret.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/InstanceSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/admin/audit:
+    get:
+      tags: [Admin]
+      operationId: listInstanceAudit
+      summary: The instance audit log
+      description: |
+        50 a page, newest first; `nextCursor` is null at the end.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/InstanceAuditList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   parameters:
     WorkspaceID:
       name: X-Workspace-ID
       in: header
       required: true
-      description: The workspace the request acts in; must be one you own.
+      description: The workspace the request acts in; you must be a member.
       schema: { type: string, format: uuid }
     Page:
       name: page
@@ -5119,3 +5894,148 @@ components:
           description: The JSON field name as clients see it (empty for a malformed body).
         message:
           type: string
+    Session:
+      type: object
+      required: [id, browser, userAgent, ipAddress, startedAt, lastUsedAt, current]
+      properties:
+        id: { type: string, format: uuid }
+        browser: { type: string }
+        userAgent: { type: string }
+        ipAddress: { type: string }
+        startedAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+        current: { type: boolean }
+    Dashboard:
+      type: object
+      required: [vaults, secrets, expiringSoon, pendingRequests, requestsScope, activeShareLinks]
+      properties:
+        vaults: { type: integer }
+        secrets: { type: integer }
+        expiringSoon: { type: integer }
+        pendingRequests: { type: integer }
+        requestsScope: { type: string, enum: [queue, mine] }
+        activeShareLinks: { type: [integer, "null"], description: "Null for a role that can't share." }
+    SecretFilters:
+      type: object
+      additionalProperties: false
+      properties:
+        q: { type: string, maxLength: 100 }
+        types: { type: array, items: { $ref: "#/components/schemas/SecretType" } }
+        environments: { type: array, items: { $ref: "#/components/schemas/EnvironmentTag" } }
+        statuses: { type: array, items: { type: string } }
+        tags: { type: array, items: { type: string } }
+        tagMatch: { type: string, enum: [all, any] }
+    SavedFilter:
+      type: object
+      required: [id, vaultId, name, filters, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        vaultId: { type: [string, "null"], format: uuid }
+        name: { type: string }
+        filters: { $ref: "#/components/schemas/SecretFilters" }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ExpiringSecret:
+      type: object
+      required: [id, vaultId, vaultName, type, label, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        vaultName: { type: string }
+        type: { $ref: "#/components/schemas/SecretType" }
+        label: { type: string }
+        expiresAt: { type: string, format: date-time }
+    FoundSecret:
+      allOf:
+        - { $ref: "#/components/schemas/Secret" }
+        - { type: object, required: [vaultName], properties: { vaultName: { type: string } } }
+    ShareView:
+      type: object
+      required: [id, viewedAt, ip, browser, userAgent]
+      properties:
+        id: { type: string, format: uuid }
+        viewedAt: { type: string, format: date-time }
+        ip: { type: string }
+        browser: { type: string }
+        userAgent: { type: string }
+    ShareViews:
+      type: object
+      required: [views, nextCursor]
+      properties:
+        views: { type: array, items: { $ref: "#/components/schemas/ShareView" } }
+        nextCursor: { type: string, description: "Empty on the last page." }
+    ShareLinkDetail:
+      allOf:
+        - { $ref: "#/components/schemas/ShareLink" }
+        - { $ref: "#/components/schemas/ShareViews" }
+    AdminUser:
+      type: object
+      required: [id, email, fullName, createdAt, emailVerified, signInMethods, totpEnabled, emailOtpEnabled, passkeysEnabled, isInstanceAdmin, disabledAt, lastSeenAt, workspaces]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        fullName: { type: string }
+        createdAt: { type: string, format: date-time }
+        emailVerified: { type: boolean }
+        signInMethods: { type: array, items: { type: string } }
+        totpEnabled: { type: boolean }
+        emailOtpEnabled: { type: boolean }
+        passkeysEnabled: { type: boolean }
+        isInstanceAdmin: { type: boolean }
+        disabledAt: { type: [string, "null"], format: date-time }
+        lastSeenAt: { type: [string, "null"], format: date-time }
+        workspaces: { type: array, items: { type: string } }
+    AdminUserList:
+      type: object
+      required: [users, total, page, pageSize]
+      properties:
+        users: { type: array, items: { $ref: "#/components/schemas/AdminUser" } }
+        total: { type: integer }
+        page: { type: integer }
+        pageSize: { type: integer }
+    TwoFactorReset:
+      type: object
+      required: [authenticator, emailCodes, passkeys, backupCodes, emailed]
+      properties:
+        authenticator: { type: boolean }
+        emailCodes: { type: boolean }
+        passkeys: { type: boolean }
+        backupCodes: { type: integer }
+        emailed: { type: boolean }
+    InstanceAuditEntry:
+      type: object
+      required: [id, actor, actorId, action, targetUserId, targetEmail, metadata, createdAt]
+      properties:
+        id: { type: string }
+        actor: { type: string }
+        actorId: { type: [string, "null"], format: uuid }
+        action: { type: string }
+        targetUserId: { type: [string, "null"], format: uuid }
+        targetEmail: { type: string }
+        metadata: { type: object }
+        createdAt: { type: string, format: date-time }
+    InstanceAuditList:
+      type: object
+      required: [entries, nextCursor]
+      properties:
+        entries: { type: array, items: { $ref: "#/components/schemas/InstanceAuditEntry" } }
+        nextCursor: { type: [string, "null"] }
+    InstanceSettings:
+      type: object
+      required: [version, webUrl, signupMode, signupDomains, signInProviders, shareLinksEnabled, mail, exportStorage, trashRetentionDays, auditRetentionDays, auditStream, masterKeyId, jobs]
+      properties:
+        version: { type: string }
+        webUrl: { type: string }
+        signupMode: { type: string }
+        signupDomains: { type: array, items: { type: string } }
+        signInProviders: { type: array, items: { type: string } }
+        shareLinksEnabled: { type: boolean }
+        mail: { type: object, description: "`driver`, `fromAddress`, `fromName`, `smtpServer`." }
+        exportStorage: { type: string }
+        exportBucket: { type: string }
+        trashRetentionDays: { type: integer }
+        auditRetentionDays: { type: integer }
+        auditStream: { type: string, enum: ["off", http, syslog] }
+        masterKeyId: { type: integer }
+        oidc: { type: object, description: "With single sign-on: `issuer`, `clientId`, `displayName`, `trustEmail`, `ssoRequired`." }
+        jobs: { type: object, description: "`workers`, `queues`, `schedules`, or `error` when Redis can't be read (docs/API_SPEC.md)." }

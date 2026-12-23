@@ -66,16 +66,16 @@ type DeviceLoginStart struct {
 	Interval   time.Duration
 }
 
-// DeviceLoginApproval is who approved a sign-in, and marks the password they
-// had: a new one ends approvals not collected yet, as it ends sessions
-// (ADR-082).
+// DeviceLoginApproval is who approved a sign-in, with the mark of their
+// SessionBasis: what ends their sessions also ends approvals not collected
+// yet (ADR-082).
 type DeviceLoginApproval struct {
-	UserID   uuid.UUID
-	Password string
+	UserID uuid.UUID
+	Mark   string
 }
 
-// Still reports whether the approver's password is the one they approved with.
-func (a DeviceLoginApproval) Still(u *User) bool { return a.Password == passwordMark(u.PasswordHash) }
+// Still reports whether nothing has ended the approver's sessions since.
+func (a DeviceLoginApproval) Still(u *User) bool { return a.Mark == u.sessionBasis().mark() }
 
 // DeviceLoginStore keeps pending requests until they expire. Device codes
 // are stored only as hashes.
@@ -148,7 +148,7 @@ func (s *DeviceLoginService) Lookup(ctx context.Context, userCode string) (Devic
 
 // Approve lets the CLI waiting on userCode sign in as user.
 func (s *DeviceLoginService) Approve(ctx context.Context, userCode string, user *User) error {
-	return s.decide(ctx, userCode, DeviceLoginApproved, DeviceLoginApproval{UserID: user.ID, Password: passwordMark(user.PasswordHash)})
+	return s.decide(ctx, userCode, DeviceLoginApproved, DeviceLoginApproval{UserID: user.ID, Mark: user.sessionBasis().mark()})
 }
 
 // Deny turns the CLI waiting on userCode away.

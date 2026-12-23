@@ -22,6 +22,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/netip"
 	"time"
 
@@ -52,8 +55,39 @@ type User struct {
 	IsInstanceAdmin bool
 	// Disabled: an instance admin disabled the account; it can't sign in
 	// and every token it holds is refused.
-	Disabled  bool
-	CreatedAt time.Time
+	Disabled bool
+	// SessionsEndedAt is when all their sessions were last ended; zero if
+	// they never were.
+	SessionsEndedAt time.Time
+	CreatedAt       time.Time
+}
+
+// SessionBasis is what a sign-in relied on, and must still hold when its
+// session is made.
+type SessionBasis struct {
+	PasswordHash    string // empty without a password
+	SessionsEndedAt time.Time
+}
+
+// mark tells one basis from the next, for a sign-in with steps in between to
+// keep. It's a hash of the stored password hash, whose salt is random, so it
+// says nothing about the password.
+func (b SessionBasis) mark() string {
+	var ended int64
+	if !b.SessionsEndedAt.IsZero() {
+		ended = b.SessionsEndedAt.UnixMicro()
+	}
+	sum := sha256.Sum256(fmt.Appendf(nil, "vaultly/sign-in-mark:%d:%s", ended, b.PasswordHash))
+	return hex.EncodeToString(sum[:])
+}
+
+func (u *User) sessionBasis() SessionBasis {
+	return SessionBasis{PasswordHash: u.PasswordHash, SessionsEndedAt: u.SessionsEndedAt}
+}
+
+// same compares instants, whatever location each was read with.
+func (b SessionBasis) same(o SessionBasis) bool {
+	return b.PasswordHash == o.PasswordHash && b.SessionsEndedAt.Equal(o.SessionsEndedAt)
 }
 
 // TwoFactorEnabled reports whether signing in needs a second step.
@@ -115,6 +149,10 @@ type StoredRefreshToken struct {
 // replay (a reused token triggers mass-revocation per SECURITY.md). It returns
 // ErrUserNotFound only when no row matches the hash at all.
 type RefreshTokenStore interface {
+	// LockUserForSession holds off whatever ends all of the user's sessions
+	// until the transaction is over, and returns what a sign-in relies on
+	// as it is now. ErrUserNotFound: no such account, or it's deleted.
+	LockUserForSession(ctx context.Context, userID uuid.UUID) (SessionBasis, error)
 	CreateRefreshToken(ctx context.Context, userID, familyID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (StoredRefreshToken, error)
 	// GetRefreshTokenByID returns the raw row, or ErrUserNotFound.
 	GetRefreshTokenByID(ctx context.Context, id uuid.UUID) (StoredRefreshToken, error)

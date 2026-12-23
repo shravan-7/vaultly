@@ -255,9 +255,9 @@ func TestUserService_PasswordReset(t *testing.T) {
 
 	t.Run("revokes all refresh tokens when password is reset", func(t *testing.T) {
 		// Issue two refresh tokens for the user.
-		token1, err := refreshSvc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		token1, err := refreshSvc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
-		token2, err := refreshSvc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		token2, err := refreshSvc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
 
 		// Reset password — the cascade revokes all refresh tokens.

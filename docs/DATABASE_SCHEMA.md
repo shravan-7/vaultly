@@ -2,7 +2,7 @@
 
 **Version:** 1.0
 **Last Updated:** 2026-05-16
-**Database:** PostgreSQL 16
+**Database:** PostgreSQL 17
 **Migration tool:** golang-migrate/migrate v4
 
 ---

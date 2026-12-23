@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { PasskeyError } from "@/lib/auth/webauthn";
 import { isRateLimited, rateLimitMessage, retryAfterSeconds } from "@/lib/rate-limit";
 import type { ErrorResponse } from "@/types";
@@ -15,6 +16,17 @@ export function getErrorMessage(error: unknown): string {
 
   // Not from the API: the browser refused, and says why (Slice 12.2).
   if (error instanceof PasskeyError) return error.message;
+
+  // No answer at all. After a timeout the request may still have been carried
+  // out, so don't invite a blind retry.
+  if (isAxiosError(error) && !error.response) {
+    if (error.code === "ECONNABORTED" || error.code === "ETIMEDOUT") {
+      return "The server took too long to answer. Check whether it worked before trying again.";
+    }
+    if (error.code === "ERR_NETWORK") {
+      return "Couldn't reach the server. Check your connection and try again.";
+    }
+  }
 
   const errorData = (error as ErrorResponse).response?.data?.error;
 

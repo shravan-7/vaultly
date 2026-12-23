@@ -46,9 +46,9 @@ func TestSessionRevoker_RevokeAllForUser_EndsRefreshAndAccess(t *testing.T) {
 	st := newSessionStack(mock.NewRefreshTokenStore(), mock.NewTransactor())
 	userID, other := uuid.New(), uuid.New()
 
-	refreshTok, err := st.refresh.Issue(ctx, userID, time.Hour, "127.0.0.1", "ua")
+	refreshTok, err := st.refresh.Issue(ctx, &service.User{ID: userID}, time.Hour, "127.0.0.1", "ua")
 	require.NoError(t, err)
-	otherTok, err := st.refresh.Issue(ctx, other, time.Hour, "127.0.0.1", "ua")
+	otherTok, err := st.refresh.Issue(ctx, &service.User{ID: other}, time.Hour, "127.0.0.1", "ua")
 	require.NoError(t, err)
 	issuedBefore := time.Now().Add(-2 * time.Second).Truncate(time.Second)
 
@@ -85,7 +85,7 @@ func TestRefreshTokenService_Replay_AlsoRevokesAccessTokens(t *testing.T) {
 	st := newSessionStack(mock.NewRefreshTokenStore(), mock.NewTransactor())
 	userID := uuid.New()
 
-	tok, err := st.refresh.Issue(ctx, userID, time.Hour, "127.0.0.1", "ua")
+	tok, err := st.refresh.Issue(ctx, &service.User{ID: userID}, time.Hour, "127.0.0.1", "ua")
 	require.NoError(t, err)
 	issuedBefore := time.Now().Add(-2 * time.Second).Truncate(time.Second)
 

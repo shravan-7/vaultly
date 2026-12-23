@@ -136,7 +136,7 @@ lint-cli: ## Lint the CLI (golangci-lint)
 	$(MAKE) -C apps/cli lint
 
 lint-web: ## Lint the web app (ESLint, zero warnings)
-	cd apps/web && npm run lint:ci
+	cd apps/web && npm run lint:ci && npm run unused
 
 type-check: ## Check the web app's types
 	cd apps/web && npm run type-check

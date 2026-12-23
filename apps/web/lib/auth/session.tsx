@@ -21,7 +21,7 @@ import { authStore } from "./store";
  * Establish a session: call the login endpoint, then store the access token
  * (in memory) and user. Throws on failure so the page can inspect the error.
  */
-export async function login(credentials: LoginRequest): Promise<LoginOutcome> {
+async function login(credentials: LoginRequest): Promise<LoginOutcome> {
   return adoptOutcome(await loginRequest(credentials));
 }
 
@@ -48,19 +48,19 @@ function adoptOutcome(response: Awaited<ReturnType<typeof loginRequest>>): Login
 export type LoginOutcome = { signedIn: true } | { mfaToken: string; methods: string[] };
 
 /** Complete a sign-in challenge with an authenticator or backup code. */
-export async function verifyTwoFactor(mfaToken: string, code: string): Promise<void> {
+async function verifyTwoFactor(mfaToken: string, code: string): Promise<void> {
   const response = await verifyTwoFactorRequest(mfaToken, code);
   authStore.getState().setSession(response.data.accessToken, response.data.user);
 }
 
 /** Sign in with a passkey alone (Slice 12.2). */
-export async function signInWithPasskey(): Promise<void> {
+async function signInWithPasskey(): Promise<void> {
   const response = await passkeySignInRequest();
   authStore.getState().setSession(response.data.accessToken, response.data.user);
 }
 
 /** Complete a sign-in challenge with a passkey (Slice 12.2). */
-export async function verifyWithPasskey(mfaToken: string): Promise<void> {
+async function verifyWithPasskey(mfaToken: string): Promise<void> {
   const response = await verifyPasskeyRequest(mfaToken);
   authStore.getState().setSession(response.data.accessToken, response.data.user);
 }
@@ -75,7 +75,7 @@ export function adoptSession(accessToken: string, user: LoginResponse["data"]["u
  * cleared and the app hard-navigates to signin so interceptors and store reset
  * cleanly — session, the workspace choice, and any cached workspace data.
  */
-export async function logout(): Promise<void> {
+async function logout(): Promise<void> {
   try {
     await logoutRequest();
   } catch {

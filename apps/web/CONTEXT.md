@@ -12,31 +12,25 @@ The Web service (`apps/web/`) is a Next.js 16 frontend using TypeScript, React 1
 
 ```
 app/
-├── (auth)/                # Authentication flow
-│   ├── layout.tsx         # Centered card layout
-│   ├── signin/page.tsx     # Login form (Client Component)
-│   └── signup/page.tsx  # Registration form
-│
-├── (app)/                 # Authenticated app shell
-│   ├── layout.tsx         # Sidebar + topbar (Server+Client)
-│   ├── dashboard/page.tsx
-│   ├── vaults/
-│   │   ├── page.tsx       # Vault list
-│   │   └── [id]/
-│   │       ├── page.tsx   # Vault detail
-│   │       └── secrets/
-│   │           ├── new/page.tsx
-│   │           └── [sid]/page.tsx
-│   ├── audit-log/page.tsx
-│   ├── access-requests/page.tsx
-│   ├── admin/
-│   └── settings/
-│
-├── share/[token]/         # Public — Server Component
-│   └── page.tsx           # Share link viewer
-│
-└── healthz/route.ts       # Health check
+├── (auth)/               # Sign-in, sign-up, password reset, return from a provider
+├── (app)/                # Signed in: sidebar and top bar
+│   ├── dashboard/
+│   ├── vaults/           # Vaults, their secrets, imports and exports
+│   ├── share-links/
+│   ├── access/           # Who can open which vault
+│   ├── access-requests/
+│   ├── audit-log/
+│   ├── workspaces/
+│   ├── settings/         # Profile, security, members, webhooks, service accounts, …
+│   ├── admin/            # Instance admins only
+│   └── device/           # Approve a CLI sign-in
+├── share/[token]/        # A share link, no account needed
+├── invite/               # Accept an invitation
+├── verify-email/, confirm-email/
+└── healthz/route.ts      # Health check
 ```
+
+`/` has no page: `proxy.ts` sends it to the dashboard, or to sign-in.
 
 ### Route Groups
 
@@ -47,33 +41,10 @@ app/
 
 ## Data Fetching Strategy
 
-| Component Type                         | Data Fetching                           | Notes                                           |
-| -------------------------------------- | --------------------------------------- | ----------------------------------------------- |
-| Server Components (share)              | `fetch()` directly to Go API            | No client JS; cached by Next.js                 |
-| Server Components (app layout)         | `fetch()` with access token from cookie | Workspace list, user profile                    |
-| Client Components (vault/secret lists) | TanStack Query + Axios                  | SWR caching; optimistic updates                 |
-| Edge proxy (`proxy.ts`)                | (none — route gating only)              | Refresh-cookie presence check; client owns auth |
-
-### Server Components
-
-Used for:
-
-- Share link viewer
-- App layout initial data
-
-Benefits:
-
-- Zero client JS for initial render
-- Better SEO
-- Faster initial page load
-
-### Client Components
-
-Used for:
-
-- Forms (signin, signup, secret create/edit)
-- Interactive lists (vaults, secrets with optimistic updates)
-- Views that poll for changes (TanStack Query `refetchInterval`)
+The browser fetches everything: TanStack Query for caching, one Axios client
+(`services/`) for the API. Server Components render layouts and never hold a
+token or a secret. The share link page calls the public API with `fetch`,
+uncached. Views that others can change are also refreshed live (below).
 
 ---
 

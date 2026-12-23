@@ -10,7 +10,7 @@ Next.js 16 frontend for Vaultly. Provides vault management, secret viewing, acce
 | ---------------- | ------------------------------ |
 | Framework        | Next.js 16 (App Router)        |
 | Language         | TypeScript                     |
-| Styling          | TailwindCSS + shadcn/ui        |
+| Styling          | TailwindCSS + Base UI          |
 | State Management | Zustand (client state)         |
 | Data Fetching    | TanStack Query + Next.js fetch |
 | Forms            | React Hook Form + Zod          |
@@ -208,14 +208,9 @@ const { signup, handleSubmit } = useForm({ schema });
 ## Styling
 
 - **TailwindCSS**: Utility-first CSS framework
-- **shadcn/ui**: Component library (installed locally, not npm package)
+- **Base UI** (`@base-ui/react`): unstyled dialogs and menus
 - **Theme**: Configured in `app/globals.css`
-
-To add a new shadcn/ui component:
-
-```bash
-npx shadcn@latest add [component-name]
-```
+- **Shared pieces**: `components/app/` (buttons, dialogs, empty states)
 
 ---
 

@@ -64,14 +64,15 @@ func newServiceStack(t *testing.T, accessStore *mock.AccessTokenStore) (*service
 // cooldown, for tests that read or pace the account emails.
 func newServiceStackWithMail(t *testing.T, accessStore *mock.AccessTokenStore, mailer *mock.AccountMailer, cooldown *mock.EmailCooldown) (*service.UserService, *service.RefreshTokenService, *service.AccessTokenService, *service.SessionRevoker) {
 	t.Helper()
-	refreshStore := mock.NewRefreshTokenStore()
+	users := mock.NewUserStore()
+	refreshStore := mock.NewRefreshTokenStore().WithUsers(users)
 	accessSvc := service.NewAccessTokenService(accessStore, zap.NewNop())
 	sessions := service.NewSessionRevoker(refreshStore, accessSvc, mock.NewTransactor())
 	refreshSvc := service.NewRefreshTokenService(refreshStore, mock.NewTransactor(), sessions, nil)
 	hasher := password.NewHasher(password.DefaultParams())
 	tokens := mock.NewSingleUseTokenStore()
 	emails := service.NewAccountEmails(tokens, mailer, cooldown, zap.NewNop())
-	userSvc := service.NewUserService(mock.NewUserStore(), tokens, sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, mock.NewTransactor(), emails, zap.NewNop())
+	userSvc := service.NewUserService(users, tokens, sessions, service.NewLoginGuard(mock.NewLoginThrottle(), 5, 15*time.Minute, zap.NewNop()), hasher, mock.NewTransactor(), emails, zap.NewNop())
 	return userSvc, refreshSvc, accessSvc, sessions
 }
 
