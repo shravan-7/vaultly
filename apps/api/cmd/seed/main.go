@@ -100,7 +100,7 @@ func run(ctx context.Context) error {
 	if cfg.IsProduction() {
 		return errProduction
 	}
-	db, err := database.NewPool(ctx, cfg.DatabaseURL, 4, 1, 30*time.Minute)
+	db, err := database.NewPool(ctx, cfg.DatabaseURL, 4, 30*time.Minute)
 	if err != nil {
 		return fmt.Errorf("connect to the database: %w", err)
 	}

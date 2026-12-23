@@ -2,12 +2,16 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"reflect"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 
+	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -26,6 +30,13 @@ var validate = func() *validator.Validate {
 	return v
 }()
 
+var errTrailingData = errors.New("data after the JSON value")
+
+// tooLarge reports whether reading a body stopped at its limit.
+func tooLarge(err error) bool {
+	return errors.As(err, new(*http.MaxBytesError))
+}
+
 // maxJSONBodyBytes bounds request bodies read by bindJSON (1 MiB).
 const maxJSONBodyBytes = 1 << 20
 
@@ -39,7 +50,7 @@ const maxJSONBodyBytes = 1 << 20
 // the handler package.
 func bindJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	// Cap every JSON body: the largest legitimate one is a secret with a few
-	// 64 KiB fields. A bigger body fails to decode like any malformed one.
+	// 64 KiB fields.
 	return bindJSONUpTo(w, r, dst, maxJSONBodyBytes)
 }
 
@@ -47,7 +58,23 @@ func bindJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 // a whole file (an import).
 func bindJSONUpTo(w http.ResponseWriter, r *http.Request, dst any, limit int64) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+	dec := json.NewDecoder(r.Body)
+	err := dec.Decode(dst)
+	if err == nil {
+		// One value and no more: what follows would be ignored otherwise.
+		if _, more := dec.Token(); !errors.Is(more, io.EOF) {
+			err = errTrailingData
+			if tooLarge(more) {
+				err = more
+			}
+		}
+	}
+	if tooLarge(err) {
+		response.Error(w, apperrors.New(apperrors.ErrRequestTooLarge,
+			fmt.Sprintf("The request is too large: the limit is %d KiB.", limit>>10), http.StatusRequestEntityTooLarge))
+		return false
+	}
+	if err != nil {
 		response.ValidationError(w, validationDetails(err))
 		return false
 	}

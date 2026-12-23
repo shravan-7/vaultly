@@ -3,6 +3,7 @@ package logger
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -90,6 +91,11 @@ func TestNewAccessLogger_DevErrorLevelPropagates(t *testing.T) {
 	)
 	assert.Equal(t, 1, strings.Count(buf.String(), "\n"), "record must stay on one line")
 	assert.Contains(t, buf.String(), "ERROR 500    312ms GET    /api/v1/secrets/42  0B ip=198.51.100.7 rid=Zx9pQw")
+
+	buf.Reset()
+	log.Error("http request", zap.Int("status", 500), zap.Error(errors.New("no route\nto host")))
+	assert.Contains(t, buf.String(), ` error="no route\nto host"`, "why it failed, on the same line")
+	assert.Equal(t, 1, strings.Count(buf.String(), "\n"))
 }
 
 func TestNewAccessLogger_ProductionEmitsJSON(t *testing.T) {
@@ -132,6 +138,12 @@ func TestNewAccessLogger_ProductionSamplesUnderFlood(t *testing.T) {
 	emitted := strings.Count(buf.String(), "\n")
 	t.Logf("emitted %d of %d access records", emitted, total)
 	assert.Less(t, emitted, total, "sampling should drop access records under flood")
+
+	buf.Reset()
+	for range total {
+		log.Error("http request", zap.String("method", "GET"), zap.Int("status", 500))
+	}
+	assert.Equal(t, total, strings.Count(buf.String(), "\n"), "errors are never dropped")
 }
 
 // TestAccessFieldString covers the three field types the access middleware

@@ -354,5 +354,6 @@ func TestSecrets_Validation(t *testing.T) {
 	// Bodies are capped at 1 MiB.
 	huge := map[string]any{"type": "env_file", "label": "big", "fields": map[string]string{"content": strings.Repeat("a", 2<<20)}}
 	res := e.do(t, http.MethodPost, "", huge)
-	assert.Equal(t, http.StatusBadRequest, res.statusCode)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, res.statusCode)
+	requireErrorCode(t, res.body, "request_too_large")
 }

@@ -79,6 +79,7 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 | Variable                       | Type     | Required | Default | Description                                                                                                                                                                           |
 | ------------------------------ | -------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `APP_ENV`                      | `string` | Yes      | —       | Runtime environment. One of: `development`, `staging`, `production`. Controls the log format (lines for a person in development, JSON elsewhere) and certain security defaults.                                              |
+| `LOG_LEVEL` | `string` | No | `info` | The least the API and the worker log: `debug`, `info`, `warn` or `error`. `info` has a line per request; health checks are at `debug`, and answers of 5xx at `error`. SIGHUP switches to `debug` and back without a restart: `docker compose kill -s HUP api`. |
 | `APP_PORT`                     | `int`    | No       | `8080`  | Port the HTTP server listens on.                                                                                                                                                      |
 | `APP_CORS_ORIGINS`             | `string` | Yes      | —       | Comma-separated list of allowed CORS origins. Required — credentials mode is on, so the allowlist is security-critical and has no implicit default. Example: `http://localhost:3000,https://vaultly.com`.                   |
 | `TRUSTED_PROXIES`              | `string` | No       | loopback (`127.0.0.0/8, ::1/128`) | Comma-separated list of IPs/CIDRs trusted to set `X-Forwarded-For` (the client's address, for the audit log, rate limits and workspace IP allowlists). List only your proxies: with an IP allowlist, a range that clients are in too may let them claim another address (ADR-083). Set to your reverse proxy's address behind a load balancer. A bad entry fails fast at startup. See ADR-020. |
@@ -91,7 +92,6 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 | ------------------------------------ | -------- | -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DATABASE_URL`                       | `string` | Yes      | —       | Full PostgreSQL DSN. Example: `postgres://vaultly:secret@localhost:5432/vaultly?sslmode=disable`. Used by both the Go app (pgx) and `golang-migrate` CLI. |
 | `DATABASE_MAX_OPEN_CONNS`            | `int`    | No       | `25`    | Maximum number of open connections in the pgx pool.                                                                                                       |
-| `DATABASE_MAX_IDLE_CONNS`            | `int`    | No       | `5`     | Maximum number of idle connections kept in the pool.                                                                                                      |
 | `DATABASE_CONN_MAX_LIFETIME_MINUTES` | `int`    | No       | `30`    | Maximum lifetime of a connection before it is recycled.                                                                                                   |
 
 > **Production:** use two roles. Run migrations with the table owner's DSN.
@@ -381,11 +381,11 @@ Quick reference — all variables, their service, and whether they are required.
 | ------------------------------------ | ----------- | -------- |
 | `APP_ENV`                            | api, worker | ✅       |
 | `APP_PORT`                           | api         | ❌       |
+| `LOG_LEVEL`                          | api, worker | ❌       |
 | `APP_CORS_ORIGINS`                   | api         | ✅       |
 | `TRUSTED_PROXIES`                    | api         | ❌       |
 | `DATABASE_URL`                       | api, worker | ✅       |
 | `DATABASE_MAX_OPEN_CONNS`            | api, worker | ❌       |
-| `DATABASE_MAX_IDLE_CONNS`            | api, worker | ❌       |
 | `DATABASE_CONN_MAX_LIFETIME_MINUTES` | api, worker | ❌       |
 | `REDIS_URL`                          | api, worker | ✅       |
 | `REDIS_MAX_RETRIES`                  | api, worker | ❌       |
@@ -503,7 +503,7 @@ The Compose stack in `deploy/` (Slice 6.3) is configured by one file, `deploy/.e
 | `VAULT_MASTER_KEY`, `VAULT_MASTER_KEYS`, `VAULT_MASTER_KEY_ID` | Passed to the API, the worker and `migrate` (which uses them for `rotate-keys`). |
 | `VAULTLY_VERSION`, `VAULTLY_IMAGE_PREFIX` | Which images to run (`vaultly-api:local` etc., built from the checkout, by default). |
 
-The others (`JWT_*`, email, signup, share links, OAuth client ids, `SOURCE_URL`, rate limits) are the variables above, passed through.
+Every other setting above can be set there too: the compose file passes it on, or leaves the default. The exceptions are `APP_PORT` and the ones for development only.
 
 ---
 

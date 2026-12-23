@@ -61,7 +61,7 @@ func serve() {
 	}
 
 	// Root app logger + dedicated HTTP access logger, sharing one AtomicLevel so
-	// a runtime level change (SIGHUP — see setupLogLevelToggle) applies to both.
+	// a runtime level change (SIGHUP) applies to both.
 	// pkg/logger holds no global, so nothing can nil-deref before this point and
 	// every log site declares its dependency explicitly. Both are built before
 	// the Sync defers are registered, so an init failure can os.Exit without
@@ -74,7 +74,7 @@ func serve() {
 	}
 	defer logger.Sync(zapLog)
 	defer logger.Sync(accessLogger)
-	setupLogLevelToggle(atom, zapLog)
+	logger.ToggleDebugOnHUP(atom, zapLog)
 
 	zapLog.Info("starting vaultly api",
 		zap.String("env", cfg.AppEnv),
@@ -139,20 +139,38 @@ func serve() {
 	// silent trust-everyone / trust-no-one fallback. See ADR-020. The final flag
 	// enables the /docs Swagger UI everywhere except production, where the
 	// endpoint surface should not be exposed.
-	r, err := router.Setup(&handlers, mw, newRateLimits(cfg, rdb, zapLog), accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
+	r, err := router.Setup(&handlers, mw, newRateLimits(cfg, rdb, zapLog), zapLog, accessLogger, cfg.TrustedProxies, cfg.CORSAllowedOrigins, !cfg.IsProduction())
 	if err != nil {
 		zapLog.Fatal("failed to set up router", zap.Error(err))
 	}
 
-	// Create HTTP server
-	srv := &http.Server{
-		Addr:         fmt.Sprintf(":%d", cfg.AppPort),
-		Handler:      r,
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 30 * time.Second,
+	srv, err := newServer(cfg, r, zapLog)
+	if err != nil {
+		zapLog.Fatal("failed to set up the server", zap.Error(err))
 	}
 	srv.RegisterOnShutdown(hub.Shutdown)
 	runServer(srv, zapLog)
+}
+
+// newServer builds the HTTP server, with limits on what a slow or idle client
+// can hold on to.
+func newServer(cfg *config.Config, h http.Handler, log *zap.Logger) (*http.Server, error) {
+	// What net/http itself has to say, such as a client's broken connection.
+	errorLog, err := zap.NewStdLogAt(log, zap.WarnLevel)
+	if err != nil {
+		return nil, fmt.Errorf("server log: %w", err)
+	}
+	return &http.Server{
+		Addr:              fmt.Sprintf(":%d", cfg.AppPort),
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		// Longer than a proxy keeps a connection it may reuse.
+		IdleTimeout:    3 * time.Minute,
+		MaxHeaderBytes: 64 << 10,
+		ErrorLog:       errorLog,
+	}, nil
 }
 
 // runServer serves until the process is told to stop, then finishes the
@@ -183,7 +201,6 @@ func runServer(srv *http.Server, zapLog *zap.Logger) {
 	zapLog.Info("server exited")
 }
 
-// mustConnectDatabase opens the Postgres pool (pinged on creation) or exits.
 // newHandlers builds the HTTP handlers. The health handler takes the DB pool
 // and Redis so /readyz can ping both; /healthz stays dependency-free.
 func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtManager *jwt.Manager, cfg *config.Config, log *zap.Logger) router.Handlers {
@@ -269,7 +286,6 @@ func mustConnectDatabase(cfg *config.Config, log *zap.Logger) *database.Pool {
 		context.Background(),
 		cfg.DatabaseURL,
 		cfg.DatabaseMaxOpenConns,
-		cfg.DatabaseMaxIdleConns,
 		time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute,
 	)
 	if err != nil {
@@ -340,35 +356,15 @@ func closeRedis(rdb *database.Redis, log *zap.Logger) {
 // runtime.
 func newLoggers(cfg *config.Config) (root, access *zap.Logger, atom *zap.AtomicLevel, err error) {
 	color := logger.ShouldColor(cfg.IsProduction())
-	root, atom, err = logger.Initialize(&logger.Config{Environment: cfg.AppEnv, Level: "info", Color: color})
+	root, atom, err = logger.Initialize(&logger.Config{Environment: cfg.AppEnv, Level: cfg.LogLevel, Color: color})
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("root logger: %w", err)
 	}
-	access, err = logger.NewAccessLogger(&logger.Config{Environment: cfg.AppEnv, Level: "info", Color: color}, atom)
+	access, err = logger.NewAccessLogger(&logger.Config{Environment: cfg.AppEnv, Level: cfg.LogLevel, Color: color}, atom)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("access logger: %w", err)
 	}
 	return root, access, atom, nil
-}
-
-// setupLogLevelToggle flips the shared log level between the configured baseline
-// and debug on SIGHUP, so debug logging can be enabled at runtime without a
-// redeploy — e.g. `docker compose kill -s HUP api`. An authenticated admin
-// endpoint is the heavier alternative if operators prefer HTTP.
-func setupLogLevelToggle(atom *zap.AtomicLevel, log *zap.Logger) {
-	baseline := atom.Level()
-	hup := make(chan os.Signal, 1)
-	signal.Notify(hup, syscall.SIGHUP)
-	go func() {
-		for range hup {
-			next, msg := zap.DebugLevel, "log level set to debug"
-			if atom.Level() == zap.DebugLevel {
-				next, msg = baseline, "log level restored to "+baseline.String()
-			}
-			atom.SetLevel(next)
-			log.Info(msg, zap.String("level", next.String()))
-		}
-	}()
 }
 
 // services groups the domain services main wires into the handler and the

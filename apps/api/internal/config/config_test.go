@@ -477,9 +477,9 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	for _, name := range []string{
-		"APP_ENV", "APP_PORT",
+		"APP_ENV", "APP_PORT", "LOG_LEVEL",
 		"JWT_ACCESS_TOKEN_TTL_MINUTES", "JWT_ACCESS_TOKEN_TTL_SECONDS", "JWT_REFRESH_TOKEN_TTL_DAYS", "JWT_ISSUER",
-		"DATABASE_MAX_OPEN_CONNS", "DATABASE_MAX_IDLE_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
+		"DATABASE_MAX_OPEN_CONNS", "DATABASE_CONN_MAX_LIFETIME_MINUTES",
 		"REDIS_MAX_RETRIES", "REDIS_POOL_SIZE", "RATE_LIMIT_AUTH_RPM", "RATE_LIMIT_USER_RPM", "RATE_LIMIT_TOKEN_RPM", "RATE_LIMIT_TOKEN_FAIL_RPM",
 		"LOGIN_MAX_FAILED_ATTEMPTS", "LOGIN_LOCKOUT_MINUTES",
 		"ARGON2_MEMORY_KIB", "ARGON2_ITERATIONS", "ARGON2_PARALLELISM",
@@ -498,7 +498,7 @@ func TestLoad_AppliesDefaultsForOptionalVars(t *testing.T) {
 	assert.Equal(t, 15*time.Minute, cfg.JWTAccessTTL)
 	assert.Equal(t, 7*24*time.Hour, cfg.JWTRefreshTTL)
 	assert.Equal(t, 25, cfg.DatabaseMaxOpenConns)
-	assert.Equal(t, 5, cfg.DatabaseMaxIdleConns)
+	assert.Equal(t, "info", cfg.LogLevel)
 	assert.Equal(t, 30, cfg.DatabaseConnMaxLifetime)
 	assert.Equal(t, 3, cfg.RedisMaxRetries)
 	assert.Equal(t, 10, cfg.RedisPoolSize)

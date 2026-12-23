@@ -551,6 +551,7 @@ CREATE INDEX secrets_label_trgm_idx       ON secrets USING gin (label gin_trgm_o
 CREATE INDEX secrets_description_trgm_idx ON secrets USING gin (description gin_trgm_ops);
 CREATE INDEX secrets_tags_trgm_idx        ON secrets USING gin (secret_tags_text(tags) gin_trgm_ops);
 CREATE INDEX secrets_vault_updated_idx    ON secrets (vault_id, updated_at DESC, id);
+CREATE INDEX secrets_current_version_id_idx ON secrets (current_version_id); -- the purge (000055)
 CREATE INDEX secrets_status_idx         ON secrets (status);
 CREATE INDEX secrets_expires_at_idx     ON secrets (expires_at)
     WHERE expires_at IS NOT NULL AND status = 'active';
@@ -741,6 +742,7 @@ CREATE TABLE share_links (
 CREATE UNIQUE INDEX share_links_token_hash_idx      ON share_links (token_hash);
 CREATE INDEX share_links_workspace_id_idx           ON share_links (workspace_id, created_at DESC);
 CREATE INDEX share_links_secret_id_idx              ON share_links (secret_id);
+CREATE INDEX share_links_secret_version_id_idx      ON share_links (secret_version_id); -- the purge (000054)
 CREATE INDEX share_links_expires_at_idx             ON share_links (expires_at)
     WHERE revoked_at IS NULL;
 ```

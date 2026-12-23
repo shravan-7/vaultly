@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS share_links_secret_version_id_idx;

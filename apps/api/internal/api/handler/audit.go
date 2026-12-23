@@ -15,6 +15,7 @@ import (
 
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/httperr"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -217,7 +218,7 @@ func (h *AuditHandler) Export(w http.ResponseWriter, r *http.Request) {
 		}
 		if page, err = h.audit.List(r.Context(), scope.ID, f, page.NextCursor, service.AuditMaxLimit); err != nil {
 			// Headers are gone; the truncated file is the best we can do.
-			h.log.Error("audit export page", zap.Error(err))
+			h.log.Error("audit export page", zap.Error(err), middleware.RequestIDField(w))
 			break
 		}
 	}

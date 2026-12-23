@@ -41,6 +41,7 @@ var (
 	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
 	errMissingCORSOrigins     = errors.New("APP_CORS_ORIGINS is required")
 	errInvalidAppEnv          = errors.New("APP_ENV must be one of: development, staging, production")
+	errInvalidLogLevel        = errors.New("LOG_LEVEL must be one of: debug, info, warn, error")
 	errInvalidRateLimit       = errors.New("RATE_LIMIT_AUTH_RPM, RATE_LIMIT_USER_RPM, RATE_LIMIT_TOKEN_RPM, RATE_LIMIT_TOKEN_FAIL_RPM and RATE_LIMIT_WS_CONNECTIONS must be at least 1")
 	errInvalidLoginLockout    = errors.New("LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES must be at least 1")
 	errAccessTTLSecondsNotDev = errors.New("JWT_ACCESS_TOKEN_TTL_SECONDS is a development-only override (APP_ENV=development)")
@@ -130,6 +131,8 @@ type Config struct {
 	// Server
 	AppEnv  string `env:"APP_ENV" envDefault:"development"`
 	AppPort int    `env:"APP_PORT" envDefault:"8080"`
+	// LogLevel is the least that's logged: debug, info, warn or error.
+	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
 
 	// TrustedProxies is the list of IPs/CIDRs allowed to set X-Forwarded-For,
 	// which the realip middleware honors. Default is loopback-only; set TRUSTED_PROXIES
@@ -217,7 +220,6 @@ type Config struct {
 	// Database
 	DatabaseURL             string `env:"DATABASE_URL"`
 	DatabaseMaxOpenConns    int    `env:"DATABASE_MAX_OPEN_CONNS" envDefault:"25"`
-	DatabaseMaxIdleConns    int    `env:"DATABASE_MAX_IDLE_CONNS" envDefault:"5"`
 	DatabaseConnMaxLifetime int    `env:"DATABASE_CONN_MAX_LIFETIME_MINUTES" envDefault:"30"`
 
 	// Redis
@@ -510,7 +512,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateAbuseLimits, validateTrashRetention, validateMetrics, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateLogLevel, validateAbuseLimits, validateTrashRetention, validateMetrics, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -684,6 +686,16 @@ func validateAppEnv(cfg *Config) error {
 		return errAccessTTLSecondsNotDev
 	}
 	return nil
+}
+
+// validateLogLevel checks LOG_LEVEL.
+func validateLogLevel(cfg *Config) error {
+	switch cfg.LogLevel {
+	case "", "debug", "info", "warn", "error":
+		return nil
+	default:
+		return errInvalidLogLevel
+	}
 }
 
 // validateAbuseLimits rejects a rate limit or lockout below 1: a zero would

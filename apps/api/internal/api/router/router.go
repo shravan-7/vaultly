@@ -1,20 +1,24 @@
 package router
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/api/swagger"
 	"github.com/shravan-7/vaultly/internal/tracing"
+	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/logger"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
@@ -126,6 +130,28 @@ type gates struct {
 	verified, managerTwoFactor, managerTwoFactorPath, reverified func(http.Handler) http.Handler
 }
 
+// useBase mounts what every request goes through, and the answers for those no
+// route takes.
+func useBase(r chi.Router, observe func(http.Handler) http.Handler, trusted []netip.Prefix, log, accessLogger *zap.Logger, corsAllowedOrigins []string) {
+	// Middleware chain (ARCHITECTURE.md §3): give each request an id, resolve
+	// the trusted client IP, log the request, recover from panics, then enforce
+	// CORS. RealIP runs outer to accessLog so the logger reads the resolved IP
+	// from the request context, and before the auth handlers so
+	// ClientIPFromContext is always populated. Counting and logging go around
+	// Recover, so they see a panic's 500 too.
+	r.Use(orPass(observe))
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP(trusted))
+	// Client IP and user agent for audit records (after RealIP; ADR-035).
+	r.Use(middleware.RequestInfo)
+	r.Use(accessLog(accessLogger))
+	r.Use(middleware.Recover(log))
+	r.Use(middleware.CORS(corsAllowedOrigins))
+	// Before the routes, which take these over from here.
+	r.NotFound(notFound)
+	r.MethodNotAllowed(methodNotAllowed(r))
+}
+
 // Setup configures all routes for the API server and returns the assembled
 // http.Handler (a chi.Router). trustedProxies is the list of IPs/CIDRs allowed
 // to set X-Forwarded-For (loopback-only by default); a bad entry fails fast
@@ -133,12 +159,10 @@ type gates struct {
 // corsAllowedOrigins is the allowlist the CORS middleware enforces (localhost
 // dev origins by default). accessLogger drives the per-request access log — in
 // dev it renders a compact positional line, in prod structured JSON; build it
-// with logger.NewAccessLogger. limits holds the rate limiters for the route
+// with logger.NewAccessLogger. log gets everything else, such as a panic.
+// limits holds the rate limiters for the route
 // groups (ADR-026, ADR-028).
-func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
-	// Validate trusted-proxy entries up front so a malformed TRUSTED_PROXIES is a
-	// startup error (returned to main, which fatals), preserving the fail-fast
-	// posture ADR-020 established for Gin's SetTrustedProxies.
+func Setup(h *Handlers, mw Middleware, limits RateLimits, log, accessLogger *zap.Logger, trustedProxies, corsAllowedOrigins []string, enableDocs bool) (http.Handler, error) {
 	// The re-verification gate fails closed: a missing one would let every
 	// sensitive action through unasked (Slice 4.4).
 	if mw.Reverified == nil || h.Reverify == nil {
@@ -147,6 +171,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 	if mw.ManagerTwoFactor == nil || mw.ManagerTwoFactorPath == nil {
 		return nil, errManagerTwoFactorUnwired
 	}
+	// A malformed TRUSTED_PROXIES is a startup error (ADR-020).
 	trusted, err := middleware.ParseTrustedProxies(trustedProxies)
 	if err != nil {
 		return nil, fmt.Errorf("configure trusted proxies: %w", err)
@@ -154,19 +179,7 @@ func Setup(h *Handlers, mw Middleware, limits RateLimits, accessLogger *zap.Logg
 
 	r := chi.NewRouter()
 
-	// Middleware chain (ARCHITECTURE.md §3): recover from panics, tag each
-	// request with an id, resolve the trusted client IP, log the request line
-	// via zap (carrying that IP), then enforce CORS. RealIP runs outer to
-	// accessLog so the logger reads the resolved IP from the request context,
-	// and before the auth handlers so ClientIPFromContext is always populated.
-	// Counting goes around all of it, so it sees a panic's 500 too.
-	r.Use(orPass(mw.Observe), chimw.Recoverer)
-	r.Use(chimw.RequestID)
-	r.Use(middleware.RealIP(trusted))
-	// Client IP and user agent for audit records (after RealIP; ADR-035).
-	r.Use(middleware.RequestInfo)
-	r.Use(accessLog(accessLogger))
-	r.Use(middleware.CORS(corsAllowedOrigins))
+	useBase(r, mw.Observe, trusted, log, accessLogger, corsAllowedOrigins)
 
 	// Health endpoints (no auth required): /healthz is a dependency-free liveness
 	// probe; /readyz pings the datastore and withholds traffic when it is down.
@@ -661,8 +674,30 @@ func mountVaultManagement(r chi.Router, h *Handlers, reverified func(http.Handle
 	r.Post("/{id}/imports", h.Import.Create)
 }
 
-// accessLog returns net/http middleware that logs each request via zap at info
-// level, replacing gin's gin.Logger(). It relies on chimw.RequestID and
+// notFound answers a path that isn't there.
+func notFound(w http.ResponseWriter, _ *http.Request) {
+	response.Error(w, apperrors.NotFound("There's nothing at this address."))
+}
+
+// methodNotAllowed answers a path that's there for other methods, and names
+// them in Allow, as HTTP asks.
+func methodNotAllowed(routes chi.Routes) http.HandlerFunc {
+	methods := []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+	return func(w http.ResponseWriter, r *http.Request) {
+		for _, m := range methods {
+			if routes.Match(chi.NewRouteContext(), m, r.URL.Path) {
+				w.Header().Add("Allow", m)
+			}
+		}
+		response.Error(w, apperrors.New(apperrors.ErrMethodNotAllowed,
+			"This address doesn't support "+r.Method+".", http.StatusMethodNotAllowed))
+	}
+}
+
+// accessLog returns net/http middleware that logs each request via zap: at
+// info level, a server's fault (5xx) at error, and a health check at debug
+// unless it fails, as they come every few seconds. A 5xx has its cause, as
+// "error". It relies on RequestID and
 // middleware.RealIP running before it so the request id and resolved client IP
 // are populated on the context. chi's WrapResponseWriter captures the status
 // code and bytes written, which a plain http.ResponseWriter does not expose —
@@ -673,7 +708,8 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
-			next.ServeHTTP(ww, r)
+			failed := &causeWriter{ResponseWriter: ww}
+			next.ServeHTTP(failed, r)
 			fields := []zap.Field{
 				zap.String(logger.AccessFieldMethod, r.Method),
 				zap.String(logger.AccessFieldPath, loggedPath(r.URL.Path)),
@@ -686,8 +722,39 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 			if id := tracing.ID(r.Context()); id != "" {
 				fields = append(fields, zap.String("trace_id", id))
 			}
-			log.Info("http request", fields...)
+			level := accessLevel(r.URL.Path, ww.Status())
+			if failed.cause != nil {
+				fields = append(fields, zap.Error(failed.cause))
+				// The client went away, and what was being done for it stopped.
+				if errors.Is(failed.cause, context.Canceled) && r.Context().Err() != nil {
+					level = zapcore.InfoLevel
+				}
+			}
+			log.Log(level, "http request", fields...)
 		})
+	}
+}
+
+// causeWriter keeps why a request failed, for the request log: handlers
+// answer with response.Error, which leaves it out of the answer.
+type causeWriter struct {
+	http.ResponseWriter
+	cause error
+}
+
+func (w *causeWriter) RecordCause(err error) { w.cause = err }
+
+// Unwrap lets http.ResponseController reach what w wraps, to flush it.
+func (w *causeWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func accessLevel(path string, status int) zapcore.Level {
+	switch {
+	case status >= http.StatusInternalServerError:
+		return zapcore.ErrorLevel
+	case path == "/healthz" || path == "/readyz":
+		return zapcore.DebugLevel
+	default:
+		return zapcore.InfoLevel
 	}
 }
 
@@ -707,7 +774,6 @@ func loggedPath(path string) string {
 
 const redactedSegment = "[redacted]"
 
-// orPass returns mw, or a middleware that passes everything if it's nil.
 // orDefault is mw, or fallback when mw is nil.
 func orDefault(mw, fallback func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	if mw == nil {
@@ -716,6 +782,7 @@ func orDefault(mw, fallback func(http.Handler) http.Handler) func(http.Handler) 
 	return mw
 }
 
+// orPass is mw, or a middleware that passes everything if it's nil.
 func orPass(mw func(http.Handler) http.Handler) func(http.Handler) http.Handler {
 	if mw == nil {
 		return func(next http.Handler) http.Handler { return next }

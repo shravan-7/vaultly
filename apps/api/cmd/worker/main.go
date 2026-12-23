@@ -50,9 +50,9 @@ func run() int {
 
 	// Named zapLog to mirror cmd/api (gocritic reads a `log` var's Fatal as
 	// stdlib log.Fatal).
-	zapLog, _, err := logger.Initialize(&logger.Config{
+	zapLog, atom, err := logger.Initialize(&logger.Config{
 		Environment: cfg.AppEnv,
-		Level:       "info",
+		Level:       cfg.LogLevel,
 		Color:       logger.ShouldColor(cfg.IsProduction()),
 	})
 	if err != nil {
@@ -60,6 +60,7 @@ func run() int {
 		return 1
 	}
 	defer logger.Sync(zapLog)
+	logger.ToggleDebugOnHUP(atom, zapLog)
 
 	zapLog.Info("starting vaultly worker", zap.String("env", cfg.AppEnv))
 
@@ -79,7 +80,7 @@ func work(cfg *config.Config, log *zap.Logger) error {
 	defer stopTracing()
 
 	db, err := database.NewPool(context.Background(), cfg.DatabaseURL, cfg.DatabaseMaxOpenConns,
-		cfg.DatabaseMaxIdleConns, time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute)
+		time.Duration(cfg.DatabaseConnMaxLifetime)*time.Minute)
 	if err != nil {
 		return fmt.Errorf("connect to the database: %w", err)
 	}

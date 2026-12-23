@@ -49,7 +49,7 @@ func rotateKeys(args []string) error {
 		return err
 	}
 
-	pool, err := database.NewPool(ctx, databaseURL, 4, 1, 30*time.Minute)
+	pool, err := database.NewPool(ctx, databaseURL, 4, 30*time.Minute)
 	if err != nil {
 		return fmt.Errorf("connect to the database: %w", err)
 	}

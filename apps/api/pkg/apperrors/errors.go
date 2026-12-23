@@ -18,6 +18,10 @@ const (
 	ErrNameConflict ErrorCode = "name_conflict"
 	ErrInternal     ErrorCode = "internal_error"
 	ErrValidation   ErrorCode = "validation_error"
+	// A body over the endpoint's limit, and a path that's there for other
+	// methods.
+	ErrRequestTooLarge  ErrorCode = "request_too_large"
+	ErrMethodNotAllowed ErrorCode = "method_not_allowed"
 
 	// Auth errors
 	ErrUnauthorized     ErrorCode = "unauthorized"

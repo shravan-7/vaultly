@@ -37,7 +37,7 @@ func RequireVerifiedEmail(users UserLookup, log *zap.Logger) func(http.Handler) 
 				response.Error(w, apperrors.Unauthorized("Authentication required."))
 				return
 			case err != nil:
-				log.Error("verified email check", zap.Error(err))
+				log.Error("verified email check", zap.Error(err), RequestIDField(w))
 				response.Error(w, apperrors.Internal(err, "Something went wrong."))
 				return
 			case !u.EmailVerified:
