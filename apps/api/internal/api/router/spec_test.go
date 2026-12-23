@@ -47,7 +47,7 @@ func TestEveryRouteIsInTheSpec(t *testing.T) {
 			paths = false
 		case paths && strings.HasPrefix(line, "  /"):
 			path = pathParam.ReplaceAllString(strings.TrimSuffix(strings.TrimSpace(line), ":"), "{}")
-		case paths && regexp.MustCompile(`^    (get|post|put|patch|delete):`).MatchString(line):
+		case paths && regexp.MustCompile(`^ {4}(get|post|put|patch|delete):`).MatchString(line):
 			described = append(described, strings.ToUpper(strings.Split(strings.TrimSpace(line), ":")[0])+" "+path)
 		}
 	}

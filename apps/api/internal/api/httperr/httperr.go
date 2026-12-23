@@ -43,14 +43,6 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrAccountLocked, "Too many failed sign-in attempts. Try again later, or reset your password.", http.StatusUnauthorized)
 	case errors.Is(err, service.ErrInvalidCredentials):
 		return apperrors.InvalidAuth("Invalid email or password.")
-	case errors.Is(err, service.ErrInvalidRefreshToken):
-		return apperrors.InvalidAuth("Invalid or expired refresh token.")
-	case errors.Is(err, service.ErrSignInSuperseded):
-		return apperrors.New(apperrors.ErrInvalidAuth, "Your account changed while you were signing in. Sign in again.", http.StatusUnauthorized)
-	case errors.Is(err, service.ErrRefreshTokenSuperseded):
-		return apperrors.New(apperrors.ErrRefreshSuperseded, "This session was just refreshed elsewhere; retry.", http.StatusConflict)
-	case errors.Is(err, service.ErrRefreshTokenReused):
-		return apperrors.InvalidAuth("Refresh token was revoked. Please login again.")
 	case errors.Is(err, service.ErrInvalidPasswordResetToken):
 		return apperrors.InvalidAuth("Invalid or expired reset token.")
 	case errors.Is(err, service.ErrInvalidEmailVerificationToken):
@@ -68,7 +60,22 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromPasskeyError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
+	fromSessionError, fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromPasskeyError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
+}
+
+// fromSessionError maps the errors of making and renewing a session.
+func fromSessionError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrInvalidRefreshToken):
+		return apperrors.InvalidAuth("Invalid or expired refresh token.")
+	case errors.Is(err, service.ErrSignInSuperseded):
+		return apperrors.New(apperrors.ErrInvalidAuth, "Your account changed while you were signing in. Sign in again.", http.StatusUnauthorized)
+	case errors.Is(err, service.ErrRefreshTokenSuperseded):
+		return apperrors.New(apperrors.ErrRefreshSuperseded, "This session was just refreshed elsewhere; retry.", http.StatusConflict)
+	case errors.Is(err, service.ErrRefreshTokenReused):
+		return apperrors.InvalidAuth("Refresh token was revoked. Please login again.")
+	}
+	return nil
 }
 
 // fromPasskeyError maps the passkey errors (Slice 12.2, ADR-082).

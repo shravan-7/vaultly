@@ -185,36 +185,37 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	// own transaction.
 	var newToken *RefreshTokenData
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		// Before the token's own row, as in SessionRevoker: in one order,
-		// neither can deadlock the other.
-		if _, lockErr := s.store.LockUserForSession(ctx, userID); lockErr != nil {
-			if errors.Is(lockErr, ErrUserNotFound) {
-				return ErrInvalidRefreshToken // the account was deleted
-			}
-			return lockErr
-		}
-		if _, revokeErr := s.store.RotateOutRefreshToken(ctx, stored.ID); revokeErr != nil {
-			// Not live any more: another refresh rotated it since the read
-			// above, or its owner signed the session out (Slice 7.3). The
-			// client retries, and the retry gets the successor (ADR-037)
-			// or a plain refusal.
-			if errors.Is(revokeErr, ErrUserNotFound) {
-				return ErrRefreshTokenSuperseded
-			}
-			return revokeErr
-		}
-		issued, issueErr := s.issue(ctx, userID, stored.FamilyID, ttl, ipAddress, userAgent)
-		if issueErr != nil {
-			return issueErr
-		}
-		newToken = issued
-		return nil
+		var rotateErr error
+		newToken, rotateErr = s.replace(ctx, &stored, ttl, ipAddress, userAgent)
+		return rotateErr
 	})
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
 	s.rememberSuccessor(ctx, plainToken, tokenHash, newToken)
 	return userID, newToken, nil
+}
+
+// replace revokes stored and issues its successor, in the caller's transaction.
+func (s *RefreshTokenService) replace(ctx context.Context, stored *StoredRefreshToken, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
+	// Before the token's own row, as in SessionRevoker: in one order, neither
+	// can deadlock the other.
+	if _, err := s.store.LockUserForSession(ctx, stored.UserID); err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return nil, ErrInvalidRefreshToken // the account was deleted
+		}
+		return nil, err
+	}
+	if _, err := s.store.RotateOutRefreshToken(ctx, stored.ID); err != nil {
+		// Not live any more: another refresh rotated it since it was read, or
+		// its owner signed the session out (Slice 7.3). The client retries,
+		// and the retry gets the successor (ADR-037) or a plain refusal.
+		if errors.Is(err, ErrUserNotFound) {
+			return nil, ErrRefreshTokenSuperseded
+		}
+		return nil, err
+	}
+	return s.issue(ctx, stored.UserID, stored.FamilyID, ttl, ipAddress, userAgent)
 }
 
 // reused handles a revoked token presented again. Within the grace window
