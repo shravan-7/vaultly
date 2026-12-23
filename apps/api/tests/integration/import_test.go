@@ -114,5 +114,6 @@ func TestImport_RefusesAndLimits(t *testing.T) {
 	// Bigger than an import may be: refused before it's read.
 	big := map[string]any{"format": "env", "content": "A=" + strings.Repeat("a", 9<<20)}
 	res = e.as(t, "owner", http.MethodPost, path+"/preview", big)
-	assert.Equal(t, http.StatusBadRequest, res.statusCode)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, res.statusCode)
+	requireErrorCode(t, res.body, "request_too_large")
 }
