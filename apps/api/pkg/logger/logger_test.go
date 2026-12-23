@@ -46,12 +46,8 @@ func TestNewLogger_DevEmitsLogfmt(t *testing.T) {
 	line := strings.TrimRight(buf.String(), "\n")
 	t.Logf("emitted: %s", line)
 
-	// Meta fields are positional (no keys); the message is always quoted and
-	// the caller follows it with no "caller=" prefix.
-	assert.Regexp(t, `^\d{4}-\d{2}-\d{2}T`, line) // starts with a timestamp, not "ts="
-	assert.Contains(t, line, " INFO ")
-	assert.Contains(t, line, `"http request"`)
-	assert.Contains(t, line, "logger/logger_test.go:")
+	// Time, level and message come first with no keys, the caller last.
+	assert.Regexp(t, `^\d\d:\d\d:\d\d\.\d{3} INFO  http request  method=GET .*  logger/logger_test\.go:\d+$`, line)
 
 	// Dynamic fields keep key=value.
 	assert.Contains(t, line, "method=GET")
@@ -84,19 +80,30 @@ func TestNewLogger_DevQuotesValuesWithSpaces(t *testing.T) {
 	assert.NotContains(t, line, `"ok"`)
 }
 
-func TestNewLogger_DevErrorStaysSingleLine(t *testing.T) {
-	// Stacktraces contain newlines; the encoder escapes them so each record is
-	// one line (a multi-line record would break log shippers that split on \n).
+// An error's stack trace is on lines of its own, all indented; nothing that's
+// logged can start a line that isn't.
+func TestNewLogger_DevStackIsIndented(t *testing.T) {
 	log, buf := captureLogger(t, "development")
 
-	log.Error("boom", zap.Error(errors.New("inner failure")))
+	log.Error("boom\nforged", zap.Error(errors.New("inner\nfailure")))
 
-	// Exactly one trailing newline ⇒ a single record on one line.
-	assert.Equal(t, 1, strings.Count(buf.String(), "\n"))
+	lines := strings.Split(strings.TrimRight(buf.String(), "\n"), "\n")
+	require.Greater(t, len(lines), 2, "the stack follows")
+	assert.Contains(t, lines[0], `ERROR boom\nforged  error="inner\nfailure"  logger/logger_test.go:`)
+	for _, l := range lines[1:] {
+		assert.True(t, strings.HasPrefix(l, "    "), l)
+	}
+}
+
+// Staging's logs go where production's do.
+func TestNewLogger_StagingEmitsJSON(t *testing.T) {
+	log, buf := captureLogger(t, "staging")
+	log.Info("x")
+	assert.True(t, json.Valid(buf.Bytes()), buf.String())
 }
 
 func TestNewLogger_ProductionEmitsJSON(t *testing.T) {
-	log, buf := captureLogger(t, envProduction)
+	log, buf := captureLogger(t, "production")
 
 	log.Info("http request",
 		zap.String("method", "GET"),
@@ -119,7 +126,7 @@ func TestNewLogger_ProductionEmitsJSON(t *testing.T) {
 }
 
 func TestNewLogger_ProductionTimestampsAreUTC(t *testing.T) {
-	log, buf := captureLogger(t, envProduction)
+	log, buf := captureLogger(t, "production")
 	log.Info("x")
 	line := strings.TrimRight(buf.String(), "\n")
 

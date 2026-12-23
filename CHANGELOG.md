@@ -65,6 +65,11 @@ Migration 000051 drops a database type nothing used.
 
 ### Changed
 
+- Development: `make setup` prepares a new checkout and `make dev` runs the
+  API, the worker and the web app together. `migrate`, `sqlc` and
+  `golangci-lint` no longer need installing. The databases of
+  `docker-compose.yml` accept connections from your computer only.
+- With `APP_ENV=staging`, logs are JSON, as in production.
 - From 1.0 on, the API, the CLI and the GitHub Action break only in a new major
   version, security fixes aside (docs/API_STABILITY.md). The release workflow
   now refuses any other release that lists a breaking API change.

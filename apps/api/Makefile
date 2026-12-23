@@ -1,9 +1,11 @@
 # Vaultly API — Makefile
 # https://github.com/shravan-7/vaultly
 #
-# App-local toolchain for the Go backend. The root Makefile delegates here
-# via `make -C apps/api <target>`, so these targets work from either the
-# repo root or apps/api/.
+# App-local toolchain for the Go backend. The root Makefile delegates here,
+# so these targets work from the repo
+# root and from apps/api/.
+
+include ../../tools.mk
 
 .DEFAULT_GOAL := help
 
@@ -28,34 +30,31 @@ dev-worker: ## Run the background worker locally
 # -----------------------------------------------------------------------------
 # Database
 # -----------------------------------------------------------------------------
-# The golang-migrate CLI does not load .env on its own, and the Go app loads
-# .env via godotenv + caarlos0/env. Rather than source the whole .env (which breaks on
-# values containing spaces or angle brackets), grep out DATABASE_URL only.
+# The migrate tool doesn't read .env, and sourcing it breaks on values with
+# spaces, so only DATABASE_URL is taken from it. The tool is the version the
+# API applies the same migrations with.
 
-migrate-up: ## Apply all pending migrations
-	@[ -f .env ] || { echo "ERROR: .env not found. Run: cp .env.example .env"; exit 1; }
-	@command -v migrate >/dev/null 2>&1 || { echo "ERROR: migrate CLI not installed: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"; exit 1; }
-	@DATABASE_URL=$$(grep -E '^DATABASE_URL=' .env | cut -d= -f2-) && \
-		migrate -path migrations -database "$$DATABASE_URL" up
+MIGRATE = go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@$(shell go list -m -f '{{.Version}}' github.com/golang-migrate/migrate/v4)
+DATABASE_URL_FROM_ENV = DATABASE_URL=$$(grep -E '^DATABASE_URL=' .env | cut -d= -f2-)
 
-seed: ## Fill the local database with a demo workspace (never with APP_ENV=production)
-	@[ -f .env ] || { echo "ERROR: .env not found. Run: cp .env.example .env"; exit 1; }
-	go run ./cmd/seed
+.env:
+	@echo "ERROR: apps/api/.env not found. Run: make setup (in the repository's root)"; exit 1
 
-migrate-down: ## Rollback one migration
-	@[ -f .env ] || { echo "ERROR: .env not found. Run: cp .env.example .env"; exit 1; }
-	@command -v migrate >/dev/null 2>&1 || { echo "ERROR: migrate CLI not installed: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"; exit 1; }
-	@DATABASE_URL=$$(grep -E '^DATABASE_URL=' .env | cut -d= -f2-) && \
-		migrate -path migrations -database "$$DATABASE_URL" down 1
+migrate-up: .env ## Apply all pending migrations
+	@$(DATABASE_URL_FROM_ENV) && $(MIGRATE) -path migrations -database "$$DATABASE_URL" up
+
+migrate-down: .env ## Roll back one migration
+	@$(DATABASE_URL_FROM_ENV) && $(MIGRATE) -path migrations -database "$$DATABASE_URL" down 1
 
 migrate-create: ## Create a migration: make migrate-create NAME=add_users
 	@[ -n "$(NAME)" ] || { echo "ERROR: NAME is required. Usage: make migrate-create NAME=add_users"; exit 1; }
-	@command -v migrate >/dev/null 2>&1 || { echo "ERROR: migrate CLI not installed: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest"; exit 1; }
-	migrate create -ext sql -dir migrations -seq $(NAME)
+	$(MIGRATE) create -ext sql -dir migrations -seq $(NAME)
+
+seed: .env ## Fill the local database with a demo workspace (never with APP_ENV=production)
+	go run ./cmd/seed
 
 sqlc: ## Generate Go code from SQL queries
-	@command -v sqlc >/dev/null 2>&1 || { echo "ERROR: sqlc CLI not installed: go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest"; exit 1; }
-	sqlc generate
+	$(SQLC) generate
 
 # -----------------------------------------------------------------------------
 # Testing
@@ -77,17 +76,13 @@ test-integration: ## Run integration tests only (requires Docker)
 # -----------------------------------------------------------------------------
 # Linting / formatting
 # -----------------------------------------------------------------------------
-# golangci-lint v2 `run` enforces BOTH linters and formatters (gofmt/goimports)
-# per .golangci.yml, so `lint` covers format-check too. `fmt` is the auto-fixer.
-# CI pins v2.12.2 via the golangci-lint-action; match it locally.
+# golangci-lint v2 `run` checks formatting too (.golangci.yml); `fmt` fixes it.
 
 lint: ## Run golangci-lint (linters + formatters)
-	@command -v golangci-lint >/dev/null 2>&1 || { echo "ERROR: golangci-lint not installed. CI uses v2.12.2: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2"; exit 1; }
-	golangci-lint run --timeout=5m
+	$(GOLANGCI) run --timeout=5m --allow-serial-runners
 
-fmt: ## Auto-format Go code (golangci-lint fmt)
-	@command -v golangci-lint >/dev/null 2>&1 || { echo "ERROR: golangci-lint not installed. CI uses v2.12.2: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2"; exit 1; }
-	golangci-lint fmt
+fmt: ## Auto-format the code
+	$(GOLANGCI) fmt
 
 # -----------------------------------------------------------------------------
 # Build
@@ -110,5 +105,5 @@ clean: ## Remove build artifacts
 # Help
 # -----------------------------------------------------------------------------
 
-help: ## Display this help screen
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' Makefile

@@ -118,6 +118,11 @@ func TestFormatDuration_AllUnits(t *testing.T) {
 	assert.Equal(t, "12µs", formatDuration(12*time.Microsecond))
 	assert.Equal(t, "12ms", formatDuration(12*time.Millisecond))
 	assert.Equal(t, "1.5s", formatDuration(1500*time.Millisecond))
+	// Three digits are enough to read.
+	assert.Equal(t, "1.23ms", formatDuration(1234567*time.Nanosecond))
+	assert.Equal(t, "12.3ms", formatDuration(12345678*time.Nanosecond))
+	assert.Equal(t, "123ms", formatDuration(123456789*time.Nanosecond))
+	assert.Equal(t, "100s", formatDuration(100*time.Second), "zeros of a whole number stay")
 }
 
 // TestAppendQuotedString_Escapes covers the quote / backslash / \n / \r / \t

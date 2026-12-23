@@ -53,7 +53,7 @@ apps/web/
 
 ### Prerequisites
 
-- Node.js 22+ (LTS)
+- Node.js 24 (`.nvmrc`)
 - Vaultly API server running on http://localhost:8080
 
 ### Setup

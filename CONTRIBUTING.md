@@ -25,10 +25,21 @@ cd vaultly
 
 2. **Set up the development environment**
 
-Follow the setup instructions in:
+You need Docker, Go, Node.js (the version in `.nvmrc`) and `openssl`.
 
-- [apps/api/README.md](apps/api/README.md) for backend development
-- [apps/web/README.md](apps/web/README.md) for frontend development
+```bash
+make setup   # settings with new keys, packages, database; safe to run again
+make dev     # the API, the worker and the web app; Ctrl-C stops them
+make help    # everything else
+```
+
+The web app is at http://localhost:3000 and its emails at
+http://localhost:8025. The databases accept connections from your computer
+only. The other tools (`migrate`, `sqlc`, `golangci-lint`) need no installing:
+`make` runs the versions the project uses.
+
+More in [apps/api/README.md](apps/api/README.md) and
+[apps/web/README.md](apps/web/README.md).
 
 3. **Fill it with demo data** (optional)
 
@@ -96,16 +107,17 @@ make sqlc
 3. **Run tests**
 
 ```bash
-make test           # All tests
-make test-unit      # Unit tests only
-make test-integration  # Integration tests (requires Docker)
-make test-e2e       # Web E2E against a live API (requires `make dev-infra`)
+make test-api          # All the API's tests
+make test-unit         # Its unit tests only
+make test-integration  # Its integration tests (requires Docker)
+make test-e2e          # Web E2E against a live API (requires `make dev-infra`)
+make test              # The API's, the CLI's and the web app's tests
 ```
 
 4. **Run linter**
 
 ```bash
-make lint
+make lint-api   # or make lint, for the CLI and the web app too
 ```
 
 5. **Build locally**
@@ -195,7 +207,7 @@ git push origin feature/your-feature-name
 ### Go (Backend)
 
 - Follow standard Go conventions (use `gofmt`)
-- Run `golangci-lint` before committing
+- Run `make lint` before committing
 - Write unit tests for all service layer methods
 - Use descriptive variable names; avoid abbreviations
 

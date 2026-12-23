@@ -1,8 +1,10 @@
 package logger
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"syscall"
 	"time"
 
 	"go.uber.org/zap"
@@ -13,22 +15,17 @@ import (
 type Config struct {
 	Environment string // development, staging, production
 	Level       string // debug, info, warn, error
-	// Color, when true, ANSI-colorizes dev output (the app-log level; access-log
-	// level, status, and slow duration). It is a no-op in production, whose JSON
-	// encoder is always plain. Build it with ShouldColor.
+	// Color colors development's lines (see ShouldColor). JSON never is.
 	Color bool
 }
 
-// envProduction is the config.Environment value that selects production
-// behavior (JSON output, UTC timestamps, access-log sampling). A constant
-// rather than a repeated literal (goconst).
-const envProduction = "production"
+// envDevelopment is the Environment whose logs a person reads in a terminal.
+// Anywhere else a log shipper does, so they're JSON.
+const envDevelopment = "development"
 
-// IsProduction reports whether cfg selects production behavior. Centralizes the
-// environment check so the prod/dev branches in this package (and ShouldColor)
-// share one definition of "production" instead of repeating the string compare.
-func (c *Config) IsProduction() bool {
-	return c.Environment == envProduction
+// readable reports whether logs are lines for a person rather than JSON.
+func (c *Config) readable() bool {
+	return c.Environment == envDevelopment
 }
 
 // Initialize builds a *zap.Logger that writes to stdout and returns the
@@ -51,20 +48,18 @@ func Initialize(cfg *Config) (*zap.Logger, *zap.AtomicLevel, error) {
 // output directly. Pass a *zap.AtomicLevel as enabler to make the level
 // runtime-adjustable. It cannot fail, so it returns only the logger.
 //
-// Encoding follows the standard split: production emits JSON (machine-parseable,
-// UTC timestamps, for log aggregators), while development/staging emit logfmt
-// (key=value, local time) for human reading — no JSON braces around fields,
-// single-space segments, and human-friendly durations (12ms rather than 0.012).
+// Development gets lines for a person (see logfmtEncoder); staging and
+// production get JSON with UTC timestamps, for log aggregators.
 func newLogger(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.LevelEnabler) *zap.Logger {
 	// The Encode* hooks drive the production JSON encoder; the logfmt encoder
 	// formats time/level/duration itself and ignores them.
 	encoderConfig := defaultEncoderConfig()
 
 	var encoder zapcore.Encoder
-	if cfg.IsProduction() {
-		encoder = zapcore.NewJSONEncoder(encoderConfig)
-	} else {
+	if cfg.readable() {
 		encoder = newLogfmtEncoder(&encoderConfig, cfg.Color)
+	} else {
+		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	}
 
 	core := zapcore.NewCore(encoder, ws, enabler)
@@ -114,12 +109,13 @@ func defaultEncoderConfig() zapcore.EncoderConfig {
 
 // Sync flushes any buffered log entries for l. It writes sync errors to stderr,
 // since the logger may be shutting down and logging the failure through the
-// logger itself is unreliable at shutdown. A nil logger is a no-op.
+// logger itself is unreliable at shutdown. A nil logger is a no-op. A terminal
+// or pipe has nothing to flush and says so with an error, which isn't one here.
 func Sync(l *zap.Logger) {
 	if l == nil {
 		return
 	}
-	if err := l.Sync(); err != nil {
+	if err := l.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) && !errors.Is(err, syscall.ENOTTY) {
 		fmt.Fprintf(os.Stderr, "logger sync error: %v\n", err)
 	}
 }

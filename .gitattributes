@@ -1,0 +1,8 @@
+# Line feeds in every checkout, on Windows too: the scripts run in Linux
+# containers, and golden files are compared byte for byte.
+* text=auto eol=lf
+*.cmd -text
+
+# Generated: left out of diffs and language statistics on GitHub.
+apps/api/internal/database/sqlc/** linguist-generated
+apps/web/package-lock.json linguist-generated

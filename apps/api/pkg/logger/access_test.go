@@ -43,8 +43,8 @@ func TestNewAccessLogger_DevRendersPositional(t *testing.T) {
 	t.Logf("emitted: %s", line)
 
 	// Leading timestamp + level, then the positional core, then key= extras.
-	assert.Regexp(t, `^\S+ INFO `, line)
-	assert.Contains(t, line, "GET /api/v1/users/me 200 12ms 1234B rid=HkLm9xQ ip=127.0.0.1")
+	assert.Regexp(t, `^\d\d:\d\d:\d\d\.\d{3} INFO  200 `, line)
+	assert.Contains(t, line, "INFO  200     12ms GET    /api/v1/users/me  1234B ip=127.0.0.1 rid=HkLm9xQ")
 
 	// No key= noise on the positional fields, and no JSON braces.
 	assert.NotContains(t, line, "method=")
@@ -68,9 +68,8 @@ func TestNewAccessLogger_DevEscapesRequestValues(t *testing.T) {
 	assert.NotContains(t, line, "\n", "one record, one line")
 	assert.NotContains(t, line, "\x1b", "no raw ESC")
 	assert.NotContains(t, line, "\x07", "no raw BEL")
-	assert.Contains(t, line, `GET "/x\n2026-01-01 INFO forged\u001b[2J" 404`)
-	assert.Contains(t, line, `rid="a\u001b]0;pwned\u0007" ip=`)
-	assert.True(t, strings.HasSuffix(line, " ip="), "a missing client IP renders empty")
+	assert.Contains(t, line, `GET    "/x\n2026-01-01 INFO forged\u001b[2J"  0B`)
+	assert.Contains(t, line, `ip= rid="a\u001b]0;pwned\u0007"`)
 }
 
 func TestNewAccessLogger_DevErrorLevelPropagates(t *testing.T) {
@@ -90,11 +89,11 @@ func TestNewAccessLogger_DevErrorLevelPropagates(t *testing.T) {
 		zap.String("client_ip", "198.51.100.7"),
 	)
 	assert.Equal(t, 1, strings.Count(buf.String(), "\n"), "record must stay on one line")
-	assert.Contains(t, buf.String(), "ERROR GET /api/v1/secrets/42 500 312ms 0B rid=Zx9pQw ip=198.51.100.7")
+	assert.Contains(t, buf.String(), "ERROR 500    312ms GET    /api/v1/secrets/42  0B ip=198.51.100.7 rid=Zx9pQw")
 }
 
 func TestNewAccessLogger_ProductionEmitsJSON(t *testing.T) {
-	line := logAccess(t, envProduction,
+	line := logAccess(t, "production",
 		zap.String("method", "GET"),
 		zap.String("path", "/api/v1/users/me"),
 		zap.Int("status", 200),
@@ -120,7 +119,7 @@ func TestNewAccessLogger_ProductionEmitsJSON(t *testing.T) {
 
 func TestNewAccessLogger_ProductionSamplesUnderFlood(t *testing.T) {
 	var buf bytes.Buffer
-	log, err := newAccessLoggerWith(&Config{Environment: envProduction}, zapcore.AddSync(&buf), zapcore.InfoLevel)
+	log, err := newAccessLoggerWith(&Config{Environment: "production"}, zapcore.AddSync(&buf), zapcore.InfoLevel)
 	require.NoError(t, err)
 
 	// A flood well past accessSampleFirst in one tick: the sampler must drop the
@@ -164,7 +163,7 @@ func TestNewAccessLogger(t *testing.T) {
 		require.NotNil(t, log)
 	})
 	t.Run("prod builds a logger", func(t *testing.T) {
-		log, err := NewAccessLogger(&Config{Environment: envProduction, Level: "info"}, zapcore.InfoLevel)
+		log, err := NewAccessLogger(&Config{Environment: "production", Level: "info"}, zapcore.InfoLevel)
 		require.NoError(t, err)
 		require.NotNil(t, log)
 	})

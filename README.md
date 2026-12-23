@@ -117,14 +117,8 @@ social sign-in, backups, upgrades and rollbacks, and key rotation.
 You need Docker, Go 1.26 and Node.js 24.
 
 ```bash
-cp apps/api/.env.example apps/api/.env       # then fill in the required keys
-cp apps/web/.env.local.example apps/web/.env.local
-docker compose up -d postgres redis mailpit
-make migrate-up
-
-make dev-api      # API on :8080
-make dev-worker   # worker
-make dev-web      # web app on :3000
+make setup   # settings with new keys, packages, database; safe to run again
+make dev     # API on :8080, worker, web app on :3000; Ctrl-C stops them
 ```
 
 Emails land in Mailpit at http://localhost:8025. Every setting is described in

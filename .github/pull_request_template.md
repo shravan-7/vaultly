@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] Every commit is signed off (`git commit -s`, see CONTRIBUTING.md)
-- [ ] Tests cover the change and pass locally (`make test` for the API, `npm test` in `apps/web`)
+- [ ] Tests cover the change and pass locally (`make test`)
 - [ ] `CHANGELOG.md` has an entry under "Unreleased", if users or self-hosters will notice
 - [ ] Docs updated (API spec, self-hosting guide, ADR), if behaviour or configuration changed
 - [ ] No secrets, keys or real credentials anywhere in the diff

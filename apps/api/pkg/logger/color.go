@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"time"
@@ -15,6 +16,8 @@ import (
 // constants rather than literals because goconst flags repeats ≥3.
 const (
 	ansiReset   = "\x1b[0m"
+	ansiBold    = "\x1b[1m"
+	ansiDim     = "\x1b[2m"
 	ansiRed     = "\x1b[31m"
 	ansiGreen   = "\x1b[32m"
 	ansiYellow  = "\x1b[33m"
@@ -30,16 +33,16 @@ const (
 	slowDurationErr  = time.Second
 )
 
-// ShouldColor reports whether log output should be colorized: never in
-// production (escapes break grep and JSON parsers), and only when stdout is an
-// interactive terminal elsewhere so redirected dev output stays clean. Pass the
-// app's production flag (config.Config.IsProduction) so this helper stays free
-// of environment-string vocabulary. Callers carry the result into Config.Color,
-// keeping the encoders free of os/terminal dependencies and deterministic in
-// tests.
+// ShouldColor reports whether log output should be colored: never in
+// production, and otherwise only when stdout is a terminal, so redirected
+// output stays clean. NO_COLOR (no-color.org) turns it off and FORCE_COLOR on:
+// `make dev` sets the latter, as it reads the services' output through a pipe.
 func ShouldColor(isProduction bool) bool {
-	if isProduction {
+	if isProduction || os.Getenv("NO_COLOR") != "" {
 		return false
+	}
+	if force := os.Getenv("FORCE_COLOR"); force != "" {
+		return force != "0"
 	}
 	return term.IsTerminal(int(os.Stdout.Fd()))
 }
@@ -54,11 +57,10 @@ func colorize(s, color string) string {
 	return color + s + ansiReset
 }
 
-// renderLevel returns the level string for the dev line: uppercased, and (when
-// color is enabled) wrapped in its ANSI color. Shared by the app and access
-// encoders so both color the level identically.
+// renderLevel returns the level for a development line: uppercased, padded to
+// the width of the usual ones so what follows lines up, and colored if asked.
 func renderLevel(l zapcore.Level, color bool) string {
-	s := strings.ToUpper(l.String())
+	s := fmt.Sprintf("%-5s", strings.ToUpper(l.String()))
 	if color {
 		s = colorize(s, levelColor(l))
 	}

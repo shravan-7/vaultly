@@ -24,16 +24,15 @@ Open-source (AGPL-3.0-only), self-hosted credential and secret sharing for teams
 ## Development
 
 ```bash
-# Start infrastructure
-docker compose up -d postgres redis
+make setup      # New checkout: settings, packages, database
+make dev        # API on :8080, worker and web app on :3000, together
 
-# Run migrations
-make migrate-up
+# Or each in a terminal of its own, after `make dev-infra migrate-up`
+make dev-api
+make dev-worker
+make dev-web
 
-# Start services (separate terminals)
-make dev-api    # Go API server on :8080
-make dev-worker # Background worker
-make dev-web    # Next.js web app on :3000
+make help       # Everything else
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines, including the branch and release rules: changes reach `main` only through pull requests that pass `CI result` and `DCO sign-off`, merged with a merge commit; commits are signed off (`git commit -s`).

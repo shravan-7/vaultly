@@ -276,10 +276,13 @@ Append-only `audit_logs` table. Every secret interaction, access change, and con
 ## Development
 
 ```bash
-# Run API server
+# Run the API, the worker and the web app
+make dev
+
+# Run only the API server
 make dev-api
 
-# Run worker
+# Run only the worker
 make dev-worker
 
 # Run migrations
@@ -289,7 +292,7 @@ make migrate-up
 make sqlc
 
 # Run tests
-make test
+make test-api
 ```
 
 ---
