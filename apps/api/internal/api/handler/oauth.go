@@ -275,22 +275,26 @@ func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, pro
 		}
 	}
 	if !known {
-		h.log.Error("oauth sign-in failed", zap.String("provider", provider), zap.Error(err), middleware.RequestIDField(w))
+		h.log.Error("oauth sign-in failed", zap.String("provider", knownProviders[provider]), zap.Error(err), middleware.RequestIDField(w))
 	}
 	page := oauthSignInPage
 	if mode == service.OAuthModeLink {
 		page = oauthSettingsPage
 	}
 	target := withQuery(page, "oauth_error", code)
-	if _, known := knownProviders[provider]; known {
-		target = withQuery(target, providerParam, provider)
+	if name, known := knownProviders[provider]; known {
+		target = withQuery(target, providerParam, name)
 	}
 	redirect(w, r, h.webURL+target)
 }
 
-// knownProviders are the provider names echoed back to the web app; any
-// other path segment isn't.
-var knownProviders = map[string]struct{}{service.ProviderGoogle: {}, service.ProviderGitHub: {}, service.ProviderOIDC: {}}
+// knownProviders are the provider names logged and echoed back to the web
+// app; any other path segment isn't.
+var knownProviders = map[string]string{
+	service.ProviderGoogle: service.ProviderGoogle,
+	service.ProviderGitHub: service.ProviderGitHub,
+	service.ProviderOIDC:   service.ProviderOIDC,
+}
 
 // withQuery adds key=value to path's query.
 func withQuery(path, key, value string) string {
