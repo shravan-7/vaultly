@@ -35,6 +35,7 @@ x-key-env: &key-env
 # credentials, never the owner's (ADR-039).
 x-server-env: &server-env
   APP_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-}
   DATABASE_URL: postgres://vaultly_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/vaultly?sslmode=disable
   REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
   APP_WEB_URL: *public-url
@@ -45,6 +46,19 @@ x-server-env: &server-env
   <<: *key-env
   JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set JWT_PRIVATE_KEY in .env}
   JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?set JWT_PUBLIC_KEY in .env}
+  # Empty here and below: the server's own default (docs/ENV_VARS.md).
+  JWT_ISSUER: ${JWT_ISSUER:-}
+  JWT_ACCESS_TOKEN_TTL_MINUTES: ${JWT_ACCESS_TOKEN_TTL_MINUTES:-}
+  JWT_REFRESH_TOKEN_TTL_DAYS: ${JWT_REFRESH_TOKEN_TTL_DAYS:-}
+  LOGIN_MAX_FAILED_ATTEMPTS: ${LOGIN_MAX_FAILED_ATTEMPTS:-}
+  LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-}
+  ARGON2_MEMORY_KIB: ${ARGON2_MEMORY_KIB:-}
+  ARGON2_ITERATIONS: ${ARGON2_ITERATIONS:-}
+  ARGON2_PARALLELISM: ${ARGON2_PARALLELISM:-}
+  DATABASE_MAX_OPEN_CONNS: ${DATABASE_MAX_OPEN_CONNS:-}
+  DATABASE_CONN_MAX_LIFETIME_MINUTES: ${DATABASE_CONN_MAX_LIFETIME_MINUTES:-}
+  REDIS_POOL_SIZE: ${REDIS_POOL_SIZE:-}
+  REDIS_MAX_RETRIES: ${REDIS_MAX_RETRIES:-}
   MAIL_DRIVER: ${MAIL_DRIVER:-smtp}
   SMTP_ADDR: ${SMTP_ADDR:-}
   SMTP_TLS: ${SMTP_TLS:-}
@@ -54,6 +68,7 @@ x-server-env: &server-env
   RESEND_API_KEY: ${RESEND_API_KEY:-}
   EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-}
   EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Vaultly}
+  EMAIL_INVITE_TTL_HOURS: ${EMAIL_INVITE_TTL_HOURS:-}
   SIGNUP_MODE: ${SIGNUP_MODE:-open}
   SIGNUP_ALLOWED_DOMAINS: ${SIGNUP_ALLOWED_DOMAINS:-}
   SHARE_LINKS_ENABLED: ${SHARE_LINKS_ENABLED:-true}
@@ -109,8 +124,27 @@ x-healthcheck: &healthcheck
   start_period: 30s
   retries: 5
 
+# For every container: nothing in it can gain privileges, it has none of
+# Docker's default capabilities but those it's given back, and its log can't
+# fill the disk.
+x-container: &container
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+# Vaultly's own write only to the exports volume and /tmp.
+x-vaultly: &vaultly
+  <<: *container
+  read_only: true
+  tmpfs: [/tmp]
+
 services:
   postgres:
+    <<: *container
+    # It takes over its data directory, then drops to its own user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: vaultly
@@ -124,6 +158,8 @@ services:
     restart: unless-stopped
 
   redis:
+    <<: *container
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID] # as Postgres
     image: redis:7.4-alpine
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
@@ -145,6 +181,7 @@ services:
   #   docker compose run --rm migrate seal-key -id 2 -provider ... -key ...
   #   docker compose run --rm -T migrate backup > vaultly.backup
   migrate:
+    <<: *vaultly
     image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-api:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/api
@@ -177,6 +214,7 @@ services:
     restart: "no"
 
   api:
+    <<: *vaultly
     image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-api:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/api
@@ -200,6 +238,7 @@ services:
     restart: unless-stopped
 
   worker:
+    <<: *vaultly
     image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-worker:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/api
@@ -208,6 +247,14 @@ services:
     environment:
       <<: *server-env
       WORKER_HEALTH_ADDR: 127.0.0.1:8081
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-}
+      WORKER_QUEUE_CRITICAL_PRIORITY: ${WORKER_QUEUE_CRITICAL_PRIORITY:-}
+      WORKER_QUEUE_DEFAULT_PRIORITY: ${WORKER_QUEUE_DEFAULT_PRIORITY:-}
+      WORKER_QUEUE_LOW_PRIORITY: ${WORKER_QUEUE_LOW_PRIORITY:-}
+      WORKER_TASK_RETENTION_HOURS: ${WORKER_TASK_RETENTION_HOURS:-}
+      CRON_PURGE_SCHEDULE: ${CRON_PURGE_SCHEDULE:-}
+      CRON_EXPIRY_CHECK_SCHEDULE: ${CRON_EXPIRY_CHECK_SCHEDULE:-}
+      CRON_VAULT_ACCESS_SCHEDULE: ${CRON_VAULT_ACCESS_SCHEDULE:-}
       WORKER_METRICS_ADDR: ${WORKER_METRICS_ADDR-:9464}
       AUDIT_STREAM_HEADER: ${AUDIT_STREAM_HEADER:-}
       AUDIT_STREAM_CA_FILE: ${AUDIT_STREAM_CA_FILE:-}
@@ -224,6 +271,8 @@ services:
     restart: unless-stopped
 
   web:
+    <<: *vaultly
+    tmpfs: [/tmp, /app/.next/cache]
     image: ${VAULTLY_IMAGE_PREFIX:-ghcr.io/shravan-7/vaultly}-web:${VAULTLY_VERSION:-local}
     build:
       context: ../apps/web
@@ -236,6 +285,9 @@ services:
     restart: unless-stopped
 
   caddy:
+    <<: *container
+    cap_add: [NET_BIND_SERVICE] # ports 80 and 443
+    read_only: true
     image: caddy:2-alpine
     environment:
       VAULTLY_DOMAIN: ${VAULTLY_DOMAIN}

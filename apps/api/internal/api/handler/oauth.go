@@ -15,6 +15,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/cookie"
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/httperr"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/config"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -274,7 +275,7 @@ func (h *OAuthHandler) redirectError(w http.ResponseWriter, r *http.Request, pro
 		}
 	}
 	if !known {
-		h.log.Error("oauth sign-in failed", zap.String("provider", provider), zap.Error(err))
+		h.log.Error("oauth sign-in failed", zap.String("provider", provider), zap.Error(err), middleware.RequestIDField(w))
 	}
 	page := oauthSignInPage
 	if mode == service.OAuthModeLink {

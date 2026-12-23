@@ -21,12 +21,7 @@ type Pool struct {
 }
 
 // NewPool creates a new database connection pool.
-//
-// maxIdleConns is accepted to preserve a stable call signature but is not
-// applied: pgxpool models idle connections via MinConns rather than the
-// database/sql SetMaxIdleConns knob, and wiring it would change pool sizing
-// behavior. It is intentionally left unused (named _).
-func NewPool(ctx context.Context, databaseURL string, maxOpenConns, _ int, connMaxLifetime time.Duration) (*Pool, error) {
+func NewPool(ctx context.Context, databaseURL string, maxOpenConns int, connMaxLifetime time.Duration) (*Pool, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse database url: %w", err)

@@ -31,7 +31,7 @@ func RequireRecentVerification(checker ReverifyChecker, log *zap.Logger) func(ht
 			}
 			recent, err := checker.Recent(r.Context(), userID, RefreshTokenIDFromContext(r.Context()))
 			if err != nil {
-				log.Error("re-verification check", zap.Error(err))
+				log.Error("re-verification check", zap.Error(err), RequestIDField(w))
 				response.Error(w, apperrors.Internal(err, "Something went wrong."))
 				return
 			}

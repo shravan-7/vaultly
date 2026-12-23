@@ -167,10 +167,16 @@ func newAccessLoggerWith(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.Le
 
 	core := zapcore.NewCore(encoder, ws, enabler)
 	if !cfg.readable() {
-		// Sample under flood: first N per tick, then 1 in M. The sampler buckets
-		// by level, so all INFO access records share a counter — exactly the
-		// flood protection the access stream needs.
-		core = zapcore.NewSamplerWithOptions(core, accessSampleTick, accessSampleFirst, accessSampleThereafter)
+		// Sample under flood: first N per tick, then 1 in M. Records of one
+		// level share a counter. Not errors: a server's faults are few, or
+		// all worth seeing.
+		below := zapcore.NewCore(encoder, ws, zap.LevelEnablerFunc(func(l zapcore.Level) bool {
+			return l < zapcore.ErrorLevel && enabler.Enabled(l)
+		}))
+		errs := zapcore.NewCore(encoder, ws, zap.LevelEnablerFunc(func(l zapcore.Level) bool {
+			return l >= zapcore.ErrorLevel && enabler.Enabled(l)
+		}))
+		core = zapcore.NewTee(zapcore.NewSamplerWithOptions(below, accessSampleTick, accessSampleFirst, accessSampleThereafter), errs)
 	}
 
 	return zap.New(core), nil

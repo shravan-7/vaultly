@@ -523,7 +523,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			TokenFailures: middleware.NewFailureBudget(store, scope+"-token-fail", authLimit, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(
-			handlers, mw, limits, zap.NewNop(),
+			handlers, mw, limits, zap.NewNop(), zap.NewNop(),
 			config.DefaultTrustedProxies, []string{"https://example.com"}, false,
 		)
 		if err != nil {

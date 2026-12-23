@@ -114,7 +114,9 @@ func TestParseKey(t *testing.T) {
 	_, err = crypto.NewCipher(make([]byte, 16))
 	require.ErrorIs(t, err, crypto.ErrInvalidKey, "AES-128 keys are refused")
 
-	c, err := crypto.NewCipherFromHex(hex.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	key, err = crypto.ParseKey(hex.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	require.NoError(t, err)
+	c, err := crypto.NewCipher(key)
 	require.NoError(t, err)
 	sealed, err := c.Seal([]byte("x"), nil)
 	require.NoError(t, err)

@@ -17,26 +17,26 @@ by line, so this isn't a security audit; that review is a separate item of Slice
 
 | # | P | Finding | Fix |
 | --- | --- | --- | --- |
-| O1 | 1 | The Compose stack passes on only some settings. 27 the API reads aren't among them, 24 of them ones an operator may set, such as `LOGIN_MAX_FAILED_ATTEMPTS`, `JWT_REFRESH_TOKEN_TTL_DAYS`, `WORKER_CONCURRENCY` and the `CRON_*` schedules. Set in `deploy/.env`, they silently do nothing. | Pass them on, and test that every setting is passed on or listed as development only. |
-| O2 | 1 | In production the request log is sampled by level and every request is "info", so under load most 500s are dropped with the rest. | Log 5xx as errors, outside the sampling. |
-| O3 | 1 | A panic in a request is printed to stderr as colored text, not in the structured log, and the client gets a 500 with an empty body. | Our own recoverer: one structured record, and the usual error body. |
-| O4 | 2 | The request id is only in the request log. Error records don't carry it and the client never sees it, so an error can't be matched to its request. | Return `X-Request-Id`, and put the id on the errors logged for a request. |
-| O5 | 2 | The log level is fixed at "info"; the worker can't be switched to debug as the API can. | `LOG_LEVEL`, and the same SIGHUP switch in the worker. |
-| O6 | 2 | Health checks fill the request log, one every few seconds. | Log them at debug unless they fail. |
-| O7 | 2 | Compose containers run with Docker's default privileges and unlimited log files, unlike the Helm chart's. | `no-new-privileges`, dropped capabilities and a read-only root where the image allows it; log rotation. |
-| O8 | 2 | `DATABASE_MAX_IDLE_CONNS` is documented and read, and does nothing. | Remove it, and say so in the changelog. |
-| O9 | 3 | Some foreign keys that deletes and purges follow have no index, such as `share_links.secret_version_id`. | Measure on a large database, then index the ones that matter. |
+| O1 ✓ | 1 | The Compose stack passes on only some settings. 27 the API reads aren't among them. Five are for development or fixed by the stack, but the rest are ones an operator may set, such as `LOGIN_MAX_FAILED_ATTEMPTS`, `JWT_REFRESH_TOKEN_TTL_DAYS`, `WORKER_CONCURRENCY` and the `CRON_*` schedules. Set in `deploy/.env`, they silently do nothing. | Pass them on, and test that every setting is passed on or listed as development only. |
+| O2 ✓ | 1 | In production the request log is sampled by level and every request is "info", so under load most 500s are dropped with the rest. | Log 5xx as errors, outside the sampling. |
+| O3 ✓ | 1 | A panic in a request is printed to stderr as colored text, not in the structured log, and the client gets a 500 with an empty body. | Our own recoverer: one structured record, and the usual error body. |
+| O4 ✓ | 2 | The request id is only in the request log. Error records don't carry it and the client never sees it, so an error can't be matched to its request. | Return `X-Request-Id`, and put the id on the errors logged for a request. |
+| O5 ✓ | 2 | The log level is fixed at "info"; the worker can't be switched to debug as the API can. | `LOG_LEVEL`, and the same SIGHUP switch in the worker. |
+| O6 ✓ | 2 | Health checks fill the request log, one every few seconds. | Log them at debug unless they fail. |
+| O7 ✓ | 2 | Compose containers run with Docker's default privileges and unlimited log files, unlike the Helm chart's. | `no-new-privileges`, dropped capabilities and a read-only root where the image allows it; log rotation. |
+| O8 ✓ | 2 | `DATABASE_MAX_IDLE_CONNS` is documented and read, and does nothing. | Remove it, and say so in the changelog. |
+| O9 ✓ | 3 | Some foreign keys that deletes and purges follow have no index, such as `share_links.secret_version_id`. | Measured: two of them made the nightly trash purge scan whole tables. With an index each, purging 50 of 100,000 secrets takes 14 ms instead of 1.9 s. The other tables are small or never deleted from. |
 
 ## API
 
 | # | P | Finding | Fix |
 | --- | --- | --- | --- |
-| A1 | 2 | A body over the limit answers 400 "validation failed". | 413, with its own error code. |
-| A2 | 2 | An unknown path or method answers plain text, not the API's error format. | JSON 404 and 405. |
-| A3 | 2 | `openapi.yaml` lacks routes the API serves (#215), so the stability promise doesn't cover them. | Add them, and a test that walks the router. |
-| A4 | 3 | Text after the JSON body is ignored. | Refuse it. |
-| A5 | 3 | The server doesn't set how long an idle connection or slow headers may take; it inherits other limits. | Set them. |
-| A6 | 3 | Functions only tests use: `NewCipherFromHex`, `NewClaims`, `RolePermissions`. | Move or remove them. |
+| A1 ✓ | 2 | A body over the limit answers 400 "validation failed". | 413, with its own error code. |
+| A2 ✓ | 2 | An unknown path or method answers plain text, not the API's error format. | JSON 404 and 405. |
+| A3 | 2 | `openapi.yaml` lacks 28 routes the API serves (#215), so the stability promise doesn't cover them. | Add them, and a test that walks the router. |
+| A4 ✓ | 3 | Text after the JSON body is ignored. | Refuse it. |
+| A5 ✓ | 3 | The server doesn't set how long an idle connection or slow headers may take; it inherits other limits. | Set them. |
+| A6 ✓ | 3 | `NewCipherFromHex` is used only by a test. | Remove it. |
 
 ## Web app
 
@@ -63,7 +63,7 @@ by line, so this isn't a security audit; that review is a separate item of Slice
 
 | # | P | Finding | Fix |
 | --- | --- | --- | --- |
-| T1 | 2 | `TestSecretSearch_IndexesAreUsed` fails now and then (#218). | Make it deterministic. |
+| T1 ✓ | 2 | `TestSecretSearch_IndexesAreUsed` fails now and then (#218). | Make it deterministic. |
 | T2 | 3 | Some docs describe directories and versions that are gone (#216). | Correct them; `PRD.md` is history and stays. |
 
 ## Left for a decision

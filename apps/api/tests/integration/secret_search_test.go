@@ -294,8 +294,16 @@ func TestSecretSearch_IndexesAreUsed(t *testing.T) {
 	_, err = app.pool.Exec(ctx, `ANALYZE secrets`)
 	require.NoError(t, err)
 
+	// Whether an index can answer the query, not whether the planner thinks
+	// it's worth it on this table with today's statistics.
+	tx, err := app.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `SET LOCAL enable_seqscan = off`)
+	require.NoError(t, err)
+
 	plan := func(sql string, args ...any) string {
-		rows, qErr := app.pool.Query(ctx, "EXPLAIN "+sql, args...)
+		rows, qErr := tx.Query(ctx, "EXPLAIN "+sql, args...)
 		require.NoError(t, qErr)
 		defer rows.Close()
 		var b strings.Builder

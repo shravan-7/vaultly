@@ -110,16 +110,13 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 }
 ```
 
-**Error:**
+**Error:** `data` and `meta` are left out, and so is `field` unless one field is to blame.
 
 ```json
 {
-  "data": null,
-  "meta": null,
   "error": {
     "code": "not_found",
-    "message": "The requested resource does not exist.",
-    "field": null
+    "message": "The requested resource does not exist."
   }
 }
 ```
@@ -128,12 +125,9 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 
 ```json
 {
-  "data": null,
-  "meta": null,
   "error": {
     "code": "validation_error",
     "message": "Request validation failed.",
-    "field": "email",
     "details": [
       { "field": "email", "message": "must be a valid email address" },
       { "field": "password", "message": "must be at least 8 characters" }
@@ -141,6 +135,11 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
   }
 }
 ```
+
+Every response has an `X-Request-Id` header. The API's log names the request by
+it, and so do the errors logged for the request; include it when you report a
+problem. A proxy may send its own `X-Request-Id` (up to 128 letters, digits and
+`-_.:/=+`), which is then used.
 
 ---
 
@@ -150,6 +149,8 @@ The refresh token is stored in an `HttpOnly; Secure; SameSite=Strict` cookie nam
 | ----------- | ---------------------- | -------------------------------------------- |
 | 400         | `validation_error`     | Request body failed validation               |
 | 400         | `bad_request`          | Malformed request                            |
+| 413         | `request_too_large`    | Body over the limit: 1 MiB, or more for an import |
+| 405         | `method_not_allowed`   | The path is there for the methods in `Allow` |
 | 401         | `unauthorized`         | Missing or invalid access token              |
 | 401         | `token_expired`        | Access token has expired — refresh it        |
 | 401         | `invalid_credentials`  | Wrong email or password                      |

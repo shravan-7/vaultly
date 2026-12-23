@@ -99,7 +99,7 @@ func RequireWorkspace(authz WorkspaceAuthorizer, log *zap.Logger) func(http.Hand
 			if err != nil {
 				appErr := httperr.FromService(err, "Failed to verify workspace access.")
 				if appErr.HTTPStatus >= http.StatusInternalServerError {
-					log.Error("authorize workspace", zap.Error(err), zap.String("workspace_id", workspaceID.String()))
+					log.Error("authorize workspace", zap.Error(err), zap.String("workspace_id", workspaceID.String()), RequestIDField(w))
 				}
 				response.Error(w, appErr)
 				return

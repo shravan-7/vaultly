@@ -38,7 +38,7 @@ func makeAdmin(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	pool, err := database.NewPool(ctx, databaseURL, 2, 1, 30*time.Minute)
+	pool, err := database.NewPool(ctx, databaseURL, 2, 30*time.Minute)
 	if err != nil {
 		return fmt.Errorf("connect to the database: %w", err)
 	}

@@ -18,11 +18,25 @@ refuses a tag without one.
 - `RATE_LIMIT_FREE_RPM` is no longer read. It has been deprecated since 0.1.0;
   if you still set it, rename it to `RATE_LIMIT_USER_RPM`, or the limit becomes
   the default (300). The Compose stack never passed it on.
+- `DATABASE_MAX_IDLE_CONNS` is gone. It never did anything.
+- The Compose stack now passes on every setting in docs/ENV_VARS.md. Before, 21
+  of them did nothing in `deploy/.env`, such as `LOGIN_MAX_FAILED_ATTEMPTS`,
+  `JWT_REFRESH_TOKEN_TTL_DAYS`, `WORKER_CONCURRENCY` and the `CRON_*`
+  schedules. If yours has one, it takes effect with this version.
+- The Compose stack's containers run without privileges they don't need, and
+  keep at most 50 MB of logs each. If a `docker-compose.override.yml` has a
+  service write outside its volumes and `/tmp`, set `read_only: false` there.
 
 Migration 000051 drops a database type nothing used.
+Migrations 000054 and 000055 add an index each, without blocking writes: the
+nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- `LOG_LEVEL`: `debug`, `info`, `warn` or `error`, for the API and the worker.
+  The worker also switches to debug and back on SIGHUP, as the API did.
+- Every API response has an `X-Request-Id`, which the request log and the errors
+  logged for that request have too.
 - Key providers (Slice 12.1, ADR-081): AWS KMS, Google Cloud KMS or HashiCorp
   Vault's Transit engine can keep the master key. With a machine or pod identity,
   a copy of the settings and the database then opens nothing. `migrate seal-key`
@@ -54,6 +68,14 @@ Migration 000051 drops a database type nothing used.
 
 ### Fixed
 
+- In production, the request log left out most server errors (5xx) under load,
+  along with other requests. They're now logged as errors, and always. Health
+  checks are only logged at `debug`, unless they fail.
+- A crash while answering a request is logged like any other error and answered
+  in the API's error format; it was printed as plain text, with an empty answer.
+- The API answers a request that's too large with 413 `request_too_large`
+  instead of 400, and an unknown path or method in its error format instead of
+  plain text. A body with anything after its JSON is refused.
 - A `.env` export could give two API keys the same variable name, so a program
   reading it saw only one of them. It took labels like "Token", "Token 2" and
   "Token" again; the third is now `TOKEN_3`.

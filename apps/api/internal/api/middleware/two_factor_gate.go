@@ -38,7 +38,7 @@ func checkManagerTwoFactor(w http.ResponseWriter, r *http.Request, users UserLoo
 		response.Error(w, apperrors.Unauthorized("Authentication required."))
 		return false
 	case err != nil:
-		log.Error("two-factor requirement check", zap.Error(err))
+		log.Error("two-factor requirement check", zap.Error(err), RequestIDField(w))
 		response.Error(w, apperrors.Internal(err, "Something went wrong."))
 		return false
 	case !u.TwoFactorEnabled():
@@ -98,7 +98,7 @@ func RequireManagerTwoFactorForPath(authz WorkspaceAuthorizer, users UserLookup,
 				return
 			case err != nil:
 				// Fail closed: a failed check must not skip the gate.
-				log.Error("two-factor requirement check", zap.Error(err))
+				log.Error("two-factor requirement check", zap.Error(err), RequestIDField(w))
 				response.Error(w, apperrors.Internal(err, "Something went wrong."))
 				return
 			}

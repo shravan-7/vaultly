@@ -63,15 +63,6 @@ func ParseKey(hexKey string) ([]byte, error) {
 	return key, nil
 }
 
-// NewCipherFromHex returns a Cipher for a hex-encoded master key.
-func NewCipherFromHex(hexKey string) (*Cipher, error) {
-	key, err := ParseKey(hexKey)
-	if err != nil {
-		return nil, err
-	}
-	return NewCipher(key)
-}
-
 // Seal encrypts plaintext bound to associatedData and returns
 // base64(nonce || ciphertext).
 func (c *Cipher) Seal(plaintext, associatedData []byte) (string, error) {

@@ -132,6 +132,12 @@ func TestNewAccessLogger_ProductionSamplesUnderFlood(t *testing.T) {
 	emitted := strings.Count(buf.String(), "\n")
 	t.Logf("emitted %d of %d access records", emitted, total)
 	assert.Less(t, emitted, total, "sampling should drop access records under flood")
+
+	buf.Reset()
+	for range total {
+		log.Error("http request", zap.String("method", "GET"), zap.Int("status", 500))
+	}
+	assert.Equal(t, total, strings.Count(buf.String(), "\n"), "errors are never dropped")
 }
 
 // TestAccessFieldString covers the three field types the access middleware
