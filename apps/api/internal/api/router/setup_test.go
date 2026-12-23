@@ -1,6 +1,9 @@
 package router
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,8 +13,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/shravan-7/vaultly/internal/api/handler"
+	"github.com/shravan-7/vaultly/internal/api/middleware"
+	"github.com/shravan-7/vaultly/pkg/apperrors"
+	"github.com/shravan-7/vaultly/pkg/response"
 )
 
 // The re-verification gate fails closed (Slice 4.4): without it, Setup
@@ -60,4 +67,33 @@ func TestAccessLevel(t *testing.T) {
 	assert.Equal(t, zapcore.ErrorLevel, accessLevel("/readyz", http.StatusServiceUnavailable))
 	assert.Equal(t, zapcore.InfoLevel, accessLevel("/api/v1/vaults", http.StatusNotFound))
 	assert.Equal(t, zapcore.ErrorLevel, accessLevel("/api/v1/vaults", http.StatusInternalServerError))
+}
+
+// Why a request failed is in its log line, through whatever wraps the
+// response, and never in the answer.
+func TestAccessLog_SaysWhyARequestFailed(t *testing.T) {
+	core, logs := observer.New(zap.DebugLevel)
+	serve := func(ctx context.Context, cause error) (*httptest.ResponseRecorder, observer.LoggedEntry) {
+		h := middleware.RequestID(accessLog(zap.New(core))(middleware.Recover(zap.NewNop())(http.HandlerFunc(
+			func(w http.ResponseWriter, _ *http.Request) {
+				response.Error(w, apperrors.Internal(cause, "Failed to list vaults."))
+			}))))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/vaults", http.NoBody))
+		all := logs.TakeAll()
+		require.Len(t, all, 1)
+		return rec, all[0]
+	}
+
+	rec, entry := serve(t.Context(), errors.New("connection refused"))
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "connection refused")
+	assert.Equal(t, zapcore.ErrorLevel, entry.Level)
+	assert.Equal(t, "connection refused", entry.ContextMap()["error"])
+	assert.Equal(t, rec.Header().Get(middleware.HeaderRequestID), entry.ContextMap()["request_id"])
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, entry = serve(gone, fmt.Errorf("list vaults: %w", context.Canceled))
+	assert.Equal(t, zapcore.InfoLevel, entry.Level, "the client leaving isn't the server's fault")
 }

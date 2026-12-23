@@ -102,7 +102,31 @@ func Error(w http.ResponseWriter, err *apperrors.AppError) {
 	if err.Field != "" {
 		body.Field = err.Field
 	}
+	if err.HTTPStatus >= http.StatusInternalServerError && err.Err != nil {
+		recordCause(w, err.Err)
+	}
 	writeJSON(w, err.HTTPStatus, Envelope{Error: body})
+}
+
+// CauseRecorder is a ResponseWriter that wants to know why a request failed.
+// The client is only told that it did; the request log says why.
+type CauseRecorder interface {
+	RecordCause(err error)
+}
+
+// recordCause tells the CauseRecorder that w is or wraps, if any.
+func recordCause(w http.ResponseWriter, err error) {
+	for w != nil {
+		if c, ok := w.(CauseRecorder); ok {
+			c.RecordCause(err)
+			return
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return
+		}
+		w = u.Unwrap()
+	}
 }
 
 // ValidationError sends a validation error with details

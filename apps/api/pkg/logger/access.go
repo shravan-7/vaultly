@@ -26,6 +26,7 @@ const (
 	AccessFieldDuration  = "duration"
 	AccessFieldRequestID = "request_id"
 	AccessFieldClientIP  = "client_ip"
+	accessFieldError     = "error" // zap.Error's: why a 5xx was answered
 )
 
 // accessLogEncoder writes a request as a line for a person, in development:
@@ -105,6 +106,10 @@ func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field
 	tail.WriteString(" rid=")
 	appendAccessValue(&tail, vals[AccessFieldRequestID])
 	line.WriteString(dim(tail.String(), e.color))
+	if cause := vals[accessFieldError]; cause != "" {
+		line.WriteString(" error=")
+		appendValue(&line, cause)
+	}
 	line.WriteByte('\n')
 
 	return flushLine(e.pool, &line)
@@ -131,6 +136,11 @@ func accessFieldString(f zapcore.Field) string {
 		return strconv.FormatInt(f.Integer, 10)
 	case zapcore.DurationType:
 		return formatDuration(time.Duration(f.Integer))
+	case zapcore.ErrorType:
+		if err, ok := f.Interface.(error); ok {
+			return err.Error()
+		}
+		return ""
 	default:
 		return fmt.Sprint(f.Interface)
 	}

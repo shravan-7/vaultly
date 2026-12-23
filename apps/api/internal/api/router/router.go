@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -695,7 +696,8 @@ func methodNotAllowed(routes chi.Routes) http.HandlerFunc {
 
 // accessLog returns net/http middleware that logs each request via zap: at
 // info level, a server's fault (5xx) at error, and a health check at debug
-// unless it fails, as they come every few seconds. It relies on RequestID and
+// unless it fails, as they come every few seconds. A 5xx has its cause, as
+// "error". It relies on RequestID and
 // middleware.RealIP running before it so the request id and resolved client IP
 // are populated on the context. chi's WrapResponseWriter captures the status
 // code and bytes written, which a plain http.ResponseWriter does not expose —
@@ -706,7 +708,8 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
 			ww := chimw.NewWrapResponseWriter(w, r.ProtoMajor)
-			next.ServeHTTP(ww, r)
+			failed := &causeWriter{ResponseWriter: ww}
+			next.ServeHTTP(failed, r)
 			fields := []zap.Field{
 				zap.String(logger.AccessFieldMethod, r.Method),
 				zap.String(logger.AccessFieldPath, loggedPath(r.URL.Path)),
@@ -719,10 +722,30 @@ func accessLog(log *zap.Logger) func(http.Handler) http.Handler {
 			if id := tracing.ID(r.Context()); id != "" {
 				fields = append(fields, zap.String("trace_id", id))
 			}
-			log.Log(accessLevel(r.URL.Path, ww.Status()), "http request", fields...)
+			level := accessLevel(r.URL.Path, ww.Status())
+			if failed.cause != nil {
+				fields = append(fields, zap.Error(failed.cause))
+				// The client went away, and what was being done for it stopped.
+				if errors.Is(failed.cause, context.Canceled) && r.Context().Err() != nil {
+					level = zapcore.InfoLevel
+				}
+			}
+			log.Log(level, "http request", fields...)
 		})
 	}
 }
+
+// causeWriter keeps why a request failed, for the request log: handlers
+// answer with response.Error, which leaves it out of the answer.
+type causeWriter struct {
+	http.ResponseWriter
+	cause error
+}
+
+func (w *causeWriter) RecordCause(err error) { w.cause = err }
+
+// Unwrap lets http.ResponseController reach what w wraps, to flush it.
+func (w *causeWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func accessLevel(path string, status int) zapcore.Level {
 	switch {

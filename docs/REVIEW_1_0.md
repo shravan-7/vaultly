@@ -21,6 +21,7 @@ by line, so this isn't a security audit; that review is a separate item of Slice
 | O2 ✓ | 1 | In production the request log is sampled by level and every request is "info", so under load most 500s are dropped with the rest. | Log 5xx as errors, outside the sampling. |
 | O3 ✓ | 1 | A panic in a request is printed to stderr as colored text, not in the structured log, and the client gets a 500 with an empty body. | Our own recoverer: one structured record, and the usual error body. |
 | O4 ✓ | 2 | The request id is only in the request log. Error records don't carry it and the client never sees it, so an error can't be matched to its request. | Return `X-Request-Id`, and put the id on the errors logged for a request. |
+| O10 ✓ | 1 | About 100 places answer a 500 without logging why: an operator sees that a request failed and nothing else. | The cause goes on the request's log line. |
 | O5 ✓ | 2 | The log level is fixed at "info"; the worker can't be switched to debug as the API can. | `LOG_LEVEL`, and the same SIGHUP switch in the worker. |
 | O6 ✓ | 2 | Health checks fill the request log, one every few seconds. | Log them at debug unless they fail. |
 | O7 ✓ | 2 | Compose containers run with Docker's default privileges and unlimited log files, unlike the Helm chart's. | `no-new-privileges`, dropped capabilities and a read-only root where the image allows it; log rotation. |

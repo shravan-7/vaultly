@@ -69,7 +69,8 @@ nightly trash purge is much faster on a large instance.
 ### Fixed
 
 - In production, the request log left out most server errors (5xx) under load,
-  along with other requests. They're now logged as errors, and always. Health
+  along with other requests, and mostly didn't say what went wrong. They're now
+  always logged, as errors and with the cause. Health
   checks are only logged at `debug`, unless they fail.
 - A crash while answering a request is logged like any other error and answered
   in the API's error format; it was printed as plain text, with an empty answer.
