@@ -8,7 +8,7 @@
 .DEFAULT_GOAL := help
 
 .PHONY: dev-infra dev dev-api dev-worker dev-web \
-        prod-up prod-down prod-logs docker-build smoke-test upgrade-test backup-test kind-test load-test \
+        prod-up prod-down prod-logs docker-build smoke-test upgrade-test backup-test kind-test load-test fuzz \
         migrate-up migrate-down migrate-create sqlc seed \
         test test-unit test-integration test-e2e \
         lint lint-api lint-web type-check fmt format-web \
@@ -55,9 +55,11 @@ docker-build: ## Build the api, worker and web images
 smoke-test: ## Start the self-hosted stack from scratch and sign up through it (Docker)
 	deploy/smoke-test.sh
 
-upgrade-test: ## Upgrade a running stack from a ref to this checkout: make upgrade-test FROM=v0.1.0
-	@[ -n "$(FROM)" ] || { echo "ERROR: FROM is required, e.g. make upgrade-test FROM=v0.1.0"; exit 1; }
+upgrade-test: ## Upgrade stacks of every release (or of FROM, e.g. FROM=v0.5.0) to this checkout
 	deploy/upgrade-test.sh $(FROM)
+
+fuzz: ## Run every Go fuzz test: make fuzz TIME=5m (default 30s each)
+	.github/scripts/fuzz.sh $(or $(TIME),30s)
 
 backup-test: ## Restore a published release's backup with this checkout: make backup-test FROM=v0.5.0
 	@[ -n "$(FROM)" ] || { echo "ERROR: FROM is required, e.g. make backup-test FROM=v0.5.0"; exit 1; }

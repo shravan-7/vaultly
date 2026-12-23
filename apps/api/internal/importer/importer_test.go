@@ -13,7 +13,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/service"
 )
 
-func sample(t *testing.T, name string) string {
+func sample(t testing.TB, name string) string {
 	t.Helper()
 	b, err := os.ReadFile("testdata/" + name) //nolint:gosec // the test's own fixtures
 	require.NoError(t, err)

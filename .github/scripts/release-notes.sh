@@ -1,6 +1,9 @@
 #!/bin/sh
 # Prints CHANGELOG.md's section for VERSION (without its heading), for the
 # GitHub release. Fails if there's none or it's empty: a release needs notes.
+# From 1.0 on it also fails if the section has breaking API changes and the
+# version isn't a new major one (docs/API_STABILITY.md), unless every one is
+# a security fix ("- **Security:** ...").
 #
 #   .github/scripts/release-notes.sh 1.2.3 [CHANGELOG.md]
 set -eu
@@ -24,4 +27,20 @@ if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
 	echo "release-notes: $file has no section for $version (add \"## [$version] - YYYY-MM-DD\")" >&2
 	exit 1
 fi
+
+# Breaking API changes, by their first lines ("- None." isn't one).
+breaking=$(printf '%s\n' "$notes" | awk '
+	/^### / { on = ($0 ~ /^### Breaking API changes[[:space:]]*$/); next }
+	on && /^[-*] / && !/^[-*] [Nn]one\.?[[:space:]]*$/ && !/^[-*] \*\*Security:\*\*/ { print }
+')
+case $version in
+0.* | *.0.0 | *.0.0-*) ;;
+*)
+	if [ -n "$breaking" ]; then
+		echo "release-notes: $version breaks the API, which only a new major version may do (docs/API_STABILITY.md):" >&2
+		printf '%s\n' "$breaking" >&2
+		exit 1
+	fi
+	;;
+esac
 printf '%s\n' "$notes"

@@ -135,6 +135,12 @@ job_api() {
 	make build-api build-worker
 }
 
+job_fuzz() {
+	use_go apps/api
+	cd "$src"
+	.github/scripts/fuzz.sh 30s "$(clamp $((cpus / 4)) 1 4)"
+}
+
 job_api-lint() {
 	use_go apps/api
 	cd "$src/apps/api"
@@ -168,6 +174,7 @@ job_api-compat() {
 	go install "github.com/oasdiff/oasdiff@$(from_ci 'oasdiff/oasdiff@(v[0-9.]+)')"
 	export OASDIFF="$GOBIN/oasdiff"
 	.github/scripts/api-compat.test.sh
+	.github/scripts/release-notes.test.sh
 	git show "$at:$spec" >"$tmp/base.yaml"
 	git show "$at:CHANGELOG.md" >"$tmp/base-changelog.md"
 	.github/scripts/api-compat.sh "$tmp/base.yaml" "$spec" "$tmp/base-changelog.md" CHANGELOG.md
@@ -207,6 +214,14 @@ job_restore() {
 	fi
 	version=$(git ls-remote --tags --refs "$remote" 'v*.*.*' | sed 's#.*/##' | grep -E '^v[0-9.]+$' | sort -V | tail -1)
 	"$src/deploy/backup-test.sh" "$version"
+}
+
+job_upgrade() {
+	if [ -n "$(docker ps -aq --filter name=^vaultly-upgrade)" ]; then
+		echo "An upgrade test's stack (vaultly-upgrade-*) exists already: another run's, or one that KEEP=1 left."
+		return 1
+	fi
+	"$src/deploy/upgrade-test.sh"
 }
 
 job_kubernetes() {
@@ -353,17 +368,17 @@ echo "Running CI's checks here:$wanted(logs in $logs)"
 # interface with it.
 run api-lint cli dco api-compat &
 run web &
-run api audit action &
+run api fuzz audit action &
 if roomy; then
 	(
 		run api-integration &
-		run restore kubernetes &
+		run restore upgrade kubernetes &
 		wait
 		run e2e
 	) &
 	wait
 else
-	run api-integration restore kubernetes &
+	run api-integration restore upgrade kubernetes &
 	wait
 	run e2e
 fi

@@ -216,11 +216,18 @@ git push origin feature/your-feature-name
 
 ## Testing
 
+A change that adds or alters behavior comes with automated tests of it, and a
+bug fix with a test that fails without it.
+
 ### Backend Tests
 
 - **Unit tests**: Mock repositories; test service layer logic
 - **Integration tests**: Use testcontainers; test real database interactions
 - **Minimum coverage**: Aim for 80% coverage on new code
+- **Fuzz tests** (`func Fuzz…`): for code that reads input from outside, such
+  as a file to import, or that encrypts. `go test` runs their seeds and
+  `make fuzz` makes up more, as CI does. If one fails, commit the input it
+  wrote to `testdata/fuzz` with the fix.
 
 ### Frontend Tests
 
@@ -299,9 +306,10 @@ Versions follow Semantic Versioning (ADR-061). To release:
    start a new empty `## [Unreleased]` above it, and make sure the section
    opens with its **breaking configuration changes** (or says there are
    none). Breaking API changes, if any, have their own `### Breaking API
-   changes` subsection. Update the version in `docs/SELF_HOSTING.md`'s examples.
-2. Run the upgrade test from the previous release:
-   `make upgrade-test FROM=vX.Y.(Z-1)`.
+   changes` subsection; from 1.0 on, those need a new major version, and the
+   release workflow refuses them in any other. Update the version in `docs/SELF_HOSTING.md`'s examples.
+2. Check that `main`'s last CI run passed. It includes the upgrade from every
+   earlier release (`make upgrade-test` here).
 3. Merge, then tag the merge commit and push the tag:
    `git tag -s vX.Y.Z -m "Vaultly vX.Y.Z" && git push origin vX.Y.Z`.
 

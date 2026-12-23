@@ -131,6 +131,26 @@ jobs:
       - name: Build
         run: go build ./...
 
+  # The fuzz tests (Slice 12.4, ADR-084): made-up input for the encryption,
+  # the import and export files, and backups. Briefly on a pull request, and
+  # for longer every week.
+  fuzz:
+    name: Go · fuzz tests
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: |
+            apps/api/go.sum
+            apps/cli/go.sum
+      - name: Fuzz
+        run: .github/scripts/fuzz.sh ${{ github.event_name == 'schedule' && '5m' || '30s' }}
+
   # The API stability policy (docs/API_STABILITY.md, Slice 8.4): a pull
   # request that changes openapi.yaml incompatibly must say so in
   # CHANGELOG.md, under [Unreleased] "### Breaking API changes", and may
@@ -154,7 +174,9 @@ jobs:
       - name: Install oasdiff
         run: GOBIN="$RUNNER_TEMP/bin" go install github.com/oasdiff/oasdiff@v1.46.0
       - name: Test the check
-        run: OASDIFF="$RUNNER_TEMP/bin/oasdiff" .github/scripts/api-compat.test.sh
+        run: |
+          OASDIFF="$RUNNER_TEMP/bin/oasdiff" .github/scripts/api-compat.test.sh
+          .github/scripts/release-notes.test.sh
       - name: Compare with the base branch
         env:
           SPEC: apps/api/internal/api/swagger/openapi.yaml
@@ -309,6 +331,19 @@ jobs:
         run: |
           version="$(gh release view --json tagName --jq .tagName)"
           deploy/backup-test.sh "$version"
+
+  # Every release so far, upgraded to this checkout with data in it (Slice
+  # 12.4, ADR-084).
+  upgrade:
+    name: Self-hosting · upgrade from every release
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Upgrade test
+        run: deploy/upgrade-test.sh
 
   # The Helm chart (Slice 11.3): linted, then installed in a kind cluster and
   # used through an ingress (deploy/helm/kind-test.sh).
@@ -475,7 +510,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [changes, web, api, api-lint, api-compat, cli, action, api-integration, restore, kubernetes, audit, e2e]
+    needs: [changes, web, api, fuzz, api-lint, api-compat, cli, action, api-integration, restore, upgrade, kubernetes, audit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
