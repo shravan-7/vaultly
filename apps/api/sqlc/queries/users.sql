@@ -20,6 +20,16 @@ INSERT INTO users (email, password_hash, full_name, is_instance_admin)
 VALUES ($1, $2, $3, NOT EXISTS (SELECT 1 FROM users WHERE deleted_at IS NULL))
 RETURNING *;
 
+-- name: LockUserForSession :one
+-- Taken before a session is made or renewed. What ends all of a user's
+-- sessions updates this row first, so one waits for the other: a session made
+-- just before is ended with the rest, and one made just after sees that
+-- sessions were ended. No row: the account is deleted.
+SELECT COALESCE(password_hash, '')::text AS password_hash, access_tokens_revoked_at
+FROM users
+WHERE id = $1 AND deleted_at IS NULL
+FOR SHARE;
+
 -- name: CreateRefreshToken :one
 -- family_id is the session (ADR-051): new for a sign-in, carried over on
 -- rotation, and with it when the session began (Slice 7.3).

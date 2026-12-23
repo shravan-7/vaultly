@@ -336,6 +336,29 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 	return i, err
 }
 
+const lockUserForSession = `-- name: LockUserForSession :one
+SELECT COALESCE(password_hash, '')::text AS password_hash, access_tokens_revoked_at
+FROM users
+WHERE id = $1 AND deleted_at IS NULL
+FOR SHARE
+`
+
+type LockUserForSessionRow struct {
+	PasswordHash          string             `json:"password_hash"`
+	AccessTokensRevokedAt pgtype.Timestamptz `json:"access_tokens_revoked_at"`
+}
+
+// Taken before a session is made or renewed. What ends all of a user's
+// sessions updates this row first, so one waits for the other: a session made
+// just before is ended with the rest, and one made just after sees that
+// sessions were ended. No row: the account is deleted.
+func (q *Queries) LockUserForSession(ctx context.Context, id pgtype.UUID) (LockUserForSessionRow, error) {
+	row := q.db.QueryRow(ctx, lockUserForSession, id)
+	var i LockUserForSessionRow
+	err := row.Scan(&i.PasswordHash, &i.AccessTokensRevokedAt)
+	return i, err
+}
+
 const markEmailVerificationTokenUsed = `-- name: MarkEmailVerificationTokenUsed :one
 UPDATE email_verification_tokens
 SET used_at = now()

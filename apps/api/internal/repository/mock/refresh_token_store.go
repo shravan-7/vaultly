@@ -19,6 +19,7 @@ import (
 type RefreshTokenStore struct {
 	mu           sync.RWMutex
 	byHash       map[string]*service.StoredRefreshToken
+	users        *UserStore
 	lastCreateIP *netip.Addr
 }
 
@@ -27,6 +28,24 @@ func NewRefreshTokenStore() *RefreshTokenStore {
 	return &RefreshTokenStore{
 		byHash: make(map[string]*service.StoredRefreshToken),
 	}
+}
+
+// WithUsers has LockUserForSession answer from users. Without it, nobody has
+// a password.
+func (s *RefreshTokenStore) WithUsers(users *UserStore) *RefreshTokenStore {
+	s.users = users
+	return s
+}
+
+// LockUserForSession returns the user's password hash; the users here have
+// no time their sessions ended. There's nothing to
+// lock here: the integration tests cover that.
+func (s *RefreshTokenStore) LockUserForSession(ctx context.Context, userID uuid.UUID) (service.SessionBasis, error) {
+	if s.users == nil {
+		return service.SessionBasis{}, nil
+	}
+	u, err := s.users.GetUserByID(ctx, userID)
+	return service.SessionBasis{PasswordHash: u.PasswordHash, SessionsEndedAt: u.SessionsEndedAt}, err
 }
 
 func (s *RefreshTokenStore) CreateRefreshToken(_ context.Context, userID, familyID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, _ string) (service.StoredRefreshToken, error) {

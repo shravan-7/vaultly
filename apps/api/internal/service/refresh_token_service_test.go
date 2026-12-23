@@ -25,7 +25,7 @@ func TestRefreshTokenService_Issue(t *testing.T) {
 	userID := uuid.New()
 
 	t.Run("successfully issues a refresh token", func(t *testing.T) {
-		token, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		token, err := svc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
 		assert.NotEqual(t, uuid.Nil, token.ID)
 		assert.NotEmpty(t, token.Token)
@@ -33,7 +33,7 @@ func TestRefreshTokenService_Issue(t *testing.T) {
 	})
 
 	t.Run("stores a hash, not plaintext (64 hex chars)", func(t *testing.T) {
-		token, err := svc.Issue(ctx, userID, 24*time.Hour, "127.0.0.1", "TestAgent")
+		token, err := svc.Issue(ctx, &service.User{ID: userID}, 24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
 		assert.Len(t, token.Token, 64)
 		assert.Regexp(t, `^[a-f0-9]{64}$`, token.Token)
@@ -54,7 +54,7 @@ func TestRefreshTokenService_Issue_PersistsClientIP(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
 		svc := newSessionStack(store, mock.NewTransactor()).refresh
 
-		_, err := svc.Issue(ctx, userID, 24*time.Hour, "203.0.113.7", "TestAgent")
+		_, err := svc.Issue(ctx, &service.User{ID: userID}, 24*time.Hour, "203.0.113.7", "TestAgent")
 		require.NoError(t, err)
 
 		ip := store.LastCreateIPAddress()
@@ -66,7 +66,7 @@ func TestRefreshTokenService_Issue_PersistsClientIP(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
 		svc := newSessionStack(store, mock.NewTransactor()).refresh
 
-		_, err := svc.Issue(ctx, userID, 24*time.Hour, "not-an-ip", "TestAgent")
+		_, err := svc.Issue(ctx, &service.User{ID: userID}, 24*time.Hour, "not-an-ip", "TestAgent")
 		require.NoError(t, err, "a malformed IP must not fail issuance")
 
 		assert.Nil(t, store.LastCreateIPAddress(), "malformed IP must be passed as nil")
@@ -76,7 +76,7 @@ func TestRefreshTokenService_Issue_PersistsClientIP(t *testing.T) {
 		store := mock.NewRefreshTokenStore()
 		svc := newSessionStack(store, mock.NewTransactor()).refresh
 
-		_, err := svc.Issue(ctx, userID, 24*time.Hour, "", "TestAgent")
+		_, err := svc.Issue(ctx, &service.User{ID: userID}, 24*time.Hour, "", "TestAgent")
 		require.NoError(t, err)
 
 		assert.Nil(t, store.LastCreateIPAddress(), "empty IP must be passed as nil")
@@ -89,7 +89,7 @@ func TestRefreshTokenService_Rotate(t *testing.T) {
 	userID := uuid.New()
 
 	t.Run("rotates a valid token", func(t *testing.T) {
-		old, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		old, err := svc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
 
 		returnedID, fresh, err := svc.Rotate(ctx, old.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
@@ -112,9 +112,9 @@ func TestRefreshTokenService_Rotate(t *testing.T) {
 
 	t.Run("detects replay of a revoked token and mass-revokes (SECURITY.md)", func(t *testing.T) {
 		// Two live tokens for the same user.
-		tokenA, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		tokenA, err := svc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
-		tokenB, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		tokenB, err := svc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
 
 		// Redeem tokenA — it is now revoked.
@@ -141,7 +141,7 @@ func TestRefreshTokenService_Revoke(t *testing.T) {
 	userID := uuid.New()
 
 	t.Run("revokes a token by ID", func(t *testing.T) {
-		token, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+		token, err := svc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 		require.NoError(t, err)
 		assert.NoError(t, svc.Revoke(ctx, token.ID))
 	})
@@ -173,7 +173,7 @@ func TestRefreshTokenService_Rotate_IsTransactional(t *testing.T) {
 	tx := &recordingTransactor{}
 	svc := newSessionStack(mock.NewRefreshTokenStore(), tx).refresh
 
-	old, err := svc.Issue(ctx, userID, 7*24*time.Hour, "127.0.0.1", "TestAgent")
+	old, err := svc.Issue(ctx, &service.User{ID: userID}, 7*24*time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)
 
 	returnedID, fresh, err := svc.Rotate(ctx, old.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
@@ -202,7 +202,7 @@ func TestRefreshTokenService_ReuseGrace(t *testing.T) {
 	now := time.Now()
 	service.SetRefreshClockForTest(svc, func() time.Time { return now })
 
-	old, err := svc.Issue(ctx, userID, time.Hour, "127.0.0.1", "TestAgent")
+	old, err := svc.Issue(ctx, &service.User{ID: userID}, time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)
 	_, winner, err := svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)
@@ -235,7 +235,7 @@ func TestRefreshTokenService_ReuseGraceReissuesTheSuccessor(t *testing.T) {
 	now := time.Now()
 	service.SetRefreshClockForTest(svc, func() time.Time { return now })
 
-	old, err := svc.Issue(ctx, userID, time.Hour, "127.0.0.1", "TestAgent")
+	old, err := svc.Issue(ctx, &service.User{ID: userID}, time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)
 	_, first, err := svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)
@@ -255,7 +255,7 @@ func TestRefreshTokenService_ReuseGraceReissuesTheSuccessor(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrRefreshTokenSuperseded)
 
 	// A successor signed out since isn't handed back either.
-	other, err := svc.Issue(ctx, userID, time.Hour, "127.0.0.1", "TestAgent")
+	other, err := svc.Issue(ctx, &service.User{ID: userID}, time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)
 	_, otherNext, err := svc.Rotate(ctx, other.Token, time.Hour, "127.0.0.1", "TestAgent")
 	require.NoError(t, err)
@@ -267,4 +267,22 @@ func TestRefreshTokenService_ReuseGraceReissuesTheSuccessor(t *testing.T) {
 	now = now.Add(service.RefreshReuseGrace + time.Second)
 	_, _, err = svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
 	require.ErrorIs(t, err, service.ErrRefreshTokenReused)
+}
+
+// A password change ends every session, the one being made included.
+func TestRefreshTokenService_Issue_RefusesAnOldPassword(t *testing.T) {
+	users := mock.NewUserStore()
+	svc := newSessionStack(mock.NewRefreshTokenStore().WithUsers(users), mock.NewTransactor()).refresh
+	signingIn, err := users.CreateUser(t.Context(), "ada@example.com", "old hash", "Ada")
+	require.NoError(t, err)
+
+	_, err = users.UpdateUserPassword(t.Context(), signingIn.ID, "new hash")
+	require.NoError(t, err)
+	_, err = svc.Issue(t.Context(), &signingIn, time.Hour, "127.0.0.1", "TestAgent")
+	require.ErrorIs(t, err, service.ErrSignInSuperseded)
+
+	now, err := users.GetUserByID(t.Context(), signingIn.ID)
+	require.NoError(t, err)
+	_, err = svc.Issue(t.Context(), &now, time.Hour, "127.0.0.1", "TestAgent")
+	require.NoError(t, err)
 }

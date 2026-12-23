@@ -58,6 +58,17 @@ func toStoredRefreshToken(t *sqlc.RefreshToken) service.StoredRefreshToken {
 	}
 }
 
+func (s *refreshTokenStore) LockUserForSession(ctx context.Context, userID uuid.UUID) (service.SessionBasis, error) {
+	u, err := s.queries(ctx).LockUserForSession(ctx, toPgUUID(userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.SessionBasis{}, service.ErrUserNotFound
+	}
+	if err != nil {
+		return service.SessionBasis{}, err
+	}
+	return service.SessionBasis{PasswordHash: u.PasswordHash, SessionsEndedAt: u.AccessTokensRevokedAt.Time}, nil
+}
+
 func (s *refreshTokenStore) CreateRefreshToken(ctx context.Context, userID, familyID uuid.UUID, tokenHash string, expiresAt time.Time, ipAddress *netip.Addr, userAgent string) (service.StoredRefreshToken, error) {
 	t, err := s.queries(ctx).CreateRefreshToken(ctx, sqlc.CreateRefreshTokenParams{
 		UserID:    pgtype.UUID{Bytes: userID, Valid: true},

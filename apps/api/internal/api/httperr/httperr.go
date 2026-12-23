@@ -45,6 +45,8 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 		return apperrors.InvalidAuth("Invalid email or password.")
 	case errors.Is(err, service.ErrInvalidRefreshToken):
 		return apperrors.InvalidAuth("Invalid or expired refresh token.")
+	case errors.Is(err, service.ErrSignInSuperseded):
+		return apperrors.New(apperrors.ErrInvalidAuth, "Your account changed while you were signing in. Sign in again.", http.StatusUnauthorized)
 	case errors.Is(err, service.ErrRefreshTokenSuperseded):
 		return apperrors.New(apperrors.ErrRefreshSuperseded, "This session was just refreshed elsewhere; retry.", http.StatusConflict)
 	case errors.Is(err, service.ErrRefreshTokenReused):

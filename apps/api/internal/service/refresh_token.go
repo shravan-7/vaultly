@@ -27,6 +27,9 @@ var (
 	// as theft: nothing is revoked, nothing is issued, and the client retries
 	// with the cookie the winning request set (ADR-037).
 	ErrRefreshTokenSuperseded = errors.New("refresh token was just rotated")
+	// ErrSignInSuperseded: every session of the user's was ended while they
+	// were signing in, so the sign-in doesn't count.
+	ErrSignInSuperseded = errors.New("sessions were ended during sign-in")
 
 	// ErrSessionUnknown: the access token names no session of its user.
 	ErrSessionUnknown = errors.New("session not found")
@@ -72,15 +75,36 @@ func NewRefreshTokenService(store RefreshTokenStore, tx Transactor, sessions Ses
 	return &RefreshTokenService{store: store, tx: tx, sessions: sessions, successors: successors, now: time.Now}
 }
 
-// Issue generates and stores a new refresh token for a user.
+// Issue starts a session for a user who has just proved who they are, and
+// returns its refresh token. user is as they were when they did: if all
+// their sessions have been ended since (a new password, two-factor turned on,
+// the account deleted), this one isn't made (ErrSignInSuperseded).
 //
 // ipAddress is the requesting client's address (as resolved by the
 // realip middleware, which honors X-Forwarded-For only from trusted proxies). It is
 // parsed to a netip.Addr and stored for audit; a malformed or empty value is
 // stored as NULL rather than failing the request — the IP is for audit, not
 // auth.
-func (s *RefreshTokenService) Issue(ctx context.Context, userID uuid.UUID, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
-	return s.issue(ctx, userID, uuid.New(), ttl, ipAddress, userAgent)
+func (s *RefreshTokenService) Issue(ctx context.Context, user *User, ttl time.Duration, ipAddress, userAgent string) (*RefreshTokenData, error) {
+	var token *RefreshTokenData
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		current, err := s.store.LockUserForSession(ctx, user.ID)
+		if errors.Is(err, ErrUserNotFound) {
+			return ErrSignInSuperseded
+		}
+		if err != nil {
+			return err
+		}
+		if !current.same(user.sessionBasis()) {
+			return ErrSignInSuperseded
+		}
+		token, err = s.issue(ctx, user.ID, uuid.New(), ttl, ipAddress, userAgent)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return token, nil
 }
 
 // issue stores a new refresh token in the session familyID: a new family
@@ -161,6 +185,14 @@ func (s *RefreshTokenService) Rotate(ctx context.Context, plainToken string, ttl
 	// own transaction.
 	var newToken *RefreshTokenData
 	err = s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		// Before the token's own row, as in SessionRevoker: in one order,
+		// neither can deadlock the other.
+		if _, lockErr := s.store.LockUserForSession(ctx, userID); lockErr != nil {
+			if errors.Is(lockErr, ErrUserNotFound) {
+				return ErrInvalidRefreshToken // the account was deleted
+			}
+			return lockErr
+		}
 		if _, revokeErr := s.store.RotateOutRefreshToken(ctx, stored.ID); revokeErr != nil {
 			// Not live any more: another refresh rotated it since the read
 			// above, or its owner signed the session out (Slice 7.3). The

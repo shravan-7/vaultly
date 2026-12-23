@@ -453,6 +453,11 @@ type Querier interface {
 	// (Slice 3.1, ADR-044). With lost_access_only, only links into vaults the
 	// creator can no longer open (a role change earlier in the transaction).
 	LockUsableShareLinksByCreator(ctx context.Context, arg LockUsableShareLinksByCreatorParams) ([]LockUsableShareLinksByCreatorRow, error)
+	// Taken before a session is made or renewed. What ends all of a user's
+	// sessions updates this row first, so one waits for the other: a session made
+	// just before is ended with the rest, and one made just after sees that
+	// sessions were ended. No row: the account is deleted.
+	LockUserForSession(ctx context.Context, id pgtype.UUID) (LockUserForSessionRow, error)
 	// Whether the account has a password, with the row locked so a concurrent
 	// unlink can't leave it with no way in.
 	LockUserSignIn(ctx context.Context, id pgtype.UUID) (bool, error)
