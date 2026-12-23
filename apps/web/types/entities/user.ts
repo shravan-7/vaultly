@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * User entity representing an authenticated user.
  */
@@ -17,13 +15,3 @@ export interface User {
   /** Manages this instance's accounts in the admin area (Slice 9.3). */
   isInstanceAdmin?: boolean;
 }
-
-/**
- * Zod schema for User validation (useful for form validation and API response parsing).
- */
-export const userSchema = z.object({
-  id: z.string(),
-  email: z.email(),
-  fullName: z.string(),
-  emailVerified: z.boolean(),
-});

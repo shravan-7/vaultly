@@ -15,7 +15,7 @@
 
 export type ThemeChoice = "system" | "light" | "dark";
 
-export const THEME_STORAGE_KEY = "vaultly.theme";
+const THEME_STORAGE_KEY = "vaultly.theme";
 
 const CHANGE_EVENT = "vaultly:theme-changed";
 
@@ -30,13 +30,13 @@ export function getThemeChoice(): ThemeChoice {
 }
 
 /** What "system" currently resolves to (needs the DOM). */
-export function resolveTheme(choice: ThemeChoice): "light" | "dark" {
+function resolveTheme(choice: ThemeChoice): "light" | "dark" {
   if (choice !== "system") return choice;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 /** Wear a choice now (the class the pre-paint script also sets). */
-export function applyTheme(choice: ThemeChoice): void {
+function applyTheme(choice: ThemeChoice): void {
   document.documentElement.classList.toggle("dark", resolveTheme(choice) === "dark");
 }
 

@@ -14,15 +14,15 @@ export const workspaceScopedKey = (workspaceId: string | null | undefined, ...pa
   ["ws", workspaceId ?? "none", ...parts] as const;
 
 /** The API's code for "not (or no longer) a member of this workspace". */
-export const WORKSPACE_ACCESS_DENIED = "workspace_access_denied";
+const WORKSPACE_ACCESS_DENIED = "workspace_access_denied";
 
 /** The API's code for "a vault in this workspace you can't open" (Slice 3.1). */
-export const VAULT_ACCESS_DENIED = "vault_access_denied";
-export const EMAIL_NOT_VERIFIED = "email_not_verified";
+const VAULT_ACCESS_DENIED = "vault_access_denied";
+const EMAIL_NOT_VERIFIED = "email_not_verified";
 /** The workspace can't be used from this address (Slice 12.3). */
-export const IP_NOT_ALLOWED = "ip_not_allowed";
+const IP_NOT_ALLOWED = "ip_not_allowed";
 /** Owners and admins must turn on two-factor first (Slice 4.5). */
-export const TWO_FACTOR_REQUIRED = "two_factor_required";
+const TWO_FACTOR_REQUIRED = "two_factor_required";
 
 /**
  * The membership in effect: the one a link names, else the explicit choice,
@@ -47,14 +47,6 @@ export function resolveWorkspaceId(): string | null {
     queryClient.getQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY)?.data;
   const state = useWorkspaceStore.getState();
   return pickWorkspace(memberships ?? [], state)?.id ?? state.workspaceId;
-}
-
-/** The resolved membership object, or null while workspaces are unfetched. */
-export function resolveWorkspace(): Workspace | null {
-  const id = resolveWorkspaceId();
-  const memberships =
-    queryClient.getQueryData<ApiResponse<Workspace[]>>(WORKSPACES_QUERY_KEY)?.data;
-  return memberships?.find((workspace) => workspace.id === id) ?? null;
 }
 
 /**

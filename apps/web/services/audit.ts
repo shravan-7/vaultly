@@ -1,4 +1,4 @@
-import { apiClient } from "./api-client";
+import { FILE_TIMEOUT_MS, apiClient } from "./api-client";
 import type { ApiResponse, AuditActor, AuditEntry, CursorMeta } from "@/types";
 
 export interface AuditFilters {
@@ -46,6 +46,7 @@ export const auditService = {
     const response = await apiClient.get<Blob>("/audit-logs/export", {
       params: params(filters),
       responseType: "blob",
+      timeout: FILE_TIMEOUT_MS,
     });
     return response.data;
   },

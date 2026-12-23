@@ -43,7 +43,7 @@ import { toggleTheme } from "@/lib/theme-choice";
 const OPEN_EVENT = "vaultly:open-command-palette";
 
 /** Raise from anywhere (triggers, future services) to open the palette. */
-export function openCommandPalette() {
+function openCommandPalette() {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT));
 }
 

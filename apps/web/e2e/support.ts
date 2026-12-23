@@ -20,7 +20,7 @@ export const PASSWORD = "E2ePassword123!";
  * modelled here. Five minutes keeps every token outside the skew window from
  * the client's point of view for the length of a test.
  */
-export const CLIENT_CLOCK_BEHIND_MS = 5 * 60_000;
+const CLIENT_CLOCK_BEHIND_MS = 5 * 60_000;
 
 interface MailpitSearch {
   messages: { ID: string; Subject: string }[];
@@ -94,7 +94,7 @@ interface Authenticator {
 const authenticators = new Map<string, Authenticator>();
 
 /** Whether `email` was registered with an authenticator app. */
-export function hasAuthenticator(email: string): boolean {
+function hasAuthenticator(email: string): boolean {
   return authenticators.has(email);
 }
 
@@ -103,7 +103,7 @@ export function hasAuthenticator(email: string): boolean {
  * hasn't spent, within the API's window (the current step, or the next).
  * Waits for the clock when both are spent.
  */
-export async function nextTotpCode(email: string): Promise<string> {
+async function nextTotpCode(email: string): Promise<string> {
   const account = authenticators.get(email);
   if (!account) throw new Error(`${email} has no authenticator app`);
   for (;;) {

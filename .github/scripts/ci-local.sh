@@ -126,6 +126,7 @@ job_web() {
 	cd "$src/apps/web"
 	npm run type-check
 	npm run lint:ci
+	npm run unused
 	npm run format:check
 	npm test
 	npm run build

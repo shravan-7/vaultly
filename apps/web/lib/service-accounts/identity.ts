@@ -3,7 +3,7 @@
  * mail at (Slice 8.1, API ADR-065). Grant lists show "service account"
  * instead of it.
  */
-export const SERVICE_ACCOUNT_EMAIL_DOMAIN = "service-accounts.vaultly.invalid";
+const SERVICE_ACCOUNT_EMAIL_DOMAIN = "service-accounts.vaultly.invalid";
 
 export function isServiceAccountEmail(email: string): boolean {
   return email.trim().toLowerCase().endsWith(`@${SERVICE_ACCOUNT_EMAIL_DOMAIN}`);

@@ -1,12 +1,5 @@
-export { TopBar } from "./top-bar";
-export { Sidebar, useSidebarCollapsed, toggleSidebar } from "./sidebar";
-export { SidebarNav } from "./sidebar-nav";
-export { UserMenu } from "./user-menu";
 export { PageHeader } from "./page-header";
-export { CommandPalette, CommandPaletteTrigger, openCommandPalette } from "./command-palette";
-export { Toaster, toast } from "./toast";
-export { WorkspaceSwitcher } from "./workspace-switcher";
-export { SettingsNav } from "./settings-nav";
+export { toast } from "./toast";
 export { Modal } from "./modal";
 export { ConfirmDialog } from "./confirm-dialog";
 export { EmptyState } from "./empty-state";

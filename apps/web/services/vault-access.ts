@@ -1,4 +1,4 @@
-import { apiClient } from "./api-client";
+import { FILE_TIMEOUT_MS, apiClient } from "./api-client";
 import type { ApiResponse, Member, PageMeta, VaultGrant } from "@/types";
 
 /** A live grant in the access overview (Slice 3.4). */
@@ -60,6 +60,7 @@ export const vaultAccessService = {
     const response = await apiClient.get<Blob>("/vault-access/export", {
       params: params(filters),
       responseType: "blob",
+      timeout: FILE_TIMEOUT_MS,
     });
     return response.data;
   },

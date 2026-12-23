@@ -23,7 +23,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { useServiceAccountActions, useServiceAccounts } from "@/lib/service-accounts/hooks";
 import type { ServiceAccount, ServiceAccountRole } from "@/types";
 
-export const SERVICE_ACCOUNT_NAME_MAX = 100;
+const SERVICE_ACCOUNT_NAME_MAX = 100;
 
 export const SA_ROLE_LABEL: Record<ServiceAccountRole, string> = {
   member: "Member",

@@ -1,5 +1,3 @@
-import { z } from "zod";
-
 /**
  * A role in one workspace, most powerful first (API ADR-041). `reader`
  * (reveal, no write) is held only by service accounts (Slice 8.1, API
@@ -35,22 +33,6 @@ export interface IPAllowlist {
   /** The caller's own address, as the server sees it. */
   yourIp: string;
 }
-
-/** Zod schema for Workspace validation. */
-export const workspaceSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  type: z.enum(["personal", "org"]),
-  role: z.enum(["owner", "admin", "member", "viewer"]),
-  ownerId: z.string(),
-  logoUrl: z.string().nullable(),
-  vaultCount: z.number(),
-  secretCount: z.number(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  ipAllowed: z.boolean().optional(),
-});
 
 /** Workspace name rules, mirrored from the API (1–64 chars, trimmed). */
 export const WORKSPACE_NAME_MAX = 64;

@@ -4,7 +4,7 @@
  */
 
 /** Sign-in and sign-up: a signed-in visitor is sent on to the dashboard. */
-export const authPaths = ["/signin", "/signup"];
+const authPaths = ["/signin", "/signup"];
 
 /**
  * Every top-level route in `app/(app)`. A signed-out visitor is sent to
