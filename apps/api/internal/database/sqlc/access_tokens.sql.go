@@ -29,11 +29,13 @@ SELECT (
     )
     -- Or its session was signed out (Slice 7.3): the token's rti names the
     -- refresh token it was minted with, and signing out marks every row
-    -- of the family.
+    -- of the family. Or all sessions were ended after that refresh token was
+    -- made and before this token was: a refresh token revoked other than by
+    -- rotation is over, and so is what was minted with it.
     OR EXISTS (
         SELECT 1 FROM refresh_tokens t
         WHERE t.id = $4::uuid
-          AND t.signed_out_at IS NOT NULL
+          AND (t.signed_out_at IS NOT NULL OR (t.revoked_at IS NOT NULL AND t.rotated_at IS NULL))
     )
 )::boolean AS revoked
 `

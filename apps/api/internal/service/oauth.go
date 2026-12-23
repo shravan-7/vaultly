@@ -133,6 +133,7 @@ type OAuthFlow struct {
 // OAuthHandoff is a checked sign-in waiting for the web app to collect it.
 type OAuthHandoff struct {
 	UserID  uuid.UUID `json:"u"`
+	Mark    string    `json:"m"` // the SessionBasis it was checked with
 	Binding string    `json:"b"`
 }
 
@@ -367,7 +368,7 @@ func (s *OAuthService) handOff(ctx context.Context, flow *OAuthFlow, identity *O
 	if err != nil {
 		return "", err
 	}
-	if err := s.d.Flows.Hand(ctx, code, OAuthHandoff{UserID: user.ID, Binding: flow.Binding}, OAuthHandoffTTL); err != nil {
+	if err := s.d.Flows.Hand(ctx, code, OAuthHandoff{UserID: user.ID, Mark: user.sessionBasis().mark(), Binding: flow.Binding}, OAuthHandoffTTL); err != nil {
 		return "", err
 	}
 	return code, nil
@@ -504,7 +505,13 @@ func (s *OAuthService) Complete(ctx context.Context, code, binding string) (User
 	if errors.Is(err, ErrUserNotFound) {
 		return User{}, ErrOAuthFlowInvalid
 	}
-	return user, err
+	if err != nil {
+		return User{}, err
+	}
+	if user.sessionBasis().mark() != handoff.Mark {
+		return User{}, ErrOAuthFlowInvalid
+	}
+	return user, nil
 }
 
 // SignInMethods is how an account can sign in.

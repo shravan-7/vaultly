@@ -126,6 +126,26 @@ func TestPasswordReset_NoSessionOutlivesIt(t *testing.T) {
 		_, err = refresh.Issue(ctx, &now, time.Hour, "", "")
 		require.NoError(t, err)
 	})
+	t.Run("an access token made late", func(t *testing.T) {
+		user := newUser(t)
+		first, err := refresh.Issue(ctx, user, time.Hour, "", "")
+		require.NoError(t, err)
+		_, second, err := refresh.Rotate(ctx, first.Token, time.Hour, "", "")
+		require.NoError(t, err)
+		refused := func(refreshTokenID uuid.UUID) bool {
+			t.Helper()
+			// Issued after the cutoff, as one made slowly could be.
+			revoked, err := access.IsRevoked(ctx, uuid.New(), user.ID, time.Now().Add(time.Minute), &refreshTokenID)
+			require.NoError(t, err)
+			return revoked
+		}
+		assert.False(t, refused(first.ID), "a rotated token's session goes on")
+		assert.False(t, refused(second.ID))
+
+		require.NoError(t, sessions.RevokeAllForUser(ctx, user.ID))
+		assert.True(t, refused(first.ID))
+		assert.True(t, refused(second.ID))
+	})
 	t.Run("a deleted account", func(t *testing.T) {
 		user := newUser(t)
 		token, err := refresh.Issue(ctx, user, time.Hour, "", "")

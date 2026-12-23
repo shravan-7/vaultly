@@ -74,6 +74,11 @@ type TwoFactorState struct {
 	// PasskeysEnabled: the account has a passkey (Slice 12.2).
 	PasskeysEnabled bool
 	PasswordHash    string // "" when none
+	SessionsEndedAt time.Time
+}
+
+func (st *TwoFactorState) sessionBasis() SessionBasis {
+	return SessionBasis{PasswordHash: st.PasswordHash, SessionsEndedAt: st.SessionsEndedAt}
 }
 
 // Enabled reports whether any second factor is on.
@@ -113,18 +118,18 @@ type TwoFactorStore interface {
 // MFAChallenge is a sign-in that has passed its first step.
 type MFAChallenge struct {
 	UserID uuid.UUID
-	// Password marks the password the account had: once it changes, a
-	// challenge begun with the old one is worth nothing.
-	Password string
+	// Mark is the SessionBasis the first step had: once the password changes,
+	// or every session is ended, the challenge is worth nothing.
+	Mark string
 	// ByPassword: the first step was the password, not Google, GitHub or
 	// single sign-on.
 	ByPassword bool
 }
 
-// still returns ErrMFAChallengeInvalid if the password has changed since.
-// passwordHash is the account's, read under its lock.
-func (c *MFAChallenge) still(passwordHash string) error {
-	if passwordMark(passwordHash) != c.Password {
+// still returns ErrMFAChallengeInvalid if what the first step relied on has
+// changed since. now is the account's, read under its lock.
+func (c *MFAChallenge) still(now SessionBasis) error {
+	if now.mark() != c.Mark {
 		return ErrMFAChallengeInvalid
 	}
 	return nil
@@ -450,7 +455,7 @@ func (s *TwoFactorService) RegenerateBackupCodes(ctx context.Context, userID uui
 // password that was checked, even if it has changed since.
 func (s *TwoFactorService) Challenge(ctx context.Context, user *User, byPassword bool) (string, error) {
 	return s.d.Challenges.Create(ctx, MFAChallenge{
-		UserID: user.ID, Password: passwordMark(user.PasswordHash), ByPassword: byPassword,
+		UserID: user.ID, Mark: user.sessionBasis().mark(), ByPassword: byPassword,
 	}, MFAChallengeTTL)
 }
 
@@ -467,7 +472,7 @@ func (s *TwoFactorService) Verify(ctx context.Context, token, code string) (User
 			if err != nil {
 				return err
 			}
-			return c.still(st.PasswordHash) // else what was spent is rolled back
+			return c.still(st.sessionBasis()) // else what was spent is rolled back
 		})
 	})
 }
@@ -486,7 +491,7 @@ func (s *TwoFactorService) challenged(ctx context.Context, token string) (User, 
 	if err != nil {
 		return User{}, err
 	}
-	return user, c.still(user.PasswordHash)
+	return user, c.still(user.sessionBasis())
 }
 
 // completeChallenge runs check, a code's (Verify) or a passkey's (Slice
@@ -512,7 +517,7 @@ func (s *TwoFactorService) completeChallenge(ctx context.Context, token string, 
 	}
 	// Before it counts toward the lockout: leftovers of the old password
 	// mustn't lock out whoever changed it.
-	if oldErr := challenge.still(user.PasswordHash); oldErr != nil {
+	if oldErr := challenge.still(user.sessionBasis()); oldErr != nil {
 		return User{}, oldErr
 	}
 	if guardErr := s.d.Guard.Begin(ctx, user.Email); guardErr != nil {

@@ -22,6 +22,9 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/netip"
 	"time"
 
@@ -64,6 +67,18 @@ type User struct {
 type SessionBasis struct {
 	PasswordHash    string // empty without a password
 	SessionsEndedAt time.Time
+}
+
+// mark tells one basis from the next, for a sign-in with steps in between to
+// keep. It's a hash of the stored password hash, whose salt is random, so it
+// says nothing about the password.
+func (b SessionBasis) mark() string {
+	var ended int64
+	if !b.SessionsEndedAt.IsZero() {
+		ended = b.SessionsEndedAt.UnixMicro()
+	}
+	sum := sha256.Sum256(fmt.Appendf(nil, "vaultly/sign-in-mark:%d:%s", ended, b.PasswordHash))
+	return hex.EncodeToString(sum[:])
 }
 
 func (u *User) sessionBasis() SessionBasis {
