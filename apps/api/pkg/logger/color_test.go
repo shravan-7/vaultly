@@ -48,9 +48,15 @@ func TestDurationColor(t *testing.T) {
 func TestShouldColor(t *testing.T) {
 	// Production is gated off unconditionally.
 	assert.False(t, ShouldColor(true), "production ⇒ never color")
-	// In dev/staging color follows whether stdout is a TTY; the exact result is
-	// runner-dependent, so only the branch executing without panic is asserted.
-	_ = ShouldColor(false)
+
+	t.Setenv("FORCE_COLOR", "1")
+	assert.False(t, ShouldColor(true), "production never, even when forced")
+	assert.True(t, ShouldColor(false))
+	t.Setenv("FORCE_COLOR", "0")
+	assert.False(t, ShouldColor(false))
+	t.Setenv("FORCE_COLOR", "1")
+	t.Setenv("NO_COLOR", "1")
+	assert.False(t, ShouldColor(false), "NO_COLOR wins")
 }
 
 func TestNewLogger_DevColorsLevelWhenEnabled(t *testing.T) {
@@ -59,9 +65,9 @@ func TestNewLogger_DevColorsLevelWhenEnabled(t *testing.T) {
 	line := buf.String()
 	t.Logf("emitted: %s", line)
 
-	assert.Contains(t, line, "\x1b[34mINFO\x1b[0m", "INFO should be blue when color is on")
+	assert.Contains(t, line, "\x1b[34mINFO \x1b[0m", "INFO should be blue when color is on")
 	// Stripping ANSI recovers the plain positional line.
-	assert.Contains(t, stripANSI(line), ` INFO "hi"`)
+	assert.Contains(t, stripANSI(line), ` INFO  hi  logger/`)
 }
 
 func TestNewLogger_DevColorOffByDefault(t *testing.T) {
@@ -84,9 +90,9 @@ func TestNewAccessLogger_DevColorsStatusLevelDuration(t *testing.T) {
 
 	// 500 ⇒ red; INFO level ⇒ blue; 1.2s ≥ 1s ⇒ red duration.
 	assert.Contains(t, line, "\x1b[31m500\x1b[0m")
-	assert.Contains(t, line, "\x1b[34mINFO\x1b[0m")
-	assert.Contains(t, line, "\x1b[31m1.2s\x1b[0m")
+	assert.Contains(t, line, "\x1b[34mINFO \x1b[0m")
+	assert.Contains(t, line, "\x1b[31m    1.2s\x1b[0m")
 
 	// Stripping ANSI recovers the plain positional access line.
-	assert.Contains(t, stripANSI(line), "GET /api/v1/secrets/42 500 1.2s 0B rid=Zx9pQw ip=198.51.100.7")
+	assert.Contains(t, stripANSI(line), "500     1.2s GET    /api/v1/secrets/42  0B ip=198.51.100.7 rid=Zx9pQw")
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -13,32 +14,23 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// logfmtTimeFormat is an ISO 8601 timestamp with millisecond precision and a
-// zone offset — the same shape zap's ISO8601TimeEncoder produces, so dev
-// (logfmt) and prod (JSON) timestamps line up.
+// logfmtTimeFormat is how a time among a record's fields is written.
 const logfmtTimeFormat = "2006-01-02T15:04:05.000Z07:00"
 
-// logfmtEncoder renders one log record as a single line for dev/staging — the
-// human-readable counterpart to the JSON encoder used in production. Meta fields
-// are positional with no redundant keys (timestamp, level, then the message
-// always quoted, then caller); only the structured fields the call site passes
-// keep key=value. Segments are single-space-separated with no level padding, so
-// lines stay dense and greppable:
+// clockFormat is when a development line was logged: local time, no date.
+const clockFormat = "15:04:05.000"
+
+// logfmtEncoder writes a record as a line for a person, in development; JSON
+// is for everything else. When, level and message come first, in columns, then
+// the fields as key=value, then where it was logged:
 //
-//	2026-07-27T14:32:01.487Z INFO "starting vaultly api" api/main.go:49 env=development port=8080
+//	14:32:01.487 INFO  starting vaultly api  env=development port=8080  api/main.go:49
 //
-// Values are quoted only when they contain a byte that would break logfmt
-// parsing (space, '=', '"', a control byte, 0x7f) or when empty — matching the
-// quoting rules used by kr/logfmt and slog's TextHandler. Plain values
-// (env=development, port=8080, client_ip=127.0.0.1) pass through unquoted.
-//
-// Time, level and duration are formatted directly here rather than via
-// EncoderConfig's Encode* hooks; those hooks still drive the production JSON
-// encoder and are intentionally left in place for it.
+// Values are quoted only if they'd be ambiguous otherwise, as in logfmt. An
+// error's stack trace follows on lines of its own, indented.
 type logfmtEncoder struct {
 	cfg *zapcore.EncoderConfig
-	// color, when true, wraps the level in its ANSI color (dev only). Carried
-	// through Clone and the per-call clone so every record honors it.
+	// color colors the level and dims what's read least.
 	color bool
 	// pool backs the *buffer.Buffer returned from EncodeEntry (zap frees it
 	// after writing). It is safe to share across clones.
@@ -58,48 +50,46 @@ func (e *logfmtEncoder) Clone() zapcore.Encoder {
 	return &logfmtEncoder{cfg: e.cfg, color: e.color, pool: e.pool}
 }
 
-// EncodeEntry renders the record as "<time> <LEVEL> \"<msg>\" <caller> [fields]
-// [stacktrace]". Meta fields are positional (no redundant keys) and the message
-// is always quoted so it is an unambiguous token between the level and the
-// caller. Works on a per-call clone so concurrent log calls never race on the
-// shared encoder's scratch buffer.
+// EncodeEntry renders the record. It works on a per-call clone, so concurrent
+// log calls never race on the shared encoder's scratch buffer.
 func (e *logfmtEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (*buffer.Buffer, error) { //nolint:gocritic // signature is mandated by the zapcore.Encoder interface
 	local := &logfmtEncoder{cfg: e.cfg, color: e.color, pool: e.pool}
 
 	var line bytes.Buffer
-	// Shared "<time> <LEVEL> " head; the app log follows it with the quoted
-	// message, the access log with method/path/… (see writePrefix).
 	writePrefix(&line, &ent, e.color)
-	appendQuotedString(&line, ent.Message)
-	if ent.Caller.Defined && e.cfg.CallerKey != "" {
-		line.WriteByte(' ')
-		line.WriteString(ent.Caller.TrimmedPath())
-	}
-	// No named-logger rendering: both loggers are built bare (zap.New(core)),
-	// so ent.LoggerName is always "" and a "logger=" segment would be dead
-	// weight. NameKey stays in defaultEncoderConfig for the production JSON
-	// encoder, which is unaffected.
+	appendEscaped(&line, ent.Message)
 
 	// Each field renders itself via its AddTo dispatch on the per-call encoder,
 	// so every zap field type (String/Int/Duration/Error/...) is handled the
 	// same way zap's own encoders handle it.
 	for i := range fields {
-		local.scratch.Reset()
 		fields[i].AddTo(local)
-		if local.scratch.Len() > 0 {
-			line.WriteByte(' ')
-			line.Write(local.scratch.Bytes())
+	}
+	if local.scratch.Len() > 0 {
+		line.WriteString("  ")
+		line.Write(local.scratch.Bytes())
+	}
+	if ent.Caller.Defined && e.cfg.CallerKey != "" {
+		line.WriteString("  ")
+		line.WriteString(dim(ent.Caller.TrimmedPath(), e.color))
+	}
+	line.WriteByte('\n')
+	if ent.Stack != "" && e.cfg.StacktraceKey != "" {
+		for frame := range strings.Lines(ent.Stack) {
+			line.WriteString("    ")
+			line.WriteString(dim(strings.TrimRight(frame, "\n"), e.color))
+			line.WriteByte('\n')
 		}
 	}
-
-	// Stacktraces contain newlines; appendValue escapes them so the record
-	// stays on one line.
-	if ent.Stack != "" && e.cfg.StacktraceKey != "" {
-		appendKV(&line, e.cfg.StacktraceKey, ent.Stack)
-	}
-
-	line.WriteByte('\n')
 	return flushLine(e.pool, &line)
+}
+
+// dim makes s stand back where colors are on.
+func dim(s string, color bool) string {
+	if !color {
+		return s
+	}
+	return colorize(s, ansiDim)
 }
 
 // writePrefix writes the "<time> <LEVEL> " head shared by the app-log and
@@ -107,7 +97,7 @@ func (e *logfmtEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (
 // EncoderConfig Encode* hooks drive only the production JSON path. ent is taken
 // by pointer because zapcore.Entry is a heavy value type.
 func writePrefix(w *bytes.Buffer, ent *zapcore.Entry, color bool) {
-	w.WriteString(ent.Time.Format(logfmtTimeFormat))
+	w.WriteString(dim(ent.Time.Format(clockFormat), color))
 	w.WriteByte(' ')
 	w.WriteString(renderLevel(ent.Level, color))
 	w.WriteByte(' ')
@@ -146,19 +136,23 @@ func appendValue(w *bytes.Buffer, s string) {
 	appendQuotedString(w, s)
 }
 
-// appendQuotedString wraps s in double quotes, escaping the bytes that would
-// terminate or break the quoted value. Used both for the always-quoted message
-// and for values that need quoting. Other control characters (C0, DEL and C1,
-// such as ESC or CSI) are written as \u00XX, so a logged value can't send
-// escape sequences to the terminal reading the log.
+// appendQuotedString wraps s in double quotes, escaping what would end or
+// break the quoted value.
 func appendQuotedString(w *bytes.Buffer, s string) {
 	w.WriteByte('"')
+	appendEscaped(w, quoteEscaper.Replace(s))
+	w.WriteByte('"')
+}
+
+var quoteEscaper = strings.NewReplacer(`"`, `\"`, `\`, `\\`)
+
+// appendEscaped writes s with its control characters (C0, DEL and C1, such as
+// ESC or CSI) escaped, so what's logged can't start a line of its own or send
+// escape sequences to the terminal reading the log.
+func appendEscaped(w *bytes.Buffer, s string) {
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		switch {
-		case r == '"' || r == '\\':
-			w.WriteByte('\\')
-			w.WriteRune(r)
 		case r == '\n':
 			w.WriteString(`\n`)
 		case r == '\r':
@@ -173,7 +167,6 @@ func appendQuotedString(w *bytes.Buffer, s string) {
 		}
 		i += size
 	}
-	w.WriteByte('"')
 }
 
 // needsQuoting reports whether s must be wrapped in quotes for logfmt: it's
@@ -191,20 +184,34 @@ func needsQuoting(s string) bool {
 	return false
 }
 
-// formatDuration renders a duration in the largest whole unit that keeps it
-// readable: ns, µs, ms, then s.zap's production JSON encoder keeps seconds
-// (machine-parseable); this is the human-friendly form for the dev log.
+// formatDuration renders a duration with three digits, in the unit that keeps
+// it readable: 850µs, 1.23ms, 12.3ms, 1.5s.
 func formatDuration(d time.Duration) string {
 	switch {
 	case d < time.Microsecond:
 		return strconv.FormatInt(d.Nanoseconds(), 10) + "ns"
 	case d < time.Millisecond:
-		return strconv.FormatFloat(float64(d.Nanoseconds())/1000, 'f', -1, 64) + "µs"
+		return threeDigits(float64(d)/float64(time.Microsecond)) + "µs"
 	case d < time.Second:
-		return strconv.FormatFloat(float64(d.Nanoseconds())/1e6, 'f', -1, 64) + "ms"
+		return threeDigits(float64(d)/float64(time.Millisecond)) + "ms"
 	default:
-		return strconv.FormatFloat(d.Seconds(), 'f', -1, 64) + "s"
+		return threeDigits(d.Seconds()) + "s"
 	}
+}
+
+// threeDigits writes v with up to two decimals, fewer the larger it is.
+func threeDigits(v float64) string {
+	decimals := 2
+	if v >= 100 {
+		decimals = 0
+	} else if v >= 10 {
+		decimals = 1
+	}
+	s := strconv.FormatFloat(v, 'f', decimals, 64)
+	if decimals > 0 {
+		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	}
+	return s
 }
 
 // --- ObjectEncoder (Add* methods) -------------------------------------------

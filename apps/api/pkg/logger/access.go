@@ -28,23 +28,16 @@ const (
 	AccessFieldClientIP  = "client_ip"
 )
 
-// accessLogEncoder renders an HTTP access-log record as a compact positional
-// line for dev/staging:
+// accessLogEncoder writes a request as a line for a person, in development:
 //
-//	2026-07-27T14:32:01.487Z INFO GET /api/v1/users/me 200 12ms 1234B rid=HkLm9xQ ip=127.0.0.1
+//	14:32:01.487 INFO  200   12.3ms GET    /api/v1/users/me  1234B ip=127.0.0.1 rid=HkLm9xQ
 //
-// The always-present fields (method, path, status, duration, bytes) are shown
-// positionally — no redundant key= prefix repeated on every line — while the
-// identifiers that vary in presence keep key=value (rid=, ip=). It pulls those
-// values by key from the structured Field list the access middleware emits, so
-// production (JSON) and dev derive from the same fields with no drift: changing
-// a field at the call site updates both formats.
+// What's looked for first comes first, and in columns, as the path's length
+// varies. The values come by key from the fields the access middleware logs,
+// which production writes as JSON.
 //
-// It embeds *logfmtEncoder only to inherit zapcore.Encoder's ObjectEncoder
-// methods (none are exercised on the access path — EncodeEntry renders from the
-// Field list directly); EncodeEntry and Clone are overridden below. It is
-// deliberately not general-purpose: only the access-log middleware should log
-// through it.
+// It embeds *logfmtEncoder only for zapcore.Encoder's ObjectEncoder methods,
+// which it doesn't use. Only the access middleware should log through it.
 type accessLogEncoder struct {
 	*logfmtEncoder
 }
@@ -61,14 +54,10 @@ func (e *accessLogEncoder) Clone() zapcore.Encoder {
 	return &accessLogEncoder{logfmtEncoder: newLogfmtEncoder(e.cfg, e.color)}
 }
 
-// EncodeEntry renders the access fields positionally. It looks the known fields
-// up by key; any that are absent render as empty (e.g. a missing client_ip
-// shows "ip="), which is harmless for an access line.
+// EncodeEntry renders the access fields by position. A missing one is empty.
 func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field) (*buffer.Buffer, error) { //nolint:gocritic // signature is mandated by the zapcore.Encoder interface
 	vals := make(map[string]string, len(fields))
-	// Capture the raw status and duration so they can be colored by value below;
-	// the display strings in vals ("12ms", "200") don't carry the magnitude or
-	// class a color decision needs.
+	// The colors depend on the values, not on how they're written.
 	var (
 		status int
 		dur    time.Duration
@@ -89,11 +78,9 @@ func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field
 	}
 
 	statusStr := vals[AccessFieldStatus]
+	durStr := fmt.Sprintf("%8s", vals[AccessFieldDuration])
 	if e.color {
 		statusStr = colorize(statusStr, statusColor(status))
-	}
-	durStr := vals[AccessFieldDuration]
-	if e.color {
 		durStr = colorize(durStr, durationColor(dur))
 	}
 
@@ -101,21 +88,23 @@ func (e *accessLogEncoder) EncodeEntry(ent zapcore.Entry, fields []zapcore.Field
 	// percent-decoded, the request ID from a header), so they're quoted and
 	// escaped like any logfmt value when they hold a space, quote or control
 	// character: one request is one line, with no terminal escapes.
-	var line bytes.Buffer
+	var line, method, tail bytes.Buffer
 	writePrefix(&line, &ent, e.color)
-	appendAccessValue(&line, vals[AccessFieldMethod])
-	line.WriteByte(' ')
-	appendAccessValue(&line, vals[AccessFieldPath])
-	line.WriteByte(' ')
 	line.WriteString(statusStr)
 	line.WriteByte(' ')
 	line.WriteString(durStr)
 	line.WriteByte(' ')
-	line.WriteString(vals[AccessFieldBytes])
-	line.WriteString("B rid=")
-	appendAccessValue(&line, vals[AccessFieldRequestID])
-	line.WriteString(" ip=")
-	appendAccessValue(&line, vals[AccessFieldClientIP])
+	appendAccessValue(&method, vals[AccessFieldMethod])
+	fmt.Fprintf(&line, "%-6s ", method.String())
+	appendAccessValue(&line, vals[AccessFieldPath])
+	line.WriteString("  ")
+
+	tail.WriteString(vals[AccessFieldBytes])
+	tail.WriteString("B ip=")
+	appendAccessValue(&tail, vals[AccessFieldClientIP])
+	tail.WriteString(" rid=")
+	appendAccessValue(&tail, vals[AccessFieldRequestID])
+	line.WriteString(dim(tail.String(), e.color))
 	line.WriteByte('\n')
 
 	return flushLine(e.pool, &line)
@@ -147,7 +136,7 @@ func accessFieldString(f zapcore.Field) string {
 	}
 }
 
-// Access-log sampling (production only): within each tick the first N records
+// Access-log sampling (not in development): within each tick the first N records
 // pass through, then 1 in M thereafter, so a hot endpoint can't flood the log
 // shipper. Tunable.
 const (
@@ -157,9 +146,8 @@ const (
 )
 
 // NewAccessLogger builds the logger the HTTP access-log middleware writes
-// through. dev/staging use the positional accessLogEncoder for a compact,
-// human-readable line; production uses JSON and wraps the core in a sampler so a
-// hot endpoint can't flood the log shipper. enabler is shared with the app
+// through. Development gets accessLogEncoder's lines; staging and production get
+// JSON, sampled so a hot endpoint can't flood the log shipper. enabler is shared with the app
 // logger (pass the *zap.AtomicLevel from logger.Initialize) so a runtime level
 // change applies to both. The access logger carries no caller — an access line
 // is identified by method/path, not a source location.
@@ -171,14 +159,14 @@ func newAccessLoggerWith(cfg *Config, ws zapcore.WriteSyncer, enabler zapcore.Le
 	encoderConfig := defaultEncoderConfig()
 
 	var encoder zapcore.Encoder
-	if cfg.IsProduction() {
-		encoder = zapcore.NewJSONEncoder(encoderConfig)
-	} else {
+	if cfg.readable() {
 		encoder = newAccessLogEncoder(&encoderConfig, cfg.Color)
+	} else {
+		encoder = zapcore.NewJSONEncoder(encoderConfig)
 	}
 
 	core := zapcore.NewCore(encoder, ws, enabler)
-	if cfg.IsProduction() {
+	if !cfg.readable() {
 		// Sample under flood: first N per tick, then 1 in M. The sampler buckets
 		// by level, so all INFO access records share a counter — exactly the
 		// flood protection the access stream needs.

@@ -24,6 +24,11 @@
 # CodeQL. Needs Docker, Go, Node (.nvmrc), jq and openssl, and the network.
 set -euo pipefail
 
+# Bash reads a script as it runs it, so an edit meanwhile would change this
+# run. It reads up to the closing brace, the file's last line, before it starts.
+# shellcheck disable=SC2329 # the jobs are called by name
+{
+
 repo=$(git rev-parse --show-toplevel)
 cd "$repo"
 ci=.github/workflows/ci.yml
@@ -339,8 +344,9 @@ run() {
 	for job in "$@"; do
 		case $wanted in *" $job "*) ;; *) continue ;; esac
 		start=$(date +%s) status=0
-		# A process of its own, where set -e holds: it doesn't inside `||`.
-		CI_LOCAL_JOB=$job "$BASH" "$repo/.github/scripts/ci-local.sh" >"$logs/$job.log" 2>&1 || status=$?
+		# A process of its own, where set -e holds: it doesn't inside `||`. The
+		# copy's script, which nobody edits.
+		CI_LOCAL_JOB=$job "$BASH" "$src/.github/scripts/ci-local.sh" >"$logs/$job.log" 2>&1 || status=$?
 		if [ "$status" -eq 0 ]; then
 			printf '  ok    %-16s %4ss\n' "$job" $(($(date +%s) - start))
 		else
@@ -396,3 +402,5 @@ if [ -s "$logs/failed" ]; then
 fi
 echo "All passed."
 [ -z "$skipped" ] || echo "Skipped, as CI would for these changes:$skipped (make ci JOBS=all runs them)"
+exit
+}

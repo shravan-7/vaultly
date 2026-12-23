@@ -1,41 +1,50 @@
 # Vaultly - Root Makefile
 # https://github.com/shravan-7/vaultly
 #
-# Cross-cutting targets (infrastructure, production, cleanup) live here.
-# API-specific targets delegate to apps/api/Makefile via `make -C apps/api`.
-# Web targets wrap the npm scripts in apps/web. Run `make help` for the list.
+# Run `make help` for the list. The Go targets are in apps/api/Makefile and
+# apps/cli/Makefile; the web app's are npm scripts in apps/web.
+
+# No "Entering directory" lines around what a target prints.
+MAKEFLAGS += --no-print-directory
 
 .DEFAULT_GOAL := help
 
-.PHONY: dev-infra dev dev-api dev-worker dev-web \
-        prod-up prod-down prod-logs docker-build smoke-test upgrade-test backup-test kind-test load-test fuzz \
+.PHONY: setup dev dev-infra dev-infra-down dev-api dev-worker dev-web \
+        prod-up prod-down prod-logs docker-build \
         migrate-up migrate-down migrate-create sqlc seed \
-        test test-unit test-integration test-e2e \
-        lint lint-api lint-web type-check fmt format-web \
-        build-api build-worker build-web build \
-        clean ci-api ci-web ci help
+        test test-api test-unit test-integration test-cli test-web test-e2e \
+        smoke-test upgrade-test backup-test kind-test load-test fuzz \
+        lint lint-api lint-cli lint-web type-check fmt format-web \
+        build build-api build-worker build-cli build-web \
+        ci ci-api ci-web clean help
 
 # -----------------------------------------------------------------------------
-# Development (infrastructure + local processes)
+##@ Development
 # -----------------------------------------------------------------------------
+
+setup: ## Prepare a new checkout: settings with new keys, packages, database
+	scripts/setup.sh
+
+dev: dev-infra migrate-up ## Run the API, worker and web app together; Ctrl-C stops them
+	@scripts/dev.sh
 
 dev-infra: ## Start Postgres, Redis and Mailpit in Docker
-	docker compose up -d postgres redis mailpit
+	docker compose up -d --wait postgres redis mailpit
 
-dev: dev-infra ## Start infrastructure, then run each service in its own terminal
-	@echo "Infrastructure started. Run 'make dev-api', 'make dev-worker', and 'make dev-web' in separate terminals."
+dev-infra-down: ## Stop them (the database keeps its data)
+	docker compose down
 
-dev-api: ## Run the API server (delegates to apps/api)
-	make -C apps/api dev-api
+dev-api: ## Run only the API server
+	$(MAKE) -C apps/api dev-api
 
-dev-worker: ## Run the background worker (delegates to apps/api)
-	make -C apps/api dev-worker
+dev-worker: ## Run only the background worker
+	$(MAKE) -C apps/api dev-worker
 
-dev-web: ## Run the Next.js dev server
+dev-web: ## Run only the web app's dev server
 	cd apps/web && npm run dev
 
 # -----------------------------------------------------------------------------
-# Production (Docker)
+##@ Self-hosted stack (deploy/)
 # -----------------------------------------------------------------------------
 
 prod-up: ## Start the self-hosted stack from deploy/ (needs deploy/.env: deploy/init-env.sh DOMAIN)
@@ -51,6 +60,49 @@ docker-build: ## Build the api, worker and web images
 	docker build -f docker/server.Dockerfile --target api -t vaultly-api:local apps/api
 	docker build -f docker/server.Dockerfile --target worker -t vaultly-worker:local apps/api
 	docker build -f docker/web.Dockerfile -t vaultly-web:local apps/web
+
+# -----------------------------------------------------------------------------
+##@ Database
+# -----------------------------------------------------------------------------
+
+migrate-up: ## Apply all pending migrations
+	$(MAKE) -C apps/api migrate-up
+
+migrate-down: ## Rollback one migration
+	$(MAKE) -C apps/api migrate-down
+
+migrate-create: ## Create a migration: make migrate-create NAME=add_users
+	$(MAKE) -C apps/api migrate-create NAME=$(NAME)
+
+sqlc: ## Generate Go code from SQL queries
+	$(MAKE) -C apps/api sqlc
+
+seed: ## Fill the local database with a demo workspace (after migrate-up)
+	$(MAKE) -C apps/api seed
+
+# -----------------------------------------------------------------------------
+##@ Tests
+# -----------------------------------------------------------------------------
+
+test: test-api test-cli test-web ## Run the API's, CLI's and web app's tests (needs Docker)
+
+test-api: ## Run all API tests
+	$(MAKE) -C apps/api test
+
+test-unit: ## Run the API's unit tests (no Docker)
+	$(MAKE) -C apps/api test-unit
+
+test-integration: ## Run the API's integration tests (needs Docker)
+	$(MAKE) -C apps/api test-integration
+
+test-cli: ## Run the CLI's tests
+	$(MAKE) -C apps/cli test
+
+test-web: ## Run the web app's unit tests
+	cd apps/web && npm test
+
+test-e2e: ## Run the browser tests against a live API (needs make dev-infra)
+	cd apps/web && npm run test:e2e
 
 smoke-test: ## Start the self-hosted stack from scratch and sign up through it (Docker)
 	deploy/smoke-test.sh
@@ -72,78 +124,50 @@ load-test: ## Measure sign-in, listing, search and reveal with k6 on 20,000 secr
 	deploy/load/load-test.sh
 
 # -----------------------------------------------------------------------------
-# Database (delegates to apps/api)
+##@ Lint and format
 # -----------------------------------------------------------------------------
 
-migrate-up: ## Apply all pending migrations
-	make -C apps/api migrate-up
-
-migrate-down: ## Rollback one migration
-	make -C apps/api migrate-down
-
-migrate-create: ## Create a migration: make migrate-create NAME=add_users
-	make -C apps/api migrate-create NAME=$(NAME)
-
-sqlc: ## Generate Go code from SQL queries
-	make -C apps/api sqlc
-
-seed: ## Fill the local database with a demo workspace (after migrate-up)
-	make -C apps/api seed
-
-# -----------------------------------------------------------------------------
-# Testing (delegates to apps/api)
-# -----------------------------------------------------------------------------
-
-test: ## Run all API tests
-	make -C apps/api test
-
-test-unit: ## Run API unit tests
-	make -C apps/api test-unit
-
-test-integration: ## Run API integration tests (requires Docker)
-	make -C apps/api test-integration
-
-test-e2e: ## Run web E2E specs against a live API (requires Postgres: make dev-infra)
-	cd apps/web && npm run test:e2e
-
-# -----------------------------------------------------------------------------
-# Linting / formatting
-# -----------------------------------------------------------------------------
-
-lint: lint-api lint-web ## Lint API and web
+lint: lint-api lint-cli lint-web ## Lint everything
 
 lint-api: ## Lint the API (golangci-lint)
-	make -C apps/api lint
+	$(MAKE) -C apps/api lint
+
+lint-cli: ## Lint the CLI (golangci-lint)
+	$(MAKE) -C apps/cli lint
 
 lint-web: ## Lint the web app (ESLint, zero warnings)
 	cd apps/web && npm run lint:ci
 
-type-check: ## TypeScript type checking (web)
+type-check: ## Check the web app's types
 	cd apps/web && npm run type-check
 
-fmt: ## Auto-format API code (golangci-lint fmt)
-	make -C apps/api fmt
+fmt: ## Format the API and the CLI
+	$(MAKE) -C apps/api fmt
+	$(MAKE) -C apps/cli fmt
 
-format-web: ## Auto-format web code (Prettier)
+format-web: ## Format the web app (Prettier)
 	cd apps/web && npm run format
 
 # -----------------------------------------------------------------------------
-# Build
+##@ Build
 # -----------------------------------------------------------------------------
 
-build: build-api build-worker build-web ## Build all apps
+build: build-api build-worker build-cli build-web ## Build all apps
 
 build-api: ## Build the API server binary
-	make -C apps/api build-api
+	$(MAKE) -C apps/api build-api
 
 build-worker: ## Build the worker binary
-	make -C apps/api build-worker
+	$(MAKE) -C apps/api build-worker
+
+build-cli: ## Build the CLI to apps/cli/bin/vaultly
+	$(MAKE) -C apps/cli build
 
 build-web: ## Build the Next.js app
 	cd apps/web && npm run build
 
 # -----------------------------------------------------------------------------
-# CI gate (local mirror of what CI runs)
+##@ CI on this computer
 # -----------------------------------------------------------------------------
 # Every job of .github/workflows/ci.yml, E2E included, on a clean copy of the
 # working files. The script says how, and fails if ci.yml has a job it hasn't.
@@ -158,16 +182,15 @@ ci-web: ## Run CI's web job (types, lint, format, unit tests, build)
 	.github/scripts/ci-local.sh web
 
 # -----------------------------------------------------------------------------
-# Cleanup
+##@ Other
 # -----------------------------------------------------------------------------
 
 clean: ## Remove build artifacts
-	make -C apps/api clean
+	$(MAKE) -C apps/api clean
+	$(MAKE) -C apps/cli clean
 	cd apps/web && npm run clean
 
-# -----------------------------------------------------------------------------
-# Help
-# -----------------------------------------------------------------------------
-
-help: ## Display this help screen
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*## "} \
+		/^##@ / {printf "\n\033[1m%s\033[0m\n", substr($$0, 5)} \
+		/^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' Makefile

@@ -354,7 +354,7 @@ func serverConfig(cfg *config.Config, log *zap.Logger) asynq.Config {
 			jobs.QueueDefault:  cfg.WorkerQueueDefaultPriority,
 			jobs.QueueLow:      cfg.WorkerQueueLowPriority,
 		},
-		Logger: log.Sugar(),
+		Logger: asynqLogger(log),
 	}
 }
 
@@ -376,7 +376,7 @@ func startScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Lo
 func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logger) (*asynq.Scheduler, error) {
 	scheduler := asynq.NewScheduler(redisOpt, &asynq.SchedulerOpts{
 		Location: time.UTC,
-		Logger:   log.Sugar(),
+		Logger:   asynqLogger(log),
 	})
 	retention := asynq.Retention(time.Duration(cfg.WorkerTaskRetentionHours) * time.Hour)
 	if _, err := scheduler.Register(cfg.CronPurgeSchedule, jobs.NewPurgeExpiredTokensTask(), retention); err != nil {
@@ -411,4 +411,10 @@ func newScheduler(redisOpt asynq.RedisConnOpt, cfg *config.Config, log *zap.Logg
 		return nil, fmt.Errorf("register vault access expiry (%q): %w", cfg.CronVaultAccessSchedule, err)
 	}
 	return scheduler, nil
+}
+
+// asynqLogger gives asynq our logger. It logs through a wrapper of its own,
+// which would otherwise be named as the place of every line.
+func asynqLogger(log *zap.Logger) asynq.Logger {
+	return log.WithOptions(zap.AddCallerSkip(1)).Sugar()
 }

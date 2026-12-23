@@ -56,27 +56,13 @@ apps/api/
 ### Prerequisites
 
 - Go (version in `go.mod`)
-- PostgreSQL 17
-- Redis 7.4
-- golang-migrate (`migrate`)
-- sqlc
-- make
+- Docker (for PostgreSQL 17 and Redis 7.4)
+- make and openssl
 
 ### Setup
 
-1. **Install dependencies**
-
-```bash
-cd apps/api
-go mod download
-```
-
-2. **Configure environment**
-
-```bash
-cp .env.example .env
-# Edit .env with your configuration
-```
+Run `make setup` in the repository's root. It writes `.env` with new keys,
+starts Postgres, Redis and Mailpit in Docker, and migrates the database.
 
 Key environment variables:
 
@@ -93,35 +79,12 @@ Email goes to Mailpit and exports to a local directory unless you change them.
 
 For all environment variables, see [docs/ENV_VARS.md](../../docs/ENV_VARS.md).
 
-3. **Generate RSA keys** (first time only)
-
-```bash
-openssl genrsa -out private.pem 2048
-openssl rsa -in private.pem -pubout -out public.pem
-```
-
-Update `.env` with base64-encoded keys:
-
-```bash
-export JWT_PRIVATE_KEY=$(base64 -w 0 private.pem)
-export JWT_PUBLIC_KEY=$(base64 -w 0 public.pem)
-```
-
-4. **Run database migrations**
-
-```bash
-make migrate-up
-```
-
-5. **Generate sqlc code** (after modifying `.sql` files)
-
-```bash
-make sqlc
-```
+After changing files in `sqlc/queries/` or `migrations/`, run `make sqlc`.
 
 ### Running the Services
 
 The API and Worker share the same codebase but run as separate processes.
+`make dev` in the repository's root runs both, and the web app.
 
 **API Server**
 
@@ -147,25 +110,22 @@ The worker processes background jobs from Redis queues.
 
 ## Development Commands
 
-These `make` targets delegate to `apps/api/Makefile` (run from the repo root or
-from `apps/api/`). They require these CLIs on your PATH:
-
-- `migrate` — `go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest`
-- `sqlc` — `go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest`
-- `golangci-lint` v2.12.2 (matches CI) — `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2`
+These work from the repository's root and from `apps/api/`. `migrate`, `sqlc`
+and `golangci-lint` run at the project's versions and need no installing; the
+first run of each takes a minute to build it.
 
 | Command | Description |
 |---------|-------------|
 | `make dev-api` | Run the API server |
 | `make dev-worker` | Run the background worker |
-| `make test` | Run all tests |
+| `make test-api` (`make test` in `apps/api/`) | Run all tests |
 | `make test-unit` | Run unit tests only |
 | `make test-integration` | Run integration tests (requires Docker) |
 | `make migrate-up` | Apply all pending migrations |
 | `make migrate-down` | Rollback one migration |
 | `make migrate-create NAME=name` | Create a new migration |
 | `make sqlc` | Generate Go code from SQL queries |
-| `make lint` | Run golangci-lint |
+| `make lint-api` (`make lint` in `apps/api/`) | Run golangci-lint |
 | `make build-api` | Build API binary to `./bin/api` |
 | `make build-worker` | Build worker binary to `./bin/worker` |
 
