@@ -150,8 +150,11 @@ type KeyDeriver interface {
 // VaultExportDeps wires the export service. The API needs Vaults, Audit,
 // Tx, Queue and Storage; the worker needs Cipher, Mailer and Storage.
 type VaultExportDeps struct {
-	Store   VaultExportStore
-	Vaults  VaultGate
+	Store  VaultExportStore
+	Vaults VaultGate
+	// IPs checks the address a download link is opened from (ADR-083). The
+	// worker needs none.
+	IPs     ExportIPCheck
 	Audit   AuditRecorder
 	Tx      Transactor
 	Queue   ExportEnqueuer
@@ -161,6 +164,11 @@ type VaultExportDeps struct {
 	Mailer  ExportMailer
 	WebURL  string
 	Log     *zap.Logger
+}
+
+// ExportIPCheck is what VaultExportDeps.IPs needs; *WorkspaceService has it.
+type ExportIPCheck interface {
+	CheckIP(ctx context.Context, workspaceID uuid.UUID) error
 }
 
 // VaultExportService handles exports on both sides.
@@ -306,7 +314,13 @@ func (s *VaultExportService) OpenLink(ctx context.Context, exportID uuid.UUID, e
 	if errors.Is(err, ErrExportNotFound) || (err == nil && (e.Status != ExportReady || !e.ExpiresAt.After(s.now()))) {
 		return VaultExport{}, ErrExportLinkInvalid
 	}
-	return e, err
+	if err != nil {
+		return VaultExport{}, err
+	}
+	if ipErr := s.d.IPs.CheckIP(ctx, e.WorkspaceID); ipErr != nil {
+		return VaultExport{}, ipErr
+	}
+	return e, nil
 }
 
 // Build runs in the worker: it decrypts the vault's secrets, builds the

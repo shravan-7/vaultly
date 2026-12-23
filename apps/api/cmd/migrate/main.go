@@ -20,7 +20,9 @@
 // ADR-081); see seal_key.go. `migrate reset-2fa -email ...` turns off a locked-out account's two-factor for
 // the operator (Slice 7.4, ADR-064); see reset_2fa.go. `migrate make-admin
 // -email ...` makes an account an instance admin (Slice 9.3, ADR-071); see
-// make_admin.go. `migrate backup` writes the database and export files to an
+// make_admin.go. `migrate clear-ip-allowlist -workspace ...` lets a workspace
+// be used from anywhere again (Slice 12.3, ADR-083); see ip_allowlist.go.
+// `migrate backup` writes the database and export files to an
 // encrypted file and `migrate restore` brings them back (Slice 11.2,
 // ADR-079); see backup.go.
 package main
@@ -45,13 +47,14 @@ var (
 
 // commands are what migrate does besides migrating.
 var commands = map[string]func(args []string) error{
-	"rotate-keys": rotateKeys,
-	"seal-key":    sealKey,
-	"make-admin":  makeAdmin,
-	"reset-2fa":   reset2FA,
-	"backup":      createBackup,
-	"backup-key":  newBackupKey,
-	"restore":     restoreBackup,
+	"rotate-keys":        rotateKeys,
+	"seal-key":           sealKey,
+	"make-admin":         makeAdmin,
+	"reset-2fa":          reset2FA,
+	"clear-ip-allowlist": clearIPAllowlist,
+	"backup":             createBackup,
+	"backup-key":         newBackupKey,
+	"restore":            restoreBackup,
 }
 
 func main() {

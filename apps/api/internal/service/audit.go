@@ -67,7 +67,7 @@ var AuditActions = []string{
 	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultExported, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,
-	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted,
+	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted, AuditWorkspaceIPAllowlistChanged,
 	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,
 	AuditMemberInvited, AuditMemberInviteResent, AuditMemberInviteCanceled, AuditMemberJoined,
 	AuditMemberRoleChanged, AuditMemberRemoved, AuditMemberLeft, AuditOwnershipTransferred,

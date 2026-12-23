@@ -36,6 +36,11 @@ Migration 000051 drops a database type nothing used.
   Add them in Settings → Security. They're tied to the host in `APP_WEB_URL`:
   if it changes, they stop working. Migration 000052 adds a table and a column
   and is instant.
+- IP allowlists (Slice 12.3, ADR-083): a workspace's owner can limit where it's
+  used from, for people and for service accounts, in Settings → Workspace. If
+  the owner's own address changes, `migrate clear-ip-allowlist` opens it again
+  (docs/SELF_HOSTING.md, "IP allowlists"). Migration 000053 adds two columns and
+  is instant.
 - `SHARE_LINKS_ENABLED=false` turns share links off for the whole instance: no
   new ones, and links already sent stop opening. They can still be listed and
   revoked. On by default. `ENV_VARS.md` used to describe a
@@ -46,6 +51,9 @@ Migration 000051 drops a database type nothing used.
 
 - A password change or reset also ends sign-ins that were waiting for their
   second step, and CLI sign-ins approved but not collected yet.
+- A client could choose the address Vaultly recorded for it, and the one rate
+  limits count, behind a proxy that adds its own `X-Forwarded-For` line or
+  writes `address:port`. Caddy, in the Compose stack, does neither.
 
 ### Changed
 

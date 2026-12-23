@@ -68,10 +68,11 @@ var chatPhrases = map[string]string{
 	AuditVaultAccessExpired:  "ended {email}'s access to the vault {label}: its time ran out",
 	AuditVaultAccessExported: "exported who can open the vaults",
 
-	AuditWorkspaceCreated:     "created the workspace {label}",
-	AuditWorkspaceRenamed:     "renamed the workspace from {from} to {to}",
-	AuditWorkspaceDeleted:     "deleted the workspace {label}",
-	AuditOwnershipTransferred: "made {toEmail} the owner of the workspace",
+	AuditWorkspaceCreated:            "created the workspace {label}",
+	AuditWorkspaceRenamed:            "renamed the workspace from {from} to {to}",
+	AuditWorkspaceDeleted:            "deleted the workspace {label}",
+	AuditWorkspaceIPAllowlistChanged: "changed where the workspace may be used from",
+	AuditOwnershipTransferred:        "made {toEmail} the owner of the workspace",
 
 	AuditShareLinkCreated:      "shared the secret {label} with a link",
 	AuditShareLinkViewed:       "opened a share link to the secret {label}",

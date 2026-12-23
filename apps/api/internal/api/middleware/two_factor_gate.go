@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
@@ -91,6 +92,9 @@ func RequireManagerTwoFactorForPath(authz WorkspaceAuthorizer, users UserLookup,
 			case errors.Is(err, service.ErrWorkspaceNotFound), errors.Is(err, service.ErrWorkspaceForbidden):
 				// Not theirs to manage: the handler answers as it always has.
 				next.ServeHTTP(w, r)
+				return
+			case errors.As(err, new(*service.IPNotAllowedError)):
+				response.Error(w, httperr.FromService(err, ""))
 				return
 			case err != nil:
 				// Fail closed: a failed check must not skip the gate.

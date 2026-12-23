@@ -700,6 +700,13 @@ Service methods also check the caller's role (ADR-042):
   viewer's refused reveal leaves no `secret.viewed` row.
 - The web app hides what a role can't do, but the API is the authority.
 
+### 8.1 IP allowlists (Slice 12.3, ADR-083)
+
+- A workspace's owner can limit it to IP ranges, with a list for people and one for service accounts. The membership check applies them, so they cover every route, live updates and service tokens; signed links to exports stored on the server check too. A refusal is 403 `ip_not_allowed`.
+- The address is the one `TRUSTED_PROXIES` decides (§3.3). An unknown address is refused.
+- Changing the lists needs a recent re-verification, is audited, and can't leave out the owner's own address. The operator's way back is `migrate clear-ip-allowlist`.
+- Not limited: share links, leaving a workspace, the account itself (sign-in, notifications, emails; but an account can't be deleted from an address that a workspace deleted with it doesn't allow), and an export in S3 once its link is made.
+
 ---
 
 ## 9. Audit & Observability
@@ -729,7 +736,6 @@ These are accepted limitations today, documented for awareness:
 | Single master encryption key      | If the active master key is compromised, all secrets are at risk until rotated | Never in the DB; online rotation (§2.2a, ADR-058); a KMS or Vault can keep it (§2.2e, ADR-081) | —                                          |
 | Rotation doesn't reach backups    | Backups taken before a rotation still open with the old key    | Documented: destroy or protect older backups after a leak      | —                                                                                  |
 | The master key is in memory       | Whoever controls the running API or worker can read secrets, with a KMS too | Locked-down containers; the app role can't change history (ADR-039) | —                                      |
-| No IP allowlist                   | Any IP can reach the API                                       | Rate limiting + brute-force lockouts                           | Per-workspace IP allowlist                                                         |
 | bcrypt for refresh tokens         | Slightly slower than HMAC for token lookup                     | Acceptable at current scale (~250ms)                           | Switch to HMAC-SHA256 for refresh token hashing if lookup becomes a bottleneck     |
 | Backup code recovery              | Someone who lost every second factor needs the operator or an admin | `migrate reset-2fa` (§4.4, ADR-064) or the admin area (§4.5, ADR-071), audited in the instance log | Confirm the request out of band first                                 |
 
@@ -742,7 +748,7 @@ In priority order:
 1. ~~**Encryption key rotation**~~ — shipped in Slice 6.4 (§2.2a, ADR-058).
 2. ~~**KMS integration**~~ — shipped in Slice 12.1 (§2.2e, ADR-081).
 3. ~~**Content-Security-Policy**~~ — shipped in Slice 7.1 (§7).
-4. **Per-workspace IP allowlist** — restrict API access by IP range for enterprise workspaces.
+4. ~~**Per-workspace IP allowlist**~~ — shipped in Slice 12.3 (§8.1).
 5. **SAML / SSO** — enterprise identity provider integration.
 6. ~~**Automated TOTP recovery flow**~~ — the operator's reset shipped in Slice 7.4 (§4.4); instance admins reset it in the app (Slice 9.3, §4.5).
 7. **Penetration test** — a third-party security audit of the code and the self-hosted stack (ADR-056).

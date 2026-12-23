@@ -294,6 +294,10 @@ CREATE TABLE workspaces (
     updated_at  TIMESTAMPTZ     NOT NULL DEFAULT now(),
     deleted_at  TIMESTAMPTZ,
 
+    -- Where it may be used from (000053, ADR-083). Empty: anywhere.
+    people_ip_ranges          CIDR[] NOT NULL DEFAULT '{}',
+    service_account_ip_ranges CIDR[] NOT NULL DEFAULT '{}',
+
     CONSTRAINT workspaces_name_length_chk CHECK (char_length(btrim(name)) BETWEEN 1 AND 64),
     CONSTRAINT workspaces_slug_format_chk CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$' AND char_length(slug) BETWEEN 2 AND 48)
 );

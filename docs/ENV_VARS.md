@@ -81,7 +81,7 @@ Next.js loads `.env.local` automatically. `NEXT_PUBLIC_` variables are inlined a
 | `APP_ENV`                      | `string` | Yes      | —       | Runtime environment. One of: `development`, `staging`, `production`. Controls log format (pretty vs JSON) and certain security defaults.                                              |
 | `APP_PORT`                     | `int`    | No       | `8080`  | Port the HTTP server listens on.                                                                                                                                                      |
 | `APP_CORS_ORIGINS`             | `string` | Yes      | —       | Comma-separated list of allowed CORS origins. Required — credentials mode is on, so the allowlist is security-critical and has no implicit default. Example: `http://localhost:3000,https://vaultly.com`.                   |
-| `TRUSTED_PROXIES`              | `string` | No       | loopback (`127.0.0.0/8, ::1/128`) | Comma-separated list of IPs/CIDRs trusted to set `X-Forwarded-For` (used by `ClientIP` for audit IP recording). Set to your reverse proxy's address behind a load balancer. A bad entry fails fast at startup. See ADR-020. |
+| `TRUSTED_PROXIES`              | `string` | No       | loopback (`127.0.0.0/8, ::1/128`) | Comma-separated list of IPs/CIDRs trusted to set `X-Forwarded-For` (the client's address, for the audit log, rate limits and workspace IP allowlists). List only your proxies: with an IP allowlist, a range that clients are in too may let them claim another address (ADR-083). Set to your reverse proxy's address behind a load balancer. A bad entry fails fast at startup. See ADR-020. |
 
 ---
 

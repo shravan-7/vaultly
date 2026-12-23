@@ -24,6 +24,16 @@ export interface Workspace {
   secretCount: number;
   createdAt: string;
   updatedAt: string;
+  /** False when its IP allowlist leaves out the caller's address (Slice 12.3). */
+  ipAllowed?: boolean;
+}
+
+/** Where a workspace may be used from (Slice 12.3). An empty list is anywhere. */
+export interface IPAllowlist {
+  people: string[];
+  serviceAccounts: string[];
+  /** The caller's own address, as the server sees it. */
+  yourIp: string;
 }
 
 /** Zod schema for Workspace validation. */
@@ -39,6 +49,7 @@ export const workspaceSchema = z.object({
   secretCount: z.number(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  ipAllowed: z.boolean().optional(),
 });
 
 /** Workspace name rules, mirrored from the API (1–64 chars, trimmed). */

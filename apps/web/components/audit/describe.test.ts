@@ -22,6 +22,16 @@ const entry = (
     ...extra,
   }) satisfies AuditEntry;
 
+it("says where a workspace may now be used from (Slice 12.3)", () => {
+  expect(
+    describeEntry(
+      entry("workspace.ip_allowlist_changed", {
+        to: { people: ["203.0.113.0/24"], serviceAccounts: [] },
+      }),
+    ),
+  ).toBe("people: 203.0.113.0/24 · service accounts: anywhere");
+});
+
 describe("service account entries (Slice 8.1)", () => {
   it("describes each action from its metadata", () => {
     expect(describeEntry(entry("service_account.created", { role: "reader" }))).toBe("as reader");

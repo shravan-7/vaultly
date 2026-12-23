@@ -101,12 +101,17 @@ export function WorkspacesView() {
                         <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
                           {ws.slug}
                         </span>
+                        {ws.ipAllowed === false && (
+                          <span className="text-muted-foreground mt-0.5 block text-[12px]">
+                            Not available from this network
+                          </span>
+                        )}
                       </td>
                       <td className="text-foreground px-4 py-3.5 text-right font-mono text-[13px] tabular-nums">
-                        {ws.vaultCount}
+                        {ws.ipAllowed === false ? "–" : ws.vaultCount}
                       </td>
                       <td className="text-foreground px-4 py-3.5 text-right font-mono text-[13px] tabular-nums">
-                        {ws.secretCount}
+                        {ws.ipAllowed === false ? "–" : ws.secretCount}
                       </td>
                       <td className="text-muted-foreground px-4 py-3.5 font-mono text-[12.5px] tabular-nums">
                         {formatDate(ws.createdAt)}

@@ -81,8 +81,9 @@ func ClientIPFromContext(ctx context.Context) string {
 //  1. Parse the immediate peer from RemoteAddr. If it is NOT trusted, ignore
 //     X-Forwarded-For entirely (an untrusted client's XFF is attacker-controlled)
 //     and use the peer IP.
-//  2. If the peer IS trusted, walk X-Forwarded-For right-to-left and return the
-//     first entry that is not itself a trusted proxy — that is the real client.
+//  2. If the peer IS trusted, walk X-Forwarded-For (all its lines) right-to-left
+//     and return the first entry that is not itself a trusted proxy — that is
+//     the real client. An entry that isn't an address ends the walk.
 //  3. If every XFF hop is trusted (or XFF is empty), return the leftmost hop, or
 //     the peer IP when there is no XFF.
 //
@@ -114,12 +115,18 @@ func resolveClientIP(r *http.Request, trusted []netip.Prefix) string {
 	}
 
 	// Trusted peer → walk XFF right-to-left for the first untrusted hop.
-	hops := parseXFF(r.Header.Get("X-Forwarded-For"))
+	// Every header line counts: a proxy may add its own after the client's
+	// (HAProxy does), and the first alone would be the client's to choose.
+	hops := parseXFF(strings.Join(r.Header.Values("X-Forwarded-For"), ","))
+	nearest := peerAddr
 	for i := len(hops) - 1; i >= 0; i-- {
-		hopAddr, ok := parseAddrLoose(hops[i])
+		hopAddr, ok := parseHop(hops[i])
 		if !ok {
-			continue // skip malformed entries, matching Gin
+			// A trusted proxy wrote something that isn't an address. What's
+			// left of it may be the client's own invention, so stop here.
+			return nearest.String()
 		}
+		nearest = hopAddr
 		if !isTrusted(hopAddr, trusted) {
 			// Normalize via netip so the wire form is byte-identical to gin's
 			// ClientIP (which returns ip.String()), even for pathological XFF
@@ -128,14 +135,23 @@ func resolveClientIP(r *http.Request, trusted []netip.Prefix) string {
 		}
 	}
 
-	// Every hop trusted, or XFF empty: leftmost hop, else the peer. Both are
-	// normalized the same way as the returns above.
-	if len(hops) > 0 {
-		if leftAddr, ok := parseAddrLoose(hops[0]); ok {
-			return leftAddr.String()
-		}
+	// Every hop trusted, or XFF empty: leftmost hop, else the peer.
+	return nearest.String()
+}
+
+// parseHop parses an X-Forwarded-For entry: an address, one with a port, as
+// some proxies write it (Azure's Application Gateway), or IPv6 in brackets.
+func parseHop(s string) (netip.Addr, bool) {
+	if addr, ok := parseAddrLoose(s); ok {
+		return addr, true
 	}
-	return peerAddr.String()
+	if inner, ok := strings.CutPrefix(s, "["); ok && strings.HasSuffix(inner, "]") {
+		return parseAddrLoose(strings.TrimSuffix(inner, "]"))
+	}
+	if ap, err := netip.ParseAddrPort(s); err == nil {
+		return ap.Addr().Unmap(), true
+	}
+	return netip.Addr{}, false
 }
 
 // peerIP extracts the IP portion of a host:port RemoteAddr. A value without a

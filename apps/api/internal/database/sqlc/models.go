@@ -673,15 +673,17 @@ type WebhookDelivery struct {
 }
 
 type Workspace struct {
-	ID        pgtype.UUID        `json:"id"`
-	Name      string             `json:"name"`
-	Slug      string             `json:"slug"`
-	Type      WorkspaceType      `json:"type"`
-	OwnerID   pgtype.UUID        `json:"owner_id"`
-	LogoUrl   pgtype.Text        `json:"logo_url"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt pgtype.Timestamptz `json:"deleted_at"`
+	ID                     pgtype.UUID        `json:"id"`
+	Name                   string             `json:"name"`
+	Slug                   string             `json:"slug"`
+	Type                   WorkspaceType      `json:"type"`
+	OwnerID                pgtype.UUID        `json:"owner_id"`
+	LogoUrl                pgtype.Text        `json:"logo_url"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt              pgtype.Timestamptz `json:"deleted_at"`
+	PeopleIpRanges         []netip.Prefix     `json:"people_ip_ranges"`
+	ServiceAccountIpRanges []netip.Prefix     `json:"service_account_ip_ranges"`
 }
 
 type WorkspaceInvite struct {

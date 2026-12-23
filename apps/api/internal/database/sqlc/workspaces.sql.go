@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -46,7 +47,7 @@ const createWorkspace = `-- name: CreateWorkspace :one
 
 INSERT INTO workspaces (name, slug, owner_id, type)
 VALUES ($1, $2, $3, 'org')
-RETURNING id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at
+RETURNING id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
 `
 
 type CreateWorkspaceParams struct {
@@ -70,12 +71,14 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.PeopleIpRanges,
+		&i.ServiceAccountIpRanges,
 	)
 	return i, err
 }
 
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
-SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at
+SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
 FROM workspaces
 WHERE id = $1
   AND deleted_at IS NULL
@@ -97,12 +100,40 @@ func (q *Queries) GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspa
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.PeopleIpRanges,
+		&i.ServiceAccountIpRanges,
+	)
+	return i, err
+}
+
+const getWorkspaceBySlug = `-- name: GetWorkspaceBySlug :one
+SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
+FROM workspaces
+WHERE slug = $1
+  AND deleted_at IS NULL
+`
+
+func (q *Queries) GetWorkspaceBySlug(ctx context.Context, slug string) (Workspace, error) {
+	row := q.db.QueryRow(ctx, getWorkspaceBySlug, slug)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Type,
+		&i.OwnerID,
+		&i.LogoUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PeopleIpRanges,
+		&i.ServiceAccountIpRanges,
 	)
 	return i, err
 }
 
 const listWorkspacesForMember = `-- name: ListWorkspacesForMember :many
-SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at,
+SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.updated_at, w.deleted_at, w.people_ip_ranges, w.service_account_ip_ranges,
        m.role AS member_role,
        (SELECT count(*) FROM vaults v
         WHERE v.workspace_id = w.id AND v.deleted_at IS NULL)::int AS vault_count,
@@ -123,18 +154,20 @@ ORDER BY w.created_at, w.id
 `
 
 type ListWorkspacesForMemberRow struct {
-	ID          pgtype.UUID        `json:"id"`
-	Name        string             `json:"name"`
-	Slug        string             `json:"slug"`
-	Type        WorkspaceType      `json:"type"`
-	OwnerID     pgtype.UUID        `json:"owner_id"`
-	LogoUrl     pgtype.Text        `json:"logo_url"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
-	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
-	MemberRole  WorkspaceRole      `json:"member_role"`
-	VaultCount  int32              `json:"vault_count"`
-	SecretCount int32              `json:"secret_count"`
+	ID                     pgtype.UUID        `json:"id"`
+	Name                   string             `json:"name"`
+	Slug                   string             `json:"slug"`
+	Type                   WorkspaceType      `json:"type"`
+	OwnerID                pgtype.UUID        `json:"owner_id"`
+	LogoUrl                pgtype.Text        `json:"logo_url"`
+	CreatedAt              pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt              pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt              pgtype.Timestamptz `json:"deleted_at"`
+	PeopleIpRanges         []netip.Prefix     `json:"people_ip_ranges"`
+	ServiceAccountIpRanges []netip.Prefix     `json:"service_account_ip_ranges"`
+	MemberRole             WorkspaceRole      `json:"member_role"`
+	VaultCount             int32              `json:"vault_count"`
+	SecretCount            int32              `json:"secret_count"`
 }
 
 // Every live workspace the user is a live member of, with their role there
@@ -158,6 +191,8 @@ func (q *Queries) ListWorkspacesForMember(ctx context.Context, userID pgtype.UUI
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.PeopleIpRanges,
+			&i.ServiceAccountIpRanges,
 			&i.MemberRole,
 			&i.VaultCount,
 			&i.SecretCount,
@@ -172,6 +207,34 @@ func (q *Queries) ListWorkspacesForMember(ctx context.Context, userID pgtype.UUI
 	return items, nil
 }
 
+const lockWorkspace = `-- name: LockWorkspace :one
+SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
+FROM workspaces
+WHERE id = $1
+  AND deleted_at IS NULL
+FOR UPDATE
+`
+
+// GetWorkspaceByID, held until the transaction ends.
+func (q *Queries) LockWorkspace(ctx context.Context, id pgtype.UUID) (Workspace, error) {
+	row := q.db.QueryRow(ctx, lockWorkspace, id)
+	var i Workspace
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Type,
+		&i.OwnerID,
+		&i.LogoUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.PeopleIpRanges,
+		&i.ServiceAccountIpRanges,
+	)
+	return i, err
+}
+
 const renameWorkspace = `-- name: RenameWorkspace :one
 UPDATE workspaces
 SET name = $1,
@@ -179,7 +242,7 @@ SET name = $1,
 WHERE id = $2
   AND owner_id = $3
   AND deleted_at IS NULL
-RETURNING id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at
+RETURNING id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
 `
 
 type RenameWorkspaceParams struct {
@@ -201,8 +264,33 @@ func (q *Queries) RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.PeopleIpRanges,
+		&i.ServiceAccountIpRanges,
 	)
 	return i, err
+}
+
+const setWorkspaceIPRanges = `-- name: SetWorkspaceIPRanges :execrows
+UPDATE workspaces
+SET people_ip_ranges = $1,
+    service_account_ip_ranges = $2,
+    updated_at = now()
+WHERE id = $3
+  AND deleted_at IS NULL
+`
+
+type SetWorkspaceIPRangesParams struct {
+	People          []netip.Prefix `json:"people"`
+	ServiceAccounts []netip.Prefix `json:"service_accounts"`
+	ID              pgtype.UUID    `json:"id"`
+}
+
+func (q *Queries) SetWorkspaceIPRanges(ctx context.Context, arg SetWorkspaceIPRangesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkspaceIPRanges, arg.People, arg.ServiceAccounts, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setWorkspaceOwner = `-- name: SetWorkspaceOwner :execrows

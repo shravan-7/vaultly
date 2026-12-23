@@ -13,7 +13,7 @@ const PARTS: Record<string, string[]> = {
   "access-requests": ["access-requests", "vaults", "dashboard"],
   "share-links": ["share-links", "dashboard"],
   members: ["members", "invites", "vaults", "access-requests", "dashboard"],
-  workspace: ["dashboard"],
+  workspace: ["dashboard", "ip-allowlist"],
   "service-accounts": ["service-accounts", "members", "vaults"],
   webhooks: ["webhooks"],
   // Reads are recorded too, and change no count on the dashboard.

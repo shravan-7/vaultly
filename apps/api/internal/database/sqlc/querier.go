@@ -259,6 +259,7 @@ type Querier interface {
 	// workspace" (404) from "not yours" (403). Runs on every workspace request,
 	// so it counts nothing (Slice 11.4).
 	GetWorkspaceByID(ctx context.Context, id pgtype.UUID) (Workspace, error)
+	GetWorkspaceBySlug(ctx context.Context, slug string) (Workspace, error)
 	// Whether the account has signed in from any browser but this one.
 	HasOtherDevice(ctx context.Context, arg HasOtherDeviceParams) (bool, error)
 	// An open invitation (not accepted, revoked or expired) to a live workspace.
@@ -470,6 +471,8 @@ type Querier interface {
 	// Taken before the delivery's own row, as turning a webhook off does, so
 	// the two can't deadlock.
 	LockWebhookForSettling(ctx context.Context, id pgtype.UUID) (LockWebhookForSettlingRow, error)
+	// GetWorkspaceByID, held until the transaction ends.
+	LockWorkspace(ctx context.Context, id pgtype.UUID) (Workspace, error)
 	MarkAllNotificationsRead(ctx context.Context, userID pgtype.UUID) (int64, error)
 	MarkEmailVerificationTokenUsed(ctx context.Context, id pgtype.UUID) (EmailVerificationToken, error)
 	// Reading it again keeps the first time.
@@ -624,6 +627,7 @@ type Querier interface {
 	SetVaultGrantExpiry(ctx context.Context, arg SetVaultGrantExpiryParams) (VaultMembership, error)
 	// Turning it on or off starts afresh. Zero rows: it already was.
 	SetWebhookEnabled(ctx context.Context, arg SetWebhookEnabledParams) (int64, error)
+	SetWorkspaceIPRanges(ctx context.Context, arg SetWorkspaceIPRangesParams) (int64, error)
 	SetWorkspaceMembershipRole(ctx context.Context, arg SetWorkspaceMembershipRoleParams) (int64, error)
 	// Ownership transfer (Slice 2.7): only from the current owner, of a live
 	// workspace. Names are unique per owner, so this can hit

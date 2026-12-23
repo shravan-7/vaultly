@@ -18,6 +18,10 @@
 > `middleware.ClientIPFromContext(ctx)` instead of `c.ClientIP()`. A full
 > spoofing/hop test matrix lives in `realip_test.go`; behavior is preserved.
 
+> **Revision (2026-12-23, [ADR-083](083-workspace-ip-allowlist.md)).** The address now decides
+> access too. All `X-Forwarded-For` lines are read, not only the first; `address:port` entries are
+> understood; and an entry that isn't an address ends the walk instead of being skipped.
+
 ## Context
 
 The `refresh_tokens` table has an `ip_address INET` column, but until this ADR

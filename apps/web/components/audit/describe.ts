@@ -111,6 +111,11 @@ export function describeEntry(e: AuditEntry): string {
     }
     case "workspace.ownership_transferred":
       return `owner ${str("fromEmail") ?? ""} → ${str("toEmail") ?? ""}`;
+    case "workspace.ip_allowlist_changed": {
+      const to = m["to"] as { people?: string[]; serviceAccounts?: string[] } | undefined;
+      const ranges = (l?: string[]) => (l?.length ? l.join(", ") : "anywhere");
+      return `people: ${ranges(to?.people)} · service accounts: ${ranges(to?.serviceAccounts)}`;
+    }
     case "workspace.renamed":
       return `“${str("from")}” → “${str("to")}”`;
     case "member.invited":
