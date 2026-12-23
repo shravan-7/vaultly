@@ -54,9 +54,10 @@ func TestBuildEnv(t *testing.T) {
 
 // A numbered name is never one another secret's label already gave.
 func TestBuildEnv_NamesNeverClash(t *testing.T) {
-	var secrets []Secret
-	for _, label := range []string{"A", "A 2", "A", "a"} {
-		secrets = append(secrets, Secret{Label: label, Type: typeAPIKey, Fields: map[string]string{"key": "x"}})
+	labels := []string{"A", "A 2", "A", "a"}
+	secrets := make([]Secret, len(labels))
+	for i, label := range labels {
+		secrets[i] = Secret{Label: label, Type: typeAPIKey, Fields: map[string]string{"key": "x"}}
 	}
 	env := string(BuildEnv("V", secrets, exportedAt))
 	for _, name := range []string{"A", "A_2", "A_3", "A_4"} {

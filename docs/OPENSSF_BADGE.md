@@ -68,11 +68,11 @@ Paths are in the repository; the form wants them as
 | Criterion | Answer | Where |
 | --- | --- | --- |
 | `crypto_published`, `crypto_floss`, `crypto_working` | Met: AES-256-GCM, HKDF-SHA256, Argon2id, bcrypt, TLS | `docs/SECURITY.md` |
-| `crypto_call` | Met: Go's standard library, `golang.org/x/crypto` and age. The encrypted ZIP puts the library's AES and HMAC together as the WinZip format says, since the library has no such format | `docs/adr/060-vault-export.md` |
-| `crypto_keylength` | Met: 256-bit keys, and no setting for shorter ones | `docs/SECURITY.md` |
+| `crypto_call` | Met: Go's standard library, `golang.org/x/crypto`, age, and libraries for JWT, one-time codes, passkeys and OpenID Connect (`apps/api/go.mod`). The encrypted ZIP puts the library's AES and HMAC together as the WinZip format says, since the library has no such format | `docs/adr/060-vault-export.md` |
+| `crypto_keylength` | Met: AES-256 only, and RSA keys for session tokens of at least 2048 bits, checked at startup | `docs/SECURITY.md` |
 | `crypto_weaknesses` | SHA-1 is used only as HMAC-SHA1 and in PBKDF2, where two standards need it: authenticator codes (RFC 6238) and the encrypted ZIP's format. Say so | `docs/adr/060-vault-export.md` |
 | `crypto_pfs` | Met: TLS as Caddy and Go negotiate it | `docs/SELF_HOSTING.md` |
-| `crypto_password_storage` | Met: Argon2id with a salt each | `docs/adr/018-argon2id-password-hashing.md` |
+| `crypto_password_storage` | Met: Argon2id for accounts and bcrypt for share links, with a salt each | `docs/adr/018-argon2id-password-hashing.md` |
 | `crypto_random` | Met: `crypto/rand`; CI refuses `math/rand` | `apps/api/.golangci.yml` |
 | `delivery_mitm`, `delivery_unsigned` | Met: HTTPS, with images and CLI checksums signed by cosign | `.github/workflows/release.yml` |
 

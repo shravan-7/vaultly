@@ -31,6 +31,10 @@ try no 1.0.1 '- GET /x is gone'
 try no 10.2.0 '- GET /x is gone'
 try yes 1.1.0 '- **Security:** GET /x is gone'
 try no 1.1.0 "$(printf '%s\n' '- **Security:** one' '- another')"
+try no 1.1.0 'GET /x is gone, with no bullet'
+try no 1.1.0 '  - GET /x is gone, indented'
+try no 1.1.0-rc.0.0 '- GET /x is gone'
+try yes 1.1.0 "$(printf '%s\n' '- **Security:** GET /x is' '  gone, on two lines')"
 try yes 1.1.0 '- None.'
 try yes 1.1.0
 

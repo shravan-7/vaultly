@@ -304,10 +304,11 @@ Versions follow Semantic Versioning (ADR-061). To release:
 
 1. In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`,
    start a new empty `## [Unreleased]` above it, and make sure the section
-   opens with its **breaking configuration changes** (or says there are
-   none). Breaking API changes, if any, have their own `### Breaking API
-   changes` subsection; from 1.0 on, those need a new major version, and the
-   release workflow refuses them in any other. Update the version in `docs/SELF_HOSTING.md`'s examples.
+   opens with its **breaking configuration changes** (or says there are none).
+   Breaking API changes, if any, have their own `### Breaking API changes`
+   subsection; from 1.0 on, those need a new major version, and the release
+   workflow refuses them in any other. Update the version in
+   `docs/SELF_HOSTING.md`'s examples.
 2. Check that `main`'s last CI run passed. It includes the upgrade from every
    earlier release (`make upgrade-test` here).
 3. Merge, then tag the merge commit and push the tag:

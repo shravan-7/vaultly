@@ -29,13 +29,14 @@ func seal(tb testing.TB, to age.Recipient, data []byte) []byte {
 // A backup whose contents aren't what Vaultly writes, though they were
 // encrypted for the right key, is refused with one of the package's errors.
 func FuzzInspect(f *testing.F) {
-	id, err := age.GenerateX25519Identity()
+	id, err := age.GenerateHybridIdentity()
 	require.NoError(f, err)
 
 	good := func(entries ...[2]string) []byte {
 		var out bytes.Buffer
 		w := tar.NewWriter(&out)
-		for _, e := range entries {
+		for i := range entries {
+			e := &entries[i]
 			require.NoError(f, w.WriteHeader(&tar.Header{Name: e[0], Size: int64(len(e[1])), Mode: 0o600}))
 			_, err := w.Write([]byte(e[1]))
 			require.NoError(f, err)

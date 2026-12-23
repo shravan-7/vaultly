@@ -265,8 +265,6 @@ You can skip releases; read the notes of each one you skip.
    docker compose up -d
    ```
 
-You can upgrade from any release straight to the newest one. Read the breaking configuration changes of every release in between.
-
 `migrate` applies the new migrations before the new API and worker start. If it fails, they don't start, and the database is untouched apart from the failed migration, which the error names: fix the cause, or roll back.
 
 **Rolling back.** Migrations only go forward, and an older release may not run on a newer schema. To go back, return to the previous release and restore the backup from step 2:
@@ -288,7 +286,7 @@ Don't remove the volumes unless `-check` says the backup is whole: without it, t
 docker compose exec -T postgres pg_dump -U vaultly -d vaultly --format=custom > vaultly-before-0.6.dump
 ```
 
-Anything written since the upgrade is lost, so roll back soon or not at all. Every change is checked with `deploy/upgrade-test.sh`, which starts each earlier release from 0.1.0 on, writes data, upgrades and reads it back, so you can skip releases; and with `deploy/backup-test.sh`, which restores the previous release's backup.
+Anything written since the upgrade is lost, so roll back soon or not at all. Changes to the API, the web app or the deploy files are checked with `deploy/upgrade-test.sh`, which starts each earlier release from 0.1.0 on, writes data, upgrades and reads it back, so you can skip releases; and with `deploy/backup-test.sh`, which restores the previous release's backup.
 
 ## 9. Rotating the master key
 

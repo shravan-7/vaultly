@@ -21,6 +21,7 @@ func FuzzParse(f *testing.F) {
 		f.Add(uint8(i), sample(f, name), true)
 	}
 	f.Add(uint8(0), "A='\nB=\"\\", false)
+	f.Add(uint8(0), strings.Repeat("A", 129)+"=1\n", true) // the service refuses the label
 	f.Add(uint8(3), "a,A,b\n1,2,3\n", true)
 	f.Fuzz(func(t *testing.T, format uint8, content string, flag bool) {
 		opts := &importer.Options{Label: "x"}
@@ -53,6 +54,11 @@ func FuzzParse(f *testing.F) {
 		require.LessOrEqual(t, len(res.Rows)+len(res.Problems), service.MaxImportRows+1)
 		for i := range res.Rows {
 			requireRow(t, &res.Rows[i])
+			// A variable's name is kept whole, for the service to refuse:
+			// cut, it would be another variable.
+			if kind != importer.FormatEnv {
+				require.LessOrEqual(t, utf8.RuneCountInString(res.Rows[i].Input.Label), 128)
+			}
 		}
 		for i := range res.Problems {
 			require.NotEmpty(t, res.Problems[i].Reason)
@@ -71,7 +77,6 @@ func requireRow(t *testing.T, row *service.ImportRow) {
 	t.Helper()
 	in := &row.Input
 	require.Positive(t, row.Row)
-	require.LessOrEqual(t, utf8.RuneCountInString(in.Label), 128)
 	require.NotContains(t, in.Label, "\n")
 	own := service.SecretTypeFields(in.Type)
 	require.NotEmpty(t, own)
@@ -79,11 +84,12 @@ func requireRow(t *testing.T, row *service.ImportRow) {
 		require.Contains(t, own, name)
 	}
 	require.LessOrEqual(t, len(in.CustomFields), service.SecretMaxCustomFields+1)
-	var taken []string
+	taken := make([]string, 0, len(own)+len(in.CustomFields))
 	for _, name := range own {
 		taken = append(taken, strings.ToLower(name))
 	}
-	for _, c := range in.CustomFields {
+	for i := range in.CustomFields {
+		c := &in.CustomFields[i]
 		name := strings.ToLower(c.Name)
 		require.NotEmpty(t, name)
 		require.LessOrEqual(t, utf8.RuneCountInString(c.Name), service.CustomFieldNameMaxLen)

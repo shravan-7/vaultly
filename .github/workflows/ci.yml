@@ -65,11 +65,13 @@ jobs:
           filters: |
             api:
               - 'apps/api/**'
+              - '.github/scripts/fuzz.sh'
             web:
               - 'apps/web/**'
               - '.nvmrc'
             cli:
               - 'apps/cli/**'
+              - '.github/scripts/fuzz.sh'
             action:
               - 'actions/**'
             deploy:
@@ -145,9 +147,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: apps/api/go.mod
-          cache-dependency-path: |
-            apps/api/go.sum
-            apps/cli/go.sum
+          # The fuzz tests' builds and inputs would go in the cache that
+          # the other jobs use.
+          cache: false
       - name: Fuzz
         run: .github/scripts/fuzz.sh ${{ github.event_name == 'schedule' && '5m' || '30s' }}
 
@@ -177,6 +179,10 @@ jobs:
         run: |
           OASDIFF="$RUNNER_TEMP/bin/oasdiff" .github/scripts/api-compat.test.sh
           .github/scripts/release-notes.test.sh
+      # As the release workflow checks it, but before there's a tag, which
+      # can't be taken back.
+      - name: The newest release's changelog section
+        run: .github/scripts/release-notes.sh "$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' CHANGELOG.md | head -1)"
       - name: Compare with the base branch
         env:
           SPEC: apps/api/internal/api/swagger/openapi.yaml

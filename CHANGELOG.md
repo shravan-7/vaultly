@@ -46,8 +46,8 @@ Migration 000051 drops a database type nothing used.
   revoked. On by default. `ENV_VARS.md` used to describe a
   `FEATURE_CROSS_ORG_SHARE` that did this; nothing ever read it, so if you set
   it, set this instead.
-- Upgrades are tested from every earlier release, not only the previous one, on
-  every change (Slice 12.4, ADR-084). You can skip releases: read the breaking
+- Upgrades are tested from every earlier release, not only the previous one, in
+  CI (Slice 12.4, ADR-084). You can skip releases: read the breaking
   configuration changes of each one in between.
 - Fuzz tests for the encryption, the stored form of secrets, the import and
   export files and backups, in CI (Slice 12.4, ADR-084).

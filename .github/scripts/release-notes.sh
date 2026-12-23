@@ -28,19 +28,19 @@ if [ -z "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
 	exit 1
 fi
 
-# Breaking API changes, by their first lines ("- None." isn't one).
+# Breaking API changes: every line but a wrapped one's rest, bullet or not
+# ("- None." isn't one).
 breaking=$(printf '%s\n' "$notes" | awk '
-	/^### / { on = ($0 ~ /^### Breaking API changes[[:space:]]*$/); next }
-	on && /^[-*] / && !/^[-*] [Nn]one\.?[[:space:]]*$/ && !/^[-*] \*\*Security:\*\*/ { print }
+	/^### / { on = (tolower($0) ~ /^###[[:space:]]+breaking api changes[[:space:]]*$/); next }
+	!on || /^[[:space:]]*$/ { blank = 1; next }
+	!blank && !/^[[:space:]]*[-*] / { next }
+	{ blank = 0 }
+	/^[[:space:]]*([-*] )?[Nn]one\.?[[:space:]]*$/ || /^[-*] \*\*Security:\*\*/ { next }
+	{ print }
 ')
-case $version in
-0.* | *.0.0 | *.0.0-*) ;;
-*)
-	if [ -n "$breaking" ]; then
-		echo "release-notes: $version breaks the API, which only a new major version may do (docs/API_STABILITY.md):" >&2
-		printf '%s\n' "$breaking" >&2
-		exit 1
-	fi
-	;;
-esac
+if [ -n "$breaking" ] && ! printf '%s\n' "$version" | grep -qE '^(0\.|[0-9]+\.0\.0(-|$))'; then
+	echo "release-notes: $version breaks the API, which only a new major version may do (docs/API_STABILITY.md):" >&2
+	printf '%s\n' "$breaking" >&2
+	exit 1
+fi
 printf '%s\n' "$notes"

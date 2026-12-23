@@ -29,8 +29,12 @@ build() {
 
 is_release() { printf '%s\n' "$1" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; }
 
-if [ "${1:-}" != --one ]; then
+case "${1:-}" in
+--one*) ;;
+*)
+	mode=--one
 	if [ $# -eq 0 ]; then
+		mode=--one-if-published
 		tags=$(git ls-remote --tags --refs https://github.com/shravan-7/vaultly 'v*')
 		# shellcheck disable=SC2046 # a word each
 		set -- $(printf '%s\n' "$tags" | sed 's#.*/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
@@ -42,15 +46,32 @@ if [ "${1:-}" != --one ]; then
 	for from; do
 		echo "$from $n"
 		n=$((n + 1))
-	done | xargs -P "${UPGRADE_AT_ONCE:-3}" -L1 "$here/upgrade-test.sh" --one || {
+	done | xargs -P "${UPGRADE_AT_ONCE:-3}" -L1 "$here/upgrade-test.sh" "$mode" || {
 		echo "upgrade: FAIL" >&2
 		exit 1
 	}
-	echo "upgrade: PASS from $*"
+	echo "upgrade: PASS from $* (but for any SKIPPED above)"
 	exit
-fi
+	;;
+esac
 
-# --one FROM N: one upgrade, on the Nth ports.
+# --one FROM N: one upgrade, on the Nth ports. With --one-if-published, a
+# release without images is skipped: its tag stays when its release fails, or
+# while the images are being built. Any other trouble pulling is a failure.
+if [ "$1" = --one-if-published ]; then
+	for image in api worker web; do
+		if ! error=$(docker pull -q "$released-$image:${2#v}" 2>&1 >/dev/null); then
+			case $error in
+			*"manifest unknown"*)
+				echo "upgrade $2: SKIPPED: it has no published $image image"
+				exit 0
+				;;
+			esac
+			echo "upgrade $2: FAIL: $error" >&2
+			exit 1
+		fi
+	done
+fi
 from=$2
 work=$(mktemp -d)
 project=vaultly-upgrade-$3

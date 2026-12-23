@@ -84,7 +84,7 @@ func FuzzParseKeyRing(f *testing.F) {
 			return
 		}
 		if active != 0 {
-			require.Equal(t, KeyID(active), ring.Active())
+			require.Equal(t, active, int(ring.Active()))
 		}
 		require.Contains(t, ring.IDs(), ring.Active())
 		sealed, err := ring.Seal([]byte("v"), nil)

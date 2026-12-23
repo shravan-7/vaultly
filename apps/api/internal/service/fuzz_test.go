@@ -47,10 +47,10 @@ func FuzzSecretBlob(f *testing.F) {
 		require.Equal(t, standard, gotStandard)
 		require.Equal(t, custom, gotCustom)
 
-		for _, ids := range [][2]uuid.UUID{{fuzzSecret, fuzzSecret}, {fuzzVersion, fuzzVersion}, {fuzzVersion, fuzzSecret}} {
-			_, err = openSecretFields(c, ids[0], ids[1], blob)
-			require.ErrorIs(t, err, ErrSecretDecrypt)
-		}
+		_, err = openSecretFields(c, fuzzSecret, fuzzSecret, blob)
+		require.ErrorIs(t, err, ErrSecretDecrypt, "another version")
+		_, err = openSecretFields(c, fuzzVersion, fuzzVersion, blob)
+		require.ErrorIs(t, err, ErrSecretDecrypt, "another secret")
 	})
 }
 

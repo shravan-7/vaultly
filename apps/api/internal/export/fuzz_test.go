@@ -31,8 +31,8 @@ func FuzzEncryptedZip(f *testing.F) {
 		files, err := ReadEncryptedZip(out.Bytes(), password)
 		require.NoError(t, err)
 		require.Len(t, files, len(entries))
-		for _, e := range entries {
-			require.True(t, bytes.Equal(e.Data, files[e.Name]), e.Name)
+		for i := range entries {
+			require.True(t, bytes.Equal(entries[i].Data, files[entries[i].Name]), entries[i].Name)
 		}
 		var got Document
 		require.NoError(t, json.Unmarshal(files["secrets.json"], &got))
