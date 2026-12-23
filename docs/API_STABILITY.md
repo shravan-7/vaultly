@@ -2,8 +2,11 @@
 
 What Vaultly promises people who build on its API: scripts, CI jobs, the
 `vaultly` CLI, the GitHub Action, and anything else that calls `/api/v1`.
-It applies from v0.3.0. The reasoning is in
-[ADR-068](adr/068-api-stability-policy.md).
+It has applied since v0.3.0. From 1.0 on, `/api/v1` also stays whole for as
+long as the major version does: nothing covered here breaks between 1.0 and
+2.0, security fixes aside. The reasoning is in
+[ADR-068](adr/068-api-stability-policy.md) and
+[ADR-084](adr/084-assurance.md).
 
 ## What's covered
 
@@ -91,6 +94,9 @@ at least six months.
     `x-sunset` date, even with a changelog item. A security fix
     (above) marks its item `- **Security:**`; the reviewer confirms it is
     one.
+- **From 1.0, a release with an item under `### Breaking API changes` must be
+  a new major version**, unless every item is a security fix. The release
+  workflow refuses the tag otherwise (`.github/scripts/release-notes.sh`).
 - **What the check can't see** is left to review: behaviour that changes
   without changing `openapi.yaml`, error codes named only in descriptions,
   and the "two minor releases" half of the deprecation period. oasdiff

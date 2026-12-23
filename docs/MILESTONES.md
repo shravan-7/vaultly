@@ -1335,10 +1335,10 @@ A `vaultly` CLI in Go, in this repository (`apps/cli`), released with the images
 **Issue:** [#207](https://github.com/shravan-7/vaultly/issues/207)
 
 **Acceptance Criteria:**
-- [ ] Go fuzz tests for the crypto, the blob format, import parsers and export, run in CI
+- [x] Go fuzz tests for the crypto, the blob format, import parsers and export, run in CI
 - [ ] The OpenSSF Best Practices badge (passing)
 - [ ] A third-party security review, its findings fixed or recorded, and its report published
-- [ ] The API stability policy (8.4) applies from 1.0; upgrading from every 0.x release is tested
+- [x] The API stability policy (8.4) applies from 1.0; upgrading from every 0.x release is tested
 
 ---
 

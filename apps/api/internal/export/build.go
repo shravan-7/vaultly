@@ -112,12 +112,22 @@ func envName(label string) string {
 	return name
 }
 
+// uniqueName is name, or name with the first number that makes it one no
+// secret has yet: "A", "A 2" and "A" give A, A_2 and A_3.
+// used holds, for each name taken, the last number tried after it.
 func uniqueName(name string, used map[string]int) string {
-	used[name]++
-	if n := used[name]; n > 1 {
-		return name + "_" + strconv.Itoa(n)
+	if used[name] == 0 {
+		used[name] = 1
+		return name
 	}
-	return name
+	for {
+		used[name]++
+		unique := name + "_" + strconv.Itoa(used[name])
+		if used[unique] == 0 {
+			used[unique] = 1
+			return unique
+		}
+	}
 }
 
 // envQuote quotes a value unless it's made only of characters that mean

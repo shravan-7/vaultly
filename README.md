@@ -145,6 +145,7 @@ Emails land in Mailpit at http://localhost:8025. Every setting is described in
 | [PERFORMANCE](docs/PERFORMANCE.md) | What one instance can do, measured |
 | [CLI](apps/cli/README.md) | Installing and using `vaultly` |
 | [CI_RECIPES](docs/CI_RECIPES.md) | The GitHub Action, GitLab CI, Docker Compose, systemd |
+| [OPENSSF_BADGE](docs/OPENSSF_BADGE.md) | Answers for the OpenSSF Best Practices badge |
 | [ADRs](docs/adr/) | Why things are the way they are |
 | [ROADMAP](ROADMAP.md) | Where Vaultly is going |
 | [MILESTONES](docs/MILESTONES.md) | Every milestone, slice by slice |

@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   AuthTraffic,
+  ignoreOwnRedirect,
   registerUser,
   routeDataThroughRealAuth,
   signIn,
@@ -45,9 +46,9 @@ test("sign out everywhere ends the session on every device", async ({ browser, r
   // Device B never asked to sign out, but its session is gone too: reloading
   // drops the in-memory token, the refresh is rejected, and it lands on /signin.
   // Wait only for the reload to commit: the app's own redirect to /signin can
-  // start before the reloaded page's load event, which would abort a wait for
-  // "load" (seen in CI).
-  await pageB.reload({ waitUntil: "commit" });
+  // start before the reloaded page's load event, or even before the reload
+  // commits (both seen in CI).
+  await pageB.reload({ waitUntil: "commit" }).catch(ignoreOwnRedirect);
   await expect.poll(() => trafficB.refreshes).toEqual([401]);
   await expect(pageB).toHaveURL(/\/signin$/);
 

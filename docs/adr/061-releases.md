@@ -33,6 +33,7 @@ keeps their data.
    the previous release's images are started, data is written through the
    API (an account with a second factor, a workspace, a secret with
    history), this release's images replace them, and the data is read back.
+   Since ADR-084, CI does this from every earlier release.
 7. **Rollback means restoring the backup.** Migrations only go forward; the
    guide says to back up before upgrading and how to return to the previous
    release with that backup.

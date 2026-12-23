@@ -52,6 +52,19 @@ func TestBuildEnv(t *testing.T) {
 	}
 }
 
+// A numbered name is never one another secret's label already gave.
+func TestBuildEnv_NamesNeverClash(t *testing.T) {
+	labels := []string{"A", "A 2", "A", "a"}
+	secrets := make([]Secret, len(labels))
+	for i, label := range labels {
+		secrets[i] = Secret{Label: label, Type: typeAPIKey, Fields: map[string]string{"key": "x"}}
+	}
+	env := string(BuildEnv("V", secrets, exportedAt))
+	for _, name := range []string{"A", "A_2", "A_3", "A_4"} {
+		assert.Equal(t, 1, strings.Count(env, "\n"+name+"=x\n"), name)
+	}
+}
+
 func TestBuildZipEntries(t *testing.T) {
 	entries, err := BuildZipEntries(&Document{
 		Format: "vaultly-export/v1", Vault: "Production", Workspace: "Acme", ExportedAt: exportedAt, Secrets: sampleSecrets(),

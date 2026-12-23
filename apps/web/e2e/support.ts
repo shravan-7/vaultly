@@ -304,6 +304,16 @@ export async function skewClientClockBehind(page: Page): Promise<void> {
   await page.clock.install({ time: Date.now() - CLIENT_CLOCK_BEHIND_MS });
 }
 
+/**
+ * For a navigation of a page whose session is gone: the app may send it to
+ * /signin first, which cancels the navigation. Chromium reports that in
+ * either of two ways; anything else is an error.
+ */
+export function ignoreOwnRedirect(error: unknown): null {
+  if (/interrupted by another navigation|net::ERR_ABORTED/.test(String(error))) return null;
+  throw error;
+}
+
 /** Sign in through the real /signin form and land on /dashboard. */
 export async function signIn(page: Page, email: string): Promise<void> {
   await page.goto("/signin");

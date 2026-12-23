@@ -46,9 +46,17 @@ Migration 000051 drops a database type nothing used.
   revoked. On by default. `ENV_VARS.md` used to describe a
   `FEATURE_CROSS_ORG_SHARE` that did this; nothing ever read it, so if you set
   it, set this instead.
+- Upgrades are tested from every earlier release, not only the previous one, in
+  CI (Slice 12.4, ADR-084). You can skip releases: read the breaking
+  configuration changes of each one in between.
+- Fuzz tests for the encryption, the stored form of secrets, the import and
+  export files and backups, in CI (Slice 12.4, ADR-084).
 
 ### Fixed
 
+- A `.env` export could give two API keys the same variable name, so a program
+  reading it saw only one of them. It took labels like "Token", "Token 2" and
+  "Token" again; the third is now `TOKEN_3`.
 - A password change or reset also ends sign-ins that were waiting for their
   second step, and CLI sign-ins approved but not collected yet.
 - A client could choose the address Vaultly recorded for it, and the one rate
@@ -57,6 +65,9 @@ Migration 000051 drops a database type nothing used.
 
 ### Changed
 
+- From 1.0 on, the API, the CLI and the GitHub Action break only in a new major
+  version, security fixes aside (docs/API_STABILITY.md). The release workflow
+  now refuses any other release that lists a breaking API change.
 - An instance no longer serves Vaultly's marketing pages. `/` goes to the
   dashboard or sign-in, `/features` and `/security` are gone, and `robots.txt`
   keeps crawlers out of the whole site. The links to the instance's source code

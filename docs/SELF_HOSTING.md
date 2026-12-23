@@ -286,7 +286,7 @@ Don't remove the volumes unless `-check` says the backup is whole: without it, t
 docker compose exec -T postgres pg_dump -U vaultly -d vaultly --format=custom > vaultly-before-0.6.dump
 ```
 
-Anything written since the upgrade is lost, so roll back soon or not at all. Every release is checked with `deploy/upgrade-test.sh` (`make upgrade-test FROM=v0.1.0`), which starts the previous release, writes data, upgrades and reads it back, and with `deploy/backup-test.sh`, which restores the previous release's backup.
+Anything written since the upgrade is lost, so roll back soon or not at all. Changes to the API, the web app or the deploy files are checked with `deploy/upgrade-test.sh`, which starts each earlier release from 0.1.0 on, writes data, upgrades and reads it back, so you can skip releases; and with `deploy/backup-test.sh`, which restores the previous release's backup.
 
 ## 9. Rotating the master key
 
