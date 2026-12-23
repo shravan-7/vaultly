@@ -99,7 +99,11 @@ pods() { k get pods -l "app.kubernetes.io/component=$1" --field-selector=status.
 if k get pod -l app.kubernetes.io/component=api -o yaml | grep -q vaultly-owner; then fail "the API has the owner's Secret"; fi
 step "2 API replicas, 2 web replicas and 1 worker are ready"
 
-for _ in $(seq 1 30); do c -f -o /dev/null "$url/healthz" 2>/dev/null && break; sleep 1; done
+# The ingress learns of ready pods a moment later, of the web app's and the
+# API's separately.
+for path in /healthz /api/v1/instance; do
+	for _ in $(seq 1 30); do c -f -o /dev/null "$url$path" 2>/dev/null && break; sleep 1; done
+done
 c "$url/signup" | grep -qi '<html' || fail "the web app doesn't answer through the ingress"
 c "$url/api/v1/instance" | grep -q '"setupRequired":true' || fail "the API doesn't answer through the ingress"
 write_data
