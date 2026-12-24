@@ -8,7 +8,7 @@ VALUES (@workspace_id, @name, @description, @color, @created_by)
 RETURNING *;
 
 -- name: ListVaultsByWorkspace :many
--- One page of live vaults, alphabetical, optionally filtered by a
+-- One page of live vaults, alphabetical or newest first, optionally filtered by a
 -- case-insensitive substring of the name or description. total_count is the
 -- whole filtered set's size, for pagination meta. Every vault is listed;
 -- can_open and the user's grant expiry say what they may do with it, and the
@@ -27,7 +27,7 @@ WHERE v.workspace_id = @workspace_id
   AND (@search::text = ''
        OR v.name ILIKE '%' || @search::text || '%'
        OR v.description ILIKE '%' || @search::text || '%')
-ORDER BY lower(v.name), v.id
+ORDER BY CASE WHEN @newest_first::bool THEN v.created_at END DESC, lower(v.name), v.id
 LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountVaultsByWorkspace :one

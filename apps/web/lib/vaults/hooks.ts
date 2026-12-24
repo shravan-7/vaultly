@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
-import { vaultService, type VaultInput } from "@/services/vaults";
+import { vaultService, type VaultInput, type VaultSort } from "@/services/vaults";
 import { everyPage } from "@/lib/every-page";
 
 /**
@@ -26,12 +26,12 @@ const VAULT_PAGE_SIZE = 100;
  * total is reached, so no vault is silently unreachable past the first
  * page. `hasNextPage` drives a quiet "Show more" control.
  */
-export function useVaultsPages(search: string) {
+export function useVaultsPages(search: string, sort: VaultSort) {
   const { current } = useCurrentWorkspace();
   return useInfiniteQuery({
-    queryKey: workspaceScopedKey(current?.id, "vaults", "pages", search),
+    queryKey: workspaceScopedKey(current?.id, "vaults", "pages", search, sort),
     queryFn: ({ pageParam }) =>
-      vaultService.list({ search, page: pageParam, perPage: VAULT_PAGE_SIZE }),
+      vaultService.list({ search, sort, page: pageParam, perPage: VAULT_PAGE_SIZE }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.meta.page * lastPage.meta.perPage < lastPage.meta.total

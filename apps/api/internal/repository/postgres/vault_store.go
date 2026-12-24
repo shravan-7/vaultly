@@ -71,13 +71,14 @@ func (s *vaultStore) Create(ctx context.Context, workspaceID, createdBy uuid.UUI
 	return toVault(&v), nil
 }
 
-func (s *vaultStore) List(ctx context.Context, workspaceID, userID uuid.UUID, search string, limit, offset int) (service.VaultPage, error) {
+func (s *vaultStore) List(ctx context.Context, workspaceID, userID uuid.UUID, search string, sort service.VaultSort, limit, offset int) (service.VaultPage, error) {
 	q := s.queries(ctx)
 	search = escapeLike(search)
 	rows, err := q.ListVaultsByWorkspace(ctx, sqlc.ListVaultsByWorkspaceParams{
 		WorkspaceID: toPgUUID(workspaceID),
 		UserID:      toPgUUID(userID),
 		Search:      search,
+		NewestFirst: sort == service.VaultSortCreated,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})

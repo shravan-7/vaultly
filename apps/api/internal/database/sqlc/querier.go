@@ -386,7 +386,7 @@ type Querier interface {
 	ListUserSessions(ctx context.Context, userID pgtype.UUID) ([]ListUserSessionsRow, error)
 	// The requester's unexpired exports of one vault, newest first.
 	ListVaultExports(ctx context.Context, arg ListVaultExportsParams) ([]VaultExport, error)
-	// One page of live vaults, alphabetical, optionally filtered by a
+	// One page of live vaults, alphabetical or newest first, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta. Every vault is listed;
 	// can_open and the user's grant expiry say what they may do with it, and the

@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { NO_FILTERS, type SecretFilters } from "./filters";
+import { NO_FILTERS, type SecretFilters, type SecretSort } from "./filters";
 import type { ImportRequest, VersionFilter } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
@@ -19,15 +19,36 @@ import { secretService, type SecretInput, type SecretPatch } from "@/services/se
  */
 
 /** A vault's secrets, a page at a time by cursor (Slice 5.4). */
-export function useSecrets(vaultId: string, filters: SecretFilters) {
+export function useSecrets(vaultId: string, filters: SecretFilters, sort: SecretSort = "") {
   const { current } = useCurrentWorkspace();
   return useInfiniteQuery({
-    queryKey: workspaceScopedKey(current?.id, "vaults", "detail", vaultId, "secrets", filters),
-    queryFn: ({ pageParam }) => secretService.listPage(vaultId, filters, pageParam),
+    queryKey: workspaceScopedKey(
+      current?.id,
+      "vaults",
+      "detail",
+      vaultId,
+      "secrets",
+      filters,
+      sort,
+    ),
+    queryFn: ({ pageParam }) => secretService.listPage(vaultId, filters, pageParam, sort),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !!current,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Secrets that expire within 7 days, or have, across vaults: by date. */
+export function useSecretsByExpiry(status: "expiring" | "expired") {
+  const { current } = useCurrentWorkspace();
+  return useInfiniteQuery({
+    queryKey: workspaceScopedKey(current?.id, "secrets", "by-expiry", status),
+    queryFn: ({ pageParam }) =>
+      secretService.search({ ...NO_FILTERS, statuses: [status] }, pageParam, 50, "expiry"),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !!current,
   });
 }
 

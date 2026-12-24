@@ -1441,9 +1441,9 @@ caller can open.
 
 **Query params:** `page` (default 1), `perPage` (default 20, max 100;
 `per_page` also accepted), `search` (case-insensitive substring of name or
-description)
+description), `sort` (`name`, the default, or `created`: the newest first)
 
-Every live vault, alphabetical by name, each with the caller's `access`:
+Every live vault, each with the caller's `access`:
 
 - `full`: an owner or admin;
 - `granted`: a member or viewer with a live grant, with `accessExpiresAt`
@@ -1941,13 +1941,15 @@ clearing the date re-arms the warning. System event: `secret.expiry_warned`.
   description or any tag, served by trigram indexes for 3 or more characters.
   Results are ranked: label matches, then description, then tag. Values are
   encrypted and never searched.
+- `sort`: `updated` (the last updated first), `name`, or `expiry` (the next to
+  expire first, those that never do last). Without it: the best match first when
+  searching, then the last updated.
 - Paging: `cursor` and `limit` (default 50, max 100) page by key;
   `page` and `perPage` page by offset and stay for one more release.
 
-Most recently updated first (best match first when searching). **Response
-`200`:** `data` is an array of secret objects (`fields: null`). With `cursor` or
-`limit`, `meta` is `{ nextCursor, hasMore, limit }`; the cursor is opaque and keyed
-on the sort (`(updated_at, id)`, or `(rank, updated_at, id)` when searching).
+**Response `200`:** `data` is an array of secret objects (`fields: null`). With `cursor` or
+`limit`, `meta` is `{ nextCursor, hasMore, limit }`; the cursor is opaque and belongs to
+the `sort` it was made with: with another it's a `400`.
 A secret edited between pages moves to the top: it is never returned twice by
 plain paging, but may be passed by; while searching an edit can change its rank,
 so it can repeat, and clients drop repeats by id. Otherwise `meta` is

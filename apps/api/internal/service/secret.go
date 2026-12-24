@@ -175,49 +175,109 @@ type SecretFilter struct {
 	// TagAny matches secrets carrying at least one of Tags, not all of them.
 	TagAny bool
 	Search string
+	Sort   SecretSort
 	// Keyset pages by After (nil: the first page) instead of by offset; the
 	// page then carries NextCursor (Slice 5.4).
 	Keyset bool
 	After  *SecretCursor
 }
 
+// SecretSort is the order of a listing. Empty: the best search match first,
+// then the last updated.
+type SecretSort string
+
+// The sorts a caller may ask for.
+const (
+	SecretSortUpdated SecretSort = "updated"
+	SecretSortName    SecretSort = "name"
+	// SecretSortExpiry: the next to expire first, those that never do last.
+	SecretSortExpiry SecretSort = "expiry"
+)
+
+// ParseSecretSort reads ?sort=.
+func ParseSecretSort(raw string) (SecretSort, error) {
+	switch s := SecretSort(raw); s {
+	case "", SecretSortUpdated, SecretSortName, SecretSortExpiry:
+		return s, nil
+	default:
+		return "", invalidField("sort", "must be updated, name or expiry")
+	}
+}
+
 // SecretCursor is where the previous page of a listing ended: the sort key
-// of its last secret. Rank is the search rank (0 when not searching).
+// of its last secret. Rank is the search rank (0 when not searching); Label
+// is set when sorting by name, and ExpiresAt when sorting by expiry (nil: it
+// never does).
 type SecretCursor struct {
+	Sort      SecretSort
 	Rank      int
 	UpdatedAt time.Time
+	Label     string
+	ExpiresAt *time.Time
 	ID        uuid.UUID
 }
 
 // Encode renders the cursor as an opaque string.
-func (c SecretCursor) Encode() string {
-	raw := strconv.Itoa(c.Rank) + "|" + c.UpdatedAt.UTC().Format(time.RFC3339Nano) + "|" + c.ID.String()
-	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+func (c *SecretCursor) Encode() string {
+	key := c.UpdatedAt.UTC().Format(time.RFC3339Nano)
+	head := strconv.Itoa(c.Rank)
+	switch c.Sort {
+	case SecretSortName:
+		head, key = string(c.Sort), c.Label
+	case SecretSortExpiry:
+		head, key = string(c.Sort), ""
+		if c.ExpiresAt != nil {
+			key = c.ExpiresAt.UTC().Format(time.RFC3339Nano)
+		}
+	case SecretSortUpdated:
+		head = string(c.Sort)
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(head + "|" + c.ID.String() + "|" + key))
 }
 
-// DecodeSecretCursor reverses Encode; anything else is ErrInvalidAuditCursor.
-func DecodeSecretCursor(s string) (SecretCursor, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(s)
+// DecodeSecretCursor reverses Encode; anything else, or a cursor of another
+// sort, is ErrInvalidAuditCursor.
+func DecodeSecretCursor(raw string, sort SecretSort) (SecretCursor, error) {
+	b, err := base64.RawURLEncoding.DecodeString(raw)
 	if err != nil {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
-	parts := strings.Split(string(raw), "|")
+	// The label goes last: it may hold a "|" itself.
+	parts := strings.SplitN(string(b), "|", 3)
 	if len(parts) != 3 {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
-	rank, err := strconv.Atoi(parts[0])
-	if err != nil || rank < 0 || rank > 3 {
+	c := SecretCursor{Sort: sort}
+	if sort == "" {
+		if c.Rank, err = strconv.Atoi(parts[0]); err != nil || c.Rank < 0 || c.Rank > 3 {
+			return SecretCursor{}, ErrInvalidAuditCursor
+		}
+	} else if parts[0] != string(sort) {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
-	at, err := time.Parse(time.RFC3339Nano, parts[1])
+	if c.ID, err = uuid.Parse(parts[1]); err != nil {
+		return SecretCursor{}, ErrInvalidAuditCursor
+	}
+	if sort == SecretSortName {
+		if !utf8.ValidString(parts[2]) || strings.ContainsRune(parts[2], 0) {
+			return SecretCursor{}, ErrInvalidAuditCursor
+		}
+		c.Label = parts[2]
+		return c, nil
+	}
+	if sort == SecretSortExpiry && parts[2] == "" {
+		return c, nil
+	}
+	at, err := time.Parse(time.RFC3339Nano, parts[2])
 	if err != nil {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
-	id, err := uuid.Parse(parts[2])
-	if err != nil {
-		return SecretCursor{}, ErrInvalidAuditCursor
+	if sort == SecretSortExpiry {
+		c.ExpiresAt = &at
+	} else {
+		c.UpdatedAt = at
 	}
-	return SecretCursor{Rank: rank, UpdatedAt: at, ID: id}, nil
+	return c, nil
 }
 
 // The tag matching modes of a filter.
@@ -546,7 +606,7 @@ func (s *SecretService) List(ctx context.Context, workspaceID, vaultID uuid.UUID
 	}
 	if len(page.Secrets) > limit {
 		page.Secrets = page.Secrets[:limit]
-		page.NextCursor = cursorAfter(&page.Secrets[limit-1]).Encode()
+		page.NextCursor = cursorAfter(&page.Secrets[limit-1], f.Sort).Encode()
 	}
 	return page, nil
 }
@@ -569,13 +629,15 @@ func (s *SecretService) Search(ctx context.Context, workspaceID uuid.UUID, filte
 	page := SecretSearchPage{Results: rows}
 	if len(rows) > limit {
 		page.Results = rows[:limit]
-		page.NextCursor = cursorAfter(&rows[limit-1].Secret).Encode()
+		page.NextCursor = cursorAfter(&rows[limit-1].Secret, f.Sort).Encode()
 	}
 	return page, nil
 }
 
-func cursorAfter(sec *Secret) SecretCursor {
-	return SecretCursor{Rank: sec.SearchRank, UpdatedAt: sec.UpdatedAt, ID: sec.ID}
+func cursorAfter(sec *Secret, sort SecretSort) *SecretCursor {
+	return &SecretCursor{
+		Sort: sort, Rank: sec.SearchRank, UpdatedAt: sec.UpdatedAt, Label: sec.Label, ExpiresAt: sec.ExpiresAt, ID: sec.ID,
+	}
 }
 
 // normalizeFilter validates a listing filter and returns a copy with single

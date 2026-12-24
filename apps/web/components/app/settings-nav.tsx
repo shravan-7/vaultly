@@ -16,7 +16,7 @@ import { useCan, type Permission } from "@/lib/workspace/permissions";
  * secondary navigation, second loudness.
  */
 
-const SECTIONS: {
+export const SETTINGS_SECTIONS: {
   href: string;
   label: string;
   icon: typeof User;
@@ -47,31 +47,33 @@ export function SettingsNav() {
       aria-label="Settings sections"
       className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0"
     >
-      {SECTIONS.filter((s) => !s.needs || can(s.needs)).map(({ href, label, icon: Icon }) => {
-        const current = pathname === href || pathname.startsWith(`${href}/`);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={current ? "page" : undefined}
-            className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
-              current
-                ? "bg-muted text-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <Icon
-              size={15}
-              strokeWidth={1.75}
-              aria-hidden="true"
-              className={`shrink-0 transition-colors ${
-                current ? "text-foreground" : "text-faint group-hover:text-muted-foreground"
+      {SETTINGS_SECTIONS.filter((s) => !s.needs || can(s.needs)).map(
+        ({ href, label, icon: Icon }) => {
+          const current = pathname === href || pathname.startsWith(`${href}/`);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={current ? "page" : undefined}
+              className={`group flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+                current
+                  ? "bg-muted text-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
               }`}
-            />
-            {label}
-          </Link>
-        );
-      })}
+            >
+              <Icon
+                size={15}
+                strokeWidth={1.75}
+                aria-hidden="true"
+                className={`shrink-0 transition-colors ${
+                  current ? "text-foreground" : "text-faint group-hover:text-muted-foreground"
+                }`}
+              />
+              {label}
+            </Link>
+          );
+        },
+      )}
     </nav>
   );
 }

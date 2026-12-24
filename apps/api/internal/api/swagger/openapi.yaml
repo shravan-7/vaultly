@@ -2450,6 +2450,7 @@ paths:
         - serviceToken: []
       parameters:
         - { name: search, in: query, schema: { type: string }, description: Case-insensitive substring of the name or description. }
+        - { name: sort, in: query, description: "`created`: the newest first.", schema: { type: string, enum: [name, created], default: name } }
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
@@ -3228,6 +3229,7 @@ paths:
         - { name: q, in: query, description: "Case-insensitive substring of label, description or any tag; best match first.", schema: { type: string, maxLength: 100 } }
         - { name: environmentTag, in: query, deprecated: true, description: "Older name of `environment`.", schema: { type: string } }
         - { name: search, in: query, deprecated: true, description: "Older name of `q`.", schema: { type: string } }
+        - { name: sort, in: query, description: "Default: the best match for `q`, then the last updated. `expiry`: the next to expire first. A cursor belongs to its sort.", schema: { type: string, enum: [updated, name, expiry] } }
         - { name: cursor, in: query, description: "The previous page's `nextCursor`.", schema: { type: string } }
         - { name: limit, in: query, description: "Pages by cursor.", schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
@@ -3848,6 +3850,7 @@ paths:
         - { name: tags, in: query, description: "Comma-separated or repeated.", schema: { type: string } }
         - { name: tagMatch, in: query, schema: { type: string, enum: [all, any], default: all } }
         - { name: q, in: query, description: "Case-insensitive substring of label, description or any tag; best match first.", schema: { type: string, maxLength: 100 } }
+        - { name: sort, in: query, description: "Default: the best match for `q`, then the last updated. `expiry`: the next to expire first. A cursor belongs to its sort.", schema: { type: string, enum: [updated, name, expiry] } }
         - { name: cursor, in: query, description: "The previous page's `nextCursor`.", schema: { type: string } }
         - { name: limit, in: query, description: "Pages by cursor.", schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
         - $ref: "#/components/parameters/Page"

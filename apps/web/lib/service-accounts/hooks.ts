@@ -1,10 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
+import { everyMember, useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { can } from "@/lib/workspace/permissions";
 import { serviceAccountService } from "@/services/service-accounts";
-import { workspaceService } from "@/services/workspaces";
 import type { ServiceAccountRole, WorkspaceRole } from "@/types";
 
 /** Someone a vault can be granted to: a member, a viewer or a service account. */
@@ -33,11 +32,11 @@ export function useGrantees(enabled = true) {
   return useQuery({
     queryKey: [...granteesKey(workspaceId), withServiceAccounts],
     queryFn: async (): Promise<Grantee[]> => {
-      const [page, accounts] = await Promise.all([
-        workspaceService.members(workspaceId as string, 100),
+      const [members, accounts] = await Promise.all([
+        everyMember(workspaceId as string),
         withServiceAccounts ? serviceAccountService.list() : Promise.resolve([]),
       ]);
-      const people = page.members
+      const people = members
         .filter((m) => m.role === "member" || m.role === "viewer")
         .map((m) => ({
           userId: m.userId,

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { useInstance } from "@/lib/instance";
+import { everyPage, nextPage } from "@/lib/every-page";
 import { shareService, type ShareInput } from "@/services/shares";
 import type { ShareStatusFilter } from "@/types";
 
@@ -14,18 +15,30 @@ export function useShareLinksEnabled(): boolean {
   return useInstance().data?.shareLinksEnabled !== false;
 }
 
-/** Share links in the current workspace (or for one secret). */
-export function useShareLinks(
-  params: { secretId?: string; status?: ShareStatusFilter },
-  refetchInterval?: number,
-  enabled = true,
-) {
+/** Share links in the current workspace (or for one secret), a page at a time. */
+export function useShareLinks(params: { secretId?: string; status?: ShareStatusFilter }) {
+  const { current } = useCurrentWorkspace();
+  return useInfiniteQuery({
+    queryKey: workspaceScopedKey(current?.id, "share-links", params),
+    queryFn: ({ pageParam }) => shareService.list({ ...params, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: ({ meta }) => nextPage(meta),
+    enabled: !!current,
+  });
+}
+
+/** Every active link, kept fresh: the dashboard looks for those about to end. */
+export function useActiveShareLinks(enabled: boolean) {
   const { current } = useCurrentWorkspace();
   return useQuery({
-    queryKey: workspaceScopedKey(current?.id, "share-links", params),
-    queryFn: () => shareService.list(params),
+    queryKey: workspaceScopedKey(current?.id, "share-links", "all-active"),
+    queryFn: () =>
+      everyPage(async (page) => {
+        const { links, meta } = await shareService.list({ status: "active", page });
+        return { items: links, meta };
+      }),
     enabled: enabled && !!current,
-    refetchInterval: refetchInterval ?? false,
+    refetchInterval: 60_000,
   });
 }
 

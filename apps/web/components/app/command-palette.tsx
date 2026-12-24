@@ -9,6 +9,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import {
   ArrowUpDown,
   Building2,
+  CalendarClock,
   CornerDownLeft,
   KeyRound,
   LogOut,
@@ -21,6 +22,7 @@ import {
 import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES, showNavEntry } from "./nav-entries";
+import { SETTINGS_SECTIONS } from "./settings-nav";
 import { toast } from "./toast";
 import { confirmLeave } from "@/lib/leave-guard";
 import { toggleTheme } from "@/lib/theme-choice";
@@ -135,6 +137,22 @@ export function CommandPalette() {
         icon: Building2,
         run: () => router.push("/workspaces"),
       },
+      {
+        id: "/vaults/expiring",
+        label: "Expiring secrets",
+        group: "Go to",
+        icon: CalendarClock,
+        run: () => router.push("/vaults/expiring"),
+      },
+      ...SETTINGS_SECTIONS.filter((s) => !s.needs || allowed(s.needs)).map(
+        ({ href, label, icon }) => ({
+          id: href,
+          label,
+          group: "Settings",
+          icon,
+          run: () => router.push(href),
+        }),
+      ),
       ...(allowed("manage_vaults")
         ? [
             {

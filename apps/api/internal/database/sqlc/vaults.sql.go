@@ -211,14 +211,15 @@ WHERE v.workspace_id = $2
   AND ($3::text = ''
        OR v.name ILIKE '%' || $3::text || '%'
        OR v.description ILIKE '%' || $3::text || '%')
-ORDER BY lower(v.name), v.id
-LIMIT $5 OFFSET $4
+ORDER BY CASE WHEN $4::bool THEN v.created_at END DESC, lower(v.name), v.id
+LIMIT $6 OFFSET $5
 `
 
 type ListVaultsByWorkspaceParams struct {
 	UserID      pgtype.UUID `json:"user_id"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 	Search      string      `json:"search"`
+	NewestFirst bool        `json:"newest_first"`
 	PageOffset  int32       `json:"page_offset"`
 	PageLimit   int32       `json:"page_limit"`
 }
@@ -239,7 +240,7 @@ type ListVaultsByWorkspaceRow struct {
 	TotalCount      int64              `json:"total_count"`
 }
 
-// One page of live vaults, alphabetical, optionally filtered by a
+// One page of live vaults, alphabetical or newest first, optionally filtered by a
 // case-insensitive substring of the name or description. total_count is the
 // whole filtered set's size, for pagination meta. Every vault is listed;
 // can_open and the user's grant expiry say what they may do with it, and the
@@ -249,6 +250,7 @@ func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWor
 		arg.UserID,
 		arg.WorkspaceID,
 		arg.Search,
+		arg.NewestFirst,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

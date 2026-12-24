@@ -38,6 +38,15 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- Lists can be sorted: a vault's secrets by last updated, name or expiry, and the
+  vaults by name or age. `GET /vaults`, `GET /vaults/{id}/secrets` and
+  `GET /secrets/search` take `sort`. A `nextCursor` from before the upgrade is a
+  `400`: start that listing again.
+- A page of the secrets that expire within 7 days, or have. The dashboard's count
+  opens it.
+- Search (Ctrl+K) finds the settings pages.
+- The filters of the audit log and of Access are in the address, so a view can be
+  linked and survives a reload.
 - A Trash page: deleted vaults and secrets, when each is gone for good, and a
   button to restore it. Deleted workspaces are on the Workspaces page, for their
   owner (ADR-085). Share links stay revoked: deleting a vault or a workspace now
@@ -77,6 +86,10 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- Members, share links and access requests past the first 100 can be reached, and a
+  vault can be granted to any member. A long list of members can be searched.
+- Members and Workspaces fit a phone's screen, and names in a vault's access list
+  aren't cut there.
 - Deleting a vault or a workspace now really deletes its secrets, after
   `TRASH_RETENTION_DAYS` in which it can be restored. They used to stay in the
   database, encrypted, for good, with no way to bring them back.

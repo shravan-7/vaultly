@@ -104,7 +104,7 @@ func contains(ps []service.Permission, p service.Permission) bool {
 // a background job) every guarded method is refused: fail closed.
 func TestPermissions_FailClosedWithoutActor(t *testing.T) {
 	svc := service.NewVaultService(mock.NewVaultStore(), mock.NewAuditStore(), mock.NewTransactor(), nil)
-	_, err := svc.List(context.Background(), uuid.New(), "", 20, 0)
+	_, err := svc.List(context.Background(), uuid.New(), "", "", 20, 0)
 	require.ErrorIs(t, err, service.ErrForbidden)
 }
 
@@ -115,9 +115,9 @@ func TestPermissions_ActorIsBoundToItsWorkspace(t *testing.T) {
 	home, elsewhere := uuid.New(), uuid.New()
 	ctx := service.WithActor(context.Background(), service.Actor{UserID: uuid.New(), WorkspaceID: home, Role: service.RoleOwner})
 
-	_, err := svc.List(ctx, home, "", 20, 0)
+	_, err := svc.List(ctx, home, "", "", 20, 0)
 	require.NoError(t, err)
-	_, err = svc.List(ctx, elsewhere, "", 20, 0)
+	_, err = svc.List(ctx, elsewhere, "", "", 20, 0)
 	require.ErrorIs(t, err, service.ErrForbidden)
 }
 
@@ -134,7 +134,7 @@ func TestPermissions_EnforcedByServices(t *testing.T) {
 	}
 	checks := map[service.Permission]check{
 		service.PermView: {"list vaults", func(ctx context.Context) error {
-			_, err := f.vaultSv.List(ctx, f.ws, "", 20, 0)
+			_, err := f.vaultSv.List(ctx, f.ws, "", "", 20, 0)
 			return err
 		}},
 		service.PermRevealSecrets: {"reveal", func(ctx context.Context) error {

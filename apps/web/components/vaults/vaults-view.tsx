@@ -17,6 +17,7 @@ import { accessEnds, useNow } from "@/lib/access/expiry";
 import { formatDate } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
 import { useVaultsPages } from "@/lib/vaults/hooks";
+import type { VaultSort } from "@/services/vaults";
 import type { Vault, Workspace } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultSwatch } from "./vault-swatch";
@@ -83,6 +84,7 @@ function VaultList({
   onCreate: (() => void) | undefined;
 }) {
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<VaultSort>("name");
   const deferredSearch = useDeferredValue(search.trim());
   const {
     data,
@@ -93,7 +95,7 @@ function VaultList({
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useVaultsPages(deferredSearch);
+  } = useVaultsPages(deferredSearch, sort);
   const vaults = (data?.pages ?? []).flatMap((page) => page.vaults);
   const total = data?.pages[0]?.meta.total ?? 0;
   const searching = deferredSearch !== "";
@@ -138,24 +140,35 @@ function VaultList({
 
   return (
     <div className="mt-8 space-y-4">
-      <div className="relative max-w-sm">
-        <Search
-          size={14}
-          strokeWidth={1.75}
-          aria-hidden="true"
-          className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
-        />
-        <input
-          ref={searchRef}
-          type="search"
-          aria-label="Search vaults"
-          placeholder="Search vaults"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className={`${fieldStyles} pr-14 pl-9`}
-        />
-        {/* The "/" shortcut, visible as a key cap (it also rides the aria-label above). */}
-        <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative w-full max-w-sm">
+          <Search
+            size={14}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="text-faint pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+          />
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label="Search vaults"
+            placeholder="Search vaults"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className={`${fieldStyles} pr-14 pl-9`}
+          />
+          {/* The "/" shortcut, visible as a key cap (it also rides the aria-label above). */}
+          <Kbd className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">/</Kbd>
+        </div>
+        <select
+          aria-label="Sort vaults"
+          value={sort}
+          onChange={(event) => setSort(event.target.value as VaultSort)}
+          className={`${fieldStyles} w-auto`}
+        >
+          <option value="name">Name</option>
+          <option value="created">Newest first</option>
+        </select>
       </div>
 
       {isPending ? (

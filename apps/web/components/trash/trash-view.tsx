@@ -1,7 +1,8 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { EmptyState, LoadError, PageHeader, buttonStyles } from "@/components/app";
+import { EmptyState, LoadError, PageHeader } from "@/components/app";
+import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { RequirePermission } from "@/components/app/require-permission";
 import { useTrashDays } from "@/lib/instance";
@@ -84,7 +85,7 @@ function TrashContents() {
               restore: () => restore.vault.mutateAsync(v.id),
             }))}
           />
-          <More query={vaults} />
+          <ShowMore query={vaults} />
         </section>
       )}
       {trashed.length > 0 && (
@@ -100,27 +101,9 @@ function TrashContents() {
               restore: () => restore.secret.mutateAsync({ vaultId: s.vaultId, id: s.id }),
             }))}
           />
-          <More query={secrets} />
+          <ShowMore query={secrets} />
         </section>
       )}
     </div>
-  );
-}
-
-function More({
-  query,
-}: {
-  query: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown };
-}) {
-  if (!query.hasNextPage) return null;
-  return (
-    <button
-      type="button"
-      className={`${buttonStyles.outline} mt-4`}
-      disabled={query.isFetchingNextPage}
-      onClick={() => void query.fetchNextPage()}
-    >
-      {query.isFetchingNextPage ? "Loading…" : "Show more"}
-    </button>
   );
 }

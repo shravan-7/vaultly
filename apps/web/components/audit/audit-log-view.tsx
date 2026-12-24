@@ -15,7 +15,14 @@ import {
 import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorMessage } from "@/lib/api-errors";
+import {
+  NO_AUDIT_FILTERS,
+  parseAuditFilters,
+  serializeAuditFilters,
+  type AuditFilterState,
+} from "@/lib/audit/filters";
 import { useAuditActors, useAuditLog } from "@/lib/audit/hooks";
+import { useUrlState } from "@/hooks/use-url-state";
 import { formatDateTime } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
 import { auditService, type AuditFilters } from "@/services/audit";
@@ -46,18 +53,8 @@ export function AuditLogView() {
   );
 }
 
-interface FilterState {
-  actorId: string;
-  action: string;
-  resourceType: string;
-  fromDate: string;
-  toDate: string;
-}
-
-const EMPTY: FilterState = { actorId: "", action: "", resourceType: "", fromDate: "", toDate: "" };
-
 /** Local calendar days → the API's [from, to) instants. */
-function toApiFilters(f: FilterState): AuditFilters {
+function toApiFilters(f: AuditFilterState): AuditFilters {
   const startOf = (date: string) => new Date(`${date}T00:00:00`);
   const next = (date: string) => {
     const d = startOf(date);
@@ -74,7 +71,7 @@ function toApiFilters(f: FilterState): AuditFilters {
 }
 
 function Ledger() {
-  const [filters, setFilters] = useState<FilterState>(EMPTY);
+  const [filters, setFilters] = useUrlState(parseAuditFilters, serializeAuditFilters);
   const apiFilters = useMemo(() => toApiFilters(filters), [filters]);
   const log = useAuditLog(apiFilters);
   const { data: actors } = useAuditActors();
@@ -99,8 +96,8 @@ function Ledger() {
     return () => observer.disconnect();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  const set = (key: keyof FilterState) => (value: string) =>
-    setFilters((f) => ({ ...f, [key]: value }));
+  const set = (key: keyof AuditFilterState) => (value: string) =>
+    setFilters({ ...filters, [key]: value });
 
   const exportCsv = async () => {
     setExporting(true);
@@ -213,7 +210,7 @@ function Ledger() {
         <button
           type="button"
           className={buttonStyles.ghost}
-          onClick={() => setFilters(EMPTY)}
+          onClick={() => setFilters(NO_AUDIT_FILTERS)}
           disabled={!filtered}
         >
           <X size={14} strokeWidth={1.75} aria-hidden="true" />

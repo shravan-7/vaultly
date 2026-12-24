@@ -7,7 +7,11 @@ export interface VaultInput {
   color?: string;
 }
 
+export type VaultSort = "name" | "created";
+
 export interface VaultListParams {
+  /** `created`: the newest first. */
+  sort?: VaultSort;
   search?: string;
   page?: number;
   perPage?: number;

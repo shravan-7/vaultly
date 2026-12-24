@@ -27,6 +27,9 @@ const ROLE_LABEL: Record<WorkspaceRole, string> = {
   reader: "Reader",
 };
 
+/** With more members than this, the list can be searched. */
+const FINDABLE = 8;
+
 const memberName = (m: Member) => m.fullName || m.email;
 
 /**
@@ -61,7 +64,7 @@ export function MembersView() {
     return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
   }
   if (isLoadingError) return <LoadError what="the members" onRetry={() => void refetch()} />;
-  if (data.members.length === 0) {
+  if (data.length === 0) {
     return (
       <EmptyState icon={Users} title="No members" description="Nobody is in this workspace." />
     );
@@ -77,8 +80,7 @@ export function MembersView() {
       <MembersTable
         key={`members-${current.id}`}
         workspace={current}
-        members={data.members}
-        total={data.meta.total}
+        members={data}
         youId={user?.id}
       />
     </div>
@@ -88,17 +90,18 @@ export function MembersView() {
 function MembersTable({
   workspace,
   members,
-  total,
   youId,
 }: {
   workspace: Workspace;
   members: Member[];
-  total: number;
   youId: string | undefined;
 }) {
   const actions = useMemberActions(workspace.id);
   const [removing, setRemoving] = useState<Member | null>(null);
   const manages = can(workspace.role, "manage_members");
+  const [find, setFind] = useState("");
+  const needle = find.trim().toLowerCase();
+  const shown = members.filter((m) => `${m.fullName} ${m.email}`.toLowerCase().includes(needle));
 
   const changeRole = async (member: Member, role: WorkspaceRole) => {
     try {
@@ -127,31 +130,45 @@ function MembersTable({
           Members of {workspace.name}
         </h2>
         <span className="text-faint font-mono text-[12px] tabular-nums">
-          {total} {total === 1 ? "member" : "members"}
+          {members.length} {members.length === 1 ? "member" : "members"}
         </span>
       </header>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-left">
-          <thead>
-            <tr className="border-border bg-panel border-b">
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+      {members.length > FINDABLE && (
+        <div className="border-border border-b px-5 py-3">
+          <input
+            type="search"
+            aria-label="Find a member"
+            placeholder="Find by name or email"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            className={`${fieldStyles} max-w-sm`}
+          />
+        </div>
+      )}
+      <div>
+        {/* On a phone each row is a card. The roles are spelled out because
+            a table that isn't displayed as one loses them. */}
+        <table role="table" className="block w-full text-left sm:table">
+          <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
+            <tr role="row" className="border-border bg-panel border-b">
+              <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
                 Member
               </th>
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+              <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
                 Role
               </th>
-              <th scope="col" className="microcap px-5 py-3 font-normal">
+              <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
                 Joined
               </th>
               {manages && (
-                <th scope="col" className="px-5 py-3">
+                <th role="columnheader" scope="col" className="px-5 py-3">
                   <span className="sr-only">Actions</span>
                 </th>
               )}
             </tr>
           </thead>
-          <tbody>
-            {members.map((m) => (
+          <tbody role="rowgroup" className="block sm:table-row-group">
+            {shown.map((m) => (
               <MemberRow
                 key={m.userId}
                 member={m}
@@ -168,10 +185,8 @@ function MembersTable({
           </tbody>
         </table>
       </div>
-      {total > members.length && (
-        <p className="text-faint border-border border-t px-5 py-3 font-mono text-[12px] tabular-nums">
-          Showing {members.length} of {total} members.
-        </p>
+      {shown.length === 0 && (
+        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">Nobody matches “{find}”.</p>
       )}
       <ConfirmDialog
         open={removing !== null}
@@ -207,8 +222,11 @@ function MemberRow({
   const manageable = !isYou && canManageMember(callerRole, member.role);
   const name = memberName(member);
   return (
-    <tr className="border-border-subtle border-b last:border-b-0">
-      <td className="px-5 py-3.5">
+    <tr
+      role="row"
+      className="border-border-subtle flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3.5 last:border-b-0 sm:table-row sm:p-0"
+    >
+      <td role="cell" className="w-full min-w-0 sm:w-auto sm:px-5 sm:py-3.5">
         <div className="flex items-center gap-2.5">
           <span className="text-foreground truncate text-[14px] font-medium">{name}</span>
           {isYou && (
@@ -227,7 +245,7 @@ function MemberRow({
             </span>
           )}
         </div>
-        <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
+        <span className="text-faint mt-0.5 block font-mono text-[12px] break-all tabular-nums">
           {member.email}
         </span>
         {can(callerRole, "manage_vault_access") &&
@@ -241,7 +259,7 @@ function MemberRow({
             </Link>
           )}
       </td>
-      <td className="px-5 py-3.5">
+      <td role="cell" className="sm:px-5 sm:py-3.5">
         {manageable ? (
           <select
             aria-label={`Role for ${name}`}
@@ -268,11 +286,14 @@ function MemberRow({
           </span>
         )}
       </td>
-      <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+      <td
+        role="cell"
+        className="text-muted-foreground font-mono text-[12.5px] tabular-nums sm:px-5 sm:py-3.5"
+      >
         {formatDate(member.joinedAt)}
       </td>
       {showActions && (
-        <td className="px-5 py-3.5 text-right">
+        <td role="cell" className="ml-auto text-right sm:px-5 sm:py-3.5">
           {manageable && (
             <button
               type="button"

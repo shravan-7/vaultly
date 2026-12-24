@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { Download, KeyRound } from "lucide-react";
 import {
   ConfirmDialog,
@@ -20,6 +19,7 @@ import { accessEndsLabel, useNow } from "@/lib/access/expiry";
 import { useAccessOverview, useMyAccess } from "@/lib/access/review";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
+import { useUrlState } from "@/hooks/use-url-state";
 import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import { useAllVaults, useRevokeVaultAccess } from "@/lib/vaults/hooks";
@@ -80,13 +80,20 @@ function AccessTabs({ workspace }: { workspace: Workspace }) {
   );
 }
 
+const parseGrantFilters = (params: URLSearchParams): GrantFilters => ({
+  vaultId: params.get("vaultId") ?? "",
+  userId: params.get("userId") ?? "",
+  expiring: params.get("expiring") === "7d" ? "7d" : "",
+});
+
+function serializeGrantFilters(f: GrantFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(f)) if (value) params.set(key, value);
+  return params;
+}
+
 function Overview({ workspace }: { workspace: Workspace }) {
-  const search = useSearchParams();
-  const [filters, setFilters] = useState<GrantFilters>({
-    vaultId: search.get("vaultId") ?? "",
-    userId: search.get("userId") ?? "",
-    expiring: "",
-  });
+  const [filters, setFilters] = useUrlState(parseGrantFilters, serializeGrantFilters);
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const overview = useAccessOverview(filters, page);
@@ -94,7 +101,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
   const people = useGrantees();
 
   const set = (key: keyof GrantFilters) => (value: string) => {
-    setFilters((f) => ({ ...f, [key]: value }));
+    setFilters({ ...filters, [key]: value });
     setPage(1);
   };
 
@@ -261,7 +268,7 @@ function GrantRow({ grant }: { grant: GrantOverview }) {
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-64">
         <span className="text-foreground block truncate text-[14px]">
           {name} ·{" "}
           <Link href={`/vaults/${grant.vaultId}`} className="text-sage underline">

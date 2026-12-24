@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
+import { everyPage } from "@/lib/every-page";
 import { workspaceService, type CreateWorkspaceInput } from "@/services/workspaces";
 import type { ApiResponse, IPAllowlist, Workspace, WorkspaceRole } from "@/types";
 import {
@@ -44,11 +45,18 @@ export function useCurrentWorkspace() {
 
 export { workspaceScopedKey };
 
+/** Everyone in a workspace, or everyone with one role, however many. */
+export const everyMember = (workspaceId: string, role?: WorkspaceRole) =>
+  everyPage(async (page) => {
+    const { members, meta } = await workspaceService.members(workspaceId, page, role);
+    return { items: members, meta };
+  });
+
 /** The workspace's live members, owner first (Slice 2.3). */
 export function useMembers(workspaceId: string | null | undefined) {
   return useQuery({
     queryKey: workspaceScopedKey(workspaceId, "members"),
-    queryFn: () => workspaceService.members(workspaceId as string),
+    queryFn: () => everyMember(workspaceId as string),
     enabled: !!workspaceId,
   });
 }
@@ -141,9 +149,8 @@ export function useLeaveWorkspace() {
 export function useAdmins(workspaceId: string | null | undefined, enabled: boolean) {
   return useQuery({
     queryKey: workspaceScopedKey(workspaceId, "members", "admins"),
-    queryFn: () => workspaceService.members(workspaceId as string, 100, "admin"),
+    queryFn: () => everyMember(workspaceId as string, "admin"),
     enabled: !!workspaceId && enabled,
-    select: (page) => page.members,
   });
 }
 

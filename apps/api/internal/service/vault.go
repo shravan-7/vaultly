@@ -92,10 +92,10 @@ type VaultStore interface {
 	VaultGate
 	// Create inserts a vault; ErrVaultNameTaken on a name conflict.
 	Create(ctx context.Context, workspaceID, createdBy uuid.UUID, name, description, color string) (Vault, error)
-	// List returns live vaults by name, filtered by a case-insensitive
+	// List returns live vaults in the order of sort, filtered by a case-insensitive
 	// substring of name or description when search is non-empty, each with
 	// whether userID can open it.
-	List(ctx context.Context, workspaceID, userID uuid.UUID, search string, limit, offset int) (VaultPage, error)
+	List(ctx context.Context, workspaceID, userID uuid.UUID, search string, sort VaultSort, limit, offset int) (VaultPage, error)
 	// Get returns a live vault, or ErrVaultNotFound.
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (Vault, error)
 	// GetAs is Get with whether userID can open the vault.
@@ -177,14 +177,34 @@ func (s *VaultService) Create(ctx context.Context, workspaceID, userID uuid.UUID
 	return v, err
 }
 
+// VaultSort is the order of a vault listing; empty is by name.
+type VaultSort string
+
+// The sorts a caller may ask for.
+const (
+	VaultSortName VaultSort = "name"
+	// VaultSortCreated: the newest first.
+	VaultSortCreated VaultSort = "created"
+)
+
+// ParseVaultSort reads ?sort=.
+func ParseVaultSort(raw string) (VaultSort, error) {
+	switch s := VaultSort(raw); s {
+	case "", VaultSortName, VaultSortCreated:
+		return s, nil
+	default:
+		return "", invalidField("sort", "must be name or created")
+	}
+}
+
 // List returns one page of the workspace's vaults: every live vault, each
 // with the caller's access to it. Locked vaults show no contents (ADR-044).
-func (s *VaultService) List(ctx context.Context, workspaceID uuid.UUID, search string, limit, offset int) (VaultPage, error) {
+func (s *VaultService) List(ctx context.Context, workspaceID uuid.UUID, search string, sort VaultSort, limit, offset int) (VaultPage, error) {
 	a, err := requirePermission(ctx, workspaceID, PermView)
 	if err != nil {
 		return VaultPage{}, err
 	}
-	page, err := s.store.List(ctx, workspaceID, a.UserID, strings.TrimSpace(search), limit, offset)
+	page, err := s.store.List(ctx, workspaceID, a.UserID, strings.TrimSpace(search), sort, limit, offset)
 	if err != nil {
 		return VaultPage{}, err
 	}

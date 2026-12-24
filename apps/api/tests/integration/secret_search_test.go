@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -336,4 +337,73 @@ func md5Of(n string) string {
 		panic(err)
 	}
 	return s
+}
+
+// Each sort, a page at a time: by cursor in its order, everything once.
+func TestSecretSearch_Sort(t *testing.T) {
+	e := newPermEnv(t)
+	in := func(d time.Duration) string { return time.Now().Add(d).UTC().Format(time.RFC3339) }
+	trash := e.as(t, "owner", http.MethodDelete, "/vaults/"+e.vault+"/secrets/"+e.secret, nil)
+	require.Equal(t, http.StatusOK, trash.statusCode)
+	for _, s := range []struct{ label, expiresAt string }{
+		{"beta | two", in(72 * time.Hour)}, {"Alpha", ""}, {"gamma", in(24 * time.Hour)}, {"beta | two", ""}, {"Delta", in(48 * time.Hour)},
+	} {
+		var extra map[string]any
+		if s.expiresAt != "" {
+			extra = map[string]any{"expiresAt": s.expiresAt}
+		}
+		e.seed(t, s.label, extra)
+	}
+	walk := func(query string) (labels []string) {
+		seen := map[string]bool{}
+		cursor := ""
+		for range 10 {
+			p, r := e.listSecrets(t, "viewer", e.vault, "?limit=2"+query+"&cursor="+url.QueryEscape(cursor))
+			require.Equalf(t, http.StatusOK, r.statusCode, "%s", r.body)
+			for _, s := range p.Data {
+				require.False(t, seen[s.ID], "returned twice")
+				seen[s.ID] = true
+				labels = append(labels, s.Label)
+			}
+			if !p.Meta.HasMore {
+				return labels
+			}
+			cursor = p.Meta.NextCursor
+		}
+		t.Fatal("never ends")
+		return nil
+	}
+	assert.Equal(t, []string{"Alpha", "beta | two", "beta | two", "Delta", "gamma"}, walk("&sort=name"))
+	assert.Equal(t, []string{"gamma", "Delta", "beta | two"}, walk("&sort=expiry")[:3])
+	assert.Len(t, walk("&sort=expiry"), 5, "the ones that never expire too")
+	assert.Equal(t, []string{"Delta", "beta | two", "gamma", "Alpha", "beta | two"}, walk("&sort=updated"))
+	assert.Equal(t, []string{"beta | two", "beta | two", "Delta"}, walk("&sort=name&q=t")[:3], "a search sorts too")
+
+	p, _ := e.listSecrets(t, "viewer", e.vault, "?limit=2&sort=name")
+	for _, q := range []string{"?sort=size", "?sort=expiry&cursor=" + p.Meta.NextCursor, "?cursor=" + p.Meta.NextCursor} {
+		_, r := e.listSecrets(t, "viewer", e.vault, q)
+		assert.Equalf(t, http.StatusBadRequest, r.statusCode, "%s", q)
+	}
+}
+
+// Vaults come by name, or the newest first.
+func TestVaults_Sort(t *testing.T) {
+	e := newPermEnv(t)
+	owner := e.people["owner"].token
+	for _, name := range []string{"zz last", "aa first"} {
+		app.createVault(t, owner, e.ws, map[string]string{"name": name})
+	}
+	first := func(query string) string {
+		res := e.as(t, "owner", http.MethodGet, "/vaults"+query, nil)
+		require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
+		var out []dto.VaultResponse
+		decodeData(t, res.body, &out)
+		return out[0].Name
+	}
+	assert.Equal(t, "aa first", first(""))
+	assert.Equal(t, "aa first", first("?sort=created"))
+	app.createVault(t, owner, e.ws, map[string]string{"name": "newest"})
+	assert.Equal(t, "newest", first("?sort=created"))
+	assert.Equal(t, "aa first", first("?sort=name"))
+	assert.Equal(t, http.StatusBadRequest, e.as(t, "owner", http.MethodGet, "/vaults?sort=size", nil).statusCode)
 }
