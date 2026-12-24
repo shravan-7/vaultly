@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { CopyButton } from "@/components/app/copy-button";
+import { isOneTimeAddress } from "@/lib/secrets/one-time";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
 import type { CustomField } from "@/types";
+import { CopyCode, OneTimeCode } from "./one-time-code";
+
+export const ONE_TIME_CODE = "One-time code";
 
 /** A secret's (or version's) values, once opened. */
 export interface OpenedValues {
@@ -55,22 +59,32 @@ export function OpenedSheet({
   return (
     <div className="reveal-dawn">
       <dl className="border-sage-line dawn-sweep bg-panel divide-border-subtle relative overflow-hidden rounded-lg border">
-        {spec.fields.map((field) => (
-          <OpenedValue
-            key={field.name}
-            label={field.label}
-            value={values[field.name] ?? ""}
-            multiline={!!field.multiline}
-          />
-        ))}
+        {spec.fields.map((field) => {
+          const value = values[field.name] ?? "";
+          return (
+            <Fragment key={field.name}>
+              {field.oneTime && value && <CodeRow label={ONE_TIME_CODE} value={value} />}
+              <OpenedValue
+                label={field.label}
+                value={value}
+                multiline={!!field.multiline}
+                hidden={!!field.oneTime}
+              />
+            </Fragment>
+          );
+        })}
         {(customFields ?? []).map((field) => (
-          <OpenedValue
-            key={`custom:${field.name}`}
-            label={field.name}
-            value={field.value}
-            multiline={field.value.includes("\n")}
-            hidden={field.hidden}
-          />
+          <Fragment key={`custom:${field.name}`}>
+            {isOneTimeAddress(field.value) && (
+              <CodeRow label={`${field.name} code`} value={field.value} />
+            )}
+            <OpenedValue
+              label={field.name}
+              value={field.value}
+              multiline={field.value.includes("\n")}
+              hidden={field.hidden}
+            />
+          </Fragment>
         ))}
         {/* The countdown line: quiet sage, draining to the re-seal. The
             timer is queryable (role=timer) but not live; the one-time
@@ -107,6 +121,21 @@ export function OpenedSheet({
           {sealWarning}
         </p>
       )}
+    </div>
+  );
+}
+
+/** The code a one-time key gives now, above the key itself. */
+function CodeRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
+      <dt className="microcap break-words sm:pt-1">{label}</dt>
+      <dd className="min-w-0 font-mono text-[13px] tabular-nums">
+        <OneTimeCode value={value} />
+      </dd>
+      <span className="justify-self-start">
+        <CopyCode value={value} what={label} className="-my-1" />
+      </span>
     </div>
   );
 }

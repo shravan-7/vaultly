@@ -228,6 +228,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Audit:         handler.NewAuditHandler(svcs.audit, log),
 		Share:         handler.NewShareHandler(svcs.shares, log),
 		SavedFilter:   handler.NewSavedFilterHandler(svcs.savedFilters),
+		Favorites:     handler.NewFavoriteHandler(service.NewFavoriteService(postgres.NewFavoriteStore(db))),
 		Groups:        handler.NewGroupHandler(svcs.groups),
 		Invite:        handler.NewInviteHandler(svcs.invites),
 		Member:        handler.NewMemberHandler(svcs.members),

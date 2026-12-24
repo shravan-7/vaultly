@@ -19,6 +19,9 @@ type Querier interface {
 	AddGroupVault(ctx context.Context, arg AddGroupVaultParams) (int64, error)
 	// The vaults an invite opens (ADR-087): live ones of its workspace only.
 	AddInviteVaults(ctx context.Context, arg AddInviteVaultsParams) (int64, error)
+	// Favorites and what someone opened last (ADR-091): only secrets in vaults
+	// they can open now, and not in the trash.
+	AddSecretFavorite(ctx context.Context, arg AddSecretFavoriteParams) (AddSecretFavoriteRow, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	// Only into a live workspace, holding it (FOR SHARE) until the transaction
@@ -185,6 +188,7 @@ type Querier interface {
 	DeleteUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	// A person leaving or removed from a workspace takes their filters with them.
 	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
+	DeleteUserSecretFavorites(ctx context.Context, arg DeleteUserSecretFavoritesParams) (int64, error)
 	DeleteVaultExport(ctx context.Context, id pgtype.UUID) error
 	// A person leaving or removed from a workspace.
 	DeleteWorkspaceNotifications(ctx context.Context, arg DeleteWorkspaceNotificationsParams) error
@@ -333,6 +337,7 @@ type Querier interface {
 	// Every secret of the vault that isn't in the trash, with its current
 	// version's ciphertext, in label order.
 	ListExportableSecrets(ctx context.Context, arg ListExportableSecretsParams) ([]ListExportableSecretsRow, error)
+	ListFavoriteSecrets(ctx context.Context, arg ListFavoriteSecretsParams) ([]ListFavoriteSecretsRow, error)
 	// The workspace's live owner and admins, who open every vault: the owner
 	// first, then by name.
 	ListFullAccessMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListFullAccessMembersRow, error)
@@ -371,6 +376,8 @@ type Querier interface {
 	ListOwnedWorkspacesWithOthers(ctx context.Context, userID pgtype.UUID) ([]ListOwnedWorkspacesWithOthersRow, error)
 	// Passkeys (Slice 12.2, ADR-082).
 	ListPasskeys(ctx context.Context, userID pgtype.UUID) ([]UserPasskey, error)
+	// Among their last 200 openings, each secret once, the latest first.
+	ListRecentSecrets(ctx context.Context, arg ListRecentSecretsParams) ([]ListRecentSecretsRow, error)
 	// One place's filters: a vault's, or (vault_id NULL) workspace search's.
 	ListSavedFilters(ctx context.Context, arg ListSavedFiltersParams) ([]SavedFilter, error)
 	// Who is told that a secret expires: the workspace's current owners and
@@ -599,6 +606,7 @@ type Querier interface {
 	ReleasePasskey(ctx context.Context, id pgtype.UUID) error
 	RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberParams) (int64, error)
 	RemoveGroupVault(ctx context.Context, arg RemoveGroupVaultParams) (int64, error)
+	RemoveSecretFavorite(ctx context.Context, arg RemoveSecretFavoriteParams) error
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameGroup(ctx context.Context, arg RenameGroupParams) error

@@ -75,11 +75,11 @@ func TestBitwarden(t *testing.T) {
 	assert.Equal(t, service.SecretTypePassword, login.Type)
 	assert.Equal(t, service.SecretFields{
 		"username": "admin", "password": "hunter2", "url": "https://admin.test", "notes": "rotate monthly",
+		"oneTimeKey": "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP",
 	}, login.Fields)
 	assert.Equal(t, []string{"work-servers"}, login.Tags, "the folder")
 	assert.Equal(t, []service.CustomField{
 		{Name: "URL 2", Value: "https://backup.test"},
-		{Name: "TOTP", Value: "otpauth://totp/x?secret=ABC", Hidden: true},
 		{Name: "PIN", Value: "1234", Hidden: true},
 		{Name: "Region", Value: "eu"},
 		{Name: "password 2", Value: "clash"}, // renamed, not refused; linked left out
@@ -134,7 +134,7 @@ func TestOnePassword(t *testing.T) {
 	}, stripe.Fields)
 	assert.Equal(t, []string{"billing", "prod"}, stripe.Tags)
 	assert.Equal(t, []service.CustomField{
-		{Name: "One-time password", Value: "otpauth://totp/s?secret=X", Hidden: true},
+		{Name: "One-time password", Value: "otpauth://totp/s?secret=X", Hidden: true}, // no codes come from this key
 		{Name: "Account ID", Value: "acct_9"},
 	}, stripe.CustomFields, "favorite and archived aren't values")
 

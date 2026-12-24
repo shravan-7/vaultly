@@ -45,6 +45,7 @@ vi.mock("@/components/shares/share-link-list", () => ({
   ShareLinkList: () => <p>share links</p>,
 }));
 vi.mock("./place-secrets-dialog", () => ({ PlaceSecretsDialog: () => null }));
+vi.mock("./favorite-button", () => ({ FavoriteButton: () => null }));
 vi.mock("./version-history", () => ({ VersionHistory: () => null }));
 vi.mock("./extend-secret-dialog", () => ({ ExtendSecretDialog: () => null }));
 

@@ -86,10 +86,13 @@ const (
 	fieldContent     = "content"
 	fieldKey         = "key"
 	fieldPrivateKey  = "privateKey"
+	// fieldOneTimeKey makes a login's one-time codes. Knowing it opens nothing
+	// without the password, so it isn't one of the type's secret fields.
+	fieldOneTimeKey = "oneTimeKey"
 )
 
 var secretSchemas = map[SecretType]secretSchema{
-	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, "url", fieldNotes}, required: []string{fieldPassword}, secret: []string{fieldPassword}},
+	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, fieldOneTimeKey, "url", fieldNotes}, required: []string{fieldPassword}, secret: []string{fieldPassword}},
 	SecretTypeAPIKey:       {fields: []string{"service", fieldKey, fieldEnvironment, fieldNotes}, required: []string{fieldKey}, secret: []string{fieldKey}},
 	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}},
 	SecretTypeSSHKey:       {fields: []string{fieldPrivateKey, "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{fieldPrivateKey}, secret: []string{fieldPrivateKey}},
@@ -1202,6 +1205,13 @@ func normalizeFields(schema secretSchema, in SecretFields) (SecretFields, error)
 		if strings.TrimSpace(out[name]) == "" {
 			return nil, invalidField("fields."+name, "is required")
 		}
+	}
+	if key, ok := out[fieldOneTimeKey]; ok {
+		clean, err := NormalizeOneTimeKey(key)
+		if err != nil {
+			return nil, invalidField("fields."+fieldOneTimeKey, "must be the key for an authenticator app, or its otpauth:// address")
+		}
+		out[fieldOneTimeKey] = clean
 	}
 	return out, nil
 }

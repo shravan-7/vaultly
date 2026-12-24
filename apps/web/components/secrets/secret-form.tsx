@@ -20,6 +20,7 @@ import { useIdle } from "@/hooks/use-idle";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { endOfLocalDay, toDateInput, todayDateInput } from "@/lib/format";
 import { useCreateSecret, useUpdateSecret, useWorkspaceTags } from "@/lib/secrets/hooks";
+import { parseOneTimeKey } from "@/lib/secrets/one-time";
 import { SECRET_TYPES, secretTypeSpec, type SecretFieldSpec } from "@/lib/secrets/types";
 import {
   CUSTOM_FIELD_NAME_MAX,
@@ -419,7 +420,7 @@ function SecretFields({
               disabled={pending}
               error={errors.fields?.[field.name]?.message}
               onGenerated={
-                field.sensitive && !field.multiline
+                field.sensitive && !field.multiline && !field.oneTime
                   ? (value) =>
                       setValue(`fields.${field.name}`, value, {
                         shouldDirty: true,
@@ -428,8 +429,13 @@ function SecretFields({
                   : undefined
               }
               registration={register(`fields.${field.name}`, {
-                validate: (v) =>
-                  !field.required || (v ?? "").trim() !== "" || `${field.label} is required`,
+                validate: (v) => {
+                  const text = (v ?? "").trim();
+                  if (!text) return !field.required || `${field.label} is required`;
+                  if (field.oneTime && !parseOneTimeKey(text))
+                    return "This isn't a one-time code key";
+                  return true;
+                },
               })}
             />
           ))}
@@ -529,7 +535,7 @@ function ValueField({
     spellCheck: false,
     placeholder: field.placeholder,
     "aria-invalid": error ? true : undefined,
-    "aria-describedby": error ? `${id}-error` : undefined,
+    "aria-describedby": error ? `${id}-error` : field.hint ? `${id}-hint` : undefined,
     ...registration,
   } as const;
 
@@ -607,10 +613,16 @@ function ValueField({
           onClose={() => setGenerating(false)}
         />
       )}
-      {error && (
+      {error ? (
         <p id={`${id}-error`} role="alert" className={fieldErrorStyles}>
           {error}
         </p>
+      ) : (
+        field.hint && (
+          <p id={`${id}-hint`} className="text-faint mt-1.5 text-[13px]">
+            {field.hint}
+          </p>
+        )
       )}
     </div>
   );

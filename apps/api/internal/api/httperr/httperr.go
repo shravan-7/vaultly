@@ -507,13 +507,16 @@ func fromGroupError(err error) *apperrors.AppError {
 	}
 }
 
-// fromSavedFilterError maps the saved filter errors (Slice 5.5).
+// fromSavedFilterError maps the saved filter (Slice 5.5) and favorite errors.
 func fromSavedFilterError(err error) *apperrors.AppError {
 	switch {
 	case errors.Is(err, service.ErrSavedFilterNotFound):
 		return apperrors.NotFound("Saved filter not found.")
 	case errors.Is(err, service.ErrSavedFilterExists):
 		return apperrors.Conflict("You already have a saved filter with this name here.")
+	case errors.Is(err, service.ErrFavoriteLimit):
+		return apperrors.New(apperrors.ErrValidation,
+			fmt.Sprintf("You can have %d favorites per workspace. Remove one first.", service.FavoriteLimit), http.StatusUnprocessableEntity)
 	case errors.Is(err, service.ErrSavedFilterLimit):
 		return apperrors.New(apperrors.ErrValidation, "You can keep 25 saved filters per workspace. Delete one first.", http.StatusUnprocessableEntity)
 	default:

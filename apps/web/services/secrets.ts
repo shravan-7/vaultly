@@ -8,6 +8,7 @@ import type {
   Secret,
   SecretBulkInput,
   SecretHealth,
+  SecretsAtHand,
   SecretStatus,
   RestorePreview,
   SecretVersion,
@@ -209,6 +210,18 @@ export const secretService = {
   },
 
   /** What's wrong with the values in the vaults the caller can open; never a value. */
+  async atHand(): Promise<SecretsAtHand> {
+    const response = await apiClient.get<ApiResponse<SecretsAtHand>>("/secrets/at-hand");
+    return response.data.data as SecretsAtHand;
+  },
+
+  async setFavorite(id: string, favorite: boolean): Promise<void> {
+    await apiClient.request({
+      method: favorite ? "PUT" : "DELETE",
+      url: `/secrets/${id}/favorite`,
+    });
+  },
+
   async health(): Promise<{ secrets: SecretHealth[]; checked: number; total: number }> {
     const response = await apiClient.get<
       ApiResponse<SecretHealth[]> & { meta: { checked: number; total: number } }

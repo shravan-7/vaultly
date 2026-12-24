@@ -14,6 +14,9 @@ export interface SecretFieldSpec {
   sensitive?: boolean;
   multiline?: boolean;
   placeholder?: string;
+  /** The key one-time codes are made from: pages show the code instead. */
+  oneTime?: boolean;
+  hint?: string;
 }
 
 export interface SecretTypeSpec {
@@ -36,6 +39,14 @@ export const SECRET_TYPES: SecretTypeSpec[] = [
     fields: [
       { name: "username", label: "Username", placeholder: "admin" },
       { name: "password", label: "Password", required: true, sensitive: true },
+      {
+        name: "oneTimeKey",
+        label: "One-time code key",
+        sensitive: true,
+        oneTime: true,
+        placeholder: "JBSW Y3DP EHPK 3PXP",
+        hint: "The key a site shows when you set up an authenticator app, or its otpauth:// address. The code then shows on this secret's page.",
+      },
       { name: "url", label: "URL", placeholder: "https://example.com/login" },
       { name: "notes", label: "Notes", multiline: true },
     ],
