@@ -49,7 +49,7 @@ const VAULT_HITS = 20;
 const OPEN_EVENT = "vaultly:open-command-palette";
 
 /** Raise from anywhere (triggers, future services) to open the palette. */
-function openCommandPalette() {
+export function openCommandPalette() {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT));
 }
 

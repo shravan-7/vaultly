@@ -30,7 +30,7 @@ export function AskSecretButton({ vault }: { vault: Vault }) {
 }
 
 /** AskSecretDialog - a link for someone without an account to send a secret here (ADR-092). */
-function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () => void }) {
+export function AskSecretDialog({ vault, onClose }: { vault: Vault; onClose: () => void }) {
   const ask = useAskForSecret(vault.id);
   const [path, setPath] = useState<string | null>(null);
   const {

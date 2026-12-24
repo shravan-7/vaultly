@@ -3739,6 +3739,34 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/dashboard/attention:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Workspaces]
+      operationId: getDashboardAttention
+      summary: What needs doing, and how the secrets are kept
+      description: |
+        About the vaults the caller can open (ADR-093), from metadata alone: no value is
+        opened. Someone who isn't an owner or admin gets the secrets they made first.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: What needs doing.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DashboardAttention" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/groups:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6898,6 +6926,47 @@ components:
         pendingRequests: { type: integer }
         requestsScope: { type: string, enum: [queue, mine] }
         activeShareLinks: { type: [integer, "null"], description: "Null for a role that can't share." }
+    DashboardAttention:
+      type: object
+      required: [due, dueTotal, departures, upkeep, healthCheckedAt]
+      properties:
+        due:
+          type: array
+          description: Secrets that expire within 7 days, have expired, or are overdue to change; the nearest to today first, 6 at most.
+          items:
+            type: object
+            required: [id, vaultId, vaultName, type, label, expiresAt, rotationDueAt, mine]
+            properties:
+              id: { type: string, format: uuid }
+              vaultId: { type: string, format: uuid }
+              vaultName: { type: string }
+              type: { $ref: "#/components/schemas/SecretType" }
+              label: { type: string }
+              expiresAt: { type: [string, "null"], format: date-time }
+              rotationDueAt: { type: [string, "null"], format: date-time }
+              mine: { type: boolean, description: The caller made it. }
+        dueTotal: { type: integer, description: How many there are in all. }
+        departures:
+          type: [array, "null"]
+          description: People who left in the last 90 days while values they had are still in use, 3 at most. Null for a role that can't read the audit log.
+          items:
+            type: object
+            required: [userId, email, fullName, leftAt, toChange]
+            properties:
+              userId: { type: string, format: uuid }
+              email: { type: string }
+              fullName: { type: string }
+              leftAt: { type: string, format: date-time }
+              toChange: { type: integer, description: How many secrets still have a value they had. }
+        upkeep:
+          type: object
+          required: [reminded, overdue, credentials, planned]
+          properties:
+            reminded: { type: integer, description: Secrets with an interval to change in. }
+            overdue: { type: integer, description: Of those, past it. }
+            credentials: { type: integer, description: Secrets that aren't notes. }
+            planned: { type: integer, description: "Of those, with an interval or an expiry." }
+        healthCheckedAt: { type: [string, "null"], format: date-time, description: When the caller last had values checked. }
     SecretFilters:
       type: object
       additionalProperties: false

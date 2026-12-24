@@ -23,8 +23,8 @@ test("choices answer to arrow keys, errors belong to their fields, copying is sa
   // The counts are a list of links.
   await page.goto("/dashboard");
   const counts = page.getByRole("list", { name: "Counts" });
-  await expect(counts.getByRole("listitem")).toHaveCount(5);
-  await expect(counts.getByRole("link", { name: /Vaults/ })).toBeVisible();
+  await expect(counts.getByRole("listitem")).toHaveCount(4);
+  await expect(counts.getByRole("link", { name: /vault/ })).toBeVisible();
 
   // The types are buttons, and a missing value is tied to its field.
   await page.goto(`/vaults/${vaultId}/secrets/new`);

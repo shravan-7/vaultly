@@ -2,15 +2,13 @@
 
 import { useState } from "react";
 import { MonitorSmartphone } from "lucide-react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog, LoadError, buttonStyles, toast } from "@/components/app";
-import { ME_QUERY_KEY, useMe } from "@/lib/account/hooks";
+import { ME_QUERY_KEY, SESSIONS_KEY, useActiveSessions, useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import { accountService, type ActiveSession } from "@/services/account";
 import { Loading } from "@/components/app/loading";
-
-const SESSIONS_KEY = ["me", "sessions"] as const;
 
 /**
  * ActiveSessions - where this account is signed in (Slice 7.3, API ADR-063)
@@ -22,15 +20,7 @@ const SESSIONS_KEY = ["me", "sessions"] as const;
  */
 export function ActiveSessions() {
   const queryClient = useQueryClient();
-  const {
-    data: sessions,
-    isPending,
-    isLoadingError,
-    refetch,
-  } = useQuery({
-    queryKey: SESSIONS_KEY,
-    queryFn: () => accountService.listSessions(),
-  });
+  const { data: sessions, isPending, isLoadingError, refetch } = useActiveSessions();
   const [confirmingOthers, setConfirmingOthers] = useState(false);
 
   const signOut = useMutation({

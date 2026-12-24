@@ -33,7 +33,7 @@ export function ExtendSecretDialog({
   open,
   onOpenChange,
 }: {
-  secret: Secret;
+  secret: Pick<Secret, "id" | "vaultId" | "status" | "expiresAt">;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {

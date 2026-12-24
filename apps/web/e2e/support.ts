@@ -432,9 +432,6 @@ export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic)
   // The dashboard's workspace-scoped cards (Slice 5.3) ask about the pinned,
   // made-up workspace below, which the real API doesn't know. These scenarios
   // are about auth, so each gets an empty answer and no part in the traffic.
-  await page.route(/\/api\/v1\/secrets\/expiring(\?.*)?$/, (route) =>
-    route.fulfill({ json: { data: [], meta: null, error: null } }),
-  );
   await page.route(/\/api\/v1\/secrets\/at-hand$/, (route) =>
     route.fulfill({ json: { data: { favorites: [], recent: [] }, meta: null, error: null } }),
   );
@@ -448,6 +445,21 @@ export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic)
           pendingRequests: 0,
           requestsScope: "mine",
           activeShareLinks: 0,
+        },
+        meta: null,
+        error: null,
+      },
+    }),
+  );
+  await page.route(/\/api\/v1\/dashboard\/attention$/, (route) =>
+    route.fulfill({
+      json: {
+        data: {
+          due: [],
+          dueTotal: 0,
+          departures: null,
+          upkeep: { reminded: 0, overdue: 0, credentials: 0, planned: 0 },
+          healthCheckedAt: null,
         },
         meta: null,
         error: null,
@@ -494,6 +506,13 @@ export async function routeDataThroughRealAuth(page: Page, traffic: AuthTraffic)
         : { data: [], meta: { page: 1, perPage: 1, total: 0 }, error: null };
     await route.fulfill({ response: real, json });
   });
+  // The dashboard's own list of requests, and the members it counts. Matched
+  // before the route above, as the last one added comes first.
+  await page.route(
+    /\/api\/v1\/(access-requests\?.*perPage=100|workspaces\/[^/]+\/members).*$/,
+    (route) =>
+      route.fulfill({ json: { data: [], meta: { page: 1, perPage: 100, total: 0 }, error: null } }),
+  );
 }
 
 /**

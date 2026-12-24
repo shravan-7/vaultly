@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { Copy, Download, ShieldCheck, ShieldOff } from "lucide-react";
 import { LoadError } from "@/components/app/load-error";
 import { Modal } from "@/components/app/modal";
 import { toast } from "@/components/app/toast";
 import { buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app/styles";
-import { ME_QUERY_KEY } from "@/lib/account/hooks";
+import { ME_QUERY_KEY, TWO_FACTOR_KEY, useTwoFactorStatus } from "@/lib/account/hooks";
 import { adoptSession } from "@/lib/auth";
 import { useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
@@ -17,8 +17,6 @@ import { useLocationValue } from "@/lib/use-location";
 import { passkeyService } from "@/services/passkeys";
 import { twoFactorService, type TOTPSetup, type TwoFactorChanged } from "@/services/two-factor";
 import { Loading } from "@/components/app/loading";
-
-const STATUS_KEY = ["two-factor"] as const;
 
 /**
  * TwoFactorSettings - a second sign-in step (Slices 4.2, 4.3)
@@ -30,7 +28,7 @@ const STATUS_KEY = ["two-factor"] as const;
  * the session the API hands back.
  */
 export function TwoFactorSettings() {
-  const status = useQuery({ queryKey: STATUS_KEY, queryFn: () => twoFactorService.status() });
+  const status = useTwoFactorStatus();
   const me = useMe();
   const [dialog, setDialog] = useState<
     "setup" | "disable" | "regenerate" | "email-setup" | "email-disable" | null
@@ -202,7 +200,7 @@ export function useAfterTwoFactorChange() {
   const queryClient = useQueryClient();
   return (changed: TwoFactorChanged) => {
     if (changed.session) adoptSession(changed.session.accessToken, changed.session.user);
-    void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+    void queryClient.invalidateQueries({ queryKey: TWO_FACTOR_KEY });
     // The account's two-factor flag lifts (or brings) the owner and admin
     // gate (Slice 4.5).
     void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });

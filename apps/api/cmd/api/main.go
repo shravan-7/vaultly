@@ -237,7 +237,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Sessions:       handler.NewSessionListHandler(svcs.sessionList),
 		Notifications:  handler.NewNotificationHandler(svcs.notifications),
 		// The dashboard counts through the pages' own listings (Slice 7.5).
-		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests)),
+		Dashboard: handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(db), svcs.shares, svcs.requests, svcs.audit)),
 		Export:    newExportHandler(svcs.exports, log),
 		Import:    handler.NewImportHandler(svcs.secrets, svcs.vaults, log),
 		// The admin area (Slice 9.3, ADR-071). Job health is read from the

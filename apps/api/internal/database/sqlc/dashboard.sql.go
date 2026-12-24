@@ -60,3 +60,197 @@ func (q *Queries) GetDashboardCounts(ctx context.Context, arg GetDashboardCounts
 	err := row.Scan(&i.Vaults, &i.Secrets, &i.ExpiringSoon)
 	return i, err
 }
+
+const getLastHealthCheck = `-- name: GetLastHealthCheck :one
+SELECT max(created_at)::timestamptz AS checked_at
+FROM audit_logs
+WHERE workspace_id = $1
+  AND action = 'secret.health_checked'
+  AND actor_id = $2
+`
+
+type GetLastHealthCheckParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ViewerID    pgtype.UUID `json:"viewer_id"`
+}
+
+// When someone last had the values checked (ADR-089); null if never.
+func (q *Queries) GetLastHealthCheck(ctx context.Context, arg GetLastHealthCheckParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getLastHealthCheck, arg.WorkspaceID, arg.ViewerID)
+	var checked_at pgtype.Timestamptz
+	err := row.Scan(&checked_at)
+	return checked_at, err
+}
+
+const getSecretUpkeep = `-- name: GetSecretUpkeep :one
+SELECT count(*) FILTER (WHERE s.rotate_every_days IS NOT NULL)::int AS reminded,
+       count(*) FILTER (WHERE s.rotated_at + make_interval(days => s.rotate_every_days) <= now())::int AS overdue,
+       count(*) FILTER (WHERE s.type <> 'secure_note')::int AS credentials,
+       count(*) FILTER (WHERE s.type <> 'secure_note'
+                          AND (s.rotate_every_days IS NOT NULL OR s.expires_at IS NOT NULL))::int AS planned
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+WHERE s.workspace_id = $1
+  AND s.deleted_at IS NULL
+  AND s.vault_id = ANY(ARRAY(
+      SELECT o.id FROM vaults o
+      WHERE o.workspace_id = $1 AND o.deleted_at IS NULL
+        AND can_open_vault(o.id, $2)))
+`
+
+type GetSecretUpkeepParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ViewerID    pgtype.UUID `json:"viewer_id"`
+}
+
+type GetSecretUpkeepRow struct {
+	Reminded    int32 `json:"reminded"`
+	Overdue     int32 `json:"overdue"`
+	Credentials int32 `json:"credentials"`
+	Planned     int32 `json:"planned"`
+}
+
+// How well the secrets the viewer can open are looked after, from their
+// metadata alone (ADR-093). A note isn't a credential, so it needs no plan.
+func (q *Queries) GetSecretUpkeep(ctx context.Context, arg GetSecretUpkeepParams) (GetSecretUpkeepRow, error) {
+	row := q.db.QueryRow(ctx, getSecretUpkeep, arg.WorkspaceID, arg.ViewerID)
+	var i GetSecretUpkeepRow
+	err := row.Scan(
+		&i.Reminded,
+		&i.Overdue,
+		&i.Credentials,
+		&i.Planned,
+	)
+	return i, err
+}
+
+const listDueSecrets = `-- name: ListDueSecrets :many
+SELECT s.id, s.vault_id, v.name AS vault_name, s.type, s.label, s.expires_at,
+       (s.rotated_at + make_interval(days => s.rotate_every_days))::timestamptz AS rotation_due_at,
+       (s.created_by = $1)::bool AS mine, count(*) OVER () AS total
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+WHERE s.workspace_id = $2
+  AND s.deleted_at IS NULL
+  AND s.vault_id = ANY(ARRAY(
+      SELECT o.id FROM vaults o
+      WHERE o.workspace_id = $2 AND o.deleted_at IS NULL
+        AND can_open_vault(o.id, $1)))
+  AND (s.expires_at <= now() + interval '7 days'
+       OR s.rotated_at + make_interval(days => s.rotate_every_days) <= now())
+ORDER BY ($3::bool AND s.created_by = $1) DESC,
+         LEAST(abs(extract(epoch FROM s.expires_at - now())),
+               CASE WHEN s.rotated_at + make_interval(days => s.rotate_every_days) <= now()
+                    THEN extract(epoch FROM now() - s.rotated_at - make_interval(days => s.rotate_every_days)) END),
+         s.id
+LIMIT $4
+`
+
+type ListDueSecretsParams struct {
+	ViewerID    pgtype.UUID `json:"viewer_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	MineFirst   bool        `json:"mine_first"`
+	PageLimit   int32       `json:"page_limit"`
+}
+
+type ListDueSecretsRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	VaultID       pgtype.UUID        `json:"vault_id"`
+	VaultName     string             `json:"vault_name"`
+	Type          SecretType         `json:"type"`
+	Label         string             `json:"label"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	RotationDueAt pgtype.Timestamptz `json:"rotation_due_at"`
+	Mine          bool               `json:"mine"`
+	Total         int64              `json:"total"`
+}
+
+// Secrets the viewer can open that need doing something about (ADR-093): they
+// expire within 7 days, have expired, or are overdue to change. The nearest to
+// today first; with mine_first, those the viewer made come before the others.
+func (q *Queries) ListDueSecrets(ctx context.Context, arg ListDueSecretsParams) ([]ListDueSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listDueSecrets,
+		arg.ViewerID,
+		arg.WorkspaceID,
+		arg.MineFirst,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDueSecretsRow{}
+	for rows.Next() {
+		var i ListDueSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.VaultName,
+			&i.Type,
+			&i.Label,
+			&i.ExpiresAt,
+			&i.RotationDueAt,
+			&i.Mine,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecentDepartures = `-- name: ListRecentDepartures :many
+SELECT u.id, u.email, u.full_name, max(m.removed_at)::timestamptz AS left_at
+FROM workspace_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.workspace_id = $1
+  AND m.removed_at > now() - interval '90 days'
+  AND NOT EXISTS (
+      SELECT 1 FROM workspace_memberships back
+      WHERE back.workspace_id = m.workspace_id AND back.user_id = m.user_id AND back.removed_at IS NULL)
+GROUP BY u.id
+ORDER BY left_at DESC, u.id
+LIMIT $2
+`
+
+type ListRecentDeparturesParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	PageLimit   int32       `json:"page_limit"`
+}
+
+type ListRecentDeparturesRow struct {
+	ID       pgtype.UUID        `json:"id"`
+	Email    string             `json:"email"`
+	FullName string             `json:"full_name"`
+	LeftAt   pgtype.Timestamptz `json:"left_at"`
+}
+
+// People who left in the last 90 days and haven't come back, latest first.
+func (q *Queries) ListRecentDepartures(ctx context.Context, arg ListRecentDeparturesParams) ([]ListRecentDeparturesRow, error) {
+	rows, err := q.db.Query(ctx, listRecentDepartures, arg.WorkspaceID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecentDeparturesRow{}
+	for rows.Next() {
+		var i ListRecentDeparturesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.FullName,
+			&i.LeftAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

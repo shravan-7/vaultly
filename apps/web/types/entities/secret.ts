@@ -80,16 +80,6 @@ export interface SecretsAtHand {
   recent: SecretAtHand[];
 }
 
-/** A secret about to expire, as the dashboard lists it. */
-export interface ExpiringSecret {
-  id: string;
-  vaultId: string;
-  vaultName: string;
-  type: SecretType;
-  label: string;
-  expiresAt: string;
-}
-
 export const ENVIRONMENT_TAGS: { value: EnvironmentTag; label: string }[] = [
   { value: "production", label: "Production" },
   { value: "staging", label: "Staging" },

@@ -218,7 +218,8 @@ Two pagination dialects, chosen by volume, and no third: the **secrets** list (t
 ### Signature components
 
 - **The opened value** (`OpenedSheet` / `.dawn-sweep`): panel ground, sage-line border, mono values, countdown line, "open recorded" mark. The product's thesis in one component.
-- **The gauge** (dashboard): mono 36px numeral + microcap label, warning amber when the count needs a decision.
+- **The dashboard card** (ADR-093): 12px radius, a 15px title, rows split by hairlines. Each row is a title with a detail under it, a mono status (amber soon, red late) and its buttons. The dashboard is 1360px wide at most, wider than other pages.
+- **The meter** (dashboard, Security): "7 of 9" in mono with a 6px sage bar under it and the gap in words. Never a score, and never color alone.
 - **Status labels**: quiet mono or microcap words in the state's color (`expires in 3 days`, `revoked`, `waiting`).
 - **Vault badges** are identity, never state: six muted tones (indigo, lavender, rose, steel, umber, slate) — no green (sage owns it), no amber (warning owns it), no red (error owns it).
 - **Sage mark** (`public/logo.svg`, `.sage-avatar`): round pastel chip with the ink V; avatars reuse it for initials.

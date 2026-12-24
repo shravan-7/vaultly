@@ -38,6 +38,12 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- A new dashboard. "Needs you" lists access requests, secrets that expire or
+  are overdue to change, people who left knowing values still in use, and share
+  links about to end, each with a button to deal with it there. Owners and
+  admins also see how secrets and accounts are kept. Everyone else gets search,
+  their favorites and recent secrets with a copy button, their access and their
+  account. New: `GET /dashboard/attention` (ADR 093).
 - **First steps:** the dashboard of a new workspace says what's left to set up: a vault, a secret, someone
   to share it with. Hide it if you don't need it.
 - **Asking for a secret:** make a link that lets someone without an account put a secret in a vault, once.

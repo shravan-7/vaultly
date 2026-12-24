@@ -1,3 +1,5 @@
+import type { SecretType } from "./secret";
+
 /**
  * The dashboard's counts (Slice 7.5): each is the number the page it links
  * to shows the caller.
@@ -11,4 +13,38 @@ export interface DashboardSummary {
   requestsScope: "queue" | "mine";
   /** Null for a role that can't share. */
   activeShareLinks: number | null;
+}
+
+/** A secret that expires within 7 days, has expired, or is overdue to change. */
+export interface DueSecret {
+  id: string;
+  vaultId: string;
+  vaultName: string;
+  type: SecretType;
+  label: string;
+  expiresAt: string | null;
+  /** When its values should change; null without an interval. */
+  rotationDueAt: string | null;
+  /** The caller made it. */
+  mine: boolean;
+}
+
+/** What needs doing, and how the secrets are kept (ADR-093). */
+export interface DashboardAttention {
+  /** The first few; `dueTotal` says how many there are. */
+  due: DueSecret[];
+  dueTotal: number;
+  /** Who left while values they had are in use; null without the audit log. */
+  departures:
+    { userId: string; email: string; fullName: string; leftAt: string; toChange: number }[] | null;
+  upkeep: {
+    /** Secrets with an interval to change in, and those past it. */
+    reminded: number;
+    overdue: number;
+    /** Secrets that aren't notes, and those with an interval or an expiry. */
+    credentials: number;
+    planned: number;
+  };
+  /** When the caller last had values checked. */
+  healthCheckedAt: string | null;
 }

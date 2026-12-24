@@ -152,3 +152,101 @@ func TestDashboard_OutsiderRefused(t *testing.T) {
 	assert.NotEqual(t, http.StatusOK, res.statusCode)
 	assert.Contains(t, []int{http.StatusForbidden, http.StatusNotFound}, res.statusCode)
 }
+
+func (e *accessEnv) attention(t *testing.T, role string) dto.DashboardAttentionResponse {
+	t.Helper()
+	res := e.as(t, role, http.MethodGet, "/dashboard/attention", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var out dto.DashboardAttentionResponse
+	decodeData(t, res.body, &out)
+	return out
+}
+
+func dueLabels(a *dto.DashboardAttentionResponse) []string {
+	out := make([]string, len(a.Due))
+	for i := range a.Due {
+		out[i] = a.Due[i].Label
+	}
+	return out
+}
+
+// What needs doing: only in the vaults someone can open, the nearest to today
+// first, and their own first for those who don't run the workspace.
+func TestDashboardAttention_Due(t *testing.T) {
+	e := newAccessEnv(t)
+	owner := e.people["owner"].token
+	app.grantVault(t, owner, e.ws, e.vault, e.people["member"].id, nil)
+	assert.Empty(t, e.attention(t, "owner").Due)
+
+	add := func(role, label string, extra map[string]any) string {
+		body := map[string]any{"type": "password", "label": label, "fields": map[string]string{"password": "a-long-enough-one"}}
+		for k, v := range extra {
+			body[k] = v
+		}
+		res := e.as(t, role, http.MethodPost, "/vaults/"+e.vault+"/secrets", body)
+		require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+		var s dto.SecretResponse
+		decodeData(t, res.body, &s)
+		return s.ID
+	}
+	overdue := add("owner", "Overdue", map[string]any{"rotateEveryDays": 30})
+	_, err := app.pool.Exec(t.Context(), `UPDATE secrets SET rotated_at = now() - interval '31 days' WHERE id = $1`, overdue)
+	require.NoError(t, err)
+	inDays(t, add("owner", "Soon", nil), 3)
+	inDays(t, add("member", "Theirs", nil), 5)
+	inDays(t, add("owner", "Later", nil), 20)
+	add("owner", "On time", map[string]any{"rotateEveryDays": 30})
+	inDays(t, e.lockedSecret, 2)
+	res := e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/secrets", map[string]any{
+		"type": "secure_note", "label": "Note", "fields": map[string]string{"content": "not a credential"},
+	})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+
+	all := e.attention(t, "owner")
+	assert.Equal(t, []string{"Overdue", "Prod DB", "Soon", "Theirs"}, dueLabels(&all))
+	assert.Equal(t, 4, all.DueTotal)
+	assert.NotNil(t, all.Due[0].RotationDueAt)
+	assert.Nil(t, all.Due[0].ExpiresAt)
+	// The two the workspace starts with, and five of the six added.
+	assert.Equal(t, dto.SecretUpkeep{Reminded: 2, Overdue: 1, Credentials: 7, Planned: 6}, all.Upkeep)
+
+	theirs := e.attention(t, "member")
+	assert.Equal(t, []string{"Theirs", "Overdue", "Soon"}, dueLabels(&theirs), "not the vault they can't open")
+	assert.True(t, theirs.Due[0].Mine)
+	assert.False(t, theirs.Due[1].Mine)
+	assert.Nil(t, theirs.Departures, "the audit log isn't theirs to read")
+
+	viewer := e.attention(t, "viewer")
+	assert.Empty(t, viewer.Due)
+	assert.Equal(t, dto.SecretUpkeep{}, viewer.Upkeep)
+}
+
+// Someone who left is listed while a value they had is in use, and not if
+// they come back.
+func TestDashboardAttention_DeparturesAndHealth(t *testing.T) {
+	e := newAccessEnv(t)
+	member := e.people["member"]
+	app.grantVault(t, e.people["owner"].token, e.ws, e.vault, member.id, nil)
+	path := "/vaults/" + e.vault + "/secrets/" + e.secret
+	res := e.as(t, "member", http.MethodGet, path+"?reveal=true", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.Empty(t, e.attention(t, "admin").Departures, "they're still here")
+
+	for _, role := range []string{"member", "viewer"} { // the viewer knew nothing
+		res = e.as(t, "owner", http.MethodDelete, "/workspaces/"+e.ws+"/members/"+e.people[role].id, nil)
+		require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	}
+	left := e.attention(t, "admin").Departures
+	require.Len(t, left, 1)
+	assert.Equal(t, member.id, left[0].UserID)
+	assert.Equal(t, 1, left[0].ToChange)
+
+	e.patchSecret(t, e.secret, map[string]any{"fields": map[string]string{"password": "a-new-value"}})
+	assert.Equal(t, []dto.DepartureResponse{}, e.attention(t, "admin").Departures, "nothing left to change")
+
+	assert.Nil(t, e.attention(t, "admin").HealthCheckedAt)
+	res = e.as(t, "admin", http.MethodGet, "/secrets/health", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	assert.NotNil(t, e.attention(t, "admin").HealthCheckedAt)
+	assert.Nil(t, e.attention(t, "owner").HealthCheckedAt, "each person's own check")
+}

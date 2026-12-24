@@ -1062,6 +1062,54 @@ it links to shows the caller:
 }
 ```
 
+### GET /dashboard/attention
+
+**Role:** any member · **Header:** `X-Workspace-ID`
+
+What needs doing, and how the secrets are kept, in the vaults the caller can open (ADR-093):
+
+| Field | What it is |
+| --- | --- |
+| `due` | Up to 6 secrets that expire within 7 days, have expired, or are overdue to change, the nearest to today first. For members and viewers, the ones they made come first (`mine`). |
+| `dueTotal` | How many there are. |
+| `departures` | Up to 3 people who left in the last 90 days and knew values still in use: `toChange` counts them (`GET /audit-logs/known-secrets` lists them). `null` for roles without the audit log. |
+| `upkeep.reminded`, `upkeep.overdue` | Secrets with a reminder to change them, and those past it. |
+| `upkeep.credentials`, `upkeep.planned` | Secrets that aren't notes, and those of them with a reminder or an expiry. |
+| `healthCheckedAt` | When the caller last checked for weak and reused values; `null` for never. |
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "due": [
+      {
+        "id": "b1c2…",
+        "vaultId": "a0f1…",
+        "vaultName": "Payments",
+        "type": "api_key",
+        "label": "Stripe live key",
+        "expiresAt": "2026-12-26T09:00:00Z",
+        "rotationDueAt": null,
+        "mine": true
+      }
+    ],
+    "dueTotal": 1,
+    "departures": [
+      {
+        "userId": "c3d4…",
+        "email": "sam@example.com",
+        "fullName": "Sam Lee",
+        "leftAt": "2026-12-20T10:00:00Z",
+        "toChange": 4
+      }
+    ],
+    "upkeep": { "reminded": 40, "overdue": 3, "credentials": 120, "planned": 71 },
+    "healthCheckedAt": "2026-12-01T08:00:00Z"
+  }
+}
+```
+
 ---
 
 ## 7. Member & Invite Endpoints
