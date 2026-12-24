@@ -2457,7 +2457,7 @@ paths:
         - serviceToken: []
       parameters:
         - { name: search, in: query, schema: { type: string }, description: Case-insensitive substring of the name or description. }
-        - { name: sort, in: query, description: "`created`: the newest first.", schema: { type: string, enum: [name, created], default: name } }
+        - { name: sort, in: query, description: "`created`: the newest first. `changed`: the one whose secrets changed last. `expiring`: the most secrets that have expired or do within 7 days. With any of the four, your pinned vaults come first; left out, it is by name with the pinned ones in their places.", schema: { type: string, enum: [name, created, changed, expiring], default: name } }
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
@@ -2570,6 +2570,58 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/pin:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, description: Vault id., schema: { type: string, format: uuid } }
+    put:
+      tags: [Vaults]
+      operationId: pinVault
+      summary: Pin a vault
+      description: Keeps it at the top of your own list; at most 50 per workspace. No change if it is pinned.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: It is pinned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: "You have 50 pinned vaults.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Vaults]
+      operationId: unpinVault
+      summary: Unpin a vault
+      description: No change if it is not pinned.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: It is not pinned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/vaults/{id}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6342,6 +6394,10 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        pinned: { type: boolean, description: "You pinned it. This and the next three are only in `GET /vaults`, and absent when access is `none`." }
+        peopleCount: { type: integer, description: How many people can open it. Owners and admins only. }
+        expiringCount: { type: integer, description: Its secrets that have expired or do within 7 days. }
+        changedAt: { type: string, format: date-time, description: When one of its secrets last changed. Absent without any. }
         deletedAt: { type: string, format: date-time, description: "Only in `GET /vaults/deleted`." }
     AccessRequestStatus: { type: string, enum: [pending, approved, rejected, withdrawn, expired] }
     ImportRequest:

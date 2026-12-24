@@ -34,6 +34,12 @@ type VaultResponse struct {
 	CreatedBy       string  `json:"createdBy"`
 	CreatedAt       string  `json:"createdAt"`
 	UpdatedAt       string  `json:"updatedAt"`
+	// Pinned, PeopleCount, ExpiringCount and ChangedAt are set in GET /vaults
+	// only (ADR-096); PeopleCount for owners and admins.
+	Pinned        *bool   `json:"pinned,omitempty"`
+	PeopleCount   *int    `json:"peopleCount,omitempty"`
+	ExpiringCount *int    `json:"expiringCount,omitempty"`
+	ChangedAt     *string `json:"changedAt,omitempty"`
 	// DeletedAt is set in GET /vaults/deleted only.
 	DeletedAt *string `json:"deletedAt,omitempty"`
 }

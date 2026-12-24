@@ -3,20 +3,24 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, Plus, Search, Vault as VaultIcon } from "lucide-react";
+import { Lock, Pin, Plus, Search, Vault as VaultIcon } from "lucide-react";
 import {
   EmptyState,
   Kbd,
   LoadError,
+  Mark,
   PageHeader,
   buttonStyles,
   fieldStyles,
+  toast,
 } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { accessEnds, useNow } from "@/lib/access/expiry";
-import { formatDate } from "@/lib/format";
+import { useUrlState } from "@/hooks/use-url-state";
+import { getErrorMessage } from "@/lib/api-errors";
+import { count, relativeDays } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
-import { useVaultsPages } from "@/lib/vaults/hooks";
+import { usePinVault, useVaultsPages } from "@/lib/vaults/hooks";
 import type { VaultSort } from "@/services/vaults";
 import type { Vault, Workspace } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
@@ -26,8 +30,8 @@ import { Loading } from "@/components/app/loading";
 /**
  * VaultsView - the current workspace's vaults
  *
- * A searchable ledger: color, name and description, live secret count, and
- * when the vault was made. Each row opens the vault. `?new=1` opens the
+ * A searchable list: what each holds, who can open it, what's expiring and
+ * when it last changed, with your pinned vaults first. Each row opens the vault. `?new=1` opens the
  * create dialog (the palette and the switcher link here).
  */
 export function VaultsView() {
@@ -77,6 +81,16 @@ export function VaultsView() {
   );
 }
 
+const SORTS: { value: VaultSort; label: string }[] = [
+  { value: "name", label: "Name" },
+  { value: "changed", label: "Last changed" },
+  { value: "expiring", label: "Most expiring" },
+  { value: "created", label: "Newest first" },
+];
+const parseSort = (params: URLSearchParams): VaultSort =>
+  SORTS.find((o) => o.value === params.get("sort"))?.value ?? "name";
+const serializeSort = (sort: VaultSort) => new URLSearchParams(sort === "name" ? {} : { sort });
+
 function VaultList({
   workspace,
   onCreate,
@@ -85,7 +99,7 @@ function VaultList({
   onCreate: (() => void) | undefined;
 }) {
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<VaultSort>("name");
+  const [sort, setSort] = useUrlState(parseSort, serializeSort);
   const deferredSearch = useDeferredValue(search.trim());
   const {
     data,
@@ -167,8 +181,11 @@ function VaultList({
           onChange={(event) => setSort(event.target.value as VaultSort)}
           className={`${fieldStyles} w-auto!`}
         >
-          <option value="name">Name</option>
-          <option value="created">Newest first</option>
+          {SORTS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -195,24 +212,7 @@ function VaultList({
           }`}
         >
           {vaults.map((vault) => (
-            <li key={vault.id}>
-              {vault.access === "none" ? (
-                // Opens the locked page, where access can be requested.
-                <Link
-                  href={`/vaults/${vault.id}`}
-                  className="hover:bg-muted flex items-center gap-4 px-4 py-4 -outline-offset-2 transition-colors sm:px-5"
-                >
-                  <VaultRowBody vault={vault} />
-                </Link>
-              ) : (
-                <Link
-                  href={`/vaults/${vault.id}`}
-                  className="hover:bg-muted group flex items-center gap-4 px-4 py-4 -outline-offset-2 transition-colors sm:px-5"
-                >
-                  <VaultRowBody vault={vault} />
-                </Link>
-              )}
-            </li>
+            <VaultRow key={vault.id} vault={vault} />
           ))}
         </ul>
       )}
@@ -252,25 +252,30 @@ function accessTone(expiresAt: string, now: number): "warning" | "error" | "quie
 }
 
 /**
- * One vault row. A locked vault (no access, Slice 3.1) shows its name and a
- * lock instead of its contents; a time-limited grant says until when.
+ * One vault. What it holds, who can open it (for owners and admins) and when
+ * it last changed; a time-limited grant says until when. A locked vault (no
+ * access, Slice 3.1) shows its name and a lock, and leads to asking for it.
  */
-function VaultRowBody({ vault }: { vault: Vault }) {
+function VaultRow({ vault }: { vault: Vault }) {
   const locked = vault.access === "none";
   const now = useNow();
+  const expiring = vault.expiringCount ?? 0;
   return (
-    <>
+    <li className="hover:bg-muted relative flex items-center gap-4 px-4 py-4 transition-colors sm:px-5">
       <VaultSwatch color={vault.color} size="lg" />
-      <span className="min-w-0 flex-1">
-        <span className="text-foreground block truncate text-[14px] font-medium">{vault.name}</span>
+      <div className="min-w-0 flex-1">
+        <Link
+          href={`/vaults/${vault.id}`}
+          className="text-foreground block truncate text-[14px] font-medium after:absolute after:inset-0"
+        >
+          {vault.name}
+        </Link>
         {vault.description && (
-          <span className="text-muted-foreground mt-0.5 block truncate text-[13px]">
-            {vault.description}
-          </span>
+          <p className="text-muted-foreground mt-0.5 truncate text-[13px]">{vault.description}</p>
         )}
         {vault.access === "granted" && vault.accessExpiresAt && (
-          <span
-            className={`mt-0.5 block font-mono text-[13px] tabular-nums ${
+          <p
+            className={`mt-0.5 text-[13px] ${
               accessTone(vault.accessExpiresAt, now) === "warning"
                 ? "text-warning"
                 : accessTone(vault.accessExpiresAt, now) === "error"
@@ -279,22 +284,73 @@ function VaultRowBody({ vault }: { vault: Vault }) {
             }`}
           >
             {accessEndsLabelPhrase(vault.accessExpiresAt, now)}
-          </span>
+          </p>
         )}
-      </span>
+        {/* On a phone the columns don't fit beside the name. */}
+        {!locked && (
+          <p className="text-faint mt-1 text-[13px] sm:hidden">
+            {count(vault.secretCount ?? 0, "secret")}
+            {vault.peopleCount !== undefined &&
+              ` · ${count(vault.peopleCount, "person", "people")}`}
+            {expiring > 0 && <span className="text-warning"> · {expiring} expiring</span>}
+          </p>
+        )}
+      </div>
       {locked ? (
         <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-[13px]">
           <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
           No access · request
         </span>
       ) : (
-        <span className="text-foreground shrink-0 text-right font-mono text-[13px] tabular-nums">
-          {vault.secretCount ?? 0} {vault.secretCount === 1 ? "secret" : "secrets"}
-        </span>
+        <>
+          {expiring > 0 && (
+            <span className="max-sm:hidden">
+              <Mark tone="warning">{`${expiring} expiring`}</Mark>
+            </span>
+          )}
+          <span className="text-foreground w-20 shrink-0 text-right text-[13px] tabular-nums max-sm:hidden">
+            {count(vault.secretCount ?? 0, "secret")}
+          </span>
+          {vault.peopleCount !== undefined && (
+            <span className="text-muted-foreground w-20 shrink-0 text-right text-[13px] tabular-nums max-sm:hidden">
+              {count(vault.peopleCount, "person", "people")}
+            </span>
+          )}
+          <span className="text-faint w-36 shrink-0 text-right text-[13px] max-lg:hidden">
+            {vault.changedAt ? `changed ${relativeDays(vault.changedAt)}` : ""}
+          </span>
+          <PinButton vault={vault} />
+        </>
       )}
-      <span className="text-faint hidden w-28 shrink-0 text-right font-mono text-[13px] tabular-nums sm:block">
-        {formatDate(vault.createdAt)}
-      </span>
-    </>
+    </li>
+  );
+}
+
+/** Keeps a vault at the top of your own list. Above the row's link. */
+function PinButton({ vault }: { vault: Vault }) {
+  const pin = usePinVault();
+  const pinned = vault.pinned === true;
+  return (
+    <button
+      type="button"
+      aria-pressed={pinned}
+      aria-label={`Pin ${vault.name}`}
+      title={pinned ? "Unpin" : "Pin to the top of your list"}
+      disabled={pin.isPending}
+      onClick={() =>
+        pin.mutate(
+          { id: vault.id, pinned: !pinned },
+          { onError: (err) => toast.error("Couldn't change your pins", getErrorMessage(err)) },
+        )
+      }
+      className="text-faint hover:text-foreground hover:bg-background relative z-10 -mr-2 flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors"
+    >
+      <Pin
+        size={14}
+        strokeWidth={1.75}
+        aria-hidden="true"
+        className={pinned ? "text-sage fill-current" : ""}
+      />
+    </button>
   );
 }

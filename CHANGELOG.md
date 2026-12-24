@@ -38,6 +38,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- The vault list shows how many people can open each vault (to owners and admins), how many of its
+  secrets are expiring, and when it last changed, and sorts by them. Pin the vaults you use to keep them
+  first. Migration 000067.
 - A Secrets page lists what you can open in every vault, with the filters and sorting of a vault's own
   list, one vault or your favorites. Secrets can be starred from any list. `GET /secrets/search` takes
   `vaultId` and `favorites`.

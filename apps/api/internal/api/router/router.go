@@ -726,6 +726,9 @@ func mountVaultManagement(r chi.Router, h *Handlers, reverified func(http.Handle
 	// The vaults in the trash, and out of it again (ADR-085).
 	r.Get("/deleted", h.Vault.Deleted)
 	r.Post("/{id}/restore", h.Vault.Restore)
+	// Your own pinned vaults (ADR-096).
+	r.Put("/{id}/pin", h.Vault.Pin)
+	r.Delete("/{id}/pin", h.Vault.Unpin)
 
 	// Who can open the vault (Slice 3.1, ADR-044): owners and admins.
 	r.Get("/{id}/access", h.Access.List)

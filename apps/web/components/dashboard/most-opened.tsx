@@ -61,7 +61,7 @@ export function VaultReach({ className }: { className?: string }) {
     <Card
       title="Who can open what"
       hint={data ? reachHint(data) : "Vaults the most people can open"}
-      aside={<CardLink href="/vault-access">Review access</CardLink>}
+      aside={<CardLink href="/access">Review access</CardLink>}
       {...(className ? { className } : {})}
     >
       {isLoadingError ? (

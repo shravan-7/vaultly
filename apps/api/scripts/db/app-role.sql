@@ -87,6 +87,10 @@ BEGIN
     IF to_regclass('public.secret_favorites') IS NOT NULL THEN
         GRANT DELETE ON secret_favorites TO vaultly_app;
     END IF;
+    -- Pinned vaults (ADR-096), the same.
+    IF to_regclass('public.vault_pins') IS NOT NULL THEN
+        GRANT DELETE ON vault_pins TO vaultly_app;
+    END IF;
     -- Secret requests (ADR-092) are purged 30 days after they end.
     IF to_regclass('public.secret_requests') IS NOT NULL THEN
         GRANT DELETE ON secret_requests TO vaultly_app;

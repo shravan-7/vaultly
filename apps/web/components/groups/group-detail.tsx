@@ -16,14 +16,14 @@ import {
 import { Loading } from "@/components/app/loading";
 import { RequirePermission } from "@/components/app/require-permission";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
-import { formatDate } from "@/lib/format";
+import { count, formatDate } from "@/lib/format";
 import { useGroup, useGroupActions } from "@/lib/groups/hooks";
 import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import { useAllVaults } from "@/lib/vaults/hooks";
 import type { GroupDetail } from "@/types";
 import { GroupNameDialog } from "./group-name-dialog";
-import { GROUP_MANAGERS, count } from "./groups-view";
+import { GROUP_MANAGERS } from "./groups-view";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 

@@ -89,6 +89,19 @@ function useInvalidateVaults() {
   };
 }
 
+export function usePinVault() {
+  const queryClient = useQueryClient();
+  const { current } = useCurrentWorkspace();
+  return useMutation({
+    mutationFn: ({ id, pinned }: { id: string; pinned: boolean }) =>
+      vaultService.setPin(id, pinned),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: workspaceScopedKey(current?.id, "vaults", "pages"),
+      }),
+  });
+}
+
 export function useCreateVault() {
   const invalidate = useInvalidateVaults();
   return useMutation({

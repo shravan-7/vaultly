@@ -44,7 +44,7 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   // The list shows it with its secret count; a second vault, then search.
   await page.getByRole("link", { name: "Vaults" }).first().click();
   await page.waitForURL(/\/vaults$/);
-  await expect(page.getByRole("link", { name: /Prod.*0 secrets/ })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Prod" })).toContainText("0 secrets");
   await page.getByRole("button", { name: "New vault" }).click();
   await page.getByRole("dialog", { name: "New vault" }).getByLabel("Name").fill("Staging");
   await page.getByRole("button", { name: "Create vault" }).click();

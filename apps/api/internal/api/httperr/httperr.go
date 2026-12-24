@@ -526,6 +526,9 @@ func fromSavedFilterError(err error) *apperrors.AppError {
 		return apperrors.NotFound("Saved filter not found.")
 	case errors.Is(err, service.ErrSavedFilterExists):
 		return apperrors.Conflict("You already have a saved filter with this name here.")
+	case errors.Is(err, service.ErrVaultPinLimit):
+		return apperrors.New(apperrors.ErrValidation,
+			fmt.Sprintf("You can pin %d vaults per workspace. Unpin one first.", service.VaultPinLimit), http.StatusUnprocessableEntity)
 	case errors.Is(err, service.ErrFavoriteLimit):
 		return apperrors.New(apperrors.ErrValidation,
 			fmt.Sprintf("You can have %d favorites per workspace. Remove one first.", service.FavoriteLimit), http.StatusUnprocessableEntity)

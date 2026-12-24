@@ -24,6 +24,14 @@ export interface Vault {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /** This and the next three are only in the list, and only for a vault you can open. */
+  pinned?: boolean;
+  /** How many people can open it; owners and admins only. */
+  peopleCount?: number;
+  /** Its secrets that have expired, or do within 7 days. */
+  expiringCount?: number;
+  /** When one of its secrets last changed; absent without any. */
+  changedAt?: string;
   /** When it was deleted; only while it's in the trash. */
   deletedAt?: string;
 }

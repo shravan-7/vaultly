@@ -119,6 +119,11 @@ func (s *savedFilterStore) DeleteAllFor(ctx context.Context, workspaceID, userID
 	}); err != nil {
 		return 0, err
 	}
+	if err := q.DeleteUserVaultPins(ctx, sqlc.DeleteUserVaultPinsParams{
+		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+	}); err != nil {
+		return 0, err
+	}
 	n, err := q.DeleteUserSavedFilters(ctx, sqlc.DeleteUserSavedFiltersParams{
 		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
 	})

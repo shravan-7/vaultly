@@ -22,6 +22,8 @@ type Querier interface {
 	// Favorites and what someone opened last (ADR-091): only secrets in vaults
 	// they can open now, and not in the trash.
 	AddSecretFavorite(ctx context.Context, arg AddSecretFavoriteParams) (AddSecretFavoriteRow, error)
+	// Pinned vaults (ADR-096): private to the person, and only what they can open.
+	AddVaultPin(ctx context.Context, arg AddVaultPinParams) (AddVaultPinRow, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	// Only into a live workspace, holding it (FOR SHARE) until the transaction
@@ -199,6 +201,7 @@ type Querier interface {
 	// A person leaving or removed from a workspace takes their filters with them.
 	DeleteUserSavedFilters(ctx context.Context, arg DeleteUserSavedFiltersParams) (int64, error)
 	DeleteUserSecretFavorites(ctx context.Context, arg DeleteUserSecretFavoritesParams) (int64, error)
+	DeleteUserVaultPins(ctx context.Context, arg DeleteUserVaultPinsParams) error
 	DeleteVaultExport(ctx context.Context, id pgtype.UUID) error
 	// A person leaving or removed from a workspace.
 	DeleteWorkspaceNotifications(ctx context.Context, arg DeleteWorkspaceNotificationsParams) error
@@ -477,11 +480,16 @@ type Querier interface {
 	// How many can open each vault, the most first: whoever runs the workspace,
 	// and everyone with a live grant of their own or through a group.
 	ListVaultReach(ctx context.Context, arg ListVaultReachParams) ([]ListVaultReachRow, error)
-	// One page of live vaults, alphabetical or newest first, optionally filtered by a
-	// case-insensitive substring of the name or description. total_count is the
-	// whole filtered set's size, for pagination meta. Every vault is listed;
-	// can_open and the user's grant expiry say what they may do with it, and the
-	// service hides a locked vault's secret count (ADR-044).
+	// One page of live vaults, optionally filtered by a case-insensitive substring
+	// of the name or description. total_count is the whole filtered set's size,
+	// for pagination meta. Every vault is listed; can_open and the user's grant
+	// expiry say what they may do with it. What a vault holds is read only when
+	// they can open it, so neither the counts nor the order give a locked one
+	// away (ADR-044, ADR-096). With a sort asked for, their pins come first.
+	//
+	// The page is chosen first and described after: counting the secrets of every
+	// vault for each request took ten times as long on 500 vaults. Only a sort by
+	// what they hold reads them all, in one pass.
 	ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]WebhookDelivery, error)
 	// A workspace's webhooks, by name, with how the newest delivery went.
@@ -657,6 +665,7 @@ type Querier interface {
 	RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberParams) (int64, error)
 	RemoveGroupVault(ctx context.Context, arg RemoveGroupVaultParams) (int64, error)
 	RemoveSecretFavorite(ctx context.Context, arg RemoveSecretFavoriteParams) error
+	RemoveVaultPin(ctx context.Context, arg RemoveVaultPinParams) error
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
 	RenameGroup(ctx context.Context, arg RenameGroupParams) error

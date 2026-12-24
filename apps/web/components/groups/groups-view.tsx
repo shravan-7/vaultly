@@ -7,13 +7,12 @@ import { UsersRound } from "lucide-react";
 import { EmptyState, LoadError, buttonStyles, toast } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { RequirePermission } from "@/components/app/require-permission";
+import { count } from "@/lib/format";
 import { useGroupActions, useGroups } from "@/lib/groups/hooks";
 import type { Group } from "@/types";
 import { GroupNameDialog } from "./group-name-dialog";
 
 export const GROUP_MANAGERS = "admins and the owner";
-
-export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * GroupsView - people who get the same vaults (ADR-090)

@@ -35,7 +35,7 @@ test("a member requests a vault, an admin approves it for a day, and the member 
   const memberPage = await context.newPage();
   await signInForFeatureTest(memberPage, member);
   await memberPage.goto("/vaults");
-  await memberPage.getByRole("link", { name: "Production No access" }).click();
+  await memberPage.getByRole("link", { name: "Production" }).click();
   await expect(memberPage.getByText("You don't have access to Production")).toBeVisible();
   await memberPage.getByRole("button", { name: "Request access" }).click();
   const ask = memberPage.getByRole("dialog");

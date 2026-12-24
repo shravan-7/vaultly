@@ -791,6 +791,23 @@ At most 50 per person per workspace. Removing a member deletes theirs. What
 someone opened last isn't stored apart: it's read from their own `secret.viewed`
 entries in `audit_logs`, which `audit_logs_opened_idx` (000062) serves.
 
+### 4.11c-2 vault_pins
+
+The vaults someone keeps at the top of their list (ADR-096), private to them. Built like
+`secret_favorites`: at most 50 per person per workspace, and removing a member deletes theirs.
+
+```sql
+-- 000067_vault_pins.up.sql
+CREATE TABLE vault_pins (
+    workspace_id UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    vault_id     UUID        NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, vault_id)
+);
+CREATE INDEX vault_pins_vault_idx ON vault_pins (vault_id);
+```
+
 ### 4.11d secret_requests
 
 Links for someone without an account to send a secret with (ADR-092).
