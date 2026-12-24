@@ -28,6 +28,8 @@ export interface GrantFilters {
   expiring?: string | undefined;
 }
 
+export type GrantSort = "vault" | "person";
+
 const params = (f: GrantFilters) => ({
   vaultId: f.vaultId || undefined,
   userId: f.userId || undefined,
@@ -39,14 +41,27 @@ export const vaultAccessService = {
   /** Owners and admins: every live grant, filtered and paged. */
   async overview(
     filters: GrantFilters,
-    page = 1,
-    perPage = 50,
+    sort: GrantSort,
+    page: number,
   ): Promise<VaultAccessOverview & { meta: PageMeta }> {
     const response = await apiClient.get<ApiResponse<VaultAccessOverview> & { meta: PageMeta }>(
       "/vault-access",
-      { params: { ...params(filters), page, perPage } },
+      { params: { ...params(filters), sort, page, perPage: 100 } },
     );
     return { ...(response.data.data as VaultAccessOverview), meta: response.data.meta };
+  },
+
+  /** Every person gets every vault. Counted in pairs; those who could open one already are left alone. */
+  async grantMany(
+    userIds: string[],
+    vaultIds: string[],
+    expiresAt: string | null,
+  ): Promise<{ granted: number; already: number }> {
+    const response = await apiClient.post<ApiResponse<{ granted: number; already: number }>>(
+      "/vault-access",
+      { userIds, vaultIds, expiresAt },
+    );
+    return response.data.data as { granted: number; already: number };
   },
 
   /** What the caller can open. */

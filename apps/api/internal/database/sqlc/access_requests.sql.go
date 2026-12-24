@@ -221,14 +221,16 @@ WHERE r.workspace_id = $1
   AND (r.status <> 'pending' OR EXISTS (
         SELECT 1 FROM workspace_memberships m
         WHERE m.workspace_id = r.workspace_id AND m.user_id = r.requester_id AND m.removed_at IS NULL))
-ORDER BY (r.status = 'pending') DESC, r.created_at DESC, r.id
-LIMIT $5 OFFSET $4
+  AND (NOT $4::bool OR r.reviewed_at IS NOT NULL)
+ORDER BY (r.status = 'pending') DESC, CASE WHEN $4::bool THEN r.reviewed_at END DESC, r.created_at DESC, r.id
+LIMIT $6 OFFSET $5
 `
 
 type ListAccessRequestsParams struct {
 	WorkspaceID pgtype.UUID             `json:"workspace_id"`
 	RequesterID pgtype.UUID             `json:"requester_id"`
 	Status      NullAccessRequestStatus `json:"status"`
+	Decided     bool                    `json:"decided"`
 	PageOffset  int32                   `json:"page_offset"`
 	PageLimit   int32                   `json:"page_limit"`
 }
@@ -255,12 +257,14 @@ type ListAccessRequestsRow struct {
 
 // A workspace's requests, pending first, then newest first. requester_id
 // narrows it to one person's; status to one status. A pending request from
-// someone no longer a member is left out: nobody can act on it.
+// someone no longer a member is left out: nobody can act on it. decided
+// keeps those an owner or admin has decided on, the last decision first.
 func (q *Queries) ListAccessRequests(ctx context.Context, arg ListAccessRequestsParams) ([]ListAccessRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listAccessRequests,
 		arg.WorkspaceID,
 		arg.RequesterID,
 		arg.Status,
+		arg.Decided,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

@@ -345,8 +345,10 @@ WHERE g.workspace_id = $1
   AND ($3::uuid IS NULL OR g.user_id = $3::uuid)
   AND ($4::timestamptz IS NULL
        OR (g.expires_at IS NOT NULL AND g.expires_at <= $4::timestamptz))
-ORDER BY lower(v.name), v.id, lower(u.full_name), u.email, g.id
-LIMIT $6 OFFSET $5
+ORDER BY CASE WHEN $5::bool THEN lower(COALESCE(NULLIF(u.full_name, ''), u.email)) ELSE lower(v.name) END,
+         CASE WHEN $5::bool THEN u.id ELSE v.id END,
+         lower(v.name), v.id, lower(u.full_name), u.email, g.id
+LIMIT $7 OFFSET $6
 `
 
 type ListWorkspaceVaultGrantsParams struct {
@@ -354,6 +356,7 @@ type ListWorkspaceVaultGrantsParams struct {
 	VaultID        pgtype.UUID        `json:"vault_id"`
 	UserID         pgtype.UUID        `json:"user_id"`
 	ExpiringBefore pgtype.Timestamptz `json:"expiring_before"`
+	ByPerson       bool               `json:"by_person"`
 	PageOffset     int32              `json:"page_offset"`
 	PageLimit      int32              `json:"page_limit"`
 }
@@ -377,7 +380,7 @@ type ListWorkspaceVaultGrantsRow struct {
 }
 
 // The access overview (Slice 3.4): live grants of live members to live
-// vaults, by vault then person. Optional filters: one vault, one person,
+// vaults, by vault then person, or the other way around with by_person. Optional filters: one vault, one person,
 // and grants ending before expiring_before.
 func (q *Queries) ListWorkspaceVaultGrants(ctx context.Context, arg ListWorkspaceVaultGrantsParams) ([]ListWorkspaceVaultGrantsRow, error) {
 	rows, err := q.db.Query(ctx, listWorkspaceVaultGrants,
@@ -385,6 +388,7 @@ func (q *Queries) ListWorkspaceVaultGrants(ctx context.Context, arg ListWorkspac
 		arg.VaultID,
 		arg.UserID,
 		arg.ExpiringBefore,
+		arg.ByPerson,
 		arg.PageOffset,
 		arg.PageLimit,
 	)

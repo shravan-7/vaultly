@@ -16,7 +16,8 @@ import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useAccessRequests, useWithdrawRequest } from "@/lib/access/hooks";
-import { formatDateTime, relativeDays } from "@/lib/format";
+import { useNameOf, withEmail } from "@/lib/audit/hooks";
+import { formatDate, formatDateTime, relativeDays } from "@/lib/format";
 import { can } from "@/lib/workspace/permissions";
 import type { AccessRequest, AccessRequestStatus } from "@/services/access-requests";
 import type { Workspace } from "@/types";
@@ -42,6 +43,7 @@ export function AccessRequestsView() {
             />
             {can(workspace.role, "manage_vault_access") && <RequestQueue workspace={workspace} />}
             <MyRequests />
+            {can(workspace.role, "manage_vault_access") && <Decisions />}
           </>
         )}
       </WorkspaceGate>
@@ -139,12 +141,73 @@ function PendingRow({ request: r }: { request: AccessRequest }) {
   );
 }
 
+/** What the owner and admins decided: who, when and why. */
+function Decisions() {
+  const decided = useAccessRequests({ decided: true, perPage: 20 });
+  const nameOf = useNameOf();
+  if (decided.isPending || (decided.data && decided.data.length === 0)) return null;
+  return (
+    <section aria-labelledby="decisions" className="mt-10">
+      <h2 id="decisions" className="text-foreground text-[15px] font-semibold">
+        Decisions
+      </h2>
+      <div className="mt-3">
+        {decided.isLoadingError ? (
+          <LoadError what="the decisions" onRetry={() => void decided.refetch()} />
+        ) : (
+          <>
+            <ul
+              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
+              aria-label="Decisions"
+            >
+              {decided.data?.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="text-foreground text-[14px]">
+                      <span className="font-medium">{requesterName(r)}</span>{" "}
+                      <span className="text-muted-foreground">asked for</span>{" "}
+                      <span className="font-medium">{r.vaultName}</span>
+                    </p>
+                    <p className="text-muted-foreground mt-0.5 text-[13px]">
+                      {STATUS_LABEL[r.status === "rejected" ? "rejected" : "approved"]} by{" "}
+                      {withEmail(
+                        nameOf(r.reviewedBy, r.reviewerEmail || "someone"),
+                        r.reviewerEmail ?? "",
+                      )}
+                      {r.reviewedAt && `, ${formatDate(r.reviewedAt)}`}
+                      {r.rejectionReason && `: “${r.rejectionReason}”`}
+                      {r.status === "approved" &&
+                        (r.grantExpiresAt
+                          ? `, until ${formatDateTime(r.grantExpiresAt)}`
+                          : ", for good")}
+                    </p>
+                  </div>
+                  <StatusMark status={r.status} />
+                </li>
+              ))}
+            </ul>
+            <ShowMore query={decided} />
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function StatusMark({ status }: { status: AccessRequestStatus }) {
+  return (
+    <Mark tone={status === "approved" ? "sage" : status === "rejected" ? "error" : "quiet"}>
+      {STATUS_LABEL[status]}
+    </Mark>
+  );
+}
+
 const STATUS_LABEL: Record<AccessRequestStatus, string> = {
   pending: "Pending",
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
-  expired: "Expired",
+  expired: "Ended",
 };
 
 function MyRequests() {
@@ -182,13 +245,7 @@ function MyRequests() {
                       {describeMine(r)} · asked {relativeDays(r.createdAt)}
                     </p>
                   </div>
-                  <Mark
-                    tone={
-                      r.status === "approved" ? "sage" : r.status === "rejected" ? "error" : "quiet"
-                    }
-                  >
-                    {STATUS_LABEL[r.status]}
-                  </Mark>
+                  <StatusMark status={r.status} />
                   {r.status === "pending" && (
                     <button
                       type="button"

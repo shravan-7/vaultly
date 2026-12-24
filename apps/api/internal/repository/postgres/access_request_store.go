@@ -119,6 +119,7 @@ func (s *accessRequestStore) List(ctx context.Context, workspaceID uuid.UUID, f 
 	params := sqlc.ListAccessRequestsParams{
 		WorkspaceID: toPgUUID(workspaceID),
 		RequesterID: optUUID(f.RequesterID),
+		Decided:     f.Decided,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	}

@@ -45,7 +45,7 @@ test("an owner creates a service account whose token reads only what it's grante
   await page.waitForURL("**/settings/service-accounts/*");
   // Exact: the toast that says it was created is a heading too.
   await expect(page.getByRole("heading", { name: "CI deploy", exact: true })).toBeVisible();
-  await expect(page.getByText("It can't open any vault yet.")).toBeVisible();
+  await expect(page.getByText(/can't open any vault yet/)).toBeVisible();
 
   // A token needs a recent "Confirm it's you"; its value is shown once.
   await page.getByRole("button", { name: "New token" }).click();
@@ -69,29 +69,29 @@ test("an owner creates a service account whose token reads only what it's grante
   });
   expect(before.status()).toBe(403);
 
-  // The owner grants it the vault from the vault's Access panel, after
-  // /access has filled the same grantee list (one cache entry, one shape).
-  await page.goto("/access");
-  await expect(page.getByLabel("Who")).toContainText("CI deploy");
+  // The owner grants it the vault from the vault's Access panel.
   await page.goto(`/vaults/${vault}?tab=access`);
   const panel = page.getByRole("region", { name: "Access" });
   await panel.getByRole("button", { name: "Grant access" }).click();
   const grant = page.getByRole("dialog");
-  await grant.getByLabel("Who").selectOption({ label: "CI deploy (service account) · reader" });
+  await grant.getByRole("checkbox", { name: /CI deploy/ }).check();
   await grant.getByRole("button", { name: "Grant access" }).click();
   await expect(page.getByText("Access granted")).toBeVisible();
   await expect(panel.getByRole("listitem").filter({ hasText: "CI deploy" })).toContainText(
     "service account",
   );
 
-  // The account's page links to its grants in /access, filtered to it.
+  // The account's page lists it, and can take it back and give it again.
   await page.goto("/settings/service-accounts");
   await page.getByRole("link", { name: "CI deploy" }).click();
-  await page.getByRole("link", { name: "vault access" }).click();
-  await expect(page.getByLabel("Who")).toHaveValue(/[0-9a-f-]{36}/);
-  await expect(page.getByLabel("Who").locator("option:checked")).toHaveText(
-    "CI deploy (service account)",
-  );
+  const vaults = page.getByRole("list", { name: "Vaults it can open" });
+  await vaults.getByRole("button", { name: /^Revoke/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Revoke access" }).click();
+  await expect(page.getByText(/can't open any vault yet/)).toBeVisible();
+  await page.getByRole("button", { name: "Grant access" }).click();
+  await grant.getByRole("checkbox").first().check();
+  await grant.getByRole("button", { name: "Grant access" }).click();
+  await expect(vaults.getByRole("listitem")).toHaveCount(1);
 
   // Now it reads the secret, or one field of it.
   const field = await request.get(`${API_BASE}/vaults/${vault}/secrets/${secret}?field=password`, {

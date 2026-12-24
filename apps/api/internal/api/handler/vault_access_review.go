@@ -38,7 +38,7 @@ func toGrantOverviewResponse(g *service.GrantOverview) dto.GrantOverviewResponse
 	return out
 }
 
-// grantFilter parses ?vaultId=&userId=&expiring=7d; writes a 400 on a
+// grantFilter parses ?vaultId=&userId=&expiring=7d&sort=person; writes a 400 on a
 // malformed value.
 func grantFilter(w http.ResponseWriter, q url.Values) (*service.GrantFilter, bool) {
 	f := &service.GrantFilter{}
@@ -60,6 +60,14 @@ func grantFilter(w http.ResponseWriter, q url.Values) (*service.GrantFilter, boo
 		}
 		before := time.Now().Add(time.Duration(days) * 24 * time.Hour)
 		f.ExpiringBefore = &before
+	}
+	switch q.Get("sort") {
+	case "", "vault":
+	case "person":
+		f.ByPerson = true
+	default:
+		response.Error(w, apperrors.ValidationError("sort must be vault or person.", "sort"))
+		return nil, false
 	}
 	return f, true
 }

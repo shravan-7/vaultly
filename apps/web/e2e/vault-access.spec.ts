@@ -52,7 +52,7 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   await expect(panel.getByText("Full access")).toHaveCount(2); // the owner and the admin
   await panel.getByRole("button", { name: "Grant access" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Who").selectOption({ label: `E2E User (${member}) · member` });
+  await dialog.getByRole("checkbox", { name: new RegExp(member) }).check();
   await dialog.getByLabel("For").selectOption("1d");
   await dialog.getByRole("button", { name: "Grant access" }).click();
   await expect(page.getByText("Access granted")).toBeVisible();
@@ -60,7 +60,7 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   await expect(row).toContainText("Access until");
 
   // Then extends it to 30 days (Slice 3.3).
-  await row.getByRole("button", { name: /^Extend/ }).click();
+  await row.getByRole("button", { name: /^Change/ }).click();
   const extend = page.getByRole("dialog");
   await extend.getByLabel("Access for").selectOption("30d");
   await extend.getByRole("button", { name: "Save" }).click();

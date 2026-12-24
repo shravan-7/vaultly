@@ -51,6 +51,20 @@ type GrantVaultAccessRequest struct {
 	ExpiresAt *time.Time `json:"expiresAt"`
 }
 
+// GrantManyRequest is the POST /vault-access body: every person gets every
+// vault, until ExpiresAt or (null) permanently.
+type GrantManyRequest struct {
+	UserIDs   []string   `json:"userIds" validate:"required,min=1,max=50,dive,uuid"`
+	VaultIDs  []string   `json:"vaultIds" validate:"required,min=1,max=20,dive,uuid"`
+	ExpiresAt *time.Time `json:"expiresAt"`
+}
+
+// GrantManyResponse counts pairs of a person and a vault.
+type GrantManyResponse struct {
+	Granted int `json:"granted"`
+	Already int `json:"already"`
+}
+
 // ChangeVaultAccessRequest is the PATCH /vaults/{id}/access/{userId} body
 // (Slice 3.3). ExpiresAt is required: a time extends or shortens the grant,
 // null makes it permanent.

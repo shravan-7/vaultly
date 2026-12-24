@@ -2679,7 +2679,8 @@ time-limited approval whose grant ran out, Slice 3.3).
 
 **Role:** any member (`view`)
 
-**Query params:** `status`, `mine=true`, `page`, `perPage`
+**Query params:** `status`, `decided=true` (only those approved or rejected,
+the last decision first), `mine=true`, `page`, `perPage`
 
 Owners and admins see the workspace's requests; everyone else (or anyone
 with `mine=true`) sees only their own. Pending first, then newest first. A
@@ -2782,7 +2783,8 @@ live vaults), ordered by vault then person, and who opens every vault by
 role.
 
 **Query params:** `vaultId`, `userId`, `expiring` (`Nd`, 1 to 366: only
-time-limited grants ending within N days), `page`, `perPage`.
+time-limited grants ending within N days), `sort` (`vault`, the default, or
+`person`), `page`, `perPage`.
 
 **Response `200`:**
 
@@ -2807,6 +2809,22 @@ time-limited grants ending within N days), `page`, `perPage`.
 listed more than once for a vault.
 
 **Errors:** `forbidden`, `validation_error` (a bad id or `expiring`)
+
+### POST /vault-access
+
+**Role:** owner, admin. Gives several people several vaults at once (ADR-097).
+
+```json
+{ "userIds": ["uuid"], "vaultIds": ["uuid"], "expiresAt": null }
+```
+
+Up to 50 people and 20 vaults; every person gets every vault, all or none. **`201`**
+with `{ "granted": 5, "already": 1 }`, counted in pairs. Whoever has a grant keeps
+it, whenever it ends; owners and admins need none. Each grant is audited as
+`vault.access_granted`.
+
+**Errors:** `validation_error`, `forbidden`, `not_found` (a person or vault that
+isn't in the workspace)
 
 ### GET /vault-access/mine
 

@@ -10,6 +10,7 @@ import {
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { vaultService, type VaultInput, type VaultSort } from "@/services/vaults";
+import { vaultAccessService } from "@/services/vault-access";
 import { everyPage } from "@/lib/every-page";
 
 /**
@@ -136,20 +137,18 @@ function useInvalidateAccess() {
   const { current } = useCurrentWorkspace();
   return async () => {
     await Promise.all([
-      // This vault's panel, and the workspace overview (Slice 3.4).
-      queryClient.invalidateQueries({
-        queryKey: workspaceScopedKey(current?.id, "vaults", "access"),
-      }),
+      // The panel, the overview, and how many people each vault has.
+      queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "vaults") }),
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, "share-links") }),
     ]);
   };
 }
 
-export function useGrantVaultAccess(id: string) {
+export function useGrantMany() {
   const invalidate = useInvalidateAccess();
   return useMutation({
-    mutationFn: ({ userId, expiresAt }: { userId: string; expiresAt: string | null }) =>
-      vaultService.grant(id, userId, expiresAt),
+    mutationFn: (g: { userIds: string[]; vaultIds: string[]; expiresAt: string | null }) =>
+      vaultAccessService.grantMany(g.userIds, g.vaultIds, g.expiresAt),
     onSuccess: invalidate,
   });
 }

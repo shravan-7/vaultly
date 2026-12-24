@@ -123,7 +123,7 @@ func (s *vaultGrantStore) ListWorkspace(ctx context.Context, workspaceID uuid.UU
 	}
 	rows, err := q.ListWorkspaceVaultGrants(ctx, sqlc.ListWorkspaceVaultGrantsParams{
 		WorkspaceID: toPgUUID(workspaceID), VaultID: optUUID(f.VaultID), UserID: optUUID(f.UserID), ExpiringBefore: expiring,
-		PageLimit: int32(limit), PageOffset: int32(offset), //nolint:gosec // bounded by the caller's page size
+		ByPerson: f.ByPerson, PageLimit: clampInt32(limit), PageOffset: clampInt32(offset),
 	})
 	if err != nil {
 		return nil, 0, err

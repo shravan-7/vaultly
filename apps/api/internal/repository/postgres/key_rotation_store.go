@@ -117,7 +117,8 @@ func textPtr(t pgtype.Text) *string {
 	return &t.String
 }
 
-// clampInt32 bounds a batch size to the query's int32 parameter.
+// clampInt32 bounds a number (a batch or page size, an offset) to the query's
+// int32 parameter.
 func clampInt32(n int) int32 {
 	if n > 1<<30 {
 		return 1 << 30

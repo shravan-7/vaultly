@@ -57,6 +57,9 @@ test("a member requests a vault, an admin approves it for a day, and the member 
   await decide.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("Request approved")).toBeVisible();
   await expect(page.getByText("No pending requests")).toBeVisible();
+  const decisions = page.getByRole("list", { name: "Decisions" });
+  await expect(decisions).toContainText("asked for Production");
+  await expect(decisions).toContainText("Approved by E2E User");
 
   // The member opens the vault now, and sees until when.
   await memberPage.goto("/vaults");

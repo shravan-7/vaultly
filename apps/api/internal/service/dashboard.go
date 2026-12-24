@@ -232,7 +232,7 @@ type DashboardShareLinks interface {
 // DashboardRequests lists access requests under the requests page's rule;
 // *AccessRequestService satisfies it.
 type DashboardRequests interface {
-	List(ctx context.Context, workspaceID uuid.UUID, status AccessRequestStatus, mine bool, limit, offset int) (AccessRequestPage, error)
+	List(ctx context.Context, workspaceID uuid.UUID, f AccessRequestFilter, mine bool, limit, offset int) (AccessRequestPage, error)
 }
 
 // Whose pending access requests the dashboard counts.
@@ -282,7 +282,7 @@ func (s *DashboardService) Summary(ctx context.Context, workspaceID uuid.UUID) (
 	if a.Role.Can(PermManageVaultAccess) {
 		out.RequestsScope = DashboardRequestsQueue
 	}
-	requests, err := s.requests.List(ctx, workspaceID, AccessRequestPending, false, 1, 0)
+	requests, err := s.requests.List(ctx, workspaceID, AccessRequestFilter{Status: AccessRequestPending}, false, 1, 0)
 	if err != nil {
 		return DashboardSummary{}, err
 	}

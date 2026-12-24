@@ -21,6 +21,11 @@ import {
 import { RequirePermission } from "@/components/app/require-permission";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { useGrants } from "@/lib/access/review";
+import { GrantRow } from "@/components/access/access-view";
+import { GrantDialog } from "@/components/access/grant-dialog";
+import { knownSecretsHref } from "@/components/audit/known-secrets-view";
+import { ShowMore } from "@/components/app/show-more";
 import { useServiceAccount, useServiceAccountActions } from "@/lib/service-accounts/hooks";
 import type {
   CreatedServiceToken,
@@ -47,7 +52,7 @@ type Lifetime = (typeof LIFETIMES)[number]["value"];
 /**
  * ServiceAccountDetailView - one service account (Slice 8.1)
  *
- * Its role, its tokens and where its vault access is managed. A new
+ * Its role, the vaults it can open and its tokens. A new
  * token's value is shown once, in the dialog that created it.
  */
 export function ServiceAccountDetailView({ id }: { id: string }) {
@@ -134,9 +139,14 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
               {account.createdByName ? ` by ${account.createdByName}` : ""}
             </p>
           </div>
-          <button type="button" className={buttonStyles.ghost} onClick={() => setDeleting(true)}>
-            Delete
-          </button>
+          <div className="flex gap-2">
+            <Link href={knownSecretsHref(account.id)} className={buttonStyles.ghost}>
+              What it knows
+            </Link>
+            <button type="button" className={buttonStyles.ghost} onClick={() => setDeleting(true)}>
+              Delete
+            </button>
+          </div>
         </div>
       </div>
 
@@ -145,7 +155,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         className="border-border bg-card space-y-4 rounded-xl border p-5"
       >
         <h3 id="sa-access" className="text-foreground text-[15px] font-semibold">
-          Access
+          Role
         </h3>
         <div className="flex flex-wrap items-end gap-4">
           <div>
@@ -165,17 +175,9 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
           </div>
           <p className="text-muted-foreground pb-2 text-[13px]">{SA_ROLE_HINT[account.role]}.</p>
         </div>
-        <p className="text-muted-foreground text-[13px] leading-relaxed">
-          {account.vaultGrants === 0
-            ? "It can't open any vault yet."
-            : `It can open ${account.vaultGrants} ${account.vaultGrants === 1 ? "vault" : "vaults"}.`}{" "}
-          Grant or revoke vaults from each vault&apos;s Access panel, or review them in{" "}
-          <Link href={`/access?userId=${account.id}`} className="text-sage underline">
-            vault access
-          </Link>
-          .
-        </p>
       </section>
+
+      <AccountVaults account={account} />
 
       <section aria-labelledby="sa-tokens" className="border-border bg-card rounded-xl border">
         <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
@@ -215,6 +217,50 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         onConfirm={remove}
       />
     </div>
+  );
+}
+
+/** The vaults it can open: granted and taken back here. */
+function AccountVaults({ account }: { account: ServiceAccountDetail }) {
+  const query = useGrants({ userId: account.id }, "person");
+  const [granting, setGranting] = useState(false);
+  const grants = query.data?.pages.flatMap((p) => p.grants) ?? [];
+  return (
+    <section aria-labelledby="sa-vaults" className="border-border bg-card rounded-xl border">
+      <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
+        <h3 id="sa-vaults" className="text-foreground text-[15px] font-semibold">
+          Vaults
+        </h3>
+        <button type="button" className={buttonStyles.outline} onClick={() => setGranting(true)}>
+          Grant access
+        </button>
+      </header>
+      {query.isPending ? (
+        <Loading className="bg-muted m-5 h-16 rounded-sm" />
+      ) : query.isLoadingError ? (
+        <div className="p-5">
+          <LoadError what="its vaults" onRetry={() => void query.refetch()} />
+        </div>
+      ) : grants.length === 0 ? (
+        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">
+          It can&apos;t open any vault yet, so its tokens read nothing.
+        </p>
+      ) : (
+        <ul aria-label="Vaults it can open" className="divide-border-subtle divide-y">
+          {grants.map((g) => (
+            <GrantRow key={g.vaultId} grant={g} name="vault" groups={[]} />
+          ))}
+        </ul>
+      )}
+      <ShowMore query={query} />
+      {granting && (
+        <GrantDialog
+          person={account}
+          without={grants.map((g) => g.vaultId)}
+          onClose={() => setGranting(false)}
+        />
+      )}
+    </section>
   );
 }
 

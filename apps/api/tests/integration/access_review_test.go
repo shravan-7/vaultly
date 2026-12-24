@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -171,4 +172,70 @@ func TestAccessReview_AuditFilters(t *testing.T) {
 	assert.Equal(t, 1, byVault["access.requested"])
 	assert.Equal(t, 1, byVault["vault.created"])
 	assert.Zero(t, actions(list("?vaultId=" + e.vault))["access.requested"])
+}
+
+// Several people get several vaults in one go. Who can open one already keeps
+// what they have, and a wrong id grants nothing at all.
+func TestAccessReview_GrantMany(t *testing.T) {
+	e := newAccessReviewEnv(t)
+	member, viewer, admin := e.people["member"].id, e.people["viewer"].id, e.people["admin"].id
+	grant := func(role string, body map[string]any) response {
+		return e.as(t, role, http.MethodPost, "/vault-access", body)
+	}
+	both := []string{e.vault, e.locked}
+
+	for _, bad := range []struct {
+		body map[string]any
+		code int
+	}{
+		{map[string]any{"userIds": []string{viewer}, "vaultIds": []string{e.locked, uuid.NewString()}}, http.StatusNotFound},
+		{map[string]any{"userIds": []string{viewer, uuid.NewString()}, "vaultIds": both}, http.StatusNotFound},
+		{map[string]any{"userIds": []string{}, "vaultIds": both}, http.StatusBadRequest},
+		{map[string]any{"userIds": []string{"nope"}, "vaultIds": both}, http.StatusBadRequest},
+		{map[string]any{"userIds": []string{viewer}, "vaultIds": both, "expiresAt": "2020-01-01T00:00:00Z"}, http.StatusBadRequest},
+	} {
+		res := grant("owner", bad.body)
+		assert.Equal(t, bad.code, res.statusCode, string(res.body))
+	}
+	_, total := e.overview(t, "owner", "")
+	require.Equal(t, 3, total, "none of those granted anything")
+	assert.Equal(t, http.StatusForbidden, grant("member", map[string]any{"userIds": []string{viewer}, "vaultIds": both}).statusCode)
+
+	res := grant("admin", map[string]any{"userIds": []string{viewer, member, admin, viewer}, "vaultIds": both})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var done dto.GrantManyResponse
+	decodeData(t, res.body, &done)
+	assert.Equal(t, dto.GrantManyResponse{Granted: 1, Already: 5}, done, "only the viewer was missing one")
+
+	byPerson, total := e.overview(t, "owner", "?sort=person")
+	assert.Equal(t, 4, total)
+	people := make([]string, 0, total)
+	for _, g := range byPerson.Grants {
+		people = append(people, g.UserID)
+	}
+	assert.Equal(t, people[0], people[1])
+	assert.Equal(t, people[2], people[3])
+	assert.NotEqual(t, people[0], people[2])
+	assert.Equal(t, http.StatusBadRequest, e.as(t, "owner", http.MethodGet, "/vault-access?sort=x", nil).statusCode)
+}
+
+// The people who decide can look back at what was decided.
+func TestAccessRequests_Decided(t *testing.T) {
+	e := newAccessReviewEnv(t)
+	waiting := e.requestAccess(t, "viewer", "")
+	list := func(role string) (out []dto.AccessRequestResponse) {
+		res := e.as(t, role, http.MethodGet, "/access-requests?decided=true", nil)
+		require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+		decodeData(t, res.body, &out)
+		return out
+	}
+	require.Len(t, list("owner"), 1, "the one still waiting isn't decided")
+	assert.Empty(t, list("viewer"), "nobody else's")
+
+	res := e.as(t, "admin", http.MethodPost, "/access-requests/"+waiting.ID+"/reject", map[string]any{"reason": "Ask in January"})
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	decided := list("owner")
+	require.Len(t, decided, 2)
+	assert.Equal(t, waiting.ID, decided[0].ID, "the last decision first")
+	assert.Equal(t, "Ask in January", decided[0].RejectionReason)
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { UserPlus } from "lucide-react";
 import {
@@ -17,37 +16,15 @@ import {
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import { accessEndsLabel, useNow } from "@/lib/access/expiry";
-import {
-  useChangeVaultAccess,
-  useGrantVaultAccess,
-  useRevokeVaultAccess,
-  useVaultAccess,
-} from "@/lib/vaults/hooks";
-import { useGrantees } from "@/lib/service-accounts/hooks";
+import { useChangeVaultAccess, useRevokeVaultAccess, useVaultAccess } from "@/lib/vaults/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import type { Vault, VaultGrant } from "@/types";
 import { Loading } from "@/components/app/loading";
 import { ThroughGroup } from "@/components/groups/through-group";
-import { revokedText } from "@/lib/access/grants";
+import { GRANT_DURATIONS, grantExpiry, revokedText, type Duration } from "@/lib/access/grants";
+import { GrantDialog } from "@/components/access/grant-dialog";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
-
-/** How long a grant lasts. Each preset counts from when it's granted. */
-export const GRANT_DURATIONS = [
-  { value: "1h", label: "1 hour", ms: 60 * 60 * 1000 },
-  { value: "1d", label: "1 day", ms: 24 * 60 * 60 * 1000 },
-  { value: "7d", label: "7 days", ms: 7 * 24 * 60 * 60 * 1000 },
-  { value: "30d", label: "30 days", ms: 30 * 24 * 60 * 60 * 1000 },
-  { value: "permanent", label: "Permanent", ms: null },
-] as const;
-
-type Duration = (typeof GRANT_DURATIONS)[number]["value"];
-
-/** The grant's end for a preset, from now; null for permanent. */
-export function grantExpiry(duration: Duration, now = Date.now()): string | null {
-  const ms = GRANT_DURATIONS.find((d) => d.value === duration)?.ms ?? null;
-  return ms === null ? null : new Date(now + ms).toISOString();
-}
 
 /**
  * VaultAccessPanel - who can open this vault (Slice 3.1, owners and admins)
@@ -122,9 +99,9 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
                     type="button"
                     className={buttonStyles.ghost}
                     onClick={() => setExtending(g)}
-                    aria-label={`Extend ${personName(g)}'s access`}
+                    aria-label={`Change ${personName(g)}'s access`}
                   >
-                    Extend
+                    Change
                   </button>
                   <button
                     type="button"
@@ -145,12 +122,13 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
           )}
         </ul>
       )}
-      <GrantAccessDialog
-        open={granting}
-        onOpenChange={setGranting}
-        vault={vault}
-        granted={(access.data?.grants ?? []).filter((g) => !g.group)}
-      />
+      {granting && (
+        <GrantDialog
+          vault={vault}
+          onClose={() => setGranting(false)}
+          without={(access.data?.grants ?? []).flatMap((g) => (g.group ? [] : [g.userId]))}
+        />
+      )}
       <ChangeAccessDialog grant={extending} onClose={() => setExtending(null)} vault={vault} />
       <ConfirmDialog
         open={revoking !== null}
@@ -184,152 +162,6 @@ function AccessRow({
       </div>
       {children}
     </li>
-  );
-}
-
-function GrantAccessDialog({
-  open,
-  onOpenChange,
-  vault,
-  granted,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  vault: Vault;
-  granted: VaultGrant[];
-}) {
-  const members = useGrantees(open);
-  const grant = useGrantVaultAccess(vault.id);
-  const [userId, setUserId] = useState("");
-  const [duration, setDuration] = useState<Duration>("7d");
-  const [error, setError] = useState<string | null>(null);
-  const candidates = (members.data ?? []).filter(
-    (m) => !granted.some((g) => g.userId === m.userId),
-  );
-  const chosen = candidates.find((m) => m.userId === userId);
-
-  const close = (next: boolean) => {
-    if (grant.isPending) return;
-    if (!next) {
-      setUserId("");
-      setDuration("7d");
-      setError(null);
-    }
-    onOpenChange(next);
-  };
-
-  const submit = async () => {
-    if (!chosen) {
-      setError("Choose who to give access to.");
-      return;
-    }
-    setError(null);
-    try {
-      const g = await grant.mutateAsync({
-        userId: chosen.userId,
-        expiresAt: grantExpiry(duration),
-      });
-      toast.success(
-        "Access granted",
-        `${personName(chosen)} can open ${vault.name}${g.expiresAt ? ` until ${formatDateTime(g.expiresAt)}` : ""}.`,
-      );
-      close(false);
-    } catch (err) {
-      setError(getErrorMessage(err));
-    }
-  };
-
-  return (
-    <Modal
-      open={open}
-      onOpenChange={close}
-      title={`Grant access to ${vault.name}`}
-      description="They'll be able to open the vault with what their role allows: viewers see secrets without their values."
-      width="sm"
-    >
-      {members.isPending ? (
-        <Loading className="bg-muted h-24 rounded-sm" />
-      ) : members.isLoadingError ? (
-        <LoadError what="the members" onRetry={() => void members.refetch()} />
-      ) : candidates.length === 0 ? (
-        <p className="text-muted-foreground text-[13.5px]">
-          Every member, viewer and service account already has access. Invite people from Settings{" "}
-          <ArrowRight
-            size={11}
-            strokeWidth={1.75}
-            aria-hidden="true"
-            className="relative top-[1px] inline-block"
-          />{" "}
-          Members.
-        </p>
-      ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-          className="space-y-4"
-        >
-          <div>
-            <label htmlFor="grant-person" className={labelStyles}>
-              Who
-            </label>
-            <select
-              id="grant-person"
-              value={chosen?.userId ?? ""}
-              onChange={(e) => setUserId(e.target.value)}
-              disabled={grant.isPending}
-              className={`${fieldStyles} mt-2`}
-            >
-              <option value="" disabled>
-                Choose someone
-              </option>
-              {candidates.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {personName(m)} ({m.email}) · {m.role}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="grant-duration" className={labelStyles}>
-              For
-            </label>
-            <select
-              id="grant-duration"
-              value={duration}
-              onChange={(e) => setDuration(e.target.value as Duration)}
-              disabled={grant.isPending}
-              className={`${fieldStyles} mt-2`}
-            >
-              {GRANT_DURATIONS.map((d) => (
-                <option key={d.value} value={d.value}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          {error && (
-            <p role="alert" className={fieldErrorStyles}>
-              {error}
-            </p>
-          )}
-          <div className="mt-6 flex justify-end gap-3">
-            <button
-              type="button"
-              className={buttonStyles.outline}
-              onClick={() => close(false)}
-              disabled={grant.isPending}
-            >
-              Cancel
-            </button>
-            <button type="submit" className={buttonStyles.primary} disabled={grant.isPending}>
-              {grant.isPending ? "Granting…" : "Grant access"}
-            </button>
-          </div>
-        </form>
-      )}
-    </Modal>
   );
 }
 
