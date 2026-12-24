@@ -200,7 +200,6 @@ function VaultList({
                 // Opens the locked page, where access can be requested.
                 <Link
                   href={`/vaults/${vault.id}`}
-                  aria-label={`${vault.name}: no access`}
                   className="hover:bg-muted flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
@@ -208,7 +207,6 @@ function VaultList({
               ) : (
                 <Link
                   href={`/vaults/${vault.id}`}
-                  aria-label={rowName(vault)}
                   className="hover:bg-muted group flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
@@ -237,12 +235,6 @@ function VaultList({
       )}
     </div>
   );
-}
-
-/** The row's accessible name: the vault, its count, and its date — separated. */
-function rowName(vault: Vault): string {
-  const count = vault.secretCount ?? 0;
-  return `${vault.name} — ${count} ${count === 1 ? "secret" : "secrets"} — created ${formatDate(vault.createdAt)}`;
 }
 
 /** A grant's end, phrased for the row: "Expires in 45 min" / "Access ended" / "Access until …". */

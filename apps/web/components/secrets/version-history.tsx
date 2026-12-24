@@ -371,7 +371,7 @@ function InlineLabel({
     return (
       <button
         type="button"
-        aria-label={`Edit label of version ${version.versionNumber}`}
+        aria-label={`${version.versionLabel || "Add label"}, edit label of version ${version.versionNumber}`}
         className="hover:bg-muted -mx-1 rounded-sm px-1 text-left"
         onClick={() => {
           setValue(version.versionLabel ?? "");
