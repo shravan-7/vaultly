@@ -457,12 +457,12 @@ function SecretFields({
           reserved={spec.fields.flatMap((f) => [f.name, f.label])}
         />
 
-        {formError && (
-          <p role="alert" className="text-error font-mono text-[13px] tabular-nums">
-            {formError}
-          </p>
-        )}
-        <div className="flex justify-end gap-3">
+        <div className="bg-background border-border sticky bottom-0 z-20 -mx-1 flex flex-wrap items-center justify-end gap-3 border-t px-1 py-4">
+          {formError && (
+            <p role="alert" className="text-error min-w-0 flex-1 basis-60 text-[13px]">
+              {formError}
+            </p>
+          )}
           <button
             type="button"
             className={buttonStyles.outline}

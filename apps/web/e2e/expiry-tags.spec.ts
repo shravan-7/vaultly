@@ -95,7 +95,7 @@ test("expiry, filters and tag autocomplete", async ({ page, request }) => {
     .fill(`${inAWeek.getFullYear()}-${pad(inAWeek.getMonth() + 1)}-${pad(inAWeek.getDate())}`);
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText(/This secret expired on/)).toHaveCount(0);
-  await expect(page.getByText(/^expires$/)).toBeVisible();
+  await expect(page.getByText(/^Expires$/)).toBeVisible();
 
   // Tag autocomplete offers the workspace's existing tags.
   await page.goto(`/vaults/${vaultId}/secrets/new`);
@@ -106,5 +106,5 @@ test("expiry, filters and tag autocomplete", async ({ page, request }) => {
   await page.getByLabel(/^Password/).fill("pw");
   await page.getByRole("button", { name: "Store secret" }).click();
   await page.waitForURL(/\/secrets\/[0-9a-f-]{36}$/);
-  await expect(page.getByLabel("Tags", { exact: true })).toContainText("billing");
+  await expect(page.getByRole("region", { name: "Details" })).toContainText("billing");
 });

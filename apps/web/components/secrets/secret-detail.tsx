@@ -25,7 +25,7 @@ import {
 } from "@/components/app";
 import { VaultLoader } from "@/components/vaults/vault-loader";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useTrashDays } from "@/lib/instance";
 import {
@@ -39,12 +39,13 @@ import { secretTypeSpec } from "@/lib/secrets/types";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Secret, Vault } from "@/types";
-import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { ExtendSecretDialog } from "./extend-secret-dialog";
 import { FavoriteButton } from "./favorite-button";
 import { HiddenValues } from "./hidden-values";
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { PlaceSecretsDialog } from "./place-secrets-dialog";
+import { MoreMenu, type MoreItem } from "@/components/app/more-menu";
+import { SecretActivity, SecretFacts, WhoCanOpen } from "./secret-side";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
 import { VersionHistory } from "./version-history";
@@ -63,7 +64,7 @@ const RESEAL_AFTER_MS = 60_000;
  */
 export function SecretDetail({ vaultId, secretId }: { vaultId: string; secretId: string }) {
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-6xl">
       <VaultLoader vaultId={vaultId}>
         {(vault) => <SecretBody vault={vault} secretId={secretId} />}
       </VaultLoader>
@@ -186,6 +187,21 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
     }
   };
 
+  const more: MoreItem[] = [
+    ...(allowed("edit_secrets")
+      ? [
+          {
+            label: allowed("trash_secrets") ? "Move or copy" : "Copy to a vault",
+            icon: FolderInput,
+            onSelect: () => setPlacing(true),
+          },
+        ]
+      : []),
+    ...(allowed("trash_secrets")
+      ? [{ label: "Delete", icon: Trash2, onSelect: () => setConfirmTrash(true) }]
+      : []),
+  ];
+
   const onTrash = async () => {
     await trash.mutateAsync();
     toast.success("Moved to trash", `${secret.label} can be restored from the trash.`);
@@ -241,26 +257,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                   Share
                 </button>
               )}
-              {allowed("edit_secrets") && (
-                <button
-                  type="button"
-                  className={buttonStyles.outline}
-                  onClick={() => setPlacing(true)}
-                >
-                  <FolderInput size={14} strokeWidth={1.75} aria-hidden="true" />
-                  {allowed("trash_secrets") ? "Move or copy" : "Copy"}
-                </button>
-              )}
-              {allowed("trash_secrets") && (
-                <button
-                  type="button"
-                  className={buttonStyles.ghost}
-                  onClick={() => setConfirmTrash(true)}
-                >
-                  <Trash2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                  Delete
-                </button>
-              )}
+              <MoreMenu items={more} />
             </>
           )
         }
@@ -346,114 +343,84 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         </p>
       )}
 
-      <dl className="text-muted-foreground mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 font-mono text-[13px] tabular-nums">
-        <div className="flex items-center gap-2">
-          <dt className="sr-only">Type</dt>
-          <dd className="text-foreground">{spec.label}</dd>
-        </div>
-        {secret.environmentTag !== "other" && (
-          <div className="flex items-center gap-2">
-            <dt className="sr-only">Environment</dt>
-            <dd>
-              <EnvBadge env={secret.environmentTag} />
-            </dd>
-          </div>
-        )}
-        <StatusBadge status={secret.status} />
-        <div className="flex gap-1.5">
-          <dt>version</dt>
-          <dd className="text-foreground tabular-nums">{secret.currentVersionNumber}</dd>
-        </div>
-        {secret.expiresAt && (
-          <div className="flex gap-1.5">
-            <dt>{secret.status === "expired" ? "expired" : "expires"}</dt>
-            <dd className="text-foreground">{formatDate(secret.expiresAt)}</dd>
-          </div>
-        )}
-        {secret.rotationDueAt && !overdue && (
-          <div className="flex gap-1.5">
-            <dt>change by</dt>
-            <dd className="text-foreground">{formatDate(secret.rotationDueAt)}</dd>
-          </div>
-        )}
-        <div className="flex gap-1.5">
-          <dt>updated</dt>
-          <dd className="text-foreground">{formatDateTime(secret.updatedAt)}</dd>
-        </div>
-      </dl>
-      {secret.tags.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Tags">
-          {secret.tags.map((tag) => (
-            <TagChip key={tag} tag={tag} />
-          ))}
-        </div>
-      )}
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-10">
+          <section aria-labelledby="values-heading">
+            <div className="mb-3 flex items-center justify-between gap-4">
+              <h2 id="values-heading" className={labelStyles}>
+                Values {values ? "· shown" : "· hidden"}
+              </h2>
+              {!allowed("reveal_secrets") ? (
+                <span className="text-faint font-mono text-[13px] tabular-nums">
+                  Viewers can&apos;t open values
+                </span>
+              ) : values ? (
+                <button
+                  type="button"
+                  className={buttonStyles.ghost}
+                  onClick={() => setOpened(null)}
+                >
+                  <EyeOff size={14} strokeWidth={1.75} aria-hidden="true" />
+                  Hide
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={buttonStyles.outline}
+                  onClick={() => void open()}
+                  disabled={reveal.isPending}
+                >
+                  <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
+                  {reveal.isPending ? "Decrypting…" : "Reveal"}
+                </button>
+              )}
+            </div>
 
-      <section aria-labelledby="values-heading" className="mt-8">
-        <div className="mb-3 flex items-center justify-between gap-4">
-          <h2 id="values-heading" className={labelStyles}>
-            Values {values ? "· shown" : "· hidden"}
-          </h2>
-          {!allowed("reveal_secrets") ? (
-            <span className="text-faint font-mono text-[13px] tabular-nums">
-              Viewers can&apos;t open values
-            </span>
-          ) : values ? (
-            <button type="button" className={buttonStyles.ghost} onClick={() => setOpened(null)}>
-              <EyeOff size={14} strokeWidth={1.75} aria-hidden="true" />
-              Hide
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={buttonStyles.outline}
-              onClick={() => void open()}
-              disabled={reveal.isPending}
-            >
-              <Eye size={14} strokeWidth={1.75} aria-hidden="true" />
-              {reveal.isPending ? "Decrypting…" : "Reveal"}
-            </button>
+            {values ? (
+              <OpenedSheet
+                spec={spec}
+                values={values.fields}
+                customFields={values.customFields}
+                note="Hidden again on its own."
+                sealDeadline={sealedAt}
+                sealTotalMs={RESEAL_AFTER_MS}
+              />
+            ) : (
+              <HiddenValues
+                key={state}
+                vaultId={vault.id}
+                secretId={secret.id}
+                spec={spec}
+                canOpen={allowed("reveal_secrets")}
+                hideAfterMs={RESEAL_AFTER_MS}
+              />
+            )}
+          </section>
+
+          {!trashed && allowed("share_secrets") && (
+            <section aria-labelledby="share-heading">
+              <h2 id="share-heading" className={`${labelStyles} mb-3`}>
+                Active share links
+              </h2>
+              <ShareLinkList
+                secretId={secret.id}
+                emptyText={
+                  sharingOn
+                    ? "Not shared. Share creates a link for someone without an account."
+                    : "Not shared. Share links are turned off on this instance."
+                }
+              />
+            </section>
           )}
+
+          <VersionHistory vault={vault} secret={secret} />
         </div>
-
-        {values ? (
-          <OpenedSheet
-            spec={spec}
-            values={values.fields}
-            customFields={values.customFields}
-            note="Hidden again on its own."
-            sealDeadline={sealedAt}
-            sealTotalMs={RESEAL_AFTER_MS}
-          />
-        ) : (
-          <HiddenValues
-            key={state}
-            vaultId={vault.id}
-            secretId={secret.id}
-            spec={spec}
-            canOpen={allowed("reveal_secrets")}
-            hideAfterMs={RESEAL_AFTER_MS}
-          />
-        )}
-      </section>
-
-      {!trashed && allowed("share_secrets") && (
-        <section aria-labelledby="share-heading" className="mt-10">
-          <h2 id="share-heading" className={`${labelStyles} mb-3`}>
-            Active share links
-          </h2>
-          <ShareLinkList
-            secretId={secret.id}
-            emptyText={
-              sharingOn
-                ? "Not shared. Share creates a link for someone without an account."
-                : "Not shared. Share links are turned off on this instance."
-            }
-          />
-        </section>
-      )}
-
-      <VersionHistory vault={vault} secret={secret} />
+        <aside aria-label="About this secret" className="min-w-0 space-y-6">
+          <SecretFacts secret={secret} overdue={overdue} />
+          {allowed("manage_vault_access") && <WhoCanOpen vault={vault} />}
+          {allowed("view_audit") && <SecretActivity vault={vault} secretId={secret.id} />}
+        </aside>
+      </div>
       <ShareDialog vaultId={vault.id} secret={secret} open={sharing} onOpenChange={setSharing} />
       <ExtendSecretDialog secret={secret} open={extending} onOpenChange={setExtending} />
 

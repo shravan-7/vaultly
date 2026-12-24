@@ -30,6 +30,10 @@ test("a vault's secrets, access and activity, and copying from a row", async ({
   await page.getByRole("button", { name: "Store secret" }).click();
   await expect(page.getByRole("heading", { name: "Registrar", level: 1 })).toBeVisible();
 
+  // Its page says who can open it, and what was done with it.
+  await expect(page.getByRole("region", { name: "Who can open it" })).toContainText("viewer");
+  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText(owner);
+
   // Copy and share without opening the secret.
   await page.goto(`/vaults/${vault}`);
   await page.getByRole("button", { name: "Copy password of Registrar" }).click();

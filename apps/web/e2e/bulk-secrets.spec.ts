@@ -70,7 +70,8 @@ test("a moved secret is found from its old address; a copy is its own", async ({
   const old = `/vaults/${from}/secrets/${secret}`;
   await page.goto(old);
 
-  await page.getByRole("button", { name: "Move or copy" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Move or copy" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("To vault").selectOption("Staging");
   await dialog.getByRole("button", { name: "Move", exact: true }).click();
@@ -78,7 +79,8 @@ test("a moved secret is found from its old address; a copy is its own", async ({
   await page.goto(old);
   await page.waitForURL(`**/vaults/${to}/secrets/${secret}`);
 
-  await page.getByRole("button", { name: "Move or copy" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Move or copy" }).click();
   await dialog.getByLabel("Copy").check();
   await dialog.getByLabel("To vault").selectOption("Production");
   await dialog.getByRole("button", { name: "Copy", exact: true }).click();
