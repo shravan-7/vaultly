@@ -105,6 +105,7 @@ func (s *workspaceStore) ListForMember(ctx context.Context, userID uuid.UUID) ([
 		})
 		out[i].VaultCount, out[i].SecretCount = int(r.VaultCount), int(r.SecretCount)
 		out[i].Role = service.WorkspaceRole(r.MemberRole)
+		out[i].MemberCount = int(r.MemberCount)
 	}
 	return out, nil
 }

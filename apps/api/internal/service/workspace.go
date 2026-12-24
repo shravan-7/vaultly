@@ -51,6 +51,8 @@ type Workspace struct {
 	LogoURL     *string
 	VaultCount  int
 	SecretCount int
+	// MemberCount is how many people are in it; from List only.
+	MemberCount int
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	IPAllowlist IPAllowlist
@@ -184,7 +186,7 @@ func (s *WorkspaceService) List(ctx context.Context, userID uuid.UUID) ([]Worksp
 	list, err := s.store.ListForMember(ctx, userID)
 	for i := range list {
 		if ws := &list[i]; ws.IPAllowlist.check(ctx) != nil {
-			ws.IPBlocked, ws.VaultCount, ws.SecretCount = true, 0, 0
+			ws.IPBlocked, ws.VaultCount, ws.SecretCount, ws.MemberCount = true, 0, 0, 0
 		}
 	}
 	return list, err
@@ -255,10 +257,15 @@ func (s *WorkspaceService) ListMembers(ctx context.Context, userID, workspaceID 
 	if role != "" && !role.Valid() {
 		return MemberPage{}, ErrInvalidWorkspaceRole
 	}
-	if _, err := s.Authorize(ctx, userID, workspaceID); err != nil {
+	ws, err := s.Authorize(ctx, userID, workspaceID)
+	if err != nil {
 		return MemberPage{}, err
 	}
-	return s.members.ListMembers(ctx, workspaceID, role, limit, offset)
+	page, err := s.members.ListMembers(ctx, workspaceID, role, limit, offset)
+	if err != nil || !ws.Role.Can(PermManageMembers) {
+		return page, err
+	}
+	return page, s.members.Describe(ctx, workspaceID, page.Members)
 }
 
 // Rename changes the workspace's display name. The slug is an address and

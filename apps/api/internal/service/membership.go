@@ -70,6 +70,10 @@ type Member struct {
 	// ServiceAccount: a service account, not a person (Slice 8.1). The
 	// member routes never change or remove one; it has its own.
 	ServiceAccount bool
+	// LastActiveAt is when they last did something in the workspace, and
+	// Groups the names of the groups they're in. From Describe only.
+	LastActiveAt *time.Time
+	Groups       []string
 }
 
 // MemberPage is one page of a workspace's live members and their total.
@@ -90,6 +94,8 @@ type MembershipStore interface {
 	// ListMembers pages through the live members, owner first then by join
 	// date; role, when set, filters to that role.
 	ListMembers(ctx context.Context, workspaceID uuid.UUID, role WorkspaceRole, limit, offset int) (MemberPage, error)
+	// Describe fills in LastActiveAt and Groups.
+	Describe(ctx context.Context, workspaceID uuid.UUID, members []Member) error
 	// LockLive returns the user's live membership locked for the rest of the
 	// transaction, or ErrMembershipNotFound (Slice 2.6).
 	LockLive(ctx context.Context, workspaceID, userID uuid.UUID) (Member, error)

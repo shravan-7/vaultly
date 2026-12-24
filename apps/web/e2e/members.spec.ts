@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { registerUser, seedWorkspace, signInForFeatureTest } from "./support";
+import { joinWorkspace, registerUser, seedWorkspace, signInForFeatureTest } from "./support";
 
 /**
  * Slice 2.3 against the live API: a workspace's creator is its owner
@@ -25,4 +25,23 @@ test("the members page lists the workspace's members with their roles", async ({
   await expect(owner).toContainText(email);
   await expect(owner).toContainText("Owner");
   await expect(owner.getByText("You", { exact: true })).toBeVisible();
+});
+
+test("owners see who has no two-factor, and when each was last active", async ({
+  page,
+  request,
+}) => {
+  const owner = await registerUser(request);
+  const ws = await seedWorkspace(request, owner, "Active Co");
+  const plain = await joinWorkspace(request, owner, ws, "member", { twoFactor: false });
+  await signInForFeatureTest(page, owner);
+
+  await page.goto("/settings/members");
+  const section = page.getByRole("region", { name: "Members of Active Co" });
+  await expect(section.getByRole("columnheader", { name: "Last active" })).toBeVisible();
+  await expect(section.getByRole("row").filter({ hasText: owner })).toContainText("today");
+  const without = section.getByRole("checkbox", { name: /^Without two-factor/ });
+  await without.check();
+  await expect(section.getByRole("row").filter({ hasText: owner })).toHaveCount(0);
+  await expect(section.getByRole("row").filter({ hasText: plain })).toHaveCount(1);
 });

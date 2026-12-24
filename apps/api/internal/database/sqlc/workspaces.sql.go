@@ -227,7 +227,10 @@ SELECT w.id, w.name, w.slug, w.type, w.owner_id, w.logo_url, w.created_at, w.upd
           AND s.vault_id = ANY(ARRAY(
               SELECT v.id FROM vaults v
               WHERE v.workspace_id = w.id AND v.deleted_at IS NULL
-                AND can_open_vault(v.id, $1))))::int AS secret_count
+                AND can_open_vault(v.id, $1))))::int AS secret_count,
+       (SELECT count(*) FROM workspace_memberships pm
+        JOIN users pu ON pu.id = pm.user_id
+        WHERE pm.workspace_id = w.id AND pm.removed_at IS NULL AND pu.kind = 'person')::int AS member_count
 FROM workspaces w
 JOIN workspace_memberships m
   ON m.workspace_id = w.id
@@ -252,6 +255,7 @@ type ListWorkspacesForMemberRow struct {
 	MemberRole             WorkspaceRole      `json:"member_role"`
 	VaultCount             int32              `json:"vault_count"`
 	SecretCount            int32              `json:"secret_count"`
+	MemberCount            int32              `json:"member_count"`
 }
 
 // Every live workspace the user is a live member of, with their role there
@@ -280,6 +284,7 @@ func (q *Queries) ListWorkspacesForMember(ctx context.Context, userID pgtype.UUI
 			&i.MemberRole,
 			&i.VaultCount,
 			&i.SecretCount,
+			&i.MemberCount,
 		); err != nil {
 			return nil, err
 		}

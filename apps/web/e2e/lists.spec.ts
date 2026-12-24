@@ -69,7 +69,8 @@ test("lists sort, keep their filters in the address and fit a phone", async ({ p
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await expect(
       page
-        .getByRole("row")
+        .locator("main")
+        .locator("li, tr")
         .filter({ hasText: /Acme|owner/i })
         .first(),
     ).toBeVisible();

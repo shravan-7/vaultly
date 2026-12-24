@@ -40,9 +40,19 @@ test("invite a viewer by email; they sign up, verify, accept, and can't reveal",
   await signInForFeatureTest(page, owner);
   await page.goto("/settings/members");
   const invitee = `e2e-${randomUUID().slice(0, 12)}@example.com`;
-  await page.getByLabel("Email").fill(invitee);
-  await page.getByLabel("Role").selectOption("viewer");
-  await page.getByRole("button", { name: "Send invite" }).click();
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Invite people to Invite Co" });
+  // Several at once: the one that's wrong is named, and nothing is sent yet.
+  await form.getByLabel("Email addresses").fill(`${invitee}, not-an-address`);
+  await form.getByLabel("Role").selectOption("viewer");
+  await form.getByRole("button", { name: "Send invite" }).click();
+  await expect(form.getByText("Not an email address: not-an-address")).toBeVisible();
+  // The owner can't be invited: the other goes out, and theirs stays with why.
+  await form.getByLabel("Email addresses").fill(`${invitee}\n${owner}`);
+  await form.getByRole("button", { name: "Send invite" }).click();
+  await expect(page.getByText(`${invitee} can join Invite Co`)).toBeVisible();
+  await expect(form.getByLabel("Email addresses")).toHaveValue(owner);
+  await form.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("list", { name: "Open invites" })).toContainText(invitee);
 
   // The invitation, as the worker delivered it.

@@ -58,7 +58,7 @@ export function OpenedSheet({
 
   return (
     <div className="reveal-dawn">
-      <dl className="border-sage-line dawn-sweep bg-panel divide-border-subtle relative overflow-hidden rounded-lg border">
+      <dl className="border-border dawn-sweep bg-card divide-border-subtle relative divide-y overflow-hidden rounded-xl border">
         {spec.fields.map((field) => {
           const value = values[field.name] ?? "";
           return (
@@ -115,7 +115,7 @@ export function OpenedSheet({
           </div>
         )}
       </dl>
-      <p className="text-muted-foreground mt-2 px-1 font-mono text-[13px] tabular-nums">{note}</p>
+      <p className="text-muted-foreground mt-2 px-1 text-[13px]">{note}</p>
       {sealWarning && (
         <p role="status" className="sr-only">
           {sealWarning}

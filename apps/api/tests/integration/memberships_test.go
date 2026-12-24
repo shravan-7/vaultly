@@ -267,3 +267,48 @@ func TestMemberships_DatabaseInvariants(t *testing.T) {
 	require.Error(t, inTx(`UPDATE workspace_memberships SET removed_at = NULL WHERE workspace_id = $1 AND user_id = '`+owner.id+`'`, ws.ID))
 	require.NoError(t, inTx(`INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, '`+owner.id+`', 'member')`, ws.ID))
 }
+
+// When someone was last active and their groups are for those who manage
+// members; another workspace's say nothing here.
+func TestMemberships_LastActiveAndGroups(t *testing.T) {
+	e := newAccessEnv(t)
+	member := e.people["member"].id
+	e.ok(t, http.MethodPut, e.newGroup(t, "Backend")+"/members/"+member, nil)
+	_, err := app.pool.Exec(t.Context(), `INSERT INTO audit_logs (workspace_id, actor_id, actor_email, action, resource_type, created_at)
+		VALUES ($1, $2, 'm@example.com', 'secret.viewed', 'secret', '2026-01-02T03:04:05Z')`, e.ws, member)
+	require.NoError(t, err)
+	elsewhere := app.createWorkspace(t, e.people["member"].token, "Elsewhere").ID
+
+	list := func(role, ws string) map[string]dto.MemberResponse {
+		res := app.authed(t, e.people[role].token, http.MethodGet, "/workspaces/"+ws+"/members", nil)
+		require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
+		var all []dto.MemberResponse
+		decodeData(t, res.body, &all)
+		out := map[string]dto.MemberResponse{}
+		for i := range all {
+			out[all[i].UserID] = all[i]
+		}
+		return out
+	}
+	got := list("admin", e.ws)[member]
+	require.NotNil(t, got.LastActiveAt)
+	assert.Equal(t, "2026-01-02T03:04:05Z", *got.LastActiveAt)
+	require.NotNil(t, got.Groups)
+	assert.Equal(t, []string{"Backend"}, *got.Groups)
+	assert.Empty(t, *list("admin", e.ws)[e.people["viewer"].id].Groups)
+
+	got = list("member", e.ws)[member]
+	assert.Nil(t, got.LastActiveAt, "not for a member, about themselves either")
+	assert.Nil(t, got.Groups)
+	assert.Empty(t, *list("member", elsewhere)[member].Groups, "groups of another workspace")
+
+	res := app.authed(t, e.people["member"].token, http.MethodGet, "/workspaces", nil)
+	var all []dto.WorkspaceResponse
+	decodeData(t, res.body, &all)
+	people := map[string]int{}
+	for i := range all {
+		require.NotNil(t, all[i].MemberCount)
+		people[all[i].ID] = *all[i].MemberCount
+	}
+	assert.Equal(t, map[string]int{e.ws: len(e.people), elsewhere: 1}, people)
+}

@@ -23,7 +23,11 @@ async function chosenWorkspaceId(page: Page): Promise<string | null> {
   });
 }
 
-const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText: name });
+const row = (page: Page, name: string) =>
+  page
+    .getByRole("list", { name: "Workspaces", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: name });
 
 test("workspace lifecycle: create, switch, rename, delete", async ({ page, request }) => {
   const email = await registerUser(request);
@@ -35,14 +39,14 @@ test("workspace lifecycle: create, switch, rename, delete", async ({ page, reque
   // Create two; each new one becomes current.
   await createWorkspace(page, "Acme Corp");
   await expect(row(page, "Acme Corp")).toContainText("acme-corp");
-  await expect(row(page, "Acme Corp")).toContainText("current");
+  await expect(row(page, "Acme Corp")).toContainText("Current");
   await createWorkspace(page, "Globex");
-  await expect(row(page, "Globex")).toContainText("current");
-  await expect(row(page, "Acme Corp")).not.toContainText("current");
+  await expect(row(page, "Globex")).toContainText("Current");
+  await expect(row(page, "Acme Corp")).not.toContainText("Current");
 
   // Counts are listed (nothing inside yet).
-  await expect(row(page, "Acme Corp").getByRole("cell").nth(1)).toHaveText("0");
-  await expect(row(page, "Acme Corp").getByRole("cell").nth(2)).toHaveText("0");
+  await expect(row(page, "Acme Corp")).toContainText("Owner");
+  await expect(row(page, "Acme Corp")).toContainText("1 person · 0 vaults · 0 secrets");
 
   // Duplicate names are refused for the same owner.
   await page.getByRole("button", { name: "New workspace" }).first().click();
@@ -56,7 +60,7 @@ test("workspace lifecycle: create, switch, rename, delete", async ({ page, reque
 
   // Switching makes Acme current, and workspace-scoped requests follow it.
   await page.getByRole("button", { name: "Switch to Acme Corp" }).click();
-  await expect(row(page, "Acme Corp")).toContainText("current");
+  await expect(row(page, "Acme Corp")).toContainText("Current");
   const acmeId = await chosenWorkspaceId(page);
   expect(acmeId).toMatch(/^[0-9a-f-]{36}$/);
   const scoped = page.waitForRequest((req) => req.url().includes("/api/v1/access-requests"));
@@ -92,7 +96,7 @@ test("workspace lifecycle: create, switch, rename, delete", async ({ page, reque
 
   await page.waitForURL("**/workspaces");
   await expect(row(page, "Acme Renamed")).toHaveCount(0);
-  await expect(row(page, "Globex")).toContainText("current");
+  await expect(row(page, "Globex")).toContainText("Current");
 
   // It waits below, and its owner can bring it back (ADR-085).
   const deleted = page.getByRole("list", { name: "Deleted workspaces" });

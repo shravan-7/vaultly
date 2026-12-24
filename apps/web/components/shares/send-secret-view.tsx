@@ -64,10 +64,10 @@ export function SendSecretView({ token }: { token: string }) {
         <Link href="/" aria-label="Vaultly home">
           <Logo size={30} />
         </Link>
-        <span className="microcap">Send a secret</span>
+        <span className="text-muted-foreground text-[13px]">Send a secret</span>
       </div>
       {phase.kind === "loading" && (
-        <Loading className="bg-panel border-border h-48 rounded-lg border" />
+        <Loading className="bg-card border-border h-48 rounded-xl border" />
       )}
       {phase.kind === "asking" && (
         <SendForm

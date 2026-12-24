@@ -27,8 +27,10 @@ type WorkspaceResponse struct {
 	LogoURL     *string `json:"logoUrl"`
 	VaultCount  int     `json:"vaultCount"`
 	SecretCount int     `json:"secretCount"`
-	CreatedAt   string  `json:"createdAt"`
-	UpdatedAt   string  `json:"updatedAt"`
+	// MemberCount is in GET /workspaces only.
+	MemberCount *int   `json:"memberCount,omitempty"`
+	CreatedAt   string `json:"createdAt"`
+	UpdatedAt   string `json:"updatedAt"`
 	// IPAllowed: the caller can use it from the address they're at (Slice
 	// 12.3).
 	IPAllowed bool `json:"ipAllowed"`
@@ -76,6 +78,10 @@ type MemberResponse struct {
 	JoinedAt  string  `json:"joinedAt"`
 	// TwoFactorEnabled: they have a second factor on (Slice 4.5).
 	TwoFactorEnabled bool `json:"twoFactorEnabled"`
+	// LastActiveAt and Groups are for those who manage members; absent for
+	// anyone else.
+	LastActiveAt *string   `json:"lastActiveAt,omitempty"`
+	Groups       *[]string `json:"groups,omitempty"`
 }
 
 // MemberRoleChangedResponse is the member after a role change. When they

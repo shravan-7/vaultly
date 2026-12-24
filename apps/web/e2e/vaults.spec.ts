@@ -62,10 +62,11 @@ test("vault lifecycle inside a workspace", async ({ page, request }) => {
   await page.getByRole("button", { name: "New workspace" }).first().click();
   await page.getByRole("dialog", { name: "New workspace" }).getByLabel("Name").fill("Other");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Other" })).toContainText("current");
-  await expect(
-    page.getByRole("row").filter({ hasText: "Acme" }).getByRole("cell").nth(1),
-  ).toHaveText("2");
+  const workspaces = page
+    .getByRole("list", { name: "Workspaces", exact: true })
+    .getByRole("listitem");
+  await expect(workspaces.filter({ hasText: "Other" })).toContainText("Current");
+  await expect(workspaces.filter({ hasText: "Acme" })).toContainText("2 vaults");
   await page.goto("/vaults");
   await expect(page.getByRole("heading", { name: "No vaults yet" })).toBeVisible();
 
