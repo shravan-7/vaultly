@@ -76,6 +76,9 @@ const secret = (status: Secret["status"] = "active"): Secret => ({
   status,
   expiresAt: null,
   expiringSoon: false,
+  rotateEveryDays: null,
+  rotatedAt: "2026-12-01T00:00:00Z",
+  rotationDueAt: null,
   currentVersionNumber: 1,
   fields: null,
   customFields: null,
@@ -173,6 +176,22 @@ describe("expiry banners", () => {
     expect(banner("member", soon)).toMatchObject({ extend: true });
     expect(banner("member", soon).text).toMatch(/^Expires on .*Extend or rotate it/);
     expect(banner("viewer", soon).extend).toBe(false);
+  });
+
+  it("asks for a new value once one is due, of editors only", () => {
+    role = "owner";
+    const due = { ...secret(), rotateEveryDays: 30, rotationDueAt: "2026-01-01T00:00:00Z" };
+    const page = render(<SecretView vault={vault} secret={due} />);
+    expect(screen.getByText(/^Due to change on/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Change it" })).toBeVisible();
+    page.unmount();
+    role = "viewer";
+    const later = render(<SecretView vault={vault} secret={due} />);
+    expect(screen.queryByRole("link", { name: "Change it" })).toBeNull();
+    later.unmount();
+    render(<SecretView vault={vault} secret={{ ...due, rotationDueAt: "2099-01-01T00:00:00Z" }} />);
+    expect(screen.queryByText(/^Due to change on/)).toBeNull();
+    expect(screen.getByText("change by")).toBeVisible();
   });
 
   it("says a far-off expiry nothing, and an expired secret that it expired", () => {

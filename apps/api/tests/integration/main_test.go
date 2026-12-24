@@ -521,6 +521,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 			User: middleware.UserRateLimit(store, scope+"-user", userLimit, time.Minute, zap.NewNop()),
 			// Service tokens get the same budget, counted apart (Slice 8.1).
 			Token:         middleware.ServiceTokenRateLimit(store, scope+"-token", userLimit, time.Minute, zap.NewNop()),
+			Health:        middleware.UserRateLimit(store, scope+"-health", middleware.HealthChecksPerMinute, time.Minute, zap.NewNop()),
 			TokenFailures: middleware.NewFailureBudget(store, scope+"-token-fail", authLimit, time.Minute, zap.NewNop()),
 		}
 		r, err := router.Setup(

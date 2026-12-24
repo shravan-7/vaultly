@@ -283,7 +283,17 @@ func (o *Outbox) SendExportFailedEmail(ctx context.Context, e *service.ExportFai
 // It names the vault and workspace and the date, and links to the secret; it
 // never carries the secret's label (ADR-046 §6).
 func (o *Outbox) SendSecretExpiryEmail(ctx context.Context, e *service.SecretExpiryEmail) error {
-	return o.enqueue(ctx, &envelope{Template: TemplateSecretExpiring, To: e.To, Data: Data{
+	return o.sendSecretEmail(ctx, TemplateSecretExpiring, e)
+}
+
+// SendSecretRotationEmail queues the "a secret is due to change" email
+// (ADR-089), with the same care.
+func (o *Outbox) SendSecretRotationEmail(ctx context.Context, e *service.SecretExpiryEmail) error {
+	return o.sendSecretEmail(ctx, TemplateSecretRotationDue, e)
+}
+
+func (o *Outbox) sendSecretEmail(ctx context.Context, t Template, e *service.SecretExpiryEmail) error {
+	return o.enqueue(ctx, &envelope{Template: t, To: e.To, Data: Data{
 		Link:          o.webURL + "/vaults/" + url.PathEscape(e.VaultID.String()) + "/secrets/" + url.PathEscape(e.SecretID.String()),
 		VaultName:     clip(e.VaultName, inviteTextMax),
 		WorkspaceName: clip(e.WorkspaceName, inviteTextMax),

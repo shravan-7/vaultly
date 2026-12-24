@@ -41,6 +41,9 @@ type Querier interface {
 	// once per expiry date, even if two workers run at once (SKIP LOCKED).
 	// Trashed secrets, and those in deleted vaults or workspaces, are left alone.
 	ClaimSecretExpiryWarnings(ctx context.Context, batchSize int32) ([]ClaimSecretExpiryWarningsRow, error)
+	// Live secrets whose values are older than they should be (ADR-089), marked
+	// reminded of and returned: once until the values or the interval change.
+	ClaimSecretRotationReminders(ctx context.Context, batchSize int32) ([]ClaimSecretRotationRemindersRow, error)
 	// Claims the right to email the creator that their link was opened: at most
 	// one claim per link every 5 minutes, atomically, so two views at the same
 	// moment can't both send. No row when notifications are off or one was
@@ -373,6 +376,10 @@ type Querier interface {
 	// cursor (after_*) pages by key, page_offset by position (the legacy page
 	// parameter).
 	ListSecrets(ctx context.Context, arg ListSecretsParams) ([]ListSecretsRow, error)
+	// Live secrets in the vaults the viewer can open, with their current values'
+	// ciphertext, longest unchanged first (ADR-089), a batch after another.
+	// total_count is of what's left, so all of them in the first batch.
+	ListSecretsForHealth(ctx context.Context, arg ListSecretsForHealthParams) ([]ListSecretsForHealthRow, error)
 	// Every token the account has had, live first, newest first.
 	ListServiceAccountTokens(ctx context.Context, arg ListServiceAccountTokensParams) ([]ListServiceAccountTokensRow, error)
 	// A workspace's live service accounts, by name, with their live tokens and

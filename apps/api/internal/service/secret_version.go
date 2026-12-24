@@ -120,7 +120,7 @@ func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versi
 		if err != nil {
 			return err
 		}
-		since, err := s.valuesSince(ctx, ref, locked.Type, fields)
+		since, _, err := s.valueAges(ctx, ref, locked.Type, fields)
 		if err != nil {
 			return err
 		}

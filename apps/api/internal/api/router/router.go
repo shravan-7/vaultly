@@ -40,6 +40,9 @@ type RateLimits struct {
 	User func(http.Handler) http.Handler
 	// Token is each service token's budget (Slice 8.1); nil uses User.
 	Token func(http.Handler) http.Handler
+	// Health is each person's budget of secret health checks, which decrypt
+	// every secret they can open (ADR-089); nil leaves only User's.
+	Health func(http.Handler) http.Handler
 	// TokenFailures is each client IP's budget of refused service tokens
 	// (Slice 8.1); nil skips it.
 	TokenFailures *middleware.FailureBudget
@@ -285,9 +288,11 @@ func mountWorkspaceGroup(r chi.Router, h *Handlers, mw Middleware, limits RateLi
 		r.Use(mw.Workspace)
 		// Owners and admins need a second factor (Slice 4.5).
 		r.Use(g.managerTwoFactor)
-		mountWorkspaceScoped(r, h, g.reverified)
+		mountWorkspaceScoped(r, h, g.reverified, orDefault(limits.Health, noLimit))
 	})
 }
+
+func noLimit(next http.Handler) http.Handler { return next }
 
 // mountLive mounts the live updates of the current workspace (Slice 10.5,
 // ADR-077), behind the checks of any workspace route, for people only. The
@@ -552,11 +557,13 @@ func mountWorkspaceManagement(r chi.Router, h *Handlers, g gates) {
 // reading and writing secrets, their versions, tags and search. Everything
 // else, and any route added later unless it is put there on purpose, is
 // for people. The services check the token's permissions as well.
-func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
+func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified, healthLimit func(http.Handler) http.Handler) {
 	// Tags in use across the workspace, for autocomplete (Slice 1.6).
 	r.Get("/tags", h.Secret.Tags)
 	// Search across every vault you can open (Slice 5.4).
 	r.Get("/secrets/search", h.Secret.Search)
+	// What's wrong with the values in them (ADR-089).
+	r.With(middleware.PeopleOnly, healthLimit).Get("/secrets/health", h.Secret.Health)
 	// Where a secret is now, whichever vault it was in.
 	r.Get("/secrets/{sid}", h.Secret.Find)
 

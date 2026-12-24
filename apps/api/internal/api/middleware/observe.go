@@ -29,6 +29,7 @@ const (
 	LimitUser          = "user"
 	LimitToken         = "token"
 	LimitTokenFailures = "token-fail"
+	LimitHealth        = "health"
 	LimitStreams       = "streams"
 	// LimitAction is one action's own limit (codes and invites sent, wrong
 	// passwords), which doesn't name itself.
@@ -37,7 +38,7 @@ const (
 
 // LimitScopes are all of them.
 func LimitScopes() []string {
-	return []string{LimitAuth, LimitUser, LimitToken, LimitTokenFailures, LimitStreams, LimitAction}
+	return []string{LimitAuth, LimitUser, LimitToken, LimitTokenFailures, LimitHealth, LimitStreams, LimitAction}
 }
 
 type limitKey struct{}

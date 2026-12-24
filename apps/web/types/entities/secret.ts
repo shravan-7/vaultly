@@ -32,6 +32,11 @@ export interface Secret {
   environmentTag: EnvironmentTag;
   status: SecretStatus;
   expiresAt: string | null;
+  /** How often its values should change, in days (ADR-089); null: no reminder. */
+  rotateEveryDays: number | null;
+  /** When one of its values was last one it never had before. */
+  rotatedAt: string;
+  rotationDueAt: string | null;
   /** Active and expiring within 7 days (Slice 5.3). */
   expiringSoon: boolean;
   currentVersionNumber: number;
@@ -137,3 +142,15 @@ export interface VersionFilter {
   from: string;
   to: string;
 }
+
+/** A secret with something wrong with its values (GET /secrets/health). */
+export type SecretHealth = Secret & {
+  vaultName: string;
+  overdue: boolean;
+  /** Unchanged for a year, without an interval of its own. */
+  old: boolean;
+  weak: boolean;
+  /** Other secrets with one of its values, 20 at most, and how many have it. */
+  reusedIn: string[];
+  reusedCount: number;
+};

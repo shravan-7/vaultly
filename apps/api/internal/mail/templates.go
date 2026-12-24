@@ -64,6 +64,8 @@ const (
 
 	// A secret expires within a week (Slice 5.3).
 	TemplateSecretExpiring Template = "secret_expiring"
+	// A secret's values should have changed by now (ADR-089).
+	TemplateSecretRotationDue Template = "secret_rotation_due"
 
 	// Vault exports (Slice 6.6): ready (with a link to the app), the ZIP's
 	// password (a separate email), and failed.
@@ -108,7 +110,8 @@ var subjects = map[Template]string{
 	// Fixed, like every subject: the secret's label stays out of headers.
 	TemplateShareOpened: "A Vaultly share link you made was opened",
 	// No label in the subject or body: labels are sensitive (ADR-046 §6).
-	TemplateSecretExpiring: "A secret in Vaultly expires soon",
+	TemplateSecretExpiring:    "A secret in Vaultly expires soon",
+	TemplateSecretRotationDue: "A secret in Vaultly is due to change",
 	// Fixed subjects: the vault's name stays out of headers.
 	TemplateExportReady:    "Your Vaultly export is ready",
 	TemplateExportPassword: "The password for your Vaultly export",

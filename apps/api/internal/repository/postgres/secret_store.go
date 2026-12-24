@@ -54,22 +54,24 @@ func toSecret(r *sqlc.GetSecretRow) service.Secret {
 		tags = []string{}
 	}
 	return service.Secret{
-		ID:             uuid.UUID(r.ID.Bytes),
-		VaultID:        uuid.UUID(r.VaultID.Bytes),
-		WorkspaceID:    uuid.UUID(r.WorkspaceID.Bytes),
-		Type:           service.SecretType(r.Type),
-		Label:          r.Label,
-		Description:    r.Description,
-		Tags:           tags,
-		EnvironmentTag: service.EnvironmentTag(r.EnvironmentTag),
-		Status:         service.EffectiveStatus(service.SecretStatus(r.Status), optTime(r.ExpiresAt), time.Now()),
-		ExpiresAt:      optTime(r.ExpiresAt),
-		CurrentVersion: int(r.CurrentVersionNumber.Int32),
-		CreatedBy:      uuid.UUID(r.CreatedBy.Bytes),
-		CreatedAt:      r.CreatedAt.Time,
-		UpdatedAt:      r.UpdatedAt.Time,
-		DeletedAt:      optTime(r.DeletedAt),
-		OriginID:       fromOptUUID(r.OriginID),
+		ID:              uuid.UUID(r.ID.Bytes),
+		VaultID:         uuid.UUID(r.VaultID.Bytes),
+		WorkspaceID:     uuid.UUID(r.WorkspaceID.Bytes),
+		Type:            service.SecretType(r.Type),
+		Label:           r.Label,
+		Description:     r.Description,
+		Tags:            tags,
+		EnvironmentTag:  service.EnvironmentTag(r.EnvironmentTag),
+		Status:          service.EffectiveStatus(service.SecretStatus(r.Status), optTime(r.ExpiresAt), time.Now()),
+		ExpiresAt:       optTime(r.ExpiresAt),
+		CurrentVersion:  int(r.CurrentVersionNumber.Int32),
+		CreatedBy:       uuid.UUID(r.CreatedBy.Bytes),
+		CreatedAt:       r.CreatedAt.Time,
+		UpdatedAt:       r.UpdatedAt.Time,
+		DeletedAt:       optTime(r.DeletedAt),
+		OriginID:        fromOptUUID(r.OriginID),
+		RotateEveryDays: fromOptInt(r.RotateEveryDays),
+		RotatedAt:       r.RotatedAt.Time,
 	}
 }
 
@@ -91,14 +93,6 @@ func toSecretVersion(v *sqlc.SecretVersion) service.SecretVersion {
 	return out
 }
 
-func restoredFromNumber(n pgtype.Int4) *int {
-	if !n.Valid {
-		return nil
-	}
-	v := int(n.Int32)
-	return &v
-}
-
 func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) (service.Secret, error) {
 	q := s.queries(ctx)
 	// The deferred FK lets the secret point at its first version before that
@@ -116,6 +110,8 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 		ExpiresAt:        toPgOptTime(rec.ExpiresAt),
 		CreatedBy:        toPgUUID(rec.CreatedBy),
 		OriginID:         optUUID(rec.OriginID),
+		RotateEveryDays:  optInt(rec.RotateEveryDays),
+		RotatedAt:        toPgOptTime(rec.RotatedAt),
 	}); err != nil {
 		return service.Secret{}, err
 	}
@@ -216,6 +212,7 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 			CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			DeletedAt: r.DeletedAt, CurrentVersionNumber: r.CurrentVersionNumber,
+			RotateEveryDays: r.RotateEveryDays, RotatedAt: r.RotatedAt,
 		})
 		page.Secrets[i].SearchRank = int(r.SearchRank)
 		page.Total = int(r.TotalCount)
@@ -271,6 +268,7 @@ func (s *secretStore) Search(ctx context.Context, workspaceID, viewerID uuid.UUI
 			CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			DeletedAt: r.DeletedAt, CurrentVersionNumber: r.CurrentVersionNumber,
+			RotateEveryDays: r.RotateEveryDays, RotatedAt: r.RotatedAt,
 		})
 		sec.SearchRank = int(r.SearchRank)
 		out[i] = service.SecretSearchResult{Secret: sec, VaultName: r.VaultName}
@@ -365,17 +363,52 @@ func (s *secretStore) VersionValues(ctx context.Context, ref service.SecretRef) 
 	return out, nil
 }
 
+func (s *secretStore) ListForHealth(ctx context.Context, workspaceID, viewerID uuid.UUID, after *service.Secret, limit int) ([]service.SealedSecret, int, error) {
+	params := sqlc.ListSecretsForHealthParams{
+		WorkspaceID: toPgUUID(workspaceID), ViewerID: toPgUUID(viewerID),
+		PageLimit: int32(limit), //nolint:gosec // a constant
+	}
+	if after != nil {
+		params.AfterID, params.AfterAt = toPgUUID(after.ID), toPgOptTime(&after.RotatedAt)
+	}
+	rows, err := s.queries(ctx).ListSecretsForHealth(ctx, params)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]service.SealedSecret, len(rows))
+	total := 0
+	for i := range rows {
+		r := &rows[i]
+		out[i] = service.SealedSecret{
+			Secret: toSecret(&sqlc.GetSecretRow{
+				ID: r.ID, VaultID: r.VaultID, WorkspaceID: r.WorkspaceID, Type: r.Type, Label: r.Label,
+				Description: r.Description, Tags: r.Tags, EnvironmentTag: r.EnvironmentTag,
+				CurrentVersionID: r.CurrentVersionID, ExpiresAt: r.ExpiresAt, Status: r.Status,
+				CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt,
+				CurrentVersionNumber: pgtype.Int4{Int32: r.CurrentVersionNumber, Valid: true},
+				RotateEveryDays:      r.RotateEveryDays, RotatedAt: r.RotatedAt,
+			}),
+			VaultName: r.VaultName, VersionID: uuid.UUID(r.VersionID.Bytes), FieldsEnc: r.FieldsEnc,
+		}
+		total = int(r.TotalCount)
+	}
+	return out, total, nil
+}
+
 func (s *secretStore) Update(ctx context.Context, ref service.SecretRef, u *service.SecretMetadataUpdate) error {
 	workspaceID, vaultID, id := ref.WorkspaceID, ref.VaultID, ref.SecretID
 	params := sqlc.UpdateSecretParams{
-		Label:        optText(u.Label),
-		Description:  optText(u.Description),
-		Tags:         u.Tags,
-		SetExpiresAt: u.SetExpiresAt,
-		ExpiresAt:    toPgOptTime(u.ExpiresAt),
-		ID:           toPgUUID(id),
-		VaultID:      toPgUUID(vaultID),
-		WorkspaceID:  toPgUUID(workspaceID),
+		Label:           optText(u.Label),
+		Description:     optText(u.Description),
+		Tags:            u.Tags,
+		SetExpiresAt:    u.SetExpiresAt,
+		ExpiresAt:       toPgOptTime(u.ExpiresAt),
+		SetRotateEvery:  u.SetRotateEvery,
+		RotateEveryDays: optInt(u.RotateEveryDays),
+		Rotated:         u.Rotated,
+		ID:              toPgUUID(id),
+		VaultID:         toPgUUID(vaultID),
+		WorkspaceID:     toPgUUID(workspaceID),
 	}
 	if u.EnvironmentTag != nil {
 		params.EnvironmentTag = nullEnvironmentTag(*u.EnvironmentTag)
@@ -474,7 +507,7 @@ func (s *secretStore) ListVersions(ctx context.Context, ref service.SecretRef, f
 			ID: r.ID, SecretID: r.SecretID, VersionNumber: r.VersionNumber, VersionLabel: r.VersionLabel,
 			CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, RestoredFromVersionID: r.RestoredFromVersionID,
 		})
-		out[i].RestoredFromNumber = restoredFromNumber(r.RestoredFromNumber)
+		out[i].RestoredFromNumber = fromOptInt(r.RestoredFromNumber)
 		out[i].CreatedByEmail = r.CreatedByEmail
 	}
 	return out, nil
@@ -496,7 +529,7 @@ func (s *secretStore) GetVersion(ctx context.Context, ref service.SecretRef, ver
 		VersionLabel: r.VersionLabel, FieldsEnc: r.FieldsEnc, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt,
 		RestoredFromVersionID: r.RestoredFromVersionID,
 	})
-	v.RestoredFromNumber = restoredFromNumber(r.RestoredFromNumber)
+	v.RestoredFromNumber = fromOptInt(r.RestoredFromNumber)
 	v.CreatedByEmail = r.CreatedByEmail
 	return v, nil
 }
@@ -567,6 +600,23 @@ func (s *secretExpiryStore) ClaimWarnings(ctx context.Context, limit int) ([]ser
 		out[i] = service.ExpiringSecret{
 			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), VaultID: uuid.UUID(r.VaultID.Bytes),
 			CreatedBy: uuid.UUID(r.CreatedBy.Bytes), ExpiresAt: r.ExpiresAt.Time,
+			Label: r.Label, VaultName: r.VaultName, WorkspaceName: r.WorkspaceName,
+		}
+	}
+	return out, nil
+}
+
+func (s *secretExpiryStore) ClaimRotations(ctx context.Context, limit int) ([]service.ExpiringSecret, error) {
+	rows, err := s.queries(ctx).ClaimSecretRotationReminders(ctx, int32(limit)) //nolint:gosec // a small constant batch size
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.ExpiringSecret, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out[i] = service.ExpiringSecret{
+			ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), VaultID: uuid.UUID(r.VaultID.Bytes),
+			CreatedBy: uuid.UUID(r.CreatedBy.Bytes), ExpiresAt: r.DueAt.Time,
 			Label: r.Label, VaultName: r.VaultName, WorkspaceName: r.WorkspaceName,
 		}
 	}

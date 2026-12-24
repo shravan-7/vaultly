@@ -117,6 +117,10 @@ type Secret struct {
 	DeletedAt      *time.Time // when it was moved to the trash
 	// OriginID is the secret a copy was first made from, else nil.
 	OriginID *uuid.UUID
+	// RotateEveryDays is how often its values should change, else nil;
+	// RotatedAt is when one of them was last new (ADR-089).
+	RotateEveryDays *int
+	RotatedAt       time.Time
 	// SearchRank is how well the secret matched the search: 3 label, 2
 	// description, 1 tag; 0 when not searching. Listings only.
 	SearchRank int
@@ -135,6 +139,25 @@ const SecretExpiryWarnWindow = 7 * 24 * time.Hour
 func (s *Secret) ExpiringSoon(now time.Time) bool {
 	return s.Status == SecretStatusActive && s.ExpiresAt != nil &&
 		s.ExpiresAt.After(now) && !s.ExpiresAt.After(now.Add(SecretExpiryWarnWindow))
+}
+
+// SecretRotateMaxDays bounds how rarely a secret may be set to change.
+const SecretRotateMaxDays = 3650
+
+// RotationDueAt is when its values should have changed by, or nil when it has
+// no interval.
+func (s *Secret) RotationDueAt() *time.Time {
+	if s.RotateEveryDays == nil {
+		return nil
+	}
+	at := s.RotatedAt.Add(time.Duration(*s.RotateEveryDays) * 24 * time.Hour)
+	return &at
+}
+
+// RotationOverdue reports whether its values are older than they should be.
+func (s *Secret) RotationOverdue(now time.Time) bool {
+	due := s.RotationDueAt()
+	return due != nil && s.Status != SecretStatusTrashed && !due.After(now)
 }
 
 // SecretFields are a secret's decrypted values, keyed by field name.
@@ -356,6 +379,9 @@ type NewSecretRecord struct {
 	OriginID *uuid.UUID
 	// ValuesSince is as in NewVersionRecord.
 	ValuesSince *time.Time
+	// RotateEveryDays and RotatedAt are as in Secret; a nil RotatedAt is now.
+	RotateEveryDays *int
+	RotatedAt       *time.Time
 }
 
 // NewVersionRecord is a version to append to a secret.
@@ -392,6 +418,11 @@ type SecretMetadataUpdate struct {
 	CurrentVersionID *uuid.UUID
 	SetExpiresAt     bool
 	ExpiresAt        *time.Time
+	// SetRotateEvery replaces RotateEveryDays (nil clears it). Rotated says
+	// one of the values is new.
+	SetRotateEvery  bool
+	RotateEveryDays *int
+	Rotated         bool
 }
 
 // SecretRef locates a secret: its workspace, its vault and its own id.
@@ -444,6 +475,10 @@ type SecretStore interface {
 	// SetVersionLabel sets (or, with nil, clears) a version's label, or
 	// ErrSecretVersionNotFound.
 	SetVersionLabel(ctx context.Context, ref SecretRef, versionID uuid.UUID, label *string) error
+	// ListForHealth returns up to limit live secrets in the vaults viewerID can
+	// open, longest unchanged first and starting past after, with their
+	// ciphertext, and how many there are from there on.
+	ListForHealth(ctx context.Context, workspaceID, viewerID uuid.UUID, after *Secret, limit int) ([]SealedSecret, int, error)
 	// ListExpiring returns the next secrets to expire in the workspace, in
 	// vaults viewerID can open (Slice 5.3).
 	ListExpiring(ctx context.Context, workspaceID, viewerID uuid.UUID, limit int) ([]ExpiringSecretSummary, error)
@@ -514,7 +549,9 @@ type SecretInput struct {
 	Tags           []string
 	EnvironmentTag EnvironmentTag
 	ExpiresAt      *time.Time
-	Fields         SecretFields
+	// RotateEveryDays is how often the values should change; nil: no reminder.
+	RotateEveryDays *int
+	Fields          SecretFields
 	// CustomFields are named by the user, on any type (Slice 9.2).
 	CustomFields []CustomField
 }
@@ -533,8 +570,11 @@ type SecretUpdate struct {
 	EnvironmentTag *EnvironmentTag
 	SetExpiresAt   bool
 	ExpiresAt      *time.Time
-	Fields         SecretFields
-	CustomFields   *[]CustomField
+	// SetRotateEvery with a nil RotateEveryDays stops the reminders.
+	SetRotateEvery  bool
+	RotateEveryDays *int
+	Fields          SecretFields
+	CustomFields    *[]CustomField
 }
 
 // sealedV2Prefix marks the blob format: sealed with the version-bound
@@ -548,7 +588,7 @@ func secretAAD(secretID, versionID uuid.UUID) []byte {
 }
 
 // newSecretEnvironment checks a new secret's environment tag (defaulting to
-// "other") and its expiry, and returns the tag.
+// "other"), its expiry and its rotation, and returns the tag.
 func (s *SecretService) newSecretEnvironment(in *SecretInput) (EnvironmentTag, error) {
 	env := in.EnvironmentTag
 	if env == "" {
@@ -558,6 +598,9 @@ func (s *SecretService) newSecretEnvironment(in *SecretInput) (EnvironmentTag, e
 		return "", err
 	}
 	if err := s.checkExpiry(in.ExpiresAt); err != nil {
+		return "", err
+	}
+	if err := checkRotateEvery(in.RotateEveryDays); err != nil {
 		return "", err
 	}
 	return env, nil
@@ -623,7 +666,7 @@ func (s *SecretService) prepare(workspaceID, vaultID, userID uuid.UUID, in *Secr
 	rec := &NewSecretRecord{
 		ID: uuid.New(), VaultID: vaultID, WorkspaceID: workspaceID, Type: in.Type,
 		Label: label, Description: description, Tags: tags, EnvironmentTag: env,
-		ExpiresAt: in.ExpiresAt, CreatedBy: userID, VersionID: uuid.New(),
+		ExpiresAt: in.ExpiresAt, CreatedBy: userID, VersionID: uuid.New(), RotateEveryDays: in.RotateEveryDays,
 	}
 	if rec.FieldsEnc, err = s.seal(rec.ID, rec.VersionID, fields); err != nil {
 		return nil, err
@@ -865,11 +908,11 @@ func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.U
 			return getErr
 		}
 		if in.Fields != nil || in.CustomFields != nil {
-			versionID, versionErr := s.versionIfChanged(ctx, ref, userID, &locked, in.Fields, in.CustomFields)
+			versionID, rotated, versionErr := s.versionIfChanged(ctx, ref, userID, &locked, in.Fields, in.CustomFields)
 			if versionErr != nil {
 				return versionErr
 			}
-			u.CurrentVersionID = versionID
+			u.CurrentVersionID, u.Rotated = versionID, rotated
 		}
 		if updErr := s.store.Update(ctx, ref, u); updErr != nil {
 			return updErr
@@ -887,39 +930,40 @@ func (s *SecretService) Update(ctx context.Context, ref SecretRef, userID uuid.U
 }
 
 // versionIfChanged appends a version when the values differ from the
-// locked secret's current ones, returning its id (nil when unchanged). A
-// nil fields or custom keeps the current ones.
+// locked secret's current ones, returning its id (nil when unchanged) and
+// whether it has a value the secret never had. A nil fields or custom keeps
+// the current ones.
 func (s *SecretService) versionIfChanged(
 	ctx context.Context, ref SecretRef, userID uuid.UUID, locked *LockedSecret, fields SecretFields, custom *[]CustomField,
-) (*uuid.UUID, error) {
+) (id *uuid.UUID, rotated bool, err error) {
 	current, err := s.open(ref.SecretID, locked.CurrentVersionID, locked.CurrentFieldsEnc)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	next, err := nextValues(secretSchemas[locked.Type], current, fields, custom)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if maps.Equal(current, next) {
-		return nil, nil //nolint:nilnil // "no new version" is not an error
+		return nil, false, nil
 	}
 	versionID := uuid.New()
 	enc, err := s.seal(ref.SecretID, versionID, next)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	since, err := s.valuesSince(ctx, ref, locked.Type, next)
+	since, rotated, err := s.valueAges(ctx, ref, locked.Type, next)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	v, err := s.store.AddVersion(ctx, &NewVersionRecord{
 		ID: versionID, SecretID: ref.SecretID, WorkspaceID: ref.WorkspaceID,
 		Number: locked.CurrentVersion + 1, FieldsEnc: enc, CreatedBy: userID, ValuesSince: since,
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return &v.ID, nil
+	return &v.ID, rotated, nil
 }
 
 // nextValues is a new version's values: the given fields and custom fields,
@@ -963,6 +1007,9 @@ func secretChanges(before, after *Secret) map[string]any {
 	if (before.ExpiresAt == nil) != (after.ExpiresAt == nil) ||
 		(before.ExpiresAt != nil && !before.ExpiresAt.Equal(*after.ExpiresAt)) {
 		changed = append(changed, "expiresAt")
+	}
+	if !equalPtr(before.RotateEveryDays, after.RotateEveryDays) {
+		changed = append(changed, "rotateEveryDays")
 	}
 	meta := map[string]any{"changed": changed, metaVersion: after.CurrentVersion}
 	if after.CurrentVersion != before.CurrentVersion {
@@ -1019,7 +1066,13 @@ func (s *SecretService) Restore(ctx context.Context, ref SecretRef, userID uuid.
 }
 
 func (s *SecretService) metadataUpdate(in *SecretUpdate) (*SecretMetadataUpdate, error) {
-	u := &SecretMetadataUpdate{SetExpiresAt: in.SetExpiresAt, ExpiresAt: in.ExpiresAt}
+	u := &SecretMetadataUpdate{
+		SetExpiresAt: in.SetExpiresAt, ExpiresAt: in.ExpiresAt,
+		SetRotateEvery: in.SetRotateEvery, RotateEveryDays: in.RotateEveryDays,
+	}
+	if err := checkRotateEvery(in.RotateEveryDays); err != nil {
+		return nil, err
+	}
 	if in.Label != nil {
 		label, err := normalizeSecretLabel(*in.Label)
 		if err != nil {
@@ -1053,6 +1106,17 @@ func (s *SecretService) metadataUpdate(in *SecretUpdate) (*SecretMetadataUpdate,
 		}
 	}
 	return u, nil
+}
+
+func checkRotateEvery(days *int) error {
+	if days != nil && (*days < 1 || *days > SecretRotateMaxDays) {
+		return invalidField("rotateEveryDays", "must be 1 to %d days", SecretRotateMaxDays)
+	}
+	return nil
+}
+
+func equalPtr[T comparable](a, b *T) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
 }
 
 func (s *SecretService) checkExpiry(at *time.Time) error {

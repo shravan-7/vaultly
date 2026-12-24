@@ -63,6 +63,8 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "secret.expiry_warned",
       "secret.expiry_extended",
       "secret.marked_changed",
+      "secret.rotation_due",
+      "secret.health_checked",
       "secret.moved",
       "secret.copied",
     ],

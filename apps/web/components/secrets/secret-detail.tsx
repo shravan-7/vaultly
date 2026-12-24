@@ -153,6 +153,10 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
   const [placing, setPlacing] = useState(false);
   const trashed = secret.status === "trashed";
   const trashDays = useTrashDays();
+  // As of when the page opened; the next look at the secret asks again.
+  const [now] = useState(() => Date.now());
+  const overdue =
+    !trashed && !!secret.rotationDueAt && new Date(secret.rotationDueAt).getTime() <= now;
   // A new version or a restore seals the values again. Only them: someone
   // else's change must not close a dialog showing a link that's shown once.
   const state = `${secret.currentVersionNumber}:${secret.status}`;
@@ -311,6 +315,26 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         </div>
       )}
 
+      {overdue && secret.rotationDueAt && (
+        <div
+          role="status"
+          className="border-warning/40 bg-warning-wash mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-[13.5px]"
+        >
+          <p className="text-foreground">
+            Due to change on {formatDate(secret.rotationDueAt)}. Give it a new value where it&apos;s
+            used, then here.
+          </p>
+          {allowed("edit_secrets") && (
+            <Link
+              href={`/vaults/${vault.id}/secrets/${secret.id}/edit`}
+              className={buttonStyles.outline}
+            >
+              Change it
+            </Link>
+          )}
+        </div>
+      )}
+
       {trashed && (
         <p
           role="status"
@@ -340,6 +364,12 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
           <div className="flex gap-1.5">
             <dt>{secret.status === "expired" ? "expired" : "expires"}</dt>
             <dd className="text-foreground">{formatDate(secret.expiresAt)}</dd>
+          </div>
+        )}
+        {secret.rotationDueAt && !overdue && (
+          <div className="flex gap-1.5">
+            <dt>change by</dt>
+            <dd className="text-foreground">{formatDate(secret.rotationDueAt)}</dd>
           </div>
         )}
         <div className="flex gap-1.5">

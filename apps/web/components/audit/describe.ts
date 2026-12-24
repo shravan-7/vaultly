@@ -80,6 +80,10 @@ export function describeEntry(e: AuditEntry): string {
       const changed = list("changed");
       return str("from") ? `renamed from “${str("from")}”` : changed.join(", ");
     }
+    case "secret.health_checked":
+      return `${num("checked") ?? 0} secrets checked, ${num("found") ?? 0} worth changing`;
+    case "secret.rotation_due":
+      return `${num("recipients") ?? 0} reminded to change it`;
     case "secret.moved": {
       const revoked = num("revokedShareLinks");
       return revoked

@@ -36,7 +36,8 @@ type SecretExpiryStore interface {
 }
 
 // ExpiringSecret is a secret the job just claimed to warn of: it expires
-// within SecretExpiryWarnWindow.
+// within SecretExpiryWarnWindow or, for a rotation reminder, was due to change
+// at ExpiresAt.
 type ExpiringSecret struct {
 	ID            uuid.UUID
 	WorkspaceID   uuid.UUID
@@ -55,6 +56,9 @@ type SecretExpiryWarningStore interface {
 	// the window as warned and returns them. Concurrent runs never claim the
 	// same secret.
 	ClaimWarnings(ctx context.Context, limit int) ([]ExpiringSecret, error)
+	// ClaimRotations does the same for secrets whose values should have
+	// changed by now (ADR-089): once, until they or the interval change.
+	ClaimRotations(ctx context.Context, limit int) ([]ExpiringSecret, error)
 	// Recipients are the people to tell: the workspace's current owners and
 	// admins, and the secret's creator if they can still open the vault.
 	Recipients(ctx context.Context, s *ExpiringSecret) ([]ExpiryRecipient, error)
@@ -80,6 +84,8 @@ type SecretExpiryEmail struct {
 // SecretExpiryMailer queues the email (the sealing outbox, ADR-040).
 type SecretExpiryMailer interface {
 	SendSecretExpiryEmail(ctx context.Context, e *SecretExpiryEmail) error
+	// SendSecretRotationEmail says one was due to change at ExpiresAt.
+	SendSecretRotationEmail(ctx context.Context, e *SecretExpiryEmail) error
 }
 
 // secretWarningBatch bounds how many secrets one claim takes.
@@ -144,26 +150,44 @@ func (s *SecretExpiryService) ExpireDueSecrets(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	warned, warnErr := s.warnExpiring(ctx)
-	s.log.Info("secret expiry check", zap.Int("expired", n), zap.Int("warned", warned))
-	return warnErr
+	if s.warnings == nil {
+		s.log.Info("secret expiry check", zap.Int("expired", n))
+		return nil
+	}
+	warned, warnErr := s.warn(ctx, &secretWarning{
+		claim: s.warnings.ClaimWarnings, action: AuditSecretExpiryWarned, dateKey: metaExpiresAt,
+		kind: NotifySecretExpiring, send: s.mailer.SendSecretExpiryEmail,
+	})
+	reminded, remindErr := s.warn(ctx, &secretWarning{
+		claim: s.warnings.ClaimRotations, action: AuditSecretRotationDue, dateKey: "dueAt",
+		kind: NotifySecretRotationDue, send: s.mailer.SendSecretRotationEmail,
+	})
+	s.log.Info("secret expiry check", zap.Int("expired", n), zap.Int("warned", warned), zap.Int("rotationsDue", reminded))
+	return errors.Join(warnErr, remindErr)
 }
 
-// warnExpiring claims secrets expiring within a week, a batch per
+// secretWarning is one thing to tell people about a secret: which, how it's
+// recorded and what's sent.
+type secretWarning struct {
+	claim   func(ctx context.Context, limit int) ([]ExpiringSecret, error)
+	action  string
+	dateKey string // the date's name in the audit metadata
+	kind    NotificationKind
+	send    func(ctx context.Context, e *SecretExpiryEmail) error
+}
+
+// warn claims the secrets to tell of, a batch per
 // transaction, and emails their recipients once each batch has committed. A
 // claim is committed before its emails are queued, so a secret is never
 // warned of twice; an email that fails to queue is logged and not retried.
-func (s *SecretExpiryService) warnExpiring(ctx context.Context) (int, error) {
-	if s.warnings == nil {
-		return 0, nil
-	}
+func (s *SecretExpiryService) warn(ctx context.Context, w *secretWarning) (int, error) {
 	total := 0
 	for {
 		var batch []ExpiringSecret
 		var recipients [][]ExpiryRecipient
 		err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
 			var claimErr error
-			if batch, claimErr = s.warnings.ClaimWarnings(ctx, secretWarningBatch); claimErr != nil {
+			if batch, claimErr = w.claim(ctx, secretWarningBatch); claimErr != nil {
 				return claimErr
 			}
 			recipients = make([][]ExpiryRecipient, len(batch))
@@ -175,17 +199,17 @@ func (s *SecretExpiryService) warnExpiring(ctx context.Context) (int, error) {
 				}
 				recipients[i] = to
 				if recErr := s.audit.Record(ctx, &AuditEvent{
-					WorkspaceID: sec.WorkspaceID, Action: AuditSecretExpiryWarned,
+					WorkspaceID: sec.WorkspaceID, Action: w.action,
 					ResourceType: ResourceSecret, ResourceID: actor(sec.ID), ResourceLabel: sec.Label,
 					Metadata: map[string]any{
-						metaVaultID: sec.VaultID.String(), metaExpiresAt: sec.ExpiresAt.UTC().Format(time.RFC3339),
+						metaVaultID: sec.VaultID.String(), w.dateKey: sec.ExpiresAt.UTC().Format(time.RFC3339),
 						"recipients": len(to),
 					},
 				}); recErr != nil {
 					return recErr
 				}
 				if notifyErr := s.notify.Notify(ctx, &NewNotification{
-					Kind: NotifySecretExpiring, WorkspaceID: &sec.WorkspaceID, SubjectID: &sec.ID,
+					Kind: w.kind, WorkspaceID: &sec.WorkspaceID, SubjectID: &sec.ID,
 					Data: NotificationData{
 						VaultID: &sec.VaultID, VaultName: sec.VaultName, SecretID: &sec.ID, ExpiresAt: &sec.ExpiresAt,
 					},
@@ -199,7 +223,7 @@ func (s *SecretExpiryService) warnExpiring(ctx context.Context) (int, error) {
 			return total, err
 		}
 		for i := range batch {
-			s.emailExpiring(ctx, &batch[i], recipients[i])
+			s.email(ctx, w, &batch[i], recipients[i])
 		}
 		total += len(batch)
 		if len(batch) < secretWarningBatch {
@@ -216,17 +240,14 @@ func recipientIDs(to []ExpiryRecipient) []uuid.UUID {
 	return ids
 }
 
-func (s *SecretExpiryService) emailExpiring(ctx context.Context, sec *ExpiringSecret, to []ExpiryRecipient) {
-	if s.mailer == nil {
-		return
-	}
-	muted := s.notify.MutedEmails(ctx, NotifySecretExpiring, recipientIDs(to)...)
+func (s *SecretExpiryService) email(ctx context.Context, w *secretWarning, sec *ExpiringSecret, to []ExpiryRecipient) {
+	muted := s.notify.MutedEmails(ctx, w.kind, recipientIDs(to)...)
 	var errs error
 	for i := range to {
 		if muted[to[i].UserID] {
 			continue
 		}
-		errs = errors.Join(errs, s.mailer.SendSecretExpiryEmail(ctx, &SecretExpiryEmail{
+		errs = errors.Join(errs, w.send(ctx, &SecretExpiryEmail{
 			To: to[i].Email, VaultID: sec.VaultID, SecretID: sec.ID, VaultName: sec.VaultName,
 			WorkspaceName: sec.WorkspaceName, ExpiresAt: sec.ExpiresAt,
 		}))

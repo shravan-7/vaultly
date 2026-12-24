@@ -54,8 +54,12 @@ const (
 	AuditSecretExpiryExtended = "secret.expiry_extended"
 	// AuditSecretMoved: into another vault. AuditSecretCopied: its values
 	// went into a new secret, which is on record as created (ADR-088).
-	AuditSecretMoved  = "secret.moved"
-	AuditSecretCopied = "secret.copied"
+	AuditSecretMoved = "secret.moved"
+	// AuditSecretRotationDue: people were reminded to change it (ADR-089).
+	AuditSecretRotationDue = "secret.rotation_due"
+	// AuditSecretHealthChecked: someone asked which values are weak or reused.
+	AuditSecretHealthChecked = "secret.health_checked"
+	AuditSecretCopied        = "secret.copied"
 	// AuditSecretMarkedChanged: someone took it off the list of what a person
 	// knows (ADR-087), without a new value.
 	AuditSecretMarkedChanged = "secret.marked_changed"
@@ -87,7 +91,7 @@ const systemActor = "system"
 
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
-	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended, AuditSecretMarkedChanged, AuditSecretMoved, AuditSecretCopied,
+	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended, AuditSecretMarkedChanged, AuditSecretMoved, AuditSecretCopied, AuditSecretRotationDue, AuditSecretHealthChecked,
 	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
 	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultRestored, AuditVaultPurged, AuditVaultExported, AuditVaultExportBuilt, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,

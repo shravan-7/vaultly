@@ -25,6 +25,10 @@ const LABELS: Record<NotificationKind, { label: string; hint: string }> = {
     label: "Secrets about to expire",
     hint: "A week before a secret you look after expires.",
   },
+  secret_rotation_due: {
+    label: "Secrets due to change",
+    hint: "A secret you look after is past the time it should have a new value.",
+  },
   workspace_invited: {
     label: "Workspace invitations",
     hint: "Someone invites you. Without the email, accept from the bell.",

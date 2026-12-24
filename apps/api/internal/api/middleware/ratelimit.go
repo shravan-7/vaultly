@@ -58,6 +58,9 @@ func RateLimit(store RateLimitStore, scope string, limit int, window time.Durati
 		})
 }
 
+// HealthChecksPerMinute is each person's budget of secret health checks.
+const HealthChecksPerMinute = 10
+
 // UserRateLimit limits each authenticated user to limit requests per window
 // across every route it wraps, whatever IP the requests come from (PRD §17).
 // The limit is the same for everyone (RATE_LIMIT_USER_RPM; there are no

@@ -127,7 +127,7 @@ func (a *liveAudit) Record(ctx context.Context, e *AuditEvent) error {
 
 // liveReads are recorded but change nothing: only the audit log shows them.
 var liveReads = map[string]bool{
-	AuditSecretViewed: true, AuditSecretVersionViewed: true, AuditSecretVersionsCompared: true, AuditSecretExpiryWarned: true,
+	AuditSecretViewed: true, AuditSecretVersionViewed: true, AuditSecretVersionsCompared: true, AuditSecretExpiryWarned: true, AuditSecretRotationDue: true, AuditSecretHealthChecked: true,
 	AuditVaultAccessExported: true, AuditShareLinkUnlockFailed: true,
 }
 

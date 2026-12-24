@@ -7,6 +7,7 @@ import type {
   PageMeta,
   Secret,
   SecretBulkInput,
+  SecretHealth,
   SecretStatus,
   RestorePreview,
   SecretVersion,
@@ -36,6 +37,7 @@ export interface SecretInput {
   tags: string[];
   environmentTag: EnvironmentTag;
   expiresAt?: string | null;
+  rotateEveryDays?: number | null;
   fields: Record<string, string>;
   /** On a patch, replaces them all; [] removes them, absent keeps them. */
   customFields?: CustomField[];
@@ -204,6 +206,14 @@ export const secretService = {
       input,
     );
     return (response.data.data as { secretIds: string[] }).secretIds;
+  },
+
+  /** What's wrong with the values in the vaults the caller can open; never a value. */
+  async health(): Promise<{ secrets: SecretHealth[]; checked: number; total: number }> {
+    const response = await apiClient.get<
+      ApiResponse<SecretHealth[]> & { meta: { checked: number; total: number } }
+    >("/secrets/health");
+    return { secrets: response.data.data ?? [], ...response.data.meta };
   },
 
   /** A secret in whichever vault it's in now. Metadata only. */

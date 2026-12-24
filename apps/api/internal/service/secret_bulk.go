@@ -225,6 +225,7 @@ func (s *SecretService) copyTo(ctx context.Context, ref SecretRef, userID, to uu
 		Label: sec.Label, Description: sec.Description, Tags: sec.Tags, EnvironmentTag: sec.EnvironmentTag,
 		ExpiresAt: sec.ExpiresAt, CreatedBy: userID, VersionID: uuid.New(),
 		OriginID: sec.OriginID, ValuesSince: version.ValuesSince,
+		RotateEveryDays: sec.RotateEveryDays, RotatedAt: &sec.RotatedAt,
 	}
 	if rec.OriginID == nil {
 		rec.OriginID = &ref.SecretID

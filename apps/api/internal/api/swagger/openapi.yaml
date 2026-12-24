@@ -3894,6 +3894,40 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/secrets/health:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Secrets]
+      operationId: checkSecretHealth
+      summary: Find secrets whose values are overdue, old, weak or reused
+      description: |
+        Checks the secrets in the vaults you can open (ADR-089) and lists those with something
+        wrong, the longest unchanged first. Needs `reveal_secrets`. Never answers with a value.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The secrets with something wrong.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/SecretHealth" } }
+                  meta:
+                    type: object
+                    required: [checked, total]
+                    properties:
+                      checked: { type: integer, description: "How many were checked, 5000 at most." }
+                      total: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/secrets/{sid}:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5978,6 +6012,10 @@ components:
           enum: [active, expired, trashed]
           description: Effective status; `expired` as soon as expiresAt passes (ADR-034).
         expiresAt: { type: [string, "null"], format: date-time }
+        expiringSoon: { type: boolean, description: Active and expiring within 7 days. }
+        rotateEveryDays: { type: [integer, "null"], description: "How often its values should change (ADR-089); null for no reminder." }
+        rotatedAt: { type: string, format: date-time, description: When one of its values was last one it never had before. }
+        rotationDueAt: { type: [string, "null"], format: date-time, description: When the next change is due; null without an interval. }
         currentVersionNumber: { type: integer, minimum: 1 }
         fields:
           type: [object, "null"]
@@ -6056,7 +6094,7 @@ components:
           type: string
           description: |
             One of access_requested, access_decided, access_expiring,
-            secret_expiring, workspace_invited, role_changed,
+            secret_expiring, secret_rotation_due, workspace_invited, role_changed,
             webhook_disabled and two_factor_reset. Expect new ones.
         workspace:
           type: [object, "null"]
@@ -6130,6 +6168,7 @@ components:
         tags: { type: array, items: { type: string, pattern: "^[a-z0-9][a-z0-9._-]{0,31}$" }, maxItems: 20 }
         environmentTag: { $ref: "#/components/schemas/EnvironmentTag" }
         expiresAt: { type: [string, "null"], format: date-time, description: Must be in the future. }
+        rotateEveryDays: { type: [integer, "null"], minimum: 1, maximum: 3650, description: "How often its values should change; null for no reminder." }
         fields:
           type: object
           additionalProperties: { type: string, maxLength: 65536 }
@@ -6148,6 +6187,7 @@ components:
         tags: { type: array, items: { type: string }, maxItems: 20 }
         environmentTag: { $ref: "#/components/schemas/EnvironmentTag" }
         expiresAt: { type: [string, "null"], format: date-time, description: null clears the expiry. }
+        rotateEveryDays: { type: [integer, "null"], minimum: 1, maximum: 3650, description: "How often its values should change; null for no reminder." }
         fields: { type: object, additionalProperties: { type: string } }
         customFields:
           type: [array, "null"]
@@ -6327,6 +6367,17 @@ components:
       allOf:
         - { $ref: "#/components/schemas/Secret" }
         - { type: object, required: [vaultName], properties: { vaultName: { type: string } } }
+    SecretHealth:
+      allOf:
+        - { $ref: "#/components/schemas/FoundSecret" }
+        - type: object
+          required: [overdue, old, weak, reusedIn, reusedCount]
+          properties:
+            overdue: { type: boolean, description: Past its rotationDueAt. }
+            old: { type: boolean, description: "Unchanged for a year, without an interval of its own." }
+            weak: { type: boolean, description: A password that's short or easy to guess. }
+            reusedIn: { type: array, items: { type: string, format: uuid }, maxItems: 20, description: "Other secrets with one of its values, 20 at most." }
+            reusedCount: { type: integer, description: How many others have the value it shares the most. }
     ShareView:
       type: object
       required: [id, viewedAt, ip, browser, userAgent]
