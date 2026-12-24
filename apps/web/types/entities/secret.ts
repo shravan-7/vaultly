@@ -65,6 +65,21 @@ export interface CustomField {
 export const SECRET_MAX_CUSTOM_FIELDS = 20;
 export const CUSTOM_FIELD_NAME_MAX = 64;
 
+/** A secret as a shortcut names it (ADR-091). */
+export interface SecretAtHand {
+  id: string;
+  vaultId: string;
+  vaultName: string;
+  type: SecretType;
+  label: string;
+}
+
+/** Your favorites, and the secrets you opened last. */
+export interface SecretsAtHand {
+  favorites: SecretAtHand[];
+  recent: SecretAtHand[];
+}
+
 /** A secret about to expire, as the dashboard lists it. */
 export interface ExpiringSecret {
   id: string;

@@ -478,6 +478,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Version:       handler.NewSecretVersionHandler(secretSvc, secretHandler),
 		Audit:         handler.NewAuditHandler(service.NewAuditService(auditLog), logger),
 		Share:         handler.NewShareHandler(shareSvc, logger),
+		Favorites:     handler.NewFavoriteHandler(service.NewFavoriteService(postgres.NewFavoriteStore(dbPool))),
 		Groups: handler.NewGroupHandler(service.NewGroupService(&service.GroupDeps{
 			Groups: postgres.NewGroupStore(dbPool), Vaults: vaultStore, Members: memberships, Links: shareLinks, Audit: auditStore, Tx: transactor,
 		})),

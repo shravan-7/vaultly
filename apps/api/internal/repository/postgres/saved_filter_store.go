@@ -113,7 +113,13 @@ func (s *savedFilterStore) Delete(ctx context.Context, workspaceID, userID, id u
 }
 
 func (s *savedFilterStore) DeleteAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error) {
-	n, err := s.queries(ctx).DeleteUserSavedFilters(ctx, sqlc.DeleteUserSavedFiltersParams{
+	q := s.queries(ctx)
+	if _, err := q.DeleteUserSecretFavorites(ctx, sqlc.DeleteUserSecretFavoritesParams{
+		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+	}); err != nil {
+		return 0, err
+	}
+	n, err := q.DeleteUserSavedFilters(ctx, sqlc.DeleteUserSavedFiltersParams{
 		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
 	})
 	return int(n), err

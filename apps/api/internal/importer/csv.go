@@ -114,7 +114,7 @@ func parseOnePassword(content string) (Result, error) {
 		if in.Type == service.SecretTypeSecureNote {
 			custom.add("URL", cell(row, url), false)
 		}
-		custom.add("One-time password", cell(row, otp), true)
+		oneTimeKey(&in, custom, "One-time password", cell(row, otp))
 		for i, h := range t.headers {
 			if !slices.Contains(ignored, i) {
 				custom.add(h, cell(row, i), false)

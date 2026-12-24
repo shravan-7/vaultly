@@ -156,6 +156,29 @@ export function useExpiringSecrets(limit: number, refetchInterval?: number, enab
   });
 }
 
+/** Your favorites and what you opened last (ADR-091): asked for each time, as opening adds to it. */
+export function useSecretsAtHand() {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "secrets", "at-hand"),
+    queryFn: () => secretService.atHand(),
+    staleTime: 0,
+    enabled: !!current,
+  });
+}
+
+export function useSetFavorite(id: string) {
+  const queryClient = useQueryClient();
+  const { current } = useCurrentWorkspace();
+  return useMutation({
+    mutationFn: (favorite: boolean) => secretService.setFavorite(id, favorite),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: workspaceScopedKey(current?.id, "secrets", "at-hand"),
+      }),
+  });
+}
+
 /** One change to several secrets of a vault (ADR-088). */
 export function useBulkSecrets(vaultId: string) {
   const invalidate = useInvalidateSecrets();

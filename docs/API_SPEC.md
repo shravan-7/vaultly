@@ -1899,12 +1899,16 @@ stored as `""`; each value ≤ 64 KiB):
 
 | Type            | Fields                                                                 | Required             |
 | --------------- | ---------------------------------------------------------------------- | -------------------- |
-| `password`      | `username`, `password`, `url`, `notes`                                 | `password`           |
+| `password`      | `username`, `password`, `oneTimeKey`, `url`, `notes`                   | `password`           |
 | `api_key`       | `service`, `key`, `environment`, `notes`                               | `key`                |
 | `env_file`      | `environment`, `content`                                               | `content`            |
 | `ssh_key`       | `privateKey`, `publicKey`, `passphrase`, `host`, `username`            | `privateKey`         |
 | `db_credential` | `host`, `port`, `database`, `username`, `password`, `sslMode`, `notes` | `host`, `password`   |
 | `secure_note`   | `content`                                                              | `content`            |
+
+`oneTimeKey` is what one-time codes are made from (ADR-091): a base32 key, or an
+`otpauth://totp/` address. Anything else is `400`. The API never makes a code;
+clients do.
 
 `secure_note` was added in 0.4.0 (Slice 9.2). More types may come; a client
 should show a type it doesn't know rather than fail (API_STABILITY.md).
@@ -2177,6 +2181,17 @@ for a copy, the new ones.
 isn't in the vault any more), `vault_access_denied`
 
 ---
+
+### Secrets at hand
+
+**Role:** any member · requires `X-Workspace-ID`. Your own shortcuts (ADR-091);
+nobody else can list them.
+
+- `GET /secrets/at-hand` — `{ "favorites": [...], "recent": [...] }`, each
+  `{ "id", "vaultId", "vaultName", "type", "label" }`. Only secrets in vaults you
+  can open now. `recent` is up to 8 whose values you opened, the latest first.
+- `PUT /secrets/:sid/favorite` — `404` for a secret you can't open, `422` past 50.
+- `DELETE /secrets/:sid/favorite` — also `200` if it wasn't one.
 
 ### GET /secrets/health
 

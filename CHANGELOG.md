@@ -33,11 +33,15 @@ refuses a tag without one.
   `SELECT id, name, deleted_at FROM vaults WHERE deleted_at IS NOT NULL;`
 
 Migration 000051 drops a database type nothing used.
-Migrations 000054 and 000055 add an index each, without blocking writes: the
+Migrations 000054, 000055 and 000062 add an index each, without blocking writes: the
 nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- **One-time codes:** a password secret can hold the key an authenticator app would, and its page shows
+  the current code. Bitwarden and 1Password imports bring these keys along (ADR-091).
+- **Favorites and recently opened:** mark a secret as a favorite, and find it on your dashboard next to
+  the ones you opened last. Only you see them (ADR-091).
 - **What someone knows:** every secret a person or service account has opened, written or exported,
   as a list to change when they leave. A secret is ticked off once every secret value in it is
   new. One with nothing left to change can be marked done. It's offered when you remove someone, and from the audit log

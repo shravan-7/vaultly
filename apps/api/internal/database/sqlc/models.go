@@ -507,6 +507,13 @@ type Secret struct {
 	RotationWarnedAt pgtype.Timestamptz `json:"rotation_warned_at"`
 }
 
+type SecretFavorite struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	SecretID    pgtype.UUID        `json:"secret_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type SecretVersion struct {
 	ID                    pgtype.UUID        `json:"id"`
 	SecretID              pgtype.UUID        `json:"secret_id"`

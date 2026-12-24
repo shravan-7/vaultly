@@ -75,6 +75,7 @@ type Handlers struct {
 	Share       *handler.ShareHandler
 	SavedFilter *handler.SavedFilterHandler
 	Groups      *handler.GroupHandler
+	Favorites   *handler.FavoriteHandler
 	// Export serves vault exports (Slice 6.6); nil turns the routes off.
 	Export *handler.VaultExportHandler
 	// Import serves imports into a vault (Slice 9.1).
@@ -606,6 +607,13 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified, healthLimit fun
 	})
 }
 
+// mountFavorites mounts your favorites, and what you opened last (ADR-091).
+func mountFavorites(r chi.Router, h *Handlers) {
+	r.Get("/secrets/at-hand", h.Favorites.AtHand)
+	r.Put("/secrets/{sid}/favorite", h.Favorites.Add)
+	r.Delete("/secrets/{sid}/favorite", h.Favorites.Remove)
+}
+
 // mountPeopleScoped mounts the workspace routes only people use.
 func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
 	// The dashboard's counts, in one call (Slice 7.5).
@@ -647,6 +655,8 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 	r.Post("/saved-filters", h.SavedFilter.Create)
 	r.Patch("/saved-filters/{id}", h.SavedFilter.Update)
 	r.Delete("/saved-filters/{id}", h.SavedFilter.Delete)
+
+	mountFavorites(r, h)
 
 	// Secrets about to expire, across the vaults you can open (Slice 5.3).
 	r.Get("/secrets/expiring", h.Secret.Expiring)

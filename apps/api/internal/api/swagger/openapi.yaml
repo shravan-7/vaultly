@@ -4134,6 +4134,84 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/secrets/at-hand:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Secrets]
+      operationId: listSecretsAtHand
+      summary: Your favorites, and the secrets you opened last
+      description: Private to you (ADR-091). Only secrets in vaults you can open now. Recent ones are up to 8 whose values you opened, the latest first.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Your secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/SecretsAtHand" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/secrets/{sid}/favorite:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: sid, in: path, required: true, description: Secret id., schema: { type: string, format: uuid } }
+    put:
+      tags: [Secrets]
+      operationId: addSecretFavorite
+      summary: Make a secret a favorite
+      description: Private to you; at most 50 per workspace. No change if it is one.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: It is a favorite.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: "You have 50 favorites.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Secrets]
+      operationId: removeSecretFavorite
+      summary: Take a secret off your favorites
+      description: No change if it is not one.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: It is not a favorite.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/secrets/health:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -6198,6 +6276,21 @@ components:
           properties:
             id: { type: string, format: uuid }
             name: { type: string }
+    SecretAtHand:
+      type: object
+      required: [id, vaultId, vaultName, type, label]
+      properties:
+        id: { type: string, format: uuid }
+        vaultId: { type: string, format: uuid }
+        vaultName: { type: string }
+        type: { $ref: "#/components/schemas/SecretType" }
+        label: { type: string }
+    SecretsAtHand:
+      type: object
+      required: [favorites, recent]
+      properties:
+        favorites: { type: array, items: { $ref: "#/components/schemas/SecretAtHand" } }
+        recent: { type: array, items: { $ref: "#/components/schemas/SecretAtHand" } }
     GroupNameRequest:
       type: object
       required: [name]

@@ -41,6 +41,7 @@ import { useCan } from "@/lib/workspace/permissions";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { ExtendSecretDialog } from "./extend-secret-dialog";
+import { FavoriteButton } from "./favorite-button";
 import { HiddenValues } from "./hidden-values";
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { PlaceSecretsDialog } from "./place-secrets-dialog";
@@ -220,6 +221,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
             )
           ) : (
             <>
+              <FavoriteButton secretId={secret.id} />
               {allowed("edit_secrets") && (
                 <Link
                   href={`/vaults/${vault.id}/secrets/${secret.id}/edit`}

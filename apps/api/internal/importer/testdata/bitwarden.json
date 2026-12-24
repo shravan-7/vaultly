@@ -11,7 +11,7 @@
         { "name": "Linked", "value": null, "type": 3, "linkedId": 100 }
       ],
       "login": {
-        "username": "admin", "password": "hunter2", "totp": "otpauth://totp/x?secret=ABC",
+        "username": "admin", "password": "hunter2", "totp": "otpauth://totp/x?secret=JBSWY3DPEHPK3PXP",
         "uris": [{ "match": null, "uri": "https://admin.test" }, { "match": null, "uri": "https://backup.test" }]
       }
     },

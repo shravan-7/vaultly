@@ -115,7 +115,7 @@ func bitwardenItem(item *bwItem) (in service.SecretInput, reason string) {
 					custom.add(fmt.Sprintf("URL %d", n+1), u.URI, false)
 				}
 			}
-			custom.add("TOTP", l.TOTP, true)
+			oneTimeKey(&in, custom, "TOTP", l.TOTP)
 		}
 		bitwardenFields(custom, item.Fields)
 		in.CustomFields = custom.list
@@ -164,4 +164,16 @@ func jsonReason(err error) string {
 		return fmt.Sprintf("invalid JSON at byte %d", syntax.Offset)
 	}
 	return "its shape is unexpected"
+}
+
+// oneTimeKey keeps what makes an item's one-time codes: as a login's own field,
+// or, when Vaultly can't make codes from it (Steam's, say), as a hidden custom
+// field called name.
+func oneTimeKey(in *service.SecretInput, custom *customFields, name, value string) {
+	key, err := service.NormalizeOneTimeKey(value)
+	if err != nil || in.Type != service.SecretTypePassword {
+		custom.add(name, value, true)
+		return
+	}
+	in.Fields["oneTimeKey"] = key
 }

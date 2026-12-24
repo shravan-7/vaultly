@@ -679,7 +679,7 @@ The `fields_enc` column stores `"v2:k<key id>:" + base64(12-byte-nonce || cipher
 
 ```json
 // type = password
-{ "username": "admin", "password": "s3cr3t", "url": "https://example.com", "notes": "" }
+{ "username": "admin", "password": "s3cr3t", "oneTimeKey": "", "url": "https://example.com", "notes": "" }
 
 // type = api_key
 { "service": "Stripe", "key": "sk_live_...", "environment": "production", "notes": "" }
@@ -770,6 +770,26 @@ CREATE TABLE saved_filters (
 At most 25 per person per workspace (enforced by the service under an advisory
 lock). The app role may DELETE from this table: members delete their own, and
 removing a member deletes theirs.
+
+### 4.11c secret_favorites
+
+The secrets someone keeps at hand (ADR-091), private to them.
+
+```sql
+-- 000061_secret_favorites.up.sql
+CREATE TABLE secret_favorites (
+    workspace_id UUID        NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    secret_id    UUID        NOT NULL REFERENCES secrets (id) ON DELETE CASCADE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, secret_id)
+);
+CREATE INDEX secret_favorites_secret_idx ON secret_favorites (secret_id);
+```
+
+At most 50 per person per workspace. Removing a member deletes theirs. What
+someone opened last isn't stored apart: it's read from their own `secret.viewed`
+entries in `audit_logs`, which `audit_logs_opened_idx` (000062) serves.
 
 ### 4.12 share_links
 

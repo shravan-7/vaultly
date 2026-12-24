@@ -58,7 +58,8 @@ type SavedFilterStore interface {
 	// ErrSavedFilterNotFound / ErrSavedFilterExists.
 	Update(ctx context.Context, workspaceID, userID, id uuid.UUID, name *string, filters json.RawMessage) (SavedFilter, error)
 	Delete(ctx context.Context, workspaceID, userID, id uuid.UUID) error
-	// DeleteAllFor removes everything a person saved in a workspace.
+	// DeleteAllFor removes everything a person saved in a workspace, favorites
+	// too, and returns how many filters that was.
 	DeleteAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error)
 }
 

@@ -8,11 +8,11 @@ import { useDashboardSummary } from "@/lib/dashboard/hooks";
 import { useNow } from "@/lib/access/expiry";
 import { useAuditLog } from "@/lib/audit/hooks";
 import { formatDateTime, relativeDays } from "@/lib/format";
-import { useExpiringSecrets } from "@/lib/secrets/hooks";
+import { useExpiringSecrets, useSecretsAtHand } from "@/lib/secrets/hooks";
 import { useActiveShareLinks } from "@/lib/shares/hooks";
 import { can } from "@/lib/workspace/permissions";
 import { actionLabel, actionTone, describeEntry, resourceHref } from "@/components/audit/describe";
-import type { AuditEntry, DashboardSummary, Workspace } from "@/types";
+import type { AuditEntry, DashboardSummary, SecretAtHand, Workspace } from "@/types";
 import { Loading } from "@/components/app/loading";
 
 /**
@@ -101,6 +101,8 @@ function Overview({ workspace }: { workspace: Workspace }) {
       )}
 
       <NeedsAttention counts={counts} countsFailed={summary.isLoadingError} mayShare={mayShare} />
+
+      <AtHand />
 
       {/* The audit log's newest page, for roles allowed to read it. */}
       {mayAudit && <RecentActivity />}
@@ -289,6 +291,47 @@ function NeedsAttention({
   );
 }
 
+/** The secrets you marked, and the ones you opened last. Nothing until there are some. */
+function AtHand() {
+  const { data, isLoadingError, refetch } = useSecretsAtHand();
+  if (isLoadingError) {
+    return (
+      <div className="mt-10">
+        <LoadError what="your secrets" onRetry={() => void refetch()} />
+      </div>
+    );
+  }
+  if (!data || data.favorites.length + data.recent.length === 0) return null;
+  return (
+    <div className="mt-10 grid items-start gap-x-4 gap-y-10 lg:grid-cols-2">
+      <SecretLinks title="Favorites" secrets={data.favorites} />
+      <SecretLinks title="Recently opened" secrets={data.recent} />
+    </div>
+  );
+}
+
+function SecretLinks({ title, secrets }: { title: string; secrets: SecretAtHand[] }) {
+  if (secrets.length === 0) return null;
+  return (
+    <section aria-label={title} className="min-w-0">
+      <h2 className="microcap">{title}</h2>
+      <ul className="border-border bg-card divide-border-subtle mt-4 max-h-96 divide-y overflow-y-auto rounded-lg border">
+        {secrets.map((s) => (
+          <li key={s.id} className="flex items-baseline gap-4 px-5 py-3">
+            <Link
+              href={`/vaults/${s.vaultId}/secrets/${s.id}`}
+              className="text-foreground min-w-0 flex-1 truncate text-[13.5px] font-medium"
+            >
+              {s.label}
+            </Link>
+            <span className="text-faint max-w-[45%] truncate text-[13px]">{s.vaultName}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The audit log's newest page. Rendered only for roles with audit access,
  * so the query never fires where the API would refuse it. */
 function RecentActivity() {
@@ -370,7 +413,7 @@ function ActivityRow({ entry: e }: { entry: AuditEntry }) {
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3">
       <time
         dateTime={e.createdAt}
-        className="text-faint w-40 shrink-0 font-mono text-[13px] whitespace-nowrap tabular-nums"
+        className="text-faint min-w-44 shrink-0 font-mono text-[13px] whitespace-nowrap tabular-nums"
       >
         {formatDateTime(e.createdAt)}
       </time>

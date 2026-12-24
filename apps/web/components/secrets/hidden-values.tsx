@@ -7,6 +7,8 @@ import { CopyButton } from "@/components/app/copy-button";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useRevealField } from "@/lib/secrets/hooks";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
+import { CopyCode, OneTimeCode } from "./one-time-code";
+import { ONE_TIME_CODE } from "./opened-sheet";
 
 /** Why one field couldn't be had, in words. */
 function fieldError(err: unknown): string {
@@ -55,15 +57,17 @@ export function HiddenValues({
     <dl className="border-border divide-border-subtle divide-y rounded-lg border">
       {spec.fields.map((field) => {
         const open = shown?.field === field.name;
+        const label = field.oneTime ? ONE_TIME_CODE : field.label;
+        const value = open ? shown.value : () => revealField(field.name);
         return (
           <div
             key={field.name}
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-2 sm:grid-cols-[160px_minmax(0,1fr)_auto]"
           >
-            <dt className="microcap col-span-2 sm:col-span-1">{field.label}</dt>
+            <dt className="microcap col-span-2 sm:col-span-1">{label}</dt>
             {open ? (
               <dd className="text-foreground font-mono text-[13px] break-all whitespace-pre-wrap">
-                {shown.value}
+                {field.oneTime && shown.value ? <OneTimeCode value={shown.value} /> : shown.value}
               </dd>
             ) : (
               <dd
@@ -77,7 +81,7 @@ export function HiddenValues({
               <dd className="flex items-center">
                 <button
                   type="button"
-                  aria-label={`${open ? "Hide" : "Show"} ${field.label}`}
+                  aria-label={`${open ? "Hide" : "Show"} ${label}`}
                   disabled={isPending}
                   onClick={() => (open ? setShown(null) : void show(field.name))}
                   className="text-muted-foreground hover:text-foreground hover:bg-muted flex size-8 items-center justify-center rounded-lg transition-colors"
@@ -88,12 +92,11 @@ export function HiddenValues({
                     <Eye size={14} strokeWidth={1.75} />
                   )}
                 </button>
-                <CopyButton
-                  secret
-                  value={open ? shown.value : () => revealField(field.name)}
-                  what={field.label}
-                  explain={fieldError}
-                />
+                {field.oneTime ? (
+                  <CopyCode value={value} what={label} explain={fieldError} />
+                ) : (
+                  <CopyButton secret value={value} what={label} explain={fieldError} />
+                )}
               </dd>
             )}
           </div>

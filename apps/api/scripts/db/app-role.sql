@@ -83,6 +83,10 @@ BEGIN
     IF to_regclass('public.group_members') IS NOT NULL THEN
         GRANT DELETE ON group_members, group_vaults TO vaultly_app;
     END IF;
+    -- Favorites (ADR-091) are someone's own shortcuts.
+    IF to_regclass('public.secret_favorites') IS NOT NULL THEN
+        GRANT DELETE ON secret_favorites TO vaultly_app;
+    END IF;
     -- The audit stream's queue (Slice 10.4, ADR-076): triggers fill it, and
     -- what's been sent goes.
     IF to_regclass('public.audit_stream_queue') IS NOT NULL THEN
