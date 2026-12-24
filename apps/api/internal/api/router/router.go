@@ -634,13 +634,18 @@ func mountLinks(r chi.Router, h *Handlers) {
 	r.Delete("/share-links/{id}", h.Share.Revoke)
 }
 
-// mountPeopleScoped mounts the workspace routes only people use.
-func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
-	// The dashboard's counts, in one call (Slice 7.5).
+// mountDashboard registers what the dashboard shows (Slice 7.5, ADR-093 to 095).
+func mountDashboard(r chi.Router, h *Handlers) {
 	r.Get("/dashboard", h.Dashboard.Get)
 	r.Get("/dashboard/attention", h.Dashboard.Attention)
 	r.Get("/dashboard/activity", h.Dashboard.Activity)
 	r.Get("/dashboard/upcoming", h.Dashboard.Upcoming)
+	r.Get("/dashboard/insights", h.Dashboard.Insights)
+}
+
+// mountPeopleScoped mounts the workspace routes only people use.
+func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) http.Handler) {
+	mountDashboard(r, h)
 
 	// The append-only audit log (Slice 1.7).
 	r.Get("/audit-logs", h.Audit.List)

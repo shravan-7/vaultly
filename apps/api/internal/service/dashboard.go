@@ -37,6 +37,77 @@ type DashboardStore interface {
 	// open, up to perKind of each, soonest first; with everyone, whose access
 	// ends and not only the user's.
 	Upcoming(ctx context.Context, workspaceID, userID uuid.UUID, everyone bool, perKind int) (Upcoming, error)
+	// Insights returns what stands out in the workspace's audit log, and who
+	// can open what. The bounds are the midnights busy days are told by.
+	Insights(ctx context.Context, workspaceID uuid.UUID, bounds []time.Time) (Insights, error)
+}
+
+// BusyDay is a day on which someone opened far more secrets than they do.
+type BusyDay struct {
+	ActorID uuid.UUID
+	Name    string
+	// Date is the day where it was asked for: 2026-12-24.
+	Date   string
+	Opened int
+	// Usual is their average on other days, 0 if they rarely open any.
+	Usual int
+}
+
+// VaultExported is a vault's latest export.
+type VaultExported struct {
+	VaultID   uuid.UUID
+	VaultName string
+	// ActorID is nil once whoever did it is gone.
+	ActorID *uuid.UUID
+	Name    string
+	At      time.Time
+	// First: there was no other in the 90 days before.
+	First bool
+}
+
+// FirstOpen is a service account that opened secrets it never had before.
+type FirstOpen struct {
+	ActorID uuid.UUID
+	Name    string
+	Opened  int
+	// Label is the latest one's.
+	Label string
+	At    time.Time
+}
+
+// SecretNote is a secret, where it is, and a number or a day about it.
+type SecretNote struct {
+	ID        uuid.UUID
+	VaultID   uuid.UUID
+	VaultName string
+	Label     string
+	CreatedAt time.Time
+	Opened    int
+}
+
+// VaultReach is how many can open a vault.
+type VaultReach struct {
+	ID       uuid.UUID
+	Name     string
+	People   int
+	Services int
+	Secrets  int
+}
+
+// Insights are what stands out, by rules that say why (ADR-095).
+type Insights struct {
+	BusyDays   []BusyDay
+	Exports    []VaultExported
+	FirstOpens []FirstOpen
+	// Unused are the oldest secrets nobody opened or changed in 90 days, and
+	// UnusedTotal is how many there are.
+	Unused      []SecretNote
+	UnusedTotal int
+	// MostOpened covers 30 days.
+	MostOpened []SecretNote
+	// Vaults are those the most can open, of VaultsTotal.
+	Vaults      []VaultReach
+	VaultsTotal int
 }
 
 // ActivityCount is how often secrets were opened, changed and shared.
@@ -137,6 +208,8 @@ const (
 	dashboardDeparturesRead = 10
 	// dashboardUpcomingMax is how much of each kind the timeline has room for.
 	dashboardUpcomingMax = 12
+	// dashboardUsualDays is how far back someone's usual day is looked for.
+	dashboardUsualDays = 90
 )
 
 // DashboardAttention is what needs doing, and how the secrets are kept.
@@ -280,12 +353,7 @@ func (s *DashboardService) Activity(ctx context.Context, workspaceID uuid.UUID, 
 	if _, err := requirePermission(ctx, workspaceID, PermViewAudit); err != nil {
 		return Activity{}, err
 	}
-	// Midnights, and not steps of 24 hours: a day can have 23 or 25.
-	y, m, d := time.Now().In(loc).Date()
-	bounds := make([]time.Time, 2*days+1)
-	for i := range bounds {
-		bounds[i] = time.Date(y, m, d+1-2*days+i, 0, 0, 0, 0, loc)
-	}
+	bounds := midnights(2*days, loc)
 	counts, err := s.store.Activity(ctx, workspaceID, bounds)
 	if err != nil {
 		return Activity{}, err
@@ -309,4 +377,25 @@ func (s *DashboardService) Upcoming(ctx context.Context, workspaceID uuid.UUID) 
 		return Upcoming{}, err
 	}
 	return s.store.Upcoming(ctx, workspaceID, a.UserID, a.Role.Can(PermManageVaultAccess), dashboardUpcomingMax)
+}
+
+// Insights returns what stands out in the audit log and who can open what, for
+// whoever may read the log.
+func (s *DashboardService) Insights(ctx context.Context, workspaceID uuid.UUID, loc *time.Location) (Insights, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermViewAudit); err != nil {
+		return Insights{}, err
+	}
+	return s.store.Insights(ctx, workspaceID, midnights(dashboardUsualDays, loc))
+}
+
+// midnights returns where each of the last days starts where loc is, today
+// included, and where today ends. They aren't steps of 24 hours: a day can
+// have 23 or 25.
+func midnights(days int, loc *time.Location) []time.Time {
+	y, m, d := time.Now().In(loc).Date()
+	bounds := make([]time.Time, days+1)
+	for i := range bounds {
+		bounds[i] = time.Date(y, m, d+1-days+i, 0, 0, 0, 0, loc)
+	}
+	return bounds
 }

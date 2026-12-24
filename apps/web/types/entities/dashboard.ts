@@ -78,3 +78,36 @@ export interface DashboardUpcoming {
   events: UpcomingEvent[];
   totals: { expires: number; change: number; accessEnds: number };
 }
+
+/** A secret, and where it is. */
+interface SecretPlace {
+  id: string;
+  vaultId: string;
+  vaultName: string;
+  label: string;
+}
+
+/** What stands out in the audit log, and who can open what (ADR-095). */
+export interface DashboardInsights {
+  /** Someone opened far more secrets than they do; `usual` is 0 if they rarely open any. */
+  busyDays: { actorId: string; name: string; date: string; opened: number; usual: number }[];
+  exports: {
+    vaultId: string;
+    vaultName: string;
+    actorId: string | null;
+    name: string;
+    at: string;
+    /** There was no other in the 90 days before. */
+    first: boolean;
+  }[];
+  /** Service accounts that opened secrets they never had before; `label` is the latest's. */
+  firstOpens: { actorId: string; name: string; opened: number; label: string; at: string }[];
+  /** Not opened or changed in 90 days: the oldest of `unusedTotal`. */
+  unused: (SecretPlace & { createdAt: string })[];
+  unusedTotal: number;
+  /** In the last 30 days. */
+  mostOpened: (SecretPlace & { opened: number })[];
+  /** Those the most can open, of `vaultsTotal`. */
+  vaults: { id: string; name: string; people: number; services: number; secrets: number }[];
+  vaultsTotal: number;
+}

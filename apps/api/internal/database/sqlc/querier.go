@@ -78,8 +78,9 @@ type Querier interface {
 	ConsumeShareLinkView(ctx context.Context, arg ConsumeShareLinkViewParams) (ConsumeShareLinkViewRow, error)
 	// How often secrets were opened, changed and shared between each bound and the
 	// next (ADR-094); bucket 1 starts at the first. The caller sets the bounds, so
-	// a day is a day where they are. audit_logs_activity_idx answers it alone, and
-	// needs this list of actions as it is there.
+	// a day is a day where they are. audit_logs_use_idx answers it alone, and needs
+	// its condition here as it is there. Opened is every way a value is shown, as in
+	// ListKnownSecrets.
 	CountActivity(ctx context.Context, arg CountActivityParams) ([]CountActivityRow, error)
 	CountBackupCodes(ctx context.Context, userID pgtype.UUID) (int32, error)
 	CountInstanceUsers(ctx context.Context, arg CountInstanceUsersParams) (int32, error)
@@ -340,6 +341,11 @@ type Querier interface {
 	// The next entries to send, oldest first: a workspace's (from audit_logs)
 	// or the instance's.
 	ListAuditStream(ctx context.Context, batchSize int32) ([]ListAuditStreamRow, error)
+	// Days in the last week on which someone opened far more secrets than they
+	// usually do (ADR-095): at least 10, and 4 times their average on the other
+	// days they opened any. Someone who did on fewer than 3 has no usual; for them
+	// it's 25. The bounds are midnights, the last one after today.
+	ListBusyDays(ctx context.Context, arg ListBusyDaysParams) ([]ListBusyDaysRow, error)
 	// The vaults in the workspace's trash, last deleted first (ADR-085).
 	ListDeletedVaults(ctx context.Context, arg ListDeletedVaultsParams) ([]ListDeletedVaultsRow, error)
 	// The workspaces this owner deleted since a time, last deleted first: the ones
@@ -359,6 +365,9 @@ type Querier interface {
 	// version's ciphertext, in label order.
 	ListExportableSecrets(ctx context.Context, arg ListExportableSecretsParams) ([]ListExportableSecretsRow, error)
 	ListFavoriteSecrets(ctx context.Context, arg ListFavoriteSecretsParams) ([]ListFavoriteSecretsRow, error)
+	// Service accounts that opened secrets in the last week they never had before
+	// (ADR-095). An account or a secret younger than that is new to everyone.
+	ListFirstOpens(ctx context.Context, workspaceID pgtype.UUID) ([]ListFirstOpensRow, error)
 	// The workspace's live owner and admins, who open every vault: the owner
 	// first, then by name.
 	ListFullAccessMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListFullAccessMembersRow, error)
@@ -385,6 +394,8 @@ type Querier interface {
 	// Who holds a live grant for a vault, with who granted it, soonest expiry
 	// last (permanent grants first), then by name.
 	ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGrantsParams) ([]ListLiveVaultGrantsRow, error)
+	// What was opened most in the last 30 days, of what's still there.
+	ListMostOpened(ctx context.Context, arg ListMostOpenedParams) ([]ListMostOpenedRow, error)
 	ListNotificationPreferences(ctx context.Context, userID pgtype.UUID) ([]ListNotificationPreferencesRow, error)
 	// Newest first. A deleted workspace's are left out: they lead nowhere.
 	ListNotifications(ctx context.Context, arg ListNotificationsParams) ([]ListNotificationsRow, error)
@@ -400,6 +411,9 @@ type Querier interface {
 	ListPasskeys(ctx context.Context, userID pgtype.UUID) ([]UserPasskey, error)
 	// People who left in the last 90 days and haven't come back, latest first.
 	ListRecentDepartures(ctx context.Context, arg ListRecentDeparturesParams) ([]ListRecentDeparturesRow, error)
+	// Vaults exported in the last 30 days, latest first, one row each. It's the
+	// first when the log has no other in 90 days and goes back that far.
+	ListRecentExports(ctx context.Context, workspaceID pgtype.UUID) ([]ListRecentExportsRow, error)
 	// Among their last 200 openings, each secret once, the latest first.
 	ListRecentSecrets(ctx context.Context, arg ListRecentSecretsParams) ([]ListRecentSecretsRow, error)
 	// One place's filters: a vault's, or (vault_id NULL) workspace search's.
@@ -445,6 +459,9 @@ type Querier interface {
 	ListStaleSecretVersions(ctx context.Context, arg ListStaleSecretVersionsParams) ([]ListStaleSecretVersionsRow, error)
 	ListStaleTOTPSecrets(ctx context.Context, arg ListStaleTOTPSecretsParams) ([]ListStaleTOTPSecretsRow, error)
 	ListStaleWebhookConfigs(ctx context.Context, arg ListStaleWebhookConfigsParams) ([]ListStaleWebhookConfigsRow, error)
+	// Secrets nobody opened or changed in 90 days, the oldest first. None if the
+	// log doesn't go back that far: then it can't tell.
+	ListUnusedSecrets(ctx context.Context, arg ListUnusedSecretsParams) ([]ListUnusedSecretsRow, error)
 	// What the next days bring in the vaults the viewer can open (ADR-094):
 	// secrets that expire or should change, and access that ends, the first few of
 	// each kind. Access ends when the last of someone's grants to a vault does;
@@ -457,6 +474,9 @@ type Querier interface {
 	ListUserSessions(ctx context.Context, userID pgtype.UUID) ([]ListUserSessionsRow, error)
 	// The requester's unexpired exports of one vault, newest first.
 	ListVaultExports(ctx context.Context, arg ListVaultExportsParams) ([]VaultExport, error)
+	// How many can open each vault, the most first: whoever runs the workspace,
+	// and everyone with a live grant of their own or through a group.
+	ListVaultReach(ctx context.Context, arg ListVaultReachParams) ([]ListVaultReachRow, error)
 	// One page of live vaults, alphabetical or newest first, optionally filtered by a
 	// case-insensitive substring of the name or description. total_count is the
 	// whole filtered set's size, for pagination meta. Every vault is listed;

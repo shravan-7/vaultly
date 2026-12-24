@@ -1171,6 +1171,45 @@ everyone's access; others see their own. `totals` counts all there are.
 
 `subjectId` and `label` are the secret, or the person whose access ends.
 
+### GET /dashboard/insights
+
+**Role:** owner, admin · **Header:** `X-Workspace-ID`
+
+What stands out in the audit log, and who can open what (ADR-095 has the rules). `timeZone` is as in
+`GET /dashboard/activity`.
+
+| Field | What it is |
+| --- | --- |
+| `busyDays` | Up to 3 days in the last week on which someone opened far more secrets than they do. `usual` is their average, `0` if they rarely open any. |
+| `exports` | Up to 3 vaults exported in the last 30 days. `first`: there was no other in the 90 days before. |
+| `firstOpens` | Up to 3 service accounts that opened secrets they never had before. `label` is the latest one's. |
+| `unused`, `unusedTotal` | The oldest 50 secrets nobody opened or changed in 90 days, and how many there are. None if the log doesn't go back that far. |
+| `mostOpened` | The 5 secrets opened most in the last 30 days. |
+| `vaults`, `vaultsTotal` | The 5 vaults the most `people` and `services` (service accounts) can open, and how many vaults there are. |
+
+**Response `200`:**
+
+```json
+{
+  "data": {
+    "busyDays": [
+      { "actorId": "c3d4…", "name": "Priya Nair", "date": "2026-12-19", "opened": 41, "usual": 4 }
+    ],
+    "exports": [],
+    "firstOpens": [],
+    "unused": [],
+    "unusedTotal": 0,
+    "mostOpened": [
+      { "id": "b1c2…", "vaultId": "a0f1…", "vaultName": "Payments", "label": "Stripe live key", "opened": 96 }
+    ],
+    "vaults": [{ "id": "a0f1…", "name": "Payments", "people": 4, "services": 1, "secrets": 23 }],
+    "vaultsTotal": 11
+  }
+}
+```
+
+**Errors:** `400` for an unknown `timeZone`.
+
 ---
 
 ## 7. Member & Invite Endpoints

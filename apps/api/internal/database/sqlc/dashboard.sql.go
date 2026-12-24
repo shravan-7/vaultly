@@ -13,14 +13,15 @@ import (
 
 const countActivity = `-- name: CountActivity :many
 SELECT width_bucket(created_at, $1::timestamptz[])::int AS bucket,
-       (count(*) FILTER (WHERE action IN ('secret.viewed', 'secret.version_viewed')))::int AS opened,
+       (count(*) FILTER (WHERE action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.versions_compared')))::int AS opened,
        (count(*) FILTER (WHERE action IN ('secret.created', 'secret.updated', 'secret.version_restored')))::int AS changed,
        (count(*) FILTER (WHERE action = 'share_link.created'))::int AS shared
 FROM audit_logs
 WHERE workspace_id = $2
   AND created_at >= $3 AND created_at < $4
-  AND action IN ('secret.viewed', 'secret.version_viewed', 'secret.created',
+  AND (action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
                  'secret.updated', 'secret.version_restored', 'share_link.created')
+       OR (action = 'secret.versions_compared' AND metadata->>'revealed' = 'true'))
 GROUP BY 1
 `
 
@@ -40,8 +41,9 @@ type CountActivityRow struct {
 
 // How often secrets were opened, changed and shared between each bound and the
 // next (ADR-094); bucket 1 starts at the first. The caller sets the bounds, so
-// a day is a day where they are. audit_logs_activity_idx answers it alone, and
-// needs this list of actions as it is there.
+// a day is a day where they are. audit_logs_use_idx answers it alone, and needs
+// its condition here as it is there. Opened is every way a value is shown, as in
+// ListKnownSecrets.
 func (q *Queries) CountActivity(ctx context.Context, arg CountActivityParams) ([]CountActivityRow, error) {
 	rows, err := q.db.Query(ctx, countActivity,
 		arg.Bounds,
@@ -185,6 +187,86 @@ func (q *Queries) GetSecretUpkeep(ctx context.Context, arg GetSecretUpkeepParams
 	return i, err
 }
 
+const listBusyDays = `-- name: ListBusyDays :many
+WITH daily AS (
+    SELECT a.actor_id, width_bucket(a.created_at, $1::timestamptz[])::int AS day,
+           count(DISTINCT a.resource_id) AS n
+    FROM audit_logs a
+    WHERE a.workspace_id = $2
+      AND a.created_at >= $3 AND a.created_at < $4
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
+                     'secret.updated', 'secret.version_restored', 'share_link.created')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+      AND a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.versions_compared')
+      AND a.actor_id IS NOT NULL
+    GROUP BY 1, 2
+), compared AS (
+    SELECT d.actor_id, d.day, d.n,
+           count(*) OVER w - 1 AS other_days,
+           (sum(d.n) OVER w - d.n) / NULLIF(count(*) OVER w - 1, 0) AS usual
+    FROM daily d
+    WINDOW w AS (PARTITION BY d.actor_id)
+)
+SELECT c.actor_id, COALESCE(NULLIF(u.full_name, ''), u.email) AS name, c.day, c.n::int AS opened,
+       (CASE WHEN c.other_days >= 3 THEN GREATEST(round(c.usual), 1) ELSE 0 END)::int AS usual
+FROM compared c
+JOIN users u ON u.id = c.actor_id
+WHERE c.day > cardinality($1::timestamptz[]) - 8
+  AND CASE WHEN c.other_days >= 3 THEN c.n >= 10 AND c.n >= 4 * c.usual ELSE c.n >= 25 END
+ORDER BY c.n DESC, c.day DESC, c.actor_id
+LIMIT 3
+`
+
+type ListBusyDaysParams struct {
+	Bounds      []pgtype.Timestamptz `json:"bounds"`
+	WorkspaceID pgtype.UUID          `json:"workspace_id"`
+	Since       pgtype.Timestamptz   `json:"since"`
+	Until       pgtype.Timestamptz   `json:"until"`
+}
+
+type ListBusyDaysRow struct {
+	ActorID pgtype.UUID `json:"actor_id"`
+	Name    string      `json:"name"`
+	Day     int32       `json:"day"`
+	Opened  int32       `json:"opened"`
+	Usual   int32       `json:"usual"`
+}
+
+// Days in the last week on which someone opened far more secrets than they
+// usually do (ADR-095): at least 10, and 4 times their average on the other
+// days they opened any. Someone who did on fewer than 3 has no usual; for them
+// it's 25. The bounds are midnights, the last one after today.
+func (q *Queries) ListBusyDays(ctx context.Context, arg ListBusyDaysParams) ([]ListBusyDaysRow, error) {
+	rows, err := q.db.Query(ctx, listBusyDays,
+		arg.Bounds,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.Until,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBusyDaysRow{}
+	for rows.Next() {
+		var i ListBusyDaysRow
+		if err := rows.Scan(
+			&i.ActorID,
+			&i.Name,
+			&i.Day,
+			&i.Opened,
+			&i.Usual,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDueSecrets = `-- name: ListDueSecrets :many
 SELECT s.id, s.vault_id, v.name AS vault_name, s.type, s.label, s.expires_at,
        (s.rotated_at + make_interval(days => s.rotate_every_days))::timestamptz AS rotation_due_at,
@@ -264,6 +346,131 @@ func (q *Queries) ListDueSecrets(ctx context.Context, arg ListDueSecretsParams) 
 	return items, nil
 }
 
+const listFirstOpens = `-- name: ListFirstOpens :many
+WITH firsts AS (
+    SELECT sa.user_id, a.resource_id, min(a.created_at) AS at
+    FROM service_accounts sa
+    JOIN audit_logs a ON a.workspace_id = sa.workspace_id AND a.actor_id = sa.user_id
+        AND a.created_at > now() - interval '7 days'
+        AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied')
+             OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+    WHERE sa.workspace_id = $1
+      AND sa.deleted_at IS NULL
+      AND sa.created_at < now() - interval '7 days'
+      AND NOT EXISTS (
+          SELECT 1 FROM audit_logs b
+          WHERE b.workspace_id = a.workspace_id AND b.resource_type = 'secret' AND b.resource_id = a.resource_id
+            AND b.actor_id = a.actor_id
+            AND (b.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied')
+             OR (b.action = 'secret.versions_compared' AND b.metadata->>'revealed' = 'true'))
+            AND b.created_at <= now() - interval '7 days')
+    GROUP BY sa.user_id, a.resource_id
+)
+SELECT f.user_id AS actor_id, u.full_name AS name, count(*)::int AS opened,
+       (array_agg(s.label ORDER BY f.at DESC, s.id))[1]::text AS label, max(f.at)::timestamptz AS at
+FROM firsts f
+JOIN users u ON u.id = f.user_id
+JOIN secrets s ON s.id = f.resource_id AND s.deleted_at IS NULL AND s.created_at < now() - interval '7 days'
+GROUP BY f.user_id, u.full_name
+ORDER BY max(f.at) DESC, f.user_id
+LIMIT 3
+`
+
+type ListFirstOpensRow struct {
+	ActorID pgtype.UUID        `json:"actor_id"`
+	Name    string             `json:"name"`
+	Opened  int32              `json:"opened"`
+	Label   string             `json:"label"`
+	At      pgtype.Timestamptz `json:"at"`
+}
+
+// Service accounts that opened secrets in the last week they never had before
+// (ADR-095). An account or a secret younger than that is new to everyone.
+func (q *Queries) ListFirstOpens(ctx context.Context, workspaceID pgtype.UUID) ([]ListFirstOpensRow, error) {
+	rows, err := q.db.Query(ctx, listFirstOpens, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFirstOpensRow{}
+	for rows.Next() {
+		var i ListFirstOpensRow
+		if err := rows.Scan(
+			&i.ActorID,
+			&i.Name,
+			&i.Opened,
+			&i.Label,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMostOpened = `-- name: ListMostOpened :many
+SELECT s.id, s.vault_id, v.name AS vault_name, s.label, o.n AS opened
+FROM (
+    SELECT a.resource_id, count(*)::int AS n
+    FROM audit_logs a
+    WHERE a.workspace_id = $1
+      AND a.created_at > now() - interval '30 days'
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
+                     'secret.updated', 'secret.version_restored', 'share_link.created')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+      AND a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.versions_compared')
+    GROUP BY a.resource_id
+) o
+JOIN secrets s ON s.id = o.resource_id AND s.workspace_id = $1 AND s.deleted_at IS NULL
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+ORDER BY o.n DESC, s.id
+LIMIT $2
+`
+
+type ListMostOpenedParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	PageLimit   int32       `json:"page_limit"`
+}
+
+type ListMostOpenedRow struct {
+	ID        pgtype.UUID `json:"id"`
+	VaultID   pgtype.UUID `json:"vault_id"`
+	VaultName string      `json:"vault_name"`
+	Label     string      `json:"label"`
+	Opened    int32       `json:"opened"`
+}
+
+// What was opened most in the last 30 days, of what's still there.
+func (q *Queries) ListMostOpened(ctx context.Context, arg ListMostOpenedParams) ([]ListMostOpenedRow, error) {
+	rows, err := q.db.Query(ctx, listMostOpened, arg.WorkspaceID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMostOpenedRow{}
+	for rows.Next() {
+		var i ListMostOpenedRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.VaultName,
+			&i.Label,
+			&i.Opened,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentDepartures = `-- name: ListRecentDepartures :many
 SELECT u.id, u.email, u.full_name, max(m.removed_at)::timestamptz AS left_at
 FROM workspace_memberships m
@@ -305,6 +512,134 @@ func (q *Queries) ListRecentDepartures(ctx context.Context, arg ListRecentDepart
 			&i.Email,
 			&i.FullName,
 			&i.LeftAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecentExports = `-- name: ListRecentExports :many
+SELECT x.vault_id, x.vault_name, x.actor_id, x.name, x.at::timestamptz AS at,
+       (NOT EXISTS (
+           SELECT 1 FROM audit_logs o
+           WHERE o.workspace_id = $1 AND o.action = 'vault.exported' AND o.resource_id = x.vault_id
+             AND o.created_at < x.at AND o.created_at > x.at - interval '90 days')
+        AND EXISTS (
+           SELECT 1 FROM audit_logs f
+           WHERE f.workspace_id = $1 AND f.created_at <= x.at - interval '90 days'))::bool AS is_first
+FROM (
+    SELECT DISTINCT ON (a.resource_id) a.resource_id AS vault_id, COALESCE(a.resource_label, '')::text AS vault_name,
+           a.actor_id, COALESCE(NULLIF(u.full_name, ''), a.actor_email, '')::text AS name, a.created_at AS at
+    FROM audit_logs a
+    LEFT JOIN users u ON u.id = a.actor_id
+    WHERE a.workspace_id = $1
+      AND a.action = 'vault.exported'
+      AND a.created_at > now() - interval '30 days'
+    ORDER BY a.resource_id, a.created_at DESC
+) x
+ORDER BY x.at DESC, x.vault_id
+LIMIT 3
+`
+
+type ListRecentExportsRow struct {
+	VaultID   pgtype.UUID        `json:"vault_id"`
+	VaultName string             `json:"vault_name"`
+	ActorID   pgtype.UUID        `json:"actor_id"`
+	Name      string             `json:"name"`
+	At        pgtype.Timestamptz `json:"at"`
+	IsFirst   bool               `json:"is_first"`
+}
+
+// Vaults exported in the last 30 days, latest first, one row each. It's the
+// first when the log has no other in 90 days and goes back that far.
+func (q *Queries) ListRecentExports(ctx context.Context, workspaceID pgtype.UUID) ([]ListRecentExportsRow, error) {
+	rows, err := q.db.Query(ctx, listRecentExports, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecentExportsRow{}
+	for rows.Next() {
+		var i ListRecentExportsRow
+		if err := rows.Scan(
+			&i.VaultID,
+			&i.VaultName,
+			&i.ActorID,
+			&i.Name,
+			&i.At,
+			&i.IsFirst,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnusedSecrets = `-- name: ListUnusedSecrets :many
+WITH used AS MATERIALIZED (
+    SELECT DISTINCT a.resource_id
+    FROM audit_logs a
+    WHERE a.workspace_id = $1
+      AND a.created_at > now() - interval '90 days'
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
+                     'secret.updated', 'secret.version_restored', 'share_link.created')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+      AND a.resource_id IS NOT NULL
+)
+SELECT s.id, s.vault_id, v.name AS vault_name, s.label, s.created_at, count(*) OVER () AS total
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+WHERE s.workspace_id = $1
+  AND s.deleted_at IS NULL
+  AND s.created_at <= now() - interval '90 days'
+  AND NOT EXISTS (SELECT 1 FROM used WHERE used.resource_id = s.id)
+  AND EXISTS (SELECT 1 FROM audit_logs f
+              WHERE f.workspace_id = $1 AND f.created_at <= now() - interval '90 days')
+ORDER BY s.created_at, s.id
+LIMIT $2
+`
+
+type ListUnusedSecretsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	PageLimit   int32       `json:"page_limit"`
+}
+
+type ListUnusedSecretsRow struct {
+	ID        pgtype.UUID        `json:"id"`
+	VaultID   pgtype.UUID        `json:"vault_id"`
+	VaultName string             `json:"vault_name"`
+	Label     string             `json:"label"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	Total     int64              `json:"total"`
+}
+
+// Secrets nobody opened or changed in 90 days, the oldest first. None if the
+// log doesn't go back that far: then it can't tell.
+func (q *Queries) ListUnusedSecrets(ctx context.Context, arg ListUnusedSecretsParams) ([]ListUnusedSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listUnusedSecrets, arg.WorkspaceID, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUnusedSecretsRow{}
+	for rows.Next() {
+		var i ListUnusedSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.VaultName,
+			&i.Label,
+			&i.CreatedAt,
+			&i.Total,
 		); err != nil {
 			return nil, err
 		}
@@ -402,6 +737,79 @@ func (q *Queries) ListUpcoming(ctx context.Context, arg ListUpcomingParams) ([]L
 			&i.VaultName,
 			&i.SubjectID,
 			&i.Label,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVaultReach = `-- name: ListVaultReach :many
+WITH openers AS (
+    SELECT v.id AS vault_id, m.user_id
+    FROM vaults v
+    JOIN workspace_memberships m ON m.workspace_id = v.workspace_id
+        AND m.removed_at IS NULL AND m.role IN ('owner', 'admin')
+    WHERE v.workspace_id = $2 AND v.deleted_at IS NULL
+    UNION
+    SELECT g.vault_id, g.user_id
+    FROM vault_memberships g
+    JOIN workspace_memberships m ON m.workspace_id = g.workspace_id AND m.user_id = g.user_id
+        AND m.removed_at IS NULL
+    WHERE g.workspace_id = $2
+      AND g.revoked_at IS NULL
+      AND (g.expires_at IS NULL OR g.expires_at > now())
+), counted AS (
+    SELECT o.vault_id, count(*) FILTER (WHERE u.kind = 'person') AS people,
+           count(*) FILTER (WHERE u.kind = 'service') AS services
+    FROM openers o JOIN users u ON u.id = o.user_id
+    GROUP BY o.vault_id
+)
+SELECT v.id, v.name, c.people::int AS people, c.services::int AS services,
+       (SELECT count(*) FROM secrets s WHERE s.vault_id = v.id AND s.deleted_at IS NULL)::int AS secrets,
+       count(*) OVER () AS total
+FROM counted c
+JOIN vaults v ON v.id = c.vault_id AND v.deleted_at IS NULL
+ORDER BY c.people + c.services DESC, lower(v.name), v.id
+LIMIT $1
+`
+
+type ListVaultReachParams struct {
+	PageLimit   int32       `json:"page_limit"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+type ListVaultReachRow struct {
+	ID       pgtype.UUID `json:"id"`
+	Name     string      `json:"name"`
+	People   int32       `json:"people"`
+	Services int32       `json:"services"`
+	Secrets  int32       `json:"secrets"`
+	Total    int64       `json:"total"`
+}
+
+// How many can open each vault, the most first: whoever runs the workspace,
+// and everyone with a live grant of their own or through a group.
+func (q *Queries) ListVaultReach(ctx context.Context, arg ListVaultReachParams) ([]ListVaultReachRow, error) {
+	rows, err := q.db.Query(ctx, listVaultReach, arg.PageLimit, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVaultReachRow{}
+	for rows.Next() {
+		var i ListVaultReachRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.People,
+			&i.Services,
+			&i.Secrets,
 			&i.Total,
 		); err != nil {
 			return nil, err

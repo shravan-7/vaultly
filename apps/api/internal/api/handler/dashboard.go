@@ -22,6 +22,7 @@ type DashboardSummarizer interface {
 	Attention(ctx context.Context, workspaceID uuid.UUID) (service.DashboardAttention, error)
 	Activity(ctx context.Context, workspaceID uuid.UUID, days int, loc *time.Location) (service.Activity, error)
 	Upcoming(ctx context.Context, workspaceID uuid.UUID) (service.Upcoming, error)
+	Insights(ctx context.Context, workspaceID uuid.UUID, loc *time.Location) (service.Insights, error)
 }
 
 // DashboardHandler serves the dashboard's counts (Slice 7.5).
@@ -104,11 +105,8 @@ func (h *DashboardHandler) Activity(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperrors.ValidationError("Days must be 7, 30 or 90.", "days"))
 		return
 	}
-	// "Local" would be the server's own zone, which is nobody's.
-	zone := r.URL.Query().Get("timeZone")
-	loc, err := time.LoadLocation(zone)
-	if err != nil || zone == "Local" {
-		response.Error(w, apperrors.ValidationError("Time zone must be a name such as Europe/Berlin.", "timeZone"))
+	loc, ok := timeZone(w, r)
+	if !ok {
 		return
 	}
 	a, err := h.dashboard.Activity(r.Context(), scope.ID, days, loc)
@@ -149,6 +147,72 @@ func (h *DashboardHandler) Upcoming(w http.ResponseWriter, r *http.Request) {
 			Kind: string(e.Kind), At: formatTime(e.At), VaultID: e.VaultID.String(), VaultName: e.VaultName,
 			SubjectID: e.SubjectID.String(), Label: e.Label,
 		}
+	}
+	response.Success(w, http.StatusOK, out)
+}
+
+// timeZone reads whose midnight a day starts at, UTC without one; a name that
+// isn't one is refused here.
+func timeZone(w http.ResponseWriter, r *http.Request) (*time.Location, bool) {
+	zone := r.URL.Query().Get("timeZone")
+	loc, err := time.LoadLocation(zone)
+	// "Local" would be the server's own, which is nobody's.
+	if err != nil || zone == "Local" {
+		response.Error(w, apperrors.ValidationError("Time zone must be a name such as Europe/Berlin.", "timeZone"))
+		return nil, false
+	}
+	return loc, true
+}
+
+// Insights handles GET /dashboard/insights: what stands out in the audit log,
+// and who can open what.
+func (h *DashboardHandler) Insights(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	loc, ok := timeZone(w, r)
+	if !ok {
+		return
+	}
+	in, err := h.dashboard.Insights(r.Context(), scope.ID, loc)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to load the insights."))
+		return
+	}
+	out := dto.DashboardInsightsResponse{
+		BusyDays: make([]dto.BusyDay, len(in.BusyDays)), Exports: make([]dto.VaultExported, len(in.Exports)),
+		FirstOpens: make([]dto.FirstOpen, len(in.FirstOpens)), Unused: make([]dto.UnusedSecret, len(in.Unused)),
+		UnusedTotal: in.UnusedTotal, MostOpened: make([]dto.OpenedSecret, len(in.MostOpened)),
+		Vaults: make([]dto.VaultReach, len(in.Vaults)), VaultsTotal: in.VaultsTotal,
+	}
+	for i := range in.BusyDays {
+		b := &in.BusyDays[i]
+		out.BusyDays[i] = dto.BusyDay{ActorID: b.ActorID.String(), Name: b.Name, Date: b.Date, Opened: b.Opened, Usual: b.Usual}
+	}
+	for i := range in.Exports {
+		x := &in.Exports[i]
+		out.Exports[i] = dto.VaultExported{VaultID: x.VaultID.String(), VaultName: x.VaultName, Name: x.Name, At: formatTime(x.At), First: x.First}
+		if x.ActorID != nil {
+			id := x.ActorID.String()
+			out.Exports[i].ActorID = &id
+		}
+	}
+	for i := range in.FirstOpens {
+		f := &in.FirstOpens[i]
+		out.FirstOpens[i] = dto.FirstOpen{ActorID: f.ActorID.String(), Name: f.Name, Opened: f.Opened, Label: f.Label, At: formatTime(f.At)}
+	}
+	for i := range in.Unused {
+		s := &in.Unused[i]
+		out.Unused[i] = dto.UnusedSecret{ID: s.ID.String(), VaultID: s.VaultID.String(), VaultName: s.VaultName, Label: s.Label, CreatedAt: formatTime(s.CreatedAt)}
+	}
+	for i := range in.MostOpened {
+		s := &in.MostOpened[i]
+		out.MostOpened[i] = dto.OpenedSecret{ID: s.ID.String(), VaultID: s.VaultID.String(), VaultName: s.VaultName, Label: s.Label, Opened: s.Opened}
+	}
+	for i := range in.Vaults {
+		v := &in.Vaults[i]
+		out.Vaults[i] = dto.VaultReach{ID: v.ID.String(), Name: v.Name, People: v.People, Services: v.Services, Secrets: v.Secrets}
 	}
 	response.Success(w, http.StatusOK, out)
 }

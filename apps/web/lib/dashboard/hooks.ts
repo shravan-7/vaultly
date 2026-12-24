@@ -55,3 +55,14 @@ export function useDashboardUpcoming() {
     refetchOnMount: "always",
   });
 }
+
+/** What stands out. It reads 90 days of the log, so it's kept for a while. */
+export function useDashboardInsights() {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "insights"),
+    queryFn: () => dashboardService.insights(),
+    enabled: !!current,
+    staleTime: 5 * 60_000,
+  });
+}

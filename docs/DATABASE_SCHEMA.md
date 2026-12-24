@@ -925,10 +925,11 @@ CREATE INDEX audit_logs_action_idx
     ON audit_logs (workspace_id, action);
 CREATE INDEX audit_logs_created_at_idx   -- the retention's purge (000048)
     ON audit_logs (created_at);
-CREATE INDEX audit_logs_activity_idx     -- the dashboard's activity (000064, ADR-094)
+CREATE INDEX audit_logs_use_idx          -- the dashboard's activity (000065, ADR-094, ADR-095)
     ON audit_logs (workspace_id, created_at) INCLUDE (action, resource_id, actor_id)
-    WHERE action IN ('secret.viewed', 'secret.version_viewed', 'secret.created',
-                     'secret.updated', 'secret.version_restored', 'share_link.created');
+    WHERE action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied', 'secret.created',
+                     'secret.updated', 'secret.version_restored', 'share_link.created')
+       OR (action = 'secret.versions_compared' AND metadata->>'revealed' = 'true');
 
 -- Append-only (ADR-035): a row trigger refuses UPDATE (except the users FK's
 -- own ON DELETE SET NULL of actor_id) and DELETE, a statement trigger refuses

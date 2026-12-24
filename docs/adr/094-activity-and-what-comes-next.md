@@ -17,8 +17,8 @@ data already. Counting them must stay fast on a large log.
    database's own list of zones doesn't matter.
 2. **It is for whoever can read the audit log,** as it counts everyone's entries.
 3. **Three counts: opened, added or changed, and shared by link.** Putting an expiry off, moving a
-   secret and exporting a vault are in none of them.
-4. **An index holds the counted entries** (`audit_logs_activity_idx`, migration 000064). With two million
+   secret and exporting a vault are in none of them. Opened is every way a value is shown (ADR 095).
+4. **An index holds the counted entries** (`audit_logs_use_idx`, migration 000065). With two million
    entries, 90 days took about 390 ms and read the whole table; with the index it takes about 115 ms and
    doesn't read the table at all. The index is about a fifth of the table's size.
 5. **`GET /dashboard/upcoming` is for everyone,** about the vaults they can open. Owners and admins see

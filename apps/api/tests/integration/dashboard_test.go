@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -279,8 +280,14 @@ func TestDashboardActivity(t *testing.T) {
 	require.NoError(t, err)
 	y, m, d := time.Now().In(ny).Date()
 	night := time.Date(y, m, d-3, 23, 30, 0, 0, ny)
-	for _, action := range []string{"secret.viewed", "secret.version_viewed", "secret.updated", "secret.version_restored", "share_link.created", "secret.expired"} {
+	for _, action := range []string{"secret.viewed", "secret.version_viewed", "secret.copied", "secret.updated", "secret.version_restored", "share_link.created", "secret.expired"} {
 		log(action, night)
+	}
+	for _, revealed := range []bool{true, false} {
+		_, err := app.pool.Exec(t.Context(),
+			`INSERT INTO audit_logs (workspace_id, action, resource_type, metadata, created_at)
+			 VALUES ($1, 'secret.versions_compared', 'secret', jsonb_build_object('revealed', $2::bool), $3)`, e.ws, revealed, night)
+		require.NoError(t, err)
 	}
 	log("secret.viewed", time.Date(y, m, d-7, 23, 30, 0, 0, ny))
 	log("secret.viewed", time.Date(y, m, d-20, 12, 0, 0, 0, ny))
@@ -288,13 +295,14 @@ func TestDashboardActivity(t *testing.T) {
 	got := e.activity(t, "owner", "?days=7&timeZone=America/New_York")
 	day := got.Days[3]
 	assert.Equal(t, night.Format(time.DateOnly), day.Date)
-	assert.Equal(t, dto.ActivityCount{Opened: 2, Changed: 2, Shared: 1}, day.ActivityCount)
+	assert.Equal(t, dto.ActivityCount{Opened: 4, Changed: 2, Shared: 1}, day.ActivityCount,
+		"a copy and a comparison that showed values, and not the one that didn't")
 	assert.Equal(t, dto.ActivityCount{Opened: 1}, got.Previous, "the week before, and nothing older")
 
 	utc := e.activity(t, "owner", "?days=7")
 	for _, day := range utc.Days {
 		if day.Date == night.UTC().Format(time.DateOnly) {
-			assert.Equal(t, 2, day.Opened)
+			assert.Equal(t, 4, day.Opened)
 		}
 	}
 
@@ -349,4 +357,187 @@ func TestDashboardUpcoming(t *testing.T) {
 
 	_, res = e.upcoming(t, "viewer")
 	assert.Equal(t, dto.UpcomingTotals{Expires: 1, Change: 1}, res.Totals, "not when someone else's access ends")
+}
+
+func (e *accessEnv) insights(t *testing.T) dto.DashboardInsightsResponse {
+	t.Helper()
+	res := e.as(t, "owner", http.MethodGet, "/dashboard/insights", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	var out dto.DashboardInsightsResponse
+	decodeData(t, res.body, &out)
+	return out
+}
+
+// opened logs that someone opened n different secrets some days ago.
+func (e *accessEnv) opened(t *testing.T, actorID string, n, daysAgo int) {
+	t.Helper()
+	_, err := app.pool.Exec(t.Context(),
+		`INSERT INTO audit_logs (workspace_id, actor_id, action, resource_type, resource_id, created_at)
+		 SELECT $1, $2, 'secret.viewed', 'secret', gen_random_uuid(), now() - make_interval(days => $3) FROM generate_series(1, $4)`,
+		e.ws, actorID, daysAgo, n)
+	require.NoError(t, err)
+}
+
+func TestDashboardInsights_BusyDays(t *testing.T) {
+	e := newAccessEnv(t)
+	assert.Empty(t, e.insights(t).BusyDays)
+
+	// Usually 4 a day, then 41; one who always opens many; one who rarely
+	// does, under and then over what's a lot for anyone.
+	member, admin, viewer := e.people["member"].id, e.people["admin"].id, e.people["viewer"].id
+	for _, ago := range []int{10, 20, 30} {
+		e.opened(t, member, 4, ago)
+		e.opened(t, admin, 40, ago)
+	}
+	e.opened(t, member, 41, 2)
+	e.opened(t, admin, 60, 2)
+	e.opened(t, viewer, 24, 3)
+
+	got := e.insights(t).BusyDays
+	require.Len(t, got, 1)
+	assert.Equal(t, dto.BusyDay{
+		ActorID: member, Name: got[0].Name, Date: time.Now().UTC().AddDate(0, 0, -2).Format(time.DateOnly), Opened: 41, Usual: 4,
+	}, got[0])
+
+	e.opened(t, viewer, 1, 3)
+	got = e.insights(t).BusyDays
+	require.Len(t, got, 2)
+	assert.Equal(t, viewer, got[1].ActorID)
+	assert.Zero(t, got[1].Usual)
+}
+
+func TestDashboardInsights_UseAndReach(t *testing.T) {
+	e := newAccessEnv(t)
+	owner := e.people["owner"].token
+	exec := func(sql string, args ...any) {
+		_, err := app.pool.Exec(t.Context(), sql, args...)
+		require.NoError(t, err)
+	}
+	log := func(action, resource, id string, ago int) {
+		exec(`INSERT INTO audit_logs (workspace_id, actor_id, actor_email, action, resource_type, resource_id, resource_label, created_at)
+		      VALUES ($1, $2, 'someone@example.com', $3, $4, $5, 'Payments', now() - make_interval(days => $6))`,
+			e.ws, e.people["admin"].id, action, resource, id, ago)
+	}
+	old := e.secretFor(t)
+	exec(`UPDATE secrets SET created_at = now() - interval '100 days' WHERE id = $1`, old)
+	exec(`UPDATE secrets SET created_at = now() - interval '100 days' WHERE id = $1`, e.secret)
+
+	// The log starts today, so it can't say what wasn't opened before.
+	assert.Zero(t, e.insights(t).UnusedTotal)
+	log("workspace.created", "workspace", e.ws, 100)
+	// Both were made just now as far as the log knows, which is a use.
+	assert.Zero(t, e.insights(t).UnusedTotal)
+
+	unused := e.secretFor(t)
+	res := e.as(t, "owner", http.MethodGet, "/vaults/"+e.vault+"/secrets/"+e.secret+"?reveal=true", nil)
+	require.Equal(t, http.StatusOK, res.statusCode, string(res.body))
+	exec(`WITH moved AS (SELECT set_config('vaultly.audit_purge', 'on', true))
+	      DELETE FROM audit_logs USING moved WHERE workspace_id = $1 AND action = 'secret.created'`, e.ws)
+	exec(`UPDATE secrets SET created_at = now() - interval '100 days' WHERE id = $1`, unused)
+	log("vault.exported", "vault", e.vault, 3)
+
+	in := e.insights(t)
+	assert.Equal(t, 2, in.UnusedTotal, "the two nobody opened, and not the one just opened")
+	require.Len(t, in.MostOpened, 1)
+	assert.Equal(t, e.secret, in.MostOpened[0].ID)
+	assert.Equal(t, 1, in.MostOpened[0].Opened)
+	require.Len(t, in.Exports, 1)
+	assert.True(t, in.Exports[0].First)
+	log("vault.exported", "vault", e.vault, 20)
+	assert.False(t, e.insights(t).Exports[0].First)
+
+	// Whoever runs it opens every vault; a grant, or one through a group, adds one.
+	before := e.insights(t).Vaults
+	require.Len(t, before, 2)
+	assert.Equal(t, []int{2, 2}, []int{before[0].People, before[1].People})
+	app.grantVault(t, owner, e.ws, e.vault, e.people["member"].id, nil)
+	after := e.insights(t)
+	assert.Equal(t, e.vault, after.Vaults[0].ID)
+	assert.Equal(t, 3, after.Vaults[0].People)
+	assert.Equal(t, 2, after.VaultsTotal)
+
+	for _, role := range []string{"member", "viewer"} {
+		res := e.as(t, role, http.MethodGet, "/dashboard/insights", nil)
+		assert.Equal(t, http.StatusForbidden, res.statusCode, role)
+	}
+}
+
+func TestDashboardInsights_FirstOpens(t *testing.T) {
+	e := newAccessEnv(t)
+	res := e.as(t, "owner", http.MethodPost, "/service-accounts", map[string]any{"name": "ci-deploy", "role": "reader"})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var account struct {
+		ID string `json:"id"`
+	}
+	decodeData(t, res.body, &account)
+	open := func(ago int) {
+		_, err := app.pool.Exec(t.Context(),
+			`INSERT INTO audit_logs (workspace_id, actor_id, action, resource_type, resource_id, created_at)
+			 VALUES ($1, $2, 'secret.viewed', 'secret', $3, now() - make_interval(days => $4))`, e.ws, account.ID, e.secret, ago)
+		require.NoError(t, err)
+	}
+	open(1)
+	assert.Empty(t, e.insights(t).FirstOpens, "everything is new to a new account")
+
+	for _, sql := range []string{
+		`UPDATE service_accounts SET created_at = now() - interval '30 days' WHERE user_id = $1`,
+		`UPDATE secrets SET created_at = now() - interval '30 days' WHERE id = (SELECT resource_id FROM audit_logs WHERE actor_id = $1 LIMIT 1)`,
+	} {
+		_, err := app.pool.Exec(t.Context(), sql, account.ID)
+		require.NoError(t, err)
+	}
+	got := e.insights(t).FirstOpens
+	require.Len(t, got, 1)
+	assert.Equal(t, "ci-deploy", got[0].Name)
+	assert.Equal(t, 1, got[0].Opened)
+
+	open(20)
+	assert.Empty(t, e.insights(t).FirstOpens, "it had opened it before")
+}
+
+// Every way to be shown a value counts, not only opening the secret.
+func TestDashboardInsights_CountsEveryWayToSeeAValue(t *testing.T) {
+	for _, action := range []string{"secret.viewed", "secret.version_viewed", "secret.copied", "secret.versions_compared"} {
+		t.Run(action, func(t *testing.T) {
+			e := newAccessEnv(t)
+			exec := func(sql string, args ...any) {
+				_, err := app.pool.Exec(t.Context(), sql, args...)
+				require.NoError(t, err)
+			}
+			see := func(actorID, secretID string, revealed bool) {
+				exec(`INSERT INTO audit_logs (workspace_id, actor_id, action, resource_type, resource_id, metadata, created_at)
+				      VALUES ($1, $2, $3, 'secret', $4, jsonb_build_object('revealed', $5::bool), now() - interval '1 day')`,
+					e.ws, actorID, action, secretID, revealed)
+			}
+			res := e.as(t, "owner", http.MethodPost, "/service-accounts", map[string]any{"name": "ci-deploy", "role": "reader"})
+			require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+			var account struct {
+				ID string `json:"id"`
+			}
+			decodeData(t, res.body, &account)
+			exec(`UPDATE service_accounts SET created_at = now() - interval '100 days' WHERE user_id = $1`, account.ID)
+			exec(`UPDATE secrets SET created_at = now() - interval '100 days' WHERE workspace_id = $1`, e.ws)
+			exec(`WITH moved AS (SELECT set_config('vaultly.audit_purge', 'on', true))
+			      DELETE FROM audit_logs USING moved WHERE workspace_id = $1 AND resource_type = 'secret'`, e.ws)
+			exec(`INSERT INTO audit_logs (workspace_id, action, resource_type, created_at)
+			      VALUES ($1, 'workspace.created', 'workspace', now() - interval '100 days')`, e.ws)
+			unused := e.insights(t).UnusedTotal
+
+			if action == "secret.versions_compared" {
+				see(account.ID, e.secret, false)
+				assert.Empty(t, e.insights(t).FirstOpens, "comparing without values shows none")
+			}
+			see(account.ID, e.secret, true)
+			for range 25 {
+				see(e.people["viewer"].id, uuid.NewString(), true)
+			}
+			in := e.insights(t)
+			require.Len(t, in.FirstOpens, 1)
+			require.Len(t, in.BusyDays, 1)
+			assert.Equal(t, 25, in.BusyDays[0].Opened)
+			require.Len(t, in.MostOpened, 1)
+			assert.Equal(t, 1, in.MostOpened[0].Opened)
+			assert.Equal(t, unused-1, in.UnusedTotal)
+		})
+	}
 }
