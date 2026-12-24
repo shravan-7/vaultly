@@ -301,6 +301,12 @@ the account's very first browser, and unless they turned it off. The
 cookie proves nothing and unlocks nothing: deleting it only means the next
 sign-in from that browser is reported as new.
 
+### 3.5a.1 Idle Sessions and Copied Values (ADR-086)
+
+- `IDLE_SIGN_OUT_MINUTES` ends a web session nobody is using: the app signs out, on the server too. It's off by default. Any tab counts, and time passes while the computer sleeps. This is the web app's own limit: it protects a browser left open, not a stolen cookie.
+- On a secret's page a field can be copied without being shown, or shown alone. Only that field leaves the server, and the audit log names it.
+- A copied value is cleared from the clipboard after a minute, if the page still has the focus or can see that the value is still there. Otherwise it offers to. A clipboard manager may have kept its own copy.
+
 ### 3.5b Service Account Tokens (Slice 8.1, ADR-065)
 
 Scripts and CI use a service account's token, never a person's session.
@@ -562,7 +568,7 @@ enforces the same limit (ADR-026).
 token      = hex(crypto/rand.Read(32 bytes))   // 64-char hex string
 token_hash = sha256(token)                      // stored in DB — SHA-256, not bcrypt
                                                 // (tokens are long random strings, not passwords)
-share_url  = <web origin> + "/share/" + token   // token returned once, at creation
+share_url  = <web origin> + "/share#" + token   // token returned once, at creation
 ```
 
 SHA-256 is used (rather than bcrypt) for share link tokens because:
@@ -570,6 +576,10 @@ SHA-256 is used (rather than bcrypt) for share link tokens because:
 - The token is 32 random bytes — a brute-force attack is computationally infeasible regardless of hash speed.
 - bcrypt's slowness is only needed to protect short, human-memorable secrets like passwords.
 - Fast lookup is desirable here since every page load hits this lookup.
+
+The token follows `#` in the URL. A browser keeps that part to itself, so the token reaches no
+proxy's log; the page sends it to the API in a header, `X-Share-Token` (ADR-086). Links made
+before this, with the token in the path, keep working until they end.
 
 ### 5.2 Access Control Layers
 
@@ -581,7 +591,7 @@ The operator can turn share links off for the whole instance with `SHARE_LINKS_E
 4. **View limit not exceeded:** `max_views IS NULL OR view_count < max_views`.
 5. **Password check (if set):** if `password_hash IS NOT NULL`, the caller must present the unlock token that `/unlock` returned to *them*. The Redis grant is keyed by the link *and* the unlock token's hash (`share_unlock:{link_hash}:{unlock_hash}`, 5 min TTL), so one recipient's unlock never opens the link for anyone else holding the URL (ADR-036).
 
-Checks 2–4 and the view itself happen in one atomic `UPDATE … RETURNING`, so concurrent recipients can never exceed `max_views`. Spending the view, decrypting and writing the audit record share one transaction. Reading the link's metadata (`GET /share/:token` without `reveal`) never spends a view, and the web page only reveals on an explicit click, so link previews can't burn single-use links. Public responses are `no-store` and `no-referrer`; the page is `noindex`.
+Checks 2–4 and the view itself happen in one atomic `UPDATE … RETURNING`, so concurrent recipients can never exceed `max_views`. Spending the view, decrypting and writing the audit record share one transaction. Reading the link's metadata (`GET /share` without `reveal`) never spends a view, and the web page only reveals on an explicit click, so link previews can't burn single-use links. Public responses are `no-store` and `no-referrer`; the page is `noindex`.
 
 All checks happen in the service layer before any decryption is attempted.
 
@@ -589,12 +599,12 @@ All checks happen in the service layer before any decryption is attempted.
 
 - The link creator optionally sets a password when generating the share link.
 - The password is **never stored plaintext** — bcrypt hash (cost 12) stored in `share_links.password_hash`.
-- The unlock endpoint (`POST /api/v1/share/:token/unlock`) accepts the password, compares with bcrypt, and if correct returns a random unlock token and stores `share_unlock:{token_hash}:{unlock_token_hash}` with a 5-minute TTL.
+- The unlock endpoint (`POST /api/v1/share/unlock`) accepts the password, compares with bcrypt, and if correct returns a random unlock token and stores `share_unlock:{token_hash}:{unlock_token_hash}` with a 5-minute TTL.
 - The view endpoint requires that unlock token (`X-Share-Unlock`) before decrypting.
 - Ten wrong passwords lock out the visitor making them for 15 minutes, so someone holding the URL can't lock out the real recipient. Visitors are counted per link and client address, with IPv6 grouped by /64. Per-link caps of 30 per 15 minutes and 100 per day bound a guess spread across many addresses (at most ~700 over a 7-day link). Both use Redis counters, as for account lockout. Each failure is audited as `share_link.unlock_failed`, each success as `share_link.unlocked`.
 - A link also takes at most 700 wrong passwords in its whole life (`share_links.failed_unlocks`, counted atomically, ADR-055), however many addresses they come from; after that it refuses every unlock, even with the right password, and shows as `locked` to its creator. This is what bounds a 30-day link.
 - Until a protected link is unlocked, its public metadata omits the secret's label and type, and the sharer's name and the workspace's name.
-- The plaintext password is never logged, and neither is the share token: the API access log redacts the path segment after `/share/`.
+- The plaintext password is never logged, and neither is the share token: it travels in a header, and for older links the API access log redacts the path segment after `/share/`.
 
 ### 5.4 Audit Trail
 

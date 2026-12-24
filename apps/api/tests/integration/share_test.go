@@ -34,6 +34,43 @@ func publicGet(t *testing.T, token, query string, opts ...requestOpt) response {
 	return app.do(t, http.MethodGet, "/api/v1/share/"+token+query, nil, opts...)
 }
 
+// withShareToken sends the link's token as the web app does: in a header.
+func withShareToken(token string) requestOpt {
+	return func(r *http.Request) { r.Header.Set("X-Share-Token", token) }
+}
+
+// A link opens with its token in a header, so no log of URLs holds it
+// (ADR-086).
+func TestShare_TokenInHeader(t *testing.T) {
+	app.resetTables(t)
+	e := newSecretEnv(t)
+	s := e.create(t, map[string]any{"type": "password", "label": "P", "fields": map[string]string{"password": "header-value"}})
+	link := e.share(t, s.ID, map[string]any{"ttl": "1h", "maxViews": 1, "password": "correct horse"})
+	token := withShareToken(link.Token)
+
+	res := app.do(t, http.MethodGet, "/api/v1/share", nil, token)
+	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
+	assert.Equal(t, "no-store", res.header.Get("Cache-Control"))
+
+	res = app.do(t, http.MethodPost, "/api/v1/share/unlock", map[string]string{"password": "correct horse"}, token)
+	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
+	var granted dto.UnlockShareResponse
+	decodeData(t, res.body, &granted)
+
+	res = app.do(t, http.MethodGet, "/api/v1/share?reveal=true", nil, token)
+	assert.Equal(t, http.StatusUnauthorized, res.statusCode, "the password still counts")
+	res = app.do(t, http.MethodGet, "/api/v1/share?reveal=true", nil, token, withUnlock(granted.UnlockToken))
+	require.Equalf(t, http.StatusOK, res.statusCode, "%s", res.body)
+	assert.Contains(t, string(res.body), "header-value")
+	res = app.do(t, http.MethodGet, "/api/v1/share?reveal=true", nil, token, withUnlock(granted.UnlockToken))
+	assert.Equal(t, http.StatusGone, res.statusCode, "one view, spent")
+
+	for _, opts := range [][]requestOpt{nil, {withShareToken("not-a-token")}} {
+		res = app.do(t, http.MethodGet, "/api/v1/share", nil, opts...)
+		assert.Equal(t, http.StatusNotFound, res.statusCode)
+	}
+}
+
 // Slice 1.8 end to end: a link opens without an account, shows the version
 // it was made from, counts views, and its views are audited.
 func TestShare_PublicFlow(t *testing.T) {
@@ -41,7 +78,7 @@ func TestShare_PublicFlow(t *testing.T) {
 	e := newSecretEnv(t)
 	s := e.create(t, map[string]any{"type": "api_key", "label": "Stripe", "fields": map[string]string{"key": "sk_shared_v1"}})
 	link := e.share(t, s.ID, map[string]any{"ttl": "24h", "maxViews": 2})
-	assert.Equal(t, "/share/"+link.Token, link.Path)
+	assert.Equal(t, "/share#"+link.Token, link.Path, "the token is in the part a browser never sends")
 	assert.Len(t, link.Token, 64)
 	assert.Equal(t, "active", link.State)
 

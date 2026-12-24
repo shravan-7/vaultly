@@ -13,4 +13,7 @@ type InstanceResponse struct {
 	ShareLinksEnabled bool `json:"shareLinksEnabled"`
 	// TrashRetentionDays is how long deleted things can be restored.
 	TrashRetentionDays int `json:"trashRetentionDays"`
+	// IdleSignOutMinutes: the web app signs out after this long without
+	// activity; 0 is never.
+	IdleSignOutMinutes int `json:"idleSignOutMinutes"`
 }

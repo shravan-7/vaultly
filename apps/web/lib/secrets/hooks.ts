@@ -80,7 +80,15 @@ export function useSecret(vaultId: string, id: string) {
  * calling component's state and are gone when it unmounts or re-seals.
  */
 export function useRevealSecret(vaultId: string, id: string) {
-  return useMutation({ mutationFn: () => secretService.reveal(vaultId, id) });
+  return useMutation({ mutationFn: () => secretService.reveal(vaultId, id), gcTime: 0 });
+}
+
+/** Decrypts one field; never cached either. */
+export function useRevealField(vaultId: string, id: string) {
+  return useMutation({
+    mutationFn: (field: string) => secretService.revealField(vaultId, id, field),
+    gcTime: 0,
+  });
 }
 
 function useInvalidateSecrets() {

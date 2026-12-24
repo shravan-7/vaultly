@@ -28,7 +28,7 @@ func CORS(allowedOrigins []string) func(http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Origin, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, X-Workspace-ID, X-Share-Unlock")
+				w.Header().Set("Access-Control-Allow-Headers", "Origin, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, X-Workspace-ID, X-Share-Token, X-Share-Unlock")
 				// Retry-After and the X-RateLimit-* headers are exposed so the web app
 				// can say how long to wait after a 429 (PRD §17).
 				w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Type, Retry-After, "+HeaderRequestID+", "+HeaderRateLimitLimit+", "+HeaderRateLimitRemaining+", "+HeaderRateLimitReset)

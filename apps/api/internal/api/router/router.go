@@ -315,6 +315,10 @@ func mountPublic(r chi.Router, h *Handlers, limits RateLimits) {
 		}
 		// Public share links (Slice 1.8, ADR-006); unlock attempts are also
 		// throttled per link.
+		// The token travels in X-Share-Token (ADR-086). In the path, a proxy's
+		// log can keep it; that form stays for links' older clients.
+		r.Get("/share", h.Share.Get)
+		r.Post("/share/unlock", h.Share.Unlock)
 		r.Get("/share/{token}", h.Share.Get)
 		r.Post("/share/{token}/unlock", h.Share.Unlock)
 	})
@@ -776,7 +780,7 @@ func accessLevel(path string, status int) zapcore.Level {
 func loggedPath(path string) string {
 	segments := strings.Split(path, "/")
 	for i := 0; i < len(segments)-1; i++ {
-		if segments[i] == "share" && segments[i+1] != "" {
+		if segments[i] == "share" && segments[i+1] != "" && segments[i+1] != "unlock" {
 			segments[i+1] = redactedSegment
 		}
 	}

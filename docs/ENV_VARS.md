@@ -125,6 +125,7 @@ Vaultly uses **RS256** (asymmetric) for JWT signing. The API server holds the pr
 | `JWT_ACCESS_TOKEN_TTL_MINUTES` | `int`    | No       | `15`      | Access token expiry in minutes. Do not increase beyond 60 without understanding the security tradeoff.                                                                    |
 | `JWT_ACCESS_TOKEN_TTL_SECONDS` | `int`    | No       | —         | **Development only.** When set, overrides `JWT_ACCESS_TOKEN_TTL_MINUTES` with a lifetime in seconds, so the web E2E suite can drive real access-token expiry quickly (#56). Rejected at startup unless `APP_ENV=development`. |
 | `JWT_REFRESH_TOKEN_TTL_DAYS`   | `int`    | No       | `7`       | Refresh token expiry in days. Refresh tokens are rotated on every use.                                                                                                    |
+| `IDLE_SIGN_OUT_MINUTES`        | `int`    | No       | `0`       | Minutes without activity in any tab before the web app signs out; `0` is never, at most 1440 (ADR-086). Not for the CLI or service accounts.                              |
 | `JWT_ISSUER`                   | `string` | No       | `vaultly` | The `iss` claim value in issued JWTs.                                                                                                                                     |
 
 > **Key generation (one-time setup):**
@@ -395,6 +396,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `JWT_ACCESS_TOKEN_TTL_MINUTES`       | api         | ❌       |
 | `JWT_ACCESS_TOKEN_TTL_SECONDS`       | api (dev)   | ❌       |
 | `JWT_REFRESH_TOKEN_TTL_DAYS`         | api         | ❌       |
+| `IDLE_SIGN_OUT_MINUTES`              | api         | ❌       |
 | `JWT_ISSUER`                         | api         | ❌       |
 | `VAULT_MASTER_KEY`                   | api, worker | ✅*      |
 | `VAULT_MASTER_KEYS`                  | api, worker | ❌       |

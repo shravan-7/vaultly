@@ -73,7 +73,7 @@ sketch.
    (`revokedShareLinks`).
 
 6. **The URL is shown once.** Only the token's hash is stored, so the API
-   returns the token (and the web path `/share/<token>`) at creation only.
+   returns the token (and the web path; `/share#<token>` since ADR-086) at creation only.
    Listings can't reproduce it. The web app builds the full URL from its own
    origin, so the API needs no web-URL setting.
 

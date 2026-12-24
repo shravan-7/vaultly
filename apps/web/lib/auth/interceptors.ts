@@ -2,6 +2,7 @@ import type { AxiosError, AxiosInstance, InternalAxiosRequestConfig } from "axio
 import { AUTH_PATHS, REFRESH_PATH } from "./constants";
 import { ensureValidAccessToken, refreshAccessToken } from "./refresh";
 import { onReverifyError } from "./reverify";
+import { goToSignIn } from "./sign-in-page";
 import { isSwapRequest, pendingSessionSwap } from "./swap";
 import { authStore } from "./store";
 
@@ -85,10 +86,7 @@ function redirectUnlessSwappedIn(): void {
 function clearSessionAndRedirect(): void {
   if (typeof window === "undefined") return;
   authStore.getState().clearSession();
-  // A full page load on purpose: it drops everything this tab holds for the
-  // session. This runs outside React, so there's no router to push with.
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.assign("/signin");
+  goToSignIn();
 }
 
 /**

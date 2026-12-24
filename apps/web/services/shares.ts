@@ -75,6 +75,8 @@ export class ShareError extends Error {
   }
 }
 
+const SHARE_TOKEN = "X-Share-Token";
+
 async function publicCall<T>(path: string, init?: RequestInit): Promise<T> {
   // Plain fetch, not apiClient: a recipient has no session, and the auth
   // interceptors must never try to refresh one on a 401 (wrong password).
@@ -95,30 +97,30 @@ async function publicCall<T>(path: string, init?: RequestInit): Promise<T> {
   return body.data;
 }
 
-/** The recipient's side of a share link (no account). */
+/**
+ * The recipient's side of a share link (no account). The token goes in a
+ * header, never in a URL a proxy could log (ADR-086).
+ */
 export const publicShareService = {
   /** Metadata only: never spends a view. */
   inspect(token: string): Promise<PublicShare> {
-    return publicCall(`/share/${encodeURIComponent(token)}`);
+    return publicCall("/share", { headers: { [SHARE_TOKEN]: token } });
   },
 
   /** Exchanges the link password for a short-lived unlock token. */
   async unlock(token: string, password: string): Promise<string> {
-    const data = await publicCall<{ unlockToken: string }>(
-      `/share/${encodeURIComponent(token)}/unlock`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      },
-    );
+    const data = await publicCall<{ unlockToken: string }>("/share/unlock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", [SHARE_TOKEN]: token },
+      body: JSON.stringify({ password }),
+    });
     return data.unlockToken;
   },
 
   /** Spends one view and returns the values. */
   reveal(token: string, unlockToken?: string): Promise<PublicShare> {
-    return publicCall(`/share/${encodeURIComponent(token)}?reveal=true`, {
-      headers: unlockToken ? { "X-Share-Unlock": unlockToken } : {},
+    return publicCall("/share?reveal=true", {
+      headers: { [SHARE_TOKEN]: token, ...(unlockToken && { "X-Share-Unlock": unlockToken }) },
     });
   },
 };

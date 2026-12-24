@@ -236,7 +236,8 @@ What the sign-up page needs before anyone types (ADR-056). Public, `Cache-Contro
     "setupRequired": false,
     "signupDomainsRestricted": true,
     "shareLinksEnabled": true,
-    "trashRetentionDays": 30
+    "trashRetentionDays": 30,
+    "idleSignOutMinutes": 0
   }
 }
 ```
@@ -246,6 +247,7 @@ What the sign-up page needs before anyone types (ADR-056). Public, `Cache-Contro
 - `signupDomainsRestricted`: only some email domains may sign up. The list itself isn't returned.
 - `shareLinksEnabled`: whether secrets can be shared by link (`SHARE_LINKS_ENABLED`).
 - `trashRetentionDays`: how long deleted things can be restored (`TRASH_RETENTION_DAYS`).
+- `idleSignOutMinutes`: the web app signs out after this long without activity (`IDLE_SIGN_OUT_MINUTES`); `0` is never.
 
 ---
 
@@ -2207,7 +2209,7 @@ email the creator when the link is opened (Slice 5.1).
     "lastViewedAt": null,
     "notifyOnView": false,
     "token": "<64 hex characters>",
-    "path": "/share/<token>"
+    "path": "/share#<token>"
   }
 }
 ```
@@ -2623,7 +2625,12 @@ Revokes the link immediately; recorded as `share_link.revoked`.
 
 ---
 
-### GET /share/:token
+### GET /share
+
+The link's token goes in the header `X-Share-Token`. It's what follows `#` in the link's URL
+(`/share#<token>`), which a browser never sends, so no server or proxy log holds it (ADR-086).
+`GET /share/:token` and `POST /share/:token/unlock` still work, with the token in the path; don't
+use them in new clients.
 
 **Auth required:** No (public). Responses are `Cache-Control: no-store`,
 `Referrer-Policy: no-referrer`. Under the per-IP auth rate limit.
@@ -2664,9 +2671,9 @@ link without a valid unlock token)
 
 ---
 
-### POST /share/:token/unlock
+### POST /share/unlock
 
-**Auth required:** No (public)
+**Auth required:** No (public). Needs `X-Share-Token`, as above.
 
 Checks the link password. On success returns an unlock token, valid for 5
 minutes, bound to whoever unlocked: the link alone isn't enough to reveal

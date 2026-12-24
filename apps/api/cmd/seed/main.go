@@ -399,7 +399,7 @@ func (s *seeder) createShareLink(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.shareURL = s.shareURL + "/share/" + link.Token
+	s.shareURL = s.shareURL + "/share#" + link.Token
 	return nil
 }
 

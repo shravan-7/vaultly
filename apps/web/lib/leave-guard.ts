@@ -6,6 +6,7 @@
 type Guard = (proceed: () => void) => void;
 
 let guard: Guard | null = null;
+let unasked = false;
 
 export function setLeaveGuard(next: Guard | null): void {
   guard = next;
@@ -15,4 +16,13 @@ export function setLeaveGuard(next: Guard | null): void {
 export function confirmLeave(proceed: () => void): void {
   if (guard) guard(proceed);
   else proceed();
+}
+
+/** The page is about to go whatever is unsaved on it: the browser won't ask. */
+export function leaveUnasked(): void {
+  unasked = true;
+}
+
+export function leavingUnasked(): boolean {
+  return unasked;
 }

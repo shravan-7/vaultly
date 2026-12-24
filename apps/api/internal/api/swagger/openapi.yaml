@@ -161,13 +161,14 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [signupMode, setupRequired, signupDomainsRestricted, shareLinksEnabled, trashRetentionDays]
+                    required: [signupMode, setupRequired, signupDomainsRestricted, shareLinksEnabled, trashRetentionDays, idleSignOutMinutes]
                     properties:
                       signupMode: { type: string, enum: [open, invite, closed] }
                       setupRequired: { type: boolean }
                       signupDomainsRestricted: { type: boolean }
                       shareLinksEnabled: { type: boolean, description: "Whether secrets can be shared by link on this instance." }
                       trashRetentionDays: { type: integer, description: "Days a deleted secret, vault or workspace can be restored." }
+                      idleSignOutMinutes: { type: integer, description: "The web app signs out after this long without activity; 0 is never." }
   /api/v1/auth/register:
     post:
       tags: [Auth]
@@ -4545,7 +4546,7 @@ paths:
                         required: [token, path]
                         properties:
                           token: { type: string, pattern: "^[0-9a-f]{64}$" }
-                          path: { type: string, examples: ["/share/<token>"] }
+                          path: { type: string, examples: ["/share#<token>"] }
         "422": { description: "The secret has expired (code secret_expired).", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -4664,14 +4665,85 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/share:
+    parameters:
+      - { name: X-Share-Token, in: header, required: true, schema: { type: string }, description: "The link's token: what follows `#` in its URL." }
+    get:
+      tags: [Share links]
+      operationId: openSharedSecret
+      summary: Open a share link (public)
+      description: |
+        No account. Without `reveal`, metadata only (never spends a view).
+        With `reveal=true`, atomically spends one view and returns the
+        snapshot's values; a password-protected link also needs
+        `X-Share-Unlock`. Responses are no-store and no-referrer.
+      parameters:
+        - { name: reveal, in: query, schema: { type: boolean } }
+        - { name: X-Share-Unlock, in: header, schema: { type: string }, description: Unlock token from /unlock. }
+      responses:
+        "200":
+          description: The link (values only with reveal=true).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/PublicShare" }
+        "401": { $ref: "#/components/responses/InvalidAuth" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/ShareLinkGone" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/share/unlock:
+    parameters:
+      - { name: X-Share-Token, in: header, required: true, schema: { type: string }, description: "The link's token: what follows `#` in its URL." }
+    post:
+      tags: [Share links]
+      operationId: unlockSharedSecret
+      summary: Unlock a password-protected share link (public)
+      description: Returns an unlock token valid for 5 minutes, bound to the caller. 10 wrong passwords lock the link's unlock for 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, maxLength: 72 }
+      responses:
+        "200":
+          description: Unlocked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: 
+                    type: object
+                    required: [unlockToken, expiresInSeconds]
+                    properties:
+                      unlockToken: { type: string }
+                      expiresInSeconds: { type: integer }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/InvalidAuth" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/ShareLinkGone" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/share/{token}:
     parameters:
       - { name: token, in: path, required: true, schema: { type: string } }
     get:
       tags: [Share links]
       operationId: openShareLink
-      summary: Open a share link (public)
+      summary: Open a share link, its token in the path (public)
+      deprecated: true
       description: |
+        As `GET /share`. A proxy's log can keep the token: use the header.
         No account. Without `reveal`, metadata only (never spends a view).
         With `reveal=true`, atomically spends one view and returns the
         snapshot's values; a password-protected link also needs
@@ -4700,8 +4772,9 @@ paths:
     post:
       tags: [Share links]
       operationId: unlockShareLink
-      summary: Unlock a password-protected share link (public)
-      description: Returns an unlock token valid for 5 minutes, bound to the caller. 10 wrong passwords lock the link's unlock for 15 minutes.
+      summary: Unlock a share link, its token in the path (public)
+      deprecated: true
+      description: As `POST /share/unlock`. Returns an unlock token valid for 5 minutes, bound to the caller. 10 wrong passwords lock the link's unlock for 15 minutes.
       requestBody:
         required: true
         content:

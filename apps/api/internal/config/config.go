@@ -36,6 +36,7 @@ var (
 	errIncompleteS3           = errors.New("EXPORT_STORAGE=s3 needs AWS_S3_BUCKET, AWS_REGION, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY")
 	errInvalidS3Endpoint      = errors.New("AWS_S3_ENDPOINT must be an http(s) URL (https outside development)")
 	errInvalidTrashRetention  = errors.New("TRASH_RETENTION_DAYS must be between 1 and 3650")
+	errInvalidIdleSignOut     = errors.New("IDLE_SIGN_OUT_MINUTES must be between 0 (never) and 1440")
 	errMissingVaultMasterKey  = errors.New("VAULT_MASTER_KEY (or VAULT_MASTER_KEYS) is required")
 	errInvalidMasterKeyRing   = errors.New("invalid master key settings")
 	errInvalidVaultMasterKey  = errors.New("VAULT_MASTER_KEY must be 32 bytes hex-encoded (64 hex characters; generate with: openssl rand -hex 32)")
@@ -305,6 +306,10 @@ type Config struct {
 	// nightly purge (CRON_PURGE_SCHEDULE) deletes it for good (Slice 6.5).
 	TrashRetentionDays int `env:"TRASH_RETENTION_DAYS" envDefault:"30"`
 
+	// IdleSignOutMinutes signs people out of the web app after this long
+	// without activity; 0, the default, is never (ADR-086).
+	IdleSignOutMinutes int `env:"IDLE_SIGN_OUT_MINUTES" envDefault:"0"`
+
 	// AuditRetentionDays is how long audit entries are kept; 0, the default,
 	// is forever (Slice 10.4, ADR-076).
 	AuditRetentionDays int `env:"AUDIT_RETENTION_DAYS" envDefault:"0"`
@@ -512,7 +517,7 @@ func validate(cfg *Config) error {
 	// misconfigured env fails fast at startup with a clear error instead of a
 	// confusing argon2 failure (or silent fallback to defaults). OWASP
 	// defaults are within range.
-	for _, check := range []func(*Config) error{validateAppEnv, validateLogLevel, validateAbuseLimits, validateTrashRetention, validateMetrics, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
+	for _, check := range []func(*Config) error{validateAppEnv, validateLogLevel, validateAbuseLimits, validateTrashRetention, validateIdleSignOut, validateMetrics, validateAudit, validateExportStorage, validateMail, validateSMTP, validateSignup, validateArgon2Params, validateGoogle, validateGitHub, validateOIDC} {
 		if err := check(cfg); err != nil {
 			return err
 		}
@@ -568,6 +573,14 @@ func validateExportStorage(cfg *Config) error {
 func validateTrashRetention(cfg *Config) error {
 	if cfg.TrashRetentionDays < 1 || cfg.TrashRetentionDays > 3650 {
 		return errInvalidTrashRetention
+	}
+	return nil
+}
+
+// validateIdleSignOut bounds IDLE_SIGN_OUT_MINUTES to a day.
+func validateIdleSignOut(cfg *Config) error {
+	if cfg.IdleSignOutMinutes < 0 || cfg.IdleSignOutMinutes > 24*60 {
+		return errInvalidIdleSignOut
 	}
 	return nil
 }

@@ -184,7 +184,7 @@ job_api-compat() {
 	.github/scripts/release-notes.sh "$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' CHANGELOG.md | head -1)"
 	git show "$at:$spec" >"$tmp/base.yaml"
 	git show "$at:CHANGELOG.md" >"$tmp/base-changelog.md"
-	.github/scripts/api-compat.sh "$tmp/base.yaml" "$spec" "$tmp/base-changelog.md" CHANGELOG.md
+	.github/scripts/api-compat.sh "$tmp/base.yaml" "$src/$spec" "$tmp/base-changelog.md" "$src/CHANGELOG.md"
 	rm -r "$tmp"
 }
 

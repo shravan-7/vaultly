@@ -6,6 +6,7 @@ import { SsoLinkGate } from "@/components/account/sso-link-gate";
 import { TwoFactorGate } from "@/components/account/two-factor-gate";
 import { VerificationGate } from "@/components/account/verification-gate";
 import { CommandPalette } from "@/components/app/command-palette";
+import { IdleSignOut } from "@/components/app/idle-sign-out";
 import { LiveUpdates } from "@/components/app/live-updates";
 import { OfflineNotice } from "@/components/app/offline-notice";
 import { Sidebar } from "@/components/app/sidebar";
@@ -57,6 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <WorkspaceFromLink />
         </Suspense>
         <LiveUpdates />
+        <IdleSignOut />
         <div className="flex">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">

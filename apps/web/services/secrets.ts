@@ -178,6 +178,14 @@ export const secretService = {
     return response.data.data as Secret;
   },
 
+  /** Decrypts one field: the others never leave the server. */
+  async revealField(vaultId: string, id: string, field: string): Promise<string> {
+    const response = await apiClient.get<ApiResponse<Secret>>(`${base(vaultId)}/${id}`, {
+      params: { field },
+    });
+    return response.data.data?.fields?.[field] ?? "";
+  },
+
   async create(vaultId: string, input: SecretInput): Promise<Secret> {
     const response = await apiClient.post<ApiResponse<Secret>>(base(vaultId), input);
     return response.data.data as Secret;

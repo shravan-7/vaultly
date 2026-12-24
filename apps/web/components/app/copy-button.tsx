@@ -2,26 +2,51 @@
 
 import { Check, Copy } from "lucide-react";
 import { useCopied } from "@/hooks/use-copied";
+import { copySecret, forgetCopiedSecret } from "@/lib/clipboard";
 import { toast } from "./toast";
 
 /** Copies a value, and says so: a tick to see, a word to hear. */
 export function CopyButton({
   value,
   what,
+  secret = false,
+  explain,
   className = "",
 }: {
-  value: string;
+  /** The text, or how to fetch it. */
+  value: string | (() => Promise<string>);
   /** What it copies, as in "Copy link". */
   what: string;
+  /** A secret's value: cleared from the clipboard a minute later. */
+  secret?: boolean;
+  /** Words for an error of fetching it. */
+  explain?: (err: unknown) => string;
   className?: string;
 }) {
   const { copied, markCopied } = useCopied(2000);
   const copy = async () => {
+    let text: string | Promise<string> = value as string;
+    let refused: unknown = null;
+    if (typeof value !== "string") {
+      text = value().catch((err: unknown) => {
+        refused = err;
+        throw err;
+      });
+    }
     try {
-      await navigator.clipboard.writeText(value);
+      if (secret) await copySecret(text);
+      else {
+        forgetCopiedSecret();
+        await navigator.clipboard.writeText(await text);
+      }
       markCopied();
     } catch {
-      toast.error("Couldn't copy", "Your browser blocked it. Select the text and copy it by hand.");
+      toast.error(
+        "Couldn't copy",
+        refused && explain
+          ? explain(refused)
+          : "Your browser blocked it. Select the text and copy it by hand.",
+      );
     }
   };
   return (
@@ -35,7 +60,7 @@ export function CopyButton({
         {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
       </button>
       <span role="status" className="sr-only">
-        {copied ? "Copied" : ""}
+        {copied ? (secret ? "Copied. It leaves the clipboard in a minute." : "Copied") : ""}
       </span>
     </>
   );
