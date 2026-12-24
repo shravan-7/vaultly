@@ -27,12 +27,20 @@ refuses a tag without one.
   keep at most 50 MB of logs each. If a `docker-compose.override.yml` has a
   service write outside its volumes and `/tmp`, set `read_only: false` there.
 
+- The first nightly purge after this upgrade deletes, for good, every vault and
+  workspace's vaults deleted more than `TRASH_RETENTION_DAYS` ago. They were
+  supposed to be gone already. To see them first:
+  `SELECT id, name, deleted_at FROM vaults WHERE deleted_at IS NOT NULL;`
+
 Migration 000051 drops a database type nothing used.
 Migrations 000054 and 000055 add an index each, without blocking writes: the
 nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- A Trash page: deleted vaults and secrets, when each is gone for good, and a
+  button to restore it. Deleted workspaces are on the Workspaces page, for their
+  owner (ADR-085).
 - `LOG_LEVEL`: `debug`, `info`, `warn` or `error`, for the API and the worker.
   The worker also switches to debug and back on SIGHUP, as the API did.
 - Every API response has an `X-Request-Id`, which the request log and the errors
@@ -68,6 +76,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- Deleting a vault or a workspace now really deletes its secrets, after
+  `TRASH_RETENTION_DAYS` in which it can be restored. They used to stay in the
+  database, encrypted, for good, with no way to bring them back.
 - Leaving a half-filled secret form asks first, whichever way you leave: a link,
   search, the browser's Back or "Change type". Before, only Cancel asked.
 - A new share link, service account token or webhook secret stays on screen until

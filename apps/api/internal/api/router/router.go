@@ -503,6 +503,10 @@ func mountWorkspaces(r chi.Router, h *Handlers, g gates) {
 // handing it over also need recent re-verification (Slice 4.4).
 func mountWorkspaceManagement(r chi.Router, h *Handlers, g gates) {
 	r.Post("/", h.Workspace.Create)
+	// The trash (ADR-085). A deleted workspace has no members to check a
+	// second factor for; the service answers only to its owner.
+	r.Get("/deleted", h.Workspace.Deleted)
+	r.Post("/{id}/restore", h.Workspace.Restore)
 	r.Route("/{id}", func(r chi.Router) {
 		r.Post("/leave", h.Member.Leave)
 		r.Group(func(r chi.Router) {
@@ -653,6 +657,9 @@ func mountVaultManagement(r chi.Router, h *Handlers, reverified func(http.Handle
 	r.Post("/", h.Vault.Create)
 	r.Patch("/{id}", h.Vault.Update)
 	r.Delete("/{id}", h.Vault.Delete)
+	// The vaults in the trash, and out of it again (ADR-085).
+	r.Get("/deleted", h.Vault.Deleted)
+	r.Post("/{id}/restore", h.Vault.Restore)
 
 	// Who can open the vault (Slice 3.1, ADR-044): owners and admins.
 	r.Get("/{id}/access", h.Access.List)

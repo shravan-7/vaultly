@@ -28,3 +28,11 @@ func (s *trashPurgeStore) PurgeTrashedSecrets(ctx context.Context, olderThan tim
 	})
 	return int(n), err
 }
+
+func (s *trashPurgeStore) PurgeDeletedVaults(ctx context.Context, olderThan time.Duration, batch int) (int, error) {
+	n, err := sqlc.New(s.pool).PurgeDeletedVaults(ctx, sqlc.PurgeDeletedVaultsParams{
+		OlderThan: pgtype.Interval{Microseconds: olderThan.Microseconds(), Valid: true},
+		BatchSize: clampInt32(batch),
+	})
+	return int(n), err
+}

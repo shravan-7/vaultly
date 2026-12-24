@@ -180,3 +180,35 @@ func (s *vaultStore) SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) 
 	}
 	return nil
 }
+
+func (s *vaultStore) ListDeleted(ctx context.Context, workspaceID uuid.UUID, limit, offset int) (service.VaultPage, error) {
+	rows, err := s.queries(ctx).ListDeletedVaults(ctx, sqlc.ListDeletedVaultsParams{
+		WorkspaceID: toPgUUID(workspaceID), PageLimit: clampInt32(limit), PageOffset: clampInt32(offset),
+	})
+	if err != nil {
+		return service.VaultPage{}, err
+	}
+	page := service.VaultPage{Vaults: make([]service.Vault, len(rows))}
+	for i := range rows {
+		r := &rows[i]
+		page.Vaults[i] = toVault(&sqlc.Vault{
+			ID: r.ID, WorkspaceID: r.WorkspaceID, Name: r.Name, Description: r.Description,
+			Color: r.Color, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		})
+		page.Vaults[i].SecretCount = int(r.SecretCount)
+		page.Vaults[i].DeletedAt = optTime(r.DeletedAt)
+		page.Total = int(r.TotalCount)
+	}
+	return page, nil
+}
+
+func (s *vaultStore) Restore(ctx context.Context, workspaceID, id uuid.UUID) error {
+	n, err := s.queries(ctx).RestoreVault(ctx, sqlc.RestoreVaultParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
+	if err != nil {
+		return vaultConflict(err)
+	}
+	if n == 0 {
+		return service.ErrVaultNotFound
+	}
+	return nil
+}

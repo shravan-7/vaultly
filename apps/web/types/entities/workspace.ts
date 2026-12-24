@@ -22,6 +22,8 @@ export interface Workspace {
   secretCount: number;
   createdAt: string;
   updatedAt: string;
+  /** When it was deleted; only while it's in the trash. */
+  deletedAt?: string;
   /** False when its IP allowlist leaves out the caller's address (Slice 12.3). */
   ipAllowed?: boolean;
 }

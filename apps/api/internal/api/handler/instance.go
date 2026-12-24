@@ -14,18 +14,20 @@ import (
 type InstanceHandler struct {
 	signup     *service.SignupPolicy
 	shareLinks bool
+	trashDays  int
 }
 
 // NewInstanceHandler returns an InstanceHandler. shareLinks is whether share
-// links are on (SHARE_LINKS_ENABLED).
-func NewInstanceHandler(signup *service.SignupPolicy, shareLinks bool) *InstanceHandler {
-	return &InstanceHandler{signup: signup, shareLinks: shareLinks}
+// links are on (SHARE_LINKS_ENABLED), trashDays how long the trash is kept
+// (TRASH_RETENTION_DAYS).
+func NewInstanceHandler(signup *service.SignupPolicy, shareLinks bool, trashDays int) *InstanceHandler {
+	return &InstanceHandler{signup: signup, shareLinks: shareLinks, trashDays: trashDays}
 }
 
 // Get handles GET /api/v1/instance: the signup mode, whether the instance
 // still needs its first account, whether signup is limited to some email
-// domains (the list itself isn't disclosed), and whether share links are on.
-// Public, never cached.
+// domains (the list itself isn't disclosed), whether share links are on, and
+// how long the trash is kept. Public, never cached.
 func (h *InstanceHandler) Get(w http.ResponseWriter, r *http.Request) {
 	status, err := h.signup.Status(r.Context())
 	if err != nil {
@@ -38,5 +40,6 @@ func (h *InstanceHandler) Get(w http.ResponseWriter, r *http.Request) {
 		SetupRequired:           status.SetupRequired,
 		SignupDomainsRestricted: status.DomainsRestricted,
 		ShareLinksEnabled:       h.shareLinks,
+		TrashRetentionDays:      h.trashDays,
 	})
 }

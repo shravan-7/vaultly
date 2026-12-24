@@ -9,6 +9,7 @@ import { SecretList } from "@/components/secrets/secret-list";
 import { accessEnds, useNow } from "@/lib/access/expiry";
 import { formatDate } from "@/lib/format";
 import { useDocumentTitle } from "@/hooks/use-document-title";
+import { useTrashDays } from "@/lib/instance";
 import { useDeleteVault } from "@/lib/vaults/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import type { Vault } from "@/types";
@@ -46,10 +47,11 @@ function VaultBody({ vault }: { vault: Vault }) {
   const allowed = useCan();
   const secretCount = vault.secretCount ?? 0;
   const now = useNow();
+  const trashDays = useTrashDays();
 
   const onDelete = async () => {
     await remove.mutateAsync(vault.id);
-    toast.success("Vault deleted", `${vault.name} and its secrets are gone.`);
+    toast.success("Vault deleted", `${vault.name} and its secrets are in the trash.`);
     router.push("/vaults");
   };
 
@@ -136,7 +138,7 @@ function VaultBody({ vault }: { vault: Vault }) {
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${vault.name}?`}
-        description={`Its ${secretCount} ${secretCount === 1 ? "secret goes" : "secrets go"} with it.`}
+        description={`Its ${secretCount} ${secretCount === 1 ? "secret goes" : "secrets go"} with it. You can restore it from the trash for ${trashDays} ${trashDays === 1 ? "day" : "days"}; then it's deleted for good.`}
         confirmLabel="Delete vault"
         confirmText={vault.name}
         onConfirm={onDelete}

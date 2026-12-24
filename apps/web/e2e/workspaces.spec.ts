@@ -93,4 +93,11 @@ test("workspace lifecycle: create, switch, rename, delete", async ({ page, reque
   await page.waitForURL("**/workspaces");
   await expect(row(page, "Acme Renamed")).toHaveCount(0);
   await expect(row(page, "Globex")).toContainText("current");
+
+  // It waits below, and its owner can bring it back (ADR-085).
+  const deleted = page.getByRole("list", { name: "Deleted workspaces" });
+  await expect(deleted).toContainText("gone for good in 30 days");
+  await deleted.getByRole("button", { name: "Restore Acme Renamed" }).click();
+  await expect(row(page, "Acme Renamed")).toHaveCount(1);
+  await expect(deleted).toBeHidden();
 });

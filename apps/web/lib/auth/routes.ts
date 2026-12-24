@@ -19,6 +19,7 @@ export const protectedRoutes = [
   "/device",
   "/settings",
   "/share-links",
+  "/trash",
   "/vaults",
   "/workspaces",
 ];

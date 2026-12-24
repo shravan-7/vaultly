@@ -56,6 +56,8 @@ type Vault struct {
 	// Access is what the caller may do with it, set by the service. A
 	// locked vault (VaultAccessNone) shows no contents: SecretCount is 0.
 	Access VaultAccessLevel
+	// DeletedAt is set in ListDeleted only.
+	DeletedAt *time.Time
 }
 
 // withAccess sets v.Access for a caller with role, and hides a locked
@@ -102,6 +104,12 @@ type VaultStore interface {
 	Update(ctx context.Context, workspaceID, id uuid.UUID, patch VaultPatch) (Vault, error)
 	// SoftDelete marks a live vault deleted, or ErrVaultNotFound.
 	SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) error
+	// ListDeleted returns the workspace's deleted vaults, last deleted
+	// first, with DeletedAt and the secrets they'd bring back.
+	ListDeleted(ctx context.Context, workspaceID uuid.UUID, limit, offset int) (VaultPage, error)
+	// Restore undoes SoftDelete: ErrVaultNotFound if it isn't deleted (or is
+	// purged), ErrVaultNameTaken if a live vault has its name now.
+	Restore(ctx context.Context, workspaceID, id uuid.UUID) error
 }
 
 // VaultService owns vault CRUD inside a verified workspace. Callers pass the
@@ -257,7 +265,8 @@ func vaultChanges(before, after *Vault) map[string]any {
 	return meta
 }
 
-// Delete soft-deletes a vault. Its secrets become unreachable with it.
+// Delete moves a vault to the trash. Its secrets become unreachable with it,
+// until it's restored; after the retention it's purged (ADR-085).
 func (s *VaultService) Delete(ctx context.Context, workspaceID, id, userID uuid.UUID) error {
 	if _, err := requirePermission(ctx, workspaceID, PermManageVaults); err != nil {
 		return err
@@ -276,6 +285,36 @@ func (s *VaultService) Delete(ctx context.Context, workspaceID, id, userID uuid.
 		}
 		return s.record(ctx, &v, userID, AuditVaultDeleted, map[string]any{"secretCount": v.SecretCount})
 	})
+}
+
+// ListDeleted returns a page of the workspace's deleted vaults, for those who
+// can restore them.
+func (s *VaultService) ListDeleted(ctx context.Context, workspaceID uuid.UUID, limit, offset int) (VaultPage, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermManageVaults); err != nil {
+		return VaultPage{}, err
+	}
+	return s.store.ListDeleted(ctx, workspaceID, limit, offset)
+}
+
+// Restore brings a deleted vault back with its secrets, and the access people
+// had to it that hasn't ended since.
+func (s *VaultService) Restore(ctx context.Context, workspaceID, id, userID uuid.UUID) (Vault, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermManageVaults); err != nil {
+		return Vault{}, err
+	}
+	var v Vault
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		err := s.store.Restore(ctx, workspaceID, id)
+		if err != nil {
+			return err
+		}
+		if v, err = s.store.Get(ctx, workspaceID, id); err != nil {
+			return err
+		}
+		return s.record(ctx, &v, userID, AuditVaultRestored, map[string]any{"secretCount": v.SecretCount})
+	})
+	v.Access = VaultAccessFull
+	return v, err
 }
 
 func normalizeVaultName(name string) (string, error) {

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shravan-7/vaultly/internal/database"
 	"github.com/shravan-7/vaultly/internal/database/sqlc"
@@ -203,4 +205,32 @@ func (s *workspaceStore) SoftDelete(ctx context.Context, id, ownerID uuid.UUID) 
 		return service.ErrWorkspaceNotFound
 	}
 	return nil
+}
+
+func (s *workspaceStore) ListDeleted(ctx context.Context, ownerID uuid.UUID, since time.Time) ([]service.Workspace, error) {
+	rows, err := s.queries(ctx).ListDeletedWorkspaces(ctx, sqlc.ListDeletedWorkspacesParams{
+		OwnerID: toPgUUID(ownerID), Since: pgtype.Timestamptz{Time: since, Valid: true},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.Workspace, len(rows))
+	for i := range rows {
+		out[i] = toWorkspace(&rows[i])
+		out[i].DeletedAt = optTime(rows[i].DeletedAt)
+	}
+	return out, nil
+}
+
+func (s *workspaceStore) Restore(ctx context.Context, id, ownerID uuid.UUID, since time.Time) (service.Workspace, error) {
+	w, err := s.queries(ctx).RestoreWorkspace(ctx, sqlc.RestoreWorkspaceParams{
+		ID: toPgUUID(id), OwnerID: toPgUUID(ownerID), Since: pgtype.Timestamptz{Time: since, Valid: true},
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return service.Workspace{}, service.ErrWorkspaceNotFound
+	}
+	if err != nil {
+		return service.Workspace{}, workspaceConflict(err)
+	}
+	return toWorkspace(&w), nil
 }

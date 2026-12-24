@@ -211,13 +211,13 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 	twoFactorHandler := handler.NewTwoFactorHandler(svcs.twoFactor, userHandler)
 	return router.Handlers{
 		Health:        handler.NewHealthHandler(db, rdb),
-		Instance:      handler.NewInstanceHandler(svcs.signup, cfg.ShareLinksEnabled),
+		Instance:      handler.NewInstanceHandler(svcs.signup, cfg.ShareLinksEnabled, cfg.TrashRetentionDays),
 		User:          userHandler,
 		TwoFactor:     twoFactorHandler,
 		Passkeys:      handler.NewPasskeyHandler(svcs.passkeys, twoFactorHandler),
 		Reverify:      handler.NewReverifyHandler(svcs.reverify),
 		OAuth:         handler.NewOAuthHandler(svcs.oauth, userHandler, cfg, log).WithPasskeys(svcs.passkeys.Available()),
-		Workspace:     handler.NewWorkspaceHandler(svcs.workspaces),
+		Workspace:     handler.NewWorkspaceHandler(svcs.workspaces, time.Duration(cfg.TrashRetentionDays)*24*time.Hour),
 		Vault:         handler.NewVaultHandler(svcs.vaults),
 		Access:        handler.NewVaultAccessHandler(svcs.vaultAccess),
 		Requests:      handler.NewAccessRequestHandler(svcs.requests),

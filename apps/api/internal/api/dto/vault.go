@@ -34,6 +34,8 @@ type VaultResponse struct {
 	CreatedBy       string  `json:"createdBy"`
 	CreatedAt       string  `json:"createdAt"`
 	UpdatedAt       string  `json:"updatedAt"`
+	// DeletedAt is set in GET /vaults/deleted only.
+	DeletedAt *string `json:"deletedAt,omitempty"`
 }
 
 // GrantVaultAccessRequest is the POST /vaults/{id}/access body (Slice 3.1).

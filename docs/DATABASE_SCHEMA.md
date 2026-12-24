@@ -428,6 +428,11 @@ CREATE UNIQUE INDEX vaults_name_workspace_unique_idx
     WHERE deleted_at IS NULL;
 ```
 
+A deleted vault, or one in a deleted workspace, can be restored until
+`purge_deleted_vaults()` deletes it with all it holds (migration 000056,
+ADR-085). For every role but the owner a trigger sets `deleted_at` on both
+tables, so the app can't backdate it.
+
 ---
 
 ### 4.8 vault_memberships

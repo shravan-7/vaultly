@@ -67,6 +67,7 @@ func toSecret(r *sqlc.GetSecretRow) service.Secret {
 		CreatedBy:      uuid.UUID(r.CreatedBy.Bytes),
 		CreatedAt:      r.CreatedAt.Time,
 		UpdatedAt:      r.UpdatedAt.Time,
+		DeletedAt:      optTime(r.DeletedAt),
 	}
 }
 

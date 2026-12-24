@@ -62,6 +62,7 @@ func toSecretResponse(s *service.Secret, fields service.SecretFields) dto.Secret
 		CreatedBy:            s.CreatedBy.String(),
 		CreatedAt:            formatTime(s.CreatedAt),
 		UpdatedAt:            formatTime(s.UpdatedAt),
+		DeletedAt:            formatOptTime(s.DeletedAt),
 	}
 	out.Fields, out.CustomFields = wireFields(fields)
 	if s.ExpiresAt != nil {

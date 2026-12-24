@@ -56,6 +56,8 @@ type Workspace struct {
 	IPAllowlist IPAllowlist
 	// IPBlocked: List found that the caller can't use it from where they are.
 	IPBlocked bool
+	// DeletedAt is set in ListDeleted only.
+	DeletedAt *time.Time
 }
 
 // WorkspaceStore is the persistence port for workspaces. Rename and SoftDelete
@@ -80,6 +82,13 @@ type WorkspaceStore interface {
 	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
 	// SoftDelete marks a live owned workspace deleted, or ErrWorkspaceNotFound.
 	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error
+	// ListDeleted returns the workspaces ownerID owns that were deleted
+	// after since, last deleted first, with DeletedAt.
+	ListDeleted(ctx context.Context, ownerID uuid.UUID, since time.Time) ([]Workspace, error)
+	// Restore undoes SoftDelete on one of them, or ErrWorkspaceNotFound;
+	// ErrWorkspaceNameTaken or ErrWorkspaceSlugTaken if a live workspace has
+	// its name or address now.
+	Restore(ctx context.Context, id, ownerID uuid.UUID, since time.Time) (Workspace, error)
 	// Lock is GetByID, holding the row until the transaction ends.
 	Lock(ctx context.Context, id uuid.UUID) (Workspace, error)
 	// GetBySlug is GetByID by address.
@@ -297,6 +306,39 @@ func (s *WorkspaceService) Delete(ctx context.Context, userID, workspaceID uuid.
 			ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
 		})
 	})
+}
+
+// ListDeleted returns the caller's own workspaces deleted after since: the
+// ones they can still restore. What's older is purged, or about to be.
+func (s *WorkspaceService) ListDeleted(ctx context.Context, userID uuid.UUID, since time.Time) ([]Workspace, error) {
+	return s.store.ListDeleted(ctx, userID, since)
+}
+
+// Restore brings back a workspace its owner deleted after since, with its
+// vaults, members and settings as they were (ADR-085).
+func (s *WorkspaceService) Restore(ctx context.Context, userID, workspaceID uuid.UUID, since time.Time) (Workspace, error) {
+	var ws Workspace
+	err := s.tx.RunInTx(ctx, func(ctx context.Context) error {
+		var err error
+		if ws, err = s.store.Restore(ctx, workspaceID, userID, since); err != nil {
+			return err
+		}
+		if ipErr := ws.IPAllowlist.check(ctx); ipErr != nil {
+			return ipErr
+		}
+		if ws.VaultCount, ws.SecretCount, err = s.store.CountContents(ctx, workspaceID, userID); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, &AuditEvent{
+			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditWorkspaceRestored,
+			ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
+		})
+	})
+	if err != nil {
+		return Workspace{}, err
+	}
+	ws.Role = RoleOwner
+	return ws, nil
 }
 
 func normalizeWorkspaceName(name string) (string, error) {

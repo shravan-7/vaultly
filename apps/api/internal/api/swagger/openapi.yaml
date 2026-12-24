@@ -161,12 +161,13 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [signupMode, setupRequired, signupDomainsRestricted, shareLinksEnabled]
+                    required: [signupMode, setupRequired, signupDomainsRestricted, shareLinksEnabled, trashRetentionDays]
                     properties:
                       signupMode: { type: string, enum: [open, invite, closed] }
                       setupRequired: { type: boolean }
                       signupDomainsRestricted: { type: boolean }
                       shareLinksEnabled: { type: boolean, description: "Whether secrets can be shared by link on this instance." }
+                      trashRetentionDays: { type: integer, description: "Days a deleted secret, vault or workspace can be restored." }
   /api/v1/auth/register:
     post:
       tags: [Auth]
@@ -1887,6 +1888,59 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/workspaces/deleted:
+    get:
+      tags: [Workspaces]
+      operationId: listDeletedWorkspaces
+      summary: Your deleted workspaces
+      description: Those you own and can still restore, last deleted first, each with `deletedAt`.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The deleted workspaces.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Workspace" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/workspaces/{id}/restore:
+    post:
+      tags: [Workspaces]
+      operationId: restoreWorkspace
+      summary: Restore a deleted workspace
+      description: |
+        Its owner, within `trashRetentionDays` (`GET /instance`). It comes back
+        with its vaults, members and settings. 409 if you have another
+        workspace with its name now, or another has its address.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The restored workspace.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Workspace" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/workspaces/{id}:
     parameters:
       - name: id
@@ -2438,6 +2492,69 @@ paths:
                   data: { $ref: "#/components/schemas/Vault" }
         "409": { $ref: "#/components/responses/Conflict" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/deleted:
+    get:
+      tags: [Vaults]
+      operationId: listDeletedVaults
+      summary: The vaults in the trash
+      description: |
+        Owners and admins. Last deleted first, each with `deletedAt`. A vault
+        stays here for `trashRetentionDays` (`GET /instance`), then it's deleted
+        for good with all its secrets.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceID"
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: perPage, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: One page of deleted vaults.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Vault" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/vaults/{id}/restore:
+    post:
+      tags: [Vaults]
+      operationId: restoreVault
+      summary: Restore a deleted vault
+      description: |
+        Owners and admins. It comes back with its secrets, and with the access
+        people had to it that hasn't ended since. 409 if another vault has its
+        name now.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceID"
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The restored vault.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Vault" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -5280,6 +5397,7 @@ components:
         secretCount: { type: integer, description: Live secrets in the workspace. }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        deletedAt: { type: string, format: date-time, description: "Only in `GET /workspaces/deleted`." }
         ipAllowed: { type: boolean, description: "The caller can use it from their address (Slice 12.3). When false, the counts are 0 and its routes answer 403 ip_not_allowed." }
 
     Member:
@@ -5348,6 +5466,7 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        deletedAt: { type: string, format: date-time, description: "Only in `GET /vaults/deleted`." }
     AccessRequestStatus: { type: string, enum: [pending, approved, rejected, withdrawn, expired] }
     ImportRequest:
       type: object
@@ -5610,6 +5729,7 @@ components:
         createdBy: { type: string, format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        deletedAt: { type: string, format: date-time, description: "When it was moved to the trash; absent otherwise." }
     SecretVersion:
       type: object
       required: [id, secretId, versionNumber, versionLabel, isCurrent, fields, customFields, createdBy, createdByEmail, createdAt]

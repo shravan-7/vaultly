@@ -278,8 +278,8 @@ Exports are built by the worker and downloaded through the API (local storage) o
 | `WORKER_TASK_RETENTION_HOURS`    | `int`    | No       | `24`          | How long asynq retains completed/failed task records in Redis for inspection.                              |
 | `CRON_EXPIRY_CHECK_SCHEDULE`     | `string` | No       | `0 0 * * *`   | Cron expression for the daily secret expiry check (00:00 UTC by default).                                  |
 | `CRON_VAULT_ACCESS_SCHEDULE`     | `string` | No       | `* * * * *`   | Cron expression for the grant expiry job (every minute by default): warns of grants ending within the hour, expires the ones that ran out (ADR-046). |
-| `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) share links that ended over 30 days ago (ADR-036), notifications over 90 days old (Slice 10.1, ADR-073), webhook deliveries over 30 days old (Slice 10.2, ADR-074), audit entries older than `AUDIT_RETENTION_DAYS` if it's set (Slice 10.4, ADR-076), and secrets in the trash longer than `TRASH_RETENTION_DAYS` (Slice 6.5, ADR-059). |
-| `TRASH_RETENTION_DAYS`           | `int`    | No       | `30`          | Days a secret stays in the trash, restorable, before the nightly purge deletes it for good with its versions and share links (Slice 6.5). 1–3650; the database function refuses under a day. |
+| `CRON_PURGE_SCHEDULE`            | `string` | No       | `0 2 * * *`   | Cron expression (UTC) for the nightly purge: expired auth tokens (refresh, access-token denylist, password-reset, email-verification; ADR-029) share links that ended over 30 days ago (ADR-036), notifications over 90 days old (Slice 10.1, ADR-073), webhook deliveries over 30 days old (Slice 10.2, ADR-074), audit entries older than `AUDIT_RETENTION_DAYS` if it's set (Slice 10.4, ADR-076), and secrets in the trash, and deleted vaults and workspaces' vaults, longer than `TRASH_RETENTION_DAYS` (ADR-059, ADR-085). |
+| `TRASH_RETENTION_DAYS`           | `int`    | No       | `30`          | Days a deleted secret, vault or workspace can be restored, before the nightly purge deletes its secrets for good (ADR-059, ADR-085). Set the same for the API, which tells people the date. 1–3650; the database function refuses under a day. |
 | `AUDIT_RETENTION_DAYS`           | `int`    | No       | `0`           | Days audit entries are kept before the nightly purge deletes them for good; `0` keeps them forever (Slice 10.4, ADR-076). Otherwise 30–36500; the database function refuses under 30. Doesn't touch the instance audit log. |
 | `AUDIT_STREAM_URL`               | `string` | No       | —             | Where the worker sends every audit entry (Slice 10.4, ADR-076): `https://…` or `http://…` gets JSON lines by `POST`, `syslog+tls://host[:6514]` gets RFC 5424 messages over TLS. Empty: nowhere. Use `http://` only inside a network you trust. |
 | `AUDIT_STREAM_HEADER`            | `string` | No       | —             | One header sent with each HTTP request, e.g. `Authorization: Splunk <token>`. |
@@ -464,7 +464,7 @@ Quick reference — all variables, their service, and whether they are required.
 | `CRON_EXPIRY_CHECK_SCHEDULE`         | worker      | ❌       |
 | `CRON_VAULT_ACCESS_SCHEDULE`         | worker      | ❌       |
 | `CRON_PURGE_SCHEDULE`                | worker      | ❌       |
-| `TRASH_RETENTION_DAYS`               | worker      | ❌       |
+| `TRASH_RETENTION_DAYS`               | api, worker | ❌       |
 | `AUDIT_RETENTION_DAYS`               | api, worker | ❌       |
 | `AUDIT_STREAM_URL`                   | api, worker | ❌       |
 | `AUDIT_STREAM_HEADER`                | worker      | ❌       |

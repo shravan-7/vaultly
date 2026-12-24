@@ -27,6 +27,8 @@ export interface Secret {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  /** When it was deleted; only while it's in the trash. */
+  deletedAt?: string;
 }
 
 /**

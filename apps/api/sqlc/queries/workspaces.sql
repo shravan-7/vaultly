@@ -99,3 +99,21 @@ FROM workspaces
 WHERE id = @id
   AND deleted_at IS NULL
 FOR UPDATE;
+
+-- name: ListDeletedWorkspaces :many
+-- The workspaces this owner deleted since a time, last deleted first: the ones
+-- they can still restore (ADR-085).
+SELECT *
+FROM workspaces
+WHERE owner_id = @owner_id
+  AND deleted_at > @since::timestamptz
+ORDER BY deleted_at DESC, id;
+
+-- name: RestoreWorkspace :one
+UPDATE workspaces
+SET deleted_at = NULL,
+    updated_at = now()
+WHERE id = @id
+  AND owner_id = @owner_id
+  AND deleted_at > @since::timestamptz
+RETURNING *;

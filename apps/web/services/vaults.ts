@@ -40,8 +40,23 @@ export const vaultService = {
     return response.data.data as Vault;
   },
 
+  /** Moves it to the trash, with its secrets. */
   async remove(id: string): Promise<void> {
     await apiClient.delete(`/vaults/${id}`);
+  },
+
+  /** The vaults in the trash, last deleted first (owner and admins). */
+  async deleted(page: number, perPage: number): Promise<{ vaults: Vault[]; meta: PageMeta }> {
+    const response = await apiClient.get<ApiResponse<Vault[]> & { meta: PageMeta }>(
+      "/vaults/deleted",
+      { params: { page, perPage } },
+    );
+    return { vaults: response.data.data ?? [], meta: response.data.meta };
+  },
+
+  async restore(id: string): Promise<Vault> {
+    const response = await apiClient.post<ApiResponse<Vault>>(`/vaults/${id}/restore`);
+    return response.data.data as Vault;
   },
 
   /** Who can open the vault (owners and admins only, Slice 3.1). */

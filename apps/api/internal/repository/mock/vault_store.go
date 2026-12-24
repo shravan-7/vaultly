@@ -158,3 +158,29 @@ func (s *VaultStore) SoftDelete(_ context.Context, workspaceID, id uuid.UUID) er
 	s.deleted[id] = true
 	return nil
 }
+
+// ListDeleted returns the deleted vaults, unordered.
+func (s *VaultStore) ListDeleted(_ context.Context, workspaceID uuid.UUID, _, _ int) (service.VaultPage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var page service.VaultPage
+	for id := range s.deleted {
+		if v, ok := s.rows[id]; ok && v.WorkspaceID == workspaceID && s.deleted[id] {
+			page.Vaults = append(page.Vaults, *v)
+		}
+	}
+	page.Total = len(page.Vaults)
+	return page, nil
+}
+
+// Restore undoes SoftDelete.
+func (s *VaultStore) Restore(_ context.Context, workspaceID, id uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.rows[id]
+	if !ok || !s.deleted[id] || v.WorkspaceID != workspaceID {
+		return service.ErrVaultNotFound
+	}
+	delete(s.deleted, id)
+	return nil
+}

@@ -6,6 +6,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  Trash2,
   Vault,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -32,6 +33,7 @@ export const NAV_ENTRIES: NavEntry[] = [
   { href: "/access", label: "Access", icon: KeyRound },
   { href: "/access-requests", label: "Access requests", icon: Inbox },
   { href: "/audit-log", label: "Audit log", icon: ScrollText, permission: "view_audit" },
+  { href: "/trash", label: "Trash", icon: Trash2, permission: "trash_secrets" },
   { href: "/settings", label: "Settings", icon: Settings },
   { href: "/admin", label: "Instance admin", icon: ShieldCheck, instanceAdmin: true },
 ];

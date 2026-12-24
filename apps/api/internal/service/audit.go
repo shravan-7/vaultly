@@ -15,10 +15,18 @@ const (
 	AuditWorkspaceCreated = "workspace.created"
 	AuditWorkspaceRenamed = "workspace.renamed"
 	AuditWorkspaceDeleted = "workspace.deleted"
+	// AuditWorkspaceRestored: its owner brought it back within the trash's
+	// retention (ADR-085).
+	AuditWorkspaceRestored = "workspace.restored"
 
-	AuditVaultCreated = "vault.created"
-	AuditVaultUpdated = "vault.updated"
-	AuditVaultDeleted = "vault.deleted"
+	AuditVaultCreated  = "vault.created"
+	AuditVaultUpdated  = "vault.updated"
+	AuditVaultDeleted  = "vault.deleted"
+	AuditVaultRestored = "vault.restored"
+	// AuditVaultPurged is the system event for a deleted vault gone for good
+	// after TRASH_RETENTION_DAYS (ADR-085). Recorded by the database's
+	// purge_deleted_vaults function.
+	AuditVaultPurged = "vault.purged"
 	// AuditVaultExported: someone asked for an export of the vault
 	// (Slice 6.6); metadata names the format.
 	AuditVaultExported = "vault.exported"
@@ -65,9 +73,9 @@ const systemActor = "system"
 var AuditActions = []string{
 	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
 	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
-	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultExported, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
+	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultRestored, AuditVaultPurged, AuditVaultExported, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,
-	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted, AuditWorkspaceIPAllowlistChanged,
+	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted, AuditWorkspaceRestored, AuditWorkspaceIPAllowlistChanged,
 	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,
 	AuditMemberInvited, AuditMemberInviteResent, AuditMemberInviteCanceled, AuditMemberJoined,
 	AuditMemberRoleChanged, AuditMemberRemoved, AuditMemberLeft, AuditOwnershipTransferred,

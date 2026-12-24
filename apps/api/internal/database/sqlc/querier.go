@@ -296,6 +296,11 @@ type Querier interface {
 	// The next entries to send, oldest first: a workspace's (from audit_logs)
 	// or the instance's.
 	ListAuditStream(ctx context.Context, batchSize int32) ([]ListAuditStreamRow, error)
+	// The vaults in the workspace's trash, last deleted first (ADR-085).
+	ListDeletedVaults(ctx context.Context, arg ListDeletedVaultsParams) ([]ListDeletedVaultsRow, error)
+	// The workspaces this owner deleted since a time, last deleted first: the ones
+	// they can still restore (ADR-085).
+	ListDeletedWorkspaces(ctx context.Context, arg ListDeletedWorkspacesParams) ([]Workspace, error)
 	// Which of these people turned the kind's email off.
 	ListEmailMuted(ctx context.Context, arg ListEmailMutedParams) ([]pgtype.UUID, error)
 	ListExpiredVaultExports(ctx context.Context, batchSize int32) ([]ListExpiredVaultExportsRow, error)
@@ -493,6 +498,10 @@ type Querier interface {
 	// still count every view.
 	PruneShareLinkViews(ctx context.Context, arg PruneShareLinkViewsParams) (int64, error)
 	PurgeAuditLogs(ctx context.Context, arg PurgeAuditLogsParams) (int32, error)
+	// Deletes up to batch_size vaults deleted longer ago than older_than, or in a
+	// workspace that was, with all they hold, through the owner's function
+	// (migration 000056, ADR-085).
+	PurgeDeletedVaults(ctx context.Context, arg PurgeDeletedVaultsParams) (int32, error)
 	// Deleted themselves, or with their workspace.
 	PurgeDeletedWebhooks(ctx context.Context, before pgtype.Timestamptz) (int64, error)
 	// Links that ended (expired, or revoked) before the cutoff. Their tokens
@@ -550,6 +559,8 @@ type Querier interface {
 	ResetUserTwoFactor(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Out of the trash: active, or expired if its date passed meanwhile.
 	RestoreSecret(ctx context.Context, arg RestoreSecretParams) (int64, error)
+	RestoreVault(ctx context.Context, arg RestoreVaultParams) (int64, error)
+	RestoreWorkspace(ctx context.Context, arg RestoreWorkspaceParams) (Workspace, error)
 	// Send a finished delivery again, from its first attempt.
 	RetryWebhookDelivery(ctx context.Context, arg RetryWebhookDeliveryParams) (int64, error)
 	// A ready export whose emails couldn't be queued: failed, so the person can

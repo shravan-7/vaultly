@@ -131,6 +131,71 @@ func (q *Queries) GetVaultByID(ctx context.Context, arg GetVaultByIDParams) (Get
 	return i, err
 }
 
+const listDeletedVaults = `-- name: ListDeletedVaults :many
+SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at,
+       (SELECT count(*) FROM secrets s
+        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
+       count(*) OVER () AS total_count
+FROM vaults v
+WHERE v.workspace_id = $1
+  AND v.deleted_at IS NOT NULL
+ORDER BY v.deleted_at DESC, v.id
+LIMIT $3 OFFSET $2
+`
+
+type ListDeletedVaultsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	PageOffset  int32       `json:"page_offset"`
+	PageLimit   int32       `json:"page_limit"`
+}
+
+type ListDeletedVaultsRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Name        string             `json:"name"`
+	Description string             `json:"description"`
+	Color       string             `json:"color"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+	SecretCount int32              `json:"secret_count"`
+	TotalCount  int64              `json:"total_count"`
+}
+
+// The vaults in the workspace's trash, last deleted first (ADR-085).
+func (q *Queries) ListDeletedVaults(ctx context.Context, arg ListDeletedVaultsParams) ([]ListDeletedVaultsRow, error) {
+	rows, err := q.db.Query(ctx, listDeletedVaults, arg.WorkspaceID, arg.PageOffset, arg.PageLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeletedVaultsRow{}
+	for rows.Next() {
+		var i ListDeletedVaultsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.Description,
+			&i.Color,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.SecretCount,
+			&i.TotalCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVaultsByWorkspace = `-- name: ListVaultsByWorkspace :many
 SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at,
        (SELECT count(*) FROM secrets s
@@ -217,6 +282,28 @@ func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWor
 		return nil, err
 	}
 	return items, nil
+}
+
+const restoreVault = `-- name: RestoreVault :execrows
+UPDATE vaults
+SET deleted_at = NULL,
+    updated_at = now()
+WHERE id = $1
+  AND workspace_id = $2
+  AND deleted_at IS NOT NULL
+`
+
+type RestoreVaultParams struct {
+	ID          pgtype.UUID `json:"id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+func (q *Queries) RestoreVault(ctx context.Context, arg RestoreVaultParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restoreVault, arg.ID, arg.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const softDeleteVault = `-- name: SoftDeleteVault :execrows

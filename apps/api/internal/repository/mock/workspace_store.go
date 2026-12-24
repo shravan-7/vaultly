@@ -277,3 +277,29 @@ func (s *WorkspaceStore) HoldsManagerRole(_ context.Context, userID uuid.UUID) (
 	}
 	return false, nil
 }
+
+// ListDeleted returns the owner's deleted workspaces, whenever they were
+// deleted.
+func (s *WorkspaceStore) ListDeleted(_ context.Context, ownerID uuid.UUID, _ time.Time) ([]service.Workspace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []service.Workspace
+	for id := range s.deleted {
+		if w, ok := s.rows[id]; ok && s.deleted[id] && w.OwnerID == ownerID {
+			out = append(out, w)
+		}
+	}
+	return out, nil
+}
+
+// Restore undoes SoftDelete, whenever it was.
+func (s *WorkspaceStore) Restore(_ context.Context, id, ownerID uuid.UUID, _ time.Time) (service.Workspace, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w, ok := s.rows[id]
+	if !ok || !s.deleted[id] || w.OwnerID != ownerID {
+		return service.Workspace{}, service.ErrWorkspaceNotFound
+	}
+	delete(s.deleted, id)
+	return w, nil
+}
