@@ -241,7 +241,7 @@ func (q *Queries) LockLiveWorkspaceMember(ctx context.Context, arg LockLiveWorks
 
 const removeWorkspaceMembership = `-- name: RemoveWorkspaceMembership :execrows
 UPDATE workspace_memberships
-SET removed_at = now()
+SET removed_at = greatest(now(), joined_at)
 WHERE workspace_id = $1
   AND user_id = $2
   AND removed_at IS NULL

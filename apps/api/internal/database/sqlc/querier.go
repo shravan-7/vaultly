@@ -711,6 +711,8 @@ type Querier interface {
 	// The links a deleted account could still follow: resets and verifications
 	// (email changes go through RevokeEmailChangeTokens).
 	RevokeUserPasswordResets(ctx context.Context, userID pgtype.UUID) error
+	// The end is never before the start: this transaction may have begun before the
+	// one that made the row, and waited for it.
 	RevokeVaultGrant(ctx context.Context, id pgtype.UUID) (int64, error)
 	// Every unrevoked grant a person holds in a workspace, when they stop being
 	// a member (Slice 2.6).

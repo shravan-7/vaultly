@@ -39,8 +39,10 @@ VALUES (@workspace_id, @vault_id, @user_id, @granted_by, sqlc.narg(expires_at), 
 RETURNING *;
 
 -- name: RevokeVaultGrant :execrows
+-- The end is never before the start: this transaction may have begun before the
+-- one that made the row, and waited for it.
 UPDATE vault_memberships
-SET revoked_at = now()
+SET revoked_at = greatest(now(), created_at)
 WHERE id = @id
   AND revoked_at IS NULL;
 
@@ -48,7 +50,7 @@ WHERE id = @id
 -- Every unrevoked grant a person holds in a workspace, when they stop being
 -- a member (Slice 2.6).
 UPDATE vault_memberships
-SET revoked_at = now()
+SET revoked_at = greatest(now(), created_at)
 WHERE workspace_id = @workspace_id
   AND user_id = @user_id
   AND revoked_at IS NULL;

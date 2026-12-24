@@ -452,7 +452,7 @@ func (q *Queries) RenameGroup(ctx context.Context, arg RenameGroupParams) error 
 
 const revokeGroupGrants = `-- name: RevokeGroupGrants :execrows
 UPDATE vault_memberships
-SET revoked_at = now()
+SET revoked_at = greatest(now(), created_at)
 WHERE group_id = $1
   AND revoked_at IS NULL
   AND ($2::uuid IS NULL OR user_id = $2::uuid)

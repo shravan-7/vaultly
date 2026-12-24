@@ -129,6 +129,8 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- Removing someone at the moment a group of theirs got a vault could fail with a server error, and leave
+  them in the workspace.
 - Pressing Enter on the sign-in, sign-up or password reset page before its scripts had loaded sent
   the form in the page's address, with the password in it, where a proxy's log could keep it.
 - What's typed or filled in on those pages before they're ready is no longer wiped.
