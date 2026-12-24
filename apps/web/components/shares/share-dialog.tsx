@@ -183,6 +183,7 @@ export function ShareDialog({
     <Modal
       open={open}
       onOpenChange={close}
+      holdOpen={created !== null}
       title={created ? "Share link ready" : `Share ${secret.label}`}
       description={
         created

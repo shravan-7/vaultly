@@ -17,7 +17,6 @@ import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorMessage } from "@/lib/api-errors";
 import { useAuditActors, useAuditLog } from "@/lib/audit/hooks";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { can } from "@/lib/workspace/permissions";
 import { auditService, type AuditFilters } from "@/services/audit";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES, type AuditEntry } from "@/types";
@@ -198,7 +197,7 @@ function Ledger() {
             value={filters.fromDate}
             max={filters.toDate || undefined}
             onChange={(e) => set("fromDate")(e.target.value)}
-            className={cn(fieldStyles, "[color-scheme:dark]")}
+            className={fieldStyles}
           />
         </Filter>
         <Filter label="To" id="f-to">
@@ -208,7 +207,7 @@ function Ledger() {
             value={filters.toDate}
             min={filters.fromDate || undefined}
             onChange={(e) => set("toDate")(e.target.value)}
-            className={cn(fieldStyles, "[color-scheme:dark]")}
+            className={fieldStyles}
           />
         </Filter>
         <button

@@ -23,7 +23,12 @@ export const queryClient = new QueryClient({
     },
   }),
   defaultOptions: {
+    // Without a connection a request fails at once and the page says why;
+    // the default would leave it waiting, with nothing on screen.
+    mutations: { networkMode: "always" },
     queries: {
+      networkMode: "always",
+      refetchOnReconnect: true,
       // Never retry a 429 before Retry-After allows it; anything else once.
       retry: (failureCount, error) => !isRateLimited(error) && failureCount < 1,
       staleTime: 30_000,

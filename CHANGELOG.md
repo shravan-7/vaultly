@@ -68,6 +68,23 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- Leaving a half-filled secret form asks first, whichever way you leave: a link,
+  search, the browser's Back or "Change type". Before, only Cancel asked.
+- A new share link, service account token or webhook secret stays on screen until
+  you press Done or X. A click outside no longer loses it.
+- Search (Ctrl+K) and the Access page's filter know every vault. Past 100, the
+  rest were missing.
+- Editing a secret keeps its long values covered until you ask, and covers them
+  again after a minute without a key or a click.
+- "Grant access" starts with nobody chosen and 7 days, not the first person and
+  permanent.
+- Browsers and password managers are told not to keep the secrets you store.
+- Without a connection, the app says so instead of waiting.
+- Sign-up no longer says the password is encrypted in the browser. It's sent over
+  HTTPS and stored only as a hash.
+- The vault's "Export CSV" button is called "Export": it makes a ZIP or a `.env`
+  file. Date fields show their calendar icon in the light theme, arrow keys keep
+  search's selection in view, and settings tabs have "Vaultly" in the title.
 - In production, the request log left out most server errors (5xx) under load,
   along with other requests, and mostly didn't say what went wrong. They're now
   always logged, as errors and with the cause. Health

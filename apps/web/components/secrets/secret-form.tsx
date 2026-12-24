@@ -16,6 +16,8 @@ import {
 } from "@/components/app";
 import { generateSecretValue } from "@/lib/secrets/generate";
 import { getErrorMessage } from "@/lib/api-errors";
+import { useIdle } from "@/hooks/use-idle";
+import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { endOfLocalDay, toDateInput, todayDateInput } from "@/lib/format";
 import { useCreateSecret, useUpdateSecret, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec, type SecretFieldSpec } from "@/lib/secrets/types";
@@ -33,6 +35,9 @@ import {
 } from "@/types";
 import { GeneratorPanel } from "./generator-panel";
 import { TagInput } from "./tag-input";
+
+/** Shown values are covered after this long without a key or a click. */
+const COVER_AFTER_MS = 60_000;
 
 interface FormValues {
   label: string;
@@ -62,35 +67,15 @@ export function SecretForm({
   const router = useRouter();
   const [type, setType] = useState<SecretType | null>(secret?.type ?? null);
   const [dirty, setDirty] = useState(false);
-  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const backHref = secret ? `/vaults/${vault.id}/secrets/${secret.id}` : `/vaults/${vault.id}`;
 
-  // Leaving with unsaved values loses them — the browser gets its say on
-  // refresh and close; in-app paths get the dialog below.
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => {
-      if (!dirty) return;
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
-  const leave = async () => {
-    router.push(backHref);
-  };
+  // Leaving with unsaved values loses them, whichever way out is taken.
+  const guard = useLeaveGuard(dirty);
 
   return (
     <div className="mx-auto max-w-3xl">
       <Link
         href={backHref}
-        onClick={(event) => {
-          if (dirty) {
-            event.preventDefault();
-            setConfirmingDiscard(true);
-          }
-        }}
         className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"
       >
         <ArrowLeft size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -101,20 +86,28 @@ export function SecretForm({
           vault={vault}
           type={type}
           secret={secret}
-          onChangeType={secret ? undefined : () => setType(null)}
+          onChangeType={
+            secret
+              ? undefined
+              : () =>
+                  guard.ask(() => {
+                    setDirty(false);
+                    setType(null);
+                  })
+          }
           onDirtyChange={setDirty}
-          onRequestClose={() => (dirty ? setConfirmingDiscard(true) : router.back())}
+          onRequestClose={() => guard.ask(() => router.replace(backHref))}
         />
       ) : (
         <TypePicker onPick={setType} vaultName={vault.name} />
       )}
       <ConfirmDialog
-        open={confirmingDiscard}
-        onOpenChange={setConfirmingDiscard}
+        open={guard.asking}
+        onOpenChange={(open) => !open && guard.stay()}
         title="Discard your changes?"
-        description="The form has unsaved values. Leaving now loses them — the secret keeps what it already holds."
+        description="What you typed here isn't saved, and will be lost."
         confirmLabel="Discard changes"
-        onConfirm={leave}
+        onConfirm={async () => guard.leave()}
       />
     </div>
   );
@@ -184,6 +177,8 @@ function SecretFields({
   const update = useUpdateSecret(vault.id, secret?.id ?? "");
   const pending = create.isPending || update.isPending;
   const [formError, setFormError] = useState<string | null>(null);
+  // Values left on screen are covered again when nobody is using the form.
+  const idle = useIdle(COVER_AFTER_MS);
 
   const {
     register,
@@ -234,11 +229,11 @@ function SecretFields({
             ? `New values saved as version ${saved.currentVersionNumber}.`
             : undefined,
         );
-        router.push(`/vaults/${vault.id}/secrets/${secret.id}`);
+        router.replace(`/vaults/${vault.id}/secrets/${secret.id}`);
       } else {
         const created = await create.mutateAsync({ type, ...payload });
         toast.success("Secret stored", `${created.label} is encrypted in ${vault.name}.`);
-        router.push(`/vaults/${vault.id}/secrets/${created.id}`);
+        router.replace(`/vaults/${vault.id}/secrets/${created.id}`);
       }
     } catch (err) {
       setFormError(getErrorMessage(err));
@@ -353,7 +348,7 @@ function SecretFields({
                     "Pick today or a later date",
                 })}
                 aria-invalid={errors.expiresOn ? true : undefined}
-                className={`${fieldStyles} w-auto [color-scheme:dark]`}
+                className={`${fieldStyles} w-auto`}
               />
               {expiresOn && (
                 <button
@@ -383,6 +378,8 @@ function SecretFields({
           {spec.fields.map((field) => (
             <ValueField
               key={field.name}
+              idle={idle}
+              filled={Boolean(secret?.fields?.[field.name])}
               field={field}
               disabled={pending}
               error={errors.fields?.[field.name]?.message}
@@ -412,6 +409,7 @@ function SecretFields({
           register={register}
           errors={errors}
           disabled={pending}
+          idle={idle}
           reserved={spec.fields.flatMap((f) => [f.name, f.label])}
         />
 
@@ -438,27 +436,60 @@ function SecretFields({
   );
 }
 
+/**
+ * A long value, covered. Not an input: a password input drops newlines, and
+ * the form would save the flattened value. The value stays in the form's
+ * state while its textarea is unmounted.
+ */
+function CoveredValue({ label, invalid = false }: { label: string; invalid?: boolean }) {
+  return (
+    <div
+      role="textbox"
+      aria-label={`${label} (hidden)`}
+      aria-readonly="true"
+      aria-invalid={invalid ? true : undefined}
+      className={`${fieldStyles} text-faint pr-12 tracking-[0.2em]`}
+    >
+      ••••••••
+    </div>
+  );
+}
+
 function ValueField({
   field,
   disabled,
+  idle,
+  filled,
   error,
   onGenerated,
   registration,
 }: {
   field: SecretFieldSpec;
   disabled: boolean;
+  /** Nobody is using the form: cover what's shown. */
+  idle: boolean;
+  /** It opened with a value, which starts covered. */
+  filled: boolean;
   error: string | undefined;
   /** Sensitive single-line fields can be filled by the generator. */
   onGenerated?: ((value: string) => void) | undefined;
   registration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
 }) {
-  const [shown, setShown] = useState(false);
+  // A new long value is typed in the open; one that's already there isn't shown unasked.
+  const startShown = !!field.multiline && !filled;
+  const [shown, setShown] = useState(startShown);
+  if (idle && shown && !(field.multiline && !field.sensitive)) setShown(false);
   const [generating, setGenerating] = useState(false);
   const id = `field-${field.name}`;
   const common = {
     id,
     disabled,
-    autoComplete: "off",
+    // The value belongs to someone else's system: browsers and password
+    // managers shouldn't offer to fill it or keep it.
+    autoComplete: field.sensitive ? "new-password" : "off",
+    "data-1p-ignore": true,
+    "data-lpignore": "true",
+    "data-bwignore": true,
     spellCheck: false,
     placeholder: field.placeholder,
     "aria-invalid": error ? true : undefined,
@@ -471,12 +502,24 @@ function ValueField({
         {field.label}
         {!field.required && <span className="tracking-normal normal-case"> (optional)</span>}
       </label>
-      {field.multiline ? (
-        <textarea
-          {...common}
-          rows={field.name === "content" || field.name === "privateKey" ? 8 : 3}
-          className={`${fieldStyles} mt-2 resize-y`}
-        />
+      {field.multiline && field.sensitive ? (
+        <div className="relative mt-2">
+          {shown ? (
+            <textarea {...common} rows={8} className={`${fieldStyles} resize-y pr-12`} />
+          ) : (
+            <CoveredValue label={field.label} invalid={!!error} />
+          )}
+          <button
+            type="button"
+            onClick={() => setShown(!shown)}
+            aria-label={shown ? `Hide ${field.label}` : `Show ${field.label}`}
+            className="text-faint hover:text-foreground absolute top-1 right-1 flex size-9 items-center justify-center transition-colors"
+          >
+            {shown ? <EyeOff size={15} strokeWidth={1.75} /> : <Eye size={15} strokeWidth={1.75} />}
+          </button>
+        </div>
+      ) : field.multiline ? (
+        <textarea {...common} rows={3} className={`${fieldStyles} mt-2 resize-y`} />
       ) : (
         <div className="relative mt-2">
           <input
@@ -549,12 +592,14 @@ function CustomFieldsEditor({
   register,
   errors,
   disabled,
+  idle,
   reserved,
 }: {
   control: Control<FormValues>;
   register: ReturnType<typeof useForm<FormValues>>["register"];
   errors: ReturnType<typeof useForm<FormValues>>["formState"]["errors"];
   disabled: boolean;
+  idle: boolean;
   /** The type's own field names and labels, which a custom field can't take. */
   reserved: string[];
 }) {
@@ -578,6 +623,7 @@ function CustomFieldsEditor({
           index={index}
           hidden={current?.[index]?.hidden ?? row.hidden}
           disabled={disabled}
+          idle={idle}
           nameError={errors.customFields?.[index]?.name?.message}
           onRemove={() => remove(index)}
           nameRegistration={register(`customFields.${index}.name`, {
@@ -615,6 +661,7 @@ function CustomFieldRow({
   index,
   hidden,
   disabled,
+  idle,
   nameError,
   onRemove,
   nameRegistration,
@@ -624,6 +671,7 @@ function CustomFieldRow({
   index: number;
   hidden: boolean;
   disabled: boolean;
+  idle: boolean;
   nameError: string | undefined;
   onRemove: () => void;
   nameRegistration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
@@ -631,6 +679,7 @@ function CustomFieldRow({
   hiddenRegistration: ReturnType<ReturnType<typeof useForm<FormValues>>["register"]>;
 }) {
   const [shown, setShown] = useState(false);
+  if (idle && shown) setShown(false);
   const n = index + 1;
   const masked = hidden && !shown;
   const valueProps = {
@@ -663,17 +712,7 @@ function CustomFieldRow({
       </div>
       <div className="relative">
         {masked ? (
-          // Not an input: a password input drops newlines, and the form
-          // would save the flattened value. The value stays in the form's
-          // state while the textarea is unmounted.
-          <div
-            role="textbox"
-            aria-label={`Custom field ${n} value (hidden)`}
-            aria-readonly="true"
-            className={`${fieldStyles} text-faint pr-12 tracking-[0.2em]`}
-          >
-            ••••••••
-          </div>
+          <CoveredValue label={`Custom field ${n} value`} />
         ) : (
           <textarea {...valueProps} rows={1} className={`${fieldStyles} resize-y pr-12`} />
         )}

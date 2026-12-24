@@ -10,7 +10,7 @@ import { AdminNav, AdminOnly } from "@/components/admin/admin-frame";
  * admin opens no workspace: secrets stay with their workspaces.
  */
 export const metadata: Metadata = {
-  title: "Instance admin",
+  title: { default: "Instance admin", template: "%s | Vaultly" },
   description: "Accounts, settings and the audit log of this Vaultly instance.",
 };
 
