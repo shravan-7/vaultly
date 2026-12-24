@@ -85,6 +85,12 @@ export function requestWorkspaceId(config: { url?: string; headers?: unknown }):
   return typeof header === "string" && header ? header : null;
 }
 
+/** The lists of vaults, one vault itself, and your own access; the rest is inside a vault. */
+function saysWhoOpens([kind, id, ...inside]: readonly unknown[]): boolean {
+  if (kind === "detail") return inside.length === 0;
+  return kind === "access" ? id === "mine" : ["pages", "list", "all"].includes(kind as string);
+}
+
 /**
  * What a 403 about a workspace says of the app's cached data.
  *
@@ -98,7 +104,16 @@ export function onWorkspaceRefusal(code: string | undefined, workspaceId: string
   if (code === WORKSPACE_ACCESS_DENIED) {
     if (workspaceId) forgetWorkspace(workspaceId);
   } else if (code === VAULT_ACCESS_DENIED) {
-    for (const part of ["vaults", "tags", "share-links"]) {
+    const vaults = workspaceScopedKey(workspaceId, "vaults");
+    // All of it is out of date, but only what says who can open which vault
+    // is asked for again. What's inside a vault would be refused again, and
+    // each refusal would start this over, cancelling the answer that ends it.
+    void queryClient.invalidateQueries({ queryKey: vaults, refetchType: "none" });
+    void queryClient.invalidateQueries({
+      queryKey: vaults,
+      predicate: ({ queryKey }) => saysWhoOpens(queryKey.slice(vaults.length)),
+    });
+    for (const part of ["tags", "share-links"]) {
       void queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, part) });
     }
     void queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY });

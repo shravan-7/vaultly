@@ -139,6 +139,8 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- A vault's page left open when your access to it ended could ask the server for the same things again and
+  again until it was rate limited, and keep showing the vault. It asks once, and says that access ended.
 - Removing someone at the moment a group of theirs got a vault could fail with a server error, and leave
   them in the workspace.
 - Pressing Enter on the sign-in, sign-up or password reset page before its scripts had loaded sent
