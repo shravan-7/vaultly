@@ -14,6 +14,7 @@ import { can } from "@/lib/workspace/permissions";
 import { actionLabel, actionTone, describeEntry, resourceHref } from "@/components/audit/describe";
 import type { AuditEntry, DashboardSummary, SecretAtHand, Workspace } from "@/types";
 import { Loading } from "@/components/app/loading";
+import { FirstSteps } from "./first-steps";
 
 /**
  * DashboardView - the workspace at a glance
@@ -98,6 +99,10 @@ function Overview({ workspace }: { workspace: Workspace }) {
         <div className="mt-4">
           <LoadError what="the counts" onRetry={() => void summary.refetch()} />
         </div>
+      )}
+
+      {counts && can(workspace.role, "manage_members") && (
+        <FirstSteps workspace={workspace} counts={counts} />
       )}
 
       <NeedsAttention counts={counts} countsFailed={summary.isLoadingError} mayShare={mayShare} />

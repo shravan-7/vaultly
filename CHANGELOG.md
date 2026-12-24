@@ -38,6 +38,8 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- **First steps:** the dashboard of a new workspace says what's left to set up: a vault, a secret, someone
+  to share it with. Hide it if you don't need it.
 - **Asking for a secret:** make a link that lets someone without an account put a secret in a vault, once.
   You're told when it comes. `SHARE_LINKS_ENABLED=false` turns this off too (ADR-092).
 - **One-time codes:** a password secret can hold the key an authenticator app would, and its page shows
