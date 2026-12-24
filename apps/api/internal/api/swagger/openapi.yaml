@@ -4670,7 +4670,7 @@ paths:
       - { name: X-Share-Token, in: header, required: true, schema: { type: string }, description: "The link's token: what follows `#` in its URL." }
     get:
       tags: [Share links]
-      operationId: openShareLink
+      operationId: openSharedSecret
       summary: Open a share link (public)
       description: |
         No account. Without `reveal`, metadata only (never spends a view).
@@ -4700,7 +4700,7 @@ paths:
       - { name: X-Share-Token, in: header, required: true, schema: { type: string }, description: "The link's token: what follows `#` in its URL." }
     post:
       tags: [Share links]
-      operationId: unlockShareLink
+      operationId: unlockSharedSecret
       summary: Unlock a password-protected share link (public)
       description: Returns an unlock token valid for 5 minutes, bound to the caller. 10 wrong passwords lock the link's unlock for 15 minutes.
       requestBody:
@@ -4739,7 +4739,7 @@ paths:
       - { name: token, in: path, required: true, schema: { type: string } }
     get:
       tags: [Share links]
-      operationId: openShareLinkByPath
+      operationId: openShareLink
       summary: Open a share link, its token in the path (public)
       deprecated: true
       description: |
@@ -4771,7 +4771,7 @@ paths:
       - { name: token, in: path, required: true, schema: { type: string } }
     post:
       tags: [Share links]
-      operationId: unlockShareLinkByPath
+      operationId: unlockShareLink
       summary: Unlock a share link, its token in the path (public)
       deprecated: true
       description: As `POST /share/unlock`. Returns an unlock token valid for 5 minutes, bound to the caller. 10 wrong passwords lock the link's unlock for 15 minutes.
