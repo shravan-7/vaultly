@@ -25,7 +25,7 @@ test("import a .env file: preview, then one secret per variable", async ({ page,
   await page.getByRole("menuitem", { name: "Import secrets" }).click();
   await expect(page.getByRole("heading", { name: "Import secrets" })).toBeVisible();
 
-  await page.getByLabel(".env file file").setInputFiles({
+  await page.getByLabel(".env file").setInputFiles({
     name: "checkout.env",
     mimeType: "text/plain",
     buffer: Buffer.from(ENV),
@@ -34,7 +34,7 @@ test("import a .env file: preview, then one secret per variable", async ({ page,
   // As one file: refused whole, because a line would break `vaultly env`.
   const problems = page.getByRole("list", { name: "Rows that won't be imported" });
   await expect(problems).toContainText("isn't NAME=value");
-  await expect(page.getByRole("button", { name: "Import 0 secrets" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
 
   await page.getByLabel("A secret per variable").check();
   const table = page.getByRole("table", { name: "Secrets to import" });

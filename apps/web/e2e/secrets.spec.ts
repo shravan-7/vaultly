@@ -131,7 +131,7 @@ test("editing values creates a new version; delete moves to trash", async ({ pag
   const [passwordCase] = CASES;
   if (!passwordCase) throw new Error("no cases");
   await createSecret(page, vaultUrl, passwordCase);
-  await expect(page.getByText(/^version$/).locator("..")).toContainText("1");
+  await expect(page.getByText(/^Version$/).locator("..")).toContainText("1");
 
   // Metadata-only edit: same version.
   await page.getByRole("link", { name: "Edit" }).click();
@@ -139,19 +139,20 @@ test("editing values creates a new version; delete moves to trash", async ({ pag
   await page.getByLabel("Label").fill("Admin login (main)");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("heading", { name: "Admin login (main)" })).toBeVisible();
-  await expect(page.getByText(/^version$/).locator("..")).toContainText("1");
+  await expect(page.getByText(/^Version$/).locator("..")).toContainText("1");
 
   // New values: version 2, and reveal shows them.
   await page.getByRole("link", { name: "Edit" }).click();
   await page.getByLabel(/^Password/).fill("pw-rotated-2");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("New values saved as version 2.")).toBeVisible();
-  await expect(page.getByText(/^version$/).locator("..")).toContainText("2");
+  await expect(page.getByText(/^Version$/).locator("..")).toContainText("2");
   await page.getByRole("button", { name: "Reveal" }).click();
   await expect(page.getByText("pw-rotated-2", { exact: true })).toBeVisible();
 
   // Delete moves it to the trash.
-  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page
     .getByRole("dialog", { name: /Move .* to the trash\?/ })
     .getByRole("button", { name: "Move to trash" })

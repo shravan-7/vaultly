@@ -36,6 +36,9 @@ import {
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { Loading } from "@/components/app/loading";
 
+/** Fewer versions than this fit on the screen, and need no search. */
+const SEARCH_FROM = 5;
+
 const NO_VERSION_FILTER = { q: "", from: "", to: "" };
 
 /** A field's display name for a secret's type ("Private key", not "privateKey"). */
@@ -80,6 +83,10 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
   const trashed = secret.status === "trashed";
   const filtered = filter.q !== "" || filter.from !== "" || filter.to !== "";
 
+  // Two are needed to compare, and a handful to need a search.
+  const comparable = allowed("reveal_secrets") && secret.currentVersionNumber > 1;
+  const searchable = secret.currentVersionNumber > SEARCH_FROM;
+
   const onRestore = async () => {
     if (!restoring) return;
     const result = await restore.mutateAsync(restoring.id);
@@ -100,79 +107,89 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
   const picked = (versions ?? []).filter((v) => selected.includes(v.id));
 
   return (
-    <section aria-labelledby="history-heading" className="mt-10">
+    <section aria-labelledby="history-heading">
       <h2 id="history-heading" className={`${labelStyles} mb-3 flex items-center gap-2`}>
         <History size={13} strokeWidth={1.75} aria-hidden="true" />
         Version history
       </h2>
 
-      <div className="mb-3 flex flex-wrap items-end gap-3" role="search" aria-label="Find versions">
-        <div className="min-w-44 flex-1">
-          <label htmlFor="version-q" className={labelStyles}>
-            Label
-          </label>
-          <input
-            id="version-q"
-            type="search"
-            autoComplete="off"
-            placeholder="pre-rotation"
-            value={filter.q}
-            onChange={(e) => setFilter({ ...filter, q: e.target.value })}
-            className={`${fieldStyles} mt-1.5`}
-          />
+      {(searchable || comparable) && (
+        <div className="mb-3 flex flex-wrap items-end justify-end gap-3">
+          {searchable && (
+            <div
+              role="search"
+              aria-label="Find versions"
+              className="flex min-w-0 flex-1 flex-wrap items-end gap-3"
+            >
+              <div className="min-w-44 flex-1">
+                <label htmlFor="version-q" className={labelStyles}>
+                  Label
+                </label>
+                <input
+                  id="version-q"
+                  type="search"
+                  autoComplete="off"
+                  placeholder="pre-rotation"
+                  value={filter.q}
+                  onChange={(e) => setFilter({ ...filter, q: e.target.value })}
+                  className={`${fieldStyles} mt-1.5`}
+                />
+              </div>
+              <div>
+                <label htmlFor="version-from" className={labelStyles}>
+                  From
+                </label>
+                <input
+                  id="version-from"
+                  type="date"
+                  value={filter.from}
+                  max={filter.to || undefined}
+                  onChange={(e) => setFilter({ ...filter, from: e.target.value })}
+                  className={`${fieldStyles} mt-1.5`}
+                />
+              </div>
+              <div>
+                <label htmlFor="version-to" className={labelStyles}>
+                  To
+                </label>
+                <input
+                  id="version-to"
+                  type="date"
+                  value={filter.to}
+                  min={filter.from || undefined}
+                  onChange={(e) => setFilter({ ...filter, to: e.target.value })}
+                  className={`${fieldStyles} mt-1.5`}
+                />
+              </div>
+              {filtered && (
+                <button
+                  type="button"
+                  className={buttonStyles.ghost}
+                  onClick={() => setFilter(NO_VERSION_FILTER)}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+          {comparable && (
+            <button
+              type="button"
+              className={buttonStyles.outline}
+              disabled={picked.length !== 2}
+              onClick={() => {
+                const [a, b] = [...picked].sort((x, y) => x.versionNumber - y.versionNumber);
+                if (a && b) setComparing([a, b]);
+              }}
+            >
+              <GitCompare size={14} strokeWidth={1.75} aria-hidden="true" />
+              {picked.length === 2
+                ? `Compare v${Math.min(...picked.map((p) => p.versionNumber))} and v${Math.max(...picked.map((p) => p.versionNumber))}`
+                : "Compare (pick two)"}
+            </button>
+          )}
         </div>
-        <div>
-          <label htmlFor="version-from" className={labelStyles}>
-            From
-          </label>
-          <input
-            id="version-from"
-            type="date"
-            value={filter.from}
-            max={filter.to || undefined}
-            onChange={(e) => setFilter({ ...filter, from: e.target.value })}
-            className={`${fieldStyles} mt-1.5`}
-          />
-        </div>
-        <div>
-          <label htmlFor="version-to" className={labelStyles}>
-            To
-          </label>
-          <input
-            id="version-to"
-            type="date"
-            value={filter.to}
-            min={filter.from || undefined}
-            onChange={(e) => setFilter({ ...filter, to: e.target.value })}
-            className={`${fieldStyles} mt-1.5`}
-          />
-        </div>
-        {filtered && (
-          <button
-            type="button"
-            className={buttonStyles.ghost}
-            onClick={() => setFilter(NO_VERSION_FILTER)}
-          >
-            Clear
-          </button>
-        )}
-        {allowed("reveal_secrets") && (
-          <button
-            type="button"
-            className={buttonStyles.outline}
-            disabled={picked.length !== 2}
-            onClick={() => {
-              const [a, b] = [...picked].sort((x, y) => x.versionNumber - y.versionNumber);
-              if (a && b) setComparing([a, b]);
-            }}
-          >
-            <GitCompare size={14} strokeWidth={1.75} aria-hidden="true" />
-            {picked.length === 2
-              ? `Compare v${Math.min(...picked.map((p) => p.versionNumber))} and v${Math.max(...picked.map((p) => p.versionNumber))}`
-              : "Compare (pick two)"}
-          </button>
-        )}
-      </div>
+      )}
 
       {isPending ? (
         <Loading className="border-border bg-card h-24 rounded-xl border" />
@@ -191,7 +208,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
               aria-current={v.isCurrent ? "true" : undefined}
               className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5"
             >
-              {allowed("reveal_secrets") && (
+              {comparable && (
                 <input
                   type="checkbox"
                   aria-label={`Select version ${v.versionNumber} to compare`}
@@ -206,7 +223,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
               <span className="text-foreground w-10 shrink-0 font-mono text-[13px] font-semibold tabular-nums">
                 v{v.versionNumber}
               </span>
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-48">
                 <div className="flex flex-wrap items-center gap-2">
                   <InlineLabel
                     vaultId={vault.id}
@@ -221,12 +238,12 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     </span>
                   )}
                 </div>
-                <p className="text-faint mt-0.5 font-mono text-[13px] tabular-nums">
+                <p className="text-muted-foreground mt-0.5 text-[13px] break-words">
                   {formatDateTime(v.createdAt)}
                   {v.createdByEmail && <> · {shownEmail(v.createdByEmail)}</>}
                 </p>
               </div>
-              <div className="flex shrink-0 gap-1">
+              <div className="ml-auto flex shrink-0 gap-1">
                 {allowed("reveal_secrets") && (
                   <button
                     type="button"

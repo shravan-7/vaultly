@@ -28,6 +28,10 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   for (const fields of [
     { username: "ada", password: "second-password-2" },
     { password: "third-password-3", notes: "rotated twice" },
+    // Enough of them that the history can be searched.
+    { password: "fourth-password-4", notes: "rotated twice" },
+    { password: "fifth-password-5", notes: "rotated twice" },
+    { password: "sixth-password-6", notes: "rotated twice" },
   ]) {
     const res = await request.patch(`${API_BASE}/vaults/${vaultId}/secrets/${secretId}`, {
       headers,
@@ -40,7 +44,7 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   await page.goto(`/vaults/${vaultId}/secrets/${secretId}`);
   const history = page.getByRole("region", { name: "Version history" });
   const rows = history.getByRole("listitem");
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(6);
 
   // Compare v1 with v3: the changes show, the values don't.
   await page.getByRole("checkbox", { name: "Select version 1 to compare" }).check();
@@ -75,7 +79,7 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("v1");
   await history.getByRole("button", { name: "Clear" }).click();
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(6);
 
   // The preview names the fields a restore would change; then restore.
   await page.getByRole("button", { name: "Restore version 1" }).click();
@@ -86,7 +90,7 @@ test("compare v1 with v3, then restore v1 after the preview", async ({ page, req
   await expect(changes).toContainText("Notes");
   await expect(confirm.getByText("first-password-1")).toHaveCount(0);
   await confirm.getByRole("button", { name: "Restore version" }).click();
-  await expect(page.getByText("Its values are now version 4.")).toBeVisible();
-  await expect(rows.first()).toContainText("v4");
+  await expect(page.getByText("Its values are now version 7.")).toBeVisible();
+  await expect(rows.first()).toContainText("v7");
   await expect(rows.first()).toContainText("restored from v1");
 });

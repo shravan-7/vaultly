@@ -46,6 +46,19 @@ vi.mock("@/components/shares/share-link-list", () => ({
 }));
 vi.mock("./place-secrets-dialog", () => ({ PlaceSecretsDialog: () => null }));
 vi.mock("./favorite-button", () => ({ FavoriteButton: () => null }));
+vi.mock("./secret-side", () => ({
+  SecretFacts: ({ overdue }: { overdue: boolean }) => <p>{overdue ? "overdue" : "on time"}</p>,
+  WhoCanOpen: () => <p>who can open it</p>,
+  SecretActivity: () => <p>recent activity</p>,
+}));
+vi.mock("@/components/app/more-menu", () => ({
+  MoreMenu: ({ items }: { items: { label: string }[] }) =>
+    items.map((i) => (
+      <button key={i.label} type="button">
+        {i.label}
+      </button>
+    )),
+}));
 vi.mock("./version-history", () => ({ VersionHistory: () => null }));
 vi.mock("./extend-secret-dialog", () => ({ ExtendSecretDialog: () => null }));
 
@@ -98,6 +111,8 @@ function controlsFor(as: WorkspaceRole, status: Secret["status"] = "active") {
     trash: !!screen.queryByRole("button", { name: "Delete" }),
     restore: !!screen.queryByRole("button", { name: "Restore" }),
     shareLinks: !!screen.queryByText("share links"),
+    whoCanOpen: !!screen.queryByText("who can open it"),
+    activity: !!screen.queryByText("recent activity"),
   };
   unmount();
   return shown;
@@ -115,6 +130,8 @@ describe("secret page controls by role", () => {
         trash: true,
         restore: false,
         shareLinks: true,
+        whoCanOpen: true,
+        activity: true,
       });
     }
   });
@@ -127,6 +144,8 @@ describe("secret page controls by role", () => {
       trash: false,
       restore: false,
       shareLinks: true,
+      whoCanOpen: false,
+      activity: false,
     });
   });
 
@@ -146,6 +165,8 @@ describe("secret page controls by role", () => {
       trash: false,
       restore: false,
       shareLinks: false,
+      whoCanOpen: false,
+      activity: false,
     });
   });
 
@@ -192,7 +213,7 @@ describe("expiry banners", () => {
     later.unmount();
     render(<SecretView vault={vault} secret={{ ...due, rotationDueAt: "2099-01-01T00:00:00Z" }} />);
     expect(screen.queryByText(/^Due to change on/)).toBeNull();
-    expect(screen.getByText("change by")).toBeVisible();
+    expect(screen.getByText("on time")).toBeVisible();
   });
 
   it("says a far-off expiry nothing, and an expired secret that it expired", () => {

@@ -22,7 +22,8 @@ test("a deleted secret and vault come back from the trash", async ({ page, reque
   await page.goto(`/vaults/${vaultId}`);
   await page.getByRole("link", { name: /Mail key/ }).click();
   await expect(page.getByRole("heading", { name: "Mail key", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Move to trash" }).click();
   await page.getByRole("link", { name: "Trash" }).click();
   const secrets = page.getByRole("list", { name: "Deleted secrets" });

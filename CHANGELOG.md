@@ -38,6 +38,8 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- A secret's page shows its values on the left, and on the right its details, who can open it (to owners
+  and admins) and what was last done with it. Import takes a file dropped on the page.
 - A vault's page has tabs: its secrets, who can open it, and what happened in it (for those who read the
   audit log). A secret's main value can be copied, and the secret shared, from its row in any list.
 - The vault list shows how many people can open each vault (to owners and admins), how many of its

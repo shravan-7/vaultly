@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, FileUp } from "lucide-react";
@@ -34,14 +34,18 @@ interface FormatSpec {
   value: ImportFormat;
   label: string;
   accept: string;
-  hint: string;
+  hint: ReactNode;
 }
 
 const ENV_FORMAT: FormatSpec = {
   value: "env",
-  label: ".env file",
+  label: ".env",
   accept: ".env,text/plain",
-  hint: "NAME=value lines, as `vaultly env` writes them.",
+  hint: (
+    <>
+      NAME=value lines, as <code>vaultly env</code> writes them.
+    </>
+  ),
 };
 
 const FORMATS: FormatSpec[] = [
@@ -173,6 +177,33 @@ function ImportForm({ vault }: { vault: Vault }) {
     setContent(await file.text());
   };
 
+  // A file dropped anywhere on the page counts, so none opens in its place.
+  const input = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const onDrag = useEffectEvent((event: DragEvent) => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    if (event.type === "dragover") setDragging(true);
+    else if (event.type === "drop") {
+      setDragging(false);
+      const files = event.dataTransfer.files;
+      if (files.length !== 1) {
+        setFileError("Drop one file at a time.");
+        return;
+      }
+      if (input.current) input.current.files = files;
+      void pickFile(files[0]);
+    } else if (!event.relatedTarget) setDragging(false); // left the window
+  });
+  useEffect(() => {
+    const listen = (event: DragEvent) => onDrag(event);
+    const kinds = ["dragover", "dragleave", "drop"] as const;
+    for (const kind of kinds) window.addEventListener(kind, listen);
+    return () => {
+      for (const kind of kinds) window.removeEventListener(kind, listen);
+    };
+  }, []);
+
   const onImport = async () => {
     if (!req) return;
     try {
@@ -227,12 +258,15 @@ function ImportForm({ vault }: { vault: Vault }) {
               </RadioOption>
             ))}
           </div>
-          <div>
+          <div
+            className={`rounded-lg border border-dashed p-4 transition-colors ${dragging ? "border-sage bg-sage-wash" : "border-border"}`}
+          >
             <label htmlFor="import-file" className={labelStyles}>
               {spec.label} file
             </label>
             <input
               key={format}
+              ref={input}
               id="import-file"
               type="file"
               accept={spec.accept}
@@ -244,7 +278,13 @@ function ImportForm({ vault }: { vault: Vault }) {
                 {fileError}
               </p>
             ) : (
-              <p className="text-faint mt-1.5 text-[13px]">{spec.hint}</p>
+              <p className="text-muted-foreground mt-2 text-[13px]">
+                {dragging ? (
+                  "Drop it to see what it holds."
+                ) : (
+                  <>Or drop it on this page. {spec.hint}</>
+                )}
+              </p>
             )}
           </div>
 
@@ -255,7 +295,13 @@ function ImportForm({ vault }: { vault: Vault }) {
                 <div className="mt-2 space-y-2">
                   {(
                     [
-                      ["file", "One environment file", "Kept whole, as `vaultly env` reads it."],
+                      [
+                        "file",
+                        "One environment file",
+                        <>
+                          Kept whole, as <code>vaultly env</code> reads it.
+                        </>,
+                      ],
                       ["variables", "A secret per variable", "Each an API key named after it."],
                     ] as const
                   ).map(([value, title, detail]) => (
@@ -331,7 +377,11 @@ function ImportForm({ vault }: { vault: Vault }) {
             onClick={() => void onImport()}
           >
             <FileUp size={14} strokeWidth={1.75} aria-hidden="true" />
-            {run.isPending ? "Importing…" : `Import ${count} secret${count === 1 ? "" : "s"}`}
+            {run.isPending
+              ? "Importing…"
+              : count === 0
+                ? "Import"
+                : `Import ${count} secret${count === 1 ? "" : "s"}`}
           </button>
         </div>
       </div>
