@@ -20,6 +20,8 @@ export interface Workspace {
   logoUrl: string | null;
   vaultCount: number;
   secretCount: number;
+  /** The people in it; in the list of workspaces. */
+  memberCount?: number;
   createdAt: string;
   updatedAt: string;
   /** When it was deleted; only while it's in the trash. */
@@ -49,6 +51,9 @@ export interface Member {
   joinedAt: string;
   /** They have a second factor on (Slice 4.5). */
   twoFactorEnabled: boolean;
+  /** When they last did something here, and their groups: for owners and admins. */
+  lastActiveAt?: string;
+  groups?: string[];
 }
 
 /** A member after a role change: made admin without a second factor, they must turn one on first. */

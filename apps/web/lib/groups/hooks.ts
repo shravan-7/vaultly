@@ -38,7 +38,7 @@ export function useGroupActions() {
   const queryClient = useQueryClient();
   const onSuccess = () =>
     Promise.all(
-      ["vaults", "service-accounts"].map((key) =>
+      ["vaults", "service-accounts", "members"].map((key) =>
         queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id, key) }),
       ),
     );

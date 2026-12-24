@@ -7,17 +7,19 @@ import { Building2, Plus, Settings2 } from "lucide-react";
 import { EmptyState, LoadError, PageHeader, buttonStyles, Mark } from "@/components/app";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { useWorkspaceStore } from "@/lib/workspace/store";
-import { formatDate } from "@/lib/format";
+import { Loading } from "@/components/app/loading";
+import { count } from "@/lib/format";
+import type { Workspace } from "@/types";
 import { TrashList } from "@/components/trash/trash-list";
 import { useDeletedWorkspaces, useRestoreWorkspace } from "@/lib/trash/hooks";
 import { CreateWorkspaceDialog } from "./create-workspace-dialog";
 
 /**
- * WorkspacesView - every workspace you own, as a ledger
+ * WorkspacesView - every workspace you're in
  *
- * One row per workspace: name, address, live vault and secret counts, and
- * when it was opened. The current workspace is marked; any other can be made
- * current in place. `?new=1` opens the create dialog (the switcher links here).
+ * A card each: your role, how many people, vaults and secrets it has. The
+ * current one is marked; any other can be made current in place. `?new=1`
+ * opens the create dialog (the switcher links here).
  */
 export function WorkspacesView() {
   const router = useRouter();
@@ -42,13 +44,13 @@ export function WorkspacesView() {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Workspaces"
-        description="Each workspace keeps its own vaults and secrets. Requests act in the current one."
+        description="Each workspace keeps its own vaults and secrets. You work in one at a time."
         actions={workspaces.length > 0 ? newButton : undefined}
       />
 
       <div className="mt-8">
         {isPending ? (
-          <WorkspaceRowsSkeleton />
+          <Loading className="border-border bg-card h-40 rounded-xl border" />
         ) : isLoadingError ? (
           <LoadError what="your workspaces" onRetry={() => void refetch()} />
         ) : workspaces.length === 0 ? (
@@ -59,110 +61,16 @@ export function WorkspacesView() {
             action={newButton}
           />
         ) : (
-          <div className="border-border bg-card rounded-xl border">
-            {/* On a phone each row is a card. The roles are spelled out because
-                a table that isn't displayed as one loses them. */}
-            <table role="table" className="block w-full text-left sm:table">
-              <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
-                <tr role="row" className="border-border border-b">
-                  <th role="columnheader" scope="col" className="microcap px-4 py-3 font-normal">
-                    Workspace
-                  </th>
-                  <th
-                    role="columnheader"
-                    scope="col"
-                    className="microcap px-4 py-3 text-right font-normal"
-                  >
-                    Vaults
-                  </th>
-                  <th
-                    role="columnheader"
-                    scope="col"
-                    className="microcap px-4 py-3 text-right font-normal"
-                  >
-                    Secrets
-                  </th>
-                  <th role="columnheader" scope="col" className="microcap px-4 py-3 font-normal">
-                    Created
-                  </th>
-                  <th role="columnheader" scope="col" className="px-4 py-3">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody role="rowgroup" className="block sm:table-row-group">
-                {workspaces.map((ws) => {
-                  const isCurrent = ws.id === current?.id;
-                  return (
-                    <tr
-                      key={ws.id}
-                      role="row"
-                      className="border-border-subtle flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b px-4 py-3.5 last:border-b-0 sm:table-row sm:p-0"
-                      aria-current={isCurrent ? "true" : undefined}
-                    >
-                      <td role="cell" className="w-full min-w-0 sm:w-auto sm:px-4 sm:py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <span className="text-foreground truncate text-[14px] font-medium">
-                            {ws.name}
-                          </span>
-                          {isCurrent && <Mark tone="sage">current</Mark>}
-                        </div>
-                        <span className="text-faint mt-0.5 block font-mono text-[13px] tabular-nums">
-                          {ws.slug}
-                        </span>
-                        {ws.ipAllowed === false && (
-                          <span className="text-muted-foreground mt-0.5 block text-[13px]">
-                            Not available from this network
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        role="cell"
-                        className="before:text-faint text-foreground font-mono text-[13px] tabular-nums before:content-['Vaults_'] sm:px-4 sm:py-3.5 sm:text-right sm:before:content-none"
-                      >
-                        {ws.ipAllowed === false ? "–" : ws.vaultCount}
-                      </td>
-                      <td
-                        role="cell"
-                        className="before:text-faint text-foreground font-mono text-[13px] tabular-nums before:content-['Secrets_'] sm:px-4 sm:py-3.5 sm:text-right sm:before:content-none"
-                      >
-                        {ws.ipAllowed === false ? "–" : ws.secretCount}
-                      </td>
-                      <td
-                        role="cell"
-                        className="text-muted-foreground font-mono text-[13px] tabular-nums sm:px-4 sm:py-3.5"
-                      >
-                        {formatDate(ws.createdAt)}
-                      </td>
-                      <td role="cell" className="ml-auto sm:px-4 sm:py-3.5">
-                        <div className="flex justify-end gap-1">
-                          {!isCurrent && (
-                            <button
-                              type="button"
-                              className={buttonStyles.ghost}
-                              onClick={() => setWorkspace(ws.id)}
-                              aria-label={`Switch to ${ws.name}`}
-                            >
-                              Switch
-                            </button>
-                          )}
-                          <Link
-                            href="/settings/workspace"
-                            onClick={() => setWorkspace(ws.id)}
-                            className={`${buttonStyles.ghost}`}
-                            aria-label={`Settings for ${ws.name}`}
-                          >
-                            <Settings2 size={14} strokeWidth={1.75} aria-hidden="true" />
-                            Settings
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ul aria-label="Workspaces" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {workspaces.map((ws) => (
+              <WorkspaceCard
+                key={ws.id}
+                workspace={ws}
+                current={ws.id === current?.id}
+                onSwitch={() => setWorkspace(ws.id)}
+              />
+            ))}
+          </ul>
         )}
       </div>
 
@@ -170,6 +78,65 @@ export function WorkspacesView() {
 
       <CreateWorkspaceDialog open={creating} onOpenChange={onCreateChange} />
     </div>
+  );
+}
+
+/** One workspace: your role, what's in it and who, and the way in. */
+function WorkspaceCard({
+  workspace: ws,
+  current,
+  onSwitch,
+}: {
+  workspace: Workspace;
+  current: boolean;
+  onSwitch: () => void;
+}) {
+  return (
+    <li
+      aria-current={current ? "true" : undefined}
+      className={`bg-card flex min-w-0 flex-col rounded-xl border p-5 ${current ? "border-sage-line" : "border-border"}`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-foreground truncate text-[15px] font-semibold">{ws.name}</h2>
+          <p className="text-faint mt-0.5 truncate font-mono text-[13px]">{ws.slug}</p>
+        </div>
+        <div className="flex shrink-0 gap-1.5">
+          {current && <Mark tone="sage">Current</Mark>}
+          <Mark>{ws.role[0]?.toUpperCase() + ws.role.slice(1)}</Mark>
+        </div>
+      </div>
+      <p className="text-muted-foreground mt-4 text-[13.5px]">
+        {ws.ipAllowed === false
+          ? "Not available from this network"
+          : [
+              count(ws.memberCount ?? 0, "person", "people"),
+              count(ws.vaultCount, "vault"),
+              count(ws.secretCount, "secret"),
+            ].join(" · ")}
+      </p>
+      <div className="mt-5 flex gap-2">
+        {!current && (
+          <button
+            type="button"
+            className={buttonStyles.outline}
+            onClick={onSwitch}
+            aria-label={`Switch to ${ws.name}`}
+          >
+            Switch
+          </button>
+        )}
+        <Link
+          href="/settings/workspace"
+          onClick={onSwitch}
+          className={buttonStyles.ghost}
+          aria-label={`Settings for ${ws.name}`}
+        >
+          <Settings2 size={14} strokeWidth={1.75} aria-hidden="true" />
+          Settings
+        </Link>
+      </div>
+    </li>
   );
 }
 
@@ -192,21 +159,5 @@ function DeletedWorkspaces() {
         }))}
       />
     </section>
-  );
-}
-
-function WorkspaceRowsSkeleton() {
-  return (
-    <div className="border-border bg-card rounded-xl border" aria-busy="true" aria-label="Loading">
-      {[0, 1, 2].map((i) => (
-        <div
-          key={i}
-          className="border-border-subtle flex items-center gap-6 border-b px-4 py-4 last:border-b-0"
-        >
-          <span className="bg-muted block h-3.5 w-40 animate-pulse rounded-sm" />
-          <span className="bg-muted ml-auto block h-3 w-24 animate-pulse rounded-sm" />
-        </div>
-      ))}
-    </div>
   );
 }

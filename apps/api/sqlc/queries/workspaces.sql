@@ -19,7 +19,10 @@ SELECT w.*,
           AND s.vault_id = ANY(ARRAY(
               SELECT v.id FROM vaults v
               WHERE v.workspace_id = w.id AND v.deleted_at IS NULL
-                AND can_open_vault(v.id, @user_id))))::int AS secret_count
+                AND can_open_vault(v.id, @user_id))))::int AS secret_count,
+       (SELECT count(*) FROM workspace_memberships pm
+        JOIN users pu ON pu.id = pm.user_id
+        WHERE pm.workspace_id = w.id AND pm.removed_at IS NULL AND pu.kind = 'person')::int AS member_count
 FROM workspaces w
 JOIN workspace_memberships m
   ON m.workspace_id = w.id

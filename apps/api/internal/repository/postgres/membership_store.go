@@ -115,6 +115,26 @@ func (s *membershipStore) ListMembers(ctx context.Context, workspaceID uuid.UUID
 	return service.MemberPage{Members: members, Total: int(total)}, nil
 }
 
+func (s *membershipStore) Describe(ctx context.Context, workspaceID uuid.UUID, members []service.Member) error {
+	at := make(map[uuid.UUID]*service.Member, len(members))
+	ids := make([]uuid.UUID, len(members))
+	for i := range members {
+		ids[i], at[members[i].UserID] = members[i].UserID, &members[i]
+	}
+	rows, err := s.queries(ctx).DescribeWorkspaceMembers(ctx, sqlc.DescribeWorkspaceMembersParams{
+		WorkspaceID: toPgUUID(workspaceID), UserIds: toPgUUIDs(ids),
+	})
+	if err != nil {
+		return err
+	}
+	for i := range rows {
+		if m := at[uuid.UUID(rows[i].UserID.Bytes)]; m != nil {
+			m.LastActiveAt, m.Groups = optTime(rows[i].LastActiveAt), rows[i].GroupNames
+		}
+	}
+	return nil
+}
+
 // toMember maps a membership joined with its user (ListWorkspaceMembers and
 // LockLiveWorkspaceMember select the same columns).
 func toMember(r *sqlc.LockLiveWorkspaceMemberRow) service.Member {

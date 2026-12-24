@@ -318,8 +318,8 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <p className="microcap mt-6 text-center">
-        Open source · self-hosted · audit log from the first secret
+      <p className="text-muted-foreground mt-6 text-center text-[13px]">
+        Open source and self-hosted.
       </p>
     </div>
   );

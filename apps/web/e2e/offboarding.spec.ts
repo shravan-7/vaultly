@@ -21,22 +21,24 @@ test("an invite names the vaults it opens", async ({ page, request }) => {
   await signInForFeatureTest(page, owner);
   await page.goto("/settings/members");
 
-  const vaults = page.getByRole("group", { name: "Vaults they can open when they join" });
+  await page.getByRole("button", { name: "Invite", exact: true }).click();
+  const form = page.getByRole("dialog", { name: /^Invite people/ });
+  const vaults = form.getByRole("group", { name: "Vaults they can open when they join" });
   await vaults.getByLabel("Staging").check();
   await expect(vaults.getByLabel("Access lasts")).toHaveValue("7");
   await vaults.getByLabel("Access lasts").selectOption("30 days");
   // An admin opens every vault already.
-  await page.getByLabel("Role", { exact: true }).selectOption("admin");
+  await form.getByLabel("Role", { exact: true }).selectOption("admin");
   await expect(vaults).toHaveCount(0);
-  await page.getByLabel("Role", { exact: true }).selectOption("member");
+  await form.getByLabel("Role", { exact: true }).selectOption("member");
   await expect(vaults.getByLabel("Staging")).toBeChecked();
 
-  await page.getByLabel("Email").fill("new-hire@example.com");
-  await page.getByRole("button", { name: "Send invite" }).click();
+  await form.getByLabel("Email addresses").fill("new-hire@example.com");
+  await form.getByRole("button", { name: "Send invite" }).click();
+  await expect(form).toBeHidden();
   const open = page.getByRole("list", { name: "Open invites" });
   await expect(open).toContainText("new-hire@example.com");
   await expect(open).toContainText("Opens Staging for 30 days");
-  await expect(vaults.getByLabel("Staging")).not.toBeChecked();
 });
 
 test("removing someone leads to the secrets they know, until each has a new value", async ({

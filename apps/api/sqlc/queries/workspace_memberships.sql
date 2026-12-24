@@ -35,6 +35,19 @@ WHERE m.workspace_id = @workspace_id
 ORDER BY (m.role = 'owner') DESC, m.joined_at, m.user_id
 LIMIT @page_limit OFFSET @page_offset;
 
+-- name: DescribeWorkspaceMembers :many
+-- When each of these people last did something in the workspace, by its audit
+-- log, and the groups they're in. For those who manage members: what someone
+-- does in their other workspaces isn't in it.
+SELECT p.user_id::uuid AS user_id,
+       (SELECT max(a.created_at) FROM audit_logs a
+        WHERE a.workspace_id = @workspace_id AND a.actor_id = p.user_id)::timestamptz AS last_active_at,
+       ARRAY(SELECT g.name FROM group_members gm
+             JOIN groups g ON g.id = gm.group_id
+             WHERE gm.user_id = p.user_id AND g.workspace_id = @workspace_id AND g.deleted_at IS NULL
+             ORDER BY lower(g.name))::text[] AS group_names
+FROM unnest(@user_ids::uuid[]) AS p(user_id);
+
 -- name: CountWorkspaceMembers :one
 SELECT count(*)::int
 FROM workspace_memberships m

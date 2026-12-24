@@ -930,8 +930,8 @@ CREATE INDEX audit_logs_workspace_time_idx
     ON audit_logs (workspace_id, created_at DESC, id DESC);
 
 -- Filter by actor
-CREATE INDEX audit_logs_actor_id_idx
-    ON audit_logs (workspace_id, actor_id);
+CREATE INDEX audit_logs_actor_time_idx -- 000069
+    ON audit_logs (workspace_id, actor_id, created_at DESC);
 
 -- Filter by resource
 CREATE INDEX audit_logs_resource_idx
@@ -1231,7 +1231,7 @@ never built; plans were dropped by ADR-056.
 | share_links           | `share_links_token_hash_idx`             | `token_hash`                                         | Unique | Link lookup            |
 | share_links           | `share_links_expires_at_idx`             | `expires_at` WHERE active                            | B-tree | Expiry filtering       |
 | audit_logs            | `audit_logs_workspace_time_idx`          | `workspace_id, created_at DESC`                      | B-tree | Primary query          |
-| audit_logs            | `audit_logs_actor_id_idx`                | `workspace_id, actor_id`                             | B-tree | Filter by actor        |
+| audit_logs            | `audit_logs_actor_time_idx`              | `workspace_id, actor_id, created_at DESC`            | B-tree | Filter by actor, last active |
 | audit_logs            | `audit_logs_resource_idx`                | `workspace_id, resource_type, resource_id`           | B-tree | Filter by resource     |
 | audit_logs            | `audit_logs_action_idx`                  | `workspace_id, action`                               | B-tree | Filter by action       |
 | notifications         | `notifications_user_idx`                 | `user_id, created_at DESC, id DESC`                  | B-tree | A person's newest      |

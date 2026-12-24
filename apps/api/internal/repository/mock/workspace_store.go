@@ -179,6 +179,9 @@ func (s *WorkspaceStore) Remove(_ context.Context, workspaceID, userID uuid.UUID
 	return nil
 }
 
+// Describe does nothing: the mock knows no groups or activity.
+func (s *WorkspaceStore) Describe(context.Context, uuid.UUID, []service.Member) error { return nil }
+
 // ListMembers pages the live members, owner first then by join time. The
 // mock knows no user details: Email and FullName are empty.
 func (s *WorkspaceStore) ListMembers(_ context.Context, workspaceID uuid.UUID, role service.WorkspaceRole, limit, offset int) (service.MemberPage, error) {

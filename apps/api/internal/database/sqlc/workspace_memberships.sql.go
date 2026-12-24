@@ -77,6 +77,51 @@ func (q *Queries) CountWorkspaceMembers(ctx context.Context, arg CountWorkspaceM
 	return column_1, err
 }
 
+const describeWorkspaceMembers = `-- name: DescribeWorkspaceMembers :many
+SELECT p.user_id::uuid AS user_id,
+       (SELECT max(a.created_at) FROM audit_logs a
+        WHERE a.workspace_id = $1 AND a.actor_id = p.user_id)::timestamptz AS last_active_at,
+       ARRAY(SELECT g.name FROM group_members gm
+             JOIN groups g ON g.id = gm.group_id
+             WHERE gm.user_id = p.user_id AND g.workspace_id = $1 AND g.deleted_at IS NULL
+             ORDER BY lower(g.name))::text[] AS group_names
+FROM unnest($2::uuid[]) AS p(user_id)
+`
+
+type DescribeWorkspaceMembersParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	UserIds     []pgtype.UUID `json:"user_ids"`
+}
+
+type DescribeWorkspaceMembersRow struct {
+	UserID       pgtype.UUID        `json:"user_id"`
+	LastActiveAt pgtype.Timestamptz `json:"last_active_at"`
+	GroupNames   []string           `json:"group_names"`
+}
+
+// When each of these people last did something in the workspace, by its audit
+// log, and the groups they're in. For those who manage members: what someone
+// does in their other workspaces isn't in it.
+func (q *Queries) DescribeWorkspaceMembers(ctx context.Context, arg DescribeWorkspaceMembersParams) ([]DescribeWorkspaceMembersRow, error) {
+	rows, err := q.db.Query(ctx, describeWorkspaceMembers, arg.WorkspaceID, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DescribeWorkspaceMembersRow{}
+	for rows.Next() {
+		var i DescribeWorkspaceMembersRow
+		if err := rows.Scan(&i.UserID, &i.LastActiveAt, &i.GroupNames); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getLiveWorkspaceMembership = `-- name: GetLiveWorkspaceMembership :one
 SELECT id, workspace_id, user_id, role, invited_by, joined_at, removed_at
 FROM workspace_memberships

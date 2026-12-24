@@ -208,6 +208,10 @@ type Querier interface {
 	DeleteVaultExport(ctx context.Context, id pgtype.UUID) error
 	// A person leaving or removed from a workspace.
 	DeleteWorkspaceNotifications(ctx context.Context, arg DeleteWorkspaceNotificationsParams) error
+	// When each of these people last did something in the workspace, by its audit
+	// log, and the groups they're in. For those who manage members: what someone
+	// does in their other workspaces isn't in it.
+	DescribeWorkspaceMembers(ctx context.Context, arg DescribeWorkspaceMembersParams) ([]DescribeWorkspaceMembersRow, error)
 	DisableTOTP(ctx context.Context, id pgtype.UUID) error
 	// Opens the version trigger's re-encryption door for this transaction only;
 	// the trigger also requires the owner's privileges (000033).

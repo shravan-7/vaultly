@@ -100,6 +100,7 @@ func (h *WorkspaceHandler) List(w http.ResponseWriter, r *http.Request) {
 	out := make([]dto.WorkspaceResponse, len(list))
 	for i := range list {
 		out[i] = toWorkspaceResponse(&list[i])
+		out[i].MemberCount = &list[i].MemberCount
 	}
 	response.Success(w, http.StatusOK, out)
 }
@@ -244,7 +245,7 @@ func (h *WorkspaceHandler) Members(w http.ResponseWriter, r *http.Request) {
 }
 
 func toMemberResponse(m *service.Member) dto.MemberResponse {
-	return dto.MemberResponse{
+	out := dto.MemberResponse{
 		UserID:    m.UserID.String(),
 		Email:     m.Email,
 		FullName:  m.FullName,
@@ -253,7 +254,12 @@ func toMemberResponse(m *service.Member) dto.MemberResponse {
 		JoinedAt:  formatTime(m.JoinedAt),
 
 		TwoFactorEnabled: m.TwoFactorEnabled,
+		LastActiveAt:     formatOptTime(m.LastActiveAt),
 	}
+	if m.Groups != nil {
+		out.Groups = &m.Groups
+	}
+	return out
 }
 
 // Deleted handles GET /workspaces/deleted: the caller's own deleted

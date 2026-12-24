@@ -6398,6 +6398,7 @@ components:
         logoUrl: { type: [string, "null"] }
         vaultCount: { type: integer, description: Live vaults in the workspace. }
         secretCount: { type: integer, description: Live secrets in the workspace. }
+        memberCount: { type: integer, description: "The people in it. In `GET /workspaces` only." }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         deletedAt: { type: string, format: date-time, description: "Only in `GET /workspaces/deleted`." }
@@ -6414,6 +6415,8 @@ components:
         role: { type: string, enum: [owner, admin, member, viewer] }
         joinedAt: { type: string, format: date-time }
         twoFactorEnabled: { type: boolean, description: "They have a second factor on (ADR-052)." }
+        lastActiveAt: { type: string, format: date-time, description: "When they last did something in the workspace. In the member list, for owners and admins; absent if never." }
+        groups: { type: array, items: { type: string }, description: "The groups they're in. In the member list, for owners and admins." }
 
     Invite:
       type: object

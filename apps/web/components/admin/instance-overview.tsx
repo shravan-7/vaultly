@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { scheduleText } from "@/lib/schedule";
 import { formatDateTime } from "@/lib/format";
 import { adminService, type InstanceSettings, type JobHealth } from "@/services/admin";
 import { AdminLoadError } from "./admin-frame";
@@ -114,6 +115,19 @@ function Settings({ settings: s }: { settings: InstanceSettings }) {
   );
 }
 
+/** What each scheduled job does. */
+const JOBS: Record<string, string> = {
+  "maintenance:purge_expired_tokens": "Delete sign-in tokens that have expired",
+  "maintenance:expire_secrets": "Expire secrets and warn of those that will",
+  "maintenance:purge_ended_share_links": "Delete share links that ended long ago",
+  "vault_access:expire": "End access whose time is up",
+  "maintenance:purge_trashed_secrets": "Empty the trash of what's past its time",
+  "maintenance:purge_vault_exports": "Delete export files that have expired",
+  "maintenance:purge_notifications": "Delete old notifications",
+  "maintenance:purge_webhook_deliveries": "Delete old webhook deliveries",
+  "maintenance:purge_audit_logs": "Delete audit entries past their time",
+};
+
 function Jobs({ jobs }: { jobs: JobHealth }) {
   if (jobs.error) {
     return (
@@ -194,9 +208,10 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
         {jobs.schedules.length > 0 && (
           <ul className="space-y-1" aria-label="Scheduled jobs">
             {jobs.schedules.map((s) => (
-              <li key={s.task} className="text-muted-foreground font-mono text-[13px]">
-                <span className="text-foreground">{s.task}</span> · {s.spec} · last{" "}
-                {s.prevAt ? formatDateTime(s.prevAt) : "not yet"} · next {formatDateTime(s.nextAt)}
+              <li key={s.task} className="text-muted-foreground text-[13px]" title={s.task}>
+                <span className="text-foreground">{JOBS[s.task] ?? s.task}</span>{" "}
+                {scheduleText(s.spec)} · last {s.prevAt ? formatDateTime(s.prevAt) : "not yet"} ·
+                next {formatDateTime(s.nextAt)}
               </li>
             ))}
           </ul>

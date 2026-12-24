@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, Users } from "lucide-react";
+import { Building2, MailPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -16,12 +16,12 @@ import {
 } from "@/components/app";
 import { useSession } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/api-errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, relativeDays } from "@/lib/format";
 import { useCurrentWorkspace, useMemberActions, useMembers } from "@/lib/workspace/hooks";
 import { ASSIGNABLE_ROLES, can, canManageMember } from "@/lib/workspace/permissions";
 import type { Member, Workspace, WorkspaceRole } from "@/types";
 import { knownSecretsHref } from "@/components/audit/known-secrets-view";
-import { InviteMembers } from "./invite-members";
+import { InviteDialog, OpenInvites } from "./invite-members";
 import { Loading } from "@/components/app/loading";
 
 const ROLE_LABEL: Record<WorkspaceRole, string> = {
@@ -41,7 +41,8 @@ const memberName = (m: Member) => m.fullName || m.email;
  * MembersView - who belongs to the current workspace
  *
  * Every live member with their role and when they joined, owner first; you
- * are marked. Owners and admins invite people here (Slice 2.5), and change
+ * are marked. Owners and admins see when each was last active and in which
+ * groups, invite people here (Slice 2.5), and change
  * the roles of, or remove, the people they manage (Slice 2.6): the owner
  * manages everyone else, an admin manages members and viewers. Nobody acts
  * on themselves here; leaving is in Settings → Workspace.
@@ -77,17 +78,15 @@ export function MembersView() {
 
   return (
     <div className="space-y-8">
-      {/* Both siblings are keyed to reset on workspace switch — with
-          distinct prefixes, so the two never collide as React children. */}
-      {can(current.role, "manage_members") && (
-        <InviteMembers key={`invite-${current.id}`} workspace={current} />
-      )}
       <MembersTable
         key={`members-${current.id}`}
         workspace={current}
         members={data}
         youId={user?.id}
       />
+      {can(current.role, "manage_members") && (
+        <OpenInvites key={`invites-${current.id}`} workspace={current} />
+      )}
     </div>
   );
 }
@@ -106,8 +105,15 @@ function MembersTable({
   const [removing, setRemoving] = useState<Member | null>(null);
   const manages = can(workspace.role, "manage_members");
   const [find, setFind] = useState("");
+  const [withoutTwoFactor, setWithoutTwoFactor] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const without = members.filter((m) => !m.twoFactorEnabled).length;
   const needle = find.trim().toLowerCase();
-  const shown = members.filter((m) => `${m.fullName} ${m.email}`.toLowerCase().includes(needle));
+  const shown = members.filter(
+    (m) =>
+      `${m.fullName} ${m.email} ${(m.groups ?? []).join(" ")}`.toLowerCase().includes(needle) &&
+      !(withoutTwoFactor && m.twoFactorEnabled),
+  );
 
   const changeRole = async (member: Member, role: WorkspaceRole) => {
     try {
@@ -136,24 +142,47 @@ function MembersTable({
 
   return (
     <section aria-labelledby="members-heading" className="border-border bg-card rounded-xl border">
-      <header className="border-border flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
+      <header className="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
         <h2 id="members-heading" className="text-foreground text-[15px] font-semibold">
           Members of {workspace.name}
         </h2>
-        <span className="text-faint font-mono text-[13px] tabular-nums">
+        <span className="text-faint text-[13px] tabular-nums">
           {members.length} {members.length === 1 ? "member" : "members"}
         </span>
+        {manages && (
+          <button
+            type="button"
+            className={`${buttonStyles.primary} ml-auto`}
+            onClick={() => setInviting(true)}
+          >
+            <MailPlus size={15} strokeWidth={1.75} aria-hidden="true" />
+            Invite
+          </button>
+        )}
       </header>
-      {members.length > FINDABLE && (
-        <div className="border-border border-b px-5 py-3">
-          <input
-            type="search"
-            aria-label="Find a member"
-            placeholder="Find by name or email"
-            value={find}
-            onChange={(e) => setFind(e.target.value)}
-            className={`${fieldStyles} max-w-sm`}
-          />
+      {inviting && <InviteDialog workspace={workspace} onClose={() => setInviting(false)} />}
+      {(members.length > FINDABLE || (manages && without > 0)) && (
+        <div className="border-border flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-5 py-3">
+          {members.length > FINDABLE && (
+            <input
+              type="search"
+              aria-label="Find a member"
+              placeholder={manages ? "Find by name, email or group" : "Find by name or email"}
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+              className={`${fieldStyles} max-w-sm`}
+            />
+          )}
+          {manages && without > 0 && (
+            <label className="text-foreground flex items-center gap-2 text-[13px]">
+              <input
+                type="checkbox"
+                checked={withoutTwoFactor}
+                onChange={(e) => setWithoutTwoFactor(e.target.checked)}
+              />
+              Without two-factor ({without})
+            </label>
+          )}
         </div>
       )}
       <div>
@@ -169,7 +198,7 @@ function MembersTable({
                 Role
               </th>
               <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
-                Joined
+                {manages ? "Last active" : "Joined"}
               </th>
               {manages && (
                 <th role="columnheader" scope="col" className="px-5 py-3">
@@ -197,7 +226,7 @@ function MembersTable({
         </table>
       </div>
       {shown.length === 0 && (
-        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">Nobody matches “{find}”.</p>
+        <p className="text-muted-foreground px-5 py-6 text-[13.5px]">Nobody matches.</p>
       )}
       <ConfirmDialog
         open={removing !== null}
@@ -265,6 +294,11 @@ function MemberRow({
         >
           {member.email}
         </Person>
+        {(member.groups?.length ?? 0) > 0 && (
+          <p className="text-muted-foreground mt-0.5 pl-11 text-[13px]">
+            In {member.groups?.join(", ")}
+          </p>
+        )}
         <div className="pl-11">
           {can(callerRole, "manage_vault_access") &&
             (member.role === "member" || member.role === "viewer") && (
@@ -308,9 +342,20 @@ function MemberRow({
       </td>
       <td
         role="cell"
-        className="text-muted-foreground font-mono text-[13px] tabular-nums sm:px-5 sm:py-3.5"
+        className="text-muted-foreground text-[13px] sm:px-5 sm:py-3.5"
+        title={`Joined ${formatDate(member.joinedAt)}`}
       >
-        {formatDate(member.joinedAt)}
+        {!showActions ? (
+          formatDate(member.joinedAt)
+        ) : member.lastActiveAt ? (
+          <>
+            {/* On a phone there's no heading over it. */}
+            <span className="sm:hidden">active </span>
+            {relativeDays(member.lastActiveAt)}
+          </>
+        ) : (
+          "not active yet"
+        )}
       </td>
       {showActions && (
         <td role="cell" className="ml-auto text-right sm:px-5 sm:py-3.5">

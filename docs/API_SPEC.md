@@ -886,7 +886,8 @@ oldest first. `role` is the caller's role in each, from their membership
 }
 ```
 
-`vaultCount` and `secretCount` count live (non-deleted) vaults and secrets.
+`vaultCount` and `secretCount` count live (non-deleted) vaults and secrets. This list also has `memberCount`,
+the people in each.
 
 ---
 
@@ -1236,12 +1237,18 @@ ADR-041).
       "fullName": "Jane Doe",
       "avatarUrl": null,
       "role": "admin",
-      "joinedAt": "2026-05-16T10:00:00Z"
+      "joinedAt": "2026-05-16T10:00:00Z",
+      "twoFactorEnabled": true,
+      "lastActiveAt": "2026-12-20T09:12:00Z",
+      "groups": ["Backend"]
     }
   ],
   "meta": { "page": 1, "perPage": 20, "total": 4 }
 }
 ```
+
+`lastActiveAt` (when they last did something in this workspace, by its audit log) and `groups` are only
+there for owners and admins. `lastActiveAt` is absent for someone who did nothing yet.
 
 **Errors:** `workspace_access_denied` (`403`: not a member), `not_found` (`404`: no such
 workspace), `validation_error` (`400`: unknown `role`)

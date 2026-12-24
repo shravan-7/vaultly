@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/format";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { ShareError, publicShareService } from "@/services/shares";
 import type { PublicShare } from "@/types";
+import { labelStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 
 type Phase =
@@ -106,11 +107,11 @@ export function PublicShareView({ token }: { token: string }) {
         <Link href="/" aria-label="Vaultly home" className="">
           <Logo size={30} />
         </Link>
-        <span className="microcap">Shared with you</span>
+        <span className="text-muted-foreground text-[13px]">Shared with you</span>
       </div>
 
       {phase.kind === "loading" && (
-        <Loading className="bg-panel border-border h-48 rounded-lg border" />
+        <Loading className="bg-card border-border h-48 rounded-xl border" />
       )}
 
       {phase.kind === "gone" && (
@@ -132,7 +133,9 @@ export function PublicShareView({ token }: { token: string }) {
         />
       )}
 
-      <p className="microcap mt-8 text-center text-[13px]">Every opening is recorded · Vaultly</p>
+      <p className="text-muted-foreground mt-8 text-center text-[13px]">
+        Every opening is recorded.
+      </p>
     </div>
   );
 }
@@ -168,7 +171,7 @@ function ShareBody({
           Shared by {share.sharedBy} from {share.workspaceName}
         </p>
       )}
-      <p className="text-faint mt-1 font-mono text-[13px] tabular-nums">
+      <p className="text-muted-foreground mt-1 text-[13px]">
         {spec ? spec.label : "Password protected"}
       </p>
       <h1
@@ -177,8 +180,8 @@ function ShareBody({
       >
         {share.secretLabel ?? "A protected secret"}
       </h1>
-      <p className="text-muted-foreground mt-2 font-mono text-[13px] tabular-nums">
-        expires {formatDateTime(share.expiresAt)}
+      <p className="text-muted-foreground mt-2 text-[13px]">
+        Expires {formatDateTime(share.expiresAt)}
         {views && ` · ${views}`}
       </p>
 
@@ -206,7 +209,7 @@ function ShareBody({
             </p>
             {share.passwordProtected && (
               <div className="mt-5">
-                <label htmlFor="share-password" className="microcap block text-[13px]">
+                <label htmlFor="share-password" className={labelStyles}>
                   <LockKeyhole
                     size={11}
                     strokeWidth={1.75}

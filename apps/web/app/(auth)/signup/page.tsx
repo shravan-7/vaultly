@@ -122,13 +122,12 @@ export default function SignupPage() {
             role="status"
             className="bg-card border-border rounded-xl border px-6 py-10 text-center sm:px-8"
           >
-            <p className="microcap text-sage mx-auto">account created</p>
-            <h1 className="text-foreground mt-6 text-2xl font-semibold tracking-[-0.02em]">
+            <h1 className="text-foreground text-2xl font-semibold tracking-[-0.02em]">
               Check your email
             </h1>
             <p className="text-muted-foreground mx-auto mt-3 max-w-[38ch] text-[13px] leading-relaxed">
-              We sent a verification link to your address. Verify it, then sign in — the vault is
-              two minutes from here.
+              Your account is ready. We sent a verification link to your address: open it, then sign
+              in.
             </p>
             <Link
               href={signinHref}
@@ -196,7 +195,7 @@ export default function SignupPage() {
               Create your account
             </h1>
             <p className="text-muted-foreground mt-2 text-[13px]">
-              Open source · self-hosted · two minutes to first secret.
+              An account of your own on this Vaultly.
             </p>
           </div>
 
@@ -419,8 +418,8 @@ export default function SignupPage() {
         </div>
       </div>
 
-      <p className="microcap mt-6 text-center">
-        Open source · no feature limits · audit log from the first secret
+      <p className="text-muted-foreground mt-6 text-center text-[13px]">
+        Open source and self-hosted.
       </p>
     </div>
   );

@@ -27,6 +27,10 @@ test("an instance admin disables an account, which can no longer sign in", async
   await page.getByRole("searchbox", { name: "Search by email or name" }).press("Enter");
   const accounts = page.getByRole("list", { name: "Accounts" });
   await expect(accounts.getByRole("listitem")).toHaveCount(1);
+  // One row; the rest of it opens.
+  await expect(accounts.getByText("Signs in with")).toBeHidden();
+  await accounts.getByText(person).last().click();
+  await expect(accounts.getByText("Signs in with")).toBeVisible();
   await accounts.getByRole("button", { name: `Manage ${person}` }).click();
   await page.getByRole("menuitem", { name: "Disable account" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Disable account" }).click();

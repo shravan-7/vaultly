@@ -2,11 +2,18 @@
 
 import { useState } from "react";
 import { Menu } from "@base-ui/react/menu";
-import { MoreHorizontal, Search, UserRound } from "lucide-react";
+import { ChevronRight, MoreHorizontal, Search, UserRound } from "lucide-react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ConfirmDialog, EmptyState, buttonStyles, fieldStyles, toast } from "@/components/app";
+import {
+  ConfirmDialog,
+  EmptyState,
+  Mark,
+  buttonStyles,
+  fieldStyles,
+  toast,
+} from "@/components/app";
 import { useSession } from "@/lib/auth";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, relativeDays } from "@/lib/format";
 import { providerName } from "@/services/oauth";
 import { useProviderInfo } from "@/components/auth/provider-buttons";
 import { adminService, type AdminUser } from "@/services/admin";
@@ -238,17 +245,30 @@ function UserRow({
   }
 
   return (
-    <li className="flex flex-wrap items-start gap-4 px-5 py-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-foreground flex flex-wrap items-center gap-2 text-[14px] font-medium">
-          <span className="truncate">{user.fullName || user.email}</span>
-          {user.isInstanceAdmin && <Badge tone="sage">Admin</Badge>}
-          {user.disabledAt && <Badge tone="error">Disabled</Badge>}
-          {!user.emailVerified && <Badge tone="warning">Unverified</Badge>}
-          {self && <Badge tone="muted">You</Badge>}
-        </p>
-        <p className="text-muted-foreground mt-0.5 truncate font-mono text-[13px]">{user.email}</p>
-        <dl className="text-muted-foreground mt-2 grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
+    <li className="flex items-start gap-2 pr-3">
+      <details className="group min-w-0 flex-1">
+        <summary className="hover:bg-muted flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 [&::-webkit-details-marker]:hidden">
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="text-foreground flex flex-wrap items-center gap-2 text-[14px] font-medium">
+              <span className="truncate">{user.fullName || user.email}</span>
+              {user.isInstanceAdmin && <Mark tone="sage">Admin</Mark>}
+              {user.disabledAt && <Mark tone="error">Disabled</Mark>}
+              {!user.emailVerified && <Mark tone="warning">Unverified</Mark>}
+              {self && <Mark>You</Mark>}
+            </p>
+            <p className="text-muted-foreground mt-0.5 truncate text-[13px]">{user.email}</p>
+          </div>
+          <span className="text-muted-foreground text-[13px]">
+            {user.lastSeenAt ? `seen ${relativeDays(user.lastSeenAt)}` : "never seen"}
+          </span>
+          <ChevronRight
+            size={15}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="text-faint shrink-0 transition-transform group-open:rotate-90"
+          />
+        </summary>
+        <dl className="text-muted-foreground grid grid-cols-1 gap-x-6 gap-y-1.5 px-5 pb-4 text-[13px] sm:grid-cols-2">
           <Fact label="Signs in with">
             {user.signInMethods
               .map((m) => (m === "password" ? "password" : providerName(m)))
@@ -263,31 +283,35 @@ function UserRow({
             {user.workspaces.length > 0 ? user.workspaces.join(", ") : "none"}
           </Fact>
         </dl>
+      </details>
+      <div className="flex w-10 shrink-0 justify-end pt-2.5">
+        {actions.length > 0 && (
+          <Menu.Root>
+            <Menu.Trigger className={buttonStyles.ghost} aria-label={`Manage ${user.email}`}>
+              <MoreHorizontal size={16} aria-hidden="true" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner align="end" sideOffset={6} className="z-50">
+                <Menu.Popup className="bg-panel border-border shadow-card w-56 rounded-lg border p-1.5">
+                  {actions.map(({ action, label }) => (
+                    <Menu.Item
+                      key={action}
+                      onClick={() => onAction(action)}
+                      className={`data-[highlighted]:bg-muted flex h-9 cursor-default items-center rounded-sm px-3 text-[13px] outline-none ${
+                        action === "disable" || action === "reset"
+                          ? "text-error"
+                          : "text-foreground"
+                      }`}
+                    >
+                      {label}
+                    </Menu.Item>
+                  ))}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        )}
       </div>
-      {actions.length > 0 && (
-        <Menu.Root>
-          <Menu.Trigger className={buttonStyles.ghost} aria-label={`Manage ${user.email}`}>
-            <MoreHorizontal size={16} aria-hidden="true" />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner align="end" sideOffset={6} className="z-50">
-              <Menu.Popup className="bg-panel border-border shadow-card w-56 rounded-lg border p-1.5">
-                {actions.map(({ action, label }) => (
-                  <Menu.Item
-                    key={action}
-                    onClick={() => onAction(action)}
-                    className={`data-[highlighted]:bg-muted flex h-9 cursor-default items-center rounded-sm px-3 text-[13px] outline-none ${
-                      action === "disable" || action === "reset" ? "text-error" : "text-foreground"
-                    }`}
-                  >
-                    {label}
-                  </Menu.Item>
-                ))}
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
-      )}
     </li>
   );
 }
@@ -296,25 +320,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="flex min-w-0 gap-2">
       <dt className="text-faint shrink-0">{label}</dt>
-      <dd className="truncate">{children}</dd>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
-  );
-}
-
-const BADGE_TONES = {
-  sage: "border-sage-line bg-sage-wash text-sage",
-  error: "border-error/40 bg-error-wash text-error",
-  warning: "border-warning/40 bg-warning-wash text-warning",
-  muted: "border-border bg-muted text-muted-foreground",
-} as const;
-
-function Badge({ tone, children }: { tone: keyof typeof BADGE_TONES; children: React.ReactNode }) {
-  return (
-    <span
-      className={`rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold ${BADGE_TONES[tone]}`}
-    >
-      {children}
-    </span>
   );
 }
 
