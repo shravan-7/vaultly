@@ -36,6 +36,7 @@ export const shareService = {
   async list(params: {
     secretId?: string | undefined;
     status?: ShareStatusFilter;
+    search?: string | undefined;
     page?: number;
   }): Promise<{ links: ShareLink[]; meta: PageMeta }> {
     const response = await apiClient.get<ApiResponse<ShareLink[]> & { meta: PageMeta }>(

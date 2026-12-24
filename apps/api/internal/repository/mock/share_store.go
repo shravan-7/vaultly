@@ -3,6 +3,7 @@ package mock
 import (
 	"context"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -183,14 +184,14 @@ func (s *ShareLinkStore) ClaimOpenedNotice(_ context.Context, linkID uuid.UUID) 
 	return &service.ShareOpenedNotice{CreatorEmail: s.emails[linkID], SecretLabel: s.enrich(l).SecretLabel}, nil
 }
 
-func (s *ShareLinkStore) List(_ context.Context, workspaceID, _ uuid.UUID, secretID, createdBy *uuid.UUID, status service.ShareStatusFilter, limit, offset int) (service.ShareLinkPage, error) {
+func (s *ShareLinkStore) List(_ context.Context, workspaceID, _ uuid.UUID, secretID, createdBy *uuid.UUID, status service.ShareStatusFilter, search string, limit, offset int) (service.ShareLinkPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var all []service.ShareLink
 	for _, l := range s.links {
 		e := s.enrich(l)
 		trashed := s.secrets.isTrashed(e.SecretID)
-		if e.WorkspaceID != workspaceID || (secretID != nil && e.SecretID != *secretID) || (createdBy != nil && e.CreatedBy != *createdBy) || trashed {
+		if e.WorkspaceID != workspaceID || (secretID != nil && e.SecretID != *secretID) || (createdBy != nil && e.CreatedBy != *createdBy) || trashed || !strings.Contains(e.SecretLabel, search) {
 			continue
 		}
 		if status != service.ShareStatusAll && string(e.State(time.Now())) != string(status) {

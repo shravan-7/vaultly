@@ -3,26 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
-import { ConfirmDialog, LoadError, buttonStyles, toast } from "@/components/app";
+import { ConfirmDialog, LoadError, Mark, buttonStyles, toast } from "@/components/app";
 import { ShowMore } from "@/components/app/show-more";
-import { formatDateTime, relativeDays } from "@/lib/format";
+import { count, formatDateTime, relativeDays } from "@/lib/format";
 import { useRevokeShareLink, useShareLinks } from "@/lib/shares/hooks";
-import type { ShareLink, ShareState, ShareStatusFilter } from "@/types";
+import type { ShareLink, ShareStatusFilter } from "@/types";
+import { SHARE_STATE } from "./share-state";
 import { ShareLinkSheet } from "./share-link-sheet";
 import { Loading } from "@/components/app/loading";
 
-const STATE_STYLE: Record<ShareState, string> = {
-  active: "text-sage",
-  expired: "text-faint",
-  exhausted: "text-faint",
-  revoked: "text-error",
-  locked: "text-error",
-};
-
-/** "3 / 5 views", or "3 views" when the link has no limit. */
+/** "3 of 5 views", or "3 views" when the link has no limit. */
 export function viewsLabel(l: Pick<ShareLink, "viewCount" | "maxViews">): string {
-  const unit = l.viewCount === 1 && l.maxViews === null ? "view" : "views";
-  return l.maxViews !== null ? `${l.viewCount} / ${l.maxViews} ${unit}` : `${l.viewCount} ${unit}`;
+  return l.maxViews !== null
+    ? `${l.viewCount} of ${count(l.maxViews, "view")}`
+    : count(l.viewCount, "view");
 }
 
 /**
@@ -32,17 +26,21 @@ export function viewsLabel(l: Pick<ShareLink, "viewCount" | "maxViews">): string
 export function ShareLinkList({
   secretId,
   status = "active",
+  search = "",
   showSecret = false,
   emptyText,
 }: {
   secretId?: string;
   status?: ShareStatusFilter;
+  /** By the secret's name, or who made the link. */
+  search?: string;
   showSecret?: boolean;
   emptyText: string;
 }) {
   const query = useShareLinks({
     ...(secretId ? { secretId } : {}),
     status,
+    ...(search ? { search } : {}),
   });
   const revoke = useRevokeShareLink();
   const [revoking, setRevoking] = useState<ShareLink | null>(null);
@@ -73,11 +71,6 @@ export function ShareLinkList({
       >
         {links.map((l) => (
           <li key={l.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
-            <span
-              className={`w-16 shrink-0 font-mono text-[13px] lowercase tabular-nums ${STATE_STYLE[l.state]}`}
-            >
-              {l.state}
-            </span>
             <div className="min-w-0 flex-1 basis-56">
               {showSecret && (
                 <Link
@@ -87,13 +80,17 @@ export function ShareLinkList({
                   {l.secretLabel}
                 </Link>
               )}
-              <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
-                v{l.versionNumber} · {viewsLabel(l)} ·{" "}
-                {l.lastViewedAt ? `last viewed ${formatDateTime(l.lastViewedAt)}` : "never viewed"}{" "}
-                ·{" "}
+              <p className="text-muted-foreground mt-0.5 text-[13px]">
+                Version {l.versionNumber}
+                {l.creatorEmail && ` · by ${l.creatorName || l.creatorEmail}`} · made{" "}
+                {formatDateTime(l.createdAt)}
+              </p>
+              <p className="text-muted-foreground mt-0.5 text-[13px]">
+                {viewsLabel(l)}
+                {l.lastViewedAt && `, the last ${formatDateTime(l.lastViewedAt)}`} ·{" "}
                 {l.state === "active"
                   ? `expires ${relativeDays(l.expiresAt)}`
-                  : formatDateTime(l.expiresAt)}
+                  : `expiry ${formatDateTime(l.expiresAt)}`}
                 {l.passwordProtected && (
                   <span className="ml-2 inline-flex items-center gap-1">
                     <LockKeyhole size={11} strokeWidth={1.75} aria-hidden="true" />
@@ -101,10 +98,8 @@ export function ShareLinkList({
                   </span>
                 )}
               </p>
-              <p className="text-faint font-mono text-[13px] tabular-nums">
-                created {formatDateTime(l.createdAt)}
-              </p>
             </div>
+            <Mark tone={SHARE_STATE[l.state].tone}>{SHARE_STATE[l.state].label}</Mark>
             <button
               type="button"
               className={buttonStyles.ghost}

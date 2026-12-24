@@ -20,6 +20,9 @@ export interface ShareLink {
   expiresAt: string;
   revokedAt: string | null;
   createdBy: string;
+  /** Who made it, in the list. */
+  creatorName?: string;
+  creatorEmail?: string;
   createdAt: string;
   lastViewedAt: string | null;
   /** The creator is emailed when the link is opened. */

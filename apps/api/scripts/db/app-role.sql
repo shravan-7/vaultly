@@ -138,6 +138,10 @@ BEGIN
     IF to_regprocedure('public.purge_deleted_vaults(interval, integer)') IS NOT NULL THEN
         GRANT EXECUTE ON FUNCTION public.purge_deleted_vaults(interval, integer) TO vaultly_app;
     END IF;
+    -- And for named ones, again only after a day in the trash (ADR-098).
+    IF to_regprocedure('public.delete_from_trash(uuid, uuid[], uuid[], uuid, inet, text)') IS NOT NULL THEN
+        GRANT EXECUTE ON FUNCTION public.delete_from_trash(uuid, uuid[], uuid[], uuid, inet, text) TO vaultly_app;
+    END IF;
 END $$;
 
 -- The audit log's retention (Slice 10.4, ADR-076): the app can't delete an

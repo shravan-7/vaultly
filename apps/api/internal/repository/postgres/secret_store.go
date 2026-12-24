@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -248,6 +249,7 @@ func (s *secretStore) Search(ctx context.Context, workspaceID, viewerID uuid.UUI
 		Environments:  lf.environments,
 		Statuses:      lf.statuses,
 		ExpiringOnly:  f.ExpiringOnly,
+		ExpiringDays:  clampInt32(cmp.Or(f.ExpiringDays, int(service.SecretExpiryWarnWindow/(24*time.Hour)))),
 		Tags:          lf.tags,
 		TagAny:        f.TagAny,
 		Search:        lf.search,

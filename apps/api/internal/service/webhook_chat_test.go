@@ -134,7 +134,7 @@ func TestNewChatMessage(t *testing.T) {
 
 	d = chatDelivery(AuditSecretPurged, ResourceSecret, "Old key", map[string]any{"vaultId": "v1"})
 	d.Entry.ActorEmail = systemActor
-	assert.Equal(t, "Vaultly deleted the secret Old key for good, after its time in the trash", text(d))
+	assert.Equal(t, "Vaultly deleted the secret Old key for good", text(d))
 	assert.Empty(t, newChatMessage(d, web).Link, "nothing left to open")
 
 	d = chatDelivery(AuditShareLinkViewed, ResourceShareLink, "Prod DB", nil)

@@ -15,8 +15,22 @@ export interface TrashItem {
   restore: () => Promise<unknown>;
 }
 
+/** Ticking them, to restore or delete several at once. */
+export interface TrashPick {
+  ticked: ReadonlySet<string>;
+  onTick: (id: string) => void;
+}
+
 /** Deleted things, each with when it goes for good and a way back. */
-export function TrashList({ items, label }: { items: TrashItem[]; label: string }) {
+export function TrashList({
+  items,
+  label,
+  pick,
+}: {
+  items: TrashItem[];
+  label: string;
+  pick?: TrashPick;
+}) {
   const days = useTrashDays();
   const onRestore = async (item: TrashItem) => {
     try {
@@ -33,6 +47,14 @@ export function TrashList({ items, label }: { items: TrashItem[]; label: string 
     >
       {items.map((item) => (
         <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          {pick && (
+            <input
+              type="checkbox"
+              aria-label={`Select ${item.name}`}
+              checked={pick.ticked.has(item.id)}
+              onChange={() => pick.onTick(item.id)}
+            />
+          )}
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-foreground truncate text-[14px] font-medium">{item.name}</p>
             <p className="text-muted-foreground mt-0.5 text-[13px]">

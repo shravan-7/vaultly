@@ -24,7 +24,7 @@ const HeaderShareUnlock = "X-Share-Unlock"
 // ShareService is the consumer-owned port for share links (Slice 1.8).
 type ShareService interface {
 	Create(ctx context.Context, ref service.SecretRef, userID uuid.UUID, in service.ShareInput) (service.CreatedShareLink, error)
-	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status service.ShareStatusFilter, limit, offset int) (service.ShareLinkPage, error)
+	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status service.ShareStatusFilter, search string, limit, offset int) (service.ShareLinkPage, error)
 	Detail(ctx context.Context, workspaceID, id uuid.UUID) (service.ShareLinkDetail, error)
 	Views(ctx context.Context, workspaceID, id uuid.UUID, cursor string, limit int) (service.ShareViewPage, error)
 	Revoke(ctx context.Context, workspaceID, id uuid.UUID) error
@@ -62,6 +62,8 @@ func toShareLinkResponse(l *service.ShareLink) dto.ShareLinkResponse {
 		State:             string(l.State(time.Now())),
 		ExpiresAt:         formatTime(l.ExpiresAt),
 		CreatedBy:         l.CreatedBy.String(),
+		CreatorName:       l.CreatorName,
+		CreatorEmail:      l.CreatorEmail,
 		CreatedAt:         formatTime(l.CreatedAt),
 		NotifyOnView:      l.NotifyOnView,
 	}
@@ -150,7 +152,7 @@ func (h *ShareHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := pagination.FromQuery(q)
-	page, err := h.shares.List(r.Context(), scope.ID, secretID, status, p.PerPage, p.Offset())
+	page, err := h.shares.List(r.Context(), scope.ID, secretID, status, q.Get("search"), p.PerPage, p.Offset())
 	if err != nil {
 		h.fail(w, err, "Failed to list share links.")
 		return

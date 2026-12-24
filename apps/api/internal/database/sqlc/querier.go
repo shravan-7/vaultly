@@ -184,6 +184,9 @@ type Querier interface {
 	DeleteAllSavedFiltersForUser(ctx context.Context, userID pgtype.UUID) error
 	DeleteAuditStreamed(ctx context.Context, ids []int64) error
 	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
+	// Deletes the named secrets and vaults for good, those a day in the trash, and
+	// counts them, through the owner's function (migration 000068, ADR-098).
+	DeleteFromTrash(ctx context.Context, arg DeleteFromTrashParams) (int32, error)
 	DeleteGroup(ctx context.Context, id pgtype.UUID) error
 	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
 	DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (int64, error)

@@ -1,6 +1,12 @@
 "use client";
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { useInstance } from "@/lib/instance";
 import { everyPage, nextPage } from "@/lib/every-page";
@@ -16,7 +22,11 @@ export function useShareLinksEnabled(): boolean {
 }
 
 /** Share links in the current workspace (or for one secret), a page at a time. */
-export function useShareLinks(params: { secretId?: string; status?: ShareStatusFilter }) {
+export function useShareLinks(params: {
+  secretId?: string;
+  status?: ShareStatusFilter;
+  search?: string;
+}) {
   const { current } = useCurrentWorkspace();
   return useInfiniteQuery({
     queryKey: workspaceScopedKey(current?.id, "share-links", params),
@@ -24,6 +34,7 @@ export function useShareLinks(params: { secretId?: string; status?: ShareStatusF
     initialPageParam: 1,
     getNextPageParam: ({ meta }) => nextPage(meta),
     enabled: !!current,
+    placeholderData: keepPreviousData,
   });
 }
 

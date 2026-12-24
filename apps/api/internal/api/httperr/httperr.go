@@ -397,6 +397,8 @@ func fromVaultError(err error) *apperrors.AppError {
 		return apperrors.New(apperrors.ErrVaultAccessDenied, "You don't have access to this vault.", http.StatusForbidden)
 	case errors.Is(err, service.ErrVaultGrantNotFound):
 		return apperrors.NotFound("That person has no access grant for this vault.")
+	case errors.Is(err, service.ErrTrashNotReady):
+		return apperrors.Conflict("Not all of these can be deleted for good yet. Each has to be in the trash for a day, and a vault's exports have to have ended.")
 	case errors.Is(err, service.ErrVaultGrantExists):
 		return apperrors.Conflict("That person already has access to this vault.").WithField("userId")
 	case errors.Is(err, service.ErrVaultGrantFullAccess):

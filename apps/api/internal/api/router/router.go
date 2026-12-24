@@ -68,6 +68,7 @@ type Handlers struct {
 	Workspace   *handler.WorkspaceHandler
 	Vault       *handler.VaultHandler
 	Access      *handler.VaultAccessHandler
+	Trash       *handler.TrashHandler
 	Requests    *handler.AccessRequestHandler
 	Secret      *handler.SecretHandler
 	Version     *handler.SecretVersionHandler
@@ -653,6 +654,9 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 	r.Get("/audit-logs/actors/{id}/secrets", h.Audit.KnownSecrets)
 	r.Post("/audit-logs/actors/{id}/secrets/{sid}/done", h.Audit.MarkChanged)
 	r.With(reverified).Get("/audit-logs/export", h.Audit.Export)
+
+	// Out of the trash for good, before the nightly purge (ADR-098).
+	r.With(reverified).Post("/trash/delete", h.Trash.Delete)
 
 	// Access review (Slice 3.4): the workspace's grants (owners and admins)
 	// and your own.

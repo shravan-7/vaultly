@@ -142,7 +142,7 @@ export const secretService = {
     cursor?: string,
     limit = 8,
     sort: SecretSort = "",
-    only: { vaultId?: string; favorites?: boolean } = {},
+    only: { vaultId?: string; favorites?: boolean; expiringDays?: number } = {},
   ): Promise<{ results: SecretSearchResult[]; nextCursor: string | null }> {
     const response = await apiClient.get<
       ApiResponse<SecretSearchResult[]> & { meta: { nextCursor: string; hasMore: boolean } }
@@ -151,6 +151,7 @@ export const secretService = {
         ...filterParams(filters, cursor, limit, sort),
         vaultId: only.vaultId || undefined,
         favorites: only.favorites || undefined,
+        expiringDays: only.expiringDays,
       },
     });
     return {

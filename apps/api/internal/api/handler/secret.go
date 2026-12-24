@@ -230,6 +230,14 @@ func (h *SecretHandler) Search(w http.ResponseWriter, r *http.Request) {
 		filter.VaultIDs = append(filter.VaultIDs, id)
 	}
 	filter.FavoritesOnly = r.URL.Query().Get("favorites") == "true"
+	if raw := r.URL.Query().Get("expiringDays"); raw != "" {
+		days, convErr := strconv.Atoi(raw)
+		if convErr != nil || days < 1 || days > service.SecretExpiringDaysMax {
+			response.Error(w, apperrors.ValidationError("expiringDays must be 1 to 366.", "expiringDays"))
+			return
+		}
+		filter.ExpiringOnly, filter.ExpiringDays = true, days
+	}
 	page, err := h.secrets.Search(r.Context(), scope.ID, &filter, limit)
 	if err != nil {
 		h.fail(w, err, "Failed to search secrets.", uuid.Nil)

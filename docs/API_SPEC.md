@@ -1739,6 +1739,22 @@ paged like `GET /vaults`.
 
 ---
 
+### POST /trash/delete
+
+**Role:** owner, admin (`trash_secrets` and `manage_vaults`, ADR-042) · needs re-verification (ADR-052)
+
+Deletes the named secrets and vaults from the trash for good, all or none, before the nightly purge would
+(ADR-098). A vault goes with its secrets.
+
+**Request body:** `{ "secretIds": ["uuid"], "vaultIds": ["uuid"] }`, at least one id, at most 100 of each.
+
+**Response `200`:** `{ "data": { "deleted": 2 } }`
+
+**Errors:** `conflict` (one isn't in the trash, has been there for less than 24 hours, or is a vault with an
+export that hasn't ended)
+
+---
+
 ### POST /vaults/:id/restore
 
 **Role:** owner, admin (`manage_vaults`, ADR-042)
@@ -2176,7 +2192,8 @@ Scoping follows `GET /tags`: vaults the caller can open (`can_open_vault`), not
 deleted vaults, and not the trash (unless `status=trashed`).
 
 Two more filters: `vaultId` (repeatable or comma-separated) keeps those vaults; one the caller can't open
-matches nothing. `favorites=true` keeps the caller's own favorites (ADR-091).
+matches nothing. `favorites=true` keeps the caller's own favorites (ADR-091). `expiringDays` (1–366) keeps
+active secrets that expire within that many days; `status=expiring` is the same with 7.
 
 ---
 
@@ -2877,9 +2894,10 @@ ADR-055) or `revoked`.
 
 **Query params:** `secretId` (one secret's links), `status` (`active` —
 default — `expired`, `revoked`, `exhausted`, `locked` or `all`; anything else is a 400),
+`search` (part of the secret's name, or of the name or email of who made the link),
 `page`, `perPage`
 
-Newest first. Items are the share link object from §9 without `token`/`path`
+Newest first. Items are the share link object from §9, with `creatorName` and `creatorEmail`, without `token`/`path`
 (the URL can't be reproduced). The status filter uses the same definition of
 `state` as the public page (Slice 5.1).
 

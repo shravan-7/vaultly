@@ -44,17 +44,24 @@ test("a secret says when it's due to change; Health lists what's worth changing"
   await expect(list).toContainText("Was due to change 10 days ago");
   await expect(list).toContainText("Same value as Backup relay");
   await expect(list).not.toContainText("Fine");
-  await page.getByRole("button", { name: "Weak (1)" }).click();
-  await expect(list.getByRole("link")).toHaveText(["Old router"]);
-  await page.getByRole("button", { name: "All (3)" }).click();
+  const weak = page.getByRole("button", { name: "1 Weak" });
+  await weak.click();
+  await expect(list.getByRole("listitem").filter({ has: page.getByRole("link") })).toHaveCount(1);
+  await expect(list.getByRole("link", { name: "Old router", exact: true })).toBeVisible();
+  await expect(list.getByRole("link", { name: "Change Old router" })).toHaveAttribute(
+    "href",
+    /\/edit$/,
+  );
+  await weak.click();
 
   // A new value settles it.
-  await list.getByRole("link", { name: "Mail relay" }).click();
+  await list.getByRole("link", { name: "Mail relay", exact: true }).click();
   await expect(page.getByText("Due to change on")).toBeVisible();
   await page.getByRole("link", { name: "Change it" }).click();
   await page.getByLabel("Password", { exact: true }).fill("bN5$xJ3cVg8t");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("change by")).toBeVisible();
   await page.goto("/secret-health");
-  await expect(list.getByRole("link")).toHaveText(["Old router"]);
+  await expect(list.getByRole("link", { name: "Old router", exact: true })).toBeVisible();
+  await expect(list).not.toContainText("Mail relay");
 });

@@ -236,7 +236,7 @@ func (s *shareStore) ClaimOpenedNotice(ctx context.Context, linkID uuid.UUID) (*
 	return &service.ShareOpenedNotice{CreatorEmail: r.CreatorEmail, SecretLabel: r.SecretLabel}, nil
 }
 
-func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, status service.ShareStatusFilter, limit, offset int) (service.ShareLinkPage, error) {
+func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, status service.ShareStatusFilter, search string, limit, offset int) (service.ShareLinkPage, error) {
 	var stateFilter pgtype.Text
 	if status != service.ShareStatusAll {
 		stateFilter = pgtype.Text{String: string(status), Valid: true}
@@ -247,6 +247,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, 
 		SecretID:    optUUID(secretID),
 		CreatedBy:   optUUID(createdBy),
 		Status:      stateFilter,
+		Search:      escapeLike(search),
 		UnlockCap:   service.ShareUnlockLifetimeMax,
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
@@ -265,6 +266,7 @@ func (s *shareStore) List(ctx context.Context, workspaceID, viewerID uuid.UUID, 
 			RevokedAt: optTime(r.RevokedAt), CreatedBy: uuid.UUID(r.CreatedBy.Bytes), CreatedAt: r.CreatedAt.Time,
 			LastViewedAt: optTime(r.LastViewedAt), NotifyOnView: r.NotifyOnView, FailedUnlocks: int(r.FailedUnlocks),
 			SecretLive: r.SecretLive, HasPassword: r.PasswordProtected,
+			CreatorName: r.CreatorName, CreatorEmail: r.CreatorEmail,
 		}
 		page.Total = int(r.TotalCount)
 	}

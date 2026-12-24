@@ -222,6 +222,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Workspace:      handler.NewWorkspaceHandler(svcs.workspaces, time.Duration(cfg.TrashRetentionDays)*24*time.Hour),
 		Vault:          handler.NewVaultHandler(svcs.vaults),
 		Access:         handler.NewVaultAccessHandler(svcs.vaultAccess),
+		Trash:          handler.NewTrashHandler(svcs.trash),
 		Requests:       handler.NewAccessRequestHandler(svcs.requests),
 		Secret:         secretHandler,
 		Version:        handler.NewSecretVersionHandler(svcs.secrets, secretHandler),
@@ -396,6 +397,7 @@ type services struct {
 	accounts       *service.AccountService
 	sessionList    *service.SessionListService
 	vaultAccess    *service.VaultAccessService
+	trash          *service.TrashService
 	requests       *service.AccessRequestService
 	twoFactor      *service.TwoFactorService
 	passkeys       *service.PasskeyService
@@ -557,7 +559,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour, Notifications: notifications,
 			Access: vaultAccess,
 		}),
-		members: members, vaultAccess: vaultAccess, secrets: secrets,
+		members: members, vaultAccess: vaultAccess, trash: service.NewTrashService(postgres.NewTrashDeleteStore(db), transactor), secrets: secrets,
 		accounts: service.NewAccountService(&service.AccountDeps{
 			Users: userStore, Accounts: postgres.NewAccountStore(db), Workspaces: workspaceStore, Members: members,
 			Links: shareLinks, Sessions: sessionRevoker, Emails: accountEmails, Hasher: newPasswordHasher(cfg),
