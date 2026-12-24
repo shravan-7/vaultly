@@ -9,7 +9,6 @@ import { Dialog } from "@base-ui/react/dialog";
 import {
   ArrowUpDown,
   Building2,
-  CalendarClock,
   CornerDownLeft,
   KeyRound,
   LogOut,
@@ -137,13 +136,6 @@ export function CommandPalette() {
         group: "Go to",
         icon: Building2,
         run: () => router.push("/workspaces"),
-      },
-      {
-        id: "/vaults/expiring",
-        label: "Expiring secrets",
-        group: "Go to",
-        icon: CalendarClock,
-        run: () => router.push("/vaults/expiring"),
       },
       ...SETTINGS_SECTIONS.filter((s) => !s.needs || allowed(s.needs)).map(
         ({ href, label, icon }) => ({

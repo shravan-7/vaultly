@@ -7,7 +7,7 @@ import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { passkeysSupported } from "@/lib/auth/webauthn";
 
 const fieldClass =
-  "font-mono tabular-nums placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+  "font-mono tabular-nums placeholder:text-faint border-field bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] tracking-[0.12em] transition-colors disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * TwoFactorStep - the second sign-in step (Slice 4.2)
@@ -125,7 +125,7 @@ export function TwoFactorStep({
         )}
       </p>
       {error && (
-        <p role="alert" className="text-error font-mono text-[13px] leading-relaxed tabular-nums">
+        <p role="alert" className="text-error text-[13px] leading-relaxed">
           {error}
         </p>
       )}
@@ -137,7 +137,7 @@ export function TwoFactorStep({
           disabled={busy}
           className={`inline-flex h-11 w-full items-center justify-center rounded-lg px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 ${
             hasCode
-              ? "border-border-subtle text-foreground hover:border-sage hover:bg-muted border"
+              ? "border-field text-foreground hover:border-sage hover:bg-muted border"
               : "bg-sage-pill text-sage-pill-foreground hover:bg-sage-pill-hover"
           }`}
         >
@@ -147,7 +147,7 @@ export function TwoFactorStep({
       {showCode && (
         <div>
           <label htmlFor="two-factor-code">
-            <span className="microcap block">
+            <span className="text-foreground block text-[13px] leading-snug font-medium">
               {useBackup ? "Backup code" : "Authentication code"}
             </span>
           </label>
@@ -181,7 +181,7 @@ export function TwoFactorStep({
           type="button"
           onClick={() => void sendCode()}
           disabled={wait > 0}
-          className="border-border-subtle text-foreground hover:border-sage hover:bg-muted inline-flex h-10 w-full items-center justify-center rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:opacity-50"
+          className="border-field text-foreground hover:border-sage hover:bg-muted inline-flex h-10 w-full items-center justify-center rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:opacity-50"
         >
           {wait > 0
             ? `Send another in ${wait}s`

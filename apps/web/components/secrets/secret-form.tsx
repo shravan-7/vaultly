@@ -17,9 +17,11 @@ import {
   PageHeader,
   buttonStyles,
   fieldErrorStyles,
+  codeFieldStyles,
   fieldStyles,
   labelStyles,
   toast,
+  legendStyles,
 } from "@/components/app";
 import { generateSecretValue } from "@/lib/secrets/generate";
 import { getErrorMessage } from "@/lib/api-errors";
@@ -148,7 +150,7 @@ function TypePicker({
             <button
               type="button"
               onClick={() => onPick(type)}
-              className="border-border hover:border-border hover:bg-muted flex w-full items-start gap-4 rounded-sm border p-4 text-left transition-colors"
+              className="border-border bg-card hover:border-border hover:bg-muted flex w-full items-start gap-4 rounded-xl border p-4 text-left transition-colors"
             >
               <span
                 aria-hidden="true"
@@ -272,8 +274,8 @@ function SecretFields({
         }
       />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
-        <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[13px]">About</legend>
+        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+          <legend className={legendStyles}>About</legend>
           <div>
             <label htmlFor="secret-label" className={labelStyles}>
               Label
@@ -416,8 +418,8 @@ function SecretFields({
           </div>
         </fieldset>
 
-        <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[13px]">Values · encrypted</legend>
+        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+          <legend className={legendStyles}>Values, encrypted</legend>
           {spec.fields.map((field) => (
             <ValueField
               key={field.name}
@@ -491,7 +493,7 @@ function CoveredValue({ label, errorId }: { label: string; errorId?: string | un
       aria-readonly="true"
       aria-invalid={errorId ? true : undefined}
       aria-describedby={errorId}
-      className={`${fieldStyles} text-faint pr-12 tracking-[0.2em]`}
+      className={`${codeFieldStyles} text-faint pr-12 tracking-[0.2em]`}
     >
       ••••••••
     </div>
@@ -557,7 +559,7 @@ export function ValueField({
       {field.multiline && field.sensitive ? (
         <div className="relative mt-2">
           {shown ? (
-            <textarea {...common} rows={8} className={`${fieldStyles} resize-y pr-12`} />
+            <textarea {...common} rows={8} className={`${codeFieldStyles} resize-y pr-12`} />
           ) : (
             <CoveredValue label={field.label} errorId={error ? `${id}-error` : undefined} />
           )}
@@ -571,13 +573,13 @@ export function ValueField({
           </button>
         </div>
       ) : field.multiline ? (
-        <textarea {...common} rows={3} className={`${fieldStyles} mt-2 resize-y`} />
+        <textarea {...common} rows={3} className={`${codeFieldStyles} mt-2 resize-y`} />
       ) : (
         <div className="relative mt-2">
           <input
             {...common}
             type={field.sensitive && !shown ? "password" : "text"}
-            className={`${fieldStyles} ${field.sensitive ? (onGenerated ? "pr-22" : "pr-12") : ""}`}
+            className={`${codeFieldStyles} ${field.sensitive ? (onGenerated ? "pr-22" : "pr-12") : ""}`}
           />
           {onGenerated && (
             <button
@@ -667,8 +669,8 @@ function CustomFieldsEditor({
   const full = fields.length >= SECRET_MAX_CUSTOM_FIELDS;
 
   return (
-    <fieldset className="border-border space-y-4 rounded-lg border p-5">
-      <legend className="microcap px-1.5 text-[13px]">Custom fields · encrypted</legend>
+    <fieldset className="border-border bg-card space-y-4 rounded-xl border p-5">
+      <legend className={legendStyles}>Custom fields, encrypted</legend>
       {fields.length === 0 && (
         <p className="text-faint text-[13px]">
           Anything this type doesn&apos;t have a place for: a PIN, a recovery code, an account
@@ -773,7 +775,7 @@ function CustomFieldRow({
         {masked ? (
           <CoveredValue label={`Custom field ${n} value`} />
         ) : (
-          <textarea {...valueProps} rows={1} className={`${fieldStyles} resize-y pr-12`} />
+          <textarea {...valueProps} rows={1} className={`${codeFieldStyles} resize-y pr-12`} />
         )}
         {hidden && (
           <button

@@ -11,6 +11,7 @@ import {
   fieldStyles,
   labelStyles,
   toast,
+  legendStyles,
 } from "@/components/app";
 import { RequirePermission } from "@/components/app/require-permission";
 import { VaultLoader } from "@/components/vaults/vault-loader";
@@ -207,8 +208,8 @@ function ImportForm({ vault }: { vault: Vault }) {
       />
 
       <div className="mt-8 space-y-8">
-        <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[13px]">File</legend>
+        <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+          <legend className={legendStyles}>File</legend>
           <div className="grid gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Format">
             {FORMATS.map((f) => (
               <RadioOption
@@ -308,7 +309,7 @@ function ImportForm({ vault }: { vault: Vault }) {
                 {planError}
               </p>
             ) : !plan ? (
-              <Loading className="border-border h-24 rounded-lg border" />
+              <Loading className="border-border bg-card h-24 rounded-xl border" />
             ) : needsMapping ? (
               <p className="text-muted-foreground text-[13px]">
                 Pick a type and the label column above to see what would be imported.
@@ -378,7 +379,7 @@ function PlanView({ plan }: { plan: ImportPlan }) {
         </table>
       )}
       {plan.problems.length > 0 && (
-        <div className="border-border rounded-lg border p-4">
+        <div className="border-border bg-card rounded-xl border p-4">
           <h3 className="text-foreground text-[13px] font-medium">
             {plan.problems.length} won&apos;t be imported
           </h3>
@@ -461,8 +462,8 @@ function ColumnMapping({
   );
 
   return (
-    <fieldset className="border-border space-y-5 rounded-lg border p-5">
-      <legend className="microcap px-1.5 text-[13px]">Columns</legend>
+    <fieldset className="border-border bg-card space-y-5 rounded-xl border p-5">
+      <legend className={legendStyles}>Columns</legend>
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="map-type" className={labelStyles}>

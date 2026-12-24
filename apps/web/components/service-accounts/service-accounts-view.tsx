@@ -62,8 +62,8 @@ function ServiceAccounts() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-muted-foreground max-w-xl text-[13.5px] leading-relaxed">
-          For scripts, CI jobs and servers: each reads only the vaults you grant it, with its own
-          tokens, and everything it does is in the audit log under its name.
+          Each reads only the vaults you grant it, with its own tokens, and everything it does is in
+          the audit log under its name.
         </p>
         <button type="button" className={buttonStyles.primary} onClick={() => setCreating(true)}>
           New service account
@@ -91,7 +91,7 @@ function ServiceAccounts() {
 
 function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
   return (
-    <section aria-labelledby="sa-heading" className="border-border rounded-sm border">
+    <section aria-labelledby="sa-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
         <h2 id="sa-heading" className="text-foreground text-[15px] font-semibold">
           Service accounts
@@ -106,7 +106,7 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
       >
         <table className="w-full min-w-[560px] text-left">
           <thead>
-            <tr className="border-border bg-panel border-b">
+            <tr className="border-border border-b">
               <th scope="col" className="microcap px-5 py-3 font-normal">
                 Name
               </th>

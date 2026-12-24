@@ -11,6 +11,8 @@ import {
   buttonStyles,
   fieldStyles,
   toast,
+  Person,
+  Mark,
 } from "@/components/app";
 import { useSession } from "@/lib/auth";
 import { getErrorMessage } from "@/lib/api-errors";
@@ -133,7 +135,7 @@ function MembersTable({
   };
 
   return (
-    <section aria-labelledby="members-heading" className="border-border rounded-sm border">
+    <section aria-labelledby="members-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-baseline justify-between gap-2 border-b px-5 py-4">
         <h2 id="members-heading" className="text-foreground text-[15px] font-semibold">
           Members of {workspace.name}
@@ -159,7 +161,7 @@ function MembersTable({
             a table that isn't displayed as one loses them. */}
         <table role="table" className="block w-full text-left sm:table">
           <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
-            <tr role="row" className="border-border bg-panel border-b">
+            <tr role="row" className="border-border border-b">
               <th role="columnheader" scope="col" className="microcap px-5 py-3 font-normal">
                 Member
               </th>
@@ -248,46 +250,42 @@ function MemberRow({
       className="border-border-subtle flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3.5 last:border-b-0 sm:table-row sm:p-0"
     >
       <td role="cell" className="w-full min-w-0 sm:w-auto sm:px-5 sm:py-3.5">
-        <div className="flex items-center gap-2.5">
-          <span className="text-foreground truncate text-[14px] font-medium">{name}</span>
-          {isYou && (
-            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums">
-              you
-            </span>
-          )}
-          {/* Who has two-factor on, for those who manage members (Slice 4.5). */}
-          {can(callerRole, "manage_members") && member.twoFactorEnabled && (
-            <span
-              title="Two-factor authentication is on"
-              aria-label="Two-factor authentication on"
-              className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums"
-            >
-              2FA
-            </span>
-          )}
-        </div>
-        <span className="text-faint mt-0.5 block font-mono text-[13px] break-all tabular-nums">
+        <Person
+          name={member.fullName}
+          email={member.email}
+          marks={
+            <>
+              {isYou && <Mark tone="sage">You</Mark>}
+              {/* Who has two-factor on, for those who manage members (Slice 4.5). */}
+              {can(callerRole, "manage_members") && member.twoFactorEnabled && (
+                <Mark label="Two-factor authentication on">2FA</Mark>
+              )}
+            </>
+          }
+        >
           {member.email}
-        </span>
-        {can(callerRole, "manage_vault_access") &&
-          (member.role === "member" || member.role === "viewer") && (
+        </Person>
+        <div className="pl-11">
+          {can(callerRole, "manage_vault_access") &&
+            (member.role === "member" || member.role === "viewer") && (
+              <Link
+                href={`/access?userId=${member.userId}`}
+                className="text-sage mt-1 mr-3 inline-block text-[13px] underline"
+                aria-label={`${name}'s vault access`}
+              >
+                Vault access
+              </Link>
+            )}
+          {can(callerRole, "view_audit") && !isYou && (
             <Link
-              href={`/access?userId=${member.userId}`}
+              href={knownSecretsHref(member.userId)}
               className="text-sage mt-1 mr-3 inline-block text-[13px] underline"
-              aria-label={`${name}'s vault access`}
+              aria-label={`Secrets ${name} knows`}
             >
-              Vault access
+              Secrets they know
             </Link>
           )}
-        {can(callerRole, "view_audit") && !isYou && (
-          <Link
-            href={knownSecretsHref(member.userId)}
-            className="text-sage mt-1 mr-3 inline-block text-[13px] underline"
-            aria-label={`Secrets ${name} knows`}
-          >
-            Secrets they know
-          </Link>
-        )}
+        </div>
       </td>
       <td role="cell" className="sm:px-5 sm:py-3.5">
         {manageable ? (
@@ -305,15 +303,7 @@ function MemberRow({
             ))}
           </select>
         ) : (
-          <span
-            className={`rounded-sm border px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums ${
-              member.role === "owner"
-                ? "border-sage-line bg-sage-wash text-sage"
-                : "border-border text-foreground"
-            }`}
-          >
-            {ROLE_LABEL[member.role]}
-          </span>
+          <Mark tone={member.role === "owner" ? "sage" : "quiet"}>{ROLE_LABEL[member.role]}</Mark>
         )}
       </td>
       <td

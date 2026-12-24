@@ -19,6 +19,7 @@ import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { accountService } from "@/services/account";
 import { ResendCooldownError } from "@/services/auth";
 import type { User } from "@/types";
+import { Appearance } from "./appearance";
 import { DeleteAccount } from "./delete-account";
 import { ResendVerification } from "./resend-verification";
 import { Loading } from "@/components/app/loading";
@@ -56,7 +57,10 @@ export function ProfileSettings() {
 
   return (
     <div className="space-y-8">
-      <section aria-labelledby="profile-identity" className="border-border rounded-sm border">
+      <section
+        aria-labelledby="profile-identity"
+        className="border-border bg-card rounded-xl border"
+      >
         <header className="border-border border-b px-5 py-4">
           <h2 id="profile-identity" className="text-foreground text-[15px] font-semibold">
             Identity
@@ -65,6 +69,7 @@ export function ProfileSettings() {
         <NameForm me={me} />
         <EmailSection me={me} />
       </section>
+      <Appearance />
       <DeleteAccount />
     </div>
   );

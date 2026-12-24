@@ -57,7 +57,7 @@ export default function ProviderSignInPage() {
 
   return (
     <div>
-      <div className="bg-card border-border-subtle rounded-lg border px-6 py-8 sm:px-8">
+      <div className="bg-card border-border rounded-xl border px-6 py-8 sm:px-8">
         <div className="mb-8">
           <Link
             href="/"
@@ -74,10 +74,7 @@ export default function ProviderSignInPage() {
 
         <div aria-live="polite">
           {phase.kind === "working" && (
-            <p
-              className="text-muted-foreground font-mono text-[13px] tabular-nums"
-              aria-busy="true"
-            >
+            <p className="text-muted-foreground text-[13px]" aria-busy="true">
               Signing you in…
             </p>
           )}
@@ -92,10 +89,7 @@ export default function ProviderSignInPage() {
           )}
           {phase.kind === "failed" && (
             <>
-              <p
-                role="alert"
-                className="text-error font-mono text-[13px] leading-relaxed tabular-nums"
-              >
+              <p role="alert" className="text-error text-[13px] leading-relaxed">
                 {phase.message}
               </p>
               <Link

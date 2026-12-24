@@ -41,7 +41,7 @@ export function VaultsView() {
   }, [creating, searchParams, router]);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <WorkspaceGate>
         {(workspace) => (
           <>
@@ -173,11 +173,11 @@ function VaultList({
       </div>
 
       {isPending ? (
-        <Loading className="border-border h-40 rounded-lg border" />
+        <Loading className="border-border bg-card h-40 rounded-xl border" />
       ) : isLoadingError ? (
         <LoadError what="vaults" onRetry={() => void refetch()} />
       ) : vaults.length === 0 ? (
-        <div className="text-muted-foreground border-border rounded-lg border px-5 py-8 text-center text-[14px]">
+        <div className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-8 text-center text-[14px]">
           <p>No vaults match &ldquo;{deferredSearch}&rdquo;.</p>
           <button
             type="button"
@@ -190,7 +190,7 @@ function VaultList({
       ) : (
         <ul
           aria-live="polite"
-          className={`border-border divide-border-subtle divide-y rounded-lg border transition-opacity ${
+          className={`border-border bg-card divide-border-subtle divide-y overflow-hidden rounded-xl border transition-opacity ${
             isFetching && !isPending ? "opacity-60" : ""
           }`}
         >
@@ -200,14 +200,14 @@ function VaultList({
                 // Opens the locked page, where access can be requested.
                 <Link
                   href={`/vaults/${vault.id}`}
-                  className="hover:bg-muted flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+                  className="hover:bg-muted flex items-center gap-4 px-4 py-4 -outline-offset-2 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
                 </Link>
               ) : (
                 <Link
                   href={`/vaults/${vault.id}`}
-                  className="hover:bg-muted group flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+                  className="hover:bg-muted group flex items-center gap-4 px-4 py-4 -outline-offset-2 transition-colors sm:px-5"
                 >
                   <VaultRowBody vault={vault} />
                 </Link>

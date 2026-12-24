@@ -38,7 +38,7 @@ colors:
   light-error: "#B0464E"
 typography:
   scale:
-    microcap: "11px"
+    microcap: "13px"
     data-sm: "12px"
     data: "12.5px"
     data-lg: "13px"
@@ -62,9 +62,7 @@ typography:
   microcap:
     fontFamily: "Inter, system-ui, sans-serif"
     fontWeight: 500
-    fontSize: "11px"
-    letterSpacing: "0.16em"
-    textTransform: uppercase
+    fontSize: "13px"
   data:
     fontFamily: "Geist Mono, ui-monospace, monospace"
     fontWeight: 400
@@ -72,7 +70,7 @@ typography:
     fontVariantNumeric: tabular-nums
 rounded:
   control: "8px"
-  card: "10px"
+  card: "12px"
   overlay: "12px"
   avatar-full: "9999px"
 spacing:
@@ -131,7 +129,7 @@ Dark is the default ground, but the app follows the OS preference: an inline scr
 
 ## Colors
 
-Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA (4.5:1) on its ground — including `faint`, which carries microcaps, times, and counters — and on the washes they sit over. `color-scheme` rides both classes, so native widgets (form controls, date pickers, scrollbars) follow the world. Focus outlines, text selection, and dialog scrims are tokens too: solid sage and a paper-wash selection on light, the pastel line and pastel fill on dark; scrims are a soft 35% ink on paper and 60% black on charcoal. Chrome's autofill yellow is overridden with the input token on both.
+Tokens live in `apps/web/app/globals.css` (`:root` light, `.dark` dark). Contrast is checked per theme: every text token passes AA (4.5:1) on its ground — including `faint`, which carries captions, times, and counters — and on the washes they sit over. `color-scheme` rides both classes, so native widgets (form controls, date pickers, scrollbars) follow the world. Focus outlines, text selection, and dialog scrims are tokens too: solid sage and a paper-wash selection on light, the pastel line and pastel fill on dark; scrims are a soft 35% ink on paper and 60% black on charcoal. Chrome's autofill yellow is overridden with the input token on both.
 
 ### The lead pastel — sage
 
@@ -165,24 +163,24 @@ One color per meaning, both themes: **success = sage** (the record color), **war
 **Display/Body Font:** Inter (`--font-inter`, via next/font)
 **Data Font:** Geist Mono (`--font-geist-mono`, via next/font)
 
-**Character:** a modern grotesk at calm weights (500/600 — never 700+) beside a workhorse mono for every measured fact. The **microcap** — Inter 500, 11px, 0.16em tracking, uppercase — is the system's quietest signature (labels, eyebrows, section kicks). 11px is the floor for functional text; sentence-case quiet lines start at 12px.
+**Character:** a modern grotesk at calm weights (500/600 — never 700+) beside a workhorse mono for measured facts and secret values. No small spaced capitals: labels are plain words in plain case. 12px is the floor, for marks beside a name; anything to be read is 13px or more.
 
 ### Hierarchy
 
 - **Display** (600, clamp to 3.6rem, −0.03em, balanced, ≤14ch): one per page.
 - **Headline** (600, clamp to 2.25rem, −0.02em, balanced, ≤20ch).
 - **Body** (400, 14–18px, line-height 1.6, muted-foreground): prose, ≤52ch.
-- **Microcap** (500, 11px, 0.16em, uppercase, faint): labels, eyebrows, status words. No kicker/eyebrow directly above an h1/h2 — a document-style label goes below the heading; body copy wraps with `text-wrap: pretty` so no word straggles.
+- **Label** (500, 13px, foreground): above a field, in sentence case. **Caption** (`.microcap`, 500, 13px, faint): column heads and small group names. No kicker directly above an h1/h2; body copy wraps with `text-wrap: pretty`.
 - **Data** (mono 400, 11–13px, tabular-nums): values, serials, times, counts, code.
 
 ### Named Rules
 
-**The Measured Mono Rule.** If it can be counted, timed, versioned, or pasted into a terminal, it is Geist Mono with tabular numerals. Prose in mono, or data in Inter, are violations.
+**The Measured Mono Rule.** Counts, times, versions, secret values, codes and keys are Geist Mono with tabular numerals. Names, choices, searches and messages are Inter, in fields and menus too (`fieldStyles`; `codeFieldStyles` for values, codes and addresses). Prose in mono is a violation.
 **The Calm Weight Rule.** Headings stop at 600; UI text at 500. Heavy weights shout, and this world whispers.
 
 ## Layout
 
-Console: a 256px (collapsible to 72px) sidebar — brand, search row, destinations, session at the foot — beside the working surface; the top bar spans the surface only (rail control, workspace pill, theme toggle). Content columns cap at ~5xl for working pages; page rhythm 20–32px padding. Rows are roomy (36px nav, 44–56px list rows) — the density is deliberately airy.
+Console: a 256px (collapsible to 72px) sidebar — brand, search row, destinations in groups, session at the foot — beside the working surface; the top bar spans the surface only (rail control, workspace pill, theme toggle). Content columns cap at 6xl for working pages, and a page for one thing may be narrower; page rhythm 20–32px padding. Rows are roomy (36px nav, 44–56px list rows) — the density is deliberately airy.
 
 ## Elevation & Depth
 
@@ -190,7 +188,7 @@ One shadow role: the soft lift (`--elev`: `0 14px 44px -18px` black at 55% dark 
 
 ## Shapes
 
-Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chips, rows), **10px** cards and list containers, **12px** overlays. Avatars and the mark are fully round (9999px) — the only round objects. No cut corners, no stamped rotations, no perforations.
+Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chips, rows), **12px** cards and list containers, **12px** overlays. Avatars and the mark are fully round (9999px) — the only round objects. No cut corners, no stamped rotations, no perforations.
 
 ## Motion
 
@@ -207,13 +205,20 @@ Crisp minimal radii, near-flat surfaces: **8px** controls (buttons, fields, chip
 
 ### Surfaces
 
-- **Cards** (`bg-card`): 10px radius, hairline border, flat. Lists divide rows with `border-subtle`.
+- **Cards** (`bg-card`): 12px radius, hairline border, flat, on every page. A list or a table is a card whose rows are split by `border-subtle`; its column heads have no fill of their own.
 - **Panels** (`bg-panel`): sidebar, top bar, popovers, inputs — one step off the ground.
-- **Inputs:** panel ground, hairline border, sage focus border, mono type.
+- **Inputs:** `--input` ground with a `--field` border, which shows on a white card, and a sage border in focus.
+- **Menus, checkboxes and radios** are the browser's own elements, styled in `globals.css`: they keep the keyboard, phones' own pickers and forced colors. Don't build one from divs.
 
 ### Long registries
 
 Two pagination dialects, chosen by volume, and no third: the **secrets** list (the high-volume registry) loads pages as the end scrolls into view; the **vaults** and other low-volume lists page behind a quiet **Show more** row. Both count honestly ("N of M") and both end with a word, not a spinner.
+
+### Shared pieces
+
+- **Tabs** (`tabBar`, `tabStyle`): a line under the chosen one. Which one is chosen lives in the address.
+- **Person:** initials and a name, with the address and what else matters under it. Never a bare email address when there's a name.
+- **Mark:** one small word beside a name ("You", "Production", "current"), on a wash of its tone.
 
 ### Signature components
 
@@ -221,7 +226,7 @@ Two pagination dialects, chosen by volume, and no third: the **secrets** list (t
 - **The dashboard card** (ADR-093): 12px radius, a 15px title, rows split by hairlines. Each row is a title with a detail under it, a mono status (amber soon, red late) and its buttons. The dashboard is 1360px wide at most, wider than other pages.
 - **The meter** (dashboard, Security): "7 of 9" in mono with a 6px sage bar under it and the gap in words. Never a score, and never color alone.
 - **The chart** (dashboard, Activity): one measure at a time, thin bars in `--bar` (3:1 on the card), hairlines at the top and half, mono labels. The line above reads out the day under the pointer. The numbers are in a table for screen readers.
-- **Status labels**: quiet mono or microcap words in the state's color (`expires in 3 days`, `revoked`, `waiting`).
+- **Status labels**: quiet mono words in the state's color (`expires in 3 days`, `revoked`, `waiting`).
 - **Vault badges** are identity, never state: six muted tones (indigo, lavender, rose, steel, umber, slate) — no green (sage owns it), no amber (warning owns it), no red (error owns it).
 - **Sage mark** (`public/logo.svg`, `.sage-avatar`): round pastel chip with the ink V; avatars reuse it for initials.
 
@@ -236,7 +241,7 @@ All rasters are self-authored: the mark is a hand-written SVG (`public/logo.svg`
 - **Do** express state as quiet text labels in the state's color — the words carry meaning, the color carries state.
 - **Do** keep data in Geist Mono with tabular numerals, prose in Inter, ≤52ch.
 - **Do** support both themes via semantic tokens only; never branch on `dark` in component code.
-- **Do** label all demonstration data as synthetic, in a visible microcap.
+- **Do** label all demonstration data as synthetic, in a visible caption.
 - **Do** let the reveal be the only motion, and keep it honest: countdown, self-seal, recorded.
 
 ### Don't:

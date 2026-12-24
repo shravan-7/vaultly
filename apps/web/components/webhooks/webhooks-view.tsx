@@ -43,8 +43,8 @@ function Webhooks() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-muted-foreground max-w-xl text-[13.5px] leading-relaxed">
-          Send this workspace&apos;s events to a chat channel or your own systems as they happen:
-          who did what, to what. A secret&apos;s value is never sent.
+          Events are sent as they happen: who did what, to what. A secret&apos;s value is never
+          sent.
         </p>
         <button type="button" className={buttonStyles.primary} onClick={() => setCreating(true)}>
           New webhook
@@ -75,11 +75,11 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
     <section
       tabIndex={0}
       aria-label="Webhooks"
-      className="border-border overflow-x-auto rounded-sm border"
+      className="border-border bg-card overflow-x-auto rounded-xl border"
     >
       <table className="w-full min-w-[560px] text-left">
         <thead>
-          <tr className="border-border bg-panel border-b">
+          <tr className="border-border border-b">
             {["Name", "Events", "State", "Last event"].map((h) => (
               <th key={h} scope="col" className="microcap px-5 py-3 font-normal">
                 {h}

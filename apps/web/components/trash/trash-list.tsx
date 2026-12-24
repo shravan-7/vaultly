@@ -29,7 +29,7 @@ export function TrashList({ items, label }: { items: TrashItem[]; label: string 
   return (
     <ul
       aria-label={label}
-      className="border-border divide-border-subtle divide-y rounded-sm border"
+      className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
     >
       {items.map((item) => (
         <li key={item.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">

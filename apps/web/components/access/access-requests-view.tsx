@@ -3,7 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Inbox } from "lucide-react";
-import { EmptyState, LoadError, PageHeader, buttonStyles, toast } from "@/components/app";
+import {
+  EmptyState,
+  LoadError,
+  PageHeader,
+  Person,
+  buttonStyles,
+  toast,
+  Mark,
+} from "@/components/app";
 import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { getErrorMessage } from "@/lib/api-errors";
@@ -24,7 +32,7 @@ import { ApproveDialog, RejectDialog, requesterName } from "./decide-dialogs";
  */
 export function AccessRequestsView() {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <WorkspaceGate>
         {(workspace) => (
           <>
@@ -50,7 +58,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
       </h2>
       <div className="mt-3">
         {queue.isPending ? (
-          <Loading className="border-border h-24 rounded-lg border" />
+          <Loading className="border-border bg-card h-24 rounded-xl border" />
         ) : queue.isLoadingError ? (
           <LoadError what="the requests" onRetry={() => void queue.refetch()} />
         ) : queue.data.length === 0 ? (
@@ -62,7 +70,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
         ) : (
           <>
             <ul
-              className="border-border divide-border-subtle divide-y rounded-lg border"
+              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
               aria-label="Pending requests"
             >
               {queue.data.map((r) => (
@@ -81,17 +89,22 @@ function PendingRow({ request: r }: { request: AccessRequest }) {
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
-      <div className="min-w-0 flex-1">
-        <p className="text-foreground text-[14px]">
-          <span className="font-medium">{requesterName(r)}</span>{" "}
-          <span className="text-muted-foreground">asks for</span>{" "}
-          <span className="font-medium">{r.vaultName}</span>
-        </p>
-        <p className="text-faint mt-0.5 font-mono text-[13px] tabular-nums">
+      <div className="min-w-0 flex-1 basis-56">
+        <Person
+          name={requesterName(r)}
+          email={r.requesterEmail}
+          marks={
+            <span className="text-muted-foreground truncate text-[14px]">
+              asks for <span className="text-foreground font-medium">{r.vaultName}</span>
+            </span>
+          }
+        >
           {r.requesterEmail} · {relativeDays(r.createdAt)}
-        </p>
+        </Person>
         {r.message && (
-          <p className="text-foreground mt-2 text-[13px] whitespace-pre-line">“{r.message}”</p>
+          <p className="text-foreground mt-2 pl-11 text-[13px] whitespace-pre-line">
+            “{r.message}”
+          </p>
         )}
       </div>
       <div className="flex shrink-0 gap-2">
@@ -144,11 +157,11 @@ function MyRequests() {
       </h2>
       <div className="mt-3">
         {mine.isPending ? (
-          <Loading className="border-border h-24 rounded-lg border" />
+          <Loading className="border-border bg-card h-24 rounded-xl border" />
         ) : mine.isLoadingError ? (
           <LoadError what="your requests" onRetry={() => void mine.refetch()} />
         ) : mine.data.length === 0 ? (
-          <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-[13.5px]">
             You haven&rsquo;t asked for any vaults yet. Any locked vault shows a{" "}
             <Link href="/vaults" className="text-sage underline">
               Request access
@@ -158,7 +171,7 @@ function MyRequests() {
         ) : (
           <>
             <ul
-              className="border-border divide-border-subtle divide-y rounded-lg border"
+              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
               aria-label="My requests"
             >
               {mine.data.map((r) => (
@@ -169,9 +182,13 @@ function MyRequests() {
                       {describeMine(r)} · asked {relativeDays(r.createdAt)}
                     </p>
                   </div>
-                  <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[13px] tracking-wide uppercase tabular-nums">
+                  <Mark
+                    tone={
+                      r.status === "approved" ? "sage" : r.status === "rejected" ? "error" : "quiet"
+                    }
+                  >
                     {STATUS_LABEL[r.status]}
-                  </span>
+                  </Mark>
                   {r.status === "pending" && (
                     <button
                       type="button"

@@ -12,6 +12,7 @@ import {
   fieldStyles,
   labelStyles,
   toast,
+  Person,
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
@@ -74,7 +75,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
   };
 
   return (
-    <section aria-labelledby="vault-access" className="border-border rounded-sm border">
+    <section aria-labelledby="vault-access" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
           <h2 id="vault-access" className="text-foreground text-[15px] font-semibold">
@@ -176,12 +177,11 @@ function AccessRow({
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-      <span className="min-w-0 flex-1 basis-56">
-        <span className="text-foreground block truncate text-[14px]">{name}</span>
-        <span className="text-faint block truncate text-[13px]">
+      <div className="min-w-0 flex-1 basis-56">
+        <Person name={name} email={email}>
           {email} · {role}
-        </span>
-      </span>
+        </Person>
+      </div>
       {children}
     </li>
   );

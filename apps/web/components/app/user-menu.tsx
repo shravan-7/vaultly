@@ -5,6 +5,7 @@ import { Menu } from "@base-ui/react/menu";
 import { ChevronsUpDown, Code2, LogOut, MonitorSmartphone } from "lucide-react";
 import { toast } from "@/components/app/toast";
 import { useSession } from "@/lib/auth";
+import { initialsFor } from "@/lib/initials";
 import { useSourceUrl } from "@/components/site-context";
 import { THEME_OPTIONS } from "@/components/app/theme-choice";
 import type { ThemeChoice } from "@/lib/theme-choice";
@@ -20,18 +21,6 @@ import { useThemeChoice } from "@/hooks/use-theme-choice";
  * includes "Sign out everywhere": every device signs in again, nothing is lost.
  * It also links to this instance's source, as the AGPL asks (§13, ADR-056).
  */
-
-function initialsFor(fullName: string, email: string) {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length > 0) {
-    return parts
-      .slice(0, 2)
-      .map((part) => part[0])
-      .join("")
-      .toUpperCase();
-  }
-  return (email[0] ?? "·").toUpperCase();
-}
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { user, logout, logoutEverywhere } = useSession();

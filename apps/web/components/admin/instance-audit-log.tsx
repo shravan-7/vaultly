@@ -86,7 +86,7 @@ export function InstanceAuditLog() {
         </p>
       </div>
       <ol
-        className="border-border divide-border divide-y rounded-sm border"
+        className="border-border bg-card divide-border divide-y rounded-xl border"
         aria-label="Instance audit log"
       >
         {entries.map((e) => (

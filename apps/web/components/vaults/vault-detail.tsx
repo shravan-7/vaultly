@@ -24,7 +24,7 @@ import { VaultSwatch } from "./vault-swatch";
  */
 export function VaultDetail({ vaultId }: { vaultId: string }) {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <Link
         href="/vaults"
         className="text-muted-foreground hover:text-foreground mb-6 inline-flex items-center gap-1.5 text-[13px] transition-colors"

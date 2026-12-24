@@ -228,7 +228,7 @@ function Log() {
 
       <div className="mt-6">
         {log.isPending ? (
-          <Loading className="border-border h-64 rounded-lg border" />
+          <Loading className="border-border bg-card h-64 rounded-xl border" />
         ) : log.isLoadingError ? (
           <LoadError what="the audit log" onRetry={() => void log.refetch()} />
         ) : entries.length === 0 ? (
@@ -246,11 +246,11 @@ function Log() {
             role="region"
             aria-label="Audit log, scrolls sideways"
             tabIndex={0}
-            className="border-border overflow-x-auto rounded-sm border"
+            className="border-border bg-card overflow-x-auto rounded-xl border"
           >
             <table className="w-full min-w-[860px] text-left" aria-label="Audit log entries">
               <thead>
-                <tr className="border-border bg-panel border-b">
+                <tr className="border-border border-b">
                   {["When", "Actor", "Action", "Resource", "Details", "From"].map((h) => (
                     <th key={h} scope="col" className="microcap px-4 py-3 font-normal">
                       {h}

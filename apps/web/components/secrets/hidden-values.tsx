@@ -54,7 +54,7 @@ export function HiddenValues({
   };
 
   return (
-    <dl className="border-border divide-border-subtle divide-y rounded-lg border">
+    <dl className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
       {spec.fields.map((field) => {
         const open = shown?.field === field.name;
         const label = field.oneTime ? ONE_TIME_CODE : field.label;

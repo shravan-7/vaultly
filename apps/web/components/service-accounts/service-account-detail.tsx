@@ -142,7 +142,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
 
       <section
         aria-labelledby="sa-access"
-        className="border-border space-y-4 rounded-sm border p-5"
+        className="border-border bg-card space-y-4 rounded-xl border p-5"
       >
         <h3 id="sa-access" className="text-foreground text-[15px] font-semibold">
           Access
@@ -177,7 +177,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
         </p>
       </section>
 
-      <section aria-labelledby="sa-tokens" className="border-border rounded-sm border">
+      <section aria-labelledby="sa-tokens" className="border-border bg-card rounded-xl border">
         <header className="border-border flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4">
           <h3 id="sa-tokens" className="text-foreground text-[15px] font-semibold">
             Tokens
@@ -249,7 +249,7 @@ function TokensTable({
     >
       <table className="w-full min-w-[560px] text-left">
         <thead>
-          <tr className="border-border bg-panel border-b">
+          <tr className="border-border border-b">
             <th scope="col" className="microcap px-5 py-3 font-normal">
               Token
             </th>

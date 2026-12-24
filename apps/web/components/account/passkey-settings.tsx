@@ -41,7 +41,7 @@ export function PasskeySettings() {
   const canAdd = available && supported;
 
   return (
-    <section aria-labelledby="passkeys" className="border-border rounded-sm border">
+    <section aria-labelledby="passkeys" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div className="min-w-0 flex-1">
           <h2 id="passkeys" className="text-foreground text-[15px] font-semibold">

@@ -131,7 +131,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
 
   return (
     <div className="space-y-8">
-      <section aria-labelledby="ws-general" className="border-border rounded-sm border">
+      <section aria-labelledby="ws-general" className="border-border bg-card rounded-xl border">
         <header className="border-border border-b px-5 py-4">
           <h2 id="ws-general" className="text-foreground text-[15px] font-semibold">
             General
@@ -214,7 +214,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
       )}
 
       {canLeave && (
-        <section aria-labelledby="ws-leave" className="border-border rounded-sm border">
+        <section aria-labelledby="ws-leave" className="border-border bg-card rounded-xl border">
           <header className="border-border border-b px-5 py-4">
             <h2 id="ws-leave" className="text-foreground text-[15px] font-semibold">
               Leave workspace

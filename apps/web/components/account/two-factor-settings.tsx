@@ -7,7 +7,13 @@ import { Copy, Download, ShieldCheck, ShieldOff } from "lucide-react";
 import { LoadError } from "@/components/app/load-error";
 import { Modal } from "@/components/app/modal";
 import { toast } from "@/components/app/toast";
-import { buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app/styles";
+import {
+  buttonStyles,
+  fieldErrorStyles,
+  codeFieldStyles,
+  fieldStyles,
+  labelStyles,
+} from "@/components/app/styles";
 import { ME_QUERY_KEY, TWO_FACTOR_KEY, useTwoFactorStatus } from "@/lib/account/hooks";
 import { adoptSession } from "@/lib/auth";
 import { useMe } from "@/lib/account/hooks";
@@ -47,7 +53,7 @@ export function TwoFactorSettings() {
   const close = () => setDialog(null);
 
   return (
-    <section aria-labelledby="two-factor" className="border-border rounded-sm border">
+    <section aria-labelledby="two-factor" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
           <h2 id="two-factor" className="text-foreground text-[15px] font-semibold">
@@ -304,7 +310,7 @@ function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
               value={code}
               onChange={(e) => setCode(e.target.value)}
               disabled={enable.isPending}
-              className={`${fieldStyles} mt-2`}
+              className={`${codeFieldStyles} mt-2`}
             />
           </div>
           {error && (
@@ -405,7 +411,7 @@ export function BackupCodes({ codes, onDone }: { codes: string[]; onDone: () => 
     <div className="space-y-4">
       <ul
         aria-label="Backup codes"
-        className="border-border grid grid-cols-2 gap-2 rounded-sm border p-4"
+        className="border-border bg-card grid grid-cols-2 gap-2 rounded-xl border p-4"
       >
         {codes.map((c) => (
           <li key={c} className="text-foreground font-mono text-[13px] tabular-nums">
@@ -570,7 +576,7 @@ function ConfirmCodeDialog({
               value={code}
               onChange={(e) => setCode(e.target.value)}
               disabled={action.isPending}
-              className={`${fieldStyles} mt-2`}
+              className={`${codeFieldStyles} mt-2`}
             />
             {canEmail && (
               <button
@@ -705,7 +711,7 @@ function EmailSetupDialog({ open, onClose }: { open: boolean; onClose: () => voi
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 disabled={enable.isPending}
-                className={`${fieldStyles} mt-2`}
+                className={`${codeFieldStyles} mt-2`}
               />
             </div>
           ) : (

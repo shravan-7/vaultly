@@ -161,7 +161,7 @@ export function AdminUsers() {
       )}
       {data && data.users.length > 0 && (
         <ul
-          className="border-border divide-border divide-y rounded-sm border"
+          className="border-border bg-card divide-border divide-y rounded-xl border"
           aria-label="Accounts"
         >
           {data.users.map((u) => (

@@ -40,7 +40,7 @@ export function ShareLinkSheet({ id, onClose }: { id: string | null; onClose: ()
       width="lg"
     >
       {isPending ? (
-        <Loading className="border-border h-24 rounded-lg border" />
+        <Loading className="border-border bg-card h-24 rounded-xl border" />
       ) : isLoadingError ? (
         <LoadError what="this share link" onRetry={() => void refetch()} />
       ) : (
@@ -96,7 +96,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
         ) : (
           <ul
             aria-label="View history"
-            className="border-border divide-border-subtle mt-2 divide-y rounded-lg border"
+            className="border-border bg-card divide-border-subtle mt-2 divide-y rounded-xl border"
           >
             {views.map((v) => (
               <li

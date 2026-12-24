@@ -198,6 +198,9 @@ nightly trash purge is much faster on a large instance.
 - Plainer words in the web app, and no small print under 12 px: "Recent
   activity", "hidden", and in the audit log "Vault access granted" (the code is in
   the tooltip).
+- Every page has the dashboard's look: white cards, plain labels, one kind of tab, menu and checkbox,
+  and people shown by name. The sidebar is in groups and has Expiring. Each settings page has its own
+  title, and Profile has the theme.
 - When email is your only second step, the code is sent as soon as you sign in.
 - A crashed page gives a reference to pass on to whoever runs the instance.
 - Development: `make setup` prepares a new checkout and `make dev` runs the

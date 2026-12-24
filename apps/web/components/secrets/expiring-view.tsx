@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { CalendarClock } from "lucide-react";
-import { EmptyState, LoadError, PageHeader, buttonStyles } from "@/components/app";
+import { EmptyState, LoadError, PageHeader, tabBar, tabStyle } from "@/components/app";
 import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { useUrlState } from "@/hooks/use-url-state";
 import { formatDate, relativeDays } from "@/lib/format";
 import { useSecretsByExpiry } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
@@ -16,11 +16,17 @@ const TABS = [
   { value: "expired", label: "Expired", empty: "Nothing has expired" },
 ] as const;
 
+type Status = (typeof TABS)[number]["value"];
+const parseStatus = (params: URLSearchParams): Status =>
+  params.get("status") === "expired" ? "expired" : "expiring";
+const serializeStatus = (status: Status) =>
+  new URLSearchParams(status === "expired" ? { status } : {});
+
 /** Secrets that expire soon or already have, across the vaults you can open. */
 export function ExpiringView() {
-  const [status, setStatus] = useState<(typeof TABS)[number]["value"]>("expiring");
+  const [status, setStatus] = useUrlState(parseStatus, serializeStatus);
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Expiring secrets"
         description="From every vault you can open, the next to expire first. Change the value where it's used, then here."
@@ -28,13 +34,13 @@ export function ExpiringView() {
       <WorkspaceGate>
         {() => (
           <>
-            <div role="group" aria-label="Which" className="mt-6 flex flex-wrap gap-2">
+            <div role="group" aria-label="Which" className={`${tabBar} mt-6`}>
               {TABS.map((t) => (
                 <button
                   key={t.value}
                   type="button"
                   aria-pressed={status === t.value}
-                  className={status === t.value ? buttonStyles.outline : buttonStyles.ghost}
+                  className={tabStyle(status === t.value)}
                   onClick={() => setStatus(t.value)}
                 >
                   {t.label}
@@ -49,10 +55,10 @@ export function ExpiringView() {
   );
 }
 
-function ExpiringList({ status }: { status: (typeof TABS)[number]["value"] }) {
+function ExpiringList({ status }: { status: Status }) {
   const query = useSecretsByExpiry(status);
   if (query.isPending) {
-    return <Loading className="border-border mt-6 h-40 rounded-lg border" />;
+    return <Loading className="border-border bg-card mt-6 h-40 rounded-xl border" />;
   }
   if (query.isLoadingError) {
     return (
@@ -77,7 +83,7 @@ function ExpiringList({ status }: { status: (typeof TABS)[number]["value"] }) {
     <div className="mt-6">
       <ul
         aria-label="Expiring secrets"
-        className="border-border divide-border-subtle divide-y rounded-lg border"
+        className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
       >
         {secrets.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-5">

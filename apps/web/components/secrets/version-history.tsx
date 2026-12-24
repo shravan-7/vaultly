@@ -10,6 +10,7 @@ import {
   fieldStyles,
   labelStyles,
   toast,
+  Mark,
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
@@ -174,15 +175,15 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
       </div>
 
       {isPending ? (
-        <Loading className="border-border h-24 rounded-lg border" />
+        <Loading className="border-border bg-card h-24 rounded-xl border" />
       ) : isLoadingError ? (
         <LoadError what="the version history" onRetry={() => void refetch()} />
       ) : versions.length === 0 ? (
-        <p className="text-muted-foreground border-border rounded-lg border px-5 py-4 text-[13.5px]">
+        <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-4 text-[13.5px]">
           No versions match.
         </p>
       ) : (
-        <ol className="border-border divide-border-subtle divide-y rounded-lg border">
+        <ol className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
           {versions.map((v) => (
             <li
               key={v.id}
@@ -213,11 +214,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     version={v}
                     canEdit={allowed("edit_secrets")}
                   />
-                  {v.isCurrent && (
-                    <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums">
-                      current
-                    </span>
-                  )}
+                  {v.isCurrent && <Mark tone="sage">current</Mark>}
                   {v.restoredFromVersionNumber !== null && (
                     <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
                       restored from v{v.restoredFromVersionNumber}
@@ -328,9 +325,7 @@ function RestorePreviewList({
                   {fieldLabel(secret, c.name, c.custom)}
                 </span>
                 {c.custom && <CustomMark />}
-                <span
-                  className={`rounded-sm border px-1.5 font-mono text-[12px] uppercase tabular-nums ${STATUS_STYLE[c.status]}`}
-                >
+                <span className={`rounded-sm border px-1.5 text-[12px] ${STATUS_STYLE[c.status]}`}>
                   {c.status}
                 </span>
               </li>
@@ -480,7 +475,7 @@ function CompareDialog({
           {error}
         </p>
       ) : !result ? (
-        <Loading className="border-border h-24 rounded-lg border" />
+        <Loading className="border-border bg-card h-24 rounded-xl border" />
       ) : (
         <div className="space-y-4">
           <table
@@ -513,7 +508,7 @@ function CompareDialog({
                   <Cell value={f.to} revealed={result.revealed} present={f.status !== "removed"} />
                   <td className="py-2 align-top">
                     <span
-                      className={`rounded-sm border px-1.5 font-mono text-[12px] uppercase tabular-nums ${STATUS_STYLE[f.status]}`}
+                      className={`rounded-sm border px-1.5 text-[12px] ${STATUS_STYLE[f.status]}`}
                     >
                       {f.status}
                     </span>
@@ -619,7 +614,7 @@ function ViewVersionDialog({
           note="Hidden again when this closes."
         />
       ) : (
-        <div className="border-border flex flex-col items-center gap-4 rounded-sm border px-6 py-10">
+        <div className="border-border bg-card flex flex-col items-center gap-4 rounded-xl border px-6 py-10">
           <p className="text-muted-foreground text-[14px]">
             This version&apos;s values are hidden.
           </p>

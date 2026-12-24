@@ -44,7 +44,7 @@ function VerificationWall({ email }: { email: string }) {
   return (
     <section
       aria-labelledby="verify-wall-title"
-      className="border-border mx-auto mt-10 max-w-md rounded-sm border px-6 py-8 text-center"
+      className="border-border bg-card mx-auto mt-10 max-w-md rounded-xl border px-6 py-8 text-center"
     >
       <MailCheck size={28} strokeWidth={1.5} className="text-sage mx-auto" aria-hidden="true" />
       <h1 id="verify-wall-title" className="text-foreground mt-4 text-[18px] font-semibold">
