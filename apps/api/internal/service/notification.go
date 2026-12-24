@@ -32,6 +32,8 @@ const (
 	NotifyAccessExpiring NotificationKind = "access_expiring"
 	// NotifySecretExpiring: a secret expires within a week.
 	NotifySecretExpiring NotificationKind = "secret_expiring"
+	// NotifySecretRotationDue: a secret's values should have changed by now.
+	NotifySecretRotationDue NotificationKind = "secret_rotation_due"
 	// NotifyWorkspaceInvited: an invitation, to an account that exists.
 	NotifyWorkspaceInvited NotificationKind = "workspace_invited"
 	// NotifyRoleChanged: the person's role in a workspace changed.
@@ -48,7 +50,7 @@ const (
 func NotificationKinds() []NotificationKind {
 	return []NotificationKind{
 		NotifyAccessRequested, NotifyAccessDecided, NotifyAccessExpiring, NotifySecretExpiring,
-		NotifyWorkspaceInvited, NotifyRoleChanged, NotifyWebhookDisabled, NotifyTwoFactorReset,
+		NotifySecretRotationDue, NotifyWorkspaceInvited, NotifyRoleChanged, NotifyWebhookDisabled, NotifyTwoFactorReset,
 	}
 }
 

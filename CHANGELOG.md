@@ -42,6 +42,10 @@ nightly trash purge is much faster on a large instance.
   as a list to change when they leave. A secret is ticked off once every secret value in it is
   new. One with nothing left to change can be marked done. It's offered when you remove someone, and from the audit log
   (`GET /audit-logs/actors/{id}/secrets`).
+- Say how often a secret should change. When it's due, whoever is warned of an expiry is reminded,
+  in the app and by email. Only a value it never had counts as a change (ADR-089).
+- **Health:** a page of the secrets whose values are overdue to change, over a year old, weak or used
+  twice, in the vaults you can open.
 - Move a secret to another vault, history and all, or copy it. An old link still finds a moved one.
   In a vault's list, tick several to move, copy, tag, extend, delete or restore them together
   (ADR-088).

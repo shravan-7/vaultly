@@ -552,6 +552,9 @@ CREATE TABLE secrets (
     deleted_at          TIMESTAMPTZ,                    -- set when trashed
     expiry_warned_at    TIMESTAMPTZ,                    -- 000028: the 7-day warning's claim; cleared when expires_at changes
     origin_id           UUID,                           -- 000058: the secret a copy was first made from (ADR-088); no FK, so it outlives it
+    rotate_every_days   INTEGER,                        -- 000059: how often its values should change (ADR-089); 1 to 3650
+    rotated_at          TIMESTAMPTZ NOT NULL DEFAULT now(), -- 000059: when a value was last one it never had before
+    rotation_warned_at  TIMESTAMPTZ,                    -- 000059: the reminder's claim; cleared when the values or interval change
 
     CONSTRAINT secrets_label_length_chk CHECK (char_length(btrim(label)) BETWEEN 1 AND 128),
     CONSTRAINT secrets_description_length_chk CHECK (char_length(description) <= 1000),

@@ -10,13 +10,15 @@ import (
 // type-specific values (DATABASE_SCHEMA §4.10); the service checks them
 // against the type's schema.
 type CreateSecretRequest struct {
-	Type           string            `json:"type" validate:"required"`
-	Label          string            `json:"label" validate:"required,max=128"`
-	Description    string            `json:"description" validate:"max=1000"`
-	Tags           []string          `json:"tags" validate:"max=20"`
-	EnvironmentTag string            `json:"environmentTag"`
-	ExpiresAt      *time.Time        `json:"expiresAt"`
-	Fields         map[string]string `json:"fields" validate:"required"`
+	Type           string     `json:"type" validate:"required"`
+	Label          string     `json:"label" validate:"required,max=128"`
+	Description    string     `json:"description" validate:"max=1000"`
+	Tags           []string   `json:"tags" validate:"max=20"`
+	EnvironmentTag string     `json:"environmentTag"`
+	ExpiresAt      *time.Time `json:"expiresAt"`
+	// RotateEveryDays is how often its values should change (ADR-089).
+	RotateEveryDays *int              `json:"rotateEveryDays"`
+	Fields          map[string]string `json:"fields" validate:"required"`
 	// CustomFields are named by the user, on any type (Slice 9.2).
 	CustomFields []CustomField `json:"customFields"`
 }
@@ -30,24 +32,26 @@ type CustomField struct {
 }
 
 // UpdateSecretRequest is the PATCH body: any subset. Omitted fields are
-// unchanged; `"expiresAt": null` clears the expiry. Fields, when present,
+// unchanged; `"expiresAt": null` clears the expiry, and
+// `"rotateEveryDays": null` the rotation. Fields, when present,
 // replace the values (a new version if they differ). CustomFields, when
 // present, replace the custom fields (`[]` removes them); absent or null
 // keeps them.
 type UpdateSecretRequest struct {
-	Label          *string           `json:"label" validate:"omitempty,max=128"`
-	Description    *string           `json:"description" validate:"omitempty,max=1000"`
-	Tags           *[]string         `json:"tags" validate:"omitempty,max=20"`
-	EnvironmentTag *string           `json:"environmentTag"`
-	ExpiresAt      OptionalTime      `json:"expiresAt"`
-	Fields         map[string]string `json:"fields"`
-	CustomFields   *[]CustomField    `json:"customFields"`
+	Label           *string           `json:"label" validate:"omitempty,max=128"`
+	Description     *string           `json:"description" validate:"omitempty,max=1000"`
+	Tags            *[]string         `json:"tags" validate:"omitempty,max=20"`
+	EnvironmentTag  *string           `json:"environmentTag"`
+	ExpiresAt       OptionalTime      `json:"expiresAt"`
+	RotateEveryDays OptionalInt       `json:"rotateEveryDays"`
+	Fields          map[string]string `json:"fields"`
+	CustomFields    *[]CustomField    `json:"customFields"`
 }
 
 // Empty reports whether the patch changes nothing.
 func (r *UpdateSecretRequest) Empty() bool {
 	return r.Label == nil && r.Description == nil && r.Tags == nil && r.EnvironmentTag == nil &&
-		!r.ExpiresAt.Set && r.Fields == nil && r.CustomFields == nil
+		!r.ExpiresAt.Set && !r.RotateEveryDays.Set && r.Fields == nil && r.CustomFields == nil
 }
 
 // OptionalTime tells an absent JSON field (Set false) from an explicit null
@@ -72,6 +76,18 @@ func (o *OptionalTime) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// OptionalInt is OptionalTime for a whole number.
+type OptionalInt struct {
+	Set   bool
+	Value *int
+}
+
+// UnmarshalJSON is only called when the key is present.
+func (o *OptionalInt) UnmarshalJSON(data []byte) error {
+	o.Set, o.Value = true, nil
+	return json.Unmarshal(data, &o.Value)
+}
+
 // SecretResponse is a secret on the wire. Fields and CustomFields are null
 // unless the request asked to reveal; list responses never carry them.
 type SecretResponse struct {
@@ -86,7 +102,12 @@ type SecretResponse struct {
 	Status         string   `json:"status"`
 	ExpiresAt      *string  `json:"expiresAt"`
 	// ExpiringSoon: active and expiring within 7 days (Slice 5.3).
-	ExpiringSoon         bool              `json:"expiringSoon"`
+	ExpiringSoon bool `json:"expiringSoon"`
+	// RotateEveryDays is how often its values should change; RotatedAt when
+	// one last did, and RotationDueAt when the next should (ADR-089).
+	RotateEveryDays      *int              `json:"rotateEveryDays"`
+	RotatedAt            string            `json:"rotatedAt"`
+	RotationDueAt        *string           `json:"rotationDueAt"`
 	CurrentVersionNumber int               `json:"currentVersionNumber"`
 	Fields               map[string]string `json:"fields"`
 	CustomFields         []CustomField     `json:"customFields"`
@@ -101,6 +122,24 @@ type SecretResponse struct {
 type SecretSearchResponse struct {
 	SecretResponse
 	VaultName string `json:"vaultName"`
+}
+
+// SecretHealthResponse is a secret with something wrong (ADR-089).
+type SecretHealthResponse struct {
+	SecretSearchResponse
+	Overdue bool `json:"overdue"`
+	Old     bool `json:"old"`
+	Weak    bool `json:"weak"`
+	// ReusedIn are the ids of other secrets with a value of this one, 20 at
+	// most, and ReusedCount how many have it.
+	ReusedIn    []string `json:"reusedIn"`
+	ReusedCount int      `json:"reusedCount"`
+}
+
+// SecretHealthMeta says how much was checked.
+type SecretHealthMeta struct {
+	Checked int `json:"checked"`
+	Total   int `json:"total"`
 }
 
 // ExtendSecretRequest is the POST .../secrets/{sid}/extend body.

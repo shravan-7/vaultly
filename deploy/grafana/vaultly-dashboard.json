@@ -618,7 +618,7 @@
       "id": 12,
       "type": "timeseries",
       "title": "Rate-limit refusals",
-      "description": "auth: sign-in and other public endpoints, per IP. user, token: per person and per service token. token-fail: refused tokens, per IP. streams: live updates. action: one action's own limit, such as wrong passwords or codes sent.",
+      "description": "auth: sign-in and other public endpoints, per IP. user, token: per person and per service token. token-fail: refused tokens, per IP. streams: live updates. health: checks of all secrets, per person. action: one action's own limit, such as wrong passwords or codes sent.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"

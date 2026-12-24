@@ -479,6 +479,9 @@ type Secret struct {
 	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt   pgtype.Timestamptz `json:"expiry_warned_at"`
 	OriginID         pgtype.UUID        `json:"origin_id"`
+	RotateEveryDays  pgtype.Int4        `json:"rotate_every_days"`
+	RotatedAt        pgtype.Timestamptz `json:"rotated_at"`
+	RotationWarnedAt pgtype.Timestamptz `json:"rotation_warned_at"`
 }
 
 type SecretVersion struct {

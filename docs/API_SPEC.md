@@ -837,6 +837,7 @@ None needs re-verification: signing sessions out only protects the account. Ever
 | `access_decided` | The requester | `vaultId`, `vaultName`, `requestId`, `decision` (`approved`, `rejected`), `reason`, `expiresAt` |
 | `access_expiring` | Whoever holds the grant | `vaultId`, `vaultName`, `expiresAt`, `ended` |
 | `secret_expiring` | Whoever is emailed about it | `vaultId`, `vaultName`, `secretId`, `expiresAt` |
+| `secret_rotation_due` | Whoever is emailed about it | `vaultId`, `vaultName`, `secretId`, `expiresAt` (when it was due) |
 | `workspace_invited` | The invitee, if an account has that address verified | `inviteId`, `role`, `personName`, `personEmail`, `expiresAt` |
 | `role_changed` | The person | `role`, `previousRole`, `personName`, `personEmail` |
 | `webhook_disabled` | The owner and admins | `webhookId`, `webhookName` |
@@ -2041,6 +2042,7 @@ All value fields are encrypted server-side before storage.
   "tags": ["billing"],
   "environmentTag": "production",
   "expiresAt": "2026-12-01T00:00:00Z",
+  "rotateEveryDays": 90,
   "fields": {
     "service": "Stripe",
     "key": "sk_live_...",
@@ -2050,6 +2052,11 @@ All value fields are encrypted server-side before storage.
   "customFields": [{ "name": "Account ID", "value": "acct_123", "hidden": false }]
 }
 ```
+
+`rotateEveryDays` (1 to 3650, or `null`) is how often the values should change
+(ADR-089). The secret then has a `rotationDueAt`, counted from `rotatedAt`: when
+one of its values was last one it never had before. When that passes, whoever is
+warned of an expiry is reminded, once, and `secret.rotation_due` is audited.
 
 **Response `201`:** the secret object, version 1, `fields: null`.
 
@@ -2085,7 +2092,7 @@ its metadata when one field was read.
 **Role:** owner, admin, member (`edit_secrets`, ADR-042)
 
 Any subset of `label`, `description`, `tags`, `environmentTag`, `expiresAt`
-(`null` clears it), `fields` and `customFields`. `fields` replaces the
+and `rotateEveryDays` (`null` clears either), `fields` and `customFields`. `fields` replaces the
 values and `customFields` the custom fields (`[]` removes them; absent or
 `null` keeps them): if the result differs from the current version, a new
 version is created (the type can't change).
@@ -2168,6 +2175,27 @@ for a copy, the new ones.
 
 **Errors:** `validation_error` (the message names the secret), `not_found` (one
 isn't in the vault any more), `vault_access_denied`
+
+---
+
+### GET /secrets/health
+
+**Role:** owner, admin, member (`reveal_secrets`) · **Header:** `X-Workspace-ID`
+
+The secrets in the vaults the caller can open with something wrong with their
+values, the longest unchanged first (ADR-089). Each is a secret with its
+`vaultName` and:
+
+| Field      | True, or not empty, when                                                      |
+| ---------- | ----------------------------------------------------------------------------- |
+| `overdue`  | Its `rotationDueAt` has passed                                                |
+| `old`      | It has no `rotateEveryDays` and its values are over a year old (not for notes) |
+| `weak`     | Its password (of a login or a database) is short or easy to guess             |
+| `reusedIn` | Other secrets have one of its values: the ids of 20 at most (not for env files and notes). `reusedCount` is how many |
+
+`meta.checked` is how many were checked, 5,000 at most, of `meta.total`. Values
+are compared in memory: none is answered, stored or logged. Each check is audited
+as `secret.health_checked`. Ten a minute per person (`429` past that).
 
 ---
 

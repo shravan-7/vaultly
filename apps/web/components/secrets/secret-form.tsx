@@ -46,9 +46,17 @@ interface FormValues {
   tags: string[];
   /** yyyy-mm-dd, or "" for no expiry. */
   expiresOn: string;
+  /** Days, as the select has them, or "" for no reminder. */
+  rotateEvery: string;
   fields: Record<string, string>;
   customFields: CustomField[];
 }
+
+const ROTATE_DAYS = [30, 60, 90, 180, 365];
+
+/** The usual ones, and the secret's own when it was set to another. */
+const rotateChoices = (own: number | null | undefined) =>
+  own && !ROTATE_DAYS.includes(own) ? [...ROTATE_DAYS, own].sort((a, b) => a - b) : ROTATE_DAYS;
 
 /**
  * SecretForm - create a secret (pick a type, then fill it) or edit one
@@ -193,6 +201,7 @@ function SecretFields({
       environmentTag: secret?.environmentTag ?? "other",
       tags: secret?.tags ?? [],
       expiresOn: toDateInput(secret?.expiresAt),
+      rotateEvery: secret?.rotateEveryDays?.toString() ?? "",
       fields: Object.fromEntries(spec.fields.map((f) => [f.name, secret?.fields?.[f.name] ?? ""])),
       customFields: secret?.customFields ?? [],
     },
@@ -219,6 +228,7 @@ function SecretFields({
       // Only send the expiry when it changed, so an unchanged past date on
       // an expired secret doesn't fail the "must be in the future" check.
       ...(expiryChanged ? { expiresAt } : {}),
+      rotateEveryDays: values.rotateEvery ? Number(values.rotateEvery) : null,
     };
     try {
       if (secret) {
@@ -372,6 +382,29 @@ function SecretFields({
                 At the end of that day it&apos;s marked expired. It stays readable.
               </p>
             )}
+          </div>
+          <div>
+            <label htmlFor="secret-rotate" className={labelStyles}>
+              Change every <span className="tracking-normal normal-case">(optional)</span>
+            </label>
+            <select
+              id="secret-rotate"
+              disabled={pending}
+              {...register("rotateEvery")}
+              aria-describedby="secret-rotate-hint"
+              className={`${fieldStyles} mt-2 w-auto!`}
+            >
+              <option value="">No reminder</option>
+              {rotateChoices(secret?.rotateEveryDays).map((days) => (
+                <option key={days} value={days}>
+                  {days === 365 ? "1 year" : `${days} days`}
+                </option>
+              ))}
+            </select>
+            <p id="secret-rotate-hint" className="text-faint mt-1.5 text-[13px]">
+              Counted from its last new value. When it&apos;s due, whoever looks after it is
+              reminded. It keeps working.
+            </p>
           </div>
         </fieldset>
 

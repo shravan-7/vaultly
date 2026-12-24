@@ -52,6 +52,8 @@ var chatPhrases = map[string]string{
 	AuditSecretPurged:           "deleted the secret {label} for good, after its time in the trash",
 	AuditSecretExpiryWarned:     "warned that the secret {label} is about to expire",
 	AuditSecretExpiryExtended:   "gave the secret {label} a later expiry",
+	AuditSecretHealthChecked:    "checked the health of the secrets they can open",
+	AuditSecretRotationDue:      "reminded people that the secret {label} is due to change",
 	AuditSecretMoved:            "moved the secret {label} to another vault",
 	AuditSecretCopied:           "copied the secret {label}",
 	AuditSecretMarkedChanged:    "marked the secret {label} as changed after someone left",

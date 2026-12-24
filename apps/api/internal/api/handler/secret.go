@@ -30,6 +30,7 @@ type SecretService interface {
 	Restore(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, error)
 	Extend(ctx context.Context, ref service.SecretRef, userID uuid.UUID, days int) (service.Secret, error)
 	Bulk(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *service.SecretBulk) ([]uuid.UUID, error)
+	Health(ctx context.Context, workspaceID uuid.UUID) (service.SecretHealthReport, error)
 	Find(ctx context.Context, workspaceID, secretID uuid.UUID) (service.Secret, error)
 	ExpiringSoon(ctx context.Context, workspaceID uuid.UUID, limit int) ([]service.ExpiringSecretSummary, error)
 	Search(ctx context.Context, workspaceID uuid.UUID, f *service.SecretFilter, limit int) (service.SecretSearchPage, error)
@@ -65,6 +66,9 @@ func toSecretResponse(s *service.Secret, fields service.SecretFields) dto.Secret
 		CreatedAt:            formatTime(s.CreatedAt),
 		UpdatedAt:            formatTime(s.UpdatedAt),
 		DeletedAt:            formatOptTime(s.DeletedAt),
+		RotateEveryDays:      s.RotateEveryDays,
+		RotatedAt:            formatTime(s.RotatedAt),
+		RotationDueAt:        formatOptTime(s.RotationDueAt()),
 	}
 	out.Fields, out.CustomFields = wireFields(fields)
 	if s.ExpiresAt != nil {
@@ -248,7 +252,7 @@ func (h *SecretHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	sec, err := h.secrets.Create(r.Context(), ref.WorkspaceID, ref.VaultID, userID, &service.SecretInput{
 		Type: service.SecretType(req.Type), Label: req.Label, Description: req.Description, Tags: req.Tags,
-		EnvironmentTag: service.EnvironmentTag(req.EnvironmentTag), ExpiresAt: req.ExpiresAt, Fields: req.Fields,
+		EnvironmentTag: service.EnvironmentTag(req.EnvironmentTag), ExpiresAt: req.ExpiresAt, RotateEveryDays: req.RotateEveryDays, Fields: req.Fields,
 		CustomFields: serviceCustomFields(req.CustomFields),
 	})
 	if err != nil {
@@ -326,7 +330,8 @@ func (h *SecretHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	in := &service.SecretUpdate{
 		Label: req.Label, Description: req.Description, EnvironmentTag: (*service.EnvironmentTag)(req.EnvironmentTag),
-		SetExpiresAt: req.ExpiresAt.Set, ExpiresAt: req.ExpiresAt.Value, Fields: req.Fields,
+		SetExpiresAt: req.ExpiresAt.Set, ExpiresAt: req.ExpiresAt.Value,
+		SetRotateEvery: req.RotateEveryDays.Set, RotateEveryDays: req.RotateEveryDays.Value, Fields: req.Fields,
 	}
 	if req.CustomFields != nil {
 		custom := serviceCustomFields(*req.CustomFields)
@@ -486,6 +491,32 @@ func (h *SecretHandler) Find(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
+}
+
+// Health handles GET /secrets/health: the secrets whose values are overdue,
+// old, weak or used twice (ADR-089).
+func (h *SecretHandler) Health(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	report, err := h.secrets.Health(r.Context(), scope.ID)
+	if err != nil {
+		h.fail(w, err, "Failed to check the secrets.", uuid.Nil)
+		return
+	}
+	out := make([]dto.SecretHealthResponse, len(report.Secrets))
+	for i := range report.Secrets {
+		s := &report.Secrets[i]
+		out[i] = dto.SecretHealthResponse{
+			SecretSearchResponse: dto.SecretSearchResponse{SecretResponse: toSecretResponse(&s.Secret, nil), VaultName: s.VaultName},
+			Overdue:              s.Overdue, Old: s.Old, Weak: s.Weak, ReusedIn: make([]string, len(s.ReusedIn)), ReusedCount: s.ReusedCount,
+		}
+		for j, id := range s.ReusedIn {
+			out[i].ReusedIn[j] = id.String()
+		}
+	}
+	response.SuccessWithMeta(w, http.StatusOK, out, dto.SecretHealthMeta{Checked: report.Checked, Total: report.Total})
 }
 
 // Expiring handles GET /secrets/expiring: the next secrets to expire across

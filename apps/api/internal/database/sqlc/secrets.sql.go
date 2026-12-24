@@ -80,6 +80,73 @@ func (q *Queries) ClaimSecretExpiryWarnings(ctx context.Context, batchSize int32
 	return items, nil
 }
 
+const claimSecretRotationReminders = `-- name: ClaimSecretRotationReminders :many
+WITH due AS (
+    SELECT s.id
+    FROM secrets s
+    JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+    JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
+    WHERE s.deleted_at IS NULL
+      AND s.rotation_warned_at IS NULL
+      AND s.rotate_every_days IS NOT NULL
+      AND s.rotated_at + make_interval(days => s.rotate_every_days) <= now()
+    ORDER BY s.rotated_at, s.id
+    LIMIT $1
+    FOR UPDATE OF s SKIP LOCKED
+)
+UPDATE secrets s
+SET rotation_warned_at = now()
+FROM due, vaults v, workspaces w
+WHERE s.id = due.id
+  AND v.id = s.vault_id
+  AND w.id = s.workspace_id
+RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.label,
+          (s.rotated_at + make_interval(days => s.rotate_every_days))::timestamptz AS due_at,
+          v.name AS vault_name, w.name AS workspace_name
+`
+
+type ClaimSecretRotationRemindersRow struct {
+	ID            pgtype.UUID        `json:"id"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	VaultID       pgtype.UUID        `json:"vault_id"`
+	CreatedBy     pgtype.UUID        `json:"created_by"`
+	Label         string             `json:"label"`
+	DueAt         pgtype.Timestamptz `json:"due_at"`
+	VaultName     string             `json:"vault_name"`
+	WorkspaceName string             `json:"workspace_name"`
+}
+
+// Live secrets whose values are older than they should be (ADR-089), marked
+// reminded of and returned: once until the values or the interval change.
+func (q *Queries) ClaimSecretRotationReminders(ctx context.Context, batchSize int32) ([]ClaimSecretRotationRemindersRow, error) {
+	rows, err := q.db.Query(ctx, claimSecretRotationReminders, batchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimSecretRotationRemindersRow{}
+	for rows.Next() {
+		var i ClaimSecretRotationRemindersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.VaultID,
+			&i.CreatedBy,
+			&i.Label,
+			&i.DueAt,
+			&i.VaultName,
+			&i.WorkspaceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countSecrets = `-- name: CountSecrets :one
 SELECT count(*)::int
 FROM secrets s
@@ -140,14 +207,15 @@ const createSecret = `-- name: CreateSecret :one
 
 INSERT INTO secrets (id, vault_id, workspace_id, type, label, description, tags,
                      environment_tag, current_version_id, expires_at, created_by,
-                     expiry_warned_at, origin_id)
+                     expiry_warned_at, origin_id, rotate_every_days, rotated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
         $8, $9, $10, $11,
         -- An expiry set less than 7 days away is warned of at once: whoever set
         -- it knows, and nobody is emailed straight away (Slice 5.3).
         CASE WHEN $10::timestamptz < now() + interval '7 days' THEN now() END,
-        $12)
-RETURNING id, vault_id, workspace_id, type, label, description, tags, environment_tag, current_version_id, expires_at, status, created_by, created_at, updated_at, deleted_at, expiry_warned_at, origin_id
+        $12, $13,
+        COALESCE($14::timestamptz, now()))
+RETURNING id, vault_id, workspace_id, type, label, description, tags, environment_tag, current_version_id, expires_at, status, created_by, created_at, updated_at, deleted_at, expiry_warned_at, origin_id, rotate_every_days, rotated_at, rotation_warned_at
 `
 
 type CreateSecretParams struct {
@@ -163,6 +231,8 @@ type CreateSecretParams struct {
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
 	CreatedBy        pgtype.UUID        `json:"created_by"`
 	OriginID         pgtype.UUID        `json:"origin_id"`
+	RotateEveryDays  pgtype.Int4        `json:"rotate_every_days"`
+	RotatedAt        pgtype.Timestamptz `json:"rotated_at"`
 }
 
 // Secret queries (Slice 1.4). Every query is scoped by vault_id AND
@@ -182,6 +252,8 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 		arg.ExpiresAt,
 		arg.CreatedBy,
 		arg.OriginID,
+		arg.RotateEveryDays,
+		arg.RotatedAt,
 	)
 	var i Secret
 	err := row.Scan(
@@ -202,6 +274,9 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 		&i.DeletedAt,
 		&i.ExpiryWarnedAt,
 		&i.OriginID,
+		&i.RotateEveryDays,
+		&i.RotatedAt,
+		&i.RotationWarnedAt,
 	)
 	return i, err
 }
@@ -332,7 +407,7 @@ func (q *Queries) GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSec
 }
 
 const getSecret = `-- name: GetSecret :one
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, cv.version_number AS current_version_number
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, s.rotate_every_days, s.rotated_at, s.rotation_warned_at, cv.version_number AS current_version_number
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
 WHERE s.id = $1
@@ -364,6 +439,9 @@ type GetSecretRow struct {
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
 	OriginID             pgtype.UUID        `json:"origin_id"`
+	RotateEveryDays      pgtype.Int4        `json:"rotate_every_days"`
+	RotatedAt            pgtype.Timestamptz `json:"rotated_at"`
+	RotationWarnedAt     pgtype.Timestamptz `json:"rotation_warned_at"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 }
 
@@ -389,6 +467,9 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 		&i.DeletedAt,
 		&i.ExpiryWarnedAt,
 		&i.OriginID,
+		&i.RotateEveryDays,
+		&i.RotatedAt,
+		&i.RotationWarnedAt,
 		&i.CurrentVersionNumber,
 	)
 	return i, err
@@ -736,7 +817,7 @@ func (q *Queries) ListSecretVersions(ctx context.Context, arg ListSecretVersions
 }
 
 const listSecrets = `-- name: ListSecrets :many
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, cv.version_number AS current_version_number, r.rank AS search_rank,
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, s.rotate_every_days, s.rotated_at, s.rotation_warned_at, cv.version_number AS current_version_number, r.rank AS search_rank,
        count(*) OVER () AS total_count
 FROM secrets s
 LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
@@ -827,6 +908,9 @@ type ListSecretsRow struct {
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
 	OriginID             pgtype.UUID        `json:"origin_id"`
+	RotateEveryDays      pgtype.Int4        `json:"rotate_every_days"`
+	RotatedAt            pgtype.Timestamptz `json:"rotated_at"`
+	RotationWarnedAt     pgtype.Timestamptz `json:"rotation_warned_at"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 	SearchRank           int32              `json:"search_rank"`
 	TotalCount           int64              `json:"total_count"`
@@ -881,8 +965,120 @@ func (q *Queries) ListSecrets(ctx context.Context, arg ListSecretsParams) ([]Lis
 			&i.DeletedAt,
 			&i.ExpiryWarnedAt,
 			&i.OriginID,
+			&i.RotateEveryDays,
+			&i.RotatedAt,
+			&i.RotationWarnedAt,
 			&i.CurrentVersionNumber,
 			&i.SearchRank,
+			&i.TotalCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSecretsForHealth = `-- name: ListSecretsForHealth :many
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, s.rotate_every_days, s.rotated_at, s.rotation_warned_at, cv.version_number AS current_version_number, cv.id AS version_id, cv.fields_enc,
+       v.name AS vault_name, count(*) OVER () AS total_count
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+JOIN secret_versions cv ON cv.id = s.current_version_id
+WHERE s.workspace_id = $1
+  AND s.deleted_at IS NULL
+  AND s.vault_id = ANY(ARRAY(
+      SELECT o.id FROM vaults o
+      WHERE o.workspace_id = $1 AND o.deleted_at IS NULL
+        AND can_open_vault(o.id, $2)))
+  AND ($3::uuid IS NULL
+       OR (s.rotated_at, s.id) > ($4::timestamptz, $3::uuid))
+ORDER BY s.rotated_at, s.id
+LIMIT $5
+`
+
+type ListSecretsForHealthParams struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	ViewerID    pgtype.UUID        `json:"viewer_id"`
+	AfterID     pgtype.UUID        `json:"after_id"`
+	AfterAt     pgtype.Timestamptz `json:"after_at"`
+	PageLimit   int32              `json:"page_limit"`
+}
+
+type ListSecretsForHealthRow struct {
+	ID                   pgtype.UUID        `json:"id"`
+	VaultID              pgtype.UUID        `json:"vault_id"`
+	WorkspaceID          pgtype.UUID        `json:"workspace_id"`
+	Type                 SecretType         `json:"type"`
+	Label                string             `json:"label"`
+	Description          string             `json:"description"`
+	Tags                 []string           `json:"tags"`
+	EnvironmentTag       EnvironmentTag     `json:"environment_tag"`
+	CurrentVersionID     pgtype.UUID        `json:"current_version_id"`
+	ExpiresAt            pgtype.Timestamptz `json:"expires_at"`
+	Status               SecretStatus       `json:"status"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	CreatedAt            pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt            pgtype.Timestamptz `json:"updated_at"`
+	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
+	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
+	OriginID             pgtype.UUID        `json:"origin_id"`
+	RotateEveryDays      pgtype.Int4        `json:"rotate_every_days"`
+	RotatedAt            pgtype.Timestamptz `json:"rotated_at"`
+	RotationWarnedAt     pgtype.Timestamptz `json:"rotation_warned_at"`
+	CurrentVersionNumber int32              `json:"current_version_number"`
+	VersionID            pgtype.UUID        `json:"version_id"`
+	FieldsEnc            string             `json:"fields_enc"`
+	VaultName            string             `json:"vault_name"`
+	TotalCount           int64              `json:"total_count"`
+}
+
+// Live secrets in the vaults the viewer can open, with their current values'
+// ciphertext, longest unchanged first (ADR-089), a batch after another.
+// total_count is of what's left, so all of them in the first batch.
+func (q *Queries) ListSecretsForHealth(ctx context.Context, arg ListSecretsForHealthParams) ([]ListSecretsForHealthRow, error) {
+	rows, err := q.db.Query(ctx, listSecretsForHealth,
+		arg.WorkspaceID,
+		arg.ViewerID,
+		arg.AfterID,
+		arg.AfterAt,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSecretsForHealthRow{}
+	for rows.Next() {
+		var i ListSecretsForHealthRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.WorkspaceID,
+			&i.Type,
+			&i.Label,
+			&i.Description,
+			&i.Tags,
+			&i.EnvironmentTag,
+			&i.CurrentVersionID,
+			&i.ExpiresAt,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+			&i.ExpiryWarnedAt,
+			&i.OriginID,
+			&i.RotateEveryDays,
+			&i.RotatedAt,
+			&i.RotationWarnedAt,
+			&i.CurrentVersionNumber,
+			&i.VersionID,
+			&i.FieldsEnc,
+			&i.VaultName,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err
@@ -1054,7 +1250,7 @@ func (q *Queries) RestoreSecret(ctx context.Context, arg RestoreSecretParams) (i
 }
 
 const searchWorkspaceSecrets = `-- name: SearchWorkspaceSecrets :many
-SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, cv.version_number AS current_version_number, r.rank AS search_rank,
+SELECT s.id, s.vault_id, s.workspace_id, s.type, s.label, s.description, s.tags, s.environment_tag, s.current_version_id, s.expires_at, s.status, s.created_by, s.created_at, s.updated_at, s.deleted_at, s.expiry_warned_at, s.origin_id, s.rotate_every_days, s.rotated_at, s.rotation_warned_at, cv.version_number AS current_version_number, r.rank AS search_rank,
        v.name AS vault_name
 FROM secrets s
 JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
@@ -1148,6 +1344,9 @@ type SearchWorkspaceSecretsRow struct {
 	DeletedAt            pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt       pgtype.Timestamptz `json:"expiry_warned_at"`
 	OriginID             pgtype.UUID        `json:"origin_id"`
+	RotateEveryDays      pgtype.Int4        `json:"rotate_every_days"`
+	RotatedAt            pgtype.Timestamptz `json:"rotated_at"`
+	RotationWarnedAt     pgtype.Timestamptz `json:"rotation_warned_at"`
 	CurrentVersionNumber pgtype.Int4        `json:"current_version_number"`
 	SearchRank           int32              `json:"search_rank"`
 	VaultName            string             `json:"vault_name"`
@@ -1201,6 +1400,9 @@ func (q *Queries) SearchWorkspaceSecrets(ctx context.Context, arg SearchWorkspac
 			&i.DeletedAt,
 			&i.ExpiryWarnedAt,
 			&i.OriginID,
+			&i.RotateEveryDays,
+			&i.RotatedAt,
+			&i.RotationWarnedAt,
 			&i.CurrentVersionNumber,
 			&i.SearchRank,
 			&i.VaultName,
@@ -1310,10 +1512,17 @@ SET label              = COALESCE($1, label),
     status             = CASE WHEN $6::bool AND status = 'expired'
                                    AND ($7 IS NULL OR $7 > now())
                               THEN 'active'::secret_status ELSE status END,
+    rotate_every_days  = CASE WHEN $8::bool THEN $9 ELSE rotate_every_days END,
+    rotated_at         = CASE WHEN $10::bool THEN now() ELSE rotated_at END,
+    -- New values, or another interval, get their own reminder.
+    rotation_warned_at = CASE WHEN $10::bool
+                                   OR ($8::bool
+                                       AND rotate_every_days IS DISTINCT FROM $9::int)
+                              THEN NULL ELSE rotation_warned_at END,
     updated_at         = now()
-WHERE id = $8
-  AND vault_id = $9
-  AND workspace_id = $10
+WHERE id = $11
+  AND vault_id = $12
+  AND workspace_id = $13
   AND deleted_at IS NULL
 `
 
@@ -1325,6 +1534,9 @@ type UpdateSecretParams struct {
 	CurrentVersionID pgtype.UUID        `json:"current_version_id"`
 	SetExpiresAt     bool               `json:"set_expires_at"`
 	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
+	SetRotateEvery   bool               `json:"set_rotate_every"`
+	RotateEveryDays  pgtype.Int4        `json:"rotate_every_days"`
+	Rotated          bool               `json:"rotated"`
 	ID               pgtype.UUID        `json:"id"`
 	VaultID          pgtype.UUID        `json:"vault_id"`
 	WorkspaceID      pgtype.UUID        `json:"workspace_id"`
@@ -1341,6 +1553,9 @@ func (q *Queries) UpdateSecret(ctx context.Context, arg UpdateSecretParams) erro
 		arg.CurrentVersionID,
 		arg.SetExpiresAt,
 		arg.ExpiresAt,
+		arg.SetRotateEvery,
+		arg.RotateEveryDays,
+		arg.Rotated,
 		arg.ID,
 		arg.VaultID,
 		arg.WorkspaceID,

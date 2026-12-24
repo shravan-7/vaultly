@@ -165,6 +165,23 @@ export function useBulkSecrets(vaultId: string) {
   });
 }
 
+/**
+ * Checked anew each time the page opens, and only then: the API decrypts every
+ * value for it and records that it was asked. Its key is apart from the other
+ * secrets', so a live update doesn't ask again.
+ */
+export function useSecretHealth(enabled: boolean) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "secret-health"),
+    queryFn: () => secretService.health(),
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    enabled: enabled && !!current,
+  });
+}
+
 /** Where a secret is now, for an address from before it was moved. */
 export function useFindSecret(id: string, enabled: boolean) {
   const { current } = useCurrentWorkspace();

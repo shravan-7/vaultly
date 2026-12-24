@@ -1,0 +1,174 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { HeartPulse } from "lucide-react";
+import { EmptyState, LoadError, PageHeader, buttonStyles } from "@/components/app";
+import { Loading } from "@/components/app/loading";
+import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { formatDate, relativeDays } from "@/lib/format";
+import { useSecretHealth } from "@/lib/secrets/hooks";
+import { secretTypeSpec } from "@/lib/secrets/types";
+import { useCan } from "@/lib/workspace/permissions";
+import type { SecretHealth } from "@/types";
+
+type Problem = "overdue" | "reused" | "weak" | "old";
+
+const PROBLEMS: { value: Problem; label: string; has: (s: SecretHealth) => boolean }[] = [
+  { value: "overdue", label: "Overdue to change", has: (s) => s.overdue },
+  { value: "reused", label: "Reused", has: (s) => s.reusedCount > 0 },
+  { value: "weak", label: "Weak", has: (s) => s.weak },
+  { value: "old", label: "Over a year old", has: (s) => s.old },
+];
+
+/** How many rows are drawn at first, and with each "Show more". */
+const PAGE = 50;
+
+/**
+ * HealthView - secrets whose values should change (ADR-089)
+ *
+ * The API checks the values and answers only with what's wrong, so nothing
+ * here reveals one. It covers the vaults the reader can open, and says so.
+ */
+export function HealthView() {
+  return (
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        title="Health"
+        description="Secrets worth changing, from every vault you can open. Change the value where it's used, then here."
+      />
+      <WorkspaceGate>{() => <HealthList />}</WorkspaceGate>
+    </div>
+  );
+}
+
+function HealthList() {
+  const allowed = useCan()("reveal_secrets");
+  const query = useSecretHealth(allowed);
+  const [only, setOnly] = useState<Problem | null>(null);
+  const [shown, setShown] = useState(PAGE);
+
+  if (!allowed) {
+    return (
+      <div className="mt-6">
+        <EmptyState
+          icon={HeartPulse}
+          title="Your role can't check values"
+          description="Members, admins and the owner can."
+        />
+      </div>
+    );
+  }
+  if (query.isPending) {
+    return <Loading className="border-border mt-6 h-40 rounded-lg border" />;
+  }
+  if (query.isLoadingError) {
+    return (
+      <div className="mt-6">
+        <LoadError what="the check" onRetry={() => void query.refetch()} />
+      </div>
+    );
+  }
+  const { secrets, checked, total } = query.data;
+  const counts = PROBLEMS.map((p) => ({ ...p, n: secrets.filter(p.has).length }));
+  // A kind that has emptied since it was picked shows everything again.
+  const picked = counts.find((p) => p.value === only && p.n > 0);
+  const rows = picked ? secrets.filter(picked.has) : secrets;
+  const labels = new Map(secrets.map((s) => [s.id, s.label]));
+
+  return (
+    <div className="mt-6 space-y-4">
+      <p className="text-muted-foreground text-[13.5px]" role="status">
+        {checked} secret{checked === 1 ? "" : "s"} checked
+        {total > checked && ` of ${total}, the longest unchanged first`}.
+      </p>
+      {secrets.length === 0 ? (
+        <EmptyState
+          icon={HeartPulse}
+          title={total === 0 ? "Nothing to check yet" : "Nothing needs changing"}
+          description="No value is overdue, reused, weak or over a year old. Set how often a secret should change when you edit it."
+        />
+      ) : (
+        <>
+          <div role="group" aria-label="Which" className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={!picked}
+              className={picked ? buttonStyles.ghost : buttonStyles.outline}
+              onClick={() => setOnly(null)}
+            >
+              All ({secrets.length})
+            </button>
+            {counts
+              .filter((p) => p.n > 0)
+              .map((p) => (
+                <button
+                  key={p.value}
+                  type="button"
+                  aria-pressed={picked?.value === p.value}
+                  className={picked?.value === p.value ? buttonStyles.outline : buttonStyles.ghost}
+                  onClick={() => setOnly(p.value)}
+                >
+                  {p.label} ({p.n})
+                </button>
+              ))}
+          </div>
+          <ul
+            aria-label="Secrets worth changing"
+            className="border-border divide-border-subtle divide-y rounded-lg border"
+          >
+            {rows.slice(0, shown).map((s) => (
+              <li
+                key={s.id}
+                className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-3 sm:px-5"
+              >
+                <div className="min-w-0 flex-1 basis-56">
+                  <Link
+                    href={`/vaults/${s.vaultId}/secrets/${s.id}`}
+                    className="text-foreground block truncate text-[14px] font-medium"
+                  >
+                    {s.label}
+                  </Link>
+                  <p className="text-muted-foreground mt-0.5 text-[13px]">
+                    {secretTypeSpec(s.type).label} in {s.vaultName} · last changed{" "}
+                    {formatDate(s.rotatedAt)}
+                  </p>
+                </div>
+                <ul className="text-warning space-y-0.5 text-[13px] sm:text-right">
+                  {problemsOf(s, labels).map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          {rows.length > shown && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                className={buttonStyles.ghost}
+                onClick={() => setShown(shown + PAGE)}
+              >
+                Show more
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** What's wrong with one, in words. */
+function problemsOf(s: SecretHealth, labels: Map<string, string>): string[] {
+  const out: string[] = [];
+  if (s.overdue && s.rotationDueAt) out.push(`Was due to change ${relativeDays(s.rotationDueAt)}`);
+  if (s.weak) out.push("Short or easy to guess");
+  if (s.reusedCount === 1) {
+    out.push(`Same value as ${labels.get(s.reusedIn[0] ?? "") ?? "another secret"}`);
+  } else if (s.reusedCount > 1) {
+    out.push(`Same value as ${s.reusedCount} others`);
+  }
+  if (s.old) out.push("Over a year old");
+  return out;
+}

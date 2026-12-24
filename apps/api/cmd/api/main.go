@@ -329,6 +329,7 @@ func newRateLimits(cfg *config.Config, rdb *database.Redis, log *zap.Logger) rou
 		Auth:          middleware.RateLimit(store, middleware.LimitAuth, cfg.RateLimitAuthRPM, time.Minute, log),
 		User:          middleware.UserRateLimit(store, middleware.LimitUser, cfg.RateLimitUserRPM, time.Minute, log),
 		Token:         middleware.ServiceTokenRateLimit(store, middleware.LimitToken, cfg.RateLimitTokenRPM, time.Minute, log),
+		Health:        middleware.UserRateLimit(store, middleware.LimitHealth, middleware.HealthChecksPerMinute, time.Minute, log),
 		TokenFailures: middleware.NewFailureBudget(store, middleware.LimitTokenFailures, cfg.RateLimitTokenFailRPM, time.Minute, log),
 	}
 }

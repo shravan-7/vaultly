@@ -93,6 +93,10 @@ func (s *SecretStore) Create(_ context.Context, rec *service.NewSecretRecord) (s
 		Label: rec.Label, Description: rec.Description, Tags: slices.Clone(rec.Tags),
 		EnvironmentTag: rec.EnvironmentTag, Status: service.SecretStatusActive,
 		ExpiresAt: rec.ExpiresAt, CreatedBy: rec.CreatedBy, CreatedAt: now, UpdatedAt: now,
+		RotateEveryDays: rec.RotateEveryDays, RotatedAt: time.Now(),
+	}
+	if rec.RotatedAt != nil {
+		sec.RotatedAt = *rec.RotatedAt
 	}
 	s.secrets[sec.ID] = sec
 	s.versions[sec.ID] = []service.SecretVersion{{
@@ -254,8 +258,48 @@ func (s *SecretStore) Update(_ context.Context, ref service.SecretRef, u *servic
 			sec.Status = service.SecretStatusActive
 		}
 	}
+	updateRotation(sec, u)
 	sec.UpdatedAt = time.Now()
 	return nil
+}
+
+func updateRotation(sec *service.Secret, u *service.SecretMetadataUpdate) {
+	if u.SetRotateEvery {
+		sec.RotateEveryDays = u.RotateEveryDays
+	}
+	if u.Rotated {
+		sec.RotatedAt = time.Now()
+	}
+}
+
+// ListForHealth lists the workspace's live secrets with their ciphertext. The
+// mock knows no vault access, so every vault counts as open.
+func (s *SecretStore) ListForHealth(_ context.Context, workspaceID, _ uuid.UUID, after *service.Secret, limit int) ([]service.SealedSecret, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []service.SealedSecret
+	for _, sec := range s.secrets {
+		if sec.WorkspaceID != workspaceID || sec.Status == service.SecretStatusTrashed {
+			continue
+		}
+		v := s.currentVersion(sec.ID)
+		out = append(out, service.SealedSecret{Secret: s.snapshot(sec), VersionID: v.ID, FieldsEnc: v.FieldsEnc})
+	}
+	slices.SortFunc(out, func(a, b service.SealedSecret) int { return a.RotatedAt.Compare(b.RotatedAt) })
+	if after != nil {
+		if at := slices.IndexFunc(out, func(x service.SealedSecret) bool { return x.ID == after.ID }); at >= 0 {
+			out = out[at+1:]
+		}
+	}
+	total := len(out)
+	return out[:min(limit, total)], total, nil
+}
+
+// SetRotatedAt backdates a secret's values (tests simulate time passing).
+func (s *SecretStore) SetRotatedAt(id uuid.UUID, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.secrets[id].RotatedAt = at
 }
 
 func (s *SecretStore) Trash(_ context.Context, ref service.SecretRef) (int, error) {

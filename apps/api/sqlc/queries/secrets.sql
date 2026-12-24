@@ -5,13 +5,14 @@
 -- name: CreateSecret :one
 INSERT INTO secrets (id, vault_id, workspace_id, type, label, description, tags,
                      environment_tag, current_version_id, expires_at, created_by,
-                     expiry_warned_at, origin_id)
+                     expiry_warned_at, origin_id, rotate_every_days, rotated_at)
 VALUES (@id, @vault_id, @workspace_id, @type, @label, @description, @tags::text[],
         @environment_tag, @current_version_id, sqlc.narg(expires_at), @created_by,
         -- An expiry set less than 7 days away is warned of at once: whoever set
         -- it knows, and nobody is emailed straight away (Slice 5.3).
         CASE WHEN sqlc.narg(expires_at)::timestamptz < now() + interval '7 days' THEN now() END,
-        sqlc.narg(origin_id))
+        sqlc.narg(origin_id), sqlc.narg(rotate_every_days),
+        COALESCE(sqlc.narg(rotated_at)::timestamptz, now()))
 RETURNING *;
 
 -- name: CreateSecretVersion :one
@@ -283,6 +284,13 @@ SET label              = COALESCE(sqlc.narg(label), label),
     status             = CASE WHEN @set_expires_at::bool AND status = 'expired'
                                    AND (sqlc.narg(expires_at) IS NULL OR sqlc.narg(expires_at) > now())
                               THEN 'active'::secret_status ELSE status END,
+    rotate_every_days  = CASE WHEN @set_rotate_every::bool THEN sqlc.narg(rotate_every_days) ELSE rotate_every_days END,
+    rotated_at         = CASE WHEN @rotated::bool THEN now() ELSE rotated_at END,
+    -- New values, or another interval, get their own reminder.
+    rotation_warned_at = CASE WHEN @rotated::bool
+                                   OR (@set_rotate_every::bool
+                                       AND rotate_every_days IS DISTINCT FROM sqlc.narg(rotate_every_days)::int)
+                              THEN NULL ELSE rotation_warned_at END,
     updated_at         = now()
 WHERE id = @id
   AND vault_id = @vault_id
@@ -406,6 +414,52 @@ WHERE s.id = due.id
   AND w.id = s.workspace_id
 RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.expires_at, s.label,
           v.name AS vault_name, w.name AS workspace_name;
+
+-- name: ClaimSecretRotationReminders :many
+-- Live secrets whose values are older than they should be (ADR-089), marked
+-- reminded of and returned: once until the values or the interval change.
+WITH due AS (
+    SELECT s.id
+    FROM secrets s
+    JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+    JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
+    WHERE s.deleted_at IS NULL
+      AND s.rotation_warned_at IS NULL
+      AND s.rotate_every_days IS NOT NULL
+      AND s.rotated_at + make_interval(days => s.rotate_every_days) <= now()
+    ORDER BY s.rotated_at, s.id
+    LIMIT @batch_size
+    FOR UPDATE OF s SKIP LOCKED
+)
+UPDATE secrets s
+SET rotation_warned_at = now()
+FROM due, vaults v, workspaces w
+WHERE s.id = due.id
+  AND v.id = s.vault_id
+  AND w.id = s.workspace_id
+RETURNING s.id, s.workspace_id, s.vault_id, s.created_by, s.label,
+          (s.rotated_at + make_interval(days => s.rotate_every_days))::timestamptz AS due_at,
+          v.name AS vault_name, w.name AS workspace_name;
+
+-- name: ListSecretsForHealth :many
+-- Live secrets in the vaults the viewer can open, with their current values'
+-- ciphertext, longest unchanged first (ADR-089), a batch after another.
+-- total_count is of what's left, so all of them in the first batch.
+SELECT s.*, cv.version_number AS current_version_number, cv.id AS version_id, cv.fields_enc,
+       v.name AS vault_name, count(*) OVER () AS total_count
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+JOIN secret_versions cv ON cv.id = s.current_version_id
+WHERE s.workspace_id = @workspace_id
+  AND s.deleted_at IS NULL
+  AND s.vault_id = ANY(ARRAY(
+      SELECT o.id FROM vaults o
+      WHERE o.workspace_id = @workspace_id AND o.deleted_at IS NULL
+        AND can_open_vault(o.id, @viewer_id)))
+  AND (sqlc.narg(after_id)::uuid IS NULL
+       OR (s.rotated_at, s.id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY s.rotated_at, s.id
+LIMIT @page_limit;
 
 -- name: ListSecretExpiryRecipients :many
 -- Who is told that a secret expires: the workspace's current owners and
