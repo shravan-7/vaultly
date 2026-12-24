@@ -73,7 +73,7 @@ test("an owner creates a service account whose token reads only what it's grante
   // /access has filled the same grantee list (one cache entry, one shape).
   await page.goto("/access");
   await expect(page.getByLabel("Who")).toContainText("CI deploy");
-  await page.goto(`/vaults/${vault}`);
+  await page.goto(`/vaults/${vault}?tab=access`);
   const panel = page.getByRole("region", { name: "Access" });
   await panel.getByRole("button", { name: "Grant access" }).click();
   const grant = page.getByRole("dialog");

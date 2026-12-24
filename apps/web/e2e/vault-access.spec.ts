@@ -44,6 +44,10 @@ test("an admin grants a member a vault, then revokes it and the member is locked
   // The admin grants them access for a day.
   await signInForFeatureTest(page, admin);
   await page.goto(`/vaults/${vault}`);
+  await page
+    .getByRole("navigation", { name: "Vault" })
+    .getByRole("link", { name: "Access" })
+    .click();
   const panel = page.getByRole("region", { name: "Access" });
   await expect(panel.getByText("Full access")).toHaveCount(2); // the owner and the admin
   await panel.getByRole("button", { name: "Grant access" }).click();

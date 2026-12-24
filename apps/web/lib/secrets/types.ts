@@ -143,6 +143,11 @@ const BY_TYPE = Object.fromEntries(SECRET_TYPES.map((spec) => [spec.type, spec])
   SecretTypeSpec
 >;
 
+/** The value a secret is kept for: the password, the key, the file. */
+export function mainField(spec: SecretTypeSpec): SecretFieldSpec {
+  return (spec.fields.find((f) => f.required && f.sensitive) ?? spec.fields[0]) as SecretFieldSpec;
+}
+
 export function secretTypeSpec(type: SecretType): SecretTypeSpec {
   return BY_TYPE[type];
 }

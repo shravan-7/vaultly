@@ -11,7 +11,8 @@ test("a link brings a secret into the vault, once", async ({ page, request, brow
 
   await page.goto(`/vaults/${vault}`);
   const ask = async (label: string) => {
-    await page.getByRole("button", { name: "Ask for one" }).click();
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Ask for a secret" }).click();
     const dialog = page.getByRole("dialog", { name: "Ask for a secret" });
     await dialog.getByLabel("What do you need?").fill(label);
     await dialog.getByLabel("Type").selectOption("api_key");
