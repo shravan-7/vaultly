@@ -58,6 +58,7 @@ func exportWorker(mail *exportMail) *service.VaultExportService {
 	db := &database.Pool{Pool: app.pool}
 	return service.NewVaultExportService(&service.VaultExportDeps{
 		Store: postgres.NewVaultExportStore(db), Storage: app.exportFiles, Cipher: app.cipher, Keys: app.cipher,
+		Audit: postgres.NewAuditStore(db), Tx: postgres.NewTransactor(db),
 		Mailer: mail, WebURL: "http://localhost:3000", Log: zap.NewNop(),
 	})
 }
@@ -311,6 +312,7 @@ func TestVaultExport_EmailFailureAndStalePending(t *testing.T) {
 	db := &database.Pool{Pool: app.pool}
 	worker := service.NewVaultExportService(&service.VaultExportDeps{
 		Store: postgres.NewVaultExportStore(db), Storage: app.exportFiles, Cipher: app.cipher, Keys: app.cipher,
+		Audit: postgres.NewAuditStore(db), Tx: postgres.NewTransactor(db),
 		Mailer: mail, WebURL: "http://localhost:3000", Log: zap.NewNop(),
 	})
 	require.NoError(t, worker.Build(t.Context(), id), "handled: no retry would help")

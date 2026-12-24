@@ -490,6 +490,7 @@ type SecretVersion struct {
 	CreatedBy             pgtype.UUID        `json:"created_by"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	RestoredFromVersionID pgtype.UUID        `json:"restored_from_version_id"`
+	ValuesSince           pgtype.Timestamptz `json:"values_since"`
 }
 
 type ServiceAccount struct {
@@ -698,6 +699,12 @@ type WorkspaceInvite struct {
 	AcceptedBy  pgtype.UUID        `json:"accepted_by"`
 	RevokedAt   pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	AccessDays  pgtype.Int4        `json:"access_days"`
+}
+
+type WorkspaceInviteVault struct {
+	InviteID pgtype.UUID `json:"invite_id"`
+	VaultID  pgtype.UUID `json:"vault_id"`
 }
 
 type WorkspaceMembership struct {

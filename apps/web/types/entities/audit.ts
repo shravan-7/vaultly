@@ -1,3 +1,5 @@
+import type { SecretType } from "./secret";
+
 /** One audit log entry (API_SPEC §13). `actorId` is null for system events. */
 export interface AuditEntry {
   id: string;
@@ -17,6 +19,24 @@ export interface CursorMeta {
   nextCursor: string;
   hasMore: boolean;
   limit: number;
+}
+
+/** A secret whose value someone has had (GET /audit-logs/actors/{id}/secrets). */
+export interface KnownSecret {
+  id: string;
+  vaultId: string;
+  vaultName: string;
+  label: string;
+  type: SecretType;
+  trashed: boolean;
+  /** Its whole vault is in the trash, so it has no page. */
+  vaultTrashed: boolean;
+  /** The last time they opened, wrote or exported it. */
+  knownAt: string;
+  /** Every secret value in it was first used after that. */
+  changed: boolean;
+  /** Someone marked it done since: nothing is left to change. */
+  markedDone: boolean;
 }
 
 export interface AuditActor {
@@ -39,6 +59,10 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "secret.version_viewed",
       "secret.version_restored",
       "secret.version_labeled",
+      "secret.versions_compared",
+      "secret.expiry_warned",
+      "secret.expiry_extended",
+      "secret.marked_changed",
     ],
   },
   {
@@ -60,6 +84,7 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
       "vault.restored",
       "vault.purged",
       "vault.exported",
+      "vault.export_built",
       "vault.imported",
     ],
   },

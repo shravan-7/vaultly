@@ -120,7 +120,15 @@ func (s *SecretService) RestoreVersion(ctx context.Context, ref SecretRef, versi
 		if err != nil {
 			return err
 		}
-		created, err := s.store.AddVersion(ctx, ref.WorkspaceID, ref.SecretID, newVersionID, locked.CurrentVersion+1, enc, userID, &source.ID)
+		since, err := s.valuesSince(ctx, ref, locked.Type, fields)
+		if err != nil {
+			return err
+		}
+		created, err := s.store.AddVersion(ctx, &NewVersionRecord{
+			ID: newVersionID, SecretID: ref.SecretID, WorkspaceID: ref.WorkspaceID,
+			Number: locked.CurrentVersion + 1, FieldsEnc: enc, CreatedBy: userID,
+			RestoredFrom: &source.ID, ValuesSince: since,
+		})
 		if err != nil {
 			return err
 		}

@@ -157,7 +157,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
               value={account.role}
               disabled={actions.update.isPending}
               onChange={(e) => void changeRole(e.target.value as ServiceAccountRole)}
-              className={`${fieldStyles} mt-2 w-auto py-1.5`}
+              className={`${fieldStyles} mt-2 w-auto! py-1.5!`}
             >
               <option value="reader">Reader</option>
               <option value="member">Member</option>

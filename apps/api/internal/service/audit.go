@@ -30,6 +30,9 @@ const (
 	// AuditVaultExported: someone asked for an export of the vault
 	// (Slice 6.6); metadata names the format.
 	AuditVaultExported = "vault.exported"
+	// AuditVaultExportBuilt: the worker built its file, with the secrets as
+	// they were then.
+	AuditVaultExportBuilt = "vault.export_built"
 	// AuditVaultImported: secrets were imported into the vault (Slice
 	// 9.1), as one event with the format and how many were created and
 	// skipped.
@@ -49,7 +52,10 @@ const (
 	// days" warning (Slice 5.3); AuditSecretExpiryExtended an extend action.
 	AuditSecretExpiryWarned   = "secret.expiry_warned"
 	AuditSecretExpiryExtended = "secret.expiry_extended"
-	AuditSecretVersionViewed  = "secret.version_viewed"
+	// AuditSecretMarkedChanged: someone took it off the list of what a person
+	// knows (ADR-087), without a new value.
+	AuditSecretMarkedChanged = "secret.marked_changed"
+	AuditSecretVersionViewed = "secret.version_viewed"
 	// AuditSecretVersionsCompared: two versions were compared (Slice 5.6).
 	AuditSecretVersionsCompared = "secret.versions_compared"
 	AuditSecretVersionRestored  = "secret.version_restored"
@@ -77,9 +83,9 @@ const systemActor = "system"
 
 // AuditActions lists every action, for the viewer's filter.
 var AuditActions = []string{
-	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended,
+	AuditSecretCreated, AuditSecretUpdated, AuditSecretViewed, AuditSecretDeleted, AuditSecretRestored, AuditSecretExpired, AuditSecretPurged, AuditSecretExpiryWarned, AuditSecretExpiryExtended, AuditSecretMarkedChanged,
 	AuditSecretVersionViewed, AuditSecretVersionsCompared, AuditSecretVersionRestored, AuditSecretVersionLabeled,
-	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultRestored, AuditVaultPurged, AuditVaultExported, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
+	AuditVaultCreated, AuditVaultUpdated, AuditVaultDeleted, AuditVaultRestored, AuditVaultPurged, AuditVaultExported, AuditVaultExportBuilt, AuditVaultImported, AuditVaultAccessGranted, AuditVaultAccessChanged,
 	AuditVaultAccessRevoked, AuditVaultAccessExpired, AuditVaultAccessExported,
 	AuditWorkspaceCreated, AuditWorkspaceRenamed, AuditWorkspaceDeleted, AuditWorkspaceRestored, AuditWorkspaceIPAllowlistChanged,
 	AuditShareLinkCreated, AuditShareLinkViewed, AuditShareLinkRevoked, AuditShareLinkUnlocked, AuditShareLinkUnlockFailed,
@@ -166,6 +172,37 @@ type AuditStore interface {
 	AuditRecorder
 	List(ctx context.Context, workspaceID uuid.UUID, f *AuditFilter, after *AuditCursor, limit int) ([]AuditEntry, error)
 	Actors(ctx context.Context, workspaceID uuid.UUID) ([]AuditActor, error)
+	// KnownSecrets returns a page of the secrets whose values actorID has had.
+	KnownSecrets(ctx context.Context, workspaceID, actorID uuid.UUID, limit, offset int) (KnownSecretPage, error)
+	// KnownSecret returns one of them, or ErrSecretNotFound.
+	KnownSecret(ctx context.Context, workspaceID, actorID, secretID uuid.UUID) (KnownSecret, error)
+}
+
+// KnownSecret is a secret whose value someone has had (ADR-087).
+type KnownSecret struct {
+	ID        uuid.UUID
+	VaultID   uuid.UUID
+	VaultName string
+	Label     string
+	Type      SecretType
+	// Trashed: it can still be restored, and may still work where it's used.
+	Trashed bool
+	// KnownAt is the last time they opened, wrote or exported it.
+	KnownAt time.Time
+	// Changed: every secret value in it was first used after that.
+	Changed bool
+	// VaultTrashed: its whole vault is in the trash.
+	VaultTrashed bool
+	// MarkedDone: someone said there is nothing left to change.
+	MarkedDone bool
+}
+
+// KnownSecretPage is one page of them, those still to change first.
+type KnownSecretPage struct {
+	Secrets []KnownSecret
+	Total   int
+	// ToChange is how many haven't changed, over all pages.
+	ToChange int
 }
 
 // AuditPage is one page of the log.
@@ -229,6 +266,53 @@ func (s *AuditService) Actors(ctx context.Context, workspaceID uuid.UUID) ([]Aud
 		return nil, err
 	}
 	return s.store.Actors(ctx, workspaceID)
+}
+
+// KnownSecrets lists every secret whose value someone has had, for changing
+// them when that person leaves (ADR-087). They needn't be a member any more.
+func (s *AuditService) KnownSecrets(ctx context.Context, workspaceID, actorID uuid.UUID, limit, offset int) (KnownSecretPage, error) {
+	if _, err := requirePermission(ctx, workspaceID, PermViewAudit); err != nil {
+		return KnownSecretPage{}, err
+	}
+	return s.store.KnownSecrets(ctx, workspaceID, actorID, limit, offset)
+}
+
+// ErrOwnKnownSecrets: people don't sign off the list of what they know.
+var ErrOwnKnownSecrets = errors.New("someone else has to mark your own secrets as done")
+
+// MarkChanged takes a secret off the list of what personID knows, for when
+// there's nothing left to change: what remains isn't secret, or it's no
+// longer used. It's for whoever manages members, but not for that person
+// themselves. The audit log keeps who said so, and having the value again
+// puts it back.
+func (s *AuditService) MarkChanged(ctx context.Context, workspaceID, personID, secretID, userID uuid.UUID) error {
+	if _, err := requirePermission(ctx, workspaceID, PermManageMembers); err != nil {
+		return err
+	}
+	if personID == userID {
+		return ErrOwnKnownSecrets
+	}
+	known, err := s.store.KnownSecret(ctx, workspaceID, personID, secretID)
+	if err != nil {
+		return err
+	}
+	if known.Changed || known.MarkedDone {
+		return nil
+	}
+	actors, err := s.store.Actors(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	meta := map[string]any{metaVaultID: known.VaultID.String(), "personId": personID.String()}
+	for i := range actors {
+		if actors[i].ID == personID {
+			meta["email"] = actors[i].Email
+		}
+	}
+	return s.store.Record(ctx, &AuditEvent{
+		WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditSecretMarkedChanged,
+		ResourceType: ResourceSecret, ResourceID: &secretID, ResourceLabel: known.Label, Metadata: meta,
+	})
 }
 
 // EncodeAuditCursor renders an opaque cursor: base64url of the row's

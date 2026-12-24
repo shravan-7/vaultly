@@ -2310,6 +2310,12 @@ paths:
               properties:
                 email: { type: string, format: email }
                 role: { type: string, enum: [admin, member, viewer] }
+                vaultIds:
+                  type: array
+                  maxItems: 50
+                  items: { type: string, format: uuid }
+                  description: Vaults the person can open as soon as they join. Not for an admin, who opens every vault.
+                accessDays: { type: integer, nullable: true, minimum: 1, maximum: 365, description: "How long those stay open, from joining; null until revoked." }
       responses:
         "201":
           description: The invite (the token travels only by email).
@@ -4472,6 +4478,84 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/audit-logs/actors/{id}/secrets:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: The person or service account. }
+    get:
+      tags: [Audit]
+      operationId: listKnownSecrets
+      summary: Secrets whose values someone has had
+      description: |
+        For changing them when that person leaves; they needn't be a member any
+        more. Each secret they opened, wrote, shared or exported with its vault, those
+        still to change first. Only as far back as the audit log goes.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: perPage, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        "200":
+          description: A page of secrets, without their values.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, vaultId, vaultName, label, type, trashed, vaultTrashed, knownAt, changed, markedDone]
+                      properties:
+                        id: { type: string, format: uuid }
+                        vaultId: { type: string, format: uuid }
+                        vaultName: { type: string }
+                        label: { type: string }
+                        type: { type: string }
+                        trashed: { type: boolean }
+                        vaultTrashed: { type: boolean, description: Its whole vault is in the trash. }
+                        knownAt: { type: string, format: date-time, description: The last time they had it. }
+                        changed: { type: boolean, description: "Every secret value in it was first used after that." }
+                        markedDone: { type: boolean, description: Someone marked it done since. }
+                  meta:
+                    allOf:
+                      - $ref: "#/components/schemas/PageMeta"
+                      - type: object
+                        required: [toChange]
+                        properties:
+                          toChange: { type: integer, description: "How many are neither changed nor marked done, over all pages." }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+  /api/v1/audit-logs/actors/{id}/secrets/{sid}/done:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: The person or service account. }
+      - { name: sid, in: path, required: true, schema: { type: string, format: uuid }, description: The secret. }
+    post:
+      tags: [Audit]
+      operationId: markKnownSecretDone
+      summary: Mark a secret someone knows as done
+      description: |
+        For when nothing is left to change: what remains isn't secret, or it's
+        no longer used. Audited as `secret.marked_changed`. If they have the
+        value again, it's back on the list.
+      security:
+        - bearerAuth: []
+      responses:
+        "200": { $ref: "#/components/responses/Message" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/audit-logs/export:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5492,7 +5576,7 @@ components:
 
     Invite:
       type: object
-      required: [id, email, role, invitedBy, inviterName, expiresAt, expired, createdAt]
+      required: [id, email, role, invitedBy, inviterName, expiresAt, expired, createdAt, vaults, accessDays]
       properties:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
@@ -5502,6 +5586,16 @@ components:
         expiresAt: { type: string, format: date-time }
         expired: { type: boolean }
         createdAt: { type: string, format: date-time }
+        vaults:
+          type: array
+          description: The vaults it opens that still exist. Empty on a resend's answer.
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+        accessDays: { type: integer, nullable: true }
 
     InviteView:
       type: object

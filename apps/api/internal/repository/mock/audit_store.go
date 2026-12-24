@@ -107,3 +107,13 @@ func auditMatches(e *service.AuditEntry, f *service.AuditFilter) bool {
 	}
 	return true
 }
+
+// KnownSecrets isn't kept by the mock: the query is tested against Postgres.
+func (s *AuditStore) KnownSecrets(context.Context, uuid.UUID, uuid.UUID, int, int) (service.KnownSecretPage, error) {
+	return service.KnownSecretPage{}, nil
+}
+
+// KnownSecret isn't kept by the mock either.
+func (s *AuditStore) KnownSecret(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) (service.KnownSecret, error) {
+	return service.KnownSecret{}, service.ErrSecretNotFound
+}

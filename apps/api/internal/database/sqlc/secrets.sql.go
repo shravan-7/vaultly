@@ -204,20 +204,21 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Sec
 
 const createSecretVersion = `-- name: CreateSecretVersion :one
 INSERT INTO secret_versions (id, secret_id, workspace_id, version_number, fields_enc, created_by,
-                             restored_from_version_id)
+                             restored_from_version_id, values_since)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7)
-RETURNING id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at, restored_from_version_id
+        $7, COALESCE($8::timestamptz, now()))
+RETURNING id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at, restored_from_version_id, values_since
 `
 
 type CreateSecretVersionParams struct {
-	ID                    pgtype.UUID `json:"id"`
-	SecretID              pgtype.UUID `json:"secret_id"`
-	WorkspaceID           pgtype.UUID `json:"workspace_id"`
-	VersionNumber         int32       `json:"version_number"`
-	FieldsEnc             string      `json:"fields_enc"`
-	CreatedBy             pgtype.UUID `json:"created_by"`
-	RestoredFromVersionID pgtype.UUID `json:"restored_from_version_id"`
+	ID                    pgtype.UUID        `json:"id"`
+	SecretID              pgtype.UUID        `json:"secret_id"`
+	WorkspaceID           pgtype.UUID        `json:"workspace_id"`
+	VersionNumber         int32              `json:"version_number"`
+	FieldsEnc             string             `json:"fields_enc"`
+	CreatedBy             pgtype.UUID        `json:"created_by"`
+	RestoredFromVersionID pgtype.UUID        `json:"restored_from_version_id"`
+	ValuesSince           pgtype.Timestamptz `json:"values_since"`
 }
 
 func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersionParams) (SecretVersion, error) {
@@ -229,6 +230,7 @@ func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersi
 		arg.FieldsEnc,
 		arg.CreatedBy,
 		arg.RestoredFromVersionID,
+		arg.ValuesSince,
 	)
 	var i SecretVersion
 	err := row.Scan(
@@ -241,6 +243,7 @@ func (q *Queries) CreateSecretVersion(ctx context.Context, arg CreateSecretVersi
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.RestoredFromVersionID,
+		&i.ValuesSince,
 	)
 	return i, err
 }
@@ -292,7 +295,7 @@ func (q *Queries) ExpireDueSecrets(ctx context.Context) ([]ExpireDueSecretsRow, 
 }
 
 const getCurrentSecretVersion = `-- name: GetCurrentSecretVersion :one
-SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id
+SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id, v.values_since
 FROM secret_versions v
 JOIN secrets s ON s.current_version_id = v.id
 WHERE s.id = $1
@@ -319,6 +322,7 @@ func (q *Queries) GetCurrentSecretVersion(ctx context.Context, arg GetCurrentSec
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.RestoredFromVersionID,
+		&i.ValuesSince,
 	)
 	return i, err
 }
@@ -385,7 +389,7 @@ func (q *Queries) GetSecret(ctx context.Context, arg GetSecretParams) (GetSecret
 }
 
 const getSecretVersion = `-- name: GetSecretVersion :one
-SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id, src.version_number AS restored_from_number,
+SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id, v.values_since, src.version_number AS restored_from_number,
        (CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(u.email, '') END)::text AS created_by_email
 FROM secret_versions v
 JOIN secrets s ON s.id = v.secret_id
@@ -414,6 +418,7 @@ type GetSecretVersionRow struct {
 	CreatedBy             pgtype.UUID        `json:"created_by"`
 	CreatedAt             pgtype.Timestamptz `json:"created_at"`
 	RestoredFromVersionID pgtype.UUID        `json:"restored_from_version_id"`
+	ValuesSince           pgtype.Timestamptz `json:"values_since"`
 	RestoredFromNumber    pgtype.Int4        `json:"restored_from_number"`
 	CreatedByEmail        string             `json:"created_by_email"`
 }
@@ -436,6 +441,7 @@ func (q *Queries) GetSecretVersion(ctx context.Context, arg GetSecretVersionPara
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.RestoredFromVersionID,
+		&i.ValuesSince,
 		&i.RestoredFromNumber,
 		&i.CreatedByEmail,
 	)
@@ -443,7 +449,7 @@ func (q *Queries) GetSecretVersion(ctx context.Context, arg GetSecretVersionPara
 }
 
 const getSecretVersionByID = `-- name: GetSecretVersionByID :one
-SELECT id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at, restored_from_version_id
+SELECT id, secret_id, workspace_id, version_number, version_label, fields_enc, created_by, created_at, restored_from_version_id, values_since
 FROM secret_versions
 WHERE id = $1
   AND workspace_id = $2
@@ -467,6 +473,7 @@ func (q *Queries) GetSecretVersionByID(ctx context.Context, arg GetSecretVersion
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.RestoredFromVersionID,
+		&i.ValuesSince,
 	)
 	return i, err
 }
@@ -567,6 +574,54 @@ func (q *Queries) ListSecretExpiryRecipients(ctx context.Context, arg ListSecret
 	for rows.Next() {
 		var i ListSecretExpiryRecipientsRow
 		if err := rows.Scan(&i.ID, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSecretVersionValues = `-- name: ListSecretVersionValues :many
+SELECT v.id, v.secret_id, v.workspace_id, v.version_number, v.version_label, v.fields_enc, v.created_by, v.created_at, v.restored_from_version_id, v.values_since
+FROM secret_versions v
+JOIN secrets s ON s.id = v.secret_id
+WHERE v.secret_id = $1
+  AND s.vault_id = $2
+  AND s.workspace_id = $3
+ORDER BY v.version_number
+`
+
+type ListSecretVersionValuesParams struct {
+	SecretID    pgtype.UUID `json:"secret_id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+}
+
+// Every version's ciphertext, oldest first: to tell which values are new.
+func (q *Queries) ListSecretVersionValues(ctx context.Context, arg ListSecretVersionValuesParams) ([]SecretVersion, error) {
+	rows, err := q.db.Query(ctx, listSecretVersionValues, arg.SecretID, arg.VaultID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SecretVersion{}
+	for rows.Next() {
+		var i SecretVersion
+		if err := rows.Scan(
+			&i.ID,
+			&i.SecretID,
+			&i.WorkspaceID,
+			&i.VersionNumber,
+			&i.VersionLabel,
+			&i.FieldsEnc,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.RestoredFromVersionID,
+			&i.ValuesSince,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

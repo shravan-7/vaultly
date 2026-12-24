@@ -350,7 +350,7 @@ function SecretFields({
                 })}
                 aria-invalid={errors.expiresOn ? true : undefined}
                 aria-describedby={errors.expiresOn ? "secret-expiry-error" : "secret-expiry-hint"}
-                className={`${fieldStyles} w-auto`}
+                className={`${fieldStyles} w-auto!`}
               />
               {expiresOn && (
                 <button

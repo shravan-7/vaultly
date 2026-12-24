@@ -209,16 +209,20 @@ func (s *SecretStore) numberOf(secretID uuid.UUID, id *uuid.UUID) *int {
 	return nil
 }
 
-func (s *SecretStore) AddVersion(_ context.Context, _, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID, restoredFrom *uuid.UUID) (service.SecretVersion, error) {
+func (s *SecretStore) AddVersion(_ context.Context, rec *service.NewVersionRecord) (service.SecretVersion, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := service.SecretVersion{
-		ID: versionID, SecretID: secretID, Number: number, FieldsEnc: fieldsEnc,
-		CreatedBy: createdBy, CreatedAt: time.Now(), RestoredFromID: restoredFrom,
+		ID: rec.ID, SecretID: rec.SecretID, Number: rec.Number, FieldsEnc: rec.FieldsEnc,
+		CreatedBy: rec.CreatedBy, CreatedAt: time.Now(), RestoredFromID: rec.RestoredFrom,
 	}
-	v.RestoredFromNumber = s.numberOf(secretID, restoredFrom)
-	s.versions[secretID] = append(s.versions[secretID], v)
+	v.RestoredFromNumber = s.numberOf(rec.SecretID, rec.RestoredFrom)
+	s.versions[rec.SecretID] = append(s.versions[rec.SecretID], v)
 	return v, nil
+}
+
+func (s *SecretStore) VersionValues(_ context.Context, ref service.SecretRef) ([]service.SecretVersion, error) {
+	return s.Versions(ref.SecretID), nil
 }
 
 func (s *SecretStore) Update(_ context.Context, ref service.SecretRef, u *service.SecretMetadataUpdate) error {

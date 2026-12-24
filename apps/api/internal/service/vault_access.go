@@ -201,6 +201,8 @@ type VaultAccessDeps struct {
 	Members MembershipStore
 	Grants  VaultGrantStore
 	Links   ShareLinkRevoker
+	// Invites names the vaults an invite opens (GrantInvited).
+	Invites InviteStore
 	Audit   AuditRecorder
 	Tx      Transactor
 	Now     func() time.Time
@@ -291,6 +293,39 @@ func (s *VaultAccessService) Grant(ctx context.Context, workspaceID, vaultID, us
 		return VaultGrantView{}, err
 	}
 	return view, nil
+}
+
+// GrantInvited opens to userID the vaults their invite names, on behalf of
+// whoever sent it, inside the transaction that made them a member (ADR-087).
+// A vault deleted since is left out. The sender could still give access:
+// losing that ends the invites they sent (RevokeOpenBy).
+func (s *VaultAccessService) GrantInvited(ctx context.Context, inv *Invite, userID uuid.UUID) error {
+	vaults, err := s.d.Invites.OpenedVaults(ctx, inv.ID)
+	if err != nil || len(vaults) == 0 {
+		return err
+	}
+	m, err := s.lockMember(ctx, inv.WorkspaceID, userID)
+	if err != nil {
+		return err
+	}
+	var expiresAt *time.Time
+	if inv.AccessDays != nil {
+		at := s.d.Now().AddDate(0, 0, *inv.AccessDays)
+		expiresAt = &at
+	}
+	for i := range vaults {
+		v, err := s.d.Vaults.Get(ctx, inv.WorkspaceID, vaults[i].ID)
+		if errors.Is(err, ErrVaultNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := s.grantTo(ctx, &v, &m, inv.InvitedBy, expiresAt, nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkExpiry validates a grant's expiry: nil (permanent), or in the

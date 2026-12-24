@@ -29,6 +29,7 @@ import { auditService, type AuditFilters } from "@/services/audit";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES, type AuditEntry } from "@/types";
 import { actionLabel, actionTone, describeEntry, resourceHref } from "./describe";
 import { Loading } from "@/components/app/loading";
+import { knownSecretsHref } from "./known-secrets-view";
 
 /**
  * AuditLogView - the workspace's append-only record
@@ -124,6 +125,12 @@ function Log() {
         description="Every opening and every change in this workspace, newest first. Nobody can edit or remove an entry; whoever runs this Vaultly may let old ones expire."
         actions={
           <>
+            <Link
+              href={filters.actorId ? knownSecretsHref(filters.actorId) : "/audit-log/known"}
+              className={buttonStyles.ghost}
+            >
+              What someone knows
+            </Link>
             <button
               type="button"
               className={buttonStyles.outline}

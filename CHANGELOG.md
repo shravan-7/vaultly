@@ -38,6 +38,11 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- **What someone knows:** every secret a person or service account has opened, written or exported,
+  as a list to change when they leave. A secret is ticked off once every secret value in it is
+  new. One with nothing left to change can be marked done. It's offered when you remove someone, and from the audit log
+  (`GET /audit-logs/actors/{id}/secrets`).
+- An invite can name vaults, and how long they stay open. The person has them as soon as they join.
 - On a secret's page, copy a field without showing it, or show one field alone. The audit log says
   which.
 - A copied value leaves the clipboard after a minute. If you were somewhere else by then, Vaultly
@@ -100,6 +105,7 @@ nightly trash purge is much faster on a large instance.
   their fields, copying and loading are announced, wide tables can be scrolled,
   and every page has a main heading.
 - Dates are written the way your browser writes them, everywhere.
+- Small menus, such as the sort order, are as wide as what they hold, not the whole page.
 - Members, share links and access requests past the first 100 can be reached, and a
   vault can be granted to any member. A long list of members can be searched.
 - Members and Workspaces fit a phone's screen, and names in a vault's access list

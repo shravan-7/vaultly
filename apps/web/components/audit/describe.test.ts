@@ -70,3 +70,10 @@ describe("actionLabel", () => {
     expect(actionLabel("workspace.ip_allowlist_changed")).toBe("Workspace IP allowlist changed");
   });
 });
+
+it("names the vaults an invite opens", () => {
+  const invited = { email: "new@example.com", role: "member", vaults: ["Production", "Staging"] };
+  expect(describeEntry(entry("member.invited", invited))).toBe(
+    "new@example.com as member · opens Production, Staging",
+  );
+});

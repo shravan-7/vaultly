@@ -10,13 +10,14 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/dto"
 	"github.com/shravan-7/vaultly/internal/api/httperr"
 	"github.com/shravan-7/vaultly/internal/service"
+	"github.com/shravan-7/vaultly/pkg/apperrors"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
 // InviteService is the consumer-owned port for the invite handler (ADR-014).
 // *service.InviteService satisfies it.
 type InviteService interface {
-	Create(ctx context.Context, inviterID, workspaceID uuid.UUID, email string, role service.WorkspaceRole) (service.Invite, error)
+	Create(ctx context.Context, inviterID, workspaceID uuid.UUID, email string, role service.WorkspaceRole, access *service.InviteAccess) (service.Invite, error)
 	List(ctx context.Context, userID, workspaceID uuid.UUID) ([]service.Invite, error)
 	Resend(ctx context.Context, userID, workspaceID, inviteID uuid.UUID) (service.Invite, error)
 	Cancel(ctx context.Context, userID, workspaceID, inviteID uuid.UUID) error
@@ -45,10 +46,15 @@ func (h *InviteHandler) toResponse(inv *service.Invite) dto.InviteResponse {
 	if name == "" {
 		name = inv.InviterEmail
 	}
+	vaults := make([]dto.InviteVaultResponse, len(inv.Vaults))
+	for i := range inv.Vaults {
+		v := &inv.Vaults[i]
+		vaults[i] = dto.InviteVaultResponse{ID: v.ID.String(), Name: v.Name}
+	}
 	return dto.InviteResponse{
 		ID: inv.ID.String(), Email: inv.Email, Role: string(inv.Role), InvitedBy: inv.InvitedBy.String(),
 		InviterName: name, ExpiresAt: formatTime(inv.ExpiresAt), Expired: !h.now().Before(inv.ExpiresAt),
-		CreatedAt: formatTime(inv.CreatedAt),
+		CreatedAt: formatTime(inv.CreatedAt), Vaults: vaults, AccessDays: inv.AccessDays,
 	}
 }
 
@@ -74,7 +80,16 @@ func (h *InviteHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	inv, err := h.invites.Create(r.Context(), userID, workspaceID, req.Email, service.WorkspaceRole(req.Role))
+	access := service.InviteAccess{Days: req.AccessDays}
+	for _, raw := range req.VaultIDs {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			response.Error(w, apperrors.ValidationError("vaultIds must be vault ids.", "vaultIds"))
+			return
+		}
+		access.VaultIDs = append(access.VaultIDs, id)
+	}
+	inv, err := h.invites.Create(r.Context(), userID, workspaceID, req.Email, service.WorkspaceRole(req.Role), &access)
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to send the invite."))
 		return

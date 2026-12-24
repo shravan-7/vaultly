@@ -91,7 +91,7 @@ test("the owner removes a member, who is moved out at once", async ({ page, brow
   await row.getByRole("button", { name: /^Remove/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Remove E2E User from Remove Co?");
-  await expect(dialog).toContainText("Their share links will be revoked.");
+  await expect(dialog).toContainText("Their access and share links end.");
   await dialog.getByRole("button", { name: "Remove" }).click();
   await expect(members.getByRole("row").filter({ hasText: team.member })).toHaveCount(0);
 

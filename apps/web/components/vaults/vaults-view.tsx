@@ -165,7 +165,7 @@ function VaultList({
           aria-label="Sort vaults"
           value={sort}
           onChange={(event) => setSort(event.target.value as VaultSort)}
-          className={`${fieldStyles} w-auto`}
+          className={`${fieldStyles} w-auto!`}
         >
           <option value="name">Name</option>
           <option value="created">Newest first</option>

@@ -76,7 +76,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
                 id="transfer-to"
                 value={target?.userId ?? ""}
                 onChange={(e) => setTargetId(e.target.value)}
-                className={`${fieldStyles} mt-2 w-auto`}
+                className={`${fieldStyles} mt-2 w-auto!`}
               >
                 {list.map((m) => (
                   <option key={m.userId} value={m.userId}>

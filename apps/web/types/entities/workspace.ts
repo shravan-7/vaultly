@@ -66,6 +66,17 @@ export interface Invite {
   expiresAt: string;
   expired: boolean;
   createdAt: string;
+  /** The vaults it opens as the person joins. */
+  vaults: { id: string; name: string }[];
+  /** How many days those stay open; null until revoked. */
+  accessDays: number | null;
+}
+
+export interface InviteInput {
+  email: string;
+  role: WorkspaceRole;
+  vaultIds: string[];
+  accessDays: number | null;
 }
 
 /** What an invite link offers the signed-in user (POST /invites/inspect). */

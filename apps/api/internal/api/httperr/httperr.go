@@ -219,6 +219,10 @@ func fromInviteError(err error) *apperrors.AppError {
 		return apperrors.ValidationError("Enter a valid email address.", "email")
 	case errors.Is(err, service.ErrInvalidInviteRole):
 		return apperrors.ValidationError("Role must be admin, member or viewer.", "role")
+	case errors.Is(err, service.ErrInviteOpensEveryVault):
+		return apperrors.ValidationError("Admins already open every vault.", "vaultIds")
+	case errors.Is(err, service.ErrInviteTooManyVaults):
+		return apperrors.ValidationError(fmt.Sprintf("Choose at most %d vaults.", service.InviteMaxVaults), "vaultIds")
 	case errors.Is(err, service.ErrInviteEmailNotQueued):
 		return apperrors.Internal(err, "The invite was saved, but its email couldn't be sent. Resend it from the list of open invites.")
 	default:
@@ -419,6 +423,8 @@ func fromVaultError(err error) *apperrors.AppError {
 func fromSecretError(err error) *apperrors.AppError {
 	var verr *service.SecretValidationError
 	switch {
+	case errors.Is(err, service.ErrOwnKnownSecrets):
+		return apperrors.New(apperrors.ErrForbidden, "Someone else has to mark your own secrets as done.", http.StatusForbidden)
 	case errors.Is(err, service.ErrSecretNotFound):
 		return apperrors.NotFound("Secret not found.")
 	case errors.Is(err, service.ErrSecretFieldNotFound):
