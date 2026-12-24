@@ -106,16 +106,16 @@ export function WorkspacesView() {
                             {ws.name}
                           </span>
                           {isCurrent && (
-                            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums">
+                            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums">
                               current
                             </span>
                           )}
                         </div>
-                        <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
+                        <span className="text-faint mt-0.5 block font-mono text-[13px] tabular-nums">
                           {ws.slug}
                         </span>
                         {ws.ipAllowed === false && (
-                          <span className="text-muted-foreground mt-0.5 block text-[12px]">
+                          <span className="text-muted-foreground mt-0.5 block text-[13px]">
                             Not available from this network
                           </span>
                         )}
@@ -134,7 +134,7 @@ export function WorkspacesView() {
                       </td>
                       <td
                         role="cell"
-                        className="text-muted-foreground font-mono text-[12.5px] tabular-nums sm:px-4 sm:py-3.5"
+                        className="text-muted-foreground font-mono text-[13px] tabular-nums sm:px-4 sm:py-3.5"
                       >
                         {formatDate(ws.createdAt)}
                       </td>

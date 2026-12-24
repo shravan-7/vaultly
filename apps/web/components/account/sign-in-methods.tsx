@@ -16,6 +16,7 @@ import {
   type LinkedAccount,
   type Provider,
 } from "@/services/oauth";
+import { Loading } from "@/components/app/loading";
 
 /** The sign-in methods' query key, shared with the SSO gate. */
 export const SIGN_IN_METHODS_KEY = ["sign-in-methods"] as const;
@@ -85,7 +86,7 @@ export function SignInMethods() {
   });
 
   if (methods.isPending) {
-    return <div className="bg-muted h-32 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-32 rounded-sm" />;
   }
   if (methods.isError) {
     return <LoadError what="your sign-in methods" onRetry={() => void methods.refetch()} />;
@@ -116,9 +117,9 @@ export function SignInMethods() {
           <span className="min-w-0 flex-1">
             <span className="text-foreground block text-[14px]">
               Password{" "}
-              <span className="text-faint text-[12.5px]">· {hasPassword ? "set" : "not set"}</span>
+              <span className="text-faint text-[13px]">· {hasPassword ? "set" : "not set"}</span>
             </span>
-            <span className="text-muted-foreground block text-[12.5px]" aria-live="polite">
+            <span className="text-muted-foreground block text-[13px]" aria-live="polite">
               {hasPassword
                 ? "Sign in with your email and password."
                 : linkSent
@@ -177,9 +178,9 @@ function ProviderRow({
       <span className="min-w-0 flex-1">
         <span className="text-foreground block text-[14px]">
           {name}{" "}
-          <span className="text-faint text-[12.5px]">· {account ? "linked" : "not linked"}</span>
+          <span className="text-faint text-[13px]">· {account ? "linked" : "not linked"}</span>
         </span>
-        <span className="text-muted-foreground block text-[12.5px]">
+        <span className="text-muted-foreground block text-[13px]">
           {account ? (
             <>
               Signs in as{" "}

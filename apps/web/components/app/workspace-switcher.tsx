@@ -77,7 +77,7 @@ export function WorkspaceSwitcher() {
   return (
     <Menu.Root>
       <Menu.Trigger className="border-border text-muted-foreground hover:bg-muted hover:text-foreground flex h-8 max-w-full min-w-0 items-center gap-2 rounded-lg border px-3 text-left transition-colors">
-        <span className="text-foreground min-w-0 flex-1 truncate text-[12.5px] leading-tight font-medium">
+        <span className="text-foreground min-w-0 flex-1 truncate text-[13px] leading-tight font-medium">
           {current.name}
         </span>
         <ChevronsUpDown
@@ -116,7 +116,7 @@ export function WorkspaceSwitcher() {
                       <span className="text-foreground block truncate text-[13px] leading-tight font-medium">
                         {workspace.name}
                       </span>
-                      <span className="text-faint mt-0.5 block truncate font-mono text-[11px] leading-tight tabular-nums">
+                      <span className="text-faint mt-0.5 block truncate font-mono text-[13px] leading-tight tabular-nums">
                         {workspace.type} · {workspace.role}
                       </span>
                     </span>

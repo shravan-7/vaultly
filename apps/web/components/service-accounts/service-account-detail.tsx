@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowLeft, Check, Copy, KeyRound } from "lucide-react";
+import { ArrowLeft, KeyRound } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -29,6 +29,8 @@ import type {
   ServiceToken,
 } from "@/types";
 import { SA_ROLE_HINT, SA_ROLE_LABEL } from "./service-accounts-view";
+import { Loading } from "@/components/app/loading";
+import { CopyButton } from "@/components/app/copy-button";
 
 const TOKEN_NAME_MAX = 100;
 
@@ -63,7 +65,7 @@ export function ServiceAccountDetailView({ id }: { id: string }) {
 function Detail({ id }: { id: string }) {
   const { data, isPending, isError, isLoadingError, error, refetch } = useServiceAccount(id);
 
-  if (isPending) return <div className="bg-muted h-64 animate-pulse rounded-sm" aria-busy="true" />;
+  if (isPending) return <Loading className="bg-muted h-64 rounded-sm" />;
   if (isError && getErrorCode(error) === "not_found") {
     return (
       <EmptyState
@@ -127,7 +129,7 @@ function AccountPage({ account }: { account: ServiceAccountDetail }) {
             <h2 className="text-foreground truncate text-[19px] font-semibold tracking-[-0.01em]">
               {account.name}
             </h2>
-            <p className="text-faint mt-1 font-mono text-[12px] tabular-nums">
+            <p className="text-faint mt-1 font-mono text-[13px] tabular-nums">
               Created {formatDate(account.createdAt)}
               {account.createdByName ? ` by ${account.createdByName}` : ""}
             </p>
@@ -239,7 +241,12 @@ function TokensTable({
   // When the page opened: what counts as expired.
   const [now] = useState(() => Date.now());
   return (
-    <div className="overflow-x-auto">
+    <div
+      role="region"
+      aria-label="Tokens, scrolls sideways"
+      tabIndex={0}
+      className="overflow-x-auto"
+    >
       <table className="w-full min-w-[560px] text-left">
         <thead>
           <tr className="border-border bg-panel border-b">
@@ -268,14 +275,14 @@ function TokensTable({
                   >
                     {t.name}
                   </span>
-                  <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
+                  <span className="text-faint mt-0.5 block font-mono text-[13px] tabular-nums">
                     {t.prefix}…
                   </span>
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
                   {tokenState(t, now)}
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
                   {t.lastUsedAt ? formatDateTime(t.lastUsedAt) : "never"}
                 </td>
                 <td className="px-5 py-3.5 text-right">
@@ -326,7 +333,6 @@ function NewTokenDialog({
 }) {
   const { createToken } = useServiceAccountActions();
   const [created, setCreated] = useState<CreatedServiceToken | null>(null);
-  const [copied, setCopied] = useState(false);
   const {
     register,
     handleSubmit,
@@ -345,7 +351,6 @@ function NewTokenDialog({
       // mutation's result too.
       createToken.reset();
       setCreated(null);
-      setCopied(false);
       reset();
     }
     onOpenChange(next);
@@ -361,16 +366,6 @@ function NewTokenDialog({
       setCreated(t);
     } catch (err) {
       setError("name", { message: getErrorMessage(err) });
-    }
-  };
-
-  const copy = async () => {
-    if (!created) return;
-    try {
-      await navigator.clipboard.writeText(created.token);
-      setCopied(true);
-    } catch {
-      toast.error("Couldn't copy", "Select the token and copy it by hand.");
     }
   };
 
@@ -390,24 +385,14 @@ function NewTokenDialog({
         <div className="space-y-5">
           <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
             <code
-              className="text-foreground min-w-0 flex-1 font-mono text-[12.5px] break-all tabular-nums"
+              className="text-foreground min-w-0 flex-1 font-mono text-[13px] break-all tabular-nums"
               aria-label="Token"
             >
               {created.token}
             </code>
-            <button
-              type="button"
-              onClick={() => void copy()}
-              aria-label="Copy token"
-              className="text-muted-foreground hover:text-foreground hover:bg-card flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
-            >
-              {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-            </button>
-            <span role="status" className="sr-only">
-              {copied ? "Token copied" : ""}
-            </span>
+            <CopyButton value={created.token} what="token" />
           </div>
-          <p className="text-muted-foreground font-mono text-[12px] tabular-nums">
+          <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
             {created.expiresAt ? `Expires ${formatDateTime(created.expiresAt)}` : "No expiry"}
           </p>
           <div className="flex justify-end">

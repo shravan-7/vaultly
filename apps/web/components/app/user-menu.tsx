@@ -88,7 +88,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           compact ? "size-11 justify-center" : "w-full gap-3 p-2"
         }`}
       >
-        <span className="sage-avatar size-8 shrink-0 text-[11px] font-semibold tracking-[0.04em] uppercase">
+        <span className="sage-avatar size-8 shrink-0 text-[12px] font-semibold tracking-[0.04em] uppercase">
           {initials}
         </span>
         {!compact && (
@@ -97,7 +97,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
               <span className="text-foreground block truncate text-[13px] leading-tight font-medium">
                 {name}
               </span>
-              <span className="text-faint block truncate font-mono text-[11px] leading-tight tabular-nums">
+              <span className="text-faint block truncate font-mono text-[13px] leading-tight tabular-nums">
                 {user.email}
               </span>
             </span>
@@ -118,7 +118,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
                 <span className="text-foreground block truncate text-[13px] font-medium">
                   {name}
                 </span>
-                <span className="text-faint mt-0.5 block truncate font-mono text-[11px] tabular-nums">
+                <span className="text-faint mt-0.5 block truncate font-mono text-[13px] tabular-nums">
                   {user.email}
                 </span>
               </Menu.GroupLabel>

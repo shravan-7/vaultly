@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Download, FileArchive, FileText } from "lucide-react";
 import { Modal, buttonStyles, labelStyles, toast } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
 import { downloadExport, useRequestExport, useVaultExports } from "@/lib/exports/hooks";
 import { formatDateTime } from "@/lib/format";
 import type { Vault, VaultExport, VaultExportFormat } from "@/types";
+import { RadioOption } from "@/components/app/radio-option";
 
 const FORMATS: {
   value: VaultExportFormat;
@@ -53,6 +54,7 @@ export function ExportDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const group = useId();
   const [format, setFormat] = useState<VaultExportFormat>("zip");
   const request = useRequestExport(vault.id);
   const exports = useVaultExports(vault.id, open);
@@ -87,12 +89,11 @@ export function ExportDialog({
             {FORMATS.map(({ value, label, detail, Icon }) => {
               const selected = format === value;
               return (
-                <button
+                <RadioOption
                   key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setFormat(value)}
+                  name={group}
+                  checked={selected}
+                  onSelect={() => setFormat(value)}
                   className={`rounded-sm border p-3 text-left transition-colors ${
                     selected ? "border-foreground bg-muted" : "border-border hover:border-border"
                   }`}
@@ -101,10 +102,10 @@ export function ExportDialog({
                     <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
                     {label}
                   </span>
-                  <span className="text-muted-foreground mt-1 block text-[12.5px] leading-relaxed">
+                  <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
                     {detail}
                   </span>
-                </button>
+                </RadioOption>
               );
             })}
           </div>
@@ -158,7 +159,7 @@ function ExportRow({ vaultId, item }: { vaultId: string; item: VaultExport }) {
             </span>
           )}
         </p>
-        <p className="text-muted-foreground font-mono text-[12px] tabular-nums">
+        <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
           {formatDateTime(item.createdAt)}
           {item.status === "pending" && " · preparing…"}
           {item.status === "failed" && " · failed"}

@@ -25,6 +25,7 @@ import {
 import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import type { Vault, VaultGrant } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
@@ -87,7 +88,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
         </button>
       </header>
       {access.isPending ? (
-        <div className="bg-muted m-5 h-16 animate-pulse rounded-sm" aria-busy="true" />
+        <Loading className="bg-muted m-5 h-16 rounded-sm" />
       ) : access.isLoadingError ? (
         <div className="p-5">
           <LoadError what="who has access" onRetry={() => void access.refetch()} />
@@ -96,7 +97,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
         <ul className="divide-border-subtle divide-y" aria-label="People with access">
           {access.data.fullAccess.map((m) => (
             <AccessRow key={m.userId} name={personName(m)} email={m.email} role={m.role}>
-              <span className="text-faint text-[12.5px]">Full access</span>
+              <span className="text-faint text-[13px]">Full access</span>
             </AccessRow>
           ))}
           {access.data.grants.map((g) => (
@@ -106,7 +107,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
               email={shownEmail(g.email)}
               role={g.role}
             >
-              <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
+              <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
                 {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
               </span>
               <button
@@ -168,7 +169,7 @@ function AccessRow({
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
       <span className="min-w-0 flex-1 basis-56">
         <span className="text-foreground block truncate text-[14px]">{name}</span>
-        <span className="text-faint block truncate text-[12.5px]">
+        <span className="text-faint block truncate text-[13px]">
           {email} · {role}
         </span>
       </span>
@@ -238,7 +239,7 @@ function GrantAccessDialog({
       width="sm"
     >
       {members.isPending ? (
-        <div className="bg-muted h-24 animate-pulse rounded-sm" aria-busy="true" />
+        <Loading className="bg-muted h-24 rounded-sm" />
       ) : members.isLoadingError ? (
         <LoadError what="the members" onRetry={() => void members.refetch()} />
       ) : candidates.length === 0 ? (

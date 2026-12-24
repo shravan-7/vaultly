@@ -11,8 +11,9 @@ import { formatDateTime, relativeDays } from "@/lib/format";
 import { useExpiringSecrets } from "@/lib/secrets/hooks";
 import { useActiveShareLinks } from "@/lib/shares/hooks";
 import { can } from "@/lib/workspace/permissions";
-import { actionTone, describeEntry, resourceHref } from "@/components/audit/describe";
+import { actionLabel, actionTone, describeEntry, resourceHref } from "@/components/audit/describe";
 import type { AuditEntry, DashboardSummary, Workspace } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 /**
  * DashboardView - the workspace at a glance
@@ -53,7 +54,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
             Dashboard
           </h1>
           <p className="text-muted-foreground mt-2.5 max-w-[52ch] text-[15px] leading-relaxed">
-            {workspace.name} · quiet unless something needs you.
+            What needs you in {workspace.name}, and what happened lately.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -67,7 +68,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
       </div>
 
       {/* The count strip: what exists, what waits, what ends. */}
-      <dl
+      <ul
         aria-label="Counts"
         className="border-border-subtle mt-8 grid grid-cols-2 gap-y-6 border-y py-6 sm:grid-cols-3 lg:grid-cols-5"
       >
@@ -92,7 +93,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
           warn={(counts?.expiringSoon ?? 0) > 0}
           href="/vaults/expiring"
         />
-      </dl>
+      </ul>
       {summary.isLoadingError && (
         <div className="mt-4">
           <LoadError what="the counts" onRetry={() => void summary.refetch()} />
@@ -101,8 +102,8 @@ function Overview({ workspace }: { workspace: Workspace }) {
 
       <NeedsAttention counts={counts} countsFailed={summary.isLoadingError} mayShare={mayShare} />
 
-      {/* The ledger's newest page — for roles allowed to read it. */}
-      {mayAudit && <RecentCustody />}
+      {/* The audit log's newest page, for roles allowed to read it. */}
+      {mayAudit && <RecentActivity />}
     </>
   );
 }
@@ -143,7 +144,7 @@ function NeedsAttention({
 
   return (
     <section aria-label="Needs attention" aria-live="polite" className="mt-10">
-      <h2 className="microcap text-[11px]">Needs attention</h2>
+      <h2 className="microcap">Needs attention</h2>
       {countsFailed && counts === undefined ? (
         <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
           Can&apos;t tell what needs you until the counts load.
@@ -154,7 +155,7 @@ function NeedsAttention({
         </p>
       ) : !attention ? (
         <p className="text-muted-foreground mt-4 text-[14px] leading-relaxed">
-          Nothing needs you — every secret is sealed, every grant in order.
+          Nothing needs you right now.
         </p>
       ) : (
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -164,16 +165,16 @@ function NeedsAttention({
                 <span className="text-foreground text-[14px] font-semibold">
                   {pending === 1 ? "One access request" : `${pending} access requests`}
                 </span>
-                <span className="text-warning font-mono text-[12px] tabular-nums">waiting</span>
+                <span className="text-warning font-mono text-[13px] tabular-nums">waiting</span>
               </div>
               <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">
                 {counts?.requestsScope === "queue"
-                  ? "A member asked for a vault — who, and for which, is in the queue with the decision."
-                  : "You asked for a vault — the decision is with this workspace's owners and admins."}
+                  ? "Someone asked for a vault. Approve or reject it in the queue."
+                  : "You asked for a vault. An owner or admin will decide."}
               </p>
               <Link
                 href="/access-requests"
-                className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
+                className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[13px] font-medium transition-colors"
               >
                 {counts?.requestsScope === "queue" ? "Open the queue" : "See my requests"}
               </Link>
@@ -192,7 +193,7 @@ function NeedsAttention({
                     ? "A share link ends soon"
                     : `${endingLinks.length} share links end soon`}
                 </span>
-                <span className="text-warning font-mono text-[11px] tabular-nums">inside 48 h</span>
+                <span className="text-warning font-mono text-[13px] tabular-nums">inside 48 h</span>
               </div>
               <ul className="mt-3 space-y-2">
                 {endingLinks.slice(0, 3).map((l) => (
@@ -212,7 +213,7 @@ function NeedsAttention({
                     >
                       {l.secretLabel}
                     </Link>
-                    <span className="text-faint shrink-0 font-mono text-[12px] tabular-nums">
+                    <span className="text-faint shrink-0 font-mono text-[13px] tabular-nums">
                       ends {relativeDays(l.expiresAt)}
                     </span>
                   </li>
@@ -220,7 +221,7 @@ function NeedsAttention({
               </ul>
               <Link
                 href="/share-links"
-                className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
+                className="border-border text-foreground hover:bg-muted mt-4 inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[13px] font-medium transition-colors"
               >
                 Review links
               </Link>
@@ -232,12 +233,12 @@ function NeedsAttention({
                 <span className="text-foreground text-[14px] font-semibold">
                   Secrets expiring soon
                 </span>
-                <span className="text-warning font-mono text-[11px] tabular-nums">
+                <span className="text-warning font-mono text-[13px] tabular-nums">
                   inside 7 days
                 </span>
               </div>
               {expiring.isPending ? (
-                <div className="bg-muted h-20 animate-pulse" aria-busy="true" />
+                <Loading className="bg-muted h-20" />
               ) : expiring.isLoadingError ? (
                 <div className="p-4">
                   <LoadError what="expiring secrets" onRetry={() => void expiring.refetch()} />
@@ -255,10 +256,10 @@ function NeedsAttention({
                       >
                         {s.label}
                       </Link>
-                      <span className="text-faint font-mono text-[12px] tabular-nums">
+                      <span className="text-faint font-mono text-[13px] tabular-nums">
                         {s.vaultName}
                       </span>
-                      <span className="text-warning font-mono text-[12px] tabular-nums">
+                      <span className="text-warning font-mono text-[13px] tabular-nums">
                         expires {relativeDays(s.expiresAt)}
                       </span>
                     </li>
@@ -267,7 +268,7 @@ function NeedsAttention({
               )}
               <div className="border-border-subtle flex items-center justify-between border-t px-5 py-3">
                 {expiringCount > 3 ? (
-                  <span className="text-muted-foreground text-[12.5px]">
+                  <span className="text-muted-foreground text-[13px]">
                     and {expiringCount - 3} more expiring
                   </span>
                 ) : (
@@ -275,7 +276,7 @@ function NeedsAttention({
                 )}
                 <Link
                   href="/vaults/expiring"
-                  className="border-border text-foreground hover:bg-muted inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
+                  className="border-border text-foreground hover:bg-muted inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[13px] font-medium transition-colors"
                 >
                   See them all
                 </Link>
@@ -288,40 +289,40 @@ function NeedsAttention({
   );
 }
 
-/** The ledger's newest page. Rendered only for roles with audit access,
+/** The audit log's newest page. Rendered only for roles with audit access,
  * so the query never fires where the API would refuse it. */
-function RecentCustody() {
+function RecentActivity() {
   const { data: auditPages, isPending, isLoadingError, refetch } = useAuditLog({});
   const recent = (auditPages?.pages[0]?.entries ?? []).slice(0, 8);
 
   return (
-    <section aria-labelledby="custody-heading" className="mt-10">
+    <section aria-labelledby="activity-heading" className="mt-10">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="custody-heading" className="microcap text-[11px]">
-          Recent custody
+        <h2 id="activity-heading" className="microcap">
+          Recent activity
         </h2>
         <Link
           href="/audit-log"
-          className="text-muted-foreground hover:text-foreground text-[12px] transition-colors"
+          className="text-muted-foreground hover:text-foreground text-[13px] transition-colors"
         >
           Full audit log
         </Link>
       </div>
       <div className="border-border bg-card mt-4 overflow-hidden rounded-lg border">
         {isPending ? (
-          <div className="bg-muted h-24 animate-pulse" aria-busy="true" />
+          <Loading className="bg-muted h-24" />
         ) : isLoadingError ? (
           <div className="p-4">
             <LoadError what="recent activity" onRetry={() => refetch()} />
           </div>
         ) : recent.length === 0 ? (
           <p className="text-muted-foreground px-5 py-6 text-[13.5px]">
-            Nothing recorded yet — the ledger starts with your first secret.
+            Nothing has happened here yet.
           </p>
         ) : (
           <ul className="divide-border-subtle divide-y">
             {recent.map((entry) => (
-              <CustodyRow key={entry.id} entry={entry} />
+              <ActivityRow key={entry.id} entry={entry} />
             ))}
           </ul>
         )}
@@ -339,29 +340,28 @@ function Gauge({
   label: string;
   value: number | string | null;
   warn?: boolean;
-  href?: string | undefined;
+  href: string;
 }) {
-  const body = (
-    <div className="flex flex-col">
-      <dt className="microcap order-2 mt-2.5 text-[11px]">{label}</dt>
-      <dd
-        className={`order-1 font-mono text-4xl leading-none tracking-[-0.02em] tabular-nums ${
-          warn ? "text-warning" : "text-foreground"
-        } ${value == null ? "text-faint" : ""}`}
-      >
-        {value == null ? "—" : value}
-      </dd>
-    </div>
-  );
-  if (!href) return <div className="px-1 lg:px-2">{body}</div>;
   return (
-    <Link href={href} className="hover:bg-muted block rounded-lg px-1 transition-colors lg:px-2">
-      {body}
-    </Link>
+    <li>
+      <Link
+        href={href}
+        className="hover:bg-muted flex flex-col rounded-lg px-1 transition-colors lg:px-2"
+      >
+        <span className="microcap order-2 mt-2.5">{label}</span>
+        <span
+          className={`order-1 font-mono text-4xl leading-none tracking-[-0.02em] tabular-nums ${
+            warn ? "text-warning" : "text-foreground"
+          } ${value == null ? "text-faint" : ""}`}
+        >
+          {value == null ? "—" : value}
+        </span>
+      </Link>
+    </li>
   );
 }
 
-function CustodyRow({ entry: e }: { entry: AuditEntry }) {
+function ActivityRow({ entry: e }: { entry: AuditEntry }) {
   const href = resourceHref(e);
   const tone = actionTone(e.action);
   const label = e.resourceLabel || e.resourceType;
@@ -370,7 +370,7 @@ function CustodyRow({ entry: e }: { entry: AuditEntry }) {
     <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-3">
       <time
         dateTime={e.createdAt}
-        className="text-faint w-40 shrink-0 font-mono text-[12px] whitespace-nowrap tabular-nums"
+        className="text-faint w-40 shrink-0 font-mono text-[13px] whitespace-nowrap tabular-nums"
       >
         {formatDateTime(e.createdAt)}
       </time>
@@ -378,7 +378,8 @@ function CustodyRow({ entry: e }: { entry: AuditEntry }) {
         {e.actorEmail || "System"}
       </span>
       <span
-        className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[12px] tabular-nums ${
+        title={e.action}
+        className={`inline-flex h-6 items-center rounded-md border px-1.5 text-[13px] ${
           tone === "error"
             ? "border-error/30 text-error"
             : tone === "sage"
@@ -388,9 +389,9 @@ function CustodyRow({ entry: e }: { entry: AuditEntry }) {
                 : "border-border-subtle text-muted-foreground"
         }`}
       >
-        {e.action}
+        {actionLabel(e.action)}
       </span>
-      <span className="text-muted-foreground min-w-0 flex-1 truncate text-[12.5px]">
+      <span className="text-muted-foreground min-w-0 flex-1 truncate text-[13px]">
         {href ? (
           <Link href={href} className="text-foreground font-medium underline underline-offset-2">
             {label}

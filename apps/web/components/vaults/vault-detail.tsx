@@ -98,7 +98,7 @@ function VaultBody({ vault }: { vault: Vault }) {
           )
         }
       />
-      <dl className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[12px] tabular-nums">
+      <dl className="text-muted-foreground mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[13px] tabular-nums">
         <div className="flex items-center gap-2">
           <dt className="sr-only">Color</dt>
           <VaultSwatch color={vault.color} size="lg" />

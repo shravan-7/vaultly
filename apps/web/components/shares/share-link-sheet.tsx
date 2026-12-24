@@ -8,6 +8,7 @@ import { formatDateTime } from "@/lib/format";
 import { useRevokeShareLink, useShareLinkDetail } from "@/lib/shares/hooks";
 import { shareService } from "@/services/shares";
 import type { ShareLinkDetail, ShareState, ShareView } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 const STATE_LABEL: Record<ShareState, string> = {
   active: "Active",
@@ -39,7 +40,7 @@ export function ShareLinkSheet({ id, onClose }: { id: string | null; onClose: ()
       width="lg"
     >
       {isPending ? (
-        <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
+        <Loading className="border-border h-24 rounded-lg border" />
       ) : isLoadingError ? (
         <LoadError what="this share link" onRetry={() => void refetch()} />
       ) : (
@@ -75,7 +76,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
 
   return (
     <div className="mt-5 space-y-6">
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 font-mono text-[12.5px] tabular-nums sm:grid-cols-3">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 font-mono text-[13px] tabular-nums sm:grid-cols-3">
         <Item label="Status" value={STATE_LABEL[link.state]} />
         <Item label="Views" value={viewsText(link)} />
         <Item label="Version" value={`v${link.versionNumber}`} />
@@ -100,7 +101,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
             {views.map((v) => (
               <li
                 key={v.id}
-                className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 font-mono text-[12.5px] tabular-nums"
+                className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 font-mono text-[13px] tabular-nums"
               >
                 <span className="text-foreground">{formatDateTime(v.viewedAt)}</span>
                 <span className="text-muted-foreground">{v.ip || "unknown address"}</span>

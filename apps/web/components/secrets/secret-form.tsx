@@ -126,30 +126,30 @@ function TypePicker({
         title="New secret"
         description={`What are you storing in ${vaultName}? Each type has its own fields.`}
       />
-      <div className="mt-8 grid gap-3 sm:grid-cols-2" role="list">
+      <ul className="mt-8 grid gap-3 sm:grid-cols-2">
         {SECRET_TYPES.map(({ type, label, description, icon: Icon }) => (
-          <button
-            key={type}
-            type="button"
-            role="listitem"
-            onClick={() => onPick(type)}
-            className="border-border hover:border-border hover:bg-muted flex items-start gap-4 rounded-sm border p-4 text-left transition-colors"
-          >
-            <span
-              aria-hidden="true"
-              className="border-border text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-sm border"
+          <li key={type} className="flex">
+            <button
+              type="button"
+              onClick={() => onPick(type)}
+              className="border-border hover:border-border hover:bg-muted flex w-full items-start gap-4 rounded-sm border p-4 text-left transition-colors"
             >
-              <Icon size={16} strokeWidth={1.75} />
-            </span>
-            <span>
-              <span className="text-foreground block text-[14px] font-semibold">{label}</span>
-              <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
-                {description}
+              <span
+                aria-hidden="true"
+                className="border-border text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-sm border"
+              >
+                <Icon size={16} strokeWidth={1.75} />
               </span>
-            </span>
-          </button>
+              <span>
+                <span className="text-foreground block text-[14px] font-semibold">{label}</span>
+                <span className="text-muted-foreground mt-1 block text-[13px] leading-relaxed">
+                  {description}
+                </span>
+              </span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </>
   );
 }
@@ -255,7 +255,7 @@ function SecretFields({
       />
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-8 space-y-8">
         <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[11px]">About</legend>
+          <legend className="microcap px-1.5 text-[13px]">About</legend>
           <div>
             <label htmlFor="secret-label" className={labelStyles}>
               Label
@@ -266,6 +266,7 @@ function SecretFields({
               maxLength={SECRET_LABEL_MAX}
               disabled={pending}
               aria-invalid={errors.label ? true : undefined}
+              aria-describedby={errors.label ? "secret-label-error" : undefined}
               {...register("label", {
                 validate: (v) => v.trim() !== "" || "Label is required",
               })}
@@ -273,7 +274,7 @@ function SecretFields({
               placeholder={spec.example}
             />
             {errors.label && (
-              <p role="alert" className={fieldErrorStyles}>
+              <p id="secret-label-error" role="alert" className={fieldErrorStyles}>
                 {errors.label.message}
               </p>
             )}
@@ -348,6 +349,7 @@ function SecretFields({
                     "Pick today or a later date",
                 })}
                 aria-invalid={errors.expiresOn ? true : undefined}
+                aria-describedby={errors.expiresOn ? "secret-expiry-error" : "secret-expiry-hint"}
                 className={`${fieldStyles} w-auto`}
               />
               {expiresOn && (
@@ -362,11 +364,11 @@ function SecretFields({
               )}
             </div>
             {errors.expiresOn ? (
-              <p role="alert" className={fieldErrorStyles}>
+              <p id="secret-expiry-error" role="alert" className={fieldErrorStyles}>
                 {errors.expiresOn.message}
               </p>
             ) : (
-              <p className="text-faint mt-1.5 text-[12px]">
+              <p id="secret-expiry-hint" className="text-faint mt-1.5 text-[13px]">
                 At the end of that day it&apos;s marked expired. It stays readable.
               </p>
             )}
@@ -374,7 +376,7 @@ function SecretFields({
         </fieldset>
 
         <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[11px]">Values · encrypted</legend>
+          <legend className="microcap px-1.5 text-[13px]">Values · encrypted</legend>
           {spec.fields.map((field) => (
             <ValueField
               key={field.name}
@@ -398,7 +400,7 @@ function SecretFields({
               })}
             />
           ))}
-          <p className="text-faint text-[12.5px]">
+          <p className="text-faint text-[13px]">
             Values are encrypted with AES-256-GCM before they&apos;re stored and only decrypted when
             someone reveals them.
           </p>
@@ -414,7 +416,7 @@ function SecretFields({
         />
 
         {formError && (
-          <p role="alert" className="text-error font-mono text-[12.5px] tabular-nums">
+          <p role="alert" className="text-error font-mono text-[13px] tabular-nums">
             {formError}
           </p>
         )}
@@ -441,13 +443,14 @@ function SecretFields({
  * the form would save the flattened value. The value stays in the form's
  * state while its textarea is unmounted.
  */
-function CoveredValue({ label, invalid = false }: { label: string; invalid?: boolean }) {
+function CoveredValue({ label, errorId }: { label: string; errorId?: string | undefined }) {
   return (
     <div
       role="textbox"
       aria-label={`${label} (hidden)`}
       aria-readonly="true"
-      aria-invalid={invalid ? true : undefined}
+      aria-invalid={errorId ? true : undefined}
+      aria-describedby={errorId}
       className={`${fieldStyles} text-faint pr-12 tracking-[0.2em]`}
     >
       ••••••••
@@ -493,6 +496,7 @@ function ValueField({
     spellCheck: false,
     placeholder: field.placeholder,
     "aria-invalid": error ? true : undefined,
+    "aria-describedby": error ? `${id}-error` : undefined,
     ...registration,
   } as const;
 
@@ -507,7 +511,7 @@ function ValueField({
           {shown ? (
             <textarea {...common} rows={8} className={`${fieldStyles} resize-y pr-12`} />
           ) : (
-            <CoveredValue label={field.label} invalid={!!error} />
+            <CoveredValue label={field.label} errorId={error ? `${id}-error` : undefined} />
           )}
           <button
             type="button"
@@ -571,7 +575,7 @@ function ValueField({
         />
       )}
       {error && (
-        <p role="alert" className={fieldErrorStyles}>
+        <p id={`${id}-error`} role="alert" className={fieldErrorStyles}>
           {error}
         </p>
       )}
@@ -610,9 +614,9 @@ function CustomFieldsEditor({
 
   return (
     <fieldset className="border-border space-y-4 rounded-lg border p-5">
-      <legend className="microcap px-1.5 text-[11px]">Custom fields · encrypted</legend>
+      <legend className="microcap px-1.5 text-[13px]">Custom fields · encrypted</legend>
       {fields.length === 0 && (
-        <p className="text-faint text-[12.5px]">
+        <p className="text-faint text-[13px]">
           Anything this type doesn&apos;t have a place for: a PIN, a recovery code, an account
           number.
         </p>
@@ -701,11 +705,12 @@ function CustomFieldRow({
           placeholder="Name"
           disabled={disabled}
           aria-invalid={nameError ? true : undefined}
+          aria-describedby={nameError ? `custom-${n}-error` : undefined}
           {...nameRegistration}
           className={fieldStyles}
         />
         {nameError && (
-          <p role="alert" className={fieldErrorStyles}>
+          <p id={`custom-${n}-error`} role="alert" className={fieldErrorStyles}>
             {nameError}
           </p>
         )}
@@ -728,7 +733,7 @@ function CustomFieldRow({
         )}
       </div>
       <div className="flex items-center gap-1 sm:pt-1.5">
-        <label className="text-muted-foreground flex items-center gap-2 px-2 text-[12.5px]">
+        <label className="text-muted-foreground flex items-center gap-2 px-2 text-[13px]">
           <input
             type="checkbox"
             disabled={disabled}

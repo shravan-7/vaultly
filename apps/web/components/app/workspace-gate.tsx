@@ -7,6 +7,7 @@ import type { Workspace } from "@/types";
 import { EmptyState } from "./empty-state";
 import { LoadError } from "./load-error";
 import { buttonStyles } from "./styles";
+import { Loading } from "@/components/app/loading";
 
 /**
  * WorkspaceGate - workspace-scoped pages render only inside a workspace
@@ -23,7 +24,7 @@ export function WorkspaceGate({
   const { current, isPending, isLoadingError, refetch } = useCurrentWorkspace();
 
   if (isPending) {
-    return <div className="bg-muted h-32 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-32 rounded-sm" />;
   }
   if (isLoadingError) return <LoadError what="your workspaces" onRetry={() => void refetch()} />;
   if (!current) {

@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Copy, Eye, EyeOff } from "lucide-react";
-import { toast } from "@/components/app";
-import { useCopied } from "@/hooks/use-copied";
+import { Eye, EyeOff } from "lucide-react";
+import { CopyButton } from "@/components/app/copy-button";
 import type { SecretTypeSpec } from "@/lib/secrets/types";
 import type { CustomField } from "@/types";
 
@@ -51,7 +50,7 @@ export function OpenedSheet({
   // constant ("ten seconds"), so the live region speaks once, on mount;
   // the ticking numeral above stays visual.
   const sealWarning =
-    sealDeadline != null && remaining > 0 && remaining <= 10 ? "Values seal in ten seconds" : "";
+    sealDeadline != null && remaining > 0 && remaining <= 10 ? "Values hide in ten seconds" : "";
 
   return (
     <div className="reveal-dawn">
@@ -81,9 +80,9 @@ export function OpenedSheet({
             <span
               role="timer"
               aria-live="off"
-              className="text-faint font-mono text-[11px] tabular-nums"
+              className="text-faint font-mono text-[13px] tabular-nums"
             >
-              {remaining > 0 ? `seals in ${remaining} s` : "sealing…"}
+              {remaining > 0 ? `hides in ${remaining} s` : "hiding…"}
             </span>
             <span
               aria-hidden="true"
@@ -98,14 +97,11 @@ export function OpenedSheet({
                 }}
               />
             </span>
-            <span className="text-lav microcap">
-              open recorded
-              <span className="sr-only"> — every reveal lands in the audit log</span>
-            </span>
+            <span className="text-lav microcap">Logged in the audit log</span>
           </div>
         )}
       </dl>
-      <p className="text-muted-foreground mt-2 px-1 font-mono text-[12px] tabular-nums">{note}</p>
+      <p className="text-muted-foreground mt-2 px-1 font-mono text-[13px] tabular-nums">{note}</p>
       {sealWarning && (
         <p role="status" className="sr-only">
           {sealWarning}
@@ -138,21 +134,11 @@ function OpenedValue({
   /** A hidden custom field: masked until shown. */
   hidden?: boolean;
 }) {
-  const { copied, markCopied } = useCopied(1500);
   const [shown, setShown] = useState(!hidden);
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      markCopied();
-    } catch {
-      toast.error("Couldn't copy", "Your browser blocked clipboard access.");
-    }
-  };
 
   return (
     <div className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] sm:items-start sm:gap-4">
-      <dt className="microcap text-[11px] break-words sm:pt-1">{label}</dt>
+      <dt className="microcap break-words sm:pt-1">{label}</dt>
       <dd
         className={`text-foreground min-w-0 font-mono text-[13px] break-all tabular-nums ${multiline ? "whitespace-pre-wrap" : ""}`}
       >
@@ -182,14 +168,7 @@ function OpenedValue({
               )}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => void copy()}
-            aria-label={`Copy ${label}`}
-            className="text-muted-foreground hover:text-foreground hover:bg-muted -my-1 flex size-8 items-center justify-center rounded-lg transition-colors"
-          >
-            {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-          </button>
+          <CopyButton value={value} what={label} className="-my-1" />
         </span>
       )}
     </div>

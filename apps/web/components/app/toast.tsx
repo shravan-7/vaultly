@@ -72,7 +72,7 @@ function ToastList() {
                       {t.title}
                     </Toast.Title>
                     {t.description ? (
-                      <Toast.Description className="text-muted-foreground mt-0.5 text-[12.5px] leading-relaxed">
+                      <Toast.Description className="text-muted-foreground mt-0.5 text-[13px] leading-relaxed">
                         {t.description}
                       </Toast.Description>
                     ) : null}

@@ -29,4 +29,4 @@ export const fieldStyles =
 export const labelStyles = "microcap block";
 
 /** Field-level validation text: a correction, not the irreversible mark. */
-export const fieldErrorStyles = "font-mono tabular-nums text-error mt-1.5 text-[11.5px]";
+export const fieldErrorStyles = "font-mono tabular-nums text-error mt-1.5 text-[13px]";

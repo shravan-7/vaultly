@@ -8,6 +8,7 @@ import { useMe } from "@/lib/account/hooks";
 import { useSession } from "@/lib/auth";
 import { ResendVerification } from "./resend-verification";
 import { VerifyEmailBanner } from "./verify-email-banner";
+import { Loading } from "@/components/app/loading";
 
 /**
  * VerificationGate - workspaces need a verified email (Slice 4.1)
@@ -23,7 +24,7 @@ export function VerificationGate({ children }: { children: React.ReactNode }) {
   // Until the account is known, render neither the page (its requests would
   // fail if unverified) nor the wall (it would flash for verified users).
   if (isLoading) {
-    return <div className="bg-muted h-28 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-28 rounded-sm" />;
   }
   // Verified, or /users/me failed: the page (the API still enforces the gate).
   if (!me || me.emailVerified) return <>{children}</>;

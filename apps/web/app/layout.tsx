@@ -62,7 +62,7 @@ export default async function RootLayout({
       <body className="flex min-h-full flex-col">
         <a
           href="#main"
-          className="bg-sage-fill text-sage-ink skip-link rounded-lg px-4 py-2.5 text-[12px] font-medium"
+          className="bg-sage-fill text-sage-ink skip-link rounded-lg px-4 py-2.5 text-[13px] font-medium"
         >
           Skip to content
         </a>

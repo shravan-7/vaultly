@@ -33,6 +33,7 @@ import {
   type Vault,
 } from "@/types";
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
+import { Loading } from "@/components/app/loading";
 
 const NO_VERSION_FILTER = { q: "", from: "", to: "" };
 
@@ -173,7 +174,7 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
       </div>
 
       {isPending ? (
-        <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
+        <Loading className="border-border h-24 rounded-lg border" />
       ) : isLoadingError ? (
         <LoadError what="the version history" onRetry={() => void refetch()} />
       ) : versions.length === 0 ? (
@@ -213,17 +214,17 @@ export function VersionHistory({ vault, secret }: { vault: Vault; secret: Secret
                     canEdit={allowed("edit_secrets")}
                   />
                   {v.isCurrent && (
-                    <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums">
+                    <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums">
                       current
                     </span>
                   )}
                   {v.restoredFromVersionNumber !== null && (
-                    <span className="text-muted-foreground font-mono text-[12px] tabular-nums">
+                    <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
                       restored from v{v.restoredFromVersionNumber}
                     </span>
                   )}
                 </div>
-                <p className="text-faint mt-0.5 font-mono text-[12px] tabular-nums">
+                <p className="text-faint mt-0.5 font-mono text-[13px] tabular-nums">
                   {formatDateTime(v.createdAt)}
                   {v.createdByEmail && <> · {shownEmail(v.createdByEmail)}</>}
                 </p>
@@ -328,7 +329,7 @@ function RestorePreviewList({
                 </span>
                 {c.custom && <CustomMark />}
                 <span
-                  className={`rounded-sm border px-1.5 font-mono text-[11px] uppercase tabular-nums ${STATUS_STYLE[c.status]}`}
+                  className={`rounded-sm border px-1.5 font-mono text-[12px] uppercase tabular-nums ${STATUS_STYLE[c.status]}`}
                 >
                   {c.status}
                 </span>
@@ -359,11 +360,11 @@ function InlineLabel({
   const [value, setValue] = useState(version.versionLabel ?? "");
 
   const text = version.versionLabel ? (
-    <span className="text-foreground font-mono text-[12.5px] tabular-nums">
+    <span className="text-foreground font-mono text-[13px] tabular-nums">
       {version.versionLabel}
     </span>
   ) : (
-    <span className="text-faint text-[12.5px]">{canEdit ? "Add label" : "No label"}</span>
+    <span className="text-faint text-[13px]">{canEdit ? "Add label" : "No label"}</span>
   );
   if (!editing) {
     if (!canEdit) return text;
@@ -418,7 +419,7 @@ function InlineLabel({
           setEditing(false);
         }
       }}
-      className={`${fieldStyles} h-7 w-48 py-0 text-[12.5px]`}
+      className={`${fieldStyles} h-7 w-48 py-0 text-[13px]`}
     />
   );
 }
@@ -479,7 +480,7 @@ function CompareDialog({
           {error}
         </p>
       ) : !result ? (
-        <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
+        <Loading className="border-border h-24 rounded-lg border" />
       ) : (
         <div className="space-y-4">
           <table
@@ -487,7 +488,7 @@ function CompareDialog({
             aria-label="Field changes"
           >
             <thead>
-              <tr className="microcap text-[11px]">
+              <tr className="microcap">
                 <th className="py-2 pr-3 font-normal">Field</th>
                 <th className="py-2 pr-3 font-normal">v{from.versionNumber}</th>
                 <th className="py-2 pr-3 font-normal">v{to.versionNumber}</th>
@@ -512,7 +513,7 @@ function CompareDialog({
                   <Cell value={f.to} revealed={result.revealed} present={f.status !== "removed"} />
                   <td className="py-2 align-top">
                     <span
-                      className={`rounded-sm border px-1.5 font-mono text-[11px] uppercase tabular-nums ${STATUS_STYLE[f.status]}`}
+                      className={`rounded-sm border px-1.5 font-mono text-[12px] uppercase tabular-nums ${STATUS_STYLE[f.status]}`}
                     >
                       {f.status}
                     </span>
@@ -548,7 +549,7 @@ function CompareDialog({
 /** Marks a custom field (Slice 9.2) among the type's own. */
 function CustomMark({ hidden = false }: { hidden?: boolean }) {
   return (
-    <span className="text-faint font-mono text-[10.5px] tracking-normal normal-case">
+    <span className="text-faint font-mono text-[13px] tracking-normal normal-case">
       {hidden ? "custom · hidden" : "custom"}
     </span>
   );
@@ -615,12 +616,12 @@ function ViewVersionDialog({
           spec={secretTypeSpec(secret.type)}
           values={values.fields}
           customFields={values.customFields}
-          note="opened · closes with this dialog"
+          note="Hidden again when this closes."
         />
       ) : (
         <div className="border-border flex flex-col items-center gap-4 rounded-sm border px-6 py-10">
           <p className="text-muted-foreground text-[14px]">
-            This version&apos;s values are sealed.
+            This version&apos;s values are hidden.
           </p>
           <button
             type="button"

@@ -75,7 +75,7 @@ export default function ProviderSignInPage() {
         <div aria-live="polite">
           {phase.kind === "working" && (
             <p
-              className="text-muted-foreground font-mono text-[12.5px] tabular-nums"
+              className="text-muted-foreground font-mono text-[13px] tabular-nums"
               aria-busy="true"
             >
               Signing you in…
@@ -94,7 +94,7 @@ export default function ProviderSignInPage() {
             <>
               <p
                 role="alert"
-                className="text-error font-mono text-[12px] leading-relaxed tabular-nums"
+                className="text-error font-mono text-[13px] leading-relaxed tabular-nums"
               >
                 {phase.message}
               </p>

@@ -18,6 +18,7 @@ import { useCurrentWorkspace, useMemberActions, useMembers } from "@/lib/workspa
 import { ASSIGNABLE_ROLES, can, canManageMember } from "@/lib/workspace/permissions";
 import type { Member, Workspace, WorkspaceRole } from "@/types";
 import { InviteMembers } from "./invite-members";
+import { Loading } from "@/components/app/loading";
 
 const ROLE_LABEL: Record<WorkspaceRole, string> = {
   owner: "Owner",
@@ -61,7 +62,7 @@ export function MembersView() {
     );
   }
   if (workspacePending || isPending || !current) {
-    return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-40 rounded-sm" />;
   }
   if (isLoadingError) return <LoadError what="the members" onRetry={() => void refetch()} />;
   if (data.length === 0) {
@@ -129,7 +130,7 @@ function MembersTable({
         <h2 id="members-heading" className="text-foreground text-[15px] font-semibold">
           Members of {workspace.name}
         </h2>
-        <span className="text-faint font-mono text-[12px] tabular-nums">
+        <span className="text-faint font-mono text-[13px] tabular-nums">
           {members.length} {members.length === 1 ? "member" : "members"}
         </span>
       </header>
@@ -230,7 +231,7 @@ function MemberRow({
         <div className="flex items-center gap-2.5">
           <span className="text-foreground truncate text-[14px] font-medium">{name}</span>
           {isYou && (
-            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums">
+            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums">
               you
             </span>
           )}
@@ -239,20 +240,20 @@ function MemberRow({
             <span
               title="Two-factor authentication is on"
               aria-label="Two-factor authentication on"
-              className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tracking-[0.14em] uppercase tabular-nums"
+              className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums"
             >
               2FA
             </span>
           )}
         </div>
-        <span className="text-faint mt-0.5 block font-mono text-[12px] break-all tabular-nums">
+        <span className="text-faint mt-0.5 block font-mono text-[13px] break-all tabular-nums">
           {member.email}
         </span>
         {can(callerRole, "manage_vault_access") &&
           (member.role === "member" || member.role === "viewer") && (
             <Link
               href={`/access?userId=${member.userId}`}
-              className="text-sage mt-1 inline-block text-[12px] underline"
+              className="text-sage mt-1 inline-block text-[13px] underline"
               aria-label={`${name}'s vault access`}
             >
               Vault access
@@ -276,7 +277,7 @@ function MemberRow({
           </select>
         ) : (
           <span
-            className={`rounded-sm border px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+            className={`rounded-sm border px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums ${
               member.role === "owner"
                 ? "border-sage-line bg-sage-wash text-sage"
                 : "border-border text-foreground"
@@ -288,7 +289,7 @@ function MemberRow({
       </td>
       <td
         role="cell"
-        className="text-muted-foreground font-mono text-[12.5px] tabular-nums sm:px-5 sm:py-3.5"
+        className="text-muted-foreground font-mono text-[13px] tabular-nums sm:px-5 sm:py-3.5"
       >
         {formatDate(member.joinedAt)}
       </td>

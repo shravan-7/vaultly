@@ -16,6 +16,7 @@ import { passkeysSupported } from "@/lib/auth/webauthn";
 import { useLocationValue } from "@/lib/use-location";
 import { passkeyService } from "@/services/passkeys";
 import { twoFactorService, type TOTPSetup, type TwoFactorChanged } from "@/services/two-factor";
+import { Loading } from "@/components/app/loading";
 
 const STATUS_KEY = ["two-factor"] as const;
 
@@ -36,7 +37,7 @@ export function TwoFactorSettings() {
   >(null);
 
   if (status.isPending) {
-    return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-40 rounded-sm" />;
   }
   if (status.isError) {
     return <LoadError what="your two-factor settings" onRetry={() => void status.refetch()} />;
@@ -144,7 +145,7 @@ export function TwoFactorSettings() {
 function StatusBadge({ on }: { on: boolean }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[12px] tabular-nums ${
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[13px] tabular-nums ${
         on ? "border-sage-line text-sage" : "border-border text-muted-foreground"
       }`}
     >
@@ -179,9 +180,9 @@ function MethodRow({
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
       <span className="min-w-0 flex-1">
         <span className="text-foreground block text-[14px]">
-          {name} <span className="text-faint text-[12.5px]">· {on ? "on" : "off"}</span>
+          {name} <span className="text-faint text-[13px]">· {on ? "on" : "off"}</span>
         </span>
-        <span className="text-muted-foreground block text-[12.5px]">{description}</span>
+        <span className="text-muted-foreground block text-[13px]">{description}</span>
       </span>
       {on ? (
         <button type="button" className={buttonStyles.ghost} onClick={onDisable}>
@@ -288,7 +289,7 @@ function SetupDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
             <p className={labelStyles}>Setup key</p>
             <code
               aria-label="Setup key"
-              className="text-foreground mt-1.5 block font-mono text-[12.5px] break-all tabular-nums"
+              className="text-foreground mt-1.5 block font-mono text-[13px] break-all tabular-nums"
             >
               {setup.secret}
             </code>
@@ -394,7 +395,7 @@ function QRImage({ uri }: { uri: string }) {
           className="rounded-sm bg-white p-1"
         />
       ) : (
-        <div className="bg-muted size-48 animate-pulse rounded-sm" aria-busy="true" />
+        <Loading className="bg-muted size-48 rounded-sm" />
       )}
     </div>
   );

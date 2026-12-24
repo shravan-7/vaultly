@@ -22,6 +22,7 @@ import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useServiceAccountActions, useServiceAccounts } from "@/lib/service-accounts/hooks";
 import type { ServiceAccount, ServiceAccountRole } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 const SERVICE_ACCOUNT_NAME_MAX = 100;
 
@@ -70,7 +71,7 @@ function ServiceAccounts() {
       </div>
 
       {isPending ? (
-        <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />
+        <Loading className="bg-muted h-40 rounded-sm" />
       ) : isLoadingError ? (
         <LoadError what="the service accounts" onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
@@ -95,9 +96,14 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
         <h2 id="sa-heading" className="text-foreground text-[15px] font-semibold">
           Service accounts
         </h2>
-        <span className="text-faint font-mono text-[12px] tabular-nums">{accounts.length}</span>
+        <span className="text-faint font-mono text-[13px] tabular-nums">{accounts.length}</span>
       </header>
-      <div className="overflow-x-auto">
+      <div
+        role="region"
+        aria-label="Service accounts, scrolls sideways"
+        tabIndex={0}
+        className="overflow-x-auto"
+      >
         <table className="w-full min-w-[560px] text-left">
           <thead>
             <tr className="border-border bg-panel border-b">
@@ -128,23 +134,23 @@ function AccountsTable({ accounts }: { accounts: ServiceAccount[] }) {
                   >
                     {sa.name}
                   </Link>
-                  <span className="text-faint mt-0.5 block font-mono text-[12px] tabular-nums">
+                  <span className="text-faint mt-0.5 block font-mono text-[13px] tabular-nums">
                     Created {formatDate(sa.createdAt)}
                     {sa.createdByName ? ` by ${sa.createdByName}` : ""}
                   </span>
                 </td>
                 <td className="px-5 py-3.5">
-                  <span className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
+                  <span className="border-border text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[12px] font-semibold tabular-nums">
                     {SA_ROLE_LABEL[sa.role]}
                   </span>
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
                   {sa.vaultGrants}
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
                   {sa.liveTokens}
                 </td>
-                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+                <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
                   {sa.lastUsedAt ? formatDateTime(sa.lastUsedAt) : "never"}
                 </td>
               </tr>
@@ -255,7 +261,7 @@ function CreateServiceAccountDialog({
             <option value="reader">Reader</option>
             <option value="member">Member</option>
           </select>
-          <p className="text-muted-foreground mt-1.5 text-[12.5px]">
+          <p className="text-muted-foreground mt-1.5 text-[13px]">
             {SA_ROLE_LABEL[role]}: {SA_ROLE_HINT[role]}.
           </p>
         </div>

@@ -8,6 +8,7 @@ import { RequirePermission } from "@/components/app/require-permission";
 import { useTrashDays } from "@/lib/instance";
 import { useDeletedVaults, useRestoreFromTrash, useTrashedSecrets } from "@/lib/trash/hooks";
 import { TrashList } from "./trash-list";
+import { Loading } from "@/components/app/loading";
 
 /** Deleted vaults and secrets, until the nightly purge takes them. */
 export function TrashView() {
@@ -39,13 +40,7 @@ function TrashContents() {
   const restore = useRestoreFromTrash();
 
   if (vaults.isPending || secrets.isPending) {
-    return (
-      <div className="bg-muted mt-8 h-40 animate-pulse rounded-sm" aria-busy="true">
-        <span role="status" className="sr-only">
-          Loading the trash
-        </span>
-      </div>
-    );
+    return <Loading className="bg-muted mt-8 h-40 rounded-sm" />;
   }
   if (vaults.isLoadingError || secrets.isLoadingError) {
     return (

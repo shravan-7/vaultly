@@ -51,10 +51,7 @@ test("export a vault as an encrypted ZIP", async ({ page, request }) => {
   await page.goto(`/vaults/${vaultId}`);
   await page.getByRole("button", { name: "Export" }).click();
   const dialog = page.getByRole("dialog", { name: "Export Production" });
-  await expect(dialog.getByRole("radio", { name: /Encrypted ZIP/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
+  await expect(dialog.getByRole("radio", { name: /Encrypted ZIP/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Start export" }).click();
   await confirmItsYou(page, email);
   await expect(page.getByText("Export started")).toBeVisible();

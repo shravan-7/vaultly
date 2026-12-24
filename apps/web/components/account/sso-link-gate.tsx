@@ -9,6 +9,7 @@ import { buttonStyles } from "@/components/app/styles";
 import { SIGN_IN_METHODS_KEY } from "@/components/account/sign-in-methods";
 import { getErrorMessage } from "@/lib/api-errors";
 import { oauthService, providerName } from "@/services/oauth";
+import { Loading } from "@/components/app/loading";
 
 /** Pages still open before linking: the account's own settings. */
 const OPEN_PATHS = ["/settings/profile", "/settings/security"];
@@ -41,7 +42,7 @@ export function SsoLinkGate({ children }: { children: React.ReactNode }) {
   });
   // Until it's known, show nothing rather than a page it may hide.
   if (methods.isPending) {
-    return <div className="bg-muted mt-10 h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted mt-10 h-40 rounded-sm" />;
   }
   const gated =
     methods.data?.ssoLinkRequired === true &&

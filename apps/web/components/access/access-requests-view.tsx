@@ -32,6 +32,7 @@ import {
   type AccessRequestStatus,
 } from "@/services/access-requests";
 import type { Workspace } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 const requesterName = (r: AccessRequest) => r.requesterName || r.requesterEmail;
 
@@ -70,7 +71,7 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
       </h2>
       <div className="mt-3">
         {queue.isPending ? (
-          <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
+          <Loading className="border-border h-24 rounded-lg border" />
         ) : queue.isLoadingError ? (
           <LoadError what="the requests" onRetry={() => void queue.refetch()} />
         ) : queue.data.length === 0 ? (
@@ -107,7 +108,7 @@ function PendingRow({ request: r }: { request: AccessRequest }) {
           <span className="text-muted-foreground">asks for</span>{" "}
           <span className="font-medium">{r.vaultName}</span>
         </p>
-        <p className="text-faint mt-0.5 font-mono text-[12px] tabular-nums">
+        <p className="text-faint mt-0.5 font-mono text-[13px] tabular-nums">
           {r.requesterEmail} · {relativeDays(r.createdAt)}
         </p>
         {r.message && (
@@ -348,7 +349,7 @@ function MyRequests() {
       </h2>
       <div className="mt-3">
         {mine.isPending ? (
-          <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
+          <Loading className="border-border h-24 rounded-lg border" />
         ) : mine.isLoadingError ? (
           <LoadError what="your requests" onRetry={() => void mine.refetch()} />
         ) : mine.data.length === 0 ? (
@@ -369,11 +370,11 @@ function MyRequests() {
                 <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-foreground text-[14px] font-medium">{r.vaultName}</p>
-                    <p className="text-faint mt-0.5 text-[12.5px]">
+                    <p className="text-faint mt-0.5 text-[13px]">
                       {describeMine(r)} · asked {relativeDays(r.createdAt)}
                     </p>
                   </div>
-                  <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[12px] tracking-wide uppercase tabular-nums">
+                  <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[13px] tracking-wide uppercase tabular-nums">
                     {STATUS_LABEL[r.status]}
                   </span>
                   {r.status === "pending" && (

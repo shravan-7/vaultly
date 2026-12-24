@@ -34,7 +34,7 @@ export function ShareLinksView() {
       <WorkspaceGate>
         {(workspace) =>
           !can(workspace.role, "share_secrets") ? (
-            <NoPermission what="Share links" who="members, admins and the owner" />
+            <NoPermission page what="Share links" who="members, admins and the owner" />
           ) : (
             <>
               <PageHeader

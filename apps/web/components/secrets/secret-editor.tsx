@@ -7,6 +7,7 @@ import { VaultLoader } from "@/components/vaults/vault-loader";
 import { useRevealSecret } from "@/lib/secrets/hooks";
 import type { Vault } from "@/types";
 import { SecretForm } from "./secret-form";
+import { Loading } from "@/components/app/loading";
 
 const EDITORS = "members, admins and the owner";
 
@@ -40,9 +41,7 @@ function EditLoaded({ vault, secretId }: { vault: Vault; secretId: string }) {
 
   if (reveal.isError) return <LoadError what="this secret" onRetry={() => reveal.mutate()} />;
   if (!reveal.data) {
-    return (
-      <div className="bg-muted mx-auto h-64 max-w-3xl animate-pulse rounded-sm" aria-busy="true" />
-    );
+    return <Loading className="bg-muted mx-auto h-64 max-w-3xl rounded-sm" />;
   }
   if (reveal.data.status === "trashed") {
     return (

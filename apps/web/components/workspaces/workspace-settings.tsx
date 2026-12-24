@@ -30,6 +30,7 @@ import {
 import { WORKSPACE_NAME_MAX, type Workspace } from "@/types";
 import { IPAllowlistSettings } from "./ip-allowlist";
 import { TransferOwnership } from "./transfer-ownership";
+import { Loading } from "@/components/app/loading";
 
 const renameSchema = z.object({
   name: z
@@ -49,7 +50,7 @@ export function WorkspaceSettings() {
   const { current, isPending, isLoadingError, refetch } = useCurrentWorkspace();
 
   if (isPending) {
-    return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-40 rounded-sm" />;
   }
   if (isLoadingError) return <LoadError what="this workspace" onRetry={() => void refetch()} />;
   if (!current) {
@@ -174,7 +175,7 @@ function WorkspaceSettingsForm({ workspace }: { workspace: Workspace }) {
             <Detail term="Address" value={workspace.slug} />
             <Detail term="Created" value={formatDate(workspace.createdAt)} />
           </dl>
-          <p className="text-faint text-[12.5px]">
+          <p className="text-faint text-[13px]">
             {manage
               ? "The address is fixed when the workspace is created; renaming doesn't move it."
               : "Only the owner can rename or delete this workspace."}

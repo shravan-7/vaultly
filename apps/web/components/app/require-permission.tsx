@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { can, type Permission } from "@/lib/workspace/permissions";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { NoPermission } from "./no-permission";
+import { Loading } from "@/components/app/loading";
 
 /**
  * RequirePermission - render a page body only for roles that may use it
@@ -24,9 +25,7 @@ export function RequirePermission({
 }) {
   const { current, isPending } = useCurrentWorkspace();
   if (isPending) {
-    return (
-      <div className="bg-muted mx-auto h-64 max-w-3xl animate-pulse rounded-sm" aria-busy="true" />
-    );
+    return <Loading className="bg-muted mx-auto h-64 max-w-3xl rounded-sm" />;
   }
   if (!can(current?.role, permission)) {
     return (

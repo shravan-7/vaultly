@@ -13,6 +13,7 @@ import { storePendingInviteId } from "@/lib/workspace/pending-invite";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import type { AppNotification } from "@/services/notifications";
 import { LoadError } from "./load-error";
+import { Loading } from "@/components/app/loading";
 
 /** The first look, and the most the API returns at once. */
 const FIRST = 15;
@@ -73,7 +74,7 @@ export function NotificationBell() {
         {unread > 0 && (
           <span
             aria-hidden="true"
-            className="bg-sage-wash border-sage-line text-sage absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full border px-1 text-[10px] leading-none font-semibold tabular-nums lg:-top-1 lg:-right-1"
+            className="bg-sage-wash border-sage-line text-sage absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full border px-1 text-[12px] leading-none font-semibold tabular-nums lg:-top-1 lg:-right-1"
           >
             {unread > 99 ? "99+" : unread}
           </span>
@@ -92,7 +93,7 @@ export function NotificationBell() {
               {unread > 0 && (
                 <button
                   type="button"
-                  className="text-muted-foreground hover:text-foreground text-[12px] font-medium transition-colors"
+                  className="text-muted-foreground hover:text-foreground text-[13px] font-medium transition-colors"
                   disabled={markAllRead.isPending}
                   onClick={() => {
                     // The button goes once nothing is unread: keep the focus inside.
@@ -111,7 +112,7 @@ export function NotificationBell() {
                   <LoadError what="your notifications" onRetry={() => void refetch()} />
                 </div>
               ) : !data ? (
-                <div className="bg-muted m-4 h-16 animate-pulse rounded-sm" aria-busy="true" />
+                <Loading className="bg-muted m-4 h-16 rounded-sm" />
               ) : notifications.length === 0 ? (
                 <p className="text-muted-foreground px-4 py-10 text-center text-[13px]">
                   Nothing yet. Access requests, invitations and expiry warnings show up here.
@@ -131,7 +132,7 @@ export function NotificationBell() {
               {more && (
                 <button
                   type="button"
-                  className="text-muted-foreground hover:bg-muted hover:text-foreground border-border w-full border-t py-3 text-[12px] font-medium transition-colors"
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground border-border w-full border-t py-3 text-[13px] font-medium transition-colors"
                   disabled={isFetching}
                   onClick={() => setPerPage((n) => Math.min(n * 3, MOST))}
                 >
@@ -144,7 +145,7 @@ export function NotificationBell() {
               <Link
                 href="/settings/notifications"
                 onClick={() => setOpen(false)}
-                className="text-muted-foreground hover:text-foreground text-[12px] font-medium transition-colors"
+                className="text-muted-foreground hover:text-foreground text-[13px] font-medium transition-colors"
               >
                 Choose what also comes by email
               </Link>
@@ -188,11 +189,11 @@ function NotificationRow({
             {title}
           </span>
           {detail && (
-            <span className="text-muted-foreground mt-0.5 block text-[12px] break-words">
+            <span className="text-muted-foreground mt-0.5 block text-[13px] break-words">
               {detail}
             </span>
           )}
-          <span className="text-faint mt-1 block truncate text-[11px] tabular-nums">
+          <span className="text-faint mt-1 block truncate text-[13px] tabular-nums">
             {n.workspace ? `${n.workspace.name} · ` : ""}
             {formatDateTime(n.createdAt)}
           </span>

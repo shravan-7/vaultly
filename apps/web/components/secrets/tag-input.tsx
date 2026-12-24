@@ -58,7 +58,7 @@ export function TagInput({
         {value.map((tag) => (
           <span
             key={tag}
-            className="border-border text-foreground inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 font-mono text-[12px] tabular-nums"
+            className="border-border text-foreground inline-flex items-center gap-1 rounded-sm border py-0.5 pr-1 pl-2 font-mono text-[13px] tabular-nums"
           >
             {tag}
             <button
@@ -96,7 +96,7 @@ export function TagInput({
       </div>
       {matches.length > 0 && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5" aria-label="Tag suggestions">
-          <span className="microcap text-[9.5px]">Existing</span>
+          <span className="microcap">Existing</span>
           {matches.map((tag) => (
             <button
               key={tag}
@@ -104,7 +104,7 @@ export function TagInput({
               // Keep focus in the input so blur doesn't commit the draft first.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => commit(tag)}
-              className="border-border text-muted-foreground hover:border-border hover:text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[11px] tabular-nums transition-colors"
+              className="border-border text-muted-foreground hover:border-border hover:text-foreground rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tabular-nums transition-colors"
             >
               {tag}
             </button>
@@ -112,7 +112,7 @@ export function TagInput({
         </div>
       )}
       {error && (
-        <p role="alert" className="text-error mt-1.5 font-mono text-[12px] tabular-nums">
+        <p role="alert" className="text-error mt-1.5 font-mono text-[13px] tabular-nums">
           {error}
         </p>
       )}

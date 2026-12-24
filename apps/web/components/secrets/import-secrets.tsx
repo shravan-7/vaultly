@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, FileUp } from "lucide-react";
@@ -26,6 +26,8 @@ import {
   type SecretType,
   type Vault,
 } from "@/types";
+import { Loading } from "@/components/app/loading";
+import { RadioOption } from "@/components/app/radio-option";
 
 interface FormatSpec {
   value: ImportFormat;
@@ -86,6 +88,7 @@ export function ImportSecrets({ vaultId }: { vaultId: string }) {
  * names what would be created and what can't be, never a value.
  */
 function ImportForm({ vault }: { vault: Vault }) {
+  const group = useId();
   const router = useRouter();
   const preview = usePreviewImport(vault.id);
   const run = useImportSecrets(vault.id);
@@ -205,15 +208,14 @@ function ImportForm({ vault }: { vault: Vault }) {
 
       <div className="mt-8 space-y-8">
         <fieldset className="border-border space-y-5 rounded-lg border p-5">
-          <legend className="microcap px-1.5 text-[11px]">File</legend>
+          <legend className="microcap px-1.5 text-[13px]">File</legend>
           <div className="grid gap-2 sm:grid-cols-4" role="radiogroup" aria-label="Format">
             {FORMATS.map((f) => (
-              <button
+              <RadioOption
                 key={f.value}
-                type="button"
-                role="radio"
-                aria-checked={format === f.value}
-                onClick={() => pickFormat(f.value)}
+                name={group}
+                checked={format === f.value}
+                onSelect={() => pickFormat(f.value)}
                 className={`rounded-lg border px-3 py-2.5 text-left text-[13px] transition-colors ${
                   format === f.value
                     ? "border-sage text-foreground bg-muted"
@@ -221,7 +223,7 @@ function ImportForm({ vault }: { vault: Vault }) {
                 }`}
               >
                 {f.label}
-              </button>
+              </RadioOption>
             ))}
           </div>
           <div>
@@ -241,7 +243,7 @@ function ImportForm({ vault }: { vault: Vault }) {
                 {fileError}
               </p>
             ) : (
-              <p className="text-faint mt-1.5 text-[12px]">{spec.hint}</p>
+              <p className="text-faint mt-1.5 text-[13px]">{spec.hint}</p>
             )}
           </div>
 
@@ -266,7 +268,7 @@ function ImportForm({ vault }: { vault: Vault }) {
                       />
                       <span>
                         <span className="text-foreground block">{title}</span>
-                        <span className="text-faint block text-[12px]">{detail}</span>
+                        <span className="text-faint block text-[13px]">{detail}</span>
                       </span>
                     </label>
                   ))}
@@ -302,14 +304,11 @@ function ImportForm({ vault }: { vault: Vault }) {
               {fileName && <span className="tracking-normal normal-case">· {fileName}</span>}
             </h2>
             {planError ? (
-              <p role="alert" className="text-error font-mono text-[12.5px]">
+              <p role="alert" className="text-error font-mono text-[13px]">
                 {planError}
               </p>
             ) : !plan ? (
-              <div
-                className="border-border h-24 animate-pulse rounded-lg border"
-                aria-busy="true"
-              />
+              <Loading className="border-border h-24 rounded-lg border" />
             ) : needsMapping ? (
               <p className="text-muted-foreground text-[13px]">
                 Pick a type and the label column above to see what would be imported.
@@ -350,7 +349,7 @@ function PlanView({ plan }: { plan: ImportPlan }) {
           aria-label="Secrets to import"
         >
           <thead>
-            <tr className="microcap text-[11px]">
+            <tr className="microcap">
               <th className="py-2 pr-3 font-normal">Row</th>
               <th className="py-2 pr-3 font-normal">Label</th>
               <th className="py-2 pr-3 font-normal">Type</th>
@@ -383,7 +382,7 @@ function PlanView({ plan }: { plan: ImportPlan }) {
           <h3 className="text-foreground text-[13px] font-medium">
             {plan.problems.length} won&apos;t be imported
           </h3>
-          <ul aria-label="Rows that won't be imported" className="mt-2 space-y-1.5 text-[12.5px]">
+          <ul aria-label="Rows that won't be imported" className="mt-2 space-y-1.5 text-[13px]">
             {plan.problems.map((p) => (
               <li key={`${p.row}:${p.label}`} className="flex gap-3">
                 <span className="text-faint w-10 shrink-0 font-mono tabular-nums">{p.row}</span>
@@ -463,7 +462,7 @@ function ColumnMapping({
 
   return (
     <fieldset className="border-border space-y-5 rounded-lg border p-5">
-      <legend className="microcap px-1.5 text-[11px]">Columns</legend>
+      <legend className="microcap px-1.5 text-[13px]">Columns</legend>
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="map-type" className={labelStyles}>

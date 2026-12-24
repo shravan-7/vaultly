@@ -13,6 +13,7 @@ import { getErrorField, getErrorMessage } from "@/lib/api-errors";
 import { useIPAllowlist, useSetIPAllowlist } from "@/lib/workspace/hooks";
 import { addRange, parseRanges } from "@/lib/workspace/ip-ranges";
 import type { IPAllowlist, Workspace } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 /**
  * IPAllowlistSettings - where the workspace may be used from (Slice 12.3)
@@ -41,7 +42,7 @@ export function IPAllowlistSettings({
       </header>
       <div className="p-5">
         {isPending ? (
-          <div className="bg-muted h-32 animate-pulse rounded-sm" aria-busy="true" />
+          <Loading className="bg-muted h-32 rounded-sm" />
         ) : isLoadingError ? (
           <LoadError what="the IP allowlist" onRetry={() => void refetch()} />
         ) : (
@@ -129,7 +130,7 @@ function IPAllowlistForm({
           setServiceAccounts,
         )}
       </div>
-      <p id="ws-ips-help" className="text-faint text-[12.5px]">
+      <p id="ws-ips-help" className="text-faint text-[13px]">
         One address or range per line, like 203.0.113.0/24 or 2001:db8::/32. You’re connecting from{" "}
         <span className="text-foreground font-mono tabular-nums">
           {allowlist.yourIp || "an unknown address"}

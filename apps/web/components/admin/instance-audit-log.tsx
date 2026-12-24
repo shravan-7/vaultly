@@ -6,6 +6,7 @@ import { EmptyState, buttonStyles } from "@/components/app";
 import { formatDateTime } from "@/lib/format";
 import { adminService, type InstanceAuditEntry } from "@/services/admin";
 import { AdminLoadError } from "./admin-frame";
+import { Loading } from "@/components/app/loading";
 
 /**
  * InstanceAuditLog - what admins and the operator did to accounts
@@ -60,7 +61,7 @@ export function InstanceAuditLog() {
     return (
       <AdminLoadError error={error} what="the instance audit log" onRetry={() => void refetch()} />
     );
-  if (isPending) return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
+  if (isPending) return <Loading className="bg-muted h-40 rounded-sm" />;
 
   const entries = data.pages.flatMap((p) => p.entries);
   if (entries.length === 0) {
@@ -94,7 +95,7 @@ export function InstanceAuditLog() {
             className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3 text-[13px]"
           >
             <span className="text-foreground min-w-0">{describeInstanceEntry(e)}</span>
-            <time dateTime={e.createdAt} className="text-faint font-mono text-[12px] tabular-nums">
+            <time dateTime={e.createdAt} className="text-faint font-mono text-[13px] tabular-nums">
               {formatDateTime(e.createdAt)}
             </time>
           </li>

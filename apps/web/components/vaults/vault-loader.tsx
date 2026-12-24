@@ -10,6 +10,7 @@ import { useAtExpiry } from "@/lib/access/expiry";
 import { getErrorCode } from "@/lib/api-errors";
 import { useVault } from "@/lib/vaults/hooks";
 import type { Vault } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 /**
  * VaultLoader - resolve a vault in the current workspace, then render
@@ -48,7 +49,7 @@ function LoadVault({
   const recheck = useCallback(() => void refetch(), [refetch]);
   useAtExpiry(vault?.access === "granted" ? vault.accessExpiresAt : null, recheck);
   if (isPending) {
-    return <div className="bg-muted h-28 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-28 rounded-sm" />;
   }
   if (isError && getErrorCode(error) === "not_found") {
     return (

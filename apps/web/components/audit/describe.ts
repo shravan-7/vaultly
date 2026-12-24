@@ -19,9 +19,9 @@ const REVOKE_REASON: Record<string, string> = {
   account_deleted: "its creator deleted their account",
 };
 
-/** "share_link.viewed" -> "Share link viewed", where people choose; rows speak API. */
+/** "share_link.viewed" -> "Share link viewed", for people; the code is in the title. */
 export function actionLabel(action: string): string {
-  const words = action.replace(/[._]/g, " ");
+  const words = action.replace(/[._]/g, " ").replace(/\bip\b/, "IP");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
@@ -221,7 +221,7 @@ export function describeEntry(e: AuditEntry): string {
 }
 
 /**
- * Tone per action, as quiet color. Openings are the ledger's heartbeat
+ * Tone per action, as quiet color. Openings are the log's heartbeat
  * (sage, the record color); revocations and deletions are the irreversible
  * facts (error); creations are new things (lavender); edits stay neutral.
  * Never a dot — the color rides on words (DESIGN.md).

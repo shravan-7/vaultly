@@ -8,6 +8,7 @@ import { ME_QUERY_KEY, useMe } from "@/lib/account/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import { accountService, type ActiveSession } from "@/services/account";
+import { Loading } from "@/components/app/loading";
 
 const SESSIONS_KEY = ["me", "sessions"] as const;
 
@@ -74,7 +75,7 @@ export function ActiveSessions() {
         )}
       </header>
 
-      {isPending && <div className="bg-muted m-5 h-20 animate-pulse rounded-sm" aria-busy="true" />}
+      {isPending && <Loading className="bg-muted m-5 h-20 rounded-sm" />}
       {isLoadingError && (
         <div className="p-5">
           <LoadError what="your sessions" onRetry={() => void refetch()} />
@@ -128,12 +129,12 @@ function SessionRow({
         <p className="text-foreground text-[14px] font-medium">
           {session.browser}
           {session.current && (
-            <span className="border-sage-line bg-sage-wash text-sage ml-2 rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold">
+            <span className="border-sage-line bg-sage-wash text-sage ml-2 rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold">
               This session
             </span>
           )}
         </p>
-        <p className="text-muted-foreground mt-0.5 font-mono text-[12px] tabular-nums">
+        <p className="text-muted-foreground mt-0.5 font-mono text-[13px] tabular-nums">
           {session.ipAddress || "Unknown address"} · signed in {formatDateTime(session.startedAt)} ·
           last used {formatDateTime(session.lastUsedAt)}
         </p>

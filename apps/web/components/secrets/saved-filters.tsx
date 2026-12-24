@@ -67,7 +67,7 @@ export function SavedFiltersMenu({
       >
         <Bookmark size={14} strokeWidth={1.75} aria-hidden="true" />
         Saved
-        <span className="font-mono text-[11px] tabular-nums">({saved.length})</span>
+        <span className="font-mono text-[13px] tabular-nums">({saved.length})</span>
       </button>
       {open && (
         <ul
@@ -150,7 +150,7 @@ export function SaveFilterButton({
     <>
       <button
         type="button"
-        className={`${buttonStyles.ghost} h-6 px-2 text-[12px]`}
+        className={`${buttonStyles.ghost} h-6 px-2 text-[13px]`}
         onClick={() => setOpen(true)}
       >
         Save filter

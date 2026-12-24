@@ -6,6 +6,7 @@ import {
   useSetNotificationPreference,
 } from "@/lib/notifications/hooks";
 import type { NotificationKind } from "@/services/notifications";
+import { Loading } from "@/components/app/loading";
 
 const LABELS: Record<NotificationKind, { label: string; hint: string }> = {
   access_requested: {
@@ -62,7 +63,7 @@ export function NotificationSettings() {
           Everything here always shows under the bell. Choose what also comes by email.
         </p>
       </header>
-      {isPending && <div className="bg-muted m-5 h-40 animate-pulse rounded-sm" aria-busy="true" />}
+      {isPending && <Loading className="bg-muted m-5 h-40 rounded-sm" />}
       {isLoadingError && (
         <div className="p-5">
           <LoadError what="your preferences" onRetry={() => void refetch()} />

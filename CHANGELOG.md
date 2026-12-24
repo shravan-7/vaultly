@@ -86,6 +86,11 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- For keyboards and screen readers: the choices in the share, import, export and
+  vault dialogs answer to the arrow keys, errors in the secret form belong to
+  their fields, copying and loading are announced, wide tables can be scrolled,
+  and every page has a main heading.
+- Dates are written the way your browser writes them, everywhere.
 - Members, share links and access requests past the first 100 can be reached, and a
   vault can be granted to any member. A long list of members can be searched.
 - Members and Workspaces fit a phone's screen, and names in a vault's access list
@@ -140,6 +145,11 @@ nightly trash purge is much faster on a large instance.
 
 ### Changed
 
+- Plainer words in the web app, and no small print under 12 px: "Recent
+  activity", "hidden", and in the audit log "Vault access granted" (the code is in
+  the tooltip).
+- When email is your only second step, the code is sent as soon as you sign in.
+- A crashed page gives a reference to pass on to whoever runs the instance.
 - Development: `make setup` prepares a new checkout and `make dev` runs the
   API, the worker and the web app together. `migrate`, `sqlc` and
   `golangci-lint` no longer need installing. The databases of
