@@ -115,6 +115,8 @@ type Secret struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	DeletedAt      *time.Time // when it was moved to the trash
+	// OriginID is the secret a copy was first made from, else nil.
+	OriginID *uuid.UUID
 	// SearchRank is how well the secret matched the search: 3 label, 2
 	// description, 1 tag; 0 when not searching. Listings only.
 	SearchRank int
@@ -154,6 +156,9 @@ type SecretVersion struct {
 	// copied; nil for a version made by an edit (Slice 5.6).
 	RestoredFromID     *uuid.UUID
 	RestoredFromNumber *int
+	// ValuesSince is when the oldest of its secret values was first used; nil
+	// on a version from before that was kept.
+	ValuesSince *time.Time
 }
 
 // SecretVersionFilter narrows a version history: labels containing Q, and
@@ -347,6 +352,10 @@ type NewSecretRecord struct {
 	CreatedBy      uuid.UUID
 	VersionID      uuid.UUID
 	FieldsEnc      string
+	// OriginID is the secret a copy was first made from, else nil.
+	OriginID *uuid.UUID
+	// ValuesSince is as in NewVersionRecord.
+	ValuesSince *time.Time
 }
 
 // NewVersionRecord is a version to append to a secret.
@@ -418,6 +427,12 @@ type SecretStore interface {
 	// Trash moves a live secret to the trash and revokes its share links,
 	// returning how many it revoked, or ErrSecretNotFound.
 	Trash(ctx context.Context, ref SecretRef) (int, error)
+	// Move puts a live secret in another vault and revokes its share links,
+	// returning how many it revoked, or ErrSecretNotFound. ErrVaultNotFound
+	// when the other vault isn't a live one of the workspace.
+	Move(ctx context.Context, ref SecretRef, to uuid.UUID) (int, error)
+	// VaultOf returns the vault a secret is in, or ErrSecretNotFound.
+	VaultOf(ctx context.Context, workspaceID, secretID uuid.UUID) (uuid.UUID, error)
 	// Restore takes a trashed secret out of the trash, or ErrSecretNotFound.
 	Restore(ctx context.Context, ref SecretRef) error
 	// ListVersions returns a secret's versions newest first, without
@@ -967,6 +982,10 @@ func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UU
 		sec, err := s.store.Get(ctx, ref)
 		if err != nil {
 			return err
+		}
+		// A lock of its own first, so a link made meanwhile is revoked too.
+		if _, lockErr := s.store.LockForUpdate(ctx, ref); lockErr != nil {
+			return lockErr
 		}
 		revoked, err := s.store.Trash(ctx, ref)
 		if err != nil {

@@ -8,7 +8,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { NO_FILTERS, type SecretFilters, type SecretSort } from "./filters";
-import type { ImportRequest, VersionFilter } from "@/types";
+import type { ImportRequest, SecretBulkInput, VersionFilter } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { secretService, type SecretInput, type SecretPatch } from "@/services/secrets";
@@ -153,6 +153,26 @@ export function useExpiringSecrets(limit: number, refetchInterval?: number, enab
     queryFn: () => secretService.expiring(limit),
     enabled: enabled && !!current,
     refetchInterval: refetchInterval ?? false,
+  });
+}
+
+/** One change to several secrets of a vault (ADR-088). */
+export function useBulkSecrets(vaultId: string) {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: (input: SecretBulkInput) => secretService.bulk(vaultId, input),
+    onSuccess: invalidate,
+  });
+}
+
+/** Where a secret is now, for an address from before it was moved. */
+export function useFindSecret(id: string, enabled: boolean) {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "secrets", "find", id),
+    queryFn: () => secretService.find(id),
+    enabled: enabled && !!current,
+    retry: false,
   });
 }
 

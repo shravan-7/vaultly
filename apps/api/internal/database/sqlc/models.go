@@ -478,6 +478,7 @@ type Secret struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 	DeletedAt        pgtype.Timestamptz `json:"deleted_at"`
 	ExpiryWarnedAt   pgtype.Timestamptz `json:"expiry_warned_at"`
+	OriginID         pgtype.UUID        `json:"origin_id"`
 }
 
 type SecretVersion struct {

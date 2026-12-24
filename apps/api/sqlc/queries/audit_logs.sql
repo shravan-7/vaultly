@@ -65,8 +65,12 @@ WITH opened AS (
     WHERE a.workspace_id = @workspace_id
       AND a.actor_id = @actor_id
       AND a.resource_type = 'secret'
-      AND (a.action IN ('secret.viewed', 'secret.version_viewed')
-           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.copied')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true')
+           -- What they wrote too: the versions go when a secret is purged, and
+           -- its copies stay.
+           OR a.action = 'secret.created'
+           OR (a.action = 'secret.updated' AND a.metadata->>'valuesChanged' = 'true'))
     GROUP BY a.resource_id
 ), wrote AS (
     SELECT sv.secret_id, max(sv.created_at) AS at
@@ -83,9 +87,9 @@ WITH opened AS (
       AND l.actor_id = @actor_id
       AND l.action = 'share_link.created'
     GROUP BY 1
-), exported AS (
+), exports AS (
     -- The file is built some time after it's asked for, with what's there then.
-    SELECT x.resource_id AS vault_id, max(COALESCE(b.created_at, x.created_at)) AS at
+    SELECT x.resource_id AS vault_id, x.created_at AS asked_at, COALESCE(b.created_at, x.created_at) AS built_at
     FROM audit_logs x
     LEFT JOIN audit_logs b ON b.workspace_id = x.workspace_id
         AND b.action = 'vault.export_built'
@@ -94,7 +98,62 @@ WITH opened AS (
     WHERE x.workspace_id = @workspace_id
       AND x.actor_id = @actor_id
       AND x.action = 'vault.exported'
-    GROUP BY x.resource_id
+), exported AS (
+    -- What was in the vault then: a secret moved since was where its first
+    -- move after that took it from.
+    SELECT xs.id AS secret_id, max(e.built_at) AS at
+    FROM exports e
+    CROSS JOIN LATERAL (VALUES (e.asked_at), (e.built_at)) AS w(at)
+    JOIN secrets xs ON xs.workspace_id = @workspace_id AND xs.created_at <= w.at
+    WHERE e.vault_id = COALESCE((
+        SELECT (mv.metadata->>'fromVaultId')::uuid
+        FROM audit_logs mv
+        WHERE mv.workspace_id = @workspace_id
+          AND mv.resource_type = 'secret'
+          AND mv.resource_id = xs.id
+          AND mv.action = 'secret.moved'
+          AND mv.created_at > w.at
+        ORDER BY mv.created_at
+        LIMIT 1), xs.vault_id)
+    GROUP BY xs.id
+), exported_purged AS (
+    -- One deleted for good since may have left copies. Anything on record of
+    -- it in that vault counts: it may have been there.
+    SELECT ev.resource_id AS secret_id, max(e.built_at) AS at
+    FROM exports e
+    JOIN audit_logs ev ON ev.workspace_id = @workspace_id
+        AND ev.resource_type = 'secret'
+        AND (ev.metadata->>'vaultId' = e.vault_id::text OR ev.metadata->>'fromVaultId' = e.vault_id::text)
+    WHERE NOT EXISTS (SELECT 1 FROM secrets gone WHERE gone.id = ev.resource_id)
+    GROUP BY ev.resource_id
+), wrote_copied AS (
+    -- Who wrote a value that was then copied, should its version be purged.
+    SELECT cp.resource_id AS secret_id, max(cp.created_at) AS at
+    FROM audit_logs cp
+    WHERE cp.workspace_id = @workspace_id
+      AND cp.action = 'secret.copied'
+      AND (cp.metadata->>'valueBy')::uuid = @actor_id
+    GROUP BY cp.resource_id
+), had AS (
+    SELECT secret_id, at FROM opened
+    UNION ALL SELECT secret_id, at FROM wrote
+    UNION ALL SELECT secret_id, at FROM shared
+    UNION ALL SELECT secret_id, at FROM exported
+    UNION ALL SELECT secret_id, at FROM exported_purged
+    UNION ALL SELECT secret_id, at FROM wrote_copied
+), origins AS (
+    -- A copy starts with its original's value (ADR-088).
+    SELECT COALESCE(hs.origin_id, CASE WHEN hs.id IS NULL THEN (
+               SELECT (cr.metadata->>'originId')::uuid
+               FROM audit_logs cr
+               WHERE cr.workspace_id = @workspace_id
+                 AND cr.resource_type = 'secret'
+                 AND cr.resource_id = had.secret_id
+                 AND cr.action = 'secret.created'
+               LIMIT 1) END, had.secret_id)::uuid AS origin_id, max(had.at) AS at
+    FROM had
+    LEFT JOIN secrets hs ON hs.id = had.secret_id
+    GROUP BY 1
 ), done AS (
     SELECT d.resource_id AS secret_id, max(d.created_at) AS at
     FROM audit_logs d
@@ -104,15 +163,10 @@ WITH opened AS (
     GROUP BY d.resource_id
 ), known AS (
     SELECT s.id, s.vault_id, v.name AS vault_name, s.label, s.type, s.deleted_at, v.deleted_at AS vault_deleted_at, s.current_version_id, s.created_at,
-           greatest(o.at, w.at, sh.at, CASE WHEN s.created_at <= e.at THEN e.at END)::timestamptz AS known_at
-    FROM secrets s
+           org.at::timestamptz AS known_at
+    FROM origins org
+    JOIN secrets s ON s.workspace_id = @workspace_id AND COALESCE(s.origin_id, s.id) = org.origin_id
     JOIN vaults v ON v.id = s.vault_id
-    LEFT JOIN opened o ON o.secret_id = s.id
-    LEFT JOIN wrote w ON w.secret_id = s.id
-    LEFT JOIN shared sh ON sh.secret_id = s.id
-    LEFT JOIN exported e ON e.vault_id = s.vault_id
-    WHERE s.workspace_id = @workspace_id
-      AND (o.at IS NOT NULL OR w.at IS NOT NULL OR sh.at IS NOT NULL OR s.created_at <= e.at)
 ), judged AS (
     SELECT k.*,
            (COALESCE(cv.values_since, k.created_at) > k.known_at)::bool AS changed,

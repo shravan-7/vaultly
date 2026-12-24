@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/shravan-7/vaultly/internal/database"
@@ -68,6 +69,7 @@ func toSecret(r *sqlc.GetSecretRow) service.Secret {
 		CreatedAt:      r.CreatedAt.Time,
 		UpdatedAt:      r.UpdatedAt.Time,
 		DeletedAt:      optTime(r.DeletedAt),
+		OriginID:       fromOptUUID(r.OriginID),
 	}
 }
 
@@ -85,6 +87,7 @@ func toSecretVersion(v *sqlc.SecretVersion) service.SecretVersion {
 		out.Label = &label
 	}
 	out.RestoredFromID = fromOptUUID(v.RestoredFromVersionID)
+	out.ValuesSince = optTime(v.ValuesSince)
 	return out
 }
 
@@ -112,6 +115,7 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 		CurrentVersionID: toPgUUID(rec.VersionID),
 		ExpiresAt:        toPgOptTime(rec.ExpiresAt),
 		CreatedBy:        toPgUUID(rec.CreatedBy),
+		OriginID:         optUUID(rec.OriginID),
 	}); err != nil {
 		return service.Secret{}, err
 	}
@@ -122,6 +126,7 @@ func (s *secretStore) Create(ctx context.Context, rec *service.NewSecretRecord) 
 		VersionNumber: 1,
 		FieldsEnc:     rec.FieldsEnc,
 		CreatedBy:     toPgUUID(rec.CreatedBy),
+		ValuesSince:   toPgOptTime(rec.ValuesSince),
 	}); err != nil {
 		return service.Secret{}, err
 	}
@@ -412,6 +417,31 @@ func (s *secretStore) Trash(ctx context.Context, ref service.SecretRef) (int, er
 		return 0, service.ErrSecretNotFound
 	}
 	return int(row.RevokedLinks), nil
+}
+
+func (s *secretStore) Move(ctx context.Context, ref service.SecretRef, to uuid.UUID) (int, error) {
+	row, err := s.queries(ctx).MoveSecret(ctx, sqlc.MoveSecretParams{
+		ID: toPgUUID(ref.SecretID), VaultID: toPgUUID(ref.VaultID), WorkspaceID: toPgUUID(ref.WorkspaceID), ToVaultID: toPgUUID(to),
+	})
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23001" { // tenancy_fixed
+		return 0, service.ErrVaultNotFound
+	}
+	if err != nil {
+		return 0, err
+	}
+	if row.Moved == 0 {
+		return 0, service.ErrSecretNotFound
+	}
+	return int(row.RevokedLinks), nil
+}
+
+func (s *secretStore) VaultOf(ctx context.Context, workspaceID, secretID uuid.UUID) (uuid.UUID, error) {
+	id, err := s.queries(ctx).GetSecretVault(ctx, sqlc.GetSecretVaultParams{ID: toPgUUID(secretID), WorkspaceID: toPgUUID(workspaceID)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, service.ErrSecretNotFound
+	}
+	return uuid.UUID(id.Bytes), err
 }
 
 func (s *secretStore) Restore(ctx context.Context, ref service.SecretRef) error {

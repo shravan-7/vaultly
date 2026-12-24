@@ -11,7 +11,9 @@ vi.mock("@/lib/workspace/permissions", async (importOriginal) => {
   const real = await importOriginal<typeof Permissions>();
   return { ...real, useCan: () => (p: Permission) => real.can(role, p) };
 });
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+let foundIn: string | null = null;
 const revealField = vi.fn<(field: string) => Promise<string>>();
 vi.mock("@/lib/secrets/hooks", () => {
   const mutation = {
@@ -24,6 +26,7 @@ vi.mock("@/lib/secrets/hooks", () => {
     useTrashSecret: () => mutation,
     useRestoreSecret: () => mutation,
     useSecret: vi.fn(),
+    useFindSecret: () => ({ data: foundIn ? { vaultId: foundIn } : undefined, isPending: false }),
   };
 });
 let sharingOn = true;
@@ -41,6 +44,7 @@ vi.mock("@/components/vaults/vault-loader", () => ({
 vi.mock("@/components/shares/share-link-list", () => ({
   ShareLinkList: () => <p>share links</p>,
 }));
+vi.mock("./place-secrets-dialog", () => ({ PlaceSecretsDialog: () => null }));
 vi.mock("./version-history", () => ({ VersionHistory: () => null }));
 vi.mock("./extend-secret-dialog", () => ({ ExtendSecretDialog: () => null }));
 
@@ -202,5 +206,34 @@ describe("a new version under an open page", () => {
     page.rerender(<SecretDetail vaultId="v1" secretId="s1" />);
     expect(screen.getByText(/Values · hidden/)).toBeVisible();
     expect(screen.getByTestId("link")).toHaveTextContent(link ?? "none");
+  });
+});
+
+// ADR-088: an address from before a secret was moved.
+describe("a secret that isn't in this vault", () => {
+  const missing = () =>
+    vi.mocked(useSecret).mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      isLoadingError: true,
+      error: { response: { data: { error: { code: "not_found" } } } },
+    } as unknown as ReturnType<typeof useSecret>);
+
+  it("leads to the vault it's in now", () => {
+    missing();
+    foundIn = "v2";
+    render(<SecretDetail vaultId="v1" secretId="s1" />);
+    expect(router.replace).toHaveBeenCalledWith("/vaults/v2/secrets/s1");
+    expect(screen.queryByText("Secret not found")).toBeNull();
+  });
+
+  it("says so when it's nowhere the reader can open", () => {
+    missing();
+    foundIn = null;
+    router.replace.mockClear();
+    render(<SecretDetail vaultId="v1" secretId="s1" />);
+    expect(screen.getByText("Secret not found")).toBeVisible();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

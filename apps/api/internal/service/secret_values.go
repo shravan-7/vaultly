@@ -118,7 +118,10 @@ func (s *SecretService) valuesSince(ctx context.Context, ref SecretRef, t Secret
 		// A version that can't be read may have had any of them. It mustn't
 		// stop the secret from being changed.
 		if openErr != nil || holdsAny(t, fields, values) {
-			return &v.CreatedAt, nil //nolint:nilerr // an answer, not a failure
+			if v.Number == 1 && v.ValuesSince != nil {
+				return v.ValuesSince, nil // a copy's values are older than it is
+			}
+			return &v.CreatedAt, nil
 		}
 	}
 	return nil, nil //nolint:nilnil // "all new" is not an error

@@ -29,6 +29,8 @@ type SecretService interface {
 	Trash(ctx context.Context, ref service.SecretRef, userID uuid.UUID) error
 	Restore(ctx context.Context, ref service.SecretRef, userID uuid.UUID) (service.Secret, error)
 	Extend(ctx context.Context, ref service.SecretRef, userID uuid.UUID, days int) (service.Secret, error)
+	Bulk(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, in *service.SecretBulk) ([]uuid.UUID, error)
+	Find(ctx context.Context, workspaceID, secretID uuid.UUID) (service.Secret, error)
 	ExpiringSoon(ctx context.Context, workspaceID uuid.UUID, limit int) ([]service.ExpiringSecretSummary, error)
 	Search(ctx context.Context, workspaceID uuid.UUID, f *service.SecretFilter, limit int) (service.SecretSearchPage, error)
 	Tags(ctx context.Context, workspaceID uuid.UUID) ([]service.TagCount, error)
@@ -425,6 +427,62 @@ func (h *SecretHandler) Extend(w http.ResponseWriter, r *http.Request) {
 	sec, err := h.secrets.Extend(r.Context(), ref, userID, req.Days)
 	if err != nil {
 		h.fail(w, err, "Failed to extend the secret's expiry.", ref.SecretID)
+		return
+	}
+	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))
+}
+
+// Bulk handles POST /vaults/{id}/secrets/bulk: one change to several secrets,
+// all of them or none (ADR-088).
+func (h *SecretHandler) Bulk(w http.ResponseWriter, r *http.Request) {
+	ref, ok := secretTarget(w, r, false)
+	if !ok {
+		return
+	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	var req dto.BulkSecretsRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	in := service.SecretBulk{
+		Action: service.SecretBulkAction(req.Action), SecretIDs: make([]uuid.UUID, len(req.SecretIDs)),
+		AddTags: req.AddTags, RemoveTags: req.RemoveTags, Days: req.Days,
+	}
+	for i, id := range req.SecretIDs {
+		in.SecretIDs[i] = uuid.MustParse(id) // validated
+	}
+	if req.ToVaultID != "" {
+		in.ToVaultID = uuid.MustParse(req.ToVaultID)
+	}
+	ids, err := h.secrets.Bulk(r.Context(), ref.WorkspaceID, ref.VaultID, userID, &in)
+	if err != nil {
+		h.fail(w, err, "Failed to change the secrets.", uuid.Nil)
+		return
+	}
+	out := dto.BulkSecretsResponse{SecretIDs: make([]string, len(ids))}
+	for i, id := range ids {
+		out.SecretIDs[i] = id.String()
+	}
+	response.Success(w, http.StatusOK, out)
+}
+
+// Find handles GET /secrets/{sid}: a secret's metadata wherever it is now,
+// for a link from before it was moved.
+func (h *SecretHandler) Find(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "sid", "Secret")
+	if !ok {
+		return
+	}
+	sec, err := h.secrets.Find(r.Context(), scope.ID, id)
+	if err != nil {
+		h.fail(w, err, "Failed to find the secret.", id)
 		return
 	}
 	response.Success(w, http.StatusOK, toSecretResponse(&sec, nil))

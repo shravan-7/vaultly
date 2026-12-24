@@ -557,6 +557,8 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 	r.Get("/tags", h.Secret.Tags)
 	// Search across every vault you can open (Slice 5.4).
 	r.Get("/secrets/search", h.Secret.Search)
+	// Where a secret is now, whichever vault it was in.
+	r.Get("/secrets/{sid}", h.Secret.Find)
 
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.PeopleOnly)
@@ -582,6 +584,7 @@ func mountWorkspaceScoped(r chi.Router, h *Handlers, reverified func(http.Handle
 
 			r.Group(func(r chi.Router) {
 				r.Use(middleware.PeopleOnly)
+				r.Post("/bulk", h.Secret.Bulk)
 				r.Delete("/{sid}", h.Secret.Delete)
 				r.Post("/{sid}/restore", h.Secret.Restore)
 				r.Post("/{sid}/extend", h.Secret.Extend)

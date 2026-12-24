@@ -21,6 +21,7 @@ import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
 import { useCan } from "@/lib/workspace/permissions";
 import { ENVIRONMENT_TAGS, type Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
+import { BulkBar } from "./bulk-bar";
 import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
 import { Loading } from "@/components/app/loading";
 
@@ -40,7 +41,10 @@ export function SecretList({ vault }: { vault: Vault }) {
   const setFilters = (next: SecretFilters) => setState({ filters: next, sort });
   // Open from the start when the URL already carries filters (a reload, a shared link).
   const [panelOpen, setPanelOpen] = useState(() => hasFilters(filters));
-  const canCreate = useCan()("edit_secrets");
+  const allowed = useCan();
+  const canCreate = allowed("edit_secrets");
+  const canSelect = canCreate || allowed("trash_secrets");
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
   const searchRef = useRef<HTMLInputElement>(null);
 
   // The search box types ahead of the URL, which follows once typing pauses.
@@ -100,6 +104,16 @@ export function SecretList({ vault }: { vault: Vault }) {
       .flatMap((page) => page.secrets)
       .filter((s) => !seen.has(s.id) && !!seen.add(s.id));
   }, [data]);
+  // Only what's on screen: one a filter has hidden since isn't changed unseen.
+  const selected = secrets.filter((s) => ticked.has(s.id));
+  const tick = (ids: string[], on: boolean) => {
+    const next = new Set(selected.map((s) => s.id));
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
+    setTicked(next);
+  };
   const filtered = hasFilters(filters);
   const newHref = `/vaults/${vault.id}/secrets/new`;
 
@@ -295,63 +309,98 @@ export function SecretList({ vault }: { vault: Vault }) {
           </button>
         </div>
       ) : (
-        <ul className="border-border divide-border-subtle divide-y rounded-lg border">
-          {secrets.map((secret) => {
-            const spec = secretTypeSpec(secret.type);
-            const Icon = spec.icon;
-            return (
-              <li key={secret.id} className="hover:bg-muted relative transition-colors">
-                <div className="flex items-center gap-4 px-4 py-3.5 sm:px-5">
-                  <span
-                    aria-hidden="true"
-                    className="border-border text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg border"
-                  >
-                    <Icon size={15} strokeWidth={1.75} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={`/vaults/${vault.id}/secrets/${secret.id}`}
-                        className="text-foreground truncate text-[14px] font-medium after:absolute after:inset-0"
-                      >
-                        {secret.label}
-                      </Link>
-                      <EnvBadge env={secret.environmentTag} />
-                      <StatusBadge status={secret.status} />
-                      {secret.expiringSoon && secret.expiresAt && (
-                        <span className="text-warning inline-flex h-5 items-center font-mono text-[13px] tabular-nums">
-                          expires {relativeDays(secret.expiresAt)}
+        <>
+          {canSelect && (
+            <label className="text-muted-foreground flex w-fit items-center gap-3 px-4 text-[13px] sm:px-5">
+              <input
+                type="checkbox"
+                checked={selected.length === secrets.length}
+                ref={(el) => {
+                  if (el)
+                    el.indeterminate = selected.length > 0 && selected.length < secrets.length;
+                }}
+                onChange={(event) =>
+                  tick(
+                    secrets.map((s) => s.id),
+                    event.target.checked,
+                  )
+                }
+              />
+              Select all shown
+            </label>
+          )}
+          {selected.length > 0 && (
+            <BulkBar vault={vault} selected={selected} onClear={() => setTicked(new Set())} />
+          )}
+          <ul className="border-border divide-border-subtle divide-y rounded-lg border">
+            {secrets.map((secret) => {
+              const spec = secretTypeSpec(secret.type);
+              const Icon = spec.icon;
+              return (
+                <li key={secret.id} className="hover:bg-muted relative transition-colors">
+                  <div className="flex items-center gap-4 px-4 py-3.5 sm:px-5">
+                    {canSelect && (
+                      // Above the row link, with room around it to hit.
+                      <label className="relative z-10 -m-2 flex p-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${secret.label}`}
+                          checked={ticked.has(secret.id)}
+                          onChange={(event) => tick([secret.id], event.target.checked)}
+                        />
+                      </label>
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className="border-border text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg border"
+                    >
+                      <Icon size={15} strokeWidth={1.75} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/vaults/${vault.id}/secrets/${secret.id}`}
+                          className="text-foreground truncate text-[14px] font-medium after:absolute after:inset-0"
+                        >
+                          {secret.label}
+                        </Link>
+                        <EnvBadge env={secret.environmentTag} />
+                        <StatusBadge status={secret.status} />
+                        {secret.expiringSoon && secret.expiresAt && (
+                          <span className="text-warning inline-flex h-5 items-center font-mono text-[13px] tabular-nums">
+                            expires {relativeDays(secret.expiresAt)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="text-faint font-mono text-[13px] tabular-nums">
+                          {spec.label}
+                        </span>
+                        {secret.tags.map((tag) => (
+                          // Above the row link, so a chip filters instead of opening.
+                          <span key={tag} className="relative z-10">
+                            <TagChip tag={tag} onClick={() => addTag(tag)} />
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <span className="text-faint hidden shrink-0 text-right font-mono text-[13px] tabular-nums sm:block">
+                      {secret.expiresAt && secret.status !== "trashed" && (
+                        <span
+                          className={`block ${secret.status === "expired" ? "text-warning" : ""}`}
+                        >
+                          {secret.status === "expired" ? "expired" : ""}{" "}
+                          {relativeDays(secret.expiresAt)}
                         </span>
                       )}
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="text-faint font-mono text-[13px] tabular-nums">
-                        {spec.label}
-                      </span>
-                      {secret.tags.map((tag) => (
-                        // Above the row link, so a chip filters instead of opening.
-                        <span key={tag} className="relative z-10">
-                          <TagChip tag={tag} onClick={() => addTag(tag)} />
-                        </span>
-                      ))}
-                    </div>
+                      v{secret.currentVersionNumber} · {formatDate(secret.updatedAt)}
+                    </span>
                   </div>
-                  <span className="text-faint hidden shrink-0 text-right font-mono text-[13px] tabular-nums sm:block">
-                    {secret.expiresAt && secret.status !== "trashed" && (
-                      <span
-                        className={`block ${secret.status === "expired" ? "text-warning" : ""}`}
-                      >
-                        {secret.status === "expired" ? "expired" : ""}{" "}
-                        {relativeDays(secret.expiresAt)}
-                      </span>
-                    )}
-                    v{secret.currentVersionNumber} · {formatDate(secret.updatedAt)}
-                  </span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
       {hasNextPage && (
         <div ref={sentinel} className="flex justify-center py-2">

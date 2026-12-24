@@ -6,6 +6,7 @@ import type {
   ExpiringSecret,
   PageMeta,
   Secret,
+  SecretBulkInput,
   SecretStatus,
   RestorePreview,
   SecretVersion,
@@ -193,6 +194,21 @@ export const secretService = {
 
   async update(vaultId: string, id: string, patch: SecretPatch): Promise<Secret> {
     const response = await apiClient.patch<ApiResponse<Secret>>(`${base(vaultId)}/${id}`, patch);
+    return response.data.data as Secret;
+  },
+
+  /** One change to several secrets, all or none; a copy answers with the new ones. */
+  async bulk(vaultId: string, input: SecretBulkInput): Promise<string[]> {
+    const response = await apiClient.post<ApiResponse<{ secretIds: string[] }>>(
+      `${base(vaultId)}/bulk`,
+      input,
+    );
+    return (response.data.data as { secretIds: string[] }).secretIds;
+  },
+
+  /** A secret in whichever vault it's in now. Metadata only. */
+  async find(id: string): Promise<Secret> {
+    const response = await apiClient.get<ApiResponse<Secret>>(`/secrets/${id}`);
     return response.data.data as Secret;
   },
 

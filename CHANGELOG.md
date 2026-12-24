@@ -42,6 +42,9 @@ nightly trash purge is much faster on a large instance.
   as a list to change when they leave. A secret is ticked off once every secret value in it is
   new. One with nothing left to change can be marked done. It's offered when you remove someone, and from the audit log
   (`GET /audit-logs/actors/{id}/secrets`).
+- Move a secret to another vault, history and all, or copy it. An old link still finds a moved one.
+  In a vault's list, tick several to move, copy, tag, extend, delete or restore them together
+  (ADR-088).
 - An invite can name vaults, and how long they stay open. The person has them as soon as they join.
 - On a secret's page, copy a field without showing it, or show one field alone. The audit log says
   which.

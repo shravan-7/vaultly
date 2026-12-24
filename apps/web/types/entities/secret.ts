@@ -7,6 +7,20 @@ export type SecretType =
 export type EnvironmentTag = "production" | "staging" | "development" | "other";
 export type SecretStatus = "active" | "expired" | "trashed";
 
+/** How many secrets one bulk change takes. */
+export const SECRET_BULK_MAX = 100;
+
+/** One change to several secrets of a vault (POST .../secrets/bulk, ADR-088). */
+export interface SecretBulkInput {
+  action: "move" | "copy" | "trash" | "restore" | "tag" | "extend";
+  secretIds: string[];
+  /** For move and copy. */
+  toVaultId?: string;
+  addTags?: string[];
+  removeTags?: string[];
+  days?: 30 | 90 | 365;
+}
+
 export interface Secret {
   id: string;
   vaultId: string;
