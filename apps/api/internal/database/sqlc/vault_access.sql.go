@@ -571,11 +571,13 @@ func (q *Queries) LockVaultGrantsForUser(ctx context.Context, arg LockVaultGrant
 
 const revokeVaultGrant = `-- name: RevokeVaultGrant :execrows
 UPDATE vault_memberships
-SET revoked_at = now()
+SET revoked_at = greatest(now(), created_at)
 WHERE id = $1
   AND revoked_at IS NULL
 `
 
+// The end is never before the start: this transaction may have begun before the
+// one that made the row, and waited for it.
 func (q *Queries) RevokeVaultGrant(ctx context.Context, id pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeVaultGrant, id)
 	if err != nil {
@@ -586,7 +588,7 @@ func (q *Queries) RevokeVaultGrant(ctx context.Context, id pgtype.UUID) (int64, 
 
 const revokeVaultGrantsForUser = `-- name: RevokeVaultGrantsForUser :execrows
 UPDATE vault_memberships
-SET revoked_at = now()
+SET revoked_at = greatest(now(), created_at)
 WHERE workspace_id = $1
   AND user_id = $2
   AND revoked_at IS NULL

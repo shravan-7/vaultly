@@ -79,7 +79,7 @@ WHERE workspace_id = @workspace_id
 -- name: RemoveWorkspaceMembership :execrows
 -- Ends a live membership. The row stays; rejoining is a new row.
 UPDATE workspace_memberships
-SET removed_at = now()
+SET removed_at = greatest(now(), joined_at)
 WHERE workspace_id = @workspace_id
   AND user_id = @user_id
   AND removed_at IS NULL;

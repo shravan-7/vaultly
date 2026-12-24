@@ -4,6 +4,7 @@ package integration
 
 import (
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -277,4 +278,47 @@ func TestGroups_Audited(t *testing.T) {
 		"group.created", "group.renamed", "group.member_added", "group.vault_added",
 		"group.vault_removed", "group.member_removed", "group.deleted",
 	}, got)
+}
+
+// A removal that started first but had to wait for a group to get a vault ends
+// a grant made after it started: it can't have ended before it began.
+func TestGroups_RemovalThatWaited(t *testing.T) {
+	e := newAccessEnv(t)
+	ctx := t.Context()
+	p := app.newPerson(t)
+	app.addMember(t, e.ws, p.id, "member")
+	g := e.newGroup(t, "Waiting")
+	e.ok(t, http.MethodPut, g+"/members/"+p.id, nil)
+	groupID := strings.TrimPrefix(g, "/groups/")
+
+	tx, err := app.pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT 1 FROM group_members WHERE group_id = $1 FOR UPDATE`, groupID)
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	var code int
+	wg.Go(func() {
+		code = e.as(t, "owner", http.MethodDelete, "/workspaces/"+e.ws+"/members/"+p.id, nil).statusCode
+	})
+	require.Eventually(t, func() bool {
+		var waiting bool
+		scanErr := app.pool.QueryRow(ctx, `SELECT EXISTS (
+			SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE '%group_members%')`).Scan(&waiting)
+		return scanErr == nil && waiting
+	}, 5*time.Second, 10*time.Millisecond, "the removal waits for the group")
+
+	_, err = tx.Exec(ctx, `
+		INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, group_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, clock_timestamp())`, e.ws, e.vault, p.id, e.people["owner"].id, groupID)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit(ctx))
+
+	wg.Wait()
+	assert.Equal(t, http.StatusOK, code)
+	var n int
+	require.NoError(t, app.pool.QueryRow(ctx,
+		`SELECT count(*) FROM vault_memberships WHERE user_id = $1 AND revoked_at IS NULL`, p.id).Scan(&n))
+	assert.Zero(t, n)
 }

@@ -92,7 +92,7 @@ ON CONFLICT DO NOTHING;
 
 -- name: RevokeGroupGrants :execrows
 UPDATE vault_memberships
-SET revoked_at = now()
+SET revoked_at = greatest(now(), created_at)
 WHERE group_id = @group_id
   AND revoked_at IS NULL
   AND (sqlc.narg(user_id)::uuid IS NULL OR user_id = sqlc.narg(user_id)::uuid)

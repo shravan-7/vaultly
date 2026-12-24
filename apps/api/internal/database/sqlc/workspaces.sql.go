@@ -85,7 +85,7 @@ WITH gone AS (
     WHERE m.workspace_id = $1 AND m.removed_at IS NULL
 ), grants AS (
     UPDATE vault_memberships AS g
-    SET revoked_at = now()
+    SET revoked_at = greatest(now(), g.created_at)
     WHERE g.workspace_id = $1 AND g.revoked_at IS NULL
       AND g.user_id IN (SELECT user_id FROM gone)
 ), groups_left AS (
@@ -101,7 +101,7 @@ WITH gone AS (
       AND i.invited_by IN (SELECT user_id FROM gone)
 )
 UPDATE workspace_memberships AS m
-SET removed_at = now()
+SET removed_at = greatest(now(), m.joined_at)
 WHERE m.workspace_id = $1 AND m.removed_at IS NULL
   AND m.user_id IN (SELECT user_id FROM gone)
 `
