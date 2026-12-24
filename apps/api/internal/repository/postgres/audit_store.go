@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"math"
 	"net/netip"
 
 	"github.com/google/uuid"
@@ -144,9 +145,12 @@ func (s *auditStore) Actors(ctx context.Context, workspaceID uuid.UUID) ([]servi
 }
 
 func (s *auditStore) KnownSecrets(ctx context.Context, workspaceID, actorID uuid.UUID, limit, offset int) (service.KnownSecretPage, error) {
+	if limit > math.MaxInt32 || offset > math.MaxInt32 {
+		return service.KnownSecretPage{Secrets: []service.KnownSecret{}}, nil // past any page
+	}
 	rows, err := s.queries(ctx).ListKnownSecrets(ctx, sqlc.ListKnownSecretsParams{
 		WorkspaceID: toPgUUID(workspaceID), ActorID: toPgUUID(actorID),
-		PageLimit: int32(limit), PageOffset: int32(offset), //nolint:gosec // bounded by pagination
+		PageLimit: int32(limit), PageOffset: int32(offset), //nolint:gosec // checked above
 	})
 	if err != nil {
 		return service.KnownSecretPage{}, err
