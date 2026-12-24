@@ -189,3 +189,9 @@ func (s *VaultStore) Restore(_ context.Context, workspaceID, id uuid.UUID) (int,
 	delete(s.deleted, id)
 	return 0, nil
 }
+
+// Pin does nothing: the integration tests cover pins (ADR-096).
+func (s *VaultStore) Pin(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error { return nil }
+
+// Unpin does nothing.
+func (s *VaultStore) Unpin(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error { return nil }

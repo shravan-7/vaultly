@@ -7,10 +7,10 @@ export interface VaultInput {
   color?: string;
 }
 
-export type VaultSort = "name" | "created";
+/** With any of them, the caller's pinned vaults come first. */
+export type VaultSort = "name" | "created" | "changed" | "expiring";
 
 export interface VaultListParams {
-  /** `created`: the newest first. */
   sort?: VaultSort;
   search?: string;
   page?: number;
@@ -32,6 +32,11 @@ export const vaultService = {
   async get(id: string): Promise<Vault> {
     const response = await apiClient.get<ApiResponse<Vault>>(`/vaults/${id}`);
     return response.data.data as Vault;
+  },
+
+  /** Keeps it at the top of the caller's own list, or lets it go. */
+  async setPin(id: string, pinned: boolean): Promise<void> {
+    await apiClient.request({ method: pinned ? "PUT" : "DELETE", url: `/vaults/${id}/pin` });
   },
 
   async create(input: VaultInput): Promise<Vault> {

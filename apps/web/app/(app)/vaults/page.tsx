@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { VaultsView } from "@/components/vaults/vaults-view";
 
@@ -7,5 +8,10 @@ export const metadata: Metadata = {
 };
 
 export default function VaultsPage() {
-  return <VaultsView />;
+  // Suspense: the list reads its sort from the URL.
+  return (
+    <Suspense>
+      <VaultsView />
+    </Suspense>
+  );
 }

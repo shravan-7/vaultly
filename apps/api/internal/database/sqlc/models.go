@@ -688,6 +688,13 @@ type VaultMembership struct {
 	GroupID         pgtype.UUID        `json:"group_id"`
 }
 
+type VaultPin struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	VaultID     pgtype.UUID        `json:"vault_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+}
+
 type Webhook struct {
 	ID             pgtype.UUID        `json:"id"`
 	WorkspaceID    pgtype.UUID        `json:"workspace_id"`

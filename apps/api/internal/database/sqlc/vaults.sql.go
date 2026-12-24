@@ -11,6 +11,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addVaultPin = `-- name: AddVaultPin :one
+
+WITH target AS (
+    SELECT v.id
+    FROM vaults v
+    WHERE v.id = $2
+      AND v.workspace_id = $3
+      AND v.deleted_at IS NULL
+      AND can_open_vault(v.id, $1)
+), added AS (
+    INSERT INTO vault_pins (workspace_id, user_id, vault_id)
+    SELECT $3, $1, target.id
+    FROM target
+    WHERE (SELECT count(*) FROM vault_pins c
+           WHERE c.workspace_id = $3 AND c.user_id = $1) < $4::int
+    ON CONFLICT DO NOTHING
+    RETURNING vault_id
+)
+SELECT EXISTS (SELECT 1 FROM target)::bool AS found,
+       (EXISTS (SELECT 1 FROM added)
+        OR EXISTS (SELECT 1 FROM vault_pins p
+                   WHERE p.user_id = $1 AND p.vault_id = $2))::bool AS kept
+`
+
+type AddVaultPinParams struct {
+	UserID      pgtype.UUID `json:"user_id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	MaxPins     int32       `json:"max_pins"`
+}
+
+type AddVaultPinRow struct {
+	Found bool `json:"found"`
+	Kept  bool `json:"kept"`
+}
+
+// Pinned vaults (ADR-096): private to the person, and only what they can open.
+func (q *Queries) AddVaultPin(ctx context.Context, arg AddVaultPinParams) (AddVaultPinRow, error) {
+	row := q.db.QueryRow(ctx, addVaultPin,
+		arg.UserID,
+		arg.VaultID,
+		arg.WorkspaceID,
+		arg.MaxPins,
+	)
+	var i AddVaultPinRow
+	err := row.Scan(&i.Found, &i.Kept)
+	return i, err
+}
+
 const countVaultsByWorkspace = `-- name: CountVaultsByWorkspace :one
 SELECT count(*)::int
 FROM vaults v
@@ -74,6 +123,21 @@ func (q *Queries) CreateVault(ctx context.Context, arg CreateVaultParams) (Vault
 		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const deleteUserVaultPins = `-- name: DeleteUserVaultPins :exec
+DELETE FROM vault_pins
+WHERE workspace_id = $1 AND user_id = $2
+`
+
+type DeleteUserVaultPinsParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) DeleteUserVaultPins(ctx context.Context, arg DeleteUserVaultPinsParams) error {
+	_, err := q.db.Exec(ctx, deleteUserVaultPins, arg.WorkspaceID, arg.UserID)
+	return err
 }
 
 const getVaultByID = `-- name: GetVaultByID :one
@@ -198,30 +262,77 @@ func (q *Queries) ListDeletedVaults(ctx context.Context, arg ListDeletedVaultsPa
 }
 
 const listVaultsByWorkspace = `-- name: ListVaultsByWorkspace :many
+WITH held AS (
+    SELECT s.vault_id, max(s.updated_at) AS changed_at,
+           count(*) FILTER (WHERE s.expires_at <= now() + interval '7 days') AS expiring
+    FROM secrets s
+    WHERE $2::text IN ('changed', 'expiring') AND s.workspace_id = $3 AND s.status <> 'trashed'
+    GROUP BY s.vault_id
+), page AS (
+    SELECT v.id, a.can_open, pin.pinned,
+           count(*) OVER () AS total_count,
+           row_number() OVER (
+               ORDER BY ($2::text <> '' AND pin.pinned) DESC,
+                        CASE WHEN $2::text = 'created' THEN v.created_at
+                             WHEN $2::text = 'changed' AND a.can_open THEN h.changed_at END DESC NULLS LAST,
+                        CASE WHEN $2::text = 'expiring' AND a.can_open THEN COALESCE(h.expiring, 0) ELSE 0 END DESC,
+                        lower(v.name), v.id) AS place
+    FROM vaults v
+    CROSS JOIN LATERAL (SELECT can_open_vault(v.id, $1)::bool AS can_open) a
+    CROSS JOIN LATERAL (
+        SELECT (a.can_open AND EXISTS (
+            SELECT 1 FROM vault_pins vp WHERE vp.user_id = $1 AND vp.vault_id = v.id))::bool AS pinned
+    ) pin
+    LEFT JOIN held h ON h.vault_id = v.id
+    WHERE v.workspace_id = $3
+      AND v.deleted_at IS NULL
+      AND ($4::text = ''
+           OR v.name ILIKE '%' || $4::text || '%'
+           OR v.description ILIKE '%' || $4::text || '%')
+    ORDER BY place
+    LIMIT $6 OFFSET $5
+)
 SELECT v.id, v.workspace_id, v.name, v.description, v.color, v.created_by, v.created_at, v.updated_at, v.deleted_at,
-       (SELECT count(*) FROM secrets s
-        WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
-       can_open_vault(v.id, $1)::bool AS can_open,
+       here.secret_count,
+       p.can_open,
        -- When the last of them ends; NULL when one doesn't.
        (SELECT CASE WHEN bool_and(g.expires_at IS NOT NULL) THEN max(g.expires_at) END FROM vault_memberships g
         WHERE g.vault_id = v.id AND g.user_id = $1 AND g.revoked_at IS NULL
           AND (g.expires_at IS NULL OR g.expires_at > now()))::timestamptz AS access_expires_at,
-       count(*) OVER () AS total_count
-FROM vaults v
-WHERE v.workspace_id = $2
-  AND v.deleted_at IS NULL
-  AND ($3::text = ''
-       OR v.name ILIKE '%' || $3::text || '%'
-       OR v.description ILIKE '%' || $3::text || '%')
-ORDER BY CASE WHEN $4::bool THEN v.created_at END DESC, lower(v.name), v.id
-LIMIT $6 OFFSET $5
+       -- Whoever runs the workspace, and everyone with a live grant of their
+       -- own or through a group. Each once: UNION drops the repeats.
+       (SELECT count(*) FROM (
+            SELECT m.user_id FROM workspace_memberships m
+            WHERE m.workspace_id = v.workspace_id AND m.removed_at IS NULL AND m.role IN ('owner', 'admin')
+            UNION
+            SELECT g.user_id FROM vault_memberships g
+            JOIN workspace_memberships m ON m.workspace_id = g.workspace_id AND m.user_id = g.user_id
+                AND m.removed_at IS NULL
+            WHERE g.vault_id = v.id AND g.revoked_at IS NULL
+              AND (g.expires_at IS NULL OR g.expires_at > now())
+        ) o JOIN users u ON u.id = o.user_id AND u.kind = 'person')::int AS people_count,
+       here.expiring_count,
+       here.changed_at,
+       p.pinned,
+       p.total_count
+FROM page p
+JOIN vaults v ON v.id = p.id
+CROSS JOIN LATERAL (
+    SELECT count(*)::int AS secret_count,
+           -- Expired, or expiring within 7 days.
+           (count(*) FILTER (WHERE s.expires_at <= now() + interval '7 days'))::int AS expiring_count,
+           max(s.updated_at)::timestamptz AS changed_at
+    FROM secrets s
+    WHERE p.can_open AND s.vault_id = v.id AND s.status <> 'trashed'
+) here
+ORDER BY p.place
 `
 
 type ListVaultsByWorkspaceParams struct {
 	UserID      pgtype.UUID `json:"user_id"`
+	Sort        string      `json:"sort"`
 	WorkspaceID pgtype.UUID `json:"workspace_id"`
 	Search      string      `json:"search"`
-	NewestFirst bool        `json:"newest_first"`
 	PageOffset  int32       `json:"page_offset"`
 	PageLimit   int32       `json:"page_limit"`
 }
@@ -239,20 +350,29 @@ type ListVaultsByWorkspaceRow struct {
 	SecretCount     int32              `json:"secret_count"`
 	CanOpen         bool               `json:"can_open"`
 	AccessExpiresAt pgtype.Timestamptz `json:"access_expires_at"`
+	PeopleCount     int32              `json:"people_count"`
+	ExpiringCount   int32              `json:"expiring_count"`
+	ChangedAt       pgtype.Timestamptz `json:"changed_at"`
+	Pinned          bool               `json:"pinned"`
 	TotalCount      int64              `json:"total_count"`
 }
 
-// One page of live vaults, alphabetical or newest first, optionally filtered by a
-// case-insensitive substring of the name or description. total_count is the
-// whole filtered set's size, for pagination meta. Every vault is listed;
-// can_open and the user's grant expiry say what they may do with it, and the
-// service hides a locked vault's secret count (ADR-044).
+// One page of live vaults, optionally filtered by a case-insensitive substring
+// of the name or description. total_count is the whole filtered set's size,
+// for pagination meta. Every vault is listed; can_open and the user's grant
+// expiry say what they may do with it. What a vault holds is read only when
+// they can open it, so neither the counts nor the order give a locked one
+// away (ADR-044, ADR-096). With a sort asked for, their pins come first.
+//
+// The page is chosen first and described after: counting the secrets of every
+// vault for each request took ten times as long on 500 vaults. Only a sort by
+// what they hold reads them all, in one pass.
 func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWorkspaceParams) ([]ListVaultsByWorkspaceRow, error) {
 	rows, err := q.db.Query(ctx, listVaultsByWorkspace,
 		arg.UserID,
+		arg.Sort,
 		arg.WorkspaceID,
 		arg.Search,
-		arg.NewestFirst,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -276,6 +396,10 @@ func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWor
 			&i.SecretCount,
 			&i.CanOpen,
 			&i.AccessExpiresAt,
+			&i.PeopleCount,
+			&i.ExpiringCount,
+			&i.ChangedAt,
+			&i.Pinned,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err
@@ -286,6 +410,22 @@ func (q *Queries) ListVaultsByWorkspace(ctx context.Context, arg ListVaultsByWor
 		return nil, err
 	}
 	return items, nil
+}
+
+const removeVaultPin = `-- name: RemoveVaultPin :exec
+DELETE FROM vault_pins
+WHERE workspace_id = $1 AND user_id = $2 AND vault_id = $3
+`
+
+type RemoveVaultPinParams struct {
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	UserID      pgtype.UUID `json:"user_id"`
+	VaultID     pgtype.UUID `json:"vault_id"`
+}
+
+func (q *Queries) RemoveVaultPin(ctx context.Context, arg RemoveVaultPinParams) error {
+	_, err := q.db.Exec(ctx, removeVaultPin, arg.WorkspaceID, arg.UserID, arg.VaultID)
+	return err
 }
 
 const restoreVault = `-- name: RestoreVault :execrows

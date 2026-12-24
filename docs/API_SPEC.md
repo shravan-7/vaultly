@@ -1600,15 +1600,20 @@ caller can open.
 
 **Query params:** `page` (default 1), `perPage` (default 20, max 100;
 `per_page` also accepted), `search` (case-insensitive substring of name or
-description), `sort` (`name`, the default, or `created`: the newest first)
+description), `sort` (`name`; `created`: the newest first; `changed`: the one whose
+secrets changed last; `expiring`: the most secrets that have expired or do within 7
+days). With a `sort`, the caller's pinned vaults come first. Without one, by name alone.
 
 Every live vault, each with the caller's `access`:
 
 - `full`: an owner or admin;
 - `granted`: a member or viewer with a live grant, with `accessExpiresAt`
   when the grant is time-limited;
-- `none`: listed by name, description and colour only. `secretCount` is
-  left out.
+- `none`: listed by name, description and colour only. `secretCount` and the
+  fields below are left out, and the vault sorts as an empty one.
+
+In this list only (ADR-096): `pinned`, `peopleCount` (how many can open it; owners and
+admins only), `expiringCount`, and `changedAt` when it holds a secret.
 
 **Response `200`:**
 
@@ -1624,6 +1629,9 @@ Every live vault, each with the caller's `access`:
       "secretCount": 12,
       "access": "granted",
       "accessExpiresAt": "2026-05-20T10:00:00Z",
+      "pinned": true,
+      "expiringCount": 1,
+      "changedAt": "2026-05-18T10:00:00Z",
       "createdBy": "uuid",
       "createdAt": "2026-05-16T10:00:00Z",
       "updatedAt": "2026-05-16T10:00:00Z"
@@ -1634,6 +1642,15 @@ Every live vault, each with the caller's `access`:
 ```
 
 `meta` always carries all three fields, including `total: 0`.
+
+---
+
+### PUT and DELETE /vaults/:id/pin
+
+**Role:** any member (`view`)
+
+Pins a vault for the caller alone, or unpins it. `404` for a vault they can't open, `422` past 50.
+Both are `200` when there was nothing to change.
 
 ---
 

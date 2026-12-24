@@ -20,6 +20,8 @@ import (
 type VaultService interface {
 	Create(ctx context.Context, workspaceID, userID uuid.UUID, in service.VaultInput) (service.Vault, error)
 	List(ctx context.Context, workspaceID uuid.UUID, search string, sort service.VaultSort, limit, offset int) (service.VaultPage, error)
+	Pin(ctx context.Context, workspaceID, id uuid.UUID) error
+	Unpin(ctx context.Context, workspaceID, id uuid.UUID) error
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (service.Vault, error)
 	Update(ctx context.Context, workspaceID, id, userID uuid.UUID, patch service.VaultPatch) (service.Vault, error)
 	Delete(ctx context.Context, workspaceID, id, userID uuid.UUID) error
@@ -54,6 +56,10 @@ func toVaultResponse(v *service.Vault) dto.VaultResponse {
 	if v.Access != service.VaultAccessNone {
 		count := v.SecretCount
 		out.SecretCount = &count
+	}
+	if v.Use != nil {
+		out.Pinned, out.PeopleCount, out.ExpiringCount = &v.Pinned, v.Use.People, &v.Use.Expiring
+		out.ChangedAt = formatOptTime(v.Use.ChangedAt)
 	}
 	return out
 }
@@ -124,6 +130,32 @@ func (h *VaultHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusCreated, toVaultResponse(&v))
+}
+
+// Pin handles PUT /vaults/{id}/pin.
+func (h *VaultHandler) Pin(w http.ResponseWriter, r *http.Request) {
+	h.changePin(w, r, h.vaults.Pin, "Vault pinned.")
+}
+
+// Unpin handles DELETE /vaults/{id}/pin.
+func (h *VaultHandler) Unpin(w http.ResponseWriter, r *http.Request) {
+	h.changePin(w, r, h.vaults.Unpin, "Vault unpinned.")
+}
+
+func (h *VaultHandler) changePin(w http.ResponseWriter, r *http.Request, fn func(ctx context.Context, workspaceID, id uuid.UUID) error, message string) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathUUID(w, r, "id", "Vault")
+	if !ok {
+		return
+	}
+	if err := fn(r.Context(), scope.ID, id); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to change your pinned vaults."))
+		return
+	}
+	response.Success(w, http.StatusOK, map[string]string{messageKey: message})
 }
 
 // Get handles GET /vaults/{id}.

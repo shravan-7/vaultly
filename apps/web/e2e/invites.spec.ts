@@ -82,7 +82,9 @@ test("invite a viewer by email; they sign up, verify, accept, and can't reveal",
 
   // A new viewer starts with no vaults (Slice 3.1): Production is listed,
   // locked. Once granted, they open it.
-  await expect(guest.getByRole("link", { name: "Production No access" })).toBeVisible();
+  await expect(guest.getByRole("listitem").filter({ hasText: "Production" })).toContainText(
+    "No access",
+  );
   await grantVaultAccess(request, owner, ws, vault, invitee);
   await guest.reload();
 

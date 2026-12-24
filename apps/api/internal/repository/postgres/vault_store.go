@@ -78,7 +78,7 @@ func (s *vaultStore) List(ctx context.Context, workspaceID, userID uuid.UUID, se
 		WorkspaceID: toPgUUID(workspaceID),
 		UserID:      toPgUUID(userID),
 		Search:      search,
-		NewestFirst: sort == service.VaultSortCreated,
+		Sort:        string(sort),
 		PageLimit:   int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage
 		PageOffset:  int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
@@ -95,6 +95,11 @@ func (s *vaultStore) List(ctx context.Context, workspaceID, userID uuid.UUID, se
 		page.Vaults[i].SecretCount = int(r.SecretCount)
 		page.Vaults[i].CanOpen = r.CanOpen
 		page.Vaults[i].AccessExpiresAt = optTime(r.AccessExpiresAt)
+		page.Vaults[i].Pinned = r.Pinned
+		people := int(r.PeopleCount)
+		page.Vaults[i].Use = &service.VaultUse{
+			People: &people, Expiring: int(r.ExpiringCount), ChangedAt: optTime(r.ChangedAt),
+		}
 		page.Total = int(r.TotalCount)
 	}
 	if len(rows) == 0 && offset > 0 {
@@ -108,6 +113,28 @@ func (s *vaultStore) List(ctx context.Context, workspaceID, userID uuid.UUID, se
 		page.Total = int(total)
 	}
 	return page, nil
+}
+
+func (s *vaultStore) Pin(ctx context.Context, workspaceID, userID, id uuid.UUID) error {
+	r, err := s.queries(ctx).AddVaultPin(ctx, sqlc.AddVaultPinParams{
+		VaultID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+		MaxPins: service.VaultPinLimit,
+	})
+	switch {
+	case err != nil:
+		return err
+	case !r.Found:
+		return service.ErrVaultNotFound
+	case !r.Kept:
+		return service.ErrVaultPinLimit
+	}
+	return nil
+}
+
+func (s *vaultStore) Unpin(ctx context.Context, workspaceID, userID, id uuid.UUID) error {
+	return s.queries(ctx).RemoveVaultPin(ctx, sqlc.RemoveVaultPinParams{
+		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID), VaultID: toPgUUID(id),
+	})
 }
 
 func (s *vaultStore) Get(ctx context.Context, workspaceID, id uuid.UUID) (service.Vault, error) {

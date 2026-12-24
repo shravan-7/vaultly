@@ -74,3 +74,6 @@ export function relativeDays(iso: string): string {
   if (days > 0) return `in ${days} ${days === 1 ? "day" : "days"}`;
   return `${-days} ${days === -1 ? "day" : "days"} ago`;
 }
+
+/** "1 secret", "3 secrets". */
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

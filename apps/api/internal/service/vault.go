@@ -58,7 +58,28 @@ type Vault struct {
 	Access VaultAccessLevel
 	// DeletedAt is set in ListDeleted only.
 	DeletedAt *time.Time
+	// Pinned and Use are set in List only; a locked vault has neither.
+	Pinned bool
+	Use    *VaultUse
 }
+
+// VaultUse says how much a vault matters: what a list shows beside its name
+// (ADR-096).
+type VaultUse struct {
+	// People is how many can open it. Nil unless the caller may see who
+	// (owners and admins).
+	People *int
+	// Expiring is how many of its secrets have expired or do within 7 days.
+	Expiring int
+	// ChangedAt is when one of its secrets last changed; nil without any.
+	ChangedAt *time.Time
+}
+
+// VaultPinLimit is how many vaults someone can pin in a workspace.
+const VaultPinLimit = 50
+
+// ErrVaultPinLimit: VaultPinLimit pins per person per workspace.
+var ErrVaultPinLimit = errors.New("vault pin limit reached")
 
 // withAccess sets v.Access for a caller with role, and hides a locked
 // vault's contents.
@@ -68,8 +89,12 @@ func (v *Vault) withAccess(role WorkspaceRole) {
 		v.Access, v.AccessExpiresAt = VaultAccessFull, nil
 	case v.CanOpen:
 		v.Access = VaultAccessGranted
+		if v.Use != nil {
+			v.Use.People = nil
+		}
 	default:
 		v.Access, v.SecretCount, v.AccessExpiresAt = VaultAccessNone, 0, nil
+		v.Pinned, v.Use = false, nil
 	}
 }
 
@@ -96,6 +121,10 @@ type VaultStore interface {
 	// substring of name or description when search is non-empty, each with
 	// whether userID can open it.
 	List(ctx context.Context, workspaceID, userID uuid.UUID, search string, sort VaultSort, limit, offset int) (VaultPage, error)
+	// Pin keeps a vault userID can open at the top of their list, or
+	// ErrVaultNotFound or ErrVaultPinLimit.
+	Pin(ctx context.Context, workspaceID, userID, id uuid.UUID) error
+	Unpin(ctx context.Context, workspaceID, userID, id uuid.UUID) error
 	// Get returns a live vault, or ErrVaultNotFound.
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (Vault, error)
 	// GetAs is Get with whether userID can open the vault.
@@ -177,7 +206,8 @@ func (s *VaultService) Create(ctx context.Context, workspaceID, userID uuid.UUID
 	return v, err
 }
 
-// VaultSort is the order of a vault listing; empty is by name.
+// VaultSort is the order of a vault listing. Empty is by name; with any
+// other, the caller's pins come first.
 type VaultSort string
 
 // The sorts a caller may ask for.
@@ -185,15 +215,19 @@ const (
 	VaultSortName VaultSort = "name"
 	// VaultSortCreated: the newest first.
 	VaultSortCreated VaultSort = "created"
+	// VaultSortChanged: the one whose secrets changed last first.
+	VaultSortChanged VaultSort = "changed"
+	// VaultSortExpiring: the most expired or expiring secrets first.
+	VaultSortExpiring VaultSort = "expiring"
 )
 
 // ParseVaultSort reads ?sort=.
 func ParseVaultSort(raw string) (VaultSort, error) {
 	switch s := VaultSort(raw); s {
-	case "", VaultSortName, VaultSortCreated:
+	case "", VaultSortName, VaultSortCreated, VaultSortChanged, VaultSortExpiring:
 		return s, nil
 	default:
-		return "", invalidField("sort", "must be name or created")
+		return "", invalidField("sort", "must be name, created, changed or expiring")
 	}
 }
 
@@ -212,6 +246,24 @@ func (s *VaultService) List(ctx context.Context, workspaceID uuid.UUID, search s
 		page.Vaults[i].withAccess(a.Role)
 	}
 	return page, nil
+}
+
+// Pin keeps a vault the caller can open at the top of their own list.
+func (s *VaultService) Pin(ctx context.Context, workspaceID, id uuid.UUID) error {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
+		return err
+	}
+	return s.store.Pin(ctx, workspaceID, a.UserID, id)
+}
+
+// Unpin lets it go, if it was pinned.
+func (s *VaultService) Unpin(ctx context.Context, workspaceID, id uuid.UUID) error {
+	a, err := requirePermission(ctx, workspaceID, PermView)
+	if err != nil {
+		return err
+	}
+	return s.store.Unpin(ctx, workspaceID, a.UserID, id)
 }
 
 // Get returns one vault in the workspace with the caller's access to it. A
