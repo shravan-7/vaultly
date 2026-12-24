@@ -131,7 +131,7 @@ func TestRefreshTokenService_Rotate(t *testing.T) {
 		// Mass-revocation: tokenB was never redeemed, but replay of tokenA
 		// must have revoked ALL the user's refresh tokens. tokenB is now dead.
 		_, _, err = svc.Rotate(ctx, tokenB.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		require.ErrorIs(t, err, service.ErrRefreshTokenReused)
+		require.ErrorIs(t, err, service.ErrInvalidRefreshToken)
 	})
 }
 
@@ -218,7 +218,7 @@ func TestRefreshTokenService_ReuseGrace(t *testing.T) {
 	_, _, err = svc.Rotate(ctx, old.Token, time.Hour, "127.0.0.1", "TestAgent")
 	require.ErrorIs(t, err, service.ErrRefreshTokenReused, "after the window, reuse is theft")
 	_, _, err = svc.Rotate(ctx, next.Token, time.Hour, "127.0.0.1", "TestAgent")
-	require.ErrorIs(t, err, service.ErrRefreshTokenReused, "and it ends every session")
+	require.ErrorIs(t, err, service.ErrInvalidRefreshToken, "and it ends every session")
 }
 
 // With a successor store, a reuse inside the grace window gets the very

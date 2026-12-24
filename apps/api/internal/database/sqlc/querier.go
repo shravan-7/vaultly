@@ -565,7 +565,9 @@ type Querier interface {
 	// Ends every session: live tokens are revoked, and recently rotated ones lose
 	// their reuse grace (rotated_at cleared), so after sign-out-everywhere, a
 	// password reset or a theft response, no old token is treated as a
-	// concurrent refresh.
+	// concurrent refresh. signed_out_at says they're over: a browser that still
+	// has one is refused, but it isn't theft, which would end the sessions made
+	// since.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
 	// A new request retires the older links, so only the newest one works.
 	RevokeEmailChangeTokens(ctx context.Context, userID pgtype.UUID) error

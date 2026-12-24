@@ -113,6 +113,9 @@ func (s *RefreshTokenStore) RevokeAllUserRefreshTokens(_ context.Context, userID
 			token.RevokedAt = &now
 		}
 		token.RotatedAt = nil
+		if token.SignedOutAt == nil {
+			token.SignedOutAt = &now
+		}
 	}
 	return nil
 }

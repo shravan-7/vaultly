@@ -268,9 +268,9 @@ func TestUserService_PasswordReset(t *testing.T) {
 		// using a revoked token returns ErrRefreshTokenReused (mass-revocation
 		// fires again but is a no-op since all are already revoked).
 		_, _, err = refreshSvc.Rotate(ctx, token1.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		require.ErrorIs(t, err, service.ErrRefreshTokenReused)
+		require.ErrorIs(t, err, service.ErrInvalidRefreshToken)
 		_, _, err = refreshSvc.Rotate(ctx, token2.Token, 7*24*time.Hour, "127.0.0.1", "TestAgent")
-		require.ErrorIs(t, err, service.ErrRefreshTokenReused)
+		require.ErrorIs(t, err, service.ErrInvalidRefreshToken)
 	})
 }
 

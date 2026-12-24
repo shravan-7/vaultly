@@ -146,6 +146,26 @@ func TestPasswordReset_NoSessionOutlivesIt(t *testing.T) {
 		assert.True(t, refused(first.ID))
 		assert.True(t, refused(second.ID))
 	})
+	t.Run("an ended session tries to refresh while a new one is made", func(t *testing.T) {
+		// Turning two-factor on: every session ends, and this browser gets a
+		// new one a moment later. Meanwhile its page still has the old token.
+		user := newUser(t)
+		old, err := refresh.Issue(ctx, user, time.Hour, "", "")
+		require.NoError(t, err)
+		require.NoError(t, sessions.RevokeAllForUser(ctx, user.ID))
+		now, err := postgres.NewUserStore(testPool).GetUserByID(ctx, user.ID)
+		require.NoError(t, err)
+
+		_, _, err = refresh.Rotate(ctx, old.Token, time.Hour, "", "")
+		require.ErrorIs(t, err, service.ErrInvalidRefreshToken, "it's over, not stolen")
+		_, err = refresh.Issue(ctx, &now, time.Hour, "", "")
+		require.NoError(t, err)
+
+		// Nor does another browser with an old token end the new session.
+		_, _, err = refresh.Rotate(ctx, old.Token, time.Hour, "", "")
+		require.ErrorIs(t, err, service.ErrInvalidRefreshToken)
+		assert.Equal(t, 1, live(t, user.ID))
+	})
 	t.Run("a deleted account", func(t *testing.T) {
 		user := newUser(t)
 		token, err := refresh.Issue(ctx, user, time.Hour, "", "")
