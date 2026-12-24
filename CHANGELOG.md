@@ -92,6 +92,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Fixed
 
+- Pressing Enter on the sign-in, sign-up or password reset page before its scripts had loaded sent
+  the form in the page's address, with the password in it, where a proxy's log could keep it.
+- What's typed or filled in on those pages before they're ready is no longer wiped.
 - For keyboards and screen readers: the choices in the share, import, export and
   vault dialogs answer to the arrow keys, errors in the secret form belong to
   their fields, copying and loading are announced, wide tables can be scrolled,

@@ -137,3 +137,42 @@ test("without a connection, Reveal says why nothing happens", async ({
   await context.setOffline(false);
   await expect(page.getByText("You're offline.", { exact: false })).toBeHidden();
 });
+
+// A password manager, or someone quick, fills the page before its scripts run.
+for (const [path, button] of [
+  ["/signin", "Sign in"],
+  ["/signup", "Create account"],
+  ["/forgot-password", "Send reset link"],
+] as const) {
+  test(`what's typed on ${path} before the page is ready is kept`, async ({ page }) => {
+    let ready = () => {};
+    const held = new Promise<void>((resolve) => (ready = resolve));
+    await page.route("**/_next/static/**/*.js*", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    await page.locator("#email").fill("early@typed");
+    ready();
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("#email")).toHaveValue("early@typed");
+    await page.getByRole("button", { name: button, exact: true }).click();
+    await expect(page.getByText("Invalid email address")).toBeVisible();
+  });
+}
+
+test("a form sent before the page is ready keeps the password out of the address", async ({
+  page,
+}) => {
+  await page.route("**/_next/static/**/*.js*", (route) => route.abort());
+  for (const path of ["/signin", "/signup"]) {
+    await page.goto(path, { waitUntil: "commit" });
+    await page.locator("#email").fill("someone@example.com");
+    await page.locator("#password").fill("hunter2-hunter2");
+    const sent = page.waitForRequest((r) => r.isNavigationRequest());
+    await page.locator("#password").press("Enter");
+    expect((await sent).url()).not.toContain("hunter2");
+    // And the page is there to try again.
+    await expect(page.locator("#password")).toBeVisible();
+  }
+});

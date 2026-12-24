@@ -63,10 +63,8 @@ export default function LoginPage() {
     formState: { errors },
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-    },
+    // No defaultValues: they would be written over what was typed, or filled in
+    // by a password manager, before this ran.
   });
   const emailField = register("email");
 
@@ -187,7 +185,13 @@ export default function LoginPage() {
             />
           ) : (
             /* Form */
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+            <form
+              // Sent before the scripts run, a form's default (get) would put
+              // the password in the address, and so in logs.
+              method="post"
+              onSubmit={handleSubmit(onSubmit)}
+              className="space-y-5"
+            >
               <div>
                 <label htmlFor="email">
                   <span className="microcap block">Email</span>
