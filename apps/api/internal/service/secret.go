@@ -248,36 +248,40 @@ func DecodeSecretCursor(raw string, sort SecretSort) (SecretCursor, error) {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
 	c := SecretCursor{Sort: sort}
+	if sort != "" && parts[0] != string(sort) {
+		return SecretCursor{}, ErrInvalidAuditCursor
+	}
 	if sort == "" {
 		if c.Rank, err = strconv.Atoi(parts[0]); err != nil || c.Rank < 0 || c.Rank > 3 {
 			return SecretCursor{}, ErrInvalidAuditCursor
 		}
-	} else if parts[0] != string(sort) {
-		return SecretCursor{}, ErrInvalidAuditCursor
 	}
 	if c.ID, err = uuid.Parse(parts[1]); err != nil {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
-	if sort == SecretSortName {
-		if !utf8.ValidString(parts[2]) || strings.ContainsRune(parts[2], 0) {
-			return SecretCursor{}, ErrInvalidAuditCursor
-		}
-		c.Label = parts[2]
-		return c, nil
-	}
-	if sort == SecretSortExpiry && parts[2] == "" {
-		return c, nil
-	}
-	at, err := time.Parse(time.RFC3339Nano, parts[2])
-	if err != nil {
+	if !c.setKey(parts[2]) {
 		return SecretCursor{}, ErrInvalidAuditCursor
 	}
-	if sort == SecretSortExpiry {
+	return c, nil
+}
+
+// setKey reads what Encode wrote for the sort: a label, a time, or nothing
+// for a secret that never expires. False: it isn't one.
+func (c *SecretCursor) setKey(key string) bool {
+	if c.Sort == SecretSortName {
+		c.Label = key
+		return utf8.ValidString(key) && !strings.ContainsRune(key, 0)
+	}
+	if c.Sort == SecretSortExpiry && key == "" {
+		return true
+	}
+	at, err := time.Parse(time.RFC3339Nano, key)
+	if c.Sort == SecretSortExpiry {
 		c.ExpiresAt = &at
 	} else {
 		c.UpdatedAt = at
 	}
-	return c, nil
+	return err == nil
 }
 
 // The tag matching modes of a filter.
