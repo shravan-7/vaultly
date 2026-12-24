@@ -418,7 +418,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         <aside aria-label="About this secret" className="min-w-0 space-y-6">
           <SecretFacts secret={secret} overdue={overdue} />
           {allowed("manage_vault_access") && <WhoCanOpen vault={vault} />}
-          {allowed("view_audit") && <SecretActivity vault={vault} secretId={secret.id} />}
+          {allowed("view_audit") && <SecretActivity secretId={secret.id} />}
         </aside>
       </div>
       <ShareDialog vaultId={vault.id} secret={secret} open={sharing} onOpenChange={setSharing} />

@@ -45,7 +45,7 @@ test("one field is copied without being shown, and leaves the clipboard", async 
 
   // The log names the field, for the copy and for the look.
   await page.goto("/audit-log");
-  const rows = page.getByRole("table", { name: "Audit log entries" }).getByRole("row");
+  const rows = page.getByRole("region", { name: "Audit log entries" }).getByRole("listitem");
   await expect(rows.filter({ hasText: "password only" })).toHaveCount(2);
 });
 

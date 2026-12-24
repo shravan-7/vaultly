@@ -38,6 +38,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- The audit log reads as sentences under each day ("Jonas opened Postgres"). Choosing one shows all that was
+  recorded, and from there everything by that person or about that thing. It can be narrowed to a vault, and
+  to today, 7 or 30 days.
 - A secret's page shows its values on the left, and on the right its details, who can open it (to owners
   and admins) and what was last done with it. Import takes a file dropped on the page.
 - A vault's page has tabs: its secrets, who can open it, and what happened in it (for those who read the

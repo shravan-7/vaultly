@@ -35,34 +35,47 @@ test("audit log records openings and changes, filters and exports", async ({ pag
   await expect(page.getByText("sk_audit_value", { exact: true })).toBeVisible();
 
   await page.goto("/audit-log");
-  const table = page.getByRole("table", { name: "Audit log entries" });
-  const rows = table.getByRole("row");
-  await expect(rows).toHaveCount(5); // header + viewed, created, vault.created, workspace.created
-  await expect(rows.nth(1)).toContainText("Secret viewed");
-  await expect(rows.nth(1)).toContainText(email);
-  await expect(rows.nth(1)).toContainText("Stripe key");
-  await expect(rows.nth(1)).toContainText("opened v1");
-  await expect(rows.nth(2)).toContainText("Secret created");
+  const rows = page.getByRole("region", { name: "Audit log entries" }).getByRole("listitem");
+  await expect(rows).toHaveCount(4); // viewed, created, vault.created, workspace.created
+  await expect(rows.nth(0)).toContainText("E2E User opened Stripe key");
+  await expect(rows.nth(0)).toContainText("v1");
+  await expect(rows.nth(1)).toContainText("E2E User stored Stripe key");
   await expect(page.getByText("sk_audit_value")).toHaveCount(0);
 
   // The resource links back to the secret.
-  await expect(rows.nth(1).getByRole("link", { name: "Stripe key" })).toHaveAttribute(
+  await expect(rows.nth(0).getByRole("link", { name: "Stripe key" })).toHaveAttribute(
     "href",
     `/vaults/${vaultId}/secrets/${secretId}`,
   );
 
-  // Filters.
-  await page.getByLabel("Action").selectOption("secret.viewed");
+  // All that was recorded, and from there everything about that secret.
+  await rows.nth(0).getByRole("button", { name: "Details" }).click();
+  const dialog = page.getByRole("dialog", { name: "Audit log entry" });
+  await expect(dialog).toContainText(email);
+  await expect(dialog).toContainText("secret.viewed");
+  await dialog.getByRole("button", { name: "All about Stripe key" }).click();
   await expect(rows).toHaveCount(2);
-  await page.getByLabel("Action").selectOption("");
-  await page.getByLabel("Resource").selectOption("vault");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText("Vault created");
+  await expect(page).toHaveURL(new RegExp(`item=${secretId}`));
   await page.getByRole("button", { name: "Clear" }).click();
-  await expect(rows).toHaveCount(5);
+
+  // Filters.
+  await page.getByRole("button", { name: "Last 7 days" }).click();
+  await expect(page).toHaveURL(/from=.*&to=/);
+  await expect(rows).toHaveCount(4);
+  await page.getByLabel("Vault", { exact: true }).selectOption("Production");
+  await expect(rows).toHaveCount(3);
+  await page.getByRole("button", { name: "Clear" }).click();
+  await page.getByLabel("Action").selectOption("secret.viewed");
+  await expect(rows).toHaveCount(1);
+  await page.getByLabel("Action").selectOption("");
+  await page.getByLabel("Kind").selectOption("vault");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toContainText("made the vault Production");
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(rows).toHaveCount(4);
 
   // Export: the filtered ledger as CSV.
-  await page.getByLabel("Resource").selectOption("secret");
+  await page.getByLabel("Kind").selectOption("secret");
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export CSV" }).click();
   // Exports ask to confirm it's you first (Slice 4.4).

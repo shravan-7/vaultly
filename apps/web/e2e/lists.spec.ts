@@ -49,9 +49,9 @@ test("lists sort, keep their filters in the address and fit a phone", async ({ p
   await expect(page).toHaveURL(/action=vault.created/);
   await page.reload();
   await expect(page.getByLabel("Action", { exact: true })).toHaveValue("vault.created");
-  await expect(page.getByRole("table", { name: "Audit log entries" }).getByRole("row")).toHaveCount(
-    2,
-  );
+  await expect(
+    page.getByRole("region", { name: "Audit log entries" }).getByRole("listitem"),
+  ).toHaveCount(1);
 
   // Settings pages are found by name.
   await page.keyboard.press("ControlOrMeta+k");

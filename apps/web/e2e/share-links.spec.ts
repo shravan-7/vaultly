@@ -116,7 +116,7 @@ test("a one-view link opens once without an account, then is spent", async ({
   );
   await page.goto("/audit-log");
   await page.getByLabel("Action").selectOption("share_link.viewed");
-  const row = page.getByRole("table", { name: "Audit log entries" }).getByRole("row").nth(1);
+  const row = page.getByRole("region", { name: "Audit log entries" }).getByRole("listitem").first();
   await expect(row).toContainText("share link recipient");
   await expect(row).toContainText("view 1 of 1");
 });

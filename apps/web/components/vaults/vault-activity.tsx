@@ -5,6 +5,8 @@ import { EmptyState, LoadError } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { ShowMore } from "@/components/app/show-more";
 import { ActivityRow } from "@/components/audit/activity-row";
+import { CardLink } from "@/components/dashboard/card";
+import { auditLogHref } from "@/lib/audit/filters";
 import { useAuditLog } from "@/lib/audit/hooks";
 
 /** What happened in one vault, newest first. For those who can read the audit log. */
@@ -31,7 +33,12 @@ export function VaultActivity({ vaultId }: { vaultId: string }) {
           <ActivityRow key={entry.id} entry={entry} />
         ))}
       </ul>
-      <ShowMore query={log} />
+      <div className="flex flex-wrap items-center gap-4">
+        <ShowMore query={log} />
+        <span className="mt-4">
+          <CardLink href={auditLogHref({ vaultId })}>Search it in the audit log</CardLink>
+        </span>
+      </div>
     </section>
   );
 }

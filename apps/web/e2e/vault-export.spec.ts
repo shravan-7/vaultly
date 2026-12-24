@@ -89,7 +89,7 @@ test("export a vault as an encrypted ZIP", async ({ page, request }) => {
 
   // Audited.
   await page.goto("/audit-log");
-  await expect(page.getByRole("table", { name: "Audit log entries" })).toContainText(
-    "Vault exported",
+  await expect(page.getByRole("region", { name: "Audit log entries" })).toContainText(
+    "exported the vault",
   );
 });
