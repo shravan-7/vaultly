@@ -47,6 +47,7 @@ func toVaultGrant(g *sqlc.VaultMembership) service.VaultGrant {
 		id := uuid.UUID(g.AccessRequestID.Bytes)
 		out.AccessRequestID = &id
 	}
+	out.GroupID = fromOptUUID(g.GroupID)
 	return out
 }
 
@@ -132,12 +133,12 @@ func (s *vaultGrantStore) ListWorkspace(ctx context.Context, workspaceID uuid.UU
 		r := &rows[i]
 		g := toVaultGrant(&sqlc.VaultMembership{
 			ID: r.ID, WorkspaceID: toPgUUID(workspaceID), VaultID: r.VaultID, UserID: r.UserID, GrantedBy: r.GrantedBy,
-			ExpiresAt: r.ExpiresAt, AccessRequestID: r.AccessRequestID, CreatedAt: r.CreatedAt,
+			ExpiresAt: r.ExpiresAt, AccessRequestID: r.AccessRequestID, CreatedAt: r.CreatedAt, GroupID: r.GroupID,
 		})
 		out[i] = service.GrantOverview{
 			VaultGrantView: service.VaultGrantView{
 				VaultGrant: g, Email: r.Email, FullName: r.FullName, AvatarURL: optAvatar(r.AvatarUrl),
-				Role: service.WorkspaceRole(r.Role), GrantedByEmail: r.GrantedByEmail,
+				Role: service.WorkspaceRole(r.Role), GrantedByEmail: r.GrantedByEmail, GroupName: r.GroupName.String,
 			},
 			VaultName: r.VaultName,
 		}
@@ -146,14 +147,24 @@ func (s *vaultGrantStore) ListWorkspace(ctx context.Context, workspaceID uuid.UU
 }
 
 func (s *vaultGrantStore) LockAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error {
-	_, err := s.queries(ctx).LockVaultGrantsForUser(ctx, sqlc.LockVaultGrantsForUserParams{
+	q := s.queries(ctx)
+	if _, err := q.LockGroupMembershipsForUser(ctx, sqlc.LockGroupMembershipsForUserParams{
+		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
+	}); err != nil {
+		return err
+	}
+	_, err := q.LockVaultGrantsForUser(ctx, sqlc.LockVaultGrantsForUserParams{
 		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
 	})
 	return err
 }
 
 func (s *vaultGrantStore) RevokeAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error) {
-	n, err := s.queries(ctx).RevokeVaultGrantsForUser(ctx, sqlc.RevokeVaultGrantsForUserParams{
+	q := s.queries(ctx)
+	if err := q.LeaveGroups(ctx, sqlc.LeaveGroupsParams{WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID)}); err != nil {
+		return 0, err
+	}
+	n, err := q.RevokeVaultGrantsForUser(ctx, sqlc.RevokeVaultGrantsForUserParams{
 		WorkspaceID: toPgUUID(workspaceID), UserID: toPgUUID(userID),
 	})
 	return int(n), err
@@ -173,10 +184,10 @@ func (s *vaultGrantStore) ListLive(ctx context.Context, workspaceID, vaultID uui
 			VaultGrant: service.VaultGrant{
 				ID: uuid.UUID(r.ID.Bytes), WorkspaceID: workspaceID, VaultID: vaultID,
 				UserID: uuid.UUID(r.UserID.Bytes), GrantedBy: uuid.UUID(r.GrantedBy.Bytes),
-				ExpiresAt: optTime(r.ExpiresAt), CreatedAt: r.CreatedAt.Time,
+				ExpiresAt: optTime(r.ExpiresAt), CreatedAt: r.CreatedAt.Time, GroupID: fromOptUUID(r.GroupID),
 			},
 			Email: r.Email, FullName: r.FullName, AvatarURL: optAvatar(r.AvatarUrl),
-			Role: service.WorkspaceRole(r.Role), GrantedByEmail: r.GrantedByEmail,
+			Role: service.WorkspaceRole(r.Role), GrantedByEmail: r.GrantedByEmail, GroupName: r.GroupName.String,
 		}
 	}
 	return out, nil

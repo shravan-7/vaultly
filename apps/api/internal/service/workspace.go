@@ -34,7 +34,7 @@ var (
 
 // Workspace limits, mirrored by the table's CHECK constraints.
 const (
-	WorkspaceNameMaxLen = 64
+	WorkspaceNameMaxLen = nameMaxLen
 	WorkspaceSlugMinLen = 2
 	WorkspaceSlugMaxLen = 48
 )
@@ -346,7 +346,7 @@ func (s *WorkspaceService) Restore(ctx context.Context, userID, workspaceID uuid
 }
 
 func normalizeWorkspaceName(name string) (string, error) {
-	name, ok := normalizeName(name, WorkspaceNameMaxLen)
+	name, ok := normalizeName(name)
 	if !ok {
 		return "", ErrInvalidWorkspaceName
 	}

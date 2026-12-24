@@ -38,11 +38,15 @@ func NewVaultAccessHandler(access VaultAccessService) *VaultAccessHandler {
 }
 
 func toVaultGrantResponse(g *service.VaultGrantView) dto.VaultGrantResponse {
-	return dto.VaultGrantResponse{
+	out := dto.VaultGrantResponse{
 		UserID: g.UserID.String(), Email: g.Email, FullName: g.FullName, AvatarURL: g.AvatarURL,
 		Role: string(g.Role), ExpiresAt: formatOptTime(g.ExpiresAt),
 		GrantedBy: g.GrantedBy.String(), GrantedByEmail: g.GrantedByEmail, GrantedAt: formatTime(g.CreatedAt),
 	}
+	if g.GroupID != nil {
+		out.Group = &dto.GrantGroupResponse{ID: g.GroupID.String(), Name: g.GroupName}
+	}
+	return out
 }
 
 // vaultInScope reads the verified workspace and the {id} vault.

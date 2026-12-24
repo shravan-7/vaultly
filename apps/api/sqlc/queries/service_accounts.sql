@@ -20,7 +20,7 @@ SELECT sa.user_id, sa.workspace_id, sa.created_at, u.full_name, m.role,
          WHERE t.service_account_id = sa.user_id
            AND t.revoked_at IS NULL
            AND (t.expires_at IS NULL OR t.expires_at > now()))::int AS live_tokens,
-       (SELECT count(*) FROM vault_memberships g
+       (SELECT count(DISTINCT g.vault_id) FROM vault_memberships g
          WHERE g.user_id = sa.user_id
            AND g.workspace_id = sa.workspace_id
            AND g.revoked_at IS NULL
@@ -46,7 +46,7 @@ SELECT sa.user_id, sa.workspace_id, sa.created_at, u.full_name, m.role,
          WHERE t.service_account_id = sa.user_id
            AND t.revoked_at IS NULL
            AND (t.expires_at IS NULL OR t.expires_at > now()))::int AS live_tokens,
-       (SELECT count(*) FROM vault_memberships g
+       (SELECT count(DISTINCT g.vault_id) FROM vault_memberships g
          WHERE g.user_id = sa.user_id
            AND g.workspace_id = sa.workspace_id
            AND g.revoked_at IS NULL

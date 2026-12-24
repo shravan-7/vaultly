@@ -78,6 +78,11 @@ BEGIN
     IF to_regclass('public.webhooks') IS NOT NULL THEN
         GRANT DELETE ON webhooks, webhook_deliveries TO vaultly_app;
     END IF;
+    -- Who is in a group and what it opens (ADR-090): the audit log keeps
+    -- the history, and the grants they gave are revoked, not deleted.
+    IF to_regclass('public.group_members') IS NOT NULL THEN
+        GRANT DELETE ON group_members, group_vaults TO vaultly_app;
+    END IF;
     -- The audit stream's queue (Slice 10.4, ADR-076): triggers fill it, and
     -- what's been sent goes.
     IF to_regclass('public.audit_stream_queue') IS NOT NULL THEN

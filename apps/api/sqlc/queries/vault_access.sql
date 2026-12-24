@@ -11,8 +11,8 @@ WHERE v.id = @vault_id
   AND v.workspace_id = @workspace_id
   AND v.deleted_at IS NULL;
 
--- name: ShareLockLiveVaultGrant :one
--- Holds a live grant steady while a share link into its vault is created, so
+-- name: ShareLockLiveVaultGrants :many
+-- Holds the person's live grants (their own, and through groups) steady while a share link into its vault is created, so
 -- a concurrent revoke waits and then revokes the new link too.
 SELECT id
 FROM vault_memberships
@@ -23,12 +23,13 @@ WHERE vault_id = @vault_id
 FOR SHARE;
 
 -- name: LockUnrevokedVaultGrant :one
--- The person's unrevoked grant for the vault (live or past its expiry),
--- locked for a grant or revoke.
+-- The person's own unrevoked grant for the vault (live or past its expiry),
+-- locked for a grant or revoke. Not one through a group: the group ends that.
 SELECT *
 FROM vault_memberships
 WHERE vault_id = @vault_id
   AND user_id = @user_id
+  AND group_id IS NULL
   AND revoked_at IS NULL
 FOR UPDATE;
 
@@ -57,8 +58,10 @@ WHERE workspace_id = @workspace_id
 -- last (permanent grants first), then by name.
 SELECT g.id, g.user_id, g.granted_by, g.expires_at, g.created_at,
        u.email, u.full_name, u.avatar_url, m.role,
-       (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email
+       (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email,
+       g.group_id, gr.name AS group_name
 FROM vault_memberships g
+LEFT JOIN groups gr ON gr.id = g.group_id
 JOIN users u ON u.id = g.user_id
 JOIN workspace_memberships m
   ON m.workspace_id = g.workspace_id
@@ -97,11 +100,15 @@ RETURNING *;
 -- locked. SKIP LOCKED lets two workers split the work, never share a grant,
 -- and steps around a grant an admin is changing right now (the next run
 -- sees the outcome). notify is false when the vault or workspace is gone:
--- the grant still ends, but there is nothing to tell anyone about.
+-- the grant still ends, but there is nothing to tell anyone about. Nor is
+-- there when another grant (through a group) still opens the vault.
 SELECT g.id, g.workspace_id, g.vault_id, g.user_id, g.granted_by, g.expires_at,
        g.access_request_id, g.created_at,
        v.name AS vault_name, w.name AS workspace_name, u.email,
-       (v.deleted_at IS NULL AND w.deleted_at IS NULL)::bool AS notify
+       (v.deleted_at IS NULL AND w.deleted_at IS NULL AND NOT EXISTS (
+          SELECT 1 FROM vault_memberships o
+          WHERE o.vault_id = g.vault_id AND o.user_id = g.user_id AND o.id <> g.id
+            AND o.revoked_at IS NULL AND (o.expires_at IS NULL OR o.expires_at > now())))::bool AS notify
 FROM vault_memberships g
 JOIN vaults v ON v.id = g.vault_id
 JOIN workspaces w ON w.id = g.workspace_id
@@ -131,6 +138,11 @@ WITH due AS (
       AND g.expires_at > now()
       AND g.expires_at <= now() + interval '1 hour'
       AND g.expires_at - g.created_at > interval '1 hour'
+      -- Unless another grant, through a group, goes on after it.
+      AND NOT EXISTS (
+          SELECT 1 FROM vault_memberships o
+          WHERE o.vault_id = g.vault_id AND o.user_id = g.user_id AND o.id <> g.id
+            AND o.revoked_at IS NULL AND (o.expires_at IS NULL OR o.expires_at > g.expires_at))
     ORDER BY g.expires_at, g.id
     LIMIT @batch_size
     FOR UPDATE OF g SKIP LOCKED
@@ -164,8 +176,9 @@ FOR UPDATE;
 -- and grants ending before expiring_before.
 SELECT g.id, g.vault_id, v.name AS vault_name, g.user_id, u.email, u.full_name, u.avatar_url, m.role,
        g.granted_by, (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email, g.created_at, g.expires_at,
-       g.access_request_id
+       g.access_request_id, g.group_id, gr.name AS group_name
 FROM vault_memberships g
+LEFT JOIN groups gr ON gr.id = g.group_id
 JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
 JOIN users u ON u.id = g.user_id
 JOIN workspace_memberships m

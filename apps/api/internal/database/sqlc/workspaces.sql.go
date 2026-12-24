@@ -88,6 +88,11 @@ WITH gone AS (
     SET revoked_at = now()
     WHERE g.workspace_id = $1 AND g.revoked_at IS NULL
       AND g.user_id IN (SELECT user_id FROM gone)
+), groups_left AS (
+    DELETE FROM group_members gm
+    USING groups gr
+    WHERE gr.id = gm.group_id AND gr.workspace_id = $1
+      AND gm.user_id IN (SELECT user_id FROM gone)
 ), invites AS (
     -- Nobody joins on the word of someone who is gone.
     UPDATE workspace_invites AS i

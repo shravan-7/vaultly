@@ -135,6 +135,7 @@ var liveReads = map[string]bool{
 var livePrefixes = [][2]string{
 	{"secret.", LiveSecrets},
 	{"vault.access_", LiveAccess},
+	{"group.", LiveAccess},
 	{"vault.", LiveVaults},
 	{"access.", LiveAccessRequests},
 	{"share_link.", LiveShareLinks},

@@ -125,6 +125,9 @@ func (s *serviceAccountStore) Delete(ctx context.Context, workspaceID, id uuid.U
 	if err != nil {
 		return 0, 0, err
 	}
+	if leaveErr := q.LeaveGroups(ctx, sqlc.LeaveGroupsParams{WorkspaceID: wid, UserID: pid}); leaveErr != nil {
+		return 0, 0, leaveErr
+	}
 	nGrants, err := q.RevokeVaultGrantsForUser(ctx, sqlc.RevokeVaultGrantsForUserParams{WorkspaceID: wid, UserID: pid})
 	if err != nil {
 		return 0, 0, err

@@ -17,7 +17,8 @@ SELECT v.*,
        (SELECT count(*) FROM secrets s
         WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
        can_open_vault(v.id, @user_id)::bool AS can_open,
-       (SELECT g.expires_at FROM vault_memberships g
+       -- When the last of them ends; NULL when one doesn't.
+       (SELECT CASE WHEN bool_and(g.expires_at IS NOT NULL) THEN max(g.expires_at) END FROM vault_memberships g
         WHERE g.vault_id = v.id AND g.user_id = @user_id AND g.revoked_at IS NULL
           AND (g.expires_at IS NULL OR g.expires_at > now()))::timestamptz AS access_expires_at,
        count(*) OVER () AS total_count
@@ -46,7 +47,8 @@ SELECT v.*,
        (SELECT count(*) FROM secrets s
         WHERE s.vault_id = v.id AND s.status <> 'trashed')::int AS secret_count,
        can_open_vault(v.id, @user_id)::bool AS can_open,
-       (SELECT g.expires_at FROM vault_memberships g
+       -- When the last of them ends; NULL when one doesn't.
+       (SELECT CASE WHEN bool_and(g.expires_at IS NOT NULL) THEN max(g.expires_at) END FROM vault_memberships g
         WHERE g.vault_id = v.id AND g.user_id = @user_id AND g.revoked_at IS NULL
           AND (g.expires_at IS NULL OR g.expires_at > now()))::timestamptz AS access_expires_at
 FROM vaults v

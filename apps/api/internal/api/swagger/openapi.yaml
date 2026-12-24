@@ -3739,6 +3739,246 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/groups:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Vault access]
+      operationId: listGroups
+      summary: List the groups
+      description: Owners and admins (ADR-090). By name.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Group" } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Vault access]
+      operationId: createGroup
+      summary: Create a group
+      description: Owners and admins. At most 100 per workspace; names are unique, ignoring case. Audited as group.created.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupNameRequest" }
+      responses:
+        "201":
+          description: Created, empty.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/Group" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: "The workspace has 100 groups.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/groups/{id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Vault access]
+      operationId: getGroup
+      summary: Get a group
+      description: Owners and admins. Everyone in it, and the vaults it opens.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The group.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/GroupDetail" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Vault access]
+      operationId: renameGroup
+      summary: Rename a group
+      description: Owners and admins. Audited as group.renamed.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupNameRequest" }
+      responses:
+        "200":
+          description: Renamed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Vault access]
+      operationId: deleteGroup
+      summary: Delete a group
+      description: Owners and admins. Ends the access it gave, and the share links people made into vaults they can no longer open. Audited as group.deleted.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/groups/{id}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Vault access]
+      operationId: addGroupMember
+      summary: Add someone to a group
+      description: Owners and admins. They can open every vault in the group. No change if they are in it already. Audited as group.member_added.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: They are in it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: "Owners and admins already open every vault.", content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } } }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Vault access]
+      operationId: removeGroupMember
+      summary: Take someone out of a group
+      description: Owners and admins. They keep what they can open some other way. No change if they are not in it. Audited as group.member_removed.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: They are not in it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/v1/groups/{id}/vaults/{vaultId}:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: vaultId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Vault access]
+      operationId: addGroupVault
+      summary: Open a vault to a group
+      description: Owners and admins. No change if it is open already. Audited as group.vault_added.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The group opens it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Vault access]
+      operationId: removeGroupVault
+      summary: Close a vault to a group
+      description: Owners and admins. People keep it if they can open it some other way. Audited as group.vault_removed.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The group no longer opens it.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/MessageOK" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/saved-filters:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -5940,7 +6180,7 @@ components:
 
     VaultGrant:
       type: object
-      required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt]
+      required: [userId, email, fullName, avatarUrl, role, expiresAt, grantedBy, grantedByEmail, grantedAt, group]
       properties:
         userId: { type: string, format: uuid }
         email: { type: string, format: email }
@@ -5951,6 +6191,55 @@ components:
         grantedBy: { type: string, format: uuid }
         grantedByEmail: { type: string }
         grantedAt: { type: string, format: date-time }
+        group:
+          type: [object, "null"]
+          description: The group the grant came through (ADR-090); null for the person's own.
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+    GroupNameRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 64 }
+    Group:
+      type: object
+      required: [id, name, memberCount, vaultCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        memberCount: { type: integer }
+        vaultCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+    GroupDetail:
+      allOf:
+        - $ref: "#/components/schemas/Group"
+        - type: object
+          required: [members, vaults]
+          properties:
+            members:
+              type: array
+              items:
+                type: object
+                required: [userId, email, fullName, avatarUrl, role, addedAt]
+                properties:
+                  userId: { type: string, format: uuid }
+                  email: { type: string, format: email }
+                  fullName: { type: string }
+                  avatarUrl: { type: [string, "null"] }
+                  role: { type: string, enum: [member, viewer, reader] }
+                  addedAt: { type: string, format: date-time }
+            vaults:
+              type: array
+              items:
+                type: object
+                required: [id, name, color, addedAt]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  color: { type: string }
+                  addedAt: { type: string, format: date-time }
     VaultAccess:
       type: object
       required: [fullAccess, grants]

@@ -478,11 +478,14 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Version:       handler.NewSecretVersionHandler(secretSvc, secretHandler),
 		Audit:         handler.NewAuditHandler(service.NewAuditService(auditLog), logger),
 		Share:         handler.NewShareHandler(shareSvc, logger),
-		SavedFilter:   handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
-		Invite:        handler.NewInviteHandler(inviteSvc),
-		Export:        handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
-		Import:        handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor, notifications), logger),
-		Member:        handler.NewMemberHandler(memberSvc),
+		Groups: handler.NewGroupHandler(service.NewGroupService(&service.GroupDeps{
+			Groups: postgres.NewGroupStore(dbPool), Vaults: vaultStore, Members: memberships, Links: shareLinks, Audit: auditStore, Tx: transactor,
+		})),
+		SavedFilter: handler.NewSavedFilterHandler(service.NewSavedFilterService(postgres.NewSavedFilterStore(dbPool), vaultStore, transactor)),
+		Invite:      handler.NewInviteHandler(inviteSvc),
+		Export:      handler.NewVaultExportHandler(exportSvc, exportFiles, logger),
+		Import:      handler.NewImportHandler(secretSvc, service.NewVaultService(vaultStore, auditStore, transactor, notifications), logger),
+		Member:      handler.NewMemberHandler(memberSvc),
 		// The admin area (Slice 9.3): its store on the app's pool, as in
 		// production.
 		Admin: handler.NewAdminHandler(newInstanceAdmin(dbPool, userStore, auditStore, sessions, accountEmails, notifications, userSvc, transactor, logger), userSvc,

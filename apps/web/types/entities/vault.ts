@@ -39,6 +39,8 @@ export interface VaultGrant {
   grantedBy: string;
   grantedByEmail: string;
   grantedAt: string;
+  /** The group it came through (ADR-090); null for the person's own. */
+  group: { id: string; name: string } | null;
 }
 
 /** Who can open a vault: the owner and admins, and the live grants. */

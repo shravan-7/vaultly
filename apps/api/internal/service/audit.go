@@ -103,6 +103,7 @@ var AuditActions = []string{
 	AuditUserPasswordChanged, AuditUserNameChanged, AuditUserEmailChanged, AuditUserDeleted, AuditUserTwoFactorReset,
 	AuditServiceAccountCreated, AuditServiceAccountRenamed, AuditServiceAccountRoleChanged, AuditServiceAccountDeleted,
 	AuditServiceAccountTokenCreated, AuditServiceAccountTokenRevoked,
+	AuditGroupCreated, AuditGroupRenamed, AuditGroupDeleted, AuditGroupMemberAdded, AuditGroupMemberRemoved, AuditGroupVaultAdded, AuditGroupVaultRemoved,
 	AuditWebhookCreated, AuditWebhookUpdated, AuditWebhookDeleted, AuditWebhookSecretRotated, AuditWebhookDisabled,
 }
 

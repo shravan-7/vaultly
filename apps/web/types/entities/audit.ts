@@ -130,6 +130,18 @@ export const AUDIT_ACTIONS: { group: string; actions: string[] }[] = [
     ],
   },
   {
+    group: "Groups",
+    actions: [
+      "group.created",
+      "group.renamed",
+      "group.member_added",
+      "group.member_removed",
+      "group.vault_added",
+      "group.vault_removed",
+      "group.deleted",
+    ],
+  },
+  {
     group: "Service accounts",
     actions: [
       "service_account.created",
@@ -161,6 +173,7 @@ export const AUDIT_RESOURCE_TYPES = [
   "member",
   "access_request",
   "vault_access",
+  "group",
   "service_account",
   "webhook",
 ] as const;

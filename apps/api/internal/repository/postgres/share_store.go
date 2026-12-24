@@ -90,9 +90,9 @@ func (s *shareStore) Create(ctx context.Context, rec *service.NewShareLinkRecord
 		}
 		return service.ShareLink{}, err
 	}
-	if _, err := q.ShareLockLiveVaultGrant(ctx, sqlc.ShareLockLiveVaultGrantParams{
+	if _, err := q.ShareLockLiveVaultGrants(ctx, sqlc.ShareLockLiveVaultGrantsParams{
 		VaultID: toPgUUID(rec.VaultID), UserID: toPgUUID(rec.CreatedBy),
-	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	}); err != nil {
 		return service.ShareLink{}, err
 	}
 	canOpen, err := q.GetVaultAccess(ctx, sqlc.GetVaultAccessParams{

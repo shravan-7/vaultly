@@ -44,6 +44,8 @@ nightly trash purge is much faster on a large instance.
   (`GET /audit-logs/actors/{id}/secrets`).
 - Say how often a secret should change. When it's due, whoever is warned of an expiry is reminded,
   in the app and by email. Only a value it never had counts as a change (ADR-089).
+- **Groups:** give vaults to a team instead of one person at a time. Everyone in a group can open every
+  vault in it (Settings > Groups, `/groups`, ADR-090).
 - **Health:** a page of the secrets whose values are overdue to change, over a year old, weak or used
   twice, in the vaults you can open.
 - Move a secret to another vault, history and all, or copy it. An old link still finds a moved one.

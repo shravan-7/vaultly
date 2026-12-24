@@ -74,6 +74,7 @@ type Handlers struct {
 	Audit       *handler.AuditHandler
 	Share       *handler.ShareHandler
 	SavedFilter *handler.SavedFilterHandler
+	Groups      *handler.GroupHandler
 	// Export serves vault exports (Slice 6.6); nil turns the routes off.
 	Export *handler.VaultExportHandler
 	// Import serves imports into a vault (Slice 9.1).
@@ -622,6 +623,17 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 	r.Get("/vault-access", h.Access.Overview)
 	r.Get("/vault-access/mine", h.Access.Mine)
 	r.With(reverified).Get("/vault-access/export", h.Access.Export)
+
+	// Groups (ADR-090): people who get the same vaults.
+	r.Get("/groups", h.Groups.List)
+	r.Post("/groups", h.Groups.Create)
+	r.Get("/groups/{id}", h.Groups.Get)
+	r.Patch("/groups/{id}", h.Groups.Rename)
+	r.Delete("/groups/{id}", h.Groups.Delete)
+	r.Put("/groups/{id}/members/{userId}", h.Groups.AddMember)
+	r.Delete("/groups/{id}/members/{userId}", h.Groups.RemoveMember)
+	r.Put("/groups/{id}/vaults/{vaultId}", h.Groups.AddVault)
+	r.Delete("/groups/{id}/vaults/{vaultId}", h.Groups.RemoveVault)
 
 	// Access requests (Slice 3.2, ADR-045).
 	r.Get("/access-requests", h.Requests.List)

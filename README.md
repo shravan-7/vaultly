@@ -39,7 +39,7 @@ instance holds.
 **Access control**
 
 - Workspaces with owner, admin, member and viewer roles
-- Per-vault access grants, optionally time-limited
+- Per-vault access grants, optionally time-limited, to one person or to a group
 - Access requests that an admin approves or denies, and an access overview to revoke or extend grants
 
 **Sharing outside the team**

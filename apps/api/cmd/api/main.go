@@ -228,6 +228,7 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		Audit:         handler.NewAuditHandler(svcs.audit, log),
 		Share:         handler.NewShareHandler(svcs.shares, log),
 		SavedFilter:   handler.NewSavedFilterHandler(svcs.savedFilters),
+		Groups:        handler.NewGroupHandler(svcs.groups),
 		Invite:        handler.NewInviteHandler(svcs.invites),
 		Member:        handler.NewMemberHandler(svcs.members),
 		Account:       handler.NewAccountHandler(svcs.accounts, userHandler),
@@ -386,6 +387,7 @@ type services struct {
 	audit        *service.AuditService
 	shares       *service.ShareService
 	savedFilters *service.SavedFilterService
+	groups       *service.GroupService
 	invites      *service.InviteService
 	members      *service.MemberService
 	accounts     *service.AccountService
@@ -470,6 +472,14 @@ func newSignupPolicy(db *database.Pool, tx service.Transactor, cfg *config.Confi
 	return signup
 }
 
+// newGroups returns the group service (ADR-090).
+func newGroups(db *database.Pool, audit service.AuditRecorder, tx service.Transactor) *service.GroupService {
+	return service.NewGroupService(&service.GroupDeps{
+		Groups: postgres.NewGroupStore(db), Vaults: postgres.NewVaultStore(db), Members: postgres.NewMembershipStore(db),
+		Links: postgres.NewShareLinkStore(db), Audit: audit, Tx: tx,
+	})
+}
+
 // newServices wires the four narrow stores into the refresh, access-token,
 // session-revocation, and user services over a single Transactor. The
 // Transactor backs every multi-write operation: refresh-token rotation
@@ -549,6 +559,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 		vaults:       service.NewVaultService(vaultStore, auditStore, transactor, notifications),
 		secrets:      service.NewSecretService(secretStore, vaultStore, cipher, transactor, auditStore),
 		audit:        service.NewAuditService(postgres.NewAuditStore(db)),
+		groups:       newGroups(db, auditStore, transactor),
 		savedFilters: service.NewSavedFilterService(postgres.NewSavedFilterStore(db), vaultStore, transactor),
 		shares: service.NewShareService(&service.ShareDeps{
 			Links: shareLinks, Secrets: secretStore, Vaults: vaultStore, Cipher: cipher,

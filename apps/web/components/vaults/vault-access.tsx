@@ -26,6 +26,8 @@ import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import type { Vault, VaultGrant } from "@/types";
 import { Loading } from "@/components/app/loading";
+import { ThroughGroup } from "@/components/groups/through-group";
+import { revokedText } from "@/lib/access/grants";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
@@ -65,10 +67,10 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
   const onRevoke = async () => {
     if (!revoking) return;
     await revoke.mutateAsync(revoking.userId);
-    toast.success(
-      "Access revoked",
-      `${personName(revoking)} can no longer open ${vault.name}. Their share links into it were revoked.`,
+    const groups = (access.data?.grants ?? []).flatMap((g) =>
+      g.group && g.userId === revoking.userId ? [g.group.name] : [],
     );
+    toast.success("Access revoked", revokedText(personName(revoking), vault.name, groups));
   };
 
   return (
@@ -79,7 +81,8 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
             Access
           </h2>
           <p className="text-muted-foreground mt-0.5 text-[13px]">
-            Owners and admins open every vault. Members and viewers need a grant.
+            Owners and admins open every vault. Members and viewers need a grant, or a group that
+            has one.
           </p>
         </div>
         <button type="button" className={buttonStyles.outline} onClick={() => setGranting(true)}>
@@ -102,7 +105,7 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
           ))}
           {access.data.grants.map((g) => (
             <AccessRow
-              key={g.userId}
+              key={`${g.userId}:${g.group?.id ?? ""}`}
               name={personName(g)}
               email={shownEmail(g.email)}
               role={g.role}
@@ -110,22 +113,28 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
               <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
                 {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
               </span>
-              <button
-                type="button"
-                className={buttonStyles.ghost}
-                onClick={() => setExtending(g)}
-                aria-label={`Extend ${personName(g)}'s access`}
-              >
-                Extend
-              </button>
-              <button
-                type="button"
-                className={buttonStyles.ghost}
-                onClick={() => setRevoking(g)}
-                aria-label={`Revoke ${personName(g)}'s access`}
-              >
-                Revoke
-              </button>
+              {g.group ? (
+                <ThroughGroup group={g.group} />
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={buttonStyles.ghost}
+                    onClick={() => setExtending(g)}
+                    aria-label={`Extend ${personName(g)}'s access`}
+                  >
+                    Extend
+                  </button>
+                  <button
+                    type="button"
+                    className={buttonStyles.ghost}
+                    onClick={() => setRevoking(g)}
+                    aria-label={`Revoke ${personName(g)}'s access`}
+                  >
+                    Revoke
+                  </button>
+                </>
+              )}
             </AccessRow>
           ))}
           {access.data.grants.length === 0 && (
@@ -139,14 +148,14 @@ export function VaultAccessPanel({ vault }: { vault: Vault }) {
         open={granting}
         onOpenChange={setGranting}
         vault={vault}
-        granted={access.data?.grants ?? []}
+        granted={(access.data?.grants ?? []).filter((g) => !g.group)}
       />
       <ChangeAccessDialog grant={extending} onClose={() => setExtending(null)} vault={vault} />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => !open && setRevoking(null)}
         title={revoking ? `Revoke ${personName(revoking)}'s access?` : "Revoke access?"}
-        description={`They won't be able to open ${vault.name}, and the share links they made into it stop working.`}
+        description={`They won't be able to open ${vault.name}, and the share links they made into it stop working, unless a group they're in opens it.`}
         confirmLabel="Revoke access"
         onConfirm={onRevoke}
       />

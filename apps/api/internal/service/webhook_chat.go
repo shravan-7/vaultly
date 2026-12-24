@@ -76,6 +76,14 @@ var chatPhrases = map[string]string{
 	AuditVaultAccessExpired:  "ended {email}'s access to the vault {label}: its time ran out",
 	AuditVaultAccessExported: "exported who can open the vaults",
 
+	AuditGroupCreated:       "created the group {label}",
+	AuditGroupRenamed:       "renamed the group {from} to {to}",
+	AuditGroupDeleted:       "deleted the group {label} and the access it gave",
+	AuditGroupMemberAdded:   "added {email} to the group {label}",
+	AuditGroupMemberRemoved: "took {email} out of the group {label}",
+	AuditGroupVaultAdded:    "opened the vault {vaultName} to the group {label}",
+	AuditGroupVaultRemoved:  "closed the vault {vaultName} to the group {label}",
+
 	AuditWorkspaceCreated:            "created the workspace {label}",
 	AuditWorkspaceRenamed:            "renamed the workspace from {from} to {to}",
 	AuditWorkspaceDeleted:            "deleted the workspace {label}",
@@ -226,7 +234,7 @@ func chatPath(e *AuditEntry, meta map[string]any) string {
 		return ""
 	}
 	switch e.Action {
-	case AuditVaultDeleted, AuditVaultPurged, AuditSecretDeleted, AuditSecretPurged, AuditServiceAccountDeleted, AuditWebhookDeleted, AuditWorkspaceDeleted:
+	case AuditVaultDeleted, AuditVaultPurged, AuditSecretDeleted, AuditSecretPurged, AuditServiceAccountDeleted, AuditWebhookDeleted, AuditWorkspaceDeleted, AuditGroupDeleted:
 		return ""
 	}
 	id := e.ResourceID.String()
@@ -241,6 +249,8 @@ func chatPath(e *AuditEntry, meta map[string]any) string {
 		return secretPath(metaString(meta, metaVaultID), metaString(meta, "secretId"))
 	case ResourceMember, ResourceInvite:
 		return "/settings/members"
+	case ResourceGroup:
+		return "/settings/groups/" + id
 	case ResourceServiceAccount:
 		return "/settings/service-accounts/" + id
 	case ResourceWebhook:

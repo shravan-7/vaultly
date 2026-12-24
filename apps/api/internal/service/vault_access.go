@@ -121,7 +121,9 @@ type VaultGrant struct {
 	ExpiresAt   *time.Time // nil: permanent
 	// AccessRequestID is the request whose approval made the grant (3.2).
 	AccessRequestID *uuid.UUID
-	CreatedAt       time.Time
+	// GroupID is the group it came through (ADR-090), nil for the person's own.
+	GroupID   *uuid.UUID
+	CreatedAt time.Time
 }
 
 // VaultGrantView is a live grant as a vault's Access panel shows it.
@@ -132,6 +134,7 @@ type VaultGrantView struct {
 	AvatarURL      *string
 	Role           WorkspaceRole
 	GrantedByEmail string
+	GroupName      string // empty without a GroupID
 }
 
 // VaultAccessList is who can open a vault: the owners and admins, who open
@@ -142,9 +145,10 @@ type VaultAccessList struct {
 }
 
 // VaultGrantStore is the persistence port for vault grants. The database
-// keeps one unrevoked grant per person per vault (migration 000020).
+// keeps one unrevoked grant per person per vault, and one more for each group
+// that gives it (migrations 000020 and 000060).
 type VaultGrantStore interface {
-	// LockUnrevoked returns the person's unrevoked grant for the vault (live
+	// LockUnrevoked returns the person's own unrevoked grant for the vault (live
 	// or past its expiry), locked for the transaction, or
 	// ErrVaultGrantNotFound.
 	LockUnrevoked(ctx context.Context, vaultID, userID uuid.UUID) (VaultGrant, error)
@@ -155,13 +159,14 @@ type VaultGrantStore interface {
 	// ListWorkspace returns a page of the workspace's live grants under f,
 	// and how many there are in all (Slice 3.4).
 	ListWorkspace(ctx context.Context, workspaceID uuid.UUID, f *GrantFilter, limit, offset int) ([]GrantOverview, int, error)
-	// LockAllFor locks every unrevoked grant userID holds in the workspace.
+	// LockAllFor locks userID's places in the workspace's groups, then every
+	// unrevoked grant they hold in it.
 	// Anything that changes a person's grants and share links together locks
 	// membership, then grants, then links, the order the expiry job also
 	// follows (grant, then links), so they can't deadlock.
 	LockAllFor(ctx context.Context, workspaceID, userID uuid.UUID) error
-	// RevokeAllFor ends every unrevoked grant userID holds in the workspace
-	// and returns how many.
+	// RevokeAllFor takes userID out of the workspace's groups, ends every
+	// unrevoked grant they hold in it and returns how many.
 	RevokeAllFor(ctx context.Context, workspaceID, userID uuid.UUID) (int, error)
 	// ListLive returns the vault's live grants of live members.
 	ListLive(ctx context.Context, workspaceID, vaultID uuid.UUID) ([]VaultGrantView, error)
@@ -346,12 +351,12 @@ func (s *VaultAccessService) grantTo(ctx context.Context, v *Vault, m *Member, g
 	if err := s.freeSlot(ctx, v, m); err != nil {
 		return VaultGrant{}, err
 	}
-	// With no live grant, any usable links they hold into the vault are
-	// dormant ones from an expired grant. A new grant must not wake them:
+	// Usable links they hold into a vault they can't open (a group might
+	// open it) are dormant ones from an expired grant. A new grant must not wake them:
 	// sharing again is a new act (ADR-044 §5).
 	vaultID := v.ID
 	if _, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, v.WorkspaceID, actor(grantedBy), m.UserID,
-		ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccessExpired); err != nil {
+		ShareRevokeFilter{VaultID: &vaultID, LostAccessOnly: true}, ShareRevokedVaultAccessExpired); err != nil {
 		return VaultGrant{}, err
 	}
 	g, err := s.d.Grants.Create(ctx, &VaultGrant{
@@ -391,8 +396,8 @@ func grantLive(g *VaultGrant, now time.Time) bool {
 	return g.ExpiresAt == nil || g.ExpiresAt.After(now)
 }
 
-// Revoke ends the person's grant to the vault, and the share links they made
-// into it. An expired grant not yet cleaned up can be revoked too.
+// Revoke ends the person's own grant to the vault, and the share links they
+// made into it, unless a group still opens it to them. An expired grant not yet cleaned up can be revoked too.
 func (s *VaultAccessService) Revoke(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) error {
 	a, err := requirePermission(ctx, workspaceID, PermManageVaultAccess)
 	if err != nil {
@@ -419,7 +424,7 @@ func (s *VaultAccessService) Revoke(ctx context.Context, workspaceID, vaultID, u
 			return revokeErr
 		}
 		links, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, workspaceID, actor(a.UserID), userID,
-			ShareRevokeFilter{VaultID: &vaultID}, ShareRevokedVaultAccess)
+			ShareRevokeFilter{VaultID: &vaultID, LostAccessOnly: true}, ShareRevokedVaultAccess)
 		if err != nil {
 			return err
 		}
