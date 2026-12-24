@@ -296,7 +296,7 @@ function MemberRow({
             value={member.role}
             disabled={busy}
             onChange={(e) => onRoleChange(e.target.value as WorkspaceRole)}
-            className={`${fieldStyles} w-auto py-1.5`}
+            className={`${fieldStyles} w-auto! py-1.5!`}
           >
             {ASSIGNABLE_ROLES[callerRole].map((r) => (
               <option key={r} value={r}>

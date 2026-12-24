@@ -150,7 +150,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
             id="access-vault"
             value={filters.vaultId}
             onChange={(e) => set("vaultId")(e.target.value)}
-            className={`${fieldStyles} mt-2 w-auto`}
+            className={`${fieldStyles} mt-2 w-auto!`}
           >
             <option value="">All vaults</option>
             {(vaults.data ?? []).map((v) => (
@@ -168,7 +168,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
             id="access-person"
             value={filters.userId}
             onChange={(e) => set("userId")(e.target.value)}
-            className={`${fieldStyles} mt-2 w-auto`}
+            className={`${fieldStyles} mt-2 w-auto!`}
           >
             <option value="">Everyone</option>
             {(people.data ?? []).map((m) => (

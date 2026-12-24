@@ -419,7 +419,7 @@ function InlineLabel({
           setEditing(false);
         }
       }}
-      className={`${fieldStyles} h-7 w-48 py-0 text-[13px]`}
+      className={`${fieldStyles} h-7 w-48! py-0! text-[13px]`}
     />
   );
 }

@@ -157,7 +157,7 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
               id="invite-role"
               disabled={!verified || isSubmitting}
               {...register("role")}
-              className={`${fieldStyles} mt-2 w-auto`}
+              className={`${fieldStyles} mt-2 w-auto!`}
             >
               {roles.map((r) => (
                 <option key={r} value={r}>
@@ -208,7 +208,7 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
             {chosen.length > 0 && (
               <label className="text-muted-foreground mt-3 flex items-center gap-3 text-[13px]">
                 Access lasts
-                <select {...register("accessDays")} className={`${fieldStyles} w-auto py-1.5`}>
+                <select {...register("accessDays")} className={`${fieldStyles} w-auto! py-1.5!`}>
                   {ACCESS_DAYS.map((d) => (
                     <option key={d.value} value={d.value}>
                       {d.label}

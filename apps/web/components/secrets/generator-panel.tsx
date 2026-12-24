@@ -191,7 +191,7 @@ export function GeneratorPanel({
                     separator: event.target.value as PassphraseOptions["separator"],
                   })
                 }
-                className={`${fieldStyles} mt-2 w-auto`}
+                className={`${fieldStyles} mt-2 w-auto!`}
               >
                 {SEPARATORS.map((s) => (
                   <option key={s} value={s}>

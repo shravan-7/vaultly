@@ -225,7 +225,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           aria-label="Sort secrets"
           value={sort}
           onChange={(event) => setState({ filters, sort: event.target.value as SecretSort })}
-          className={`${fieldStyles} w-auto`}
+          className={`${fieldStyles} w-auto!`}
         >
           <option value="">{filters.q.trim() ? "Best match" : "Last updated"}</option>
           {filters.q.trim() && <option value="updated">Last updated</option>}
