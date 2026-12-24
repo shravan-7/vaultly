@@ -19,7 +19,14 @@ vi.mock("./service", () => ({
 }));
 
 import { completeGoogleRequest, loginRequest, logoutAllRequest, logoutRequest } from "./service";
-import { SessionProvider, completeGoogleSignIn, logoutEverywhere, useSession } from "./session";
+import {
+  SessionProvider,
+  completeGoogleSignIn,
+  logoutEverywhere,
+  signOutIdle,
+  useSession,
+} from "./session";
+import { endSessionAt, goToSignIn } from "./sign-in-page";
 import { authStore } from "./store";
 import type { User } from "@/types";
 
@@ -141,5 +148,21 @@ describe("completeGoogleSignIn", () => {
       methods: ["email"],
     });
     expect(authStore.getState().isAuthenticated).toBe(false);
+  });
+
+  // A request under way finds the session gone and leaves for sign-in too:
+  // it mustn't take the reader somewhere that doesn't say why, or drops
+  // where they were.
+  it("signing out when idle decides where every redirect goes", async () => {
+    authStore.getState().setSession("tok", USER);
+    window.history.replaceState(null, "", "/vaults/v1?q=db");
+    const idle = "/signin?ended=idle&next=%2Fvaults%2Fv1%3Fq%3Ddb";
+    mockLogoutRequest.mockImplementation(async () => goToSignIn());
+
+    await signOutIdle();
+    goToSignIn();
+
+    expect(vi.mocked(window.location.assign).mock.calls).toEqual([[idle], [idle], [idle]]);
+    endSessionAt("/signin");
   });
 });

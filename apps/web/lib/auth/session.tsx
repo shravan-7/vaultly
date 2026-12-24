@@ -17,6 +17,7 @@ import {
 import { registerAuthInterceptors } from "./interceptors";
 import { authStore } from "./store";
 import { markActive } from "./activity";
+import { endSessionAt, goToSignIn } from "./sign-in-page";
 import { leaveUnasked } from "@/lib/leave-guard";
 
 /**
@@ -94,15 +95,15 @@ async function logout(): Promise<void> {
  */
 export async function signOutIdle(): Promise<void> {
   const { pathname, search } = window.location;
+  // Said first: a request under way can find the session gone before we do.
+  endSessionAt(`/signin?${new URLSearchParams({ ended: "idle", next: `${pathname}${search}` })}`);
+  leaveUnasked();
   try {
     await logoutRequest();
   } catch {
     // As in logout().
   } finally {
-    leaveUnasked();
-    clearLocalSessionAndRedirect(
-      `/signin?${new URLSearchParams({ ended: "idle", next: `${pathname}${search}` })}`,
-    );
+    clearLocalSessionAndRedirect();
   }
 }
 
@@ -134,12 +135,9 @@ export function forgetLocalSession(): void {
  * Reset everything this tab holds for the session and hard-navigate to
  * signin so interceptors start clean.
  */
-function clearLocalSessionAndRedirect(to = "/signin"): void {
+function clearLocalSessionAndRedirect(): void {
   forgetLocalSession();
-  if (typeof window !== "undefined") {
-    // A full page load on purpose (see above), from outside any component.
-    window.location.assign(to);
-  }
+  goToSignIn();
 }
 
 /** The public consumer hook: read session state and invoke session actions. */
