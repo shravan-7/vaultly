@@ -18,6 +18,7 @@ import (
 	"github.com/shravan-7/vaultly/internal/api/middleware"
 	"github.com/shravan-7/vaultly/internal/service"
 	"github.com/shravan-7/vaultly/pkg/apperrors"
+	"github.com/shravan-7/vaultly/pkg/pagination"
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
@@ -25,6 +26,8 @@ import (
 type AuditService interface {
 	List(ctx context.Context, workspaceID uuid.UUID, f *service.AuditFilter, cursor string, limit int) (service.AuditPage, error)
 	Actors(ctx context.Context, workspaceID uuid.UUID) ([]service.AuditActor, error)
+	KnownSecrets(ctx context.Context, workspaceID, actorID uuid.UUID, limit, offset int) (service.KnownSecretPage, error)
+	MarkChanged(ctx context.Context, workspaceID, personID, secretID, userID uuid.UUID) error
 }
 
 // AuditHandler serves /audit-logs (Slice 1.7), behind RequireWorkspace.
@@ -170,6 +173,63 @@ func (h *AuditHandler) Actors(w http.ResponseWriter, r *http.Request) {
 		out[i] = dto.AuditActorResponse{ID: actors[i].ID.String(), Email: actors[i].Email}
 	}
 	response.Success(w, http.StatusOK, out)
+}
+
+// KnownSecrets handles GET /audit-logs/actors/{id}/secrets?page=&perPage=: the
+// secrets whose values that person has had, those still to change first.
+func (h *AuditHandler) KnownSecrets(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	actorID, ok := pathUUID(w, r, "id", "Person")
+	if !ok {
+		return
+	}
+	p := pagination.FromQuery(r.URL.Query())
+	page, err := h.audit.KnownSecrets(r.Context(), scope.ID, actorID, p.PerPage, p.Offset())
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to list the secrets."))
+		return
+	}
+	out := make([]dto.KnownSecretResponse, len(page.Secrets))
+	for i := range page.Secrets {
+		s := &page.Secrets[i]
+		out[i] = dto.KnownSecretResponse{
+			ID: s.ID.String(), VaultID: s.VaultID.String(), VaultName: s.VaultName, Label: s.Label,
+			Type: string(s.Type), Trashed: s.Trashed, KnownAt: formatTime(s.KnownAt), Changed: s.Changed,
+			VaultTrashed: s.VaultTrashed, MarkedDone: s.MarkedDone,
+		}
+	}
+	response.SuccessWithMeta(w, http.StatusOK, out, dto.KnownSecretsMeta{
+		Meta: pagination.NewMeta(p, page.Total), ToChange: page.ToChange,
+	})
+}
+
+// MarkChanged handles POST /audit-logs/actors/{id}/secrets/{sid}/done: takes
+// the secret off that person's list without a new value.
+func (h *AuditHandler) MarkChanged(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	userID, ok := currentUser(w, r)
+	if !ok {
+		return
+	}
+	personID, ok := pathUUID(w, r, "id", "Person")
+	if !ok {
+		return
+	}
+	secretID, ok := pathUUID(w, r, "sid", "Secret")
+	if !ok {
+		return
+	}
+	if err := h.audit.MarkChanged(r.Context(), scope.ID, personID, secretID, userID); err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to mark the secret as done."))
+		return
+	}
+	response.Success(w, http.StatusOK, map[string]string{"message": "Marked as done."})
 }
 
 // Export handles GET /audit-logs/export: the filtered log as CSV (up to

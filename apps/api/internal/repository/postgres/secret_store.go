@@ -329,20 +329,35 @@ func (s *secretStore) LockForUpdate(ctx context.Context, ref service.SecretRef) 
 	}, nil
 }
 
-func (s *secretStore) AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID, restoredFrom *uuid.UUID) (service.SecretVersion, error) {
+func (s *secretStore) AddVersion(ctx context.Context, rec *service.NewVersionRecord) (service.SecretVersion, error) {
 	v, err := s.queries(ctx).CreateSecretVersion(ctx, sqlc.CreateSecretVersionParams{
-		ID:                    toPgUUID(versionID),
-		SecretID:              toPgUUID(secretID),
-		WorkspaceID:           toPgUUID(workspaceID),
-		VersionNumber:         int32(number), //nolint:gosec // version counts stay far below 2^31
-		FieldsEnc:             fieldsEnc,
-		CreatedBy:             toPgUUID(createdBy),
-		RestoredFromVersionID: optUUID(restoredFrom),
+		ID:                    toPgUUID(rec.ID),
+		SecretID:              toPgUUID(rec.SecretID),
+		WorkspaceID:           toPgUUID(rec.WorkspaceID),
+		VersionNumber:         int32(rec.Number), //nolint:gosec // version counts stay far below 2^31
+		FieldsEnc:             rec.FieldsEnc,
+		CreatedBy:             toPgUUID(rec.CreatedBy),
+		RestoredFromVersionID: optUUID(rec.RestoredFrom),
+		ValuesSince:           toPgOptTime(rec.ValuesSince),
 	})
 	if err != nil {
 		return service.SecretVersion{}, err
 	}
 	return toSecretVersion(&v), nil
+}
+
+func (s *secretStore) VersionValues(ctx context.Context, ref service.SecretRef) ([]service.SecretVersion, error) {
+	rows, err := s.queries(ctx).ListSecretVersionValues(ctx, sqlc.ListSecretVersionValuesParams{
+		SecretID: toPgUUID(ref.SecretID), VaultID: toPgUUID(ref.VaultID), WorkspaceID: toPgUUID(ref.WorkspaceID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]service.SecretVersion, len(rows))
+	for i := range rows {
+		out[i] = toSecretVersion(&rows[i])
+	}
+	return out, nil
 }
 
 func (s *secretStore) Update(ctx context.Context, ref service.SecretRef, u *service.SecretMetadataUpdate) error {

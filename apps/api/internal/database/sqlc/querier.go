@@ -15,6 +15,8 @@ type Querier interface {
 	// unexpired invite, and only with its current token (a resend replaces it,
 	// so a link read just before the resend can't still win).
 	AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error)
+	// The vaults an invite opens (ADR-087): live ones of its workspace only.
+	AddInviteVaults(ctx context.Context, arg AddInviteVaultsParams) (int64, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
 	// removed_at IS NULL; rows are never deleted.
 	// Only into a live workspace, holding it (FOR SHARE) until the transaction
@@ -327,6 +329,13 @@ type Querier interface {
 	// session refresh or sign-in) and their workspaces. Never a secret.
 	// sso_unlinked keeps those who must still link single sign-on.
 	ListInstanceUsers(ctx context.Context, arg ListInstanceUsersParams) ([]ListInstanceUsersRow, error)
+	// The vaults those invites open that still exist.
+	ListInviteVaults(ctx context.Context, inviteIds []pgtype.UUID) ([]ListInviteVaultsRow, error)
+	// Every secret whose value one person has had (ADR-087): opened, written, or
+	// shared, or in a vault they exported. known_at is the last time. It has
+	// changed when every secret value in it was first used after that. Someone
+	// can also mark it done. A trashed vault can come back, so its secrets stay.
+	ListKnownSecrets(ctx context.Context, arg ListKnownSecretsParams) ([]ListKnownSecretsRow, error)
 	// Who holds a live grant for a vault, with who granted it, soonest expiry
 	// last (permanent grants first), then by name.
 	ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGrantsParams) ([]ListLiveVaultGrantsRow, error)
@@ -348,6 +357,8 @@ type Querier interface {
 	// admins, and the secret's creator if they are still a member who can open
 	// the vault. Resolved when the warning is claimed.
 	ListSecretExpiryRecipients(ctx context.Context, arg ListSecretExpiryRecipientsParams) ([]ListSecretExpiryRecipientsRow, error)
+	// Every version's ciphertext, oldest first: to tell which values are new.
+	ListSecretVersionValues(ctx context.Context, arg ListSecretVersionValuesParams) ([]SecretVersion, error)
 	// A secret's history, newest first, with each creator's email. Scoped
 	// through the secret, so a version is only reachable via its own vault.
 	// With label_q, only versions whose label contains it (case-insensitive);

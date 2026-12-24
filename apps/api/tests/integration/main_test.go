@@ -333,11 +333,6 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	roleMail := mock.NewRoleChangeMailer()
 	inviteMailer := mock.NewInviteMailer()
 	inviteStore := postgres.NewInviteStore(dbPool)
-	inviteSvc := service.NewInviteService(&service.InviteDeps{
-		Invites: inviteStore, Workspaces: workspaceSvc, Members: memberships, Users: userStore,
-		Mailer: inviteMailer, Limiter: ratelimit.NewRedisStore(rdb), Audit: auditStore, Tx: transactor,
-		Notifications: notifications,
-	})
 	vaultStore := postgres.NewVaultStore(dbPool)
 	// A fresh random master key per run: nothing committed, and ciphertext
 	// from one run can never open in another.
@@ -385,7 +380,12 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 	expiryMail := mock.NewVaultAccessMailer()
 	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
 		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
-		Mailer: expiryMail, Notifications: notifications,
+		Mailer: expiryMail, Notifications: notifications, Invites: inviteStore,
+	})
+	inviteSvc := service.NewInviteService(&service.InviteDeps{
+		Invites: inviteStore, Workspaces: workspaceSvc, Members: memberships, Users: userStore,
+		Mailer: inviteMailer, Limiter: ratelimit.NewRedisStore(rdb), Audit: auditStore, Tx: transactor,
+		Notifications: notifications, Access: vaultAccess,
 	})
 	accessMail := mock.NewAccessRequestMailer()
 	requestSvc := service.NewAccessRequestService(&service.AccessRequestDeps{

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Building2, Users } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ConfirmDialog,
   EmptyState,
@@ -17,6 +18,7 @@ import { formatDate } from "@/lib/format";
 import { useCurrentWorkspace, useMemberActions, useMembers } from "@/lib/workspace/hooks";
 import { ASSIGNABLE_ROLES, can, canManageMember } from "@/lib/workspace/permissions";
 import type { Member, Workspace, WorkspaceRole } from "@/types";
+import { knownSecretsHref } from "@/components/audit/known-secrets-view";
 import { InviteMembers } from "./invite-members";
 import { Loading } from "@/components/app/loading";
 
@@ -98,6 +100,7 @@ function MembersTable({
   youId: string | undefined;
 }) {
   const actions = useMemberActions(workspace.id);
+  const router = useRouter();
   const [removing, setRemoving] = useState<Member | null>(null);
   const manages = can(workspace.role, "manage_members");
   const [find, setFind] = useState("");
@@ -120,8 +123,13 @@ function MembersTable({
 
   const remove = async () => {
     if (!removing) return;
-    await actions.remove.mutateAsync(removing.userId);
-    toast.success(`${memberName(removing)} was removed`, "Their share links were revoked.");
+    const gone = removing.userId;
+    await actions.remove.mutateAsync(gone);
+    toast.offer(
+      `${memberName(removing)} was removed`,
+      "Their access and share links ended. The values they opened still work until you change them.",
+      { label: "See what to change", onClick: () => router.push(knownSecretsHref(gone)) },
+    );
   };
 
   return (
@@ -195,7 +203,19 @@ function MembersTable({
           if (!open) setRemoving(null);
         }}
         title={removing ? `Remove ${memberName(removing)} from ${workspace.name}?` : ""}
-        description="Their share links will be revoked. Their secrets and history stay in the workspace, and you can invite them again later."
+        description={
+          <>
+            Their access and share links end. The secrets they made stay, and you can invite them
+            again later. They may remember values they opened:{" "}
+            <Link
+              href={removing ? knownSecretsHref(removing.userId) : "/audit-log/known"}
+              className="text-foreground underline underline-offset-4"
+            >
+              see which
+            </Link>
+            .
+          </>
+        }
         confirmLabel="Remove"
         onConfirm={remove}
       />
@@ -253,12 +273,21 @@ function MemberRow({
           (member.role === "member" || member.role === "viewer") && (
             <Link
               href={`/access?userId=${member.userId}`}
-              className="text-sage mt-1 inline-block text-[13px] underline"
+              className="text-sage mt-1 mr-3 inline-block text-[13px] underline"
               aria-label={`${name}'s vault access`}
             >
               Vault access
             </Link>
           )}
+        {can(callerRole, "view_audit") && !isYou && (
+          <Link
+            href={knownSecretsHref(member.userId)}
+            className="text-sage mt-1 mr-3 inline-block text-[13px] underline"
+            aria-label={`Secrets ${name} knows`}
+          >
+            Secrets they know
+          </Link>
+        )}
       </td>
       <td role="cell" className="sm:px-5 sm:py-3.5">
         {manageable ? (

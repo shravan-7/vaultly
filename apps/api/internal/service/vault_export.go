@@ -352,7 +352,7 @@ func (s *VaultExportService) Build(ctx context.Context, exportID uuid.UUID) erro
 	if putErr := s.d.Storage.Put(ctx, e.StorageKey, data); putErr != nil {
 		return putErr
 	}
-	ok, err := s.d.Store.MarkReady(ctx, &e)
+	ok, err := s.markBuilt(ctx, &e, &info)
 	if err != nil {
 		return err
 	}
@@ -367,6 +367,23 @@ func (s *VaultExportService) Build(ctx context.Context, exportID uuid.UUID) erro
 		return s.revertReady(ctx, &e, &info)
 	}
 	return nil
+}
+
+// markBuilt marks the export ready and records when: the file holds the
+// secrets as they were by now, not as they were when it was asked for
+// (ADR-087). False when it wasn't pending any more.
+func (s *VaultExportService) markBuilt(ctx context.Context, e *VaultExport, info *ExportContext) (ok bool, err error) {
+	err = s.d.Tx.RunInTx(ctx, func(ctx context.Context) error {
+		if ok, err = s.d.Store.MarkReady(ctx, e); err != nil || !ok {
+			return err
+		}
+		return s.d.Audit.Record(ctx, &AuditEvent{
+			WorkspaceID: e.WorkspaceID, Action: AuditVaultExportBuilt,
+			ResourceType: ResourceVault, ResourceID: &e.VaultID, ResourceLabel: info.VaultName,
+			Metadata: map[string]any{metaFormat: e.Format, "exportId": e.ID.String(), metaSecretCount: e.SecretCount},
+		})
+	})
+	return ok, err
 }
 
 // revertReady fails a ready export and deletes its file, then tells the

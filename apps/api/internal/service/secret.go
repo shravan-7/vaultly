@@ -70,6 +70,10 @@ const (
 type secretSchema struct {
 	fields   []string
 	required []string
+	// secret names the fields that have to change for someone to stop
+	// knowing the secret (ADR-087). An SSH key's passphrase opens nothing
+	// without the key.
+	secret []string
 }
 
 // Field names shared by several secret types.
@@ -80,15 +84,17 @@ const (
 	fieldHost        = "host"
 	fieldEnvironment = "environment"
 	fieldContent     = "content"
+	fieldKey         = "key"
+	fieldPrivateKey  = "privateKey"
 )
 
 var secretSchemas = map[SecretType]secretSchema{
-	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, "url", fieldNotes}, required: []string{fieldPassword}},
-	SecretTypeAPIKey:       {fields: []string{"service", "key", fieldEnvironment, fieldNotes}, required: []string{"key"}},
-	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, fieldContent}, required: []string{fieldContent}},
-	SecretTypeSSHKey:       {fields: []string{"privateKey", "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{"privateKey"}},
-	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}},
-	SecretTypeSecureNote:   {fields: []string{fieldContent}, required: []string{fieldContent}},
+	SecretTypePassword:     {fields: []string{fieldUsername, fieldPassword, "url", fieldNotes}, required: []string{fieldPassword}, secret: []string{fieldPassword}},
+	SecretTypeAPIKey:       {fields: []string{"service", fieldKey, fieldEnvironment, fieldNotes}, required: []string{fieldKey}, secret: []string{fieldKey}},
+	SecretTypeEnvFile:      {fields: []string{fieldEnvironment, fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}},
+	SecretTypeSSHKey:       {fields: []string{fieldPrivateKey, "publicKey", "passphrase", fieldHost, fieldUsername}, required: []string{fieldPrivateKey}, secret: []string{fieldPrivateKey}},
+	SecretTypeDBCredential: {fields: []string{fieldHost, "port", "database", fieldUsername, fieldPassword, "sslMode", fieldNotes}, required: []string{fieldHost, fieldPassword}, secret: []string{fieldPassword}},
+	SecretTypeSecureNote:   {fields: []string{fieldContent}, required: []string{fieldContent}, secret: []string{fieldContent}},
 }
 
 // Secret is a secret's metadata. Its values are never part of it: they are
@@ -343,6 +349,21 @@ type NewSecretRecord struct {
 	FieldsEnc      string
 }
 
+// NewVersionRecord is a version to append to a secret.
+type NewVersionRecord struct {
+	ID          uuid.UUID
+	SecretID    uuid.UUID
+	WorkspaceID uuid.UUID
+	Number      int
+	FieldsEnc   string
+	CreatedBy   uuid.UUID
+	// RestoredFrom is the version a restore copied, else nil.
+	RestoredFrom *uuid.UUID
+	// ValuesSince is when the oldest of its secret values was first used
+	// here; nil when they're all new.
+	ValuesSince *time.Time
+}
+
 // LockedSecret is a live secret's row locked for an edit, with its current
 // version.
 type LockedSecret struct {
@@ -389,8 +410,9 @@ type SecretStore interface {
 	// ErrSecretNotFound (also when trashed).
 	LockForUpdate(ctx context.Context, ref SecretRef) (LockedSecret, error)
 	// AddVersion appends a version.
-	// restoredFrom is the version a restore copied, else nil.
-	AddVersion(ctx context.Context, workspaceID, secretID, versionID uuid.UUID, number int, fieldsEnc string, createdBy uuid.UUID, restoredFrom *uuid.UUID) (SecretVersion, error)
+	AddVersion(ctx context.Context, rec *NewVersionRecord) (SecretVersion, error)
+	// VersionValues returns every version with its ciphertext, oldest first.
+	VersionValues(ctx context.Context, ref SecretRef) ([]SecretVersion, error)
 	// Update applies a metadata update to a live secret, or ErrSecretNotFound.
 	Update(ctx context.Context, ref SecretRef, u *SecretMetadataUpdate) error
 	// Trash moves a live secret to the trash and revokes its share links,
@@ -871,7 +893,14 @@ func (s *SecretService) versionIfChanged(
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.store.AddVersion(ctx, ref.WorkspaceID, ref.SecretID, versionID, locked.CurrentVersion+1, enc, userID, nil)
+	since, err := s.valuesSince(ctx, ref, locked.Type, next)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.store.AddVersion(ctx, &NewVersionRecord{
+		ID: versionID, SecretID: ref.SecretID, WorkspaceID: ref.WorkspaceID,
+		Number: locked.CurrentVersion + 1, FieldsEnc: enc, CreatedBy: userID, ValuesSince: since,
+	})
 	if err != nil {
 		return nil, err
 	}

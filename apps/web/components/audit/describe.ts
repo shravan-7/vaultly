@@ -80,6 +80,12 @@ export function describeEntry(e: AuditEntry): string {
       const changed = list("changed");
       return str("from") ? `renamed from “${str("from")}”` : changed.join(", ");
     }
+    case "secret.marked_changed":
+      return `off the list of what ${str("email") ?? "someone"} knows`;
+    case "vault.export_built": {
+      const count = num("secretCount") ?? 0;
+      return `${count} secret${count === 1 ? "" : "s"}, as they were at this time`;
+    }
     case "vault.exported":
       return str("format") === "env" ? "as a .env file" : "as an encrypted ZIP";
     case "vault.imported": {
@@ -123,7 +129,9 @@ export function describeEntry(e: AuditEntry): string {
     case "member.invited":
     case "member.invite_resent":
     case "member.invite_canceled":
-      return `${str("email") ?? ""} as ${str("role") ?? "member"}`;
+      return `${str("email") ?? ""} as ${str("role") ?? "member"}${
+        Array.isArray(m.vaults) && m.vaults.length > 0 ? ` · opens ${m.vaults.join(", ")}` : ""
+      }`;
     case "member.joined":
       return `as ${str("role") ?? "member"}`;
     case "member.role_changed": {

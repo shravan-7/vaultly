@@ -2,9 +2,26 @@
 -- nor revoked; an open invite may still have expired.
 
 -- name: CreateInvite :one
-INSERT INTO workspace_invites (workspace_id, email, role, token_hash, invited_by, expires_at)
-VALUES (@workspace_id, @email, @role, @token_hash, @invited_by, @expires_at)
+INSERT INTO workspace_invites (workspace_id, email, role, token_hash, invited_by, expires_at, access_days)
+VALUES (@workspace_id, @email, @role, @token_hash, @invited_by, @expires_at, sqlc.narg(access_days))
 RETURNING *;
+
+-- name: AddInviteVaults :execrows
+-- The vaults an invite opens (ADR-087): live ones of its workspace only.
+INSERT INTO workspace_invite_vaults (invite_id, vault_id)
+SELECT i.id, v.id
+FROM workspace_invites i
+JOIN vaults v ON v.workspace_id = i.workspace_id AND v.deleted_at IS NULL
+WHERE i.id = @invite_id
+  AND v.id = ANY (@vault_ids::uuid[]);
+
+-- name: ListInviteVaults :many
+-- The vaults those invites open that still exist.
+SELECT iv.invite_id, v.id, v.name
+FROM workspace_invite_vaults iv
+JOIN vaults v ON v.id = iv.vault_id AND v.deleted_at IS NULL
+WHERE iv.invite_id = ANY (@invite_ids::uuid[])
+ORDER BY lower(v.name), v.id;
 
 -- name: GetOpenInviteByEmail :one
 SELECT *
@@ -24,7 +41,7 @@ WHERE id = @id
 
 -- name: ListOpenInvites :many
 -- The workspace's open invites, newest first, with who sent each.
-SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at, i.created_at,
+SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at, i.created_at, i.access_days,
        u.full_name AS inviter_name, u.email AS inviter_email
 FROM workspace_invites i
 JOIN users u ON u.id = i.invited_by
@@ -68,7 +85,7 @@ RETURNING *;
 -- The invite a link names, with what the invitee is shown: the workspace
 -- and who invited them. Any state; the service decides what it allows.
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
-       i.accepted_at, i.revoked_at, i.created_at,
+       i.accepted_at, i.revoked_at, i.created_at, i.access_days,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
        u.full_name AS inviter_name, u.email AS inviter_email
 FROM workspace_invites i
@@ -80,7 +97,7 @@ WHERE i.token_hash = @token_hash;
 -- The same, by id: from a notification (Slice 10.1), for the account the
 -- invite's address belongs to.
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
-       i.accepted_at, i.revoked_at, i.created_at, i.token_hash,
+       i.accepted_at, i.revoked_at, i.created_at, i.access_days, i.token_hash,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
        u.full_name AS inviter_name, u.email AS inviter_email
 FROM workspace_invites i

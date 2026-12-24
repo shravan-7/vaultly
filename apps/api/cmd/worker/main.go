@@ -206,7 +206,7 @@ func newHandlers(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("trash purge: %w", err)
 	}
-	exports, err := newVaultExports(db, queue, cfg, log)
+	exports, err := newVaultExports(db, queue, updates, cfg, log)
 	if err != nil {
 		return jobs.Handlers{}, nil, fmt.Errorf("vault exports: %w", err)
 	}
@@ -285,7 +285,7 @@ func newAuditStreamer(db *database.Pool, cfg *config.Config, log *zap.Logger) (*
 // newVaultExports builds the export handlers (Slice 6.6): decrypting with
 // the master key ring, storing with EXPORT_STORAGE, mailing through the
 // sealing outbox.
-func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config, log *zap.Logger) (*service.VaultExportService, error) {
+func newVaultExports(db *database.Pool, queue mail.Enqueuer, updates service.LivePublisher, cfg *config.Config, log *zap.Logger) (*service.VaultExportService, error) {
 	ring, err := cfg.MasterKeyRing()
 	if err != nil {
 		return nil, err
@@ -299,6 +299,7 @@ func newVaultExports(db *database.Pool, queue mail.Enqueuer, cfg *config.Config,
 	}
 	return service.NewVaultExportService(&service.VaultExportDeps{
 		Store: postgres.NewVaultExportStore(db), Storage: storage, Cipher: ring, Keys: ring,
+		Audit: service.NewLiveAudit(postgres.NewAuditStore(db), updates), Tx: postgres.NewTransactor(db),
 		Mailer: mail.NewOutbox(queue, ring, cfg.AppWebURL), WebURL: cfg.AppWebURL, Log: log,
 	}), nil
 }

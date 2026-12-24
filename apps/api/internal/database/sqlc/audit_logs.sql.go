@@ -200,3 +200,142 @@ func (q *Queries) ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([
 	}
 	return items, nil
 }
+
+const listKnownSecrets = `-- name: ListKnownSecrets :many
+WITH opened AS (
+    SELECT a.resource_id AS secret_id, max(a.created_at) AS at
+    FROM audit_logs a
+    WHERE a.workspace_id = $4
+      AND a.actor_id = $5
+      AND a.resource_type = 'secret'
+      AND (a.action IN ('secret.viewed', 'secret.version_viewed')
+           OR (a.action = 'secret.versions_compared' AND a.metadata->>'revealed' = 'true'))
+    GROUP BY a.resource_id
+), wrote AS (
+    SELECT sv.secret_id, max(sv.created_at) AS at
+    FROM secret_versions sv
+    WHERE sv.workspace_id = $4
+      AND sv.created_by = $5
+      AND sv.restored_from_version_id IS NULL
+    GROUP BY sv.secret_id
+), shared AS (
+    -- A link opens the version it was made from.
+    SELECT (l.metadata->>'secretId')::uuid AS secret_id, max(l.created_at) AS at
+    FROM audit_logs l
+    WHERE l.workspace_id = $4
+      AND l.actor_id = $5
+      AND l.action = 'share_link.created'
+    GROUP BY 1
+), exported AS (
+    -- The file is built some time after it's asked for, with what's there then.
+    SELECT x.resource_id AS vault_id, max(COALESCE(b.created_at, x.created_at)) AS at
+    FROM audit_logs x
+    LEFT JOIN audit_logs b ON b.workspace_id = x.workspace_id
+        AND b.action = 'vault.export_built'
+        AND b.resource_id = x.resource_id
+        AND b.metadata->>'exportId' = x.metadata->>'exportId'
+    WHERE x.workspace_id = $4
+      AND x.actor_id = $5
+      AND x.action = 'vault.exported'
+    GROUP BY x.resource_id
+), done AS (
+    SELECT d.resource_id AS secret_id, max(d.created_at) AS at
+    FROM audit_logs d
+    WHERE d.workspace_id = $4
+      AND d.action = 'secret.marked_changed'
+      AND (d.metadata->>'personId')::uuid = $5
+    GROUP BY d.resource_id
+), known AS (
+    SELECT s.id, s.vault_id, v.name AS vault_name, s.label, s.type, s.deleted_at, v.deleted_at AS vault_deleted_at, s.current_version_id, s.created_at,
+           greatest(o.at, w.at, sh.at, CASE WHEN s.created_at <= e.at THEN e.at END)::timestamptz AS known_at
+    FROM secrets s
+    JOIN vaults v ON v.id = s.vault_id
+    LEFT JOIN opened o ON o.secret_id = s.id
+    LEFT JOIN wrote w ON w.secret_id = s.id
+    LEFT JOIN shared sh ON sh.secret_id = s.id
+    LEFT JOIN exported e ON e.vault_id = s.vault_id
+    WHERE s.workspace_id = $4
+      AND (o.at IS NOT NULL OR w.at IS NOT NULL OR sh.at IS NOT NULL OR s.created_at <= e.at)
+), judged AS (
+    SELECT k.id, k.vault_id, k.vault_name, k.label, k.type, k.deleted_at, k.vault_deleted_at, k.current_version_id, k.created_at, k.known_at,
+           (COALESCE(cv.values_since, k.created_at) > k.known_at)::bool AS changed,
+           (d.at IS NOT NULL AND d.at > k.known_at)::bool AS marked_done
+    FROM known k
+    JOIN secret_versions cv ON cv.id = k.current_version_id
+    LEFT JOIN done d ON d.secret_id = k.id
+)
+SELECT id, vault_id, vault_name, label, type, (deleted_at IS NOT NULL)::bool AS trashed,
+       (vault_deleted_at IS NOT NULL)::bool AS vault_trashed, known_at, changed, marked_done,
+       count(*) OVER () AS total,
+       (count(*) FILTER (WHERE NOT changed AND NOT marked_done) OVER ())::bigint AS to_change
+FROM judged
+WHERE ($1::uuid IS NULL OR id = $1::uuid)
+ORDER BY (changed OR marked_done), known_at DESC, id
+LIMIT $3 OFFSET $2
+`
+
+type ListKnownSecretsParams struct {
+	OnlySecret  pgtype.UUID `json:"only_secret"`
+	PageOffset  int32       `json:"page_offset"`
+	PageLimit   int32       `json:"page_limit"`
+	WorkspaceID pgtype.UUID `json:"workspace_id"`
+	ActorID     pgtype.UUID `json:"actor_id"`
+}
+
+type ListKnownSecretsRow struct {
+	ID           pgtype.UUID        `json:"id"`
+	VaultID      pgtype.UUID        `json:"vault_id"`
+	VaultName    string             `json:"vault_name"`
+	Label        string             `json:"label"`
+	Type         SecretType         `json:"type"`
+	Trashed      bool               `json:"trashed"`
+	VaultTrashed bool               `json:"vault_trashed"`
+	KnownAt      pgtype.Timestamptz `json:"known_at"`
+	Changed      bool               `json:"changed"`
+	MarkedDone   bool               `json:"marked_done"`
+	Total        int64              `json:"total"`
+	ToChange     int64              `json:"to_change"`
+}
+
+// Every secret whose value one person has had (ADR-087): opened, written, or
+// shared, or in a vault they exported. known_at is the last time. It has
+// changed when every secret value in it was first used after that. Someone
+// can also mark it done. A trashed vault can come back, so its secrets stay.
+func (q *Queries) ListKnownSecrets(ctx context.Context, arg ListKnownSecretsParams) ([]ListKnownSecretsRow, error) {
+	rows, err := q.db.Query(ctx, listKnownSecrets,
+		arg.OnlySecret,
+		arg.PageOffset,
+		arg.PageLimit,
+		arg.WorkspaceID,
+		arg.ActorID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnownSecretsRow{}
+	for rows.Next() {
+		var i ListKnownSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VaultID,
+			&i.VaultName,
+			&i.Label,
+			&i.Type,
+			&i.Trashed,
+			&i.VaultTrashed,
+			&i.KnownAt,
+			&i.Changed,
+			&i.MarkedDone,
+			&i.Total,
+			&i.ToChange,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

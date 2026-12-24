@@ -496,11 +496,9 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 	secretStore, memberships, workspaceStore := postgres.NewSecretStore(db), postgres.NewMembershipStore(db), postgres.NewWorkspaceStore(db)
 	workspaces := service.NewWorkspaceService(workspaceStore, memberships, auditStore, transactor)
 	notifications := service.NewNotificationService(postgres.NewNotificationStore(db), log).WithLive(updates)
-	shareLinks := postgres.NewShareLinkStore(db)
-	invites := postgres.NewInviteStore(db)
-	grants := postgres.NewVaultGrantStore(db)
+	shareLinks, invites, grants := postgres.NewShareLinkStore(db), postgres.NewInviteStore(db), postgres.NewVaultGrantStore(db)
 	vaultAccess := service.NewVaultAccessService(&service.VaultAccessDeps{
-		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor,
+		Vaults: vaultStore, Members: memberships, Grants: grants, Links: shareLinks, Audit: auditStore, Tx: transactor, Invites: invites,
 	})
 	twoFactor := service.NewTwoFactorService(&service.TwoFactorDeps{
 		Store: postgres.NewTwoFactorStore(db), Users: userStore, Passwords: userService, Sealer: cipher,
@@ -534,6 +532,7 @@ func newServices(db *database.Pool, rdb *database.Redis, queue mail.Enqueuer, up
 			Invites: invites, Workspaces: workspaces, Members: memberships, Users: userStore,
 			Mailer: outbox, Limiter: ratelimit.NewRedisStore(rdb.Client), Audit: auditStore, Tx: transactor,
 			TTL: time.Duration(cfg.EmailInviteTTLHours) * time.Hour, Notifications: notifications,
+			Access: vaultAccess,
 		}),
 		members: members,
 		accounts: service.NewAccountService(&service.AccountDeps{

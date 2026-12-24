@@ -39,7 +39,7 @@ func toInvite(r *sqlc.WorkspaceInvite) service.Invite {
 		ID: uuid.UUID(r.ID.Bytes), WorkspaceID: uuid.UUID(r.WorkspaceID.Bytes), Email: r.Email,
 		Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
 		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
-		CreatedAt: r.CreatedAt.Time,
+		CreatedAt: r.CreatedAt.Time, AccessDays: fromOptInt(r.AccessDays),
 	}
 }
 
@@ -51,10 +51,14 @@ func inviteNotFound(err error) error {
 }
 
 func (s *inviteStore) Create(ctx context.Context, rec *service.NewInvite) (service.Invite, error) {
+	var days pgtype.Int4
+	if rec.Access.Days != nil && len(rec.Access.VaultIDs) > 0 {
+		days = pgtype.Int4{Int32: int32(*rec.Access.Days), Valid: true} //nolint:gosec // 1-365
+	}
 	r, err := s.queries(ctx).CreateInvite(ctx, sqlc.CreateInviteParams{
 		WorkspaceID: toPgUUID(rec.WorkspaceID), Email: rec.Email, Role: sqlc.WorkspaceRole(rec.Role),
 		TokenHash: rec.TokenHash, InvitedBy: toPgUUID(rec.InvitedBy),
-		ExpiresAt: pgtype.Timestamptz{Time: rec.ExpiresAt, Valid: true},
+		ExpiresAt: pgtype.Timestamptz{Time: rec.ExpiresAt, Valid: true}, AccessDays: days,
 	})
 	if err != nil {
 		if idx, ok := uniqueViolation(err); ok && idx == inviteOpenIdx {
@@ -62,7 +66,44 @@ func (s *inviteStore) Create(ctx context.Context, rec *service.NewInvite) (servi
 		}
 		return service.Invite{}, err
 	}
-	return toInvite(&r), nil
+	inv := toInvite(&r)
+	if len(rec.Access.VaultIDs) == 0 {
+		return inv, nil
+	}
+	ids := make([]pgtype.UUID, len(rec.Access.VaultIDs))
+	distinct := map[uuid.UUID]bool{}
+	for i, id := range rec.Access.VaultIDs {
+		ids[i], distinct[id] = toPgUUID(id), true
+	}
+	n, err := s.queries(ctx).AddInviteVaults(ctx, sqlc.AddInviteVaultsParams{InviteID: r.ID, VaultIds: ids})
+	if err != nil {
+		return service.Invite{}, err
+	}
+	if int(n) != len(distinct) {
+		return service.Invite{}, service.ErrVaultNotFound
+	}
+	inv.Vaults, err = s.OpenedVaults(ctx, inv.ID)
+	return inv, err
+}
+
+func (s *inviteStore) OpenedVaults(ctx context.Context, id uuid.UUID) ([]service.InviteVault, error) {
+	byInvite, err := s.vaultsOf(ctx, []pgtype.UUID{toPgUUID(id)})
+	return byInvite[id], err
+}
+
+// vaultsOf returns the live vaults each invite opens.
+func (s *inviteStore) vaultsOf(ctx context.Context, invites []pgtype.UUID) (map[uuid.UUID][]service.InviteVault, error) {
+	rows, err := s.queries(ctx).ListInviteVaults(ctx, invites)
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]service.InviteVault{}
+	for i := range rows {
+		r := &rows[i]
+		id := uuid.UUID(r.InviteID.Bytes)
+		out[id] = append(out[id], service.InviteVault{ID: uuid.UUID(r.ID.Bytes), Name: r.Name})
+	}
+	return out, nil
 }
 
 func (s *inviteStore) GetOpenByEmail(ctx context.Context, workspaceID uuid.UUID, email string) (service.Invite, error) {
@@ -88,6 +129,14 @@ func (s *inviteStore) ListOpen(ctx context.Context, workspaceID uuid.UUID) ([]se
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]pgtype.UUID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	vaults, err := s.vaultsOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]service.Invite, len(rows))
 	for i := range rows {
 		r := &rows[i]
@@ -96,6 +145,7 @@ func (s *inviteStore) ListOpen(ctx context.Context, workspaceID uuid.UUID) ([]se
 			Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
 			InviterName: r.InviterName, InviterEmail: r.InviterEmail,
 			ExpiresAt: r.ExpiresAt.Time, CreatedAt: r.CreatedAt.Time,
+			AccessDays: fromOptInt(r.AccessDays), Vaults: vaults[uuid.UUID(r.ID.Bytes)],
 		}
 	}
 	return out, nil
@@ -144,7 +194,8 @@ func (s *inviteStore) GetByID(ctx context.Context, id uuid.UUID) (service.Invite
 		Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
 		InviterName: r.InviterName, InviterEmail: r.InviterEmail,
 		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
-		CreatedAt: r.CreatedAt.Time, WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
+		CreatedAt: r.CreatedAt.Time, AccessDays: fromOptInt(r.AccessDays),
+		WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
 	}, r.TokenHash, nil
 }
 
@@ -158,7 +209,8 @@ func (s *inviteStore) GetByTokenHash(ctx context.Context, tokenHash string) (ser
 		Role: service.WorkspaceRole(r.Role), InvitedBy: uuid.UUID(r.InvitedBy.Bytes),
 		InviterName: r.InviterName, InviterEmail: r.InviterEmail,
 		ExpiresAt: r.ExpiresAt.Time, AcceptedAt: optTime(r.AcceptedAt), RevokedAt: optTime(r.RevokedAt),
-		CreatedAt: r.CreatedAt.Time, WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
+		CreatedAt: r.CreatedAt.Time, AccessDays: fromOptInt(r.AccessDays),
+		WorkspaceName: r.WorkspaceName, WorkspaceDeleted: r.WorkspaceDeleted,
 	}, nil
 }
 

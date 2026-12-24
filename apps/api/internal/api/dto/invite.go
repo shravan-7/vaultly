@@ -5,6 +5,16 @@ package dto
 type CreateInviteRequest struct {
 	Email string `json:"email" validate:"required,max=254"`
 	Role  string `json:"role" validate:"required"`
+	// VaultIDs are the vaults the person can open as soon as they join, for
+	// AccessDays days, or until revoked without it (ADR-087).
+	VaultIDs   []string `json:"vaultIds" validate:"omitempty,dive,uuid"`
+	AccessDays *int     `json:"accessDays"`
+}
+
+// InviteVaultResponse is a vault an invite opens.
+type InviteVaultResponse struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // InviteResponse is an open invite as the members page lists it. The token
@@ -18,6 +28,10 @@ type InviteResponse struct {
 	ExpiresAt   string `json:"expiresAt"`
 	Expired     bool   `json:"expired"`
 	CreatedAt   string `json:"createdAt"`
+	// Vaults the person can open as they join, for AccessDays days (null:
+	// until revoked).
+	Vaults     []InviteVaultResponse `json:"vaults"`
+	AccessDays *int                  `json:"accessDays"`
 }
 
 // InviteTokenRequest names an invite (POST /invites/inspect,

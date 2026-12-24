@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { MailPlus } from "lucide-react";
@@ -16,6 +16,7 @@ import {
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useMe } from "@/lib/account/hooks";
 import { formatDateTime } from "@/lib/format";
+import { useAllVaults } from "@/lib/vaults/hooks";
 import { useInviteActions, useInvites } from "@/lib/workspace/hooks";
 import { ASSIGNABLE_ROLES } from "@/lib/workspace/permissions";
 import type { Invite, Workspace, WorkspaceRole } from "@/types";
@@ -28,9 +29,19 @@ const ROLE_HINT: Record<WorkspaceRole, string> = {
   reader: "",
 };
 
+/** How long the vaults stay open, in days from joining. */
+const ACCESS_DAYS = [
+  { value: "7", label: "7 days" },
+  { value: "30", label: "30 days" },
+  { value: "90", label: "90 days" },
+  { value: "", label: "Permanent" },
+];
+
 const schema = z.object({
   email: z.string().trim().min(1, "Email is required").email("Enter a valid email address"),
   role: z.enum(["admin", "member", "viewer"]),
+  vaultIds: z.array(z.string()).max(50, "Choose at most 50 vaults"),
+  accessDays: z.string(),
 });
 type InviteValues = z.infer<typeof schema>;
 
@@ -49,23 +60,39 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
 
   const {
     register,
+    control,
     handleSubmit,
     reset,
     setError,
     formState: { errors, isSubmitting },
   } = useForm<InviteValues>({
     resolver: zodResolver(schema),
-    defaultValues: { email: "", role: roles.includes("member") ? "member" : "viewer" },
+    defaultValues: {
+      email: "",
+      role: roles.includes("member") ? "member" : "viewer",
+      vaultIds: [],
+      accessDays: "7",
+    },
   });
+  const role = useWatch({ control, name: "role" });
+  const chosen = useWatch({ control, name: "vaultIds" });
+  const { data: vaults = [] } = useAllVaults();
 
   const onInvite = async (values: InviteValues) => {
     try {
-      await actions.invite.mutateAsync(values);
+      // An admin opens every vault: what was ticked before no longer counts.
+      const vaultIds = values.role === "admin" ? [] : values.vaultIds;
+      await actions.invite.mutateAsync({
+        email: values.email,
+        role: values.role,
+        vaultIds,
+        accessDays: vaultIds.length > 0 && values.accessDays ? Number(values.accessDays) : null,
+      });
       toast.success(
         "Invite sent",
         `${values.email} can join ${workspace.name} for the next 48 hours.`,
       );
-      reset({ email: "", role: values.role });
+      reset({ ...values, email: "", vaultIds: [] });
     } catch (err) {
       const code = getErrorCode(err);
       if (code === "conflict" || code === "validation_error") {
@@ -154,6 +181,44 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
             {errors.email.message}
           </p>
         )}
+        {role !== "admin" && vaults.length > 0 && (
+          <fieldset disabled={!verified || isSubmitting} className="pt-2">
+            <legend className={labelStyles}>Vaults they can open when they join</legend>
+            <div className="border-border mt-2 grid max-h-52 gap-x-6 overflow-y-auto rounded-sm border px-4 py-2 sm:grid-cols-2">
+              {vaults.map((v) => (
+                <label
+                  key={v.id}
+                  className="text-foreground flex min-w-0 items-center gap-2.5 py-1.5 text-[13.5px]"
+                >
+                  <input
+                    type="checkbox"
+                    value={v.id}
+                    {...register("vaultIds")}
+                    className="accent-foreground size-4 shrink-0"
+                  />
+                  <span className="truncate">{v.name}</span>
+                </label>
+              ))}
+            </div>
+            {errors.vaultIds && (
+              <p role="alert" className={fieldErrorStyles}>
+                {errors.vaultIds.message}
+              </p>
+            )}
+            {chosen.length > 0 && (
+              <label className="text-muted-foreground mt-3 flex items-center gap-3 text-[13px]">
+                Access lasts
+                <select {...register("accessDays")} className={`${fieldStyles} w-auto py-1.5`}>
+                  {ACCESS_DAYS.map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </fieldset>
+        )}
         <p className="text-faint text-[13px]">
           {roles.map((r) => `${r[0]?.toUpperCase()}${r.slice(1)}: ${ROLE_HINT[r]}`).join(" · ")}.
         </p>
@@ -173,6 +238,12 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
                     {inv.role} · by {inv.inviterName} ·{" "}
                     {inv.expired ? "expired" : `expires ${formatDateTime(inv.expiresAt)}`}
                   </p>
+                  {inv.vaults.length > 0 && (
+                    <p className="text-muted-foreground text-[13px]">
+                      Opens {inv.vaults.map((v) => v.name).join(", ")}
+                      {inv.accessDays && ` for ${inv.accessDays} days`}
+                    </p>
+                  )}
                 </div>
                 {ASSIGNABLE_ROLES[workspace.role].includes(inv.role) ? (
                   <div className="flex gap-1">

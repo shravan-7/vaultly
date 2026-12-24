@@ -4,6 +4,7 @@ import type {
   ApiResponse,
   IPAllowlist,
   Invite,
+  InviteInput,
   InviteView,
   Member,
   MemberRoleChanged,
@@ -86,12 +87,9 @@ export const workspaceService = {
     return response.data.data ?? [];
   },
 
-  /** Invite an address with a role; the API emails the link. */
-  async invite(id: string, email: string, role: WorkspaceRole): Promise<Invite> {
-    const response = await apiClient.post<ApiResponse<Invite>>(`/workspaces/${id}/invites`, {
-      email,
-      role,
-    });
+  /** Invite an address with a role and vaults; the API emails the link. */
+  async invite(id: string, input: InviteInput): Promise<Invite> {
+    const response = await apiClient.post<ApiResponse<Invite>>(`/workspaces/${id}/invites`, input);
     return response.data.data as Invite;
   },
 

@@ -1,5 +1,12 @@
 import { FILE_TIMEOUT_MS, apiClient } from "./api-client";
-import type { ApiResponse, AuditActor, AuditEntry, CursorMeta } from "@/types";
+import type {
+  ApiResponse,
+  AuditActor,
+  AuditEntry,
+  CursorMeta,
+  KnownSecret,
+  PageMeta,
+} from "@/types";
 
 export interface AuditFilters {
   actorId?: string | undefined;
@@ -39,6 +46,22 @@ export const auditService = {
   async actors(): Promise<AuditActor[]> {
     const response = await apiClient.get<ApiResponse<AuditActor[]>>("/audit-logs/actors");
     return response.data.data ?? [];
+  },
+
+  /** The secrets whose values someone has had, those still to change first. */
+  async knownSecrets(
+    personId: string,
+    page: number,
+  ): Promise<{ secrets: KnownSecret[]; meta: PageMeta & { toChange: number } }> {
+    const response = await apiClient.get<
+      ApiResponse<KnownSecret[]> & { meta: PageMeta & { toChange: number } }
+    >(`/audit-logs/actors/${personId}/secrets`, { params: { page, perPage: 50 } });
+    return { secrets: response.data.data ?? [], meta: response.data.meta };
+  },
+
+  /** Take a secret off someone's list without a new value. */
+  async markKnownSecretDone(personId: string, secretId: string): Promise<void> {
+    await apiClient.post(`/audit-logs/actors/${personId}/secrets/${secretId}/done`);
   },
 
   /** The filtered log as a CSV file (authenticated, so fetched, not linked). */

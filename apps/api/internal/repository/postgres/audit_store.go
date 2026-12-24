@@ -142,3 +142,40 @@ func (s *auditStore) Actors(ctx context.Context, workspaceID uuid.UUID) ([]servi
 	}
 	return out, nil
 }
+
+func (s *auditStore) KnownSecrets(ctx context.Context, workspaceID, actorID uuid.UUID, limit, offset int) (service.KnownSecretPage, error) {
+	rows, err := s.queries(ctx).ListKnownSecrets(ctx, sqlc.ListKnownSecretsParams{
+		WorkspaceID: toPgUUID(workspaceID), ActorID: toPgUUID(actorID),
+		PageLimit: int32(limit), PageOffset: int32(offset), //nolint:gosec // bounded by pagination
+	})
+	if err != nil {
+		return service.KnownSecretPage{}, err
+	}
+	page := service.KnownSecretPage{Secrets: make([]service.KnownSecret, len(rows))}
+	for i := range rows {
+		page.Secrets[i] = toKnownSecret(&rows[i])
+		page.Total, page.ToChange = int(rows[i].Total), int(rows[i].ToChange)
+	}
+	return page, nil
+}
+
+func (s *auditStore) KnownSecret(ctx context.Context, workspaceID, actorID, secretID uuid.UUID) (service.KnownSecret, error) {
+	rows, err := s.queries(ctx).ListKnownSecrets(ctx, sqlc.ListKnownSecretsParams{
+		WorkspaceID: toPgUUID(workspaceID), ActorID: toPgUUID(actorID), OnlySecret: toPgUUID(secretID), PageLimit: 1,
+	})
+	if err != nil {
+		return service.KnownSecret{}, err
+	}
+	if len(rows) == 0 {
+		return service.KnownSecret{}, service.ErrSecretNotFound
+	}
+	return toKnownSecret(&rows[0]), nil
+}
+
+func toKnownSecret(r *sqlc.ListKnownSecretsRow) service.KnownSecret {
+	return service.KnownSecret{
+		ID: uuid.UUID(r.ID.Bytes), VaultID: uuid.UUID(r.VaultID.Bytes), VaultName: r.VaultName,
+		Label: r.Label, Type: service.SecretType(r.Type), Trashed: r.Trashed, VaultTrashed: r.VaultTrashed,
+		KnownAt: r.KnownAt.Time, Changed: r.Changed, MarkedDone: r.MarkedDone,
+	}
+}

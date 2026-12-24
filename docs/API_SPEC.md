@@ -1112,8 +1112,13 @@ invite emails per workspace per hour, resends included (ADR-043).
 **Request:**
 
 ```json
-{ "email": "newmember@example.com", "role": "member" }
+{ "email": "newmember@example.com", "role": "member", "vaultIds": ["uuid"], "accessDays": 7 }
 ```
+
+`vaultIds` (optional, up to 50) are vaults the person can open as soon as they
+join, for `accessDays` days (1–365; without it, until revoked). An admin's
+invite names none: admins open every vault. A vault deleted before they join is
+left out (ADR-087).
 
 **Response `201`:**
 
@@ -1127,13 +1132,15 @@ invite emails per workspace per hour, resends included (ADR-043).
     "inviterName": "Jane Doe",
     "expiresAt": "2026-05-18T10:00:00Z",
     "expired": false,
-    "createdAt": "2026-05-16T10:00:00Z"
+    "createdAt": "2026-05-16T10:00:00Z",
+    "vaults": [{ "id": "uuid", "name": "Staging" }],
+    "accessDays": 7
   }
 }
 ```
 
 **Errors:** `validation_error` (bad address; role not admin, member or
-viewer), `forbidden` (role can't invite, or can't grant that role),
+viewer; vaults on an admin's invite), `not_found` (no such vault), `forbidden` (role can't invite, or can't grant that role),
 `email_not_verified`, `conflict` (already a member, or an open invite
 exists: resend it), `rate_limit_exceeded` (`429`)
 
@@ -1815,7 +1822,8 @@ reverification_required`, Slice 4.4).
 **Request:** `{ "format": "zip" }` (`"zip"` or `"env"`).
 
 **Response `202`:** the export object, `status: "pending"`. Audited as
-`vault.exported` (metadata: `format`, `exportId`).
+`vault.exported` (metadata: `format`, `exportId`), and as
+`vault.export_built` once the file is made.
 
 **Errors:** `400 validation_error` (format), `403 forbidden` /
 `vault_access_denied` / `reverification_required`, `404 not_found`, `409
@@ -2777,6 +2785,57 @@ Newest first; keyset pagination on `(createdAt, id)`.
 Everyone who appears in the workspace's log (for the actor filter).
 
 **Response `200`:** `{ "data": [{ "id": "uuid", "email": "jane@example.com" }] }`
+
+---
+
+### GET /audit-logs/actors/:id/secrets
+
+**Auth required:** Yes · **Header:** `X-Workspace-ID` · **Role:** owner, admin
+
+Every secret whose value that person has had: they opened it or an old version,
+wrote it, made a share link to it, or exported its vault. For changing them when someone leaves; they
+needn't be a member any more (ADR-087). Never the values. Paged with `page` and
+`perPage`; those still to change come first.
+
+**Response `200`:**
+
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "vaultId": "uuid",
+      "vaultName": "Production",
+      "label": "Prod DB",
+      "type": "db_credential",
+      "trashed": false,
+      "vaultTrashed": false,
+      "knownAt": "2026-05-16T10:00:00Z",
+      "changed": false,
+      "markedDone": false
+    }
+  ],
+  "meta": { "page": 1, "perPage": 20, "total": 1, "totalPages": 1, "toChange": 1 }
+}
+```
+
+`changed`: every secret value in it (the password, key or content, and hidden
+custom fields) was first used after `knownAt`. In an env file each variable
+counts, and in a note each line. Bringing back an old value doesn't count. The list goes back as far as the
+audit log does (`AUDIT_RETENTION_DAYS`).
+
+---
+
+### POST /audit-logs/actors/:id/secrets/:secret_id/done
+
+**Auth required:** Yes · **Header:** `X-Workspace-ID` · **Role:** owner, admin
+
+Takes a secret off that person's list without a new value (`markedDone`), for
+when nothing is left to change. Audited as `secret.marked_changed`. It's back on
+the list if they have the value again. **Response `200`.**
+
+**Errors:** `not_found` (they never had it), `forbidden` (your own list: someone
+else has to)
 
 ---
 

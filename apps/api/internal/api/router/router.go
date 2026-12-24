@@ -603,6 +603,8 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 	// The append-only audit log (Slice 1.7).
 	r.Get("/audit-logs", h.Audit.List)
 	r.Get("/audit-logs/actors", h.Audit.Actors)
+	r.Get("/audit-logs/actors/{id}/secrets", h.Audit.KnownSecrets)
+	r.Post("/audit-logs/actors/{id}/secrets/{sid}/done", h.Audit.MarkChanged)
 	r.With(reverified).Get("/audit-logs/export", h.Audit.Export)
 
 	// Access review (Slice 3.4): the workspace's grants (owners and admins)

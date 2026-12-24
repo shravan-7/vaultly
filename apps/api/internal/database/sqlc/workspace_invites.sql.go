@@ -39,11 +39,34 @@ func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int
 	return result.RowsAffected(), nil
 }
 
+const addInviteVaults = `-- name: AddInviteVaults :execrows
+INSERT INTO workspace_invite_vaults (invite_id, vault_id)
+SELECT i.id, v.id
+FROM workspace_invites i
+JOIN vaults v ON v.workspace_id = i.workspace_id AND v.deleted_at IS NULL
+WHERE i.id = $1
+  AND v.id = ANY ($2::uuid[])
+`
+
+type AddInviteVaultsParams struct {
+	InviteID pgtype.UUID   `json:"invite_id"`
+	VaultIds []pgtype.UUID `json:"vault_ids"`
+}
+
+// The vaults an invite opens (ADR-087): live ones of its workspace only.
+func (q *Queries) AddInviteVaults(ctx context.Context, arg AddInviteVaultsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addInviteVaults, arg.InviteID, arg.VaultIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createInvite = `-- name: CreateInvite :one
 
-INSERT INTO workspace_invites (workspace_id, email, role, token_hash, invited_by, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at
+INSERT INTO workspace_invites (workspace_id, email, role, token_hash, invited_by, expires_at, access_days)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at, access_days
 `
 
 type CreateInviteParams struct {
@@ -53,6 +76,7 @@ type CreateInviteParams struct {
 	TokenHash   string             `json:"token_hash"`
 	InvitedBy   pgtype.UUID        `json:"invited_by"`
 	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
+	AccessDays  pgtype.Int4        `json:"access_days"`
 }
 
 // Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
@@ -65,6 +89,7 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Wor
 		arg.TokenHash,
 		arg.InvitedBy,
 		arg.ExpiresAt,
+		arg.AccessDays,
 	)
 	var i WorkspaceInvite
 	err := row.Scan(
@@ -79,13 +104,14 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Wor
 		&i.AcceptedBy,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessDays,
 	)
 	return i, err
 }
 
 const getInviteByID = `-- name: GetInviteByID :one
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
-       i.accepted_at, i.revoked_at, i.created_at, i.token_hash,
+       i.accepted_at, i.revoked_at, i.created_at, i.access_days, i.token_hash,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
        u.full_name AS inviter_name, u.email AS inviter_email
 FROM workspace_invites i
@@ -104,6 +130,7 @@ type GetInviteByIDRow struct {
 	AcceptedAt       pgtype.Timestamptz `json:"accepted_at"`
 	RevokedAt        pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	AccessDays       pgtype.Int4        `json:"access_days"`
 	TokenHash        string             `json:"token_hash"`
 	WorkspaceName    string             `json:"workspace_name"`
 	WorkspaceDeleted bool               `json:"workspace_deleted"`
@@ -126,6 +153,7 @@ func (q *Queries) GetInviteByID(ctx context.Context, id pgtype.UUID) (GetInviteB
 		&i.AcceptedAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessDays,
 		&i.TokenHash,
 		&i.WorkspaceName,
 		&i.WorkspaceDeleted,
@@ -137,7 +165,7 @@ func (q *Queries) GetInviteByID(ctx context.Context, id pgtype.UUID) (GetInviteB
 
 const getInviteByTokenHash = `-- name: GetInviteByTokenHash :one
 SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at,
-       i.accepted_at, i.revoked_at, i.created_at,
+       i.accepted_at, i.revoked_at, i.created_at, i.access_days,
        w.name AS workspace_name, (w.deleted_at IS NOT NULL)::bool AS workspace_deleted,
        u.full_name AS inviter_name, u.email AS inviter_email
 FROM workspace_invites i
@@ -156,6 +184,7 @@ type GetInviteByTokenHashRow struct {
 	AcceptedAt       pgtype.Timestamptz `json:"accepted_at"`
 	RevokedAt        pgtype.Timestamptz `json:"revoked_at"`
 	CreatedAt        pgtype.Timestamptz `json:"created_at"`
+	AccessDays       pgtype.Int4        `json:"access_days"`
 	WorkspaceName    string             `json:"workspace_name"`
 	WorkspaceDeleted bool               `json:"workspace_deleted"`
 	InviterName      string             `json:"inviter_name"`
@@ -177,6 +206,7 @@ func (q *Queries) GetInviteByTokenHash(ctx context.Context, tokenHash string) (G
 		&i.AcceptedAt,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessDays,
 		&i.WorkspaceName,
 		&i.WorkspaceDeleted,
 		&i.InviterName,
@@ -186,7 +216,7 @@ func (q *Queries) GetInviteByTokenHash(ctx context.Context, tokenHash string) (G
 }
 
 const getOpenInvite = `-- name: GetOpenInvite :one
-SELECT id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at
+SELECT id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at, access_days
 FROM workspace_invites
 WHERE id = $1
   AND workspace_id = $2
@@ -214,12 +244,13 @@ func (q *Queries) GetOpenInvite(ctx context.Context, arg GetOpenInviteParams) (W
 		&i.AcceptedBy,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessDays,
 	)
 	return i, err
 }
 
 const getOpenInviteByEmail = `-- name: GetOpenInviteByEmail :one
-SELECT id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at
+SELECT id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at, access_days
 FROM workspace_invites
 WHERE workspace_id = $1
   AND email = $2
@@ -247,6 +278,7 @@ func (q *Queries) GetOpenInviteByEmail(ctx context.Context, arg GetOpenInviteByE
 		&i.AcceptedBy,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessDays,
 	)
 	return i, err
 }
@@ -274,8 +306,43 @@ func (q *Queries) IsLiveMemberByEmail(ctx context.Context, arg IsLiveMemberByEma
 	return column_1, err
 }
 
+const listInviteVaults = `-- name: ListInviteVaults :many
+SELECT iv.invite_id, v.id, v.name
+FROM workspace_invite_vaults iv
+JOIN vaults v ON v.id = iv.vault_id AND v.deleted_at IS NULL
+WHERE iv.invite_id = ANY ($1::uuid[])
+ORDER BY lower(v.name), v.id
+`
+
+type ListInviteVaultsRow struct {
+	InviteID pgtype.UUID `json:"invite_id"`
+	ID       pgtype.UUID `json:"id"`
+	Name     string      `json:"name"`
+}
+
+// The vaults those invites open that still exist.
+func (q *Queries) ListInviteVaults(ctx context.Context, inviteIds []pgtype.UUID) ([]ListInviteVaultsRow, error) {
+	rows, err := q.db.Query(ctx, listInviteVaults, inviteIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInviteVaultsRow{}
+	for rows.Next() {
+		var i ListInviteVaultsRow
+		if err := rows.Scan(&i.InviteID, &i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenInvites = `-- name: ListOpenInvites :many
-SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at, i.created_at,
+SELECT i.id, i.workspace_id, i.email, i.role, i.invited_by, i.expires_at, i.created_at, i.access_days,
        u.full_name AS inviter_name, u.email AS inviter_email
 FROM workspace_invites i
 JOIN users u ON u.id = i.invited_by
@@ -293,6 +360,7 @@ type ListOpenInvitesRow struct {
 	InvitedBy    pgtype.UUID        `json:"invited_by"`
 	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	AccessDays   pgtype.Int4        `json:"access_days"`
 	InviterName  string             `json:"inviter_name"`
 	InviterEmail string             `json:"inviter_email"`
 }
@@ -315,6 +383,7 @@ func (q *Queries) ListOpenInvites(ctx context.Context, workspaceID pgtype.UUID) 
 			&i.InvitedBy,
 			&i.ExpiresAt,
 			&i.CreatedAt,
+			&i.AccessDays,
 			&i.InviterName,
 			&i.InviterEmail,
 		); err != nil {
@@ -385,7 +454,7 @@ WHERE id = $3
   AND workspace_id = $4
   AND accepted_at IS NULL
   AND revoked_at IS NULL
-RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at
+RETURNING id, workspace_id, email, role, token_hash, invited_by, expires_at, accepted_at, accepted_by, revoked_at, created_at, access_days
 `
 
 type RotateInviteTokenParams struct {
@@ -416,6 +485,7 @@ func (q *Queries) RotateInviteToken(ctx context.Context, arg RotateInviteTokenPa
 		&i.AcceptedBy,
 		&i.RevokedAt,
 		&i.CreatedAt,
+		&i.AccessDays,
 	)
 	return i, err
 }

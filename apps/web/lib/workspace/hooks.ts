@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "@/lib/auth";
 import { everyPage } from "@/lib/every-page";
 import { workspaceService, type CreateWorkspaceInput } from "@/services/workspaces";
-import type { ApiResponse, IPAllowlist, Workspace, WorkspaceRole } from "@/types";
+import type { InviteInput, ApiResponse, IPAllowlist, Workspace, WorkspaceRole } from "@/types";
 import {
   WORKSPACES_QUERY_KEY,
   forgetWorkspace,
@@ -95,8 +95,7 @@ export function useInviteActions(workspaceId: string) {
     queryClient.invalidateQueries({ queryKey: workspaceScopedKey(workspaceId, "invites") });
   return {
     invite: useMutation({
-      mutationFn: ({ email, role }: { email: string; role: WorkspaceRole }) =>
-        workspaceService.invite(workspaceId, email, role),
+      mutationFn: (input: InviteInput) => workspaceService.invite(workspaceId, input),
       onSuccess: refresh,
     }),
     resend: useMutation({

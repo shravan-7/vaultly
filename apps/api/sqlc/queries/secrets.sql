@@ -15,10 +15,20 @@ RETURNING *;
 
 -- name: CreateSecretVersion :one
 INSERT INTO secret_versions (id, secret_id, workspace_id, version_number, fields_enc, created_by,
-                             restored_from_version_id)
+                             restored_from_version_id, values_since)
 VALUES (@id, @secret_id, @workspace_id, @version_number, @fields_enc, @created_by,
-        sqlc.narg(restored_from_version_id))
+        sqlc.narg(restored_from_version_id), COALESCE(sqlc.narg(values_since)::timestamptz, now()))
 RETURNING *;
+
+-- name: ListSecretVersionValues :many
+-- Every version's ciphertext, oldest first: to tell which values are new.
+SELECT v.*
+FROM secret_versions v
+JOIN secrets s ON s.id = v.secret_id
+WHERE v.secret_id = @secret_id
+  AND s.vault_id = @vault_id
+  AND s.workspace_id = @workspace_id
+ORDER BY v.version_number;
 
 -- name: ListSecrets :many
 -- One page of a vault's secrets, most recently updated first (best search

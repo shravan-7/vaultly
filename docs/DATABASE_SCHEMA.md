@@ -384,6 +384,17 @@ CREATE TABLE workspace_invites (
     CONSTRAINT workspace_invites_accepted_by_chk CHECK ((accepted_at IS NULL) = (accepted_by IS NULL))
 );
 
+-- 000057_invite_vaults.up.sql: the vaults the person gets as they join.
+ALTER TABLE workspace_invites
+    ADD COLUMN access_days INTEGER,    -- how long, from joining; NULL: until revoked
+    ADD CONSTRAINT workspace_invites_access_days_chk CHECK (access_days BETWEEN 1 AND 365);
+
+CREATE TABLE workspace_invite_vaults (
+    invite_id UUID NOT NULL REFERENCES workspace_invites (id) ON DELETE CASCADE,
+    vault_id  UUID NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    PRIMARY KEY (invite_id, vault_id)
+);
+
 CREATE UNIQUE INDEX workspace_invites_token_hash_idx ON workspace_invites (token_hash);
 -- One open (neither accepted nor revoked) invite per address per workspace.
 CREATE UNIQUE INDEX workspace_invites_open_idx
@@ -592,7 +603,10 @@ CREATE TABLE secret_versions (
     -- The composite FK (with UNIQUE (secret_id, id)) refuses a source from another
     -- secret; NO ACTION, so deleting a secret removes all its versions together.
     -- Immutable like the rest: the secret_versions_immutable trigger covers it.
-    restored_from_version_id UUID
+    restored_from_version_id UUID,
+    -- 000057: when the oldest of its secret values was first used in this secret
+    -- (ADR-087). NULL on versions from before; those count from the secret's creation.
+    values_since    TIMESTAMPTZ DEFAULT now()
     -- No updated_at or deleted_at — versions are immutable and never deleted individually
 );
 

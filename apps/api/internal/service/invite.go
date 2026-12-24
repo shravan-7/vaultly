@@ -59,6 +59,11 @@ var (
 	ErrInvalidInviteEmail = errors.New("invalid invite email")
 	// ErrInvalidInviteRole: invites are for admin, member or viewer.
 	ErrInvalidInviteRole = errors.New("invalid invite role")
+	// ErrInviteOpensEveryVault: an admin opens every vault, so an admin's
+	// invite names none.
+	ErrInviteOpensEveryVault = errors.New("admins already open every vault")
+	// ErrInviteTooManyVaults: more vaults than one invite may open.
+	ErrInviteTooManyVaults = errors.New("too many vaults for one invite")
 	// ErrInviteEmailNotQueued: the invite was saved (or its link replaced)
 	// but its email couldn't be queued; resending it is safe.
 	ErrInviteEmailNotQueued = errors.New("invite saved but its email could not be queued")
@@ -77,6 +82,10 @@ type Invite struct {
 	AcceptedAt   *time.Time
 	RevokedAt    *time.Time
 	CreatedAt    time.Time
+	// AccessDays is how long Vaults stay open to them; nil until revoked.
+	AccessDays *int
+	// Vaults are those the invite opens; from Create and ListOpen only.
+	Vaults []InviteVault
 	// From GetByTokenHash only.
 	WorkspaceName    string
 	WorkspaceDeleted bool
@@ -90,6 +99,41 @@ func (i *Invite) Open(now time.Time) bool {
 	return i.AcceptedAt == nil && i.RevokedAt == nil && !i.WorkspaceDeleted && now.Before(i.ExpiresAt)
 }
 
+// InviteVault is a vault an invite opens.
+type InviteVault struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// InviteAccess is the vaults an invite opens as the person joins (ADR-087).
+// The zero value is none.
+type InviteAccess struct {
+	VaultIDs []uuid.UUID
+	// Days is how long they stay open, from joining; nil until revoked.
+	Days *int
+}
+
+// Bounds of an invite's vault access.
+const (
+	InviteMaxVaults     = 50
+	InviteMaxAccessDays = 365
+)
+
+// check validates the access asked for with role.
+func (a *InviteAccess) check(role WorkspaceRole) error {
+	switch {
+	case len(a.VaultIDs) == 0:
+		return nil
+	case opensEveryVault(role):
+		return ErrInviteOpensEveryVault
+	case len(a.VaultIDs) > InviteMaxVaults:
+		return ErrInviteTooManyVaults
+	case a.Days != nil && (*a.Days < 1 || *a.Days > InviteMaxAccessDays):
+		return ErrInvalidGrantExpiry
+	}
+	return nil
+}
+
 // NewInvite is what InviteStore.Create inserts.
 type NewInvite struct {
 	WorkspaceID uuid.UUID
@@ -98,12 +142,17 @@ type NewInvite struct {
 	TokenHash   string
 	InvitedBy   uuid.UUID
 	ExpiresAt   time.Time
+	Access      InviteAccess
 }
 
 // InviteStore is the persistence port for invitations. Rows are never
 // deleted; Revoke and Accept end an open invite.
 type InviteStore interface {
+	// Create inserts the invite with the vaults it opens, or
+	// ErrVaultNotFound if one isn't a live vault of the workspace.
 	Create(ctx context.Context, rec *NewInvite) (Invite, error)
+	// OpenedVaults are the live vaults an invite opens.
+	OpenedVaults(ctx context.Context, id uuid.UUID) ([]InviteVault, error)
 	// GetOpenByEmail / GetOpen return an open invite (expired or not), or
 	// ErrInviteNotFound.
 	GetOpenByEmail(ctx context.Context, workspaceID uuid.UUID, email string) (Invite, error)
@@ -152,6 +201,12 @@ type InviteLimiter interface {
 	Hit(ctx context.Context, key string, window time.Duration) (int64, time.Time, error)
 }
 
+// InviteGranter gives someone who just joined their invite's vaults, inside
+// the caller's transaction (VaultAccessService satisfies it).
+type InviteGranter interface {
+	GrantInvited(ctx context.Context, inv *Invite, userID uuid.UUID) error
+}
+
 // InviteDeps are the InviteService's collaborators.
 type InviteDeps struct {
 	Invites    InviteStore
@@ -162,9 +217,11 @@ type InviteDeps struct {
 	// Notifications, when set, tells an invitee who already has an account
 	// in the app (Slice 10.1).
 	Notifications *NotificationService
-	Limiter       InviteLimiter
-	Audit         AuditRecorder
-	Tx            Transactor
+	// Access opens the vaults an invite names as the person joins.
+	Access  InviteGranter
+	Limiter InviteLimiter
+	Audit   AuditRecorder
+	Tx      Transactor
 	// TTL is the invite lifetime; zero means DefaultInviteTTL.
 	TTL time.Duration
 }
@@ -199,9 +256,10 @@ type InviteView struct {
 
 // Create invites email into the workspace with role and queues the email.
 // The inviter must be allowed to manage members and to grant role, and must
-// have a verified email.
-func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.UUID, email string, role WorkspaceRole) (Invite, error) {
-	email, err := validateInvite(email, role)
+// have a verified email. The person gets access's vaults when they join;
+// whoever manages members also manages vault access.
+func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.UUID, email string, role WorkspaceRole, access *InviteAccess) (Invite, error) {
+	email, err := validateInvite(email, role, access)
 	if err != nil {
 		return Invite{}, err
 	}
@@ -238,7 +296,7 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 		var createErr error
 		inv, createErr = s.d.Invites.Create(ctx, &NewInvite{
 			WorkspaceID: workspaceID, Email: email, Role: role, TokenHash: token.Hash,
-			InvitedBy: inviterID, ExpiresAt: token.ExpiresAt,
+			InvitedBy: inviterID, ExpiresAt: token.ExpiresAt, Access: *access,
 		})
 		if createErr != nil {
 			return createErr
@@ -246,7 +304,7 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 		if auditErr := s.d.Audit.Record(ctx, &AuditEvent{
 			WorkspaceID: workspaceID, ActorID: actor(inviterID), Action: AuditMemberInvited,
 			ResourceType: ResourceInvite, ResourceID: actor(inv.ID), ResourceLabel: email,
-			Metadata: map[string]any{metaEmail: email, metaRole: string(role)},
+			Metadata: invitedMeta(&inv),
 		}); auditErr != nil {
 			return auditErr
 		}
@@ -260,6 +318,23 @@ func (s *InviteService) Create(ctx context.Context, inviterID, workspaceID uuid.
 	// email; the caller is told, and resending is safe.
 	err = s.email(ctx, inviteEmail(&inv, token, &ws, &inviter), invitee)
 	return inv, err
+}
+
+// invitedMeta is member.invited's metadata, with any vaults it opens.
+func invitedMeta(inv *Invite) map[string]any {
+	meta := map[string]any{metaEmail: inv.Email, metaRole: string(inv.Role)}
+	if len(inv.Vaults) == 0 {
+		return meta
+	}
+	names := make([]string, len(inv.Vaults))
+	for i := range inv.Vaults {
+		names[i] = inv.Vaults[i].Name
+	}
+	meta["vaults"] = names
+	if inv.AccessDays != nil {
+		meta["accessDays"] = *inv.AccessDays
+	}
+	return meta
 }
 
 // invitee is the account the invited address belongs to, if there is one
@@ -519,11 +594,14 @@ func (s *InviteService) join(ctx context.Context, inv *Invite, user *User) (Memb
 		if settleErr := s.d.Notifications.Settle(ctx, NotifyWorkspaceInvited, inv.ID); settleErr != nil {
 			return settleErr
 		}
-		return s.d.Audit.Record(ctx, &AuditEvent{
+		if auditErr := s.d.Audit.Record(ctx, &AuditEvent{
 			WorkspaceID: inv.WorkspaceID, ActorID: actor(userID), Action: AuditMemberJoined,
 			ResourceType: ResourceMember, ResourceID: actor(userID), ResourceLabel: user.Email,
 			Metadata: map[string]any{metaRole: string(inv.Role), "invitedBy": inv.InvitedBy.String(), "inviteId": inv.ID.String()},
-		})
+		}); auditErr != nil {
+			return auditErr
+		}
+		return s.d.Access.GrantInvited(ctx, inv, userID)
 	})
 	return m, err
 }
@@ -641,11 +719,14 @@ func inviterName(inv *Invite) string {
 	return inv.InviterEmail
 }
 
-// validateInvite checks an invite's address (returned normalized) and role:
-// invites are for admin, member or viewer, never owner or reader.
-func validateInvite(email string, role WorkspaceRole) (string, error) {
+// validateInvite checks an invite's address (returned normalized), role and
+// vaults: invites are for admin, member or viewer, never owner or reader.
+func validateInvite(email string, role WorkspaceRole, access *InviteAccess) (string, error) {
 	if !role.Valid() || role == RoleOwner || role == RoleReader {
 		return "", ErrInvalidInviteRole
+	}
+	if err := access.check(role); err != nil {
+		return "", err
 	}
 	return normalizeInviteEmail(email)
 }
