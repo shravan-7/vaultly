@@ -12,6 +12,7 @@ vi.mock("@/lib/workspace/permissions", async (importOriginal) => {
   return { ...real, useCan: () => (p: Permission) => real.can(role, p) };
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const revealField = vi.fn<(field: string) => Promise<string>>();
 vi.mock("@/lib/secrets/hooks", () => {
   const mutation = {
     mutateAsync: vi.fn().mockResolvedValue({ fields: { password: "hunter2" } }),
@@ -19,6 +20,7 @@ vi.mock("@/lib/secrets/hooks", () => {
   };
   return {
     useRevealSecret: () => mutation,
+    useRevealField: () => ({ mutateAsync: revealField, isPending: false }),
     useTrashSecret: () => mutation,
     useRestoreSecret: () => mutation,
     useSecret: vi.fn(),
@@ -152,7 +154,10 @@ describe("expiry banners", () => {
     role = as;
     const { unmount } = render(<SecretView vault={vault} secret={{ ...secret(), ...over }} />);
     const shown = {
-      text: screen.queryByRole("status")?.textContent ?? "",
+      text: screen
+        .getAllByRole("status")
+        .map((s) => s.textContent)
+        .join(""),
       extend: !!screen.queryByRole("button", { name: "Extend" }),
     };
     unmount();

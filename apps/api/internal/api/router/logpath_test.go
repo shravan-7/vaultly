@@ -8,6 +8,7 @@ func TestLoggedPath(t *testing.T) {
 		"/api/v1/share/" + token:             "/api/v1/share/[redacted]",
 		"/api/v1/share/" + token + "/unlock": "/api/v1/share/[redacted]/unlock",
 		"/api/v1/share/":                     "/api/v1/share/",
+		"/api/v1/share/unlock":               "/api/v1/share/unlock",
 		"/api/v1/share-links/abc":            "/api/v1/share-links/abc",
 		"/api/v1/vaults/v1/secrets/s1/share": "/api/v1/vaults/v1/secrets/s1/share",
 		"/api/v1/health":                     "/api/v1/health",

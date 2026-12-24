@@ -75,7 +75,7 @@ async function createLink(
   await dialog.getByRole("button", { name: "Create link" }).click();
   const ready = page.getByRole("dialog", { name: "Share link ready" });
   const url = (await ready.getByLabel("Share link").textContent()) ?? "";
-  expect(url).toMatch(/\/share\/[0-9a-f]{64}$/);
+  expect(url).toMatch(/\/share#[0-9a-f]{64}$/);
   await ready.getByRole("button", { name: "Done" }).click();
   return url;
 }
@@ -188,7 +188,7 @@ test("the creator sees who opened a link, and is emailed when it opens", async (
   const mail = await readEmail(request, email, "share link you made was opened");
   expect(mail).toContain("Orders DB");
   expect(mail).toContain("Firefox on Linux");
-  expect(mail).not.toContain(url.split("/share/")[1] ?? "no token");
+  expect(mail).not.toContain(new URL(url).hash.slice(1));
   expect(mail).not.toContain("shared-pw-value");
 
   // The view is in the link's detail.

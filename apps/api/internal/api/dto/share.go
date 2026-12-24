@@ -56,7 +56,7 @@ type ShareLinkDetailResponse struct {
 }
 
 // CreatedShareLinkResponse adds the token, returned this once. Path is the
-// web route ("/share/<token>"); the web app prefixes its own origin.
+// web route ("/share#<token>"); the web app prefixes its own origin.
 type CreatedShareLinkResponse struct {
 	ShareLinkResponse
 	Token string `json:"token"`

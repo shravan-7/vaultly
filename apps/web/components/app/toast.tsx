@@ -27,6 +27,22 @@ export const toast = {
   error: (title: string, description?: string, id?: string) =>
     manager.add({ id, title, description, type: "error", priority: "high" }),
   info: (title: string, description?: string) => manager.add({ title, description, type: "info" }),
+  /** Something the reader may do about it; it waits longer to be read. */
+  offer: (title: string, description: string, action: { label: string; onClick: () => void }) => {
+    const id: string = manager.add({
+      title,
+      description,
+      type: "info",
+      timeout: 30_000,
+      actionProps: {
+        children: action.label,
+        onClick: () => {
+          manager.close(id);
+          action.onClick();
+        },
+      },
+    });
+  },
 };
 
 const TYPE_ICON = {
@@ -76,6 +92,9 @@ function ToastList() {
                         {t.description}
                       </Toast.Description>
                     ) : null}
+                    {t.actionProps && (
+                      <Toast.Action className="text-foreground mt-2 text-[13px] font-medium underline underline-offset-4" />
+                    )}
                   </div>
                   <Toast.Close
                     aria-label="Dismiss"

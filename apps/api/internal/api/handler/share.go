@@ -15,6 +15,9 @@ import (
 	"github.com/shravan-7/vaultly/pkg/response"
 )
 
+// HeaderShareToken carries a share link's token, out of the URL.
+const HeaderShareToken = "X-Share-Token"
+
 // HeaderShareUnlock carries the unlock token from POST /share/{token}/unlock.
 const HeaderShareUnlock = "X-Share-Unlock"
 
@@ -119,7 +122,7 @@ func (h *ShareHandler) Create(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusCreated, dto.CreatedShareLinkResponse{
 		ShareLinkResponse: toShareLinkResponse(&created.Link),
 		Token:             created.Token,
-		Path:              "/share/" + created.Token,
+		Path:              "/share#" + created.Token,
 	})
 }
 
@@ -245,12 +248,21 @@ func toPublicShare(l *service.ShareLink, fields service.SecretFields) dto.Public
 	return out
 }
 
-// Get handles the public GET /share/{token}[?reveal=true]. Without reveal it
+// shareToken is the link's token: in X-Share-Token, or in the path as older
+// clients send it.
+func shareToken(r *http.Request) string {
+	if token := chi.URLParam(r, "token"); token != "" {
+		return token
+	}
+	return r.Header.Get(HeaderShareToken)
+}
+
+// Get handles the public GET /share[?reveal=true] and GET /share/{token}. Without reveal it
 // spends nothing; with it, it spends one view (and, for a protected link,
 // needs the X-Share-Unlock token).
 func (h *ShareHandler) Get(w http.ResponseWriter, r *http.Request) {
 	publicHeaders(w)
-	token := chi.URLParam(r, "token")
+	token := shareToken(r)
 	if wantsReveal(r) {
 		link, fields, err := h.shares.Reveal(r.Context(), token, r.Header.Get(HeaderShareUnlock))
 		if err != nil {
@@ -268,14 +280,14 @@ func (h *ShareHandler) Get(w http.ResponseWriter, r *http.Request) {
 	response.Success(w, http.StatusOK, toPublicShare(&link, nil))
 }
 
-// Unlock handles the public POST /share/{token}/unlock.
+// Unlock handles the public POST /share/unlock and /share/{token}/unlock.
 func (h *ShareHandler) Unlock(w http.ResponseWriter, r *http.Request) {
 	publicHeaders(w)
 	var req dto.UnlockShareRequest
 	if !bindJSON(w, r, &req) {
 		return
 	}
-	unlock, err := h.shares.Unlock(r.Context(), chi.URLParam(r, "token"), req.Password)
+	unlock, err := h.shares.Unlock(r.Context(), shareToken(r), req.Password)
 	if err != nil {
 		h.fail(w, err, "Failed to unlock share link.")
 		return

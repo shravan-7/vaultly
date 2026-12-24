@@ -38,6 +38,12 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- On a secret's page, copy a field without showing it, or show one field alone. The audit log says
+  which.
+- A copied value leaves the clipboard after a minute. If you were somewhere else by then, Vaultly
+  offers to clear it when you come back.
+- `IDLE_SIGN_OUT_MINUTES` signs people out of the web app when nobody is using it, with a minute's
+  warning. Off by default.
 - Lists can be sorted: a vault's secrets by last updated, name or expiry, and the
   vaults by name or age. `GET /vaults`, `GET /vaults/{id}/secrets` and
   `GET /secrets/search` take `sort`. A `nextCursor` from before the upgrade is a
@@ -145,6 +151,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Changed
 
+- New share links are `/share#<token>`: a browser never sends that part, so no proxy's log can hold
+  it. Links already sent keep working. API clients can send the token in `X-Share-Token` to
+  `GET /share` and `POST /share/unlock`; the routes with the token in the path are deprecated.
 - Plainer words in the web app, and no small print under 12 px: "Recent
   activity", "hidden", and in the audit log "Vault access granted" (the code is in
   the tooltip).

@@ -16,6 +16,8 @@ import {
 } from "./service";
 import { registerAuthInterceptors } from "./interceptors";
 import { authStore } from "./store";
+import { markActive } from "./activity";
+import { leaveUnasked } from "@/lib/leave-guard";
 
 /**
  * Establish a session: call the login endpoint, then store the access token
@@ -37,7 +39,7 @@ function adoptOutcome(response: Awaited<ReturnType<typeof loginRequest>>): Login
   if ("mfaRequired" in response.data) {
     return { mfaToken: response.data.mfaToken, methods: response.data.methods };
   }
-  authStore.getState().setSession(response.data.accessToken, response.data.user);
+  adoptSession(response.data.accessToken, response.data.user);
   return { signedIn: true };
 }
 
@@ -50,23 +52,24 @@ export type LoginOutcome = { signedIn: true } | { mfaToken: string; methods: str
 /** Complete a sign-in challenge with an authenticator or backup code. */
 async function verifyTwoFactor(mfaToken: string, code: string): Promise<void> {
   const response = await verifyTwoFactorRequest(mfaToken, code);
-  authStore.getState().setSession(response.data.accessToken, response.data.user);
+  adoptSession(response.data.accessToken, response.data.user);
 }
 
 /** Sign in with a passkey alone (Slice 12.2). */
 async function signInWithPasskey(): Promise<void> {
   const response = await passkeySignInRequest();
-  authStore.getState().setSession(response.data.accessToken, response.data.user);
+  adoptSession(response.data.accessToken, response.data.user);
 }
 
 /** Complete a sign-in challenge with a passkey (Slice 12.2). */
 async function verifyWithPasskey(mfaToken: string): Promise<void> {
   const response = await verifyPasskeyRequest(mfaToken);
-  authStore.getState().setSession(response.data.accessToken, response.data.user);
+  adoptSession(response.data.accessToken, response.data.user);
 }
 
-/** Adopt a session the API issued outside sign-in (after a 2FA change). */
+/** Adopt a session the API issued: signing in, or after a 2FA change. */
 export function adoptSession(accessToken: string, user: LoginResponse["data"]["user"]): void {
+  markActive();
   authStore.getState().setSession(accessToken, user);
 }
 
@@ -82,6 +85,24 @@ async function logout(): Promise<void> {
     // Network/server failure during logout must not strand the user in a half-cleared state.
   } finally {
     clearLocalSessionAndRedirect();
+  }
+}
+
+/**
+ * Sign out because nobody was using the app (ADR-086). Unsaved changes don't
+ * hold it up: the page has to go. Signing in again comes back to it.
+ */
+export async function signOutIdle(): Promise<void> {
+  const { pathname, search } = window.location;
+  try {
+    await logoutRequest();
+  } catch {
+    // As in logout().
+  } finally {
+    leaveUnasked();
+    clearLocalSessionAndRedirect(
+      `/signin?${new URLSearchParams({ ended: "idle", next: `${pathname}${search}` })}`,
+    );
   }
 }
 
@@ -113,12 +134,11 @@ export function forgetLocalSession(): void {
  * Reset everything this tab holds for the session and hard-navigate to
  * signin so interceptors start clean.
  */
-function clearLocalSessionAndRedirect(): void {
+function clearLocalSessionAndRedirect(to = "/signin"): void {
   forgetLocalSession();
   if (typeof window !== "undefined") {
     // A full page load on purpose (see above), from outside any component.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/signin");
+    window.location.assign(to);
   }
 }
 

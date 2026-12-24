@@ -92,6 +92,8 @@ x-server-env: &server-env
   RATE_LIMIT_WS_CONNECTIONS: ${RATE_LIMIT_WS_CONNECTIONS:-10}
   # Days a secret stays in the trash before the nightly purge (Slice 6.5).
   TRASH_RETENTION_DAYS: ${TRASH_RETENTION_DAYS:-30}
+  # Minutes without activity before the web app signs out; 0 is never.
+  IDLE_SIGN_OUT_MINUTES: ${IDLE_SIGN_OUT_MINUTES:-0}
   # Days audit entries are kept, 0 for ever, and where they're streamed
   # (Slice 10.4). The worker alone gets the stream's token, below.
   AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-0}

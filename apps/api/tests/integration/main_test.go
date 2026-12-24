@@ -462,7 +462,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Account:       handler.NewAccountHandler(accountSvc, userHandler),
 		Sessions:      handler.NewSessionListHandler(sessionListSvc),
 		Notifications: handler.NewNotificationHandler(notifications),
-		Instance:      handler.NewInstanceHandler(signup, true, 30),
+		Instance:      handler.NewInstanceHandler(signup, handler.PublicSettings{ShareLinks: true, TrashDays: 30, IdleMinutes: 15}),
 		OAuth:         handler.NewOAuthHandler(oauthSvc, userHandler, cfg, logger).WithPasskeys(passkeySvc.Available()),
 		Health:        healthHandler,
 		User:          userHandler,

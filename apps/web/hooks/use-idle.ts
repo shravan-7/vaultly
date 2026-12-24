@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-const ACTIVITY = ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"] as const;
+/** What counts as using the page. */
+export const ACTIVITY = ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"] as const;
 
 /** Whether the page has gone `afterMs` without a key, a click or a movement. */
 export function useIdle(afterMs: number): boolean {

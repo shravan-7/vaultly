@@ -42,6 +42,10 @@ export default function LoginPage() {
   const justReset = useLocationValue(
     (location) => new URLSearchParams(location.search).get("reset") === "1",
   );
+  // Signed out for not using it (ADR-086).
+  const idled = useLocationValue(
+    (location) => new URLSearchParams(location.search).get("ended") === "idle",
+  );
   // Back from a provider without signing in (Slices 4.6, 4.7): why. Read
   // again once the providers (and the instance's name for its own) load.
   const providerInfo = useProviderInfo();
@@ -133,6 +137,13 @@ export default function LoginPage() {
               Every opening is logged · access is revocable.
             </p>
           </div>
+
+          {idled && !error && (
+            <p role="status" className="text-foreground mb-6 text-[13px] leading-relaxed">
+              You were signed out because nobody was using Vaultly. Sign in to carry on where you
+              were.
+            </p>
+          )}
 
           {justReset && !error && (
             <p role="status" className="text-foreground mb-6 text-[13px] leading-relaxed">

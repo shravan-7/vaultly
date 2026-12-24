@@ -210,8 +210,10 @@ func newHandlers(svcs *services, db *database.Pool, rdb *database.Redis, jwtMana
 		WithTwoFactor(svcs.twoFactor).WithSignInNotices(svcs.sessionList)
 	twoFactorHandler := handler.NewTwoFactorHandler(svcs.twoFactor, userHandler)
 	return router.Handlers{
-		Health:        handler.NewHealthHandler(db, rdb),
-		Instance:      handler.NewInstanceHandler(svcs.signup, cfg.ShareLinksEnabled, cfg.TrashRetentionDays),
+		Health: handler.NewHealthHandler(db, rdb),
+		Instance: handler.NewInstanceHandler(svcs.signup, handler.PublicSettings{
+			ShareLinks: cfg.ShareLinksEnabled, TrashDays: cfg.TrashRetentionDays, IdleMinutes: cfg.IdleSignOutMinutes,
+		}),
 		User:          userHandler,
 		TwoFactor:     twoFactorHandler,
 		Passkeys:      handler.NewPasskeyHandler(svcs.passkeys, twoFactorHandler),

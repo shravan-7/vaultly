@@ -168,7 +168,7 @@ function OpenedValue({
               )}
             </button>
           )}
-          <CopyButton value={value} what={label} className="-my-1" />
+          <CopyButton secret value={value} what={label} className="-my-1" />
         </span>
       )}
     </div>

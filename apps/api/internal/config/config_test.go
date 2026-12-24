@@ -300,6 +300,19 @@ func TestValidate_TrashRetention(t *testing.T) {
 	}
 }
 
+// IDLE_SIGN_OUT_MINUTES: never, up to a day (ADR-086).
+func TestValidate_IdleSignOut(t *testing.T) {
+	for minutes, ok := range map[int]bool{0: true, 1: true, 1440: true, -1: false, 1441: false} {
+		cfg := validConfig()
+		cfg.IdleSignOutMinutes = minutes
+		if err := validate(cfg); ok {
+			require.NoError(t, err, minutes)
+		} else {
+			require.ErrorIs(t, err, errInvalidIdleSignOut, minutes)
+		}
+	}
+}
+
 // The audit log's retention and where it's streamed (Slice 10.4).
 func TestValidate_MetricsAddresses(t *testing.T) {
 	for addr, ok := range map[string]bool{

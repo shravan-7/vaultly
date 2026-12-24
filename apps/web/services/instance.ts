@@ -15,6 +15,8 @@ export interface InstanceInfo {
   shareLinksEnabled: boolean;
   /** Days a deleted secret, vault or workspace can be restored (TRASH_RETENTION_DAYS). */
   trashRetentionDays: number;
+  /** Sign out after this long without activity; 0 is never (IDLE_SIGN_OUT_MINUTES). */
+  idleSignOutMinutes: number;
 }
 
 export const instanceService = {

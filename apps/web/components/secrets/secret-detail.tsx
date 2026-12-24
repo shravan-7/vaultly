@@ -25,6 +25,7 @@ import { useCan } from "@/lib/workspace/permissions";
 import type { Secret, Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { ExtendSecretDialog } from "./extend-secret-dialog";
+import { HiddenValues } from "./hidden-values";
 import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
@@ -148,7 +149,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         values: { fields: revealed.fields ?? {}, customFields: revealed.customFields ?? [] },
         of: state,
       });
-      toast.success("Open recorded", `${secret.label} — the entry is already in the audit log.`);
+      toast.success("Secret revealed", "The audit log has a record of it.");
     } catch (err) {
       toast.error("Couldn't reveal the secret", getErrorMessage(err));
     }
@@ -345,22 +346,14 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
             sealTotalMs={RESEAL_AFTER_MS}
           />
         ) : (
-          <dl className="border-border divide-border-subtle divide-y rounded-lg border">
-            {spec.fields.map((field) => (
-              <div
-                key={field.name}
-                className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4"
-              >
-                <dt className="microcap sm:pt-0.5">{field.label}</dt>
-                <dd
-                  className="text-faint font-mono text-[13px] tracking-[0.2em] tabular-nums"
-                  aria-label="hidden"
-                >
-                  ••••••••••••
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <HiddenValues
+            key={state}
+            vaultId={vault.id}
+            secretId={secret.id}
+            spec={spec}
+            canOpen={allowed("reveal_secrets")}
+            hideAfterMs={RESEAL_AFTER_MS}
+          />
         )}
       </section>
 

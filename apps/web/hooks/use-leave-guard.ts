@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { setLeaveGuard } from "@/lib/leave-guard";
+import { leavingUnasked, setLeaveGuard } from "@/lib/leave-guard";
 
 /**
  * useLeaveGuard - ask before unsaved work is lost
@@ -60,7 +60,7 @@ export function useLeaveGuard(dirty: boolean) {
       wait(() => window.history.go(-2));
     };
     const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      if (leaving.current) return;
+      if (leaving.current || leavingUnasked()) return;
       event.preventDefault();
       event.returnValue = "";
     };
