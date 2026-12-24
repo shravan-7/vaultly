@@ -89,6 +89,6 @@ test("export a vault as an encrypted ZIP", async ({ page, request }) => {
   // Audited.
   await page.goto("/audit-log");
   await expect(page.getByRole("table", { name: "Audit log entries" })).toContainText(
-    "vault.exported",
+    "Vault exported",
   );
 });
