@@ -133,6 +133,11 @@ func TestTrashPurge_FunctionIsTheOnlyDoor(t *testing.T) {
 		_, err = appPool.Exec(ctx, sql)
 		require.Errorf(t, err, "%s must be refused", name)
 	}
+	// Named one by one, it takes a day in the trash too (ADR-098).
+	var gone int
+	const byName = `SELECT delete_from_trash(workspace_id, ARRAY[id], '{}', created_by, NULL, NULL) FROM secrets WHERE id = $1`
+	require.NoError(t, appPool.QueryRow(ctx, byName, young).Scan(&gone))
+	assert.Zero(t, gone)
 	assert.True(t, secretExists(t, young))
 
 	// The trash time is the database's, not the app's: the app role can't

@@ -49,7 +49,7 @@ const link = (over: Partial<ShareLinkDetail> = {}): ShareLinkDetail => ({
 
 describe("viewsLabel", () => {
   it("shows used and allowed views, or just the count when unlimited", () => {
-    expect(viewsLabel({ viewCount: 3, maxViews: 5 })).toBe("3 / 5 views");
+    expect(viewsLabel({ viewCount: 3, maxViews: 5 })).toBe("3 of 5 views");
     expect(viewsLabel({ viewCount: 1, maxViews: null })).toBe("1 view");
     expect(viewsLabel({ viewCount: 0, maxViews: null })).toBe("0 views");
   });

@@ -112,7 +112,7 @@ test("a one-view link opens once without an account, then is spent", async ({
   await page.goto("/share-links");
   await page.getByRole("button", { name: "Used up", exact: true }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Orders DB" })).toContainText(
-    "exhausted",
+    "1 of 1 view",
   );
   await page.goto("/audit-log");
   await page.getByLabel("Action").selectOption("share_link.viewed");
@@ -211,7 +211,7 @@ test("the creator sees who opened a link, and is emailed when it opens", async (
   await expect(sheet).toBeHidden();
   await page.getByRole("button", { name: "Revoked", exact: true }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Orders DB" })).toContainText(
-    "revoked",
+    "Revoked",
   );
 });
 
@@ -255,6 +255,18 @@ test("a link shares an older version with a custom expiry, and says who sent it"
   // The list shows the version and the expiry days ahead.
   await page.goto("/share-links");
   const row = page.getByRole("listitem").filter({ hasText: "Orders DB" });
-  await expect(row).toContainText("v1");
+  await expect(row).toContainText("Version 1");
   await expect(row).toContainText("in 4 days");
+
+  // Found by the secret or by who made it; and another is made from here.
+  const find = page.getByLabel("Find a link");
+  await find.fill("nothing like it");
+  await expect(page.getByText("No link matches.")).toBeVisible();
+  await find.fill("orders");
+  await expect(row).toHaveCount(1);
+  await page.getByRole("button", { name: "New link" }).click();
+  const which = page.getByRole("dialog", { name: "New link" });
+  await which.getByLabel("Secret", { exact: true }).fill("orders");
+  await which.getByRole("button", { name: /Orders DB/ }).click();
+  await expect(page.getByRole("dialog").getByLabel("View limit")).toBeVisible();
 });

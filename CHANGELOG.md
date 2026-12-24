@@ -38,6 +38,11 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- Share links has "New link", a search, and who made each. Health counts each kind of problem and narrows to a
+  vault. Expiring looks 7, 30 or 90 days ahead, and extends one secret or several. Trash has a search,
+  restores several at once, and lets owners and admins delete something for good once it has been there for a
+  day (`POST /trash/delete`, ADR 098, migration 000068). Run `scripts/db/app-role.sql` again after migrating,
+  if you run it yourself.
 - Access shows who can open what by person and by vault, each opening to its grants. "Grant access" gives
   several people several vaults at once (`POST /vault-access`, ADR 097). A service account's page lists its
   vaults, and grants and takes them back. Owners and admins see past decisions on access requests.

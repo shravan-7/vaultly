@@ -3,14 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { HeartPulse } from "lucide-react";
-import {
-  EmptyState,
-  LoadError,
-  PageHeader,
-  buttonStyles,
-  tabBar,
-  tabStyle,
-} from "@/components/app";
+import { EmptyState, LoadError, PageHeader, buttonStyles, fieldStyles } from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { formatDate, relativeDays } from "@/lib/format";
@@ -53,6 +46,7 @@ function HealthList() {
   const allowed = useCan()("reveal_secrets");
   const query = useSecretHealth(allowed);
   const [only, setOnly] = useState<Problem | null>(null);
+  const [vaultId, setVaultId] = useState("");
   const [shown, setShown] = useState(PAGE);
 
   if (!allowed) {
@@ -76,12 +70,18 @@ function HealthList() {
       </div>
     );
   }
-  const { secrets, checked, total } = query.data;
+  const { secrets: all, checked, total } = query.data;
+  const vaults = [...new Map(all.map((s) => [s.vaultId, s.vaultName]))].sort((a, b) =>
+    a[1].localeCompare(b[1]),
+  );
+  // One whose last problem was settled since it was picked shows every vault again.
+  const inVault = vaults.some(([id]) => id === vaultId) ? vaultId : "";
+  const secrets = inVault ? all.filter((s) => s.vaultId === inVault) : all;
   const counts = PROBLEMS.map((p) => ({ ...p, n: secrets.filter(p.has).length }));
   // A kind that has emptied since it was picked shows everything again.
   const picked = counts.find((p) => p.value === only && p.n > 0);
   const rows = picked ? secrets.filter(picked.has) : secrets;
-  const labels = new Map(secrets.map((s) => [s.id, s.label]));
+  const labels = new Map(all.map((s) => [s.id, s.label]));
 
   return (
     <div className="mt-6 space-y-4">
@@ -89,7 +89,7 @@ function HealthList() {
         {checked} secret{checked === 1 ? "" : "s"} checked
         {total > checked && ` of ${total}, the longest unchanged first`}.
       </p>
-      {secrets.length === 0 ? (
+      {all.length === 0 ? (
         <EmptyState
           icon={HeartPulse}
           title={total === 0 ? "Nothing to check yet" : "Nothing needs changing"}
@@ -97,29 +97,43 @@ function HealthList() {
         />
       ) : (
         <>
-          <div role="group" aria-label="Which" className={tabBar}>
-            <button
-              type="button"
-              aria-pressed={!picked}
-              className={tabStyle(!picked)}
-              onClick={() => setOnly(null)}
-            >
-              All ({secrets.length})
-            </button>
-            {counts
-              .filter((p) => p.n > 0)
-              .map((p) => (
+          <div role="group" aria-label="Which" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {counts.map((p) => {
+              const on = picked?.value === p.value;
+              return (
                 <button
                   key={p.value}
                   type="button"
-                  aria-pressed={picked?.value === p.value}
-                  className={tabStyle(picked?.value === p.value)}
-                  onClick={() => setOnly(p.value)}
+                  aria-pressed={on}
+                  disabled={p.n === 0}
+                  className={`bg-card rounded-xl border px-4 py-3 text-left transition-colors ${
+                    on ? "border-foreground" : "border-border enabled:hover:bg-muted"
+                  }`}
+                  onClick={() => setOnly(on ? null : p.value)}
                 >
-                  {p.label} ({p.n})
+                  <span className="text-foreground block text-[22px] leading-tight font-semibold tabular-nums">
+                    {p.n}
+                  </span>{" "}
+                  <span className="text-muted-foreground block text-[13px]">{p.label}</span>
                 </button>
-              ))}
+              );
+            })}
           </div>
+          {vaults.length > 1 && (
+            <select
+              aria-label="Vault"
+              value={inVault}
+              onChange={(event) => setVaultId(event.target.value)}
+              className={`${fieldStyles} max-w-xs`}
+            >
+              <option value="">Every vault</option>
+              {vaults.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          )}
           <ul
             aria-label="Secrets worth changing"
             className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
@@ -146,6 +160,13 @@ function HealthList() {
                     <li key={p}>{p}</li>
                   ))}
                 </ul>
+                <Link
+                  href={`/vaults/${s.vaultId}/secrets/${s.id}/edit`}
+                  aria-label={`Change ${s.label}`}
+                  className={buttonStyles.outline}
+                >
+                  Change it
+                </Link>
               </li>
             ))}
           </ul>

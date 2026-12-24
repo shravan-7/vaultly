@@ -5,6 +5,7 @@ package integration
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"sync"
 	"testing"
 
@@ -92,6 +93,14 @@ func TestShareActivity_StatusFilter(t *testing.T) {
 	}
 	assert.Equal(t, ids(e.listLinks(t, "owner", "?status=active")), ids(e.listLinks(t, "owner", "")), "active by default")
 	assert.Len(t, e.listLinks(t, "owner", "?status=all"), 4)
+
+	// By the secret's name or who made it, whom each names.
+	got := e.listLinks(t, "owner", "")
+	require.Len(t, got, 1)
+	assert.NotEmpty(t, got[0].CreatorEmail)
+	assert.Len(t, e.listLinks(t, "owner", "?search="+url.QueryEscape(got[0].CreatorEmail)), 1)
+	assert.Len(t, e.listLinks(t, "owner", "?search="+url.QueryEscape(got[0].SecretLabel)), 1)
+	assert.Empty(t, e.listLinks(t, "owner", "?search=%25"), "a percent sign is only itself")
 
 	// What the public page does agrees with the state.
 	assert.Equal(t, http.StatusOK, publicGet(t, active.Token, "").statusCode)

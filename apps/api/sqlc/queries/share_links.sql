@@ -89,9 +89,10 @@ SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.vi
        l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
-       st.secret_live, st.state,
+       st.secret_live, st.state, u.full_name AS creator_name, u.email AS creator_email,
        count(*) OVER () AS total_count
 FROM share_links l
+JOIN users u ON u.id = l.created_by
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
 JOIN secret_versions sv ON sv.id = l.secret_version_id
@@ -119,6 +120,9 @@ WHERE l.workspace_id = @workspace_id
   AND (sqlc.narg(secret_id)::uuid IS NULL OR l.secret_id = sqlc.narg(secret_id)::uuid)
   AND (sqlc.narg(created_by)::uuid IS NULL OR l.created_by = sqlc.narg(created_by)::uuid)
   AND (sqlc.narg(status)::text IS NULL OR st.state = sqlc.narg(status)::text)
+  -- A substring of the secret's name, or of who made the link.
+  AND (@search::text = '' OR s.label ILIKE '%' || @search::text || '%'
+       OR u.full_name ILIKE '%' || @search::text || '%' OR u.email ILIKE '%' || @search::text || '%')
 ORDER BY l.created_at DESC, l.id
 LIMIT @page_limit OFFSET @page_offset;
 

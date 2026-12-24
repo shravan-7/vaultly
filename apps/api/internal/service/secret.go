@@ -137,6 +137,9 @@ const SecretSearchMaxLen = 100
 // and when its warning goes out (Slice 5.3).
 const SecretExpiryWarnWindow = 7 * 24 * time.Hour
 
+// SecretExpiringDaysMax is the furthest a search for what expires can look.
+const SecretExpiringDaysMax = 366
+
 // ExpiringSoon reports whether the secret is active and expires within the
 // next SecretExpiryWarnWindow.
 func (s *Secret) ExpiringSoon(now time.Time) bool {
@@ -203,6 +206,9 @@ type SecretFilter struct {
 	// ExpiringOnly keeps active secrets that expire within
 	// SecretExpiryWarnWindow (the "expiring soon" filter, Slice 5.3).
 	ExpiringOnly bool
+	// ExpiringDays is a search's own window for ExpiringOnly, 1 to
+	// SecretExpiringDaysMax; 0 is SecretExpiryWarnWindow.
+	ExpiringDays int
 	// Types, Environments and Statuses take several values each (ORed within
 	// a filter, ANDed across); they add to Type, EnvironmentTag and Status.
 	Types        []SecretType

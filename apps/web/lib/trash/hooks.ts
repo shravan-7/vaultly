@@ -1,26 +1,35 @@
 "use client";
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { nextPage } from "@/lib/every-page";
+import { byVault } from "@/lib/secrets/by-vault";
 import { NO_FILTERS } from "@/lib/secrets/filters";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { secretService } from "@/services/secrets";
+import { trashService } from "@/services/trash";
 import { vaultService } from "@/services/vaults";
 import { workspaceService } from "@/services/workspaces";
 
 const PAGE = 50;
 
 /** Trashed secrets across the vaults the caller can open. */
-export function useTrashedSecrets() {
+export function useTrashedSecrets(search: string) {
   const { current } = useCurrentWorkspace();
   return useInfiniteQuery({
-    queryKey: workspaceScopedKey(current?.id, "secrets", "trash"),
+    queryKey: workspaceScopedKey(current?.id, "secrets", "trash", search),
     queryFn: ({ pageParam }) =>
-      secretService.search({ ...NO_FILTERS, statuses: ["trashed"] }, pageParam, PAGE),
+      secretService.search({ ...NO_FILTERS, q: search, statuses: ["trashed"] }, pageParam, PAGE),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !!current,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -36,21 +45,39 @@ export function useDeletedVaults() {
   });
 }
 
-/** Restoring either changes the vaults, the secrets in them and the counts. */
-export function useRestoreFromTrash() {
+export interface Trashed {
+  id: string;
+  /** Where a secret was; a vault has none. */
+  vaultId?: string;
+}
+
+/** Restoring or deleting changes the vaults, the secrets in them and the counts. */
+export function useTrashActions() {
   const queryClient = useQueryClient();
   const { current } = useCurrentWorkspace();
-  const onSuccess = () =>
+  const onSettled = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: workspaceScopedKey(current?.id) }),
       queryClient.invalidateQueries({ queryKey: WORKSPACES_QUERY_KEY }),
     ]);
   return {
-    vault: useMutation({ mutationFn: (id: string) => vaultService.restore(id), onSuccess }),
-    secret: useMutation({
-      mutationFn: ({ vaultId, id }: { vaultId: string; id: string }) =>
-        secretService.restore(vaultId, id),
-      onSuccess,
+    restore: useMutation({
+      mutationFn: async (items: Trashed[]) => {
+        for (const { id, vaultId } of items) if (!vaultId) await vaultService.restore(id);
+        const secrets = items.flatMap(({ id, vaultId }) => (vaultId ? [{ id, vaultId }] : []));
+        for (const [vaultId, secretIds] of byVault(secrets)) {
+          await secretService.bulk(vaultId, { action: "restore", secretIds });
+        }
+      },
+      onSettled,
+    }),
+    remove: useMutation({
+      mutationFn: (items: Trashed[]) =>
+        trashService.delete(
+          items.flatMap((i) => (i.vaultId ? [i.id] : [])),
+          items.flatMap((i) => (i.vaultId ? [] : [i.id])),
+        ),
+      onSettled,
     }),
   };
 }

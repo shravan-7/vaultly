@@ -153,9 +153,9 @@ WHERE s.workspace_id = @workspace_id
   AND ((cardinality(@statuses::text[]) = 0 AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
                 THEN 'expired'::secret_status ELSE s.status END)::text = ANY(@statuses::text[]))
-  -- expiring: active and expiring within 7 days (Slice 5.3).
+  -- expiring: active and expiring within that many days (Slice 5.3).
   AND (NOT @expiring_only::bool
-       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + make_interval(days => @expiring_days::int)))
   -- Tags: every given tag, or (tag_any) at least one.
   AND (cardinality(@tags::text[]) = 0
        OR (CASE WHEN @tag_any::bool THEN s.tags && @tags::text[] ELSE s.tags @> @tags::text[] END))

@@ -226,7 +226,7 @@ type DashboardAttention struct {
 // DashboardShareLinks lists share links under the share-links page's rule;
 // *ShareService satisfies it.
 type DashboardShareLinks interface {
-	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status ShareStatusFilter, limit, offset int) (ShareLinkPage, error)
+	List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status ShareStatusFilter, search string, limit, offset int) (ShareLinkPage, error)
 }
 
 // DashboardRequests lists access requests under the requests page's rule;
@@ -288,7 +288,7 @@ func (s *DashboardService) Summary(ctx context.Context, workspaceID uuid.UUID) (
 	}
 	out.PendingRequests = requests.Total
 	if a.Role.Can(PermShareSecrets) {
-		links, err := s.links.List(ctx, workspaceID, nil, ShareStatusActive, 1, 0)
+		links, err := s.links.List(ctx, workspaceID, nil, ShareStatusActive, "", 1, 0)
 		if err != nil {
 			return DashboardSummary{}, err
 		}

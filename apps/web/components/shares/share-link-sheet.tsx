@@ -7,16 +7,9 @@ import { getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import { useRevokeShareLink, useShareLinkDetail } from "@/lib/shares/hooks";
 import { shareService } from "@/services/shares";
-import type { ShareLinkDetail, ShareState, ShareView } from "@/types";
+import { SHARE_STATE } from "./share-state";
+import type { ShareLinkDetail, ShareView } from "@/types";
 import { Loading } from "@/components/app/loading";
-
-const STATE_LABEL: Record<ShareState, string> = {
-  active: "Active",
-  expired: "Expired",
-  revoked: "Revoked",
-  exhausted: "Used up",
-  locked: "Locked",
-};
 
 function viewsText(l: Pick<ShareLinkDetail, "viewCount" | "maxViews">): string {
   return l.maxViews !== null ? `${l.viewCount} / ${l.maxViews}` : `${l.viewCount}, no limit`;
@@ -77,7 +70,7 @@ function SheetBody({ link, onRevoked }: { link: ShareLinkDetail; onRevoked: () =
   return (
     <div className="mt-5 space-y-6">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-4 font-mono text-[13px] tabular-nums sm:grid-cols-3">
-        <Item label="Status" value={STATE_LABEL[link.state]} />
+        <Item label="Status" value={SHARE_STATE[link.state].label} />
         <Item label="Views" value={viewsText(link)} />
         <Item label="Version" value={`v${link.versionNumber}`} />
         <Item label="Expires" value={formatDateTime(link.expiresAt)} />

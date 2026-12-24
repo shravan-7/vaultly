@@ -7,6 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { byVault, type Placed } from "./by-vault";
 import { NO_FILTERS, type SecretListState } from "./filters";
 import type { ImportRequest, Secret, SecretBulkInput, VersionFilter } from "@/types";
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
@@ -51,12 +52,19 @@ export function useSecrets(vault: string | null, state: SecretListState) {
 }
 
 /** Secrets that expire within 7 days, or have, across vaults: by date. */
-export function useSecretsByExpiry(status: "expiring" | "expired") {
+export function useSecretsByExpiry(within: number | "expired") {
   const { current } = useCurrentWorkspace();
+  const expired = within === "expired";
   return useInfiniteQuery({
-    queryKey: workspaceScopedKey(current?.id, "secrets", "by-expiry", status),
+    queryKey: workspaceScopedKey(current?.id, "secrets", "by-expiry", within),
     queryFn: ({ pageParam }) =>
-      secretService.search({ ...NO_FILTERS, statuses: [status] }, pageParam, 50, "expiry"),
+      secretService.search(
+        { ...NO_FILTERS, statuses: expired ? ["expired"] : [] },
+        pageParam,
+        50,
+        "expiry",
+        expired ? {} : { expiringDays: within },
+      ),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !!current,
@@ -185,6 +193,20 @@ export function useSetFavorite(id: string) {
 }
 
 /** One change to several secrets of a vault (ADR-088). */
+/** Extends secrets of any vaults. All of a vault's or none, a vault at a time. */
+export function useExtendSecrets() {
+  const invalidate = useInvalidateSecrets();
+  return useMutation({
+    mutationFn: async ({ secrets, days }: { secrets: Placed[]; days: 30 | 90 | 365 }) => {
+      for (const [vaultId, secretIds] of byVault(secrets)) {
+        await secretService.bulk(vaultId, { action: "extend", days, secretIds });
+      }
+    },
+    // One vault's may have changed though the next failed.
+    onSettled: invalidate,
+  });
+}
+
 export function useBulkSecrets(vaultId: string) {
   const invalidate = useInvalidateSecrets();
   return useMutation({

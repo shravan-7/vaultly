@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -113,7 +114,10 @@ type ShareLink struct {
 	ExpiresAt     time.Time
 	RevokedAt     *time.Time
 	CreatedBy     uuid.UUID
-	CreatedAt     time.Time
+	// CreatorName and CreatorEmail are loaded by the listing only.
+	CreatorName  string
+	CreatorEmail string
+	CreatedAt    time.Time
 	// FailedUnlocks is the wrong passwords the link has had, for ever.
 	FailedUnlocks int
 	// WorkspaceName and SharerName say who shared it, for the recipient.
@@ -283,7 +287,7 @@ type ShareLinkStore interface {
 	// List pages a workspace's links into vaults viewerID can open;
 	// secretID and createdBy, when set, narrow it to one secret's or one
 	// person's.
-	List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, status ShareStatusFilter, limit, offset int) (ShareLinkPage, error)
+	List(ctx context.Context, workspaceID, viewerID uuid.UUID, secretID, createdBy *uuid.UUID, status ShareStatusFilter, search string, limit, offset int) (ShareLinkPage, error)
 	// GetVisible returns a link under the listing's visibility rule (in a
 	// vault viewerID can open), or ErrShareLinkNotFound.
 	GetVisible(ctx context.Context, workspaceID, viewerID, id uuid.UUID) (ShareLink, error)
@@ -744,7 +748,7 @@ func (s *ShareService) checkUnlock(ctx context.Context, linkHash, unlockToken st
 // List returns a workspace's links (or one secret's), newest first. Admins
 // and the owner see everyone's; a member sees only the links they created
 // (ADR-042).
-func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status ShareStatusFilter, limit, offset int) (ShareLinkPage, error) {
+func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID *uuid.UUID, status ShareStatusFilter, search string, limit, offset int) (ShareLinkPage, error) {
 	a, err := requirePermission(ctx, workspaceID, PermShareSecrets)
 	if err != nil {
 		return ShareLinkPage{}, err
@@ -753,7 +757,7 @@ func (s *ShareService) List(ctx context.Context, workspaceID uuid.UUID, secretID
 	if !a.Role.Can(PermManageShareLinks) {
 		createdBy = &a.UserID
 	}
-	return s.links.List(ctx, workspaceID, a.UserID, secretID, createdBy, status, limit, offset)
+	return s.links.List(ctx, workspaceID, a.UserID, secretID, createdBy, status, strings.TrimSpace(search), limit, offset)
 }
 
 // visible returns a link the caller may see: under the listing's rule, a

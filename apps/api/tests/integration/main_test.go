@@ -475,6 +475,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 		Workspace:     handler.NewWorkspaceHandler(workspaceSvc, thirtyDays),
 		Vault:         handler.NewVaultHandler(service.NewVaultService(vaultStore, auditStore, transactor, notifications)),
 		Access:        handler.NewVaultAccessHandler(vaultAccess),
+		Trash:         handler.NewTrashHandler(service.NewTrashService(postgres.NewTrashDeleteStore(dbPool), transactor)),
 		Requests:      handler.NewAccessRequestHandler(requestSvc),
 		Dashboard:     handler.NewDashboardHandler(service.NewDashboardService(postgres.NewDashboardStore(dbPool), shareSvc, requestSvc, service.NewAuditService(auditLog))),
 		Secret:        secretHandler,

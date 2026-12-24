@@ -53,6 +53,15 @@ func optNonEmpty(s string) pgtype.Text {
 	return pgtype.Text{String: s, Valid: s != ""}
 }
 
+// requestIP is the caller's address, nil when there is none.
+func requestIP(info service.RequestInfo) *netip.Addr {
+	addr, err := netip.ParseAddr(info.IP)
+	if err != nil {
+		return nil
+	}
+	return &addr
+}
+
 func (s *auditStore) Record(ctx context.Context, e *service.AuditEvent) error {
 	meta := withTokenID(ctx, e)
 	metaJSON, err := json.Marshal(meta)
@@ -60,10 +69,6 @@ func (s *auditStore) Record(ctx context.Context, e *service.AuditEvent) error {
 		return fmt.Errorf("encode audit metadata: %w", err)
 	}
 	info := service.RequestInfoFrom(ctx)
-	var ip *netip.Addr
-	if addr, parseErr := netip.ParseAddr(info.IP); parseErr == nil {
-		ip = &addr
-	}
 	return s.queries(ctx).InsertAuditLog(ctx, sqlc.InsertAuditLogParams{
 		WorkspaceID:   toPgUUID(e.WorkspaceID),
 		ActorID:       optUUID(e.ActorID),
@@ -72,7 +77,7 @@ func (s *auditStore) Record(ctx context.Context, e *service.AuditEvent) error {
 		ResourceType:  e.ResourceType,
 		ResourceID:    optUUID(e.ResourceID),
 		ResourceLabel: optNonEmpty(e.ResourceLabel),
-		IpAddress:     ip,
+		IpAddress:     requestIP(info),
 		UserAgent:     optNonEmpty(info.UserAgent),
 		Metadata:      metaJSON,
 	})

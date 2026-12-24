@@ -222,7 +222,7 @@ func TestShareOptions_LifetimeCapLocksTheLink(t *testing.T) {
 	_, err = f.shares.Inspect(ctx, created.Token)
 	require.ErrorIs(t, err, service.ErrShareLinkLifetimeLocked)
 
-	page, err := f.shares.List(ctx, f.ws, nil, service.ShareStatusLocked, 10, 0)
+	page, err := f.shares.List(ctx, f.ws, nil, service.ShareStatusLocked, "", 10, 0)
 	require.NoError(t, err)
 	require.Len(t, page.Links, 1)
 	assert.Equal(t, service.ShareStateLocked, page.Links[0].State(time.Now()))

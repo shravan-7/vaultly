@@ -32,6 +32,8 @@ type ShareLinkResponse struct {
 	ExpiresAt         string  `json:"expiresAt"`
 	RevokedAt         *string `json:"revokedAt"`
 	CreatedBy         string  `json:"createdBy"`
+	CreatorName       string  `json:"creatorName,omitempty"`
+	CreatorEmail      string  `json:"creatorEmail,omitempty"`
 	CreatedAt         string  `json:"createdAt"`
 	LastViewedAt      *string `json:"lastViewedAt"`
 	NotifyOnView      bool    `json:"notifyOnView"`

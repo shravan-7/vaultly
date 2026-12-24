@@ -193,7 +193,7 @@ func TestShare_ExpiredSecretEndsLinks(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
 	_, _, err = f.shares.Reveal(ctx, created.Token, "")
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
-	page, err := f.shares.List(ctx, f.ws, nil, service.ShareStatusAll, 10, 0)
+	page, err := f.shares.List(ctx, f.ws, nil, service.ShareStatusAll, "", 10, 0)
 	require.NoError(t, err)
 	require.Len(t, page.Links, 1, "still listed for its owner")
 	assert.Equal(t, service.ShareStateExpired, page.Links[0].State(time.Now()))
@@ -316,7 +316,7 @@ func TestShare_DisabledForTheInstance(t *testing.T) {
 	_, err = off.Unlock(ctx, protected.Token, "correct horse")
 	require.ErrorIs(t, err, service.ErrShareLinkExpired)
 
-	page, err := off.List(ctx, f.ref(f.secret.ID).WorkspaceID, nil, service.ShareStatusActive, 10, 0)
+	page, err := off.List(ctx, f.ref(f.secret.ID).WorkspaceID, nil, service.ShareStatusActive, "", 10, 0)
 	require.NoError(t, err)
 	require.Len(t, page.Links, 2)
 	for i := range page.Links {

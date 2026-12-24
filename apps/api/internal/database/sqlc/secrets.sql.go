@@ -1279,12 +1279,12 @@ WHERE s.workspace_id = $3
   AND ((cardinality($9::text[]) = 0 AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
                 THEN 'expired'::secret_status ELSE s.status END)::text = ANY($9::text[]))
-  -- expiring: active and expiring within 7 days (Slice 5.3).
+  -- expiring: active and expiring within that many days (Slice 5.3).
   AND (NOT $10::bool
-       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
+       OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + make_interval(days => $11::int)))
   -- Tags: every given tag, or (tag_any) at least one.
-  AND (cardinality($11::text[]) = 0
-       OR (CASE WHEN $12::bool THEN s.tags && $11::text[] ELSE s.tags @> $11::text[] END))
+  AND (cardinality($12::text[]) = 0
+       OR (CASE WHEN $13::bool THEN s.tags && $12::text[] ELSE s.tags @> $12::text[] END))
   -- Search: a substring of the label, description or any tag. Indexed by the
   -- trigram indexes of migration 000029 for 3 or more characters.
   AND ($1::text = ''
@@ -1294,21 +1294,21 @@ WHERE s.workspace_id = $3
   -- Keyset paging on the sort: by name (label, id), by expiry (the ones that
   -- never do last, id), else (rank DESC, updated_at DESC, id), with rank 0
   -- throughout when there is no search or a sort was asked for.
-  AND ($13::uuid IS NULL
+  AND ($14::uuid IS NULL
        OR CASE $2::text
-              WHEN 'name' THEN (lower(s.label), s.id) > (lower($14::text), $13::uuid)
-              WHEN 'expiry' THEN (COALESCE(s.expires_at, 'infinity'), s.id) > ($15::timestamptz, $13::uuid)
-              ELSE r.rank < $16::int
-                   OR (r.rank = $16::int
-                       AND (s.updated_at < $15::timestamptz
-                            OR (s.updated_at = $15::timestamptz AND s.id > $13::uuid)))
+              WHEN 'name' THEN (lower(s.label), s.id) > (lower($15::text), $14::uuid)
+              WHEN 'expiry' THEN (COALESCE(s.expires_at, 'infinity'), s.id) > ($16::timestamptz, $14::uuid)
+              ELSE r.rank < $17::int
+                   OR (r.rank = $17::int
+                       AND (s.updated_at < $16::timestamptz
+                            OR (s.updated_at = $16::timestamptz AND s.id > $14::uuid)))
           END)
 ORDER BY r.rank DESC,
          CASE WHEN $2::text = 'name' THEN lower(s.label) END,
          CASE WHEN $2::text = 'expiry' THEN COALESCE(s.expires_at, 'infinity') END,
          CASE WHEN $2::text NOT IN ('name', 'expiry') THEN s.updated_at END DESC,
          s.id
-LIMIT $17
+LIMIT $18
 `
 
 type SearchWorkspaceSecretsParams struct {
@@ -1322,6 +1322,7 @@ type SearchWorkspaceSecretsParams struct {
 	Environments  []string           `json:"environments"`
 	Statuses      []string           `json:"statuses"`
 	ExpiringOnly  bool               `json:"expiring_only"`
+	ExpiringDays  int32              `json:"expiring_days"`
 	Tags          []string           `json:"tags"`
 	TagAny        bool               `json:"tag_any"`
 	AfterID       pgtype.UUID        `json:"after_id"`
@@ -1374,6 +1375,7 @@ func (q *Queries) SearchWorkspaceSecrets(ctx context.Context, arg SearchWorkspac
 		arg.Environments,
 		arg.Statuses,
 		arg.ExpiringOnly,
+		arg.ExpiringDays,
 		arg.Tags,
 		arg.TagAny,
 		arg.AfterID,

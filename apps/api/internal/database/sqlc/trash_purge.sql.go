@@ -7,9 +7,39 @@ package sqlc
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const deleteFromTrash = `-- name: DeleteFromTrash :one
+SELECT delete_from_trash($1::uuid, $2::uuid[], $3::uuid[], $4::uuid, $5::inet, $6::text)::int AS deleted
+`
+
+type DeleteFromTrashParams struct {
+	WorkspaceID pgtype.UUID   `json:"workspace_id"`
+	SecretIds   []pgtype.UUID `json:"secret_ids"`
+	VaultIds    []pgtype.UUID `json:"vault_ids"`
+	ByUser      pgtype.UUID   `json:"by_user"`
+	FromIp      *netip.Addr   `json:"from_ip"`
+	WithAgent   pgtype.Text   `json:"with_agent"`
+}
+
+// Deletes the named secrets and vaults for good, those a day in the trash, and
+// counts them, through the owner's function (migration 000068, ADR-098).
+func (q *Queries) DeleteFromTrash(ctx context.Context, arg DeleteFromTrashParams) (int32, error) {
+	row := q.db.QueryRow(ctx, deleteFromTrash,
+		arg.WorkspaceID,
+		arg.SecretIds,
+		arg.VaultIds,
+		arg.ByUser,
+		arg.FromIp,
+		arg.WithAgent,
+	)
+	var deleted int32
+	err := row.Scan(&deleted)
+	return deleted, err
+}
 
 const purgeDeletedVaults = `-- name: PurgeDeletedVaults :one
 SELECT purge_deleted_vaults($1::interval, $2::int)::int AS purged

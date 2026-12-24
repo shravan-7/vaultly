@@ -412,9 +412,10 @@ SELECT l.id, l.workspace_id, l.secret_id, l.secret_version_id, l.max_views, l.vi
        l.expires_at, l.revoked_at, l.created_by, l.created_at, l.last_viewed_at, l.notify_on_view, l.failed_unlocks,
        (l.password_hash IS NOT NULL)::bool AS password_protected,
        s.label AS secret_label, s.vault_id, sv.version_number,
-       st.secret_live, st.state,
+       st.secret_live, st.state, u.full_name AS creator_name, u.email AS creator_email,
        count(*) OVER () AS total_count
 FROM share_links l
+JOIN users u ON u.id = l.created_by
 JOIN secrets s ON s.id = l.secret_id
 JOIN vaults v ON v.id = s.vault_id
 JOIN secret_versions sv ON sv.id = l.secret_version_id
@@ -442,8 +443,11 @@ WHERE l.workspace_id = $2
   AND ($4::uuid IS NULL OR l.secret_id = $4::uuid)
   AND ($5::uuid IS NULL OR l.created_by = $5::uuid)
   AND ($6::text IS NULL OR st.state = $6::text)
+  -- A substring of the secret's name, or of who made the link.
+  AND ($7::text = '' OR s.label ILIKE '%' || $7::text || '%'
+       OR u.full_name ILIKE '%' || $7::text || '%' OR u.email ILIKE '%' || $7::text || '%')
 ORDER BY l.created_at DESC, l.id
-LIMIT $8 OFFSET $7
+LIMIT $9 OFFSET $8
 `
 
 type ListShareLinksParams struct {
@@ -453,6 +457,7 @@ type ListShareLinksParams struct {
 	SecretID    pgtype.UUID `json:"secret_id"`
 	CreatedBy   pgtype.UUID `json:"created_by"`
 	Status      pgtype.Text `json:"status"`
+	Search      string      `json:"search"`
 	PageOffset  int32       `json:"page_offset"`
 	PageLimit   int32       `json:"page_limit"`
 }
@@ -477,6 +482,8 @@ type ListShareLinksRow struct {
 	VersionNumber     int32              `json:"version_number"`
 	SecretLive        bool               `json:"secret_live"`
 	State             string             `json:"state"`
+	CreatorName       string             `json:"creator_name"`
+	CreatorEmail      string             `json:"creator_email"`
 	TotalCount        int64              `json:"total_count"`
 }
 
@@ -495,6 +502,7 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 		arg.SecretID,
 		arg.CreatedBy,
 		arg.Status,
+		arg.Search,
 		arg.PageOffset,
 		arg.PageLimit,
 	)
@@ -525,6 +533,8 @@ func (q *Queries) ListShareLinks(ctx context.Context, arg ListShareLinksParams) 
 			&i.VersionNumber,
 			&i.SecretLive,
 			&i.State,
+			&i.CreatorName,
+			&i.CreatorEmail,
 			&i.TotalCount,
 		); err != nil {
 			return nil, err

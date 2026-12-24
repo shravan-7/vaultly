@@ -15,6 +15,7 @@ import { useTrashDays } from "@/lib/instance";
 import { useBulkSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { useCan } from "@/lib/workspace/permissions";
 import { SECRET_BULK_MAX, type Secret, type SecretBulkInput, type Vault } from "@/types";
+import { ExtendDialog } from "./extend-dialog";
 import { PlaceSecretsDialog } from "./place-secrets-dialog";
 import { TagInput } from "./tag-input";
 
@@ -140,7 +141,13 @@ export function BulkBar({
         <TagsDialog selected={selected} busy={bulk.isPending} onClose={close} onSave={change} />
       )}
       {open === "extend" && (
-        <ExtendDialog n={selected.length} busy={bulk.isPending} onClose={close} onSave={change} />
+        <ExtendDialog
+          n={selected.length}
+          onClose={close}
+          onSave={(days) =>
+            change({ action: "extend", days }, `Expiry updated on ${count(selected.length)}`)
+          }
+        />
       )}
       <ConfirmDialog
         open={open === "trash"}
@@ -246,56 +253,6 @@ function TagsDialog({
           </button>
         </div>
       </div>
-    </Modal>
-  );
-}
-
-function ExtendDialog({
-  n,
-  busy,
-  onClose,
-  onSave,
-}: {
-  n: number;
-  busy: boolean;
-  onClose: () => void;
-  onSave: Save;
-}) {
-  const [error, setError] = useState<string | null>(null);
-  const by = async (days: 30 | 90 | 365) => {
-    setError(null);
-    try {
-      await onSave({ action: "extend", days }, `Expiry updated on ${count(n)}`);
-      onClose();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    }
-  };
-  return (
-    <Modal
-      open
-      onOpenChange={() => !busy && onClose()}
-      title={`Extend ${count(n)}`}
-      description="Counts from today or from each one's date, whichever is later. One without an expiry gets one."
-    >
-      <div role="group" aria-label="Extend by" className="grid grid-cols-3 gap-2">
-        {([30, 90, 365] as const).map((days) => (
-          <button
-            key={days}
-            type="button"
-            className={buttonStyles.outline}
-            disabled={busy}
-            onClick={() => void by(days)}
-          >
-            {days === 365 ? "1 year" : `${days} days`}
-          </button>
-        ))}
-      </div>
-      {error && (
-        <p role="alert" className={fieldErrorStyles}>
-          {error}
-        </p>
-      )}
     </Modal>
   );
 }
