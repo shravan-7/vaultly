@@ -69,7 +69,7 @@ function VaultBody({ vault }: { vault: Vault }) {
                   disabled={exporting}
                 >
                   <Download size={14} strokeWidth={1.75} aria-hidden="true" />
-                  {exporting ? "Exporting…" : "Export CSV"}
+                  {exporting ? "Exporting…" : "Export"}
                 </button>
               )}
               {allowed("manage_vaults") && (

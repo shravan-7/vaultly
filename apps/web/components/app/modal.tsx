@@ -18,6 +18,11 @@ interface ModalProps {
   description?: React.ReactNode;
   children: React.ReactNode;
   width?: "sm" | "md" | "lg";
+  /**
+   * Only its own buttons close it, not Escape or a click outside: for
+   * something that's shown once and would be lost.
+   */
+  holdOpen?: boolean;
 }
 
 const WIDTHS = {
@@ -33,9 +38,23 @@ export function Modal({
   description,
   children,
   width = "md",
+  holdOpen = false,
 }: ModalProps) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (
+          !next &&
+          holdOpen &&
+          (details.reason === "outside-press" || details.reason === "escape-key")
+        ) {
+          details.cancel();
+          return;
+        }
+        onOpenChange(next);
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Backdrop className="bg-backdrop fixed inset-0 z-[59]" />
         <Dialog.Popup

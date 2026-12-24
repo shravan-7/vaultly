@@ -9,7 +9,7 @@ import { SettingsNav } from "@/components/app/settings-nav";
  * content; each section page opens into the frame on the right.
  */
 export const metadata: Metadata = {
-  title: "Settings",
+  title: { default: "Settings", template: "%s | Vaultly" },
   description: "Profile, two-factor authentication, workspace, and members.",
 };
 

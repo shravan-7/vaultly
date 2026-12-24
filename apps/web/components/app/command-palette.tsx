@@ -22,6 +22,7 @@ import { useSession } from "@/lib/auth";
 import { useCan } from "@/lib/workspace/permissions";
 import { NAV_ENTRIES, showNavEntry } from "./nav-entries";
 import { toast } from "./toast";
+import { confirmLeave } from "@/lib/leave-guard";
 import { toggleTheme } from "@/lib/theme-choice";
 
 /**
@@ -39,6 +40,9 @@ import { toggleTheme } from "@/lib/theme-choice";
  * opening — the closed dialog unmounts its portal, so each open starts
  * clean without reset effects.
  */
+
+/** The most vaults a search lists; more letters narrow it down. */
+const VAULT_HITS = 20;
 
 const OPEN_EVENT = "vaultly:open-command-palette";
 
@@ -98,6 +102,8 @@ interface CommandItem {
   detail?: string;
   icon: (typeof NAV_ENTRIES)[number]["icon"];
   run: () => void;
+  /** It keeps the page as it is, so there is no unsaved work to ask about. */
+  stays?: boolean;
 }
 
 export function CommandPalette() {
@@ -164,6 +170,7 @@ export function CommandPalette() {
         group: "Actions",
         icon: Moon,
         run: toggleTheme,
+        stays: true,
       },
       {
         id: "sign-out",
@@ -244,7 +251,8 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
     return () => clearTimeout(timer);
   }, [query]);
   const secretHits = useSecretSearch(settled);
-  const vaultHits = useVaults("");
+  // Asked of the API: a workspace can have more vaults than one page.
+  const vaultHits = useVaults(settled.trim(), settled.trim().length >= 2);
   const router = useRouter();
   const secrets = useMemo<CommandItem[]>(
     () =>
@@ -262,28 +270,32 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
           })),
     [query, settled, secretHits.data, router],
   );
-  // Vaults by name, from the workspace's first page — the registry is
-  // small enough that the palette can filter it in hand.
   const vaults = useMemo<CommandItem[]>(
     () =>
       query.trim().length < 2 || settled !== query
         ? []
-        : (vaultHits.data?.vaults ?? [])
-            .filter((v) => v.name.toLowerCase().includes(query.trim().toLowerCase()))
-            .map((v) => ({
-              id: `vault-${v.id}`,
-              label: v.name,
-              group: "Vaults",
-              icon: VaultIcon,
-              run: () => router.push(`/vaults/${v.id}`),
-            })),
+        : (vaultHits.data?.vaults ?? []).slice(0, VAULT_HITS).map((v) => ({
+            id: `vault-${v.id}`,
+            label: v.name,
+            group: "Vaults",
+            icon: VaultIcon,
+            run: () => router.push(`/vaults/${v.id}`),
+          })),
     [query, settled, vaultHits.data, router],
   );
   const filtered = useMemo(() => [...commands, ...vaults, ...secrets], [commands, vaults, secrets]);
 
+  // Keep the highlighted row in view as the arrow keys move it.
+  const highlightedId = filtered[highlight]?.id;
+  useEffect(() => {
+    if (highlightedId)
+      document.getElementById(`cmd-${highlightedId}`)?.scrollIntoView({ block: "nearest" });
+  }, [highlightedId]);
+
   const runItem = (item: CommandItem) => {
     onDismiss();
-    item.run();
+    if (item.stays) item.run();
+    else confirmLeave(item.run);
   };
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {

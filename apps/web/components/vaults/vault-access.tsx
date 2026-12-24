@@ -191,25 +191,28 @@ function GrantAccessDialog({
   const members = useGrantees(open);
   const grant = useGrantVaultAccess(vault.id);
   const [userId, setUserId] = useState("");
-  const [duration, setDuration] = useState<Duration>("permanent");
+  const [duration, setDuration] = useState<Duration>("7d");
   const [error, setError] = useState<string | null>(null);
   const candidates = (members.data ?? []).filter(
     (m) => !granted.some((g) => g.userId === m.userId),
   );
-  const chosen = candidates.find((m) => m.userId === userId) ?? candidates[0];
+  const chosen = candidates.find((m) => m.userId === userId);
 
   const close = (next: boolean) => {
     if (grant.isPending) return;
     if (!next) {
       setUserId("");
-      setDuration("permanent");
+      setDuration("7d");
       setError(null);
     }
     onOpenChange(next);
   };
 
   const submit = async () => {
-    if (!chosen) return;
+    if (!chosen) {
+      setError("Choose who to give access to.");
+      return;
+    }
     setError(null);
     try {
       const g = await grant.mutateAsync({
@@ -268,6 +271,9 @@ function GrantAccessDialog({
               disabled={grant.isPending}
               className={`${fieldStyles} mt-2`}
             >
+              <option value="" disabled>
+                Choose someone
+              </option>
               {candidates.map((m) => (
                 <option key={m.userId} value={m.userId}>
                   {personName(m)} ({m.email}) · {m.role}

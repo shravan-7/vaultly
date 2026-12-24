@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronsUpDown, LayoutList, Plus } from "lucide-react";
 import { useSession } from "@/lib/auth";
+import { confirmLeave } from "@/lib/leave-guard";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 
@@ -96,7 +97,7 @@ export function WorkspaceSwitcher() {
                 return (
                   <Menu.Item
                     key={workspace.id}
-                    onClick={() => setWorkspace(workspace.id)}
+                    onClick={() => confirmLeave(() => setWorkspace(workspace.id))}
                     className={`flex h-11 cursor-pointer items-center gap-3 rounded-sm px-3 transition-colors outline-none ${
                       active ? "bg-muted" : "hover:bg-muted data-[highlighted]:bg-muted"
                     }`}
@@ -125,14 +126,14 @@ export function WorkspaceSwitcher() {
             </Menu.Group>
             <Menu.Separator className="bg-border mx-1 my-1.5 h-px" />
             <Menu.Item
-              onClick={() => router.push("/workspaces")}
+              onClick={() => confirmLeave(() => router.push("/workspaces"))}
               className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
             >
               <LayoutList size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
               All workspaces
             </Menu.Item>
             <Menu.Item
-              onClick={() => router.push("/workspaces?new=1")}
+              onClick={() => confirmLeave(() => router.push("/workspaces?new=1"))}
               className="text-muted-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground flex h-9 cursor-pointer items-center gap-3 rounded-sm px-3 text-[13px] font-medium transition-colors outline-none"
             >
               <Plus size={15} strokeWidth={1.75} aria-hidden="true" className="text-faint" />

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Popover } from "@base-ui/react/popover";
 import { Bell, Check } from "lucide-react";
 import { formatDateTime } from "@/lib/format";
+import { confirmLeave } from "@/lib/leave-guard";
 import { describeNotification } from "@/lib/notifications/describe";
 import { useNotificationActions, useNotifications } from "@/lib/notifications/hooks";
 import { storePendingInviteId } from "@/lib/workspace/pending-invite";
@@ -39,8 +40,11 @@ export function NotificationBell() {
   const more = data ? data.total > notifications.length && perPage < MOST : false;
 
   const follow = (n: AppNotification) => {
-    if (!n.readAt) markRead.mutate(n.id);
     setOpen(false);
+    confirmLeave(() => go(n));
+  };
+  const go = (n: AppNotification) => {
+    if (!n.readAt) markRead.mutate(n.id);
     if (n.kind === "workspace_invited") {
       // Not a member yet, so there's no workspace to switch to.
       if (n.data.inviteId) storePendingInviteId(n.data.inviteId);

@@ -142,6 +142,7 @@ function NewWebhookDialog({
     <Modal
       open={open}
       onOpenChange={close}
+      holdOpen={created !== null}
       title={created ? "Webhook created" : "New webhook"}
       description={
         created

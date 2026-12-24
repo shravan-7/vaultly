@@ -241,6 +241,7 @@ function RotateDialog({
       onOpenChange={(next) => {
         if (!next) close();
       }}
+      holdOpen={rotateSecret.data !== undefined}
       title={rotateSecret.data ? "New signing secret" : "Replace the signing secret?"}
       description={
         rotateSecret.data

@@ -22,7 +22,7 @@ import { getErrorMessage } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
 import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
-import { useRevokeVaultAccess, useVaults } from "@/lib/vaults/hooks";
+import { useAllVaults, useRevokeVaultAccess } from "@/lib/vaults/hooks";
 import { can } from "@/lib/workspace/permissions";
 import { vaultAccessService, type GrantFilters, type GrantOverview } from "@/services/vault-access";
 import type { Workspace } from "@/types";
@@ -90,7 +90,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
   const overview = useAccessOverview(filters, page);
-  const vaults = useVaults("");
+  const vaults = useAllVaults();
   const people = useGrantees();
 
   const set = (key: keyof GrantFilters) => (value: string) => {
@@ -145,7 +145,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
             className={`${fieldStyles} mt-2 w-auto`}
           >
             <option value="">All vaults</option>
-            {(vaults.data?.vaults ?? []).map((v) => (
+            {(vaults.data ?? []).map((v) => (
               <option key={v.id} value={v.id}>
                 {v.name}
               </option>

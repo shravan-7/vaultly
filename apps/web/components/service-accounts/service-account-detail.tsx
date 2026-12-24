@@ -378,6 +378,7 @@ function NewTokenDialog({
     <Modal
       open={open}
       onOpenChange={close}
+      holdOpen={created !== null}
       title={created ? "Token created" : `New token for ${account.name}`}
       description={
         created

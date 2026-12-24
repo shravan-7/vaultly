@@ -308,7 +308,7 @@ export default function SignupPage() {
                 </button>
               </div>
               <p className="text-faint mt-1.5 text-[12px]">
-                Encrypted under this instance&apos;s key before it leaves the form.
+                Stored only as a hash: nobody can read it back, admins included.
               </p>
               {errors.password && (
                 <p

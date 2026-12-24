@@ -7,6 +7,7 @@ import { TwoFactorGate } from "@/components/account/two-factor-gate";
 import { VerificationGate } from "@/components/account/verification-gate";
 import { CommandPalette } from "@/components/app/command-palette";
 import { LiveUpdates } from "@/components/app/live-updates";
+import { OfflineNotice } from "@/components/app/offline-notice";
 import { Sidebar } from "@/components/app/sidebar";
 import { Toaster } from "@/components/app/toast";
 import { TopBar } from "@/components/app/top-bar";
@@ -60,6 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopBar />
+            <OfflineNotice />
             <main id="main" className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10">
               {/* Single sign-on linked first when it's required (Slice 9.4).
  Workspaces need a verified email (Slice 4.1), and owners and

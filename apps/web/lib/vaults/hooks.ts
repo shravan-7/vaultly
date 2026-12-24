@@ -10,6 +10,7 @@ import {
 import { WORKSPACES_QUERY_KEY } from "@/lib/workspace/resolve";
 import { useCurrentWorkspace, workspaceScopedKey } from "@/lib/workspace/hooks";
 import { vaultService, type VaultInput } from "@/services/vaults";
+import { everyPage } from "@/lib/every-page";
 
 /**
  * Vault data hooks. Every key is workspace-scoped (["ws", id, "vaults", …]),
@@ -41,14 +42,28 @@ export function useVaultsPages(search: string) {
   });
 }
 
-export function useVaults(search: string) {
+export function useVaults(search: string, enabled = true) {
   const { current } = useCurrentWorkspace();
   const workspaceId = current?.id;
   return useQuery({
     queryKey: workspaceScopedKey(workspaceId, "vaults", "list", search),
     queryFn: () => vaultService.list({ search, perPage: VAULT_PAGE_SIZE }),
-    enabled: !!workspaceId,
+    enabled: !!workspaceId && enabled,
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Every vault the caller can see, however many: for pickers. */
+export function useAllVaults() {
+  const { current } = useCurrentWorkspace();
+  return useQuery({
+    queryKey: workspaceScopedKey(current?.id, "vaults", "all"),
+    queryFn: () =>
+      everyPage(async (page) => {
+        const { vaults, meta } = await vaultService.list({ page, perPage: VAULT_PAGE_SIZE });
+        return { items: vaults, meta };
+      }),
+    enabled: !!current,
   });
 }
 
