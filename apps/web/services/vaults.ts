@@ -74,15 +74,6 @@ export const vaultService = {
     return response.data.data as VaultAccessList;
   },
 
-  /** Grant access, until `expiresAt` or (null) permanently. */
-  async grant(id: string, userId: string, expiresAt: string | null): Promise<VaultGrant> {
-    const response = await apiClient.post<ApiResponse<VaultGrant>>(`/vaults/${id}/access`, {
-      userId,
-      expiresAt,
-    });
-    return response.data.data as VaultGrant;
-  },
-
   /** Extend or shorten a live grant: until `expiresAt`, or (null) permanently (Slice 3.3). */
   async changeAccess(id: string, userId: string, expiresAt: string | null): Promise<VaultGrant> {
     const response = await apiClient.patch<ApiResponse<VaultGrant>>(

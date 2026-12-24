@@ -38,6 +38,9 @@ nightly trash purge is much faster on a large instance.
 
 ### Added
 
+- Access shows who can open what by person and by vault, each opening to its grants. "Grant access" gives
+  several people several vaults at once (`POST /vault-access`, ADR 097). A service account's page lists its
+  vaults, and grants and takes them back. Owners and admins see past decisions on access requests.
 - The audit log reads as sentences under each day ("Jonas opened Postgres"). Choosing one shows all that was
   recorded, and from there everything by that person or about that thing. It can be narrowed to a vault, and
   to today, 7 or 30 days.

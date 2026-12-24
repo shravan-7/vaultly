@@ -9,7 +9,7 @@ import {
   labelStyles,
   toast,
 } from "@/components/app";
-import { GRANT_DURATIONS, grantExpiry } from "@/components/vaults/vault-access";
+import { GRANT_DURATIONS, grantExpiry } from "@/lib/access/grants";
 import { useApproveRequest, useRejectRequest } from "@/lib/access/hooks";
 import { getErrorMessage } from "@/lib/api-errors";
 import { endOfLocalDay, formatDateTime, todayDateInput } from "@/lib/format";

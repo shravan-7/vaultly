@@ -19,7 +19,7 @@ import (
 // handler (ADR-014). *service.AccessRequestService satisfies it.
 type AccessRequestService interface {
 	Create(ctx context.Context, workspaceID, vaultID uuid.UUID, message string) (service.AccessRequest, error)
-	List(ctx context.Context, workspaceID uuid.UUID, status service.AccessRequestStatus, mine bool, limit, offset int) (service.AccessRequestPage, error)
+	List(ctx context.Context, workspaceID uuid.UUID, f service.AccessRequestFilter, mine bool, limit, offset int) (service.AccessRequestPage, error)
 	Approve(ctx context.Context, workspaceID, id uuid.UUID, expiresAt *time.Time) (service.AccessRequest, error)
 	Reject(ctx context.Context, workspaceID, id uuid.UUID, reason string) (service.AccessRequest, error)
 	Withdraw(ctx context.Context, workspaceID, id uuid.UUID) (service.AccessRequest, error)
@@ -90,7 +90,7 @@ func (h *AccessRequestHandler) Create(w http.ResponseWriter, r *http.Request) {
 	respondRequest(w, http.StatusCreated, &created, err, "Failed to request access.")
 }
 
-// List handles GET /access-requests?status=&mine=&page=&perPage=.
+// List handles GET /access-requests?status=&decided=&mine=&page=&perPage=.
 func (h *AccessRequestHandler) List(w http.ResponseWriter, r *http.Request) {
 	scope, ok := workspaceScope(w, r)
 	if !ok {
@@ -98,7 +98,8 @@ func (h *AccessRequestHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	p := pagination.FromQuery(q)
-	page, err := h.requests.List(r.Context(), scope.ID, service.AccessRequestStatus(q.Get("status")),
+	page, err := h.requests.List(r.Context(), scope.ID,
+		service.AccessRequestFilter{Status: service.AccessRequestStatus(q.Get("status")), Decided: q.Get("decided") == queryTrue},
 		q.Get("mine") == queryTrue, p.PerPage, p.Offset())
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to list access requests."))

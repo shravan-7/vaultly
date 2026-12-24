@@ -43,3 +43,20 @@ export function revokedText(name: string, vault: string, groups: readonly string
     ? `${name} can still open ${vault} through ${groups.join(", ")}.`
     : `${name} can no longer open ${vault}. Their share links into it were revoked.`;
 }
+
+/** How long a grant lasts. Each preset counts from when it's granted. */
+export const GRANT_DURATIONS = [
+  { value: "1h", label: "1 hour", ms: 60 * 60 * 1000 },
+  { value: "1d", label: "1 day", ms: 24 * 60 * 60 * 1000 },
+  { value: "7d", label: "7 days", ms: 7 * 24 * 60 * 60 * 1000 },
+  { value: "30d", label: "30 days", ms: 30 * 24 * 60 * 60 * 1000 },
+  { value: "permanent", label: "Permanent", ms: null },
+] as const;
+
+export type Duration = (typeof GRANT_DURATIONS)[number]["value"];
+
+/** The grant's end for a preset, from now; null for permanent. */
+export function grantExpiry(duration: Duration, now = Date.now()): string | null {
+  const ms = GRANT_DURATIONS.find((d) => d.value === duration)?.ms ?? null;
+  return ms === null ? null : new Date(now + ms).toISOString();
+}

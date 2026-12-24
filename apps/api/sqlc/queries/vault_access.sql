@@ -174,7 +174,7 @@ FOR UPDATE;
 
 -- name: ListWorkspaceVaultGrants :many
 -- The access overview (Slice 3.4): live grants of live members to live
--- vaults, by vault then person. Optional filters: one vault, one person,
+-- vaults, by vault then person, or the other way around with by_person. Optional filters: one vault, one person,
 -- and grants ending before expiring_before.
 SELECT g.id, g.vault_id, v.name AS vault_name, g.user_id, u.email, u.full_name, u.avatar_url, m.role,
        g.granted_by, (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email, g.created_at, g.expires_at,
@@ -195,7 +195,9 @@ WHERE g.workspace_id = @workspace_id
   AND (sqlc.narg(user_id)::uuid IS NULL OR g.user_id = sqlc.narg(user_id)::uuid)
   AND (sqlc.narg(expiring_before)::timestamptz IS NULL
        OR (g.expires_at IS NOT NULL AND g.expires_at <= sqlc.narg(expiring_before)::timestamptz))
-ORDER BY lower(v.name), v.id, lower(u.full_name), u.email, g.id
+ORDER BY CASE WHEN @by_person::bool THEN lower(COALESCE(NULLIF(u.full_name, ''), u.email)) ELSE lower(v.name) END,
+         CASE WHEN @by_person::bool THEN u.id ELSE v.id END,
+         lower(v.name), v.id, lower(u.full_name), u.email, g.id
 LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountWorkspaceVaultGrants :one

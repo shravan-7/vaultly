@@ -334,7 +334,8 @@ type Querier interface {
 	LeaveGroups(ctx context.Context, arg LeaveGroupsParams) error
 	// A workspace's requests, pending first, then newest first. requester_id
 	// narrows it to one person's; status to one status. A pending request from
-	// someone no longer a member is left out: nobody can act on it.
+	// someone no longer a member is left out: nobody can act on it. decided
+	// keeps those an owner or admin has decided on, the last decision first.
 	ListAccessRequests(ctx context.Context, arg ListAccessRequestsParams) ([]ListAccessRequestsRow, error)
 	// Who appears in a workspace's log, for the actor filter.
 	ListAuditActors(ctx context.Context, workspaceID pgtype.UUID) ([]ListAuditActorsRow, error)
@@ -502,7 +503,7 @@ type Querier interface {
 	// autocomplete.
 	ListWorkspaceTags(ctx context.Context, arg ListWorkspaceTagsParams) ([]ListWorkspaceTagsRow, error)
 	// The access overview (Slice 3.4): live grants of live members to live
-	// vaults, by vault then person. Optional filters: one vault, one person,
+	// vaults, by vault then person, or the other way around with by_person. Optional filters: one vault, one person,
 	// and grants ending before expiring_before.
 	ListWorkspaceVaultGrants(ctx context.Context, arg ListWorkspaceVaultGrantsParams) ([]ListWorkspaceVaultGrantsRow, error)
 	// Every live workspace the user is a live member of, with their role there

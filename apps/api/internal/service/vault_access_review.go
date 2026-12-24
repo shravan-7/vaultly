@@ -23,6 +23,8 @@ type GrantFilter struct {
 	UserID  *uuid.UUID
 	// ExpiringBefore keeps only time-limited grants ending by then.
 	ExpiringBefore *time.Time
+	// ByPerson orders by person, then vault, not the other way around.
+	ByPerson bool
 }
 
 // GrantOverview is one live grant as the overview shows it.

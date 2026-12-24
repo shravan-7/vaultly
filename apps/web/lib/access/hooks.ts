@@ -16,7 +16,11 @@ import { accessRequestService, type AccessRequestListParams } from "@/services/a
 const PAGE_SIZE = 100;
 
 async function loadRequests(params: AccessRequestListParams, page: number) {
-  const { data, meta } = await accessRequestService.list({ ...params, page, perPage: PAGE_SIZE });
+  const { data, meta } = await accessRequestService.list({
+    perPage: PAGE_SIZE,
+    ...params,
+    page,
+  });
   const items = data ?? [];
   return { items, meta: meta ?? { page, perPage: PAGE_SIZE, total: items.length } };
 }

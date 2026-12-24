@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Download, KeyRound } from "lucide-react";
+import { ChevronRight, Download, KeyRound, UserPlus } from "lucide-react";
 import {
   ConfirmDialog,
   EmptyState,
@@ -16,18 +16,25 @@ import {
   tabBar,
   tabStyle,
 } from "@/components/app";
+import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { GrantDialog } from "./grant-dialog";
 import { ChangeAccessDialog } from "@/components/vaults/vault-access";
 import { accessEndsLabel, useNow } from "@/lib/access/expiry";
-import { useAccessOverview, useMyAccess } from "@/lib/access/review";
+import { useGrants, useMyAccess } from "@/lib/access/review";
 import { getErrorMessage } from "@/lib/api-errors";
-import { formatDate } from "@/lib/format";
+import { count, formatDate } from "@/lib/format";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useGrantees } from "@/lib/service-accounts/hooks";
 import { shownEmail } from "@/lib/service-accounts/identity";
 import { useAllVaults, useRevokeVaultAccess } from "@/lib/vaults/hooks";
 import { can } from "@/lib/workspace/permissions";
-import { vaultAccessService, type GrantFilters, type GrantOverview } from "@/services/vault-access";
+import {
+  vaultAccessService,
+  type GrantFilters,
+  type GrantOverview,
+  type GrantSort,
+} from "@/services/vault-access";
 import type { Workspace } from "@/types";
 import { Loading } from "@/components/app/loading";
 import { ThroughGroup } from "@/components/groups/through-group";
@@ -35,19 +42,21 @@ import { openVaults, revokedText } from "@/lib/access/grants";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
-type Tab = "overview" | "mine";
+type View = GrantSort | "mine";
 
-const parseTab = (params: URLSearchParams): Tab =>
-  params.get("view") === "mine" ? "mine" : "overview";
-const serializeTab = (tab: Tab) => new URLSearchParams(tab === "mine" ? { view: "mine" } : {});
+const parseView = (params: URLSearchParams): View => {
+  const view = params.get("view");
+  return view === "mine" || view === "vault" ? view : "person";
+};
+const serializeView = (view: View) => new URLSearchParams(view === "person" ? {} : { view });
 
 /**
  * AccessView - who can open what (Slice 3.4)
  *
- * Owners and admins get the Overview: everyone who opens every vault by
- * role, then every live grant, filterable by vault, person and upcoming
- * expiry, with Extend and Revoke inline and a CSV export. Everyone gets My
- * access: the vaults they can open, and until when.
+ * Owners and admins see it by person and by vault, each opening to its live
+ * grants, filterable by vault, person and upcoming expiry. They grant, change
+ * and revoke here, and export it as CSV. Everyone gets My access: the vaults
+ * they can open, and until when.
  */
 export function AccessView() {
   return (
@@ -59,8 +68,8 @@ export function AccessView() {
 
 function AccessTabs({ workspace }: { workspace: Workspace }) {
   const manages = can(workspace.role, "manage_vault_access");
-  const [tab, setTab] = useUrlState(parseTab, serializeTab);
-  const current = manages ? tab : "mine";
+  const [view, setView] = useUrlState(parseView, serializeView);
+  const current = manages ? view : "mine";
   return (
     <>
       <PageHeader title="Access" description={`Who can open which vaults in ${workspace.name}.`} />
@@ -68,7 +77,8 @@ function AccessTabs({ workspace }: { workspace: Workspace }) {
         <div role="tablist" aria-label="Access views" className={`${tabBar} mt-6`}>
           {(
             [
-              ["overview", "Overview"],
+              ["person", "By person"],
+              ["vault", "By vault"],
               ["mine", "My access"],
             ] as const
           ).map(([value, label]) => (
@@ -78,14 +88,18 @@ function AccessTabs({ workspace }: { workspace: Workspace }) {
               role="tab"
               aria-selected={current === value}
               className={tabStyle(current === value)}
-              onClick={() => setTab(value)}
+              onClick={() => setView(value)}
             >
               {label}
             </button>
           ))}
         </div>
       )}
-      {current === "overview" ? <Overview workspace={workspace} /> : <MyAccessList />}
+      {current === "mine" ? (
+        <MyAccessList />
+      ) : (
+        <Grants key={current} workspace={workspace} by={current} />
+      )}
     </>
   );
 }
@@ -102,18 +116,17 @@ function serializeGrantFilters(f: GrantFilters): URLSearchParams {
   return params;
 }
 
-function Overview({ workspace }: { workspace: Workspace }) {
+function Grants({ workspace, by }: { workspace: Workspace; by: GrantSort }) {
   const [filters, setFilters] = useUrlState(parseGrantFilters, serializeGrantFilters);
-  const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
-  const overview = useAccessOverview(filters, page);
+  const [granting, setGranting] = useState(false);
+  const query = useGrants(filters, by);
   const vaults = useAllVaults();
   const people = useGrantees();
 
-  const set = (key: keyof GrantFilters) => (value: string) => {
+  const set = (key: keyof GrantFilters) => (value: string) =>
     setFilters({ ...filters, [key]: value });
-    setPage(1);
-  };
+  const narrowed = Object.values(filters).some(Boolean);
 
   const exportCsv = async () => {
     setExporting(true);
@@ -132,24 +145,13 @@ function Overview({ workspace }: { workspace: Workspace }) {
     }
   };
 
-  const total = overview.data?.meta.total ?? 0;
-  const perPage = overview.data?.meta.perPage ?? 50;
-  const pages = Math.max(1, Math.ceil(total / perPage));
-  // Revoking the last grant on the last page leaves that page empty: step
-  // back to the new last page.
-  if (overview.data && page > pages) setPage(pages);
+  const grants = query.data?.pages.flatMap((p) => p.grants) ?? [];
+  const groups = groupGrants(grants, by);
+  // Those who open every vault are people too; narrowed to one, they'd only be in the way.
+  const full = narrowed ? [] : (query.data?.pages[0]?.fullAccess ?? []);
 
   return (
-    <section aria-labelledby="access-overview" className="mt-6">
-      <h2 id="access-overview" className="sr-only">
-        Overview
-      </h2>
-      {overview.data && overview.data.fullAccess.length > 0 && (
-        <p className="text-muted-foreground text-[13px]">
-          <span className="text-foreground">Every vault:</span>{" "}
-          {overview.data.fullAccess.map((m) => `${personName(m)} (${m.role})`).join(", ")}
-        </p>
-      )}
+    <section aria-label={by === "person" ? "Access by person" : "Access by vault"} className="mt-6">
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <div>
           <label htmlFor="access-vault" className={labelStyles}>
@@ -197,75 +199,155 @@ function Overview({ workspace }: { workspace: Workspace }) {
         </label>
         <button
           type="button"
-          className={`${buttonStyles.outline} ml-auto`}
+          className={`${buttonStyles.outline} sm:ml-auto`}
           disabled={exporting}
           onClick={() => void exportCsv()}
         >
           <Download size={14} strokeWidth={1.75} aria-hidden="true" />
           {exporting ? "Exporting…" : "Export CSV"}
         </button>
+        <button type="button" className={buttonStyles.primary} onClick={() => setGranting(true)}>
+          <UserPlus size={14} strokeWidth={1.75} aria-hidden="true" />
+          Grant access
+        </button>
       </div>
+      {granting && <GrantDialog onClose={() => setGranting(false)} />}
       <div className="mt-4">
-        {overview.isPending ? (
+        {query.isPending ? (
           <Loading className="border-border bg-card h-32 rounded-xl border" />
-        ) : overview.isLoadingError ? (
-          <LoadError what="vault access" onRetry={() => void overview.refetch()} />
-        ) : overview.data.grants.length === 0 ? (
-          <EmptyState
-            icon={KeyRound}
-            title="No grants match"
-            description={`Grants in ${workspace.name} open vaults for members and viewers — owners and admins don't need one. None match these filters.`}
-          />
+        ) : query.isLoadingError ? (
+          <LoadError what="vault access" onRetry={() => void query.refetch()} />
         ) : (
-          <>
-            <ul
-              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
-              aria-label="Grants"
-            >
-              {overview.data.grants.map((g) => (
-                <GrantRow
-                  key={`${g.vaultId}:${g.userId}:${g.group?.id ?? ""}`}
-                  grant={g}
-                  groups={overview.data.grants.flatMap((o) =>
-                    o.group && o.vaultId === g.vaultId && o.userId === g.userId
-                      ? [o.group.name]
-                      : [],
-                  )}
-                />
-              ))}
-            </ul>
-            {pages > 1 && (
-              <div className="mt-3 flex items-center justify-end gap-3 text-[13px]">
-                <button
-                  type="button"
-                  className={buttonStyles.ghost}
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
+          <div className="space-y-6">
+            {full.length > 0 && (
+              <div>
+                <h2 className="text-foreground text-[14px] font-semibold">Open every vault</h2>
+                <ul
+                  aria-label="Open every vault"
+                  className="border-border bg-card divide-border-subtle mt-2 divide-y rounded-xl border"
                 >
-                  Previous
-                </button>
-                <span className="text-muted-foreground font-mono tabular-nums">
-                  {page} / {pages}
-                </span>
-                <button
-                  type="button"
-                  className={buttonStyles.ghost}
-                  disabled={page >= pages}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  Next
-                </button>
+                  {full.map((m) => (
+                    <li key={m.userId} className="px-5 py-3">
+                      <Person name={m.fullName} email={m.email}>
+                        {m.email} · {m.role}
+                      </Person>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
-          </>
+            {groups.length === 0 ? (
+              <EmptyState
+                icon={KeyRound}
+                title={narrowed ? "No grants match" : "No grants yet"}
+                description={
+                  narrowed
+                    ? "Widen or clear what you're looking for."
+                    : `Members and viewers in ${workspace.name} open the vaults they're granted. Owners and admins don't need a grant.`
+                }
+              />
+            ) : (
+              <div>
+                {full.length > 0 && (
+                  <h2 className="text-foreground text-[14px] font-semibold">
+                    {by === "person" ? "Open what they're granted" : "Vaults with grants"}
+                  </h2>
+                )}
+                <ul
+                  aria-label={by === "person" ? "People" : "Vaults"}
+                  className="border-border bg-card divide-border-subtle mt-2 divide-y rounded-xl border"
+                >
+                  {groups.map((g) => (
+                    <Group key={g.id} group={g} by={by} open={narrowed || groups.length === 1} />
+                  ))}
+                </ul>
+                <ShowMore query={query} />
+              </div>
+            )}
+          </div>
         )}
       </div>
     </section>
   );
 }
 
-/** groups are those that open the same vault to the same person. */
-function GrantRow({ grant, groups }: { grant: GrantOverview; groups: string[] }) {
+interface GrantGroup {
+  id: string;
+  grants: [GrantOverview, ...GrantOverview[]];
+}
+
+/** The grants of one person, or into one vault, together. They come in that order. */
+function groupGrants(grants: GrantOverview[], by: GrantSort): GrantGroup[] {
+  const groups: GrantGroup[] = [];
+  for (const g of grants) {
+    const id = by === "person" ? g.userId : g.vaultId;
+    const last = groups.at(-1);
+    if (last?.id === id) last.grants.push(g);
+    else groups.push({ id, grants: [g] });
+  }
+  return groups;
+}
+
+function Group({ group, by, open }: { group: GrantGroup; by: GrantSort; open: boolean }) {
+  const [first] = group.grants;
+  // Someone can have a vault twice: a grant of their own, and a group's.
+  const other = new Set(group.grants.map((g) => (by === "person" ? g.vaultId : g.userId))).size;
+  const name = by === "person" ? personName(first) : first.vaultName;
+  return (
+    <li>
+      <details open={open} className="group">
+        <summary className="hover:bg-muted flex cursor-pointer list-none items-center gap-4 px-5 py-3.5 transition-colors [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            size={15}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="text-faint shrink-0 transition-transform group-open:rotate-90"
+          />
+          <span className="min-w-0 flex-1">
+            {by === "person" ? (
+              <Person name={first.fullName} email={first.email}>
+                {shownEmail(first.email)} · {first.role}
+              </Person>
+            ) : (
+              <span className="text-foreground block truncate text-[14px] font-medium">
+                {first.vaultName}
+              </span>
+            )}
+          </span>
+          <span className="text-muted-foreground shrink-0 text-[13px]">
+            {by === "person" ? count(other, "vault") : count(other, "person", "people")}
+          </span>
+        </summary>
+        <ul
+          aria-label={`Grants: ${name}`}
+          className="divide-border-subtle border-border-subtle divide-y border-t pl-7"
+        >
+          {group.grants.map((g) => (
+            <GrantRow
+              key={`${g.vaultId}:${g.userId}:${g.group?.id ?? ""}`}
+              grant={g}
+              name={by === "person" ? "vault" : "person"}
+              groups={group.grants.flatMap((o) =>
+                o.group && o.vaultId === g.vaultId && o.userId === g.userId ? [o.group.name] : [],
+              )}
+            />
+          ))}
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+/** One grant, by the side of it that isn't already said. groups are those that open the same vault to the same person. */
+export function GrantRow({
+  grant,
+  name: naming,
+  groups,
+}: {
+  grant: GrantOverview;
+  name: "vault" | "person";
+  groups: string[];
+}) {
   const now = useNow();
   const revoke = useRevokeVaultAccess(grant.vaultId);
   const [revoking, setRevoking] = useState(false);
@@ -284,23 +366,22 @@ function GrantRow({ grant, groups }: { grant: GrantOverview; groups: string[] })
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-      <div className="min-w-0 flex-1 basis-64">
-        <Person
-          name={grant.fullName}
-          email={grant.email}
-          marks={
-            <Link
-              href={`/vaults/${grant.vaultId}`}
-              className="text-sage shrink-0 text-[14px] underline underline-offset-4 hover:no-underline"
-            >
-              {grant.vaultName}
-            </Link>
-          }
-        >
-          {shownEmail(grant.email)} · {grant.role} · granted by {grant.grantedByEmail || "someone"}{" "}
-          {formatDate(grant.grantedAt)}
-          {grant.accessRequestId ? " · by request" : ""}
-        </Person>
+      <div className="min-w-0 flex-1 basis-56">
+        {naming === "vault" ? (
+          <Link
+            href={`/vaults/${grant.vaultId}`}
+            className="text-foreground block truncate text-[14px] font-medium hover:underline"
+          >
+            {grant.vaultName}
+          </Link>
+        ) : (
+          <p className="text-foreground truncate text-[14px] font-medium">{name}</p>
+        )}
+        <p className="text-muted-foreground truncate text-[13px]">
+          {naming === "person" && `${shownEmail(grant.email)} · `}granted by{" "}
+          {grant.grantedByEmail || "someone"} {formatDate(grant.grantedAt)}
+          {grant.accessRequestId ? ", by request" : ""}
+        </p>
       </div>
       <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
         {grant.expiresAt ? accessEndsLabel(grant.expiresAt, now) : "Permanent"}
@@ -313,9 +394,9 @@ function GrantRow({ grant, groups }: { grant: GrantOverview; groups: string[] })
             type="button"
             className={buttonStyles.ghost}
             onClick={() => setExtending(true)}
-            aria-label={`Extend ${name}'s access to ${grant.vaultName}`}
+            aria-label={`Change ${name}'s access to ${grant.vaultName}`}
           >
-            Extend
+            Change
           </button>
           <button
             type="button"

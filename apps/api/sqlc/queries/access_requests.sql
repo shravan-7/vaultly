@@ -56,7 +56,8 @@ RETURNING *;
 -- name: ListAccessRequests :many
 -- A workspace's requests, pending first, then newest first. requester_id
 -- narrows it to one person's; status to one status. A pending request from
--- someone no longer a member is left out: nobody can act on it.
+-- someone no longer a member is left out: nobody can act on it. decided
+-- keeps those an owner or admin has decided on, the last decision first.
 SELECT r.*, v.name AS vault_name,
        (CASE WHEN u.deleted_at IS NOT NULL THEN 'Deleted user' ELSE u.email END)::text AS requester_email,
        u.full_name AS requester_name,
@@ -73,7 +74,8 @@ WHERE r.workspace_id = @workspace_id
   AND (r.status <> 'pending' OR EXISTS (
         SELECT 1 FROM workspace_memberships m
         WHERE m.workspace_id = r.workspace_id AND m.user_id = r.requester_id AND m.removed_at IS NULL))
-ORDER BY (r.status = 'pending') DESC, r.created_at DESC, r.id
+  AND (NOT @decided::bool OR r.reviewed_at IS NOT NULL)
+ORDER BY (r.status = 'pending') DESC, CASE WHEN @decided::bool THEN r.reviewed_at END DESC, r.created_at DESC, r.id
 LIMIT @page_limit OFFSET @page_offset;
 
 -- name: ExpireApprovedAccessRequest :execrows

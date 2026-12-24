@@ -657,6 +657,7 @@ func mountPeopleScoped(r chi.Router, h *Handlers, reverified func(http.Handler) 
 	// Access review (Slice 3.4): the workspace's grants (owners and admins)
 	// and your own.
 	r.Get("/vault-access", h.Access.Overview)
+	r.Post("/vault-access", h.Access.GrantMany)
 	r.Get("/vault-access/mine", h.Access.Mine)
 	r.With(reverified).Get("/vault-access/export", h.Access.Export)
 

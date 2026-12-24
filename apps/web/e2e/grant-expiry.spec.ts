@@ -68,7 +68,7 @@ test("a short grant expires, the member is locked out and requests again", async
   // The worker marked the request expired.
   await page.goto("/access-requests");
   const mine = page.getByRole("list", { name: "My requests" });
-  await expect(mine).toContainText("Expired");
+  await expect(mine).toContainText("Ended");
   await expect(mine).toContainText("Access ended");
 
   // And they ask again from the locked vault.

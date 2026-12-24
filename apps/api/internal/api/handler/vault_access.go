@@ -19,6 +19,7 @@ import (
 type VaultAccessService interface {
 	List(ctx context.Context, workspaceID, vaultID uuid.UUID) (service.VaultAccessList, error)
 	Grant(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, expiresAt *time.Time) (service.VaultGrantView, error)
+	GrantMany(ctx context.Context, workspaceID uuid.UUID, userIDs, vaultIDs []uuid.UUID, expiresAt *time.Time) (service.GrantManyResult, error)
 	Revoke(ctx context.Context, workspaceID, vaultID, userID uuid.UUID) error
 	Change(ctx context.Context, workspaceID, vaultID, userID uuid.UUID, expiresAt *time.Time) (service.VaultGrantView, error)
 	Overview(ctx context.Context, workspaceID uuid.UUID, f *service.GrantFilter, limit, offset int) (service.GrantPage, error)
@@ -107,6 +108,33 @@ func (h *VaultAccessHandler) Grant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.Success(w, http.StatusCreated, toVaultGrantResponse(&g))
+}
+
+// GrantMany handles POST /vault-access: several people, several vaults.
+func (h *VaultAccessHandler) GrantMany(w http.ResponseWriter, r *http.Request) {
+	scope, ok := workspaceScope(w, r)
+	if !ok {
+		return
+	}
+	var req dto.GrantManyRequest
+	if !bindJSON(w, r, &req) {
+		return
+	}
+	done, err := h.access.GrantMany(r.Context(), scope.ID, mustUUIDs(req.UserIDs), mustUUIDs(req.VaultIDs), req.ExpiresAt)
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to grant vault access."))
+		return
+	}
+	response.Success(w, http.StatusCreated, dto.GrantManyResponse{Granted: done.Granted, Already: done.Already})
+}
+
+// mustUUIDs parses ids the request's validation already checked.
+func mustUUIDs(raw []string) []uuid.UUID {
+	ids := make([]uuid.UUID, len(raw))
+	for i, id := range raw {
+		ids[i] = uuid.MustParse(id)
+	}
+	return ids
 }
 
 // Change handles PATCH /vaults/{id}/access/{userId} (Slice 3.3): extend or

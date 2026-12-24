@@ -106,6 +106,9 @@ type AccessRequestPage struct {
 type AccessRequestFilter struct {
 	RequesterID *uuid.UUID
 	Status      AccessRequestStatus
+	// Decided keeps those an owner or admin approved or rejected, the last
+	// decision first.
+	Decided bool
 }
 
 // AccessRequestDecision is an approval or rejection to store.
@@ -264,15 +267,14 @@ func (s *AccessRequestService) Create(ctx context.Context, workspaceID, vaultID 
 
 // List returns the workspace's requests (owners and admins) or, for
 // everyone else or with mine set, the caller's own.
-func (s *AccessRequestService) List(ctx context.Context, workspaceID uuid.UUID, status AccessRequestStatus, mine bool, limit, offset int) (AccessRequestPage, error) {
+func (s *AccessRequestService) List(ctx context.Context, workspaceID uuid.UUID, f AccessRequestFilter, mine bool, limit, offset int) (AccessRequestPage, error) {
 	a, err := requirePermission(ctx, workspaceID, PermView)
 	if err != nil {
 		return AccessRequestPage{}, err
 	}
-	if status != "" && !status.Valid() {
+	if f.Status != "" && !f.Status.Valid() {
 		return AccessRequestPage{}, ErrInvalidAccessRequestStatus
 	}
-	f := AccessRequestFilter{Status: status}
 	if mine || !a.Role.Can(PermManageVaultAccess) {
 		f.RequesterID = &a.UserID
 	}

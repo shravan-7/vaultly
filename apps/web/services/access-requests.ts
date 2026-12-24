@@ -28,6 +28,8 @@ export type AccessRequestListMeta = PageMeta;
 
 export interface AccessRequestListParams {
   status?: AccessRequestStatus;
+  /** Only those approved or rejected, the last decision first. */
+  decided?: boolean;
   /** Only the caller's own (owners and admins otherwise see everyone's). */
   mine?: boolean;
   page?: number;
@@ -48,7 +50,13 @@ export const accessRequestService = {
   ): Promise<ApiResponse<AccessRequest[]> & { meta: AccessRequestListMeta | null }> {
     const response = await apiClient.get<
       ApiResponse<AccessRequest[]> & { meta: AccessRequestListMeta | null }
-    >("/access-requests", { params: { ...params, mine: params.mine ? "true" : undefined } });
+    >("/access-requests", {
+      params: {
+        ...params,
+        mine: params.mine ? "true" : undefined,
+        decided: params.decided ? "true" : undefined,
+      },
+    });
     return response.data;
   },
 

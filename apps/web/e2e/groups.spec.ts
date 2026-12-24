@@ -48,7 +48,8 @@ test("a group opens its vaults to the people in it", async ({ page, browser, req
   // The overview sends the owner to the group rather than offering to revoke.
   const group = page.url();
   await page.goto("/access");
-  const grants = page.getByRole("list", { name: "Grants" });
+  const grants = page.getByRole("list", { name: "People" });
+  await expect(grants).toContainText("1 vault");
   await expect(grants.getByRole("link", { name: "Backend" })).toBeVisible();
   await expect(grants.getByRole("button", { name: /^Revoke/ })).toHaveCount(0);
 

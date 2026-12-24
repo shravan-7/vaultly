@@ -2920,6 +2920,7 @@ paths:
         - { name: vaultId, in: query, schema: { type: string, format: uuid } }
         - { name: userId, in: query, schema: { type: string, format: uuid } }
         - { name: expiring, in: query, description: "Only time-limited grants ending within N days, e.g. 7d (1-366).", schema: { type: string, pattern: "^[0-9]+d$" } }
+        - { name: sort, in: query, description: "By vault then person, or by person then vault.", schema: { type: string, enum: [vault, person], default: vault } }
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
@@ -2936,6 +2937,45 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Vault access]
+      operationId: grantManyVaultAccess
+      summary: Give several people several vaults
+      description: Owners and admins. Every person gets every vault, all or none, until expiresAt or permanently. Whoever can open one already is left as they are (ADR-097).
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds, vaultIds]
+              properties:
+                userIds: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: uuid } }
+                vaultIds: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+                expiresAt: { type: string, format: date-time, nullable: true, description: "At most 366 days ahead; null or absent is permanent." }
+      responses:
+        "201":
+          description: What was granted, counted in pairs of a person and a vault.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [granted, already]
+                    properties:
+                      granted: { type: integer }
+                      already: { type: integer, description: "Pairs that needed no grant." }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
   /api/v1/vault-access/mine:
@@ -3000,6 +3040,7 @@ paths:
       parameters:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/AccessRequestStatus" } }
         - { name: mine, in: query, schema: { type: boolean } }
+        - { name: decided, in: query, description: "Only those approved or rejected, the last decision first.", schema: { type: boolean } }
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
