@@ -645,6 +645,7 @@ func newMiddleware(svcs *services, db *database.Pool, jwtManager *jwt.Manager, z
 		// Owners and admins need a second factor (Slice 4.5, ADR-052).
 		ManagerTwoFactor:     middleware.RequireManagerTwoFactor(users, zapLog),
 		ManagerTwoFactorPath: middleware.RequireManagerTwoFactorForPath(svcs.workspaces, users, zapLog),
+		OwnerTwoFactor:       middleware.RequireOwnerTwoFactor(users, zapLog),
 	}
 }
 

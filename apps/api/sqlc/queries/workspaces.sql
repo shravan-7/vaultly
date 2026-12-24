@@ -117,3 +117,23 @@ WHERE id = @id
   AND owner_id = @owner_id
   AND deleted_at > @since::timestamptz
 RETURNING *;
+
+-- name: EndDeletedUsersAccess :exec
+-- The memberships and grants, in a workspace being restored, of people whose
+-- account was deleted meanwhile: deleting it ended only those in live
+-- workspaces.
+WITH gone AS (
+    SELECT m.user_id
+    FROM workspace_memberships m
+    JOIN users u ON u.id = m.user_id AND u.deleted_at IS NOT NULL
+    WHERE m.workspace_id = @workspace_id AND m.removed_at IS NULL
+), grants AS (
+    UPDATE vault_memberships AS g
+    SET revoked_at = now()
+    WHERE g.workspace_id = @workspace_id AND g.revoked_at IS NULL
+      AND g.user_id IN (SELECT user_id FROM gone)
+)
+UPDATE workspace_memberships AS m
+SET removed_at = now()
+WHERE m.workspace_id = @workspace_id AND m.removed_at IS NULL
+  AND m.user_id IN (SELECT user_id FROM gone);

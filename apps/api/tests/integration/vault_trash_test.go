@@ -182,3 +182,99 @@ func TestWorkspaceTrash(t *testing.T) {
 	assert.Zero(t, countWhere(t, `SELECT count(*) FROM vaults WHERE workspace_id = $1`, e.ws))
 	assert.Greater(t, countWhere(t, `SELECT count(*) FROM audit_logs WHERE workspace_id = $1`, e.ws), history)
 }
+
+// Restoring brings no share link back: not from a deletion, and not from one
+// made before deletions revoked them.
+func TestVaultTrash_LinksStayRevoked(t *testing.T) {
+	app.resetTables(t)
+	e := newAccessEnv(t)
+	owner := e.people["owner"].token
+	share := func() {
+		res := e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/secrets/"+e.secret+"/share", map[string]any{"ttl": "24h"})
+		require.Equalf(t, http.StatusCreated, res.statusCode, "%s", res.body)
+	}
+	live := func() int {
+		return countWhere(t, `SELECT count(*) FROM share_links WHERE workspace_id = $1 AND revoked_at IS NULL`, e.ws)
+	}
+	cycles := map[string]struct{ remove, restore func() response }{
+		"vault": {
+			func() response { return e.as(t, "owner", http.MethodDelete, "/vaults/"+e.vault, nil) },
+			func() response { return e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/restore", nil) },
+		},
+		"workspace": {
+			func() response { return app.authed(t, owner, http.MethodDelete, "/workspaces/"+e.ws, nil) },
+			func() response { return app.authed(t, owner, http.MethodPost, "/workspaces/"+e.ws+"/restore", nil) },
+		},
+	}
+	for name, c := range cycles {
+		share()
+		require.Equal(t, 1, live(), name)
+		require.Equal(t, http.StatusOK, c.remove().statusCode, name)
+		assert.Zero(t, live(), "%s: deleting revokes", name)
+		_, err := app.pool.Exec(t.Context(), `UPDATE share_links SET revoked_at = NULL WHERE workspace_id = $1`, e.ws)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, c.restore().statusCode, name)
+		assert.Zero(t, live(), "%s: so does restoring", name)
+	}
+}
+
+// Restoring a workspace takes a second factor and recent re-verification, as
+// deleting it does, and lets nobody in whose account is gone.
+func TestWorkspaceTrash_RestoreIsGuarded(t *testing.T) {
+	app.resetTables(t)
+	e := newAccessEnv(t)
+	owner, member := e.people["owner"], e.people["member"]
+	require.Equal(t, http.StatusCreated, e.as(t, "owner", http.MethodPost, "/vaults/"+e.vault+"/access", map[string]any{"userId": member.id}).statusCode)
+	require.Equal(t, http.StatusOK, app.authed(t, owner.token, http.MethodDelete, "/workspaces/"+e.ws, nil).statusCode)
+	_, err := app.pool.Exec(t.Context(), `UPDATE users SET deleted_at = now() WHERE id = $1`, member.id)
+	require.NoError(t, err)
+
+	plain := app.newPlainPerson(t)
+	res := app.authed(t, plain.token, http.MethodPost, "/workspaces/"+e.ws+"/restore", nil)
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	assert.Contains(t, string(res.body), "two_factor_required")
+	notRecent := app.newPerson(t)
+	res = app.authed(t, notRecent.token, http.MethodPost, "/workspaces/"+e.ws+"/restore", nil)
+	assert.Equal(t, http.StatusForbidden, res.statusCode)
+	assert.Contains(t, string(res.body), "reverification_required")
+
+	require.Equal(t, http.StatusOK, app.authed(t, owner.token, http.MethodPost, "/workspaces/"+e.ws+"/restore", nil).statusCode)
+	assert.Zero(t, countWhere(t, `SELECT count(*) FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2 AND removed_at IS NULL`, e.ws, member.id))
+	assert.Zero(t, countWhere(t, `SELECT count(*) FROM vault_memberships WHERE workspace_id = $1 AND user_id = $2 AND revoked_at IS NULL`, e.ws, member.id))
+	assert.Equal(t, 3, countWhere(t, `SELECT count(*) FROM workspace_memberships WHERE workspace_id = $1 AND removed_at IS NULL`, e.ws))
+}
+
+// The app role can't move something live to where the purge would take it, and
+// a vault whose export file is still stored waits for the export purge.
+func TestVaultTrash_PurgeCantBeFed(t *testing.T) {
+	app.resetTables(t)
+	e := newAccessEnv(t)
+	owner := e.people["owner"].token
+	old := app.createVault(t, owner, e.ws, map[string]string{"name": "Old"}).ID
+	require.Equal(t, http.StatusOK, e.as(t, "owner", http.MethodDelete, "/vaults/"+old, nil).statusCode)
+	backdateDeletion(t, "vaults", old, thirtyDays+time.Hour)
+	otherWS := app.createWorkspace(t, owner, "Other").ID
+	other := app.createVault(t, owner, otherWS, map[string]string{"name": "There"}).ID
+
+	pool := asAppRole(t)
+	for what, q := range map[string][]any{
+		"a secret into a deleted vault":     {`UPDATE secrets SET vault_id = $1 WHERE id = $2`, old, e.secret},
+		"a secret into another workspace's": {`UPDATE secrets SET vault_id = $1 WHERE id = $2`, other, e.secret},
+		"a secret to another workspace":     {`UPDATE secrets SET workspace_id = $1 WHERE id = $2`, otherWS, e.secret},
+		"a vault to another workspace":      {`UPDATE vaults SET workspace_id = $1 WHERE id = $2`, otherWS, e.vault},
+	} {
+		_, err := pool.Exec(t.Context(), q[0].(string), q[1:]...)
+		require.Error(t, err, what)
+	}
+	_, err := pool.Exec(t.Context(), `UPDATE secrets SET vault_id = $1 WHERE id = $2`, e.locked, e.secret)
+	require.NoError(t, err, "to a live vault of its own it may go")
+
+	_, err = app.pool.Exec(t.Context(), `INSERT INTO vault_exports (workspace_id, vault_id, requested_by, format) VALUES ($1, $2, $3, 'env')`, e.ws, old, e.people["owner"].id)
+	require.NoError(t, err)
+	require.NoError(t, newTrashPurge(t, pool).PurgeTrashedSecrets(t.Context()))
+	assert.Equal(t, 1, countWhere(t, `SELECT count(*) FROM vaults WHERE id = $1`, old))
+	_, err = app.pool.Exec(t.Context(), `DELETE FROM vault_exports WHERE vault_id = $1`, old)
+	require.NoError(t, err)
+	require.NoError(t, newTrashPurge(t, pool).PurgeTrashedSecrets(t.Context()))
+	assert.Zero(t, countWhere(t, `SELECT count(*) FROM vaults WHERE id = $1`, old))
+}

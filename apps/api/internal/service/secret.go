@@ -877,7 +877,7 @@ func (s *SecretService) Trash(ctx context.Context, ref SecretRef, userID uuid.UU
 		}
 		var meta map[string]any
 		if revoked > 0 {
-			meta = map[string]any{"revokedShareLinks": revoked}
+			meta = map[string]any{metaRevokedLinks: revoked}
 		}
 		return s.record(ctx, &sec, userID, AuditSecretDeleted, meta)
 	})

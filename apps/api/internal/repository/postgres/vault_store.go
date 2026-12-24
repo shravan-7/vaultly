@@ -170,15 +170,15 @@ func (s *vaultStore) Update(ctx context.Context, workspaceID, id uuid.UUID, patc
 	return s.Get(ctx, workspaceID, id)
 }
 
-func (s *vaultStore) SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) error {
+func (s *vaultStore) SoftDelete(ctx context.Context, workspaceID, id uuid.UUID) (int, error) {
 	n, err := s.queries(ctx).SoftDeleteVault(ctx, sqlc.SoftDeleteVaultParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if n == 0 {
-		return service.ErrVaultNotFound
+		return 0, service.ErrVaultNotFound
 	}
-	return nil
+	return revokeContainerLinks(ctx, s.queries(ctx), workspaceID, &id)
 }
 
 func (s *vaultStore) ListDeleted(ctx context.Context, workspaceID uuid.UUID, limit, offset int) (service.VaultPage, error) {
@@ -202,13 +202,24 @@ func (s *vaultStore) ListDeleted(ctx context.Context, workspaceID uuid.UUID, lim
 	return page, nil
 }
 
-func (s *vaultStore) Restore(ctx context.Context, workspaceID, id uuid.UUID) error {
+func (s *vaultStore) Restore(ctx context.Context, workspaceID, id uuid.UUID) (int, error) {
 	n, err := s.queries(ctx).RestoreVault(ctx, sqlc.RestoreVaultParams{ID: toPgUUID(id), WorkspaceID: toPgUUID(workspaceID)})
 	if err != nil {
-		return vaultConflict(err)
+		return 0, vaultConflict(err)
 	}
 	if n == 0 {
-		return service.ErrVaultNotFound
+		return 0, service.ErrVaultNotFound
 	}
-	return nil
+	return revokeContainerLinks(ctx, s.queries(ctx), workspaceID, &id)
+}
+
+// revokeContainerLinks revokes every share link into a vault, or (vaultID nil)
+// into a workspace, and returns how many.
+func revokeContainerLinks(ctx context.Context, q *sqlc.Queries, workspaceID uuid.UUID, vaultID *uuid.UUID) (int, error) {
+	params := sqlc.RevokeContainerShareLinksParams{WorkspaceID: toPgUUID(workspaceID)}
+	if vaultID != nil {
+		params.VaultID = toPgUUID(*vaultID)
+	}
+	n, err := q.RevokeContainerShareLinks(ctx, params)
+	return int(n), err
 }

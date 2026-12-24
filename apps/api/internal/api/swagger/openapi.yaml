@@ -1921,6 +1921,8 @@ paths:
         Its owner, within `trashRetentionDays` (`GET /instance`). It comes back
         with its vaults, members and settings. 409 if you have another
         workspace with its name now, or another has its address.
+        Share links stay revoked. Needs two-factor authentication and recent
+        re-verification, as deleting does.
       security:
         - bearerAuth: []
       parameters:
@@ -2537,8 +2539,8 @@ paths:
       summary: Restore a deleted vault
       description: |
         Owners and admins. It comes back with its secrets, and with the access
-        people had to it that hasn't ended since. 409 if another vault has its
-        name now.
+        people had to it that hasn't ended since. Share links stay revoked. 409
+        if another vault has its name now.
       security:
         - bearerAuth: []
       parameters:

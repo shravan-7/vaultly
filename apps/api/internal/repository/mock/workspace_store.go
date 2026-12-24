@@ -254,15 +254,15 @@ func (s *WorkspaceStore) SetOwner(_ context.Context, id, ownerID, newOwnerID uui
 	return nil
 }
 
-func (s *WorkspaceStore) SoftDelete(_ context.Context, id, ownerID uuid.UUID) error {
+func (s *WorkspaceStore) SoftDelete(_ context.Context, id, ownerID uuid.UUID) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w, ok := s.rows[id]
 	if !ok || s.deleted[id] || w.OwnerID != ownerID {
-		return service.ErrWorkspaceNotFound
+		return 0, service.ErrWorkspaceNotFound
 	}
 	s.deleted[id] = true
-	return nil
+	return 0, nil
 }
 
 // HoldsManagerRole reports whether userID is an owner or admin of a live

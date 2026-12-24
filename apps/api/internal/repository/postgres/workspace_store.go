@@ -193,18 +193,18 @@ func (s *workspaceStore) SetOwner(ctx context.Context, id, ownerID, newOwnerID u
 	return nil
 }
 
-func (s *workspaceStore) SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error {
+func (s *workspaceStore) SoftDelete(ctx context.Context, id, ownerID uuid.UUID) (int, error) {
 	n, err := s.queries(ctx).SoftDeleteWorkspace(ctx, sqlc.SoftDeleteWorkspaceParams{
 		ID:      toPgUUID(id),
 		OwnerID: toPgUUID(ownerID),
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if n == 0 {
-		return service.ErrWorkspaceNotFound
+		return 0, service.ErrWorkspaceNotFound
 	}
-	return nil
+	return revokeContainerLinks(ctx, s.queries(ctx), id, nil)
 }
 
 func (s *workspaceStore) ListDeleted(ctx context.Context, ownerID uuid.UUID, since time.Time) ([]service.Workspace, error) {
@@ -231,6 +231,12 @@ func (s *workspaceStore) Restore(ctx context.Context, id, ownerID uuid.UUID, sin
 	}
 	if err != nil {
 		return service.Workspace{}, workspaceConflict(err)
+	}
+	if err := s.queries(ctx).EndDeletedUsersAccess(ctx, toPgUUID(id)); err != nil {
+		return service.Workspace{}, err
+	}
+	if _, err := revokeContainerLinks(ctx, s.queries(ctx), id, nil); err != nil {
+		return service.Workspace{}, err
 	}
 	return toWorkspace(&w), nil
 }

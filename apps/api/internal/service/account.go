@@ -369,7 +369,7 @@ func (s *AccountService) leaveForDeletion(ctx context.Context, user *User, ws *W
 	if _, err := revokeShareLinks(ctx, s.d.Links, s.d.Audit, ws.ID, actor(user.ID), user.ID, ShareRevokeFilter{}, ShareRevokedAccountDeleted); err != nil {
 		return err
 	}
-	if err := s.d.Workspaces.SoftDelete(ctx, ws.ID, user.ID); err != nil {
+	if _, err := s.d.Workspaces.SoftDelete(ctx, ws.ID, user.ID); err != nil {
 		return err
 	}
 	return s.d.Audit.Record(ctx, &AuditEvent{

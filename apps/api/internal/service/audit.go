@@ -66,6 +66,12 @@ const (
 	ResourceVaultAccess = "vault_access"
 )
 
+// Metadata keys of what's deleted and restored.
+const (
+	metaSecretCount  = "secretCount"
+	metaRevokedLinks = "revokedShareLinks"
+)
+
 // systemActor is the actor_email of what Vaultly does by itself.
 const systemActor = "system"
 

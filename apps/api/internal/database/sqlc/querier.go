@@ -180,6 +180,10 @@ type Querier interface {
 	// The confirmed pending secret becomes the secret; the confirming code's
 	// step is spent.
 	EnableTOTP(ctx context.Context, arg EnableTOTPParams) (int64, error)
+	// The memberships and grants, in a workspace being restored, of people whose
+	// account was deleted meanwhile: deleting it ended only those in live
+	// workspaces.
+	EndDeletedUsersAccess(ctx context.Context, workspaceID pgtype.UUID) error
 	// The grant an approval made has run out (Slice 3.3).
 	ExpireApprovedAccessRequest(ctx context.Context, id pgtype.UUID) (int64, error)
 	// The daily expiry job (Slice 1.6): active secrets whose expiry has passed
@@ -580,6 +584,10 @@ type Querier interface {
 	// has one is refused, but it isn't theft, which would end the sessions made
 	// since.
 	RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error
+	// Every unrevoked link into a vault, or (vault_id NULL) into the whole
+	// workspace: when it's deleted, so restoring it brings none back, and when it's
+	// restored, for one deleted before that (ADR-085).
+	RevokeContainerShareLinks(ctx context.Context, arg RevokeContainerShareLinksParams) (int64, error)
 	// A new request retires the older links, so only the newest one works.
 	RevokeEmailChangeTokens(ctx context.Context, userID pgtype.UUID) error
 	RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int64, error)

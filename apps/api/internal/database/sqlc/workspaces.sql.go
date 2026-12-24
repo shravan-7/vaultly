@@ -77,6 +77,32 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 	return i, err
 }
 
+const endDeletedUsersAccess = `-- name: EndDeletedUsersAccess :exec
+WITH gone AS (
+    SELECT m.user_id
+    FROM workspace_memberships m
+    JOIN users u ON u.id = m.user_id AND u.deleted_at IS NOT NULL
+    WHERE m.workspace_id = $1 AND m.removed_at IS NULL
+), grants AS (
+    UPDATE vault_memberships AS g
+    SET revoked_at = now()
+    WHERE g.workspace_id = $1 AND g.revoked_at IS NULL
+      AND g.user_id IN (SELECT user_id FROM gone)
+)
+UPDATE workspace_memberships AS m
+SET removed_at = now()
+WHERE m.workspace_id = $1 AND m.removed_at IS NULL
+  AND m.user_id IN (SELECT user_id FROM gone)
+`
+
+// The memberships and grants, in a workspace being restored, of people whose
+// account was deleted meanwhile: deleting it ended only those in live
+// workspaces.
+func (q *Queries) EndDeletedUsersAccess(ctx context.Context, workspaceID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, endDeletedUsersAccess, workspaceID)
+	return err
+}
+
 const getWorkspaceByID = `-- name: GetWorkspaceByID :one
 SELECT id, name, slug, type, owner_id, logo_url, created_at, updated_at, deleted_at, people_ip_ranges, service_account_ip_ranges
 FROM workspaces

@@ -149,14 +149,14 @@ func (s *VaultStore) Update(_ context.Context, workspaceID, id uuid.UUID, patch 
 	return *v, nil
 }
 
-func (s *VaultStore) SoftDelete(_ context.Context, workspaceID, id uuid.UUID) error {
+func (s *VaultStore) SoftDelete(_ context.Context, workspaceID, id uuid.UUID) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.live(workspaceID, id); !ok {
-		return service.ErrVaultNotFound
+		return 0, service.ErrVaultNotFound
 	}
 	s.deleted[id] = true
-	return nil
+	return 0, nil
 }
 
 // ListDeleted returns the deleted vaults, unordered.
@@ -174,13 +174,13 @@ func (s *VaultStore) ListDeleted(_ context.Context, workspaceID uuid.UUID, _, _ 
 }
 
 // Restore undoes SoftDelete.
-func (s *VaultStore) Restore(_ context.Context, workspaceID, id uuid.UUID) error {
+func (s *VaultStore) Restore(_ context.Context, workspaceID, id uuid.UUID) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v, ok := s.rows[id]
 	if !ok || !s.deleted[id] || v.WorkspaceID != workspaceID {
-		return service.ErrVaultNotFound
+		return 0, service.ErrVaultNotFound
 	}
 	delete(s.deleted, id)
-	return nil
+	return 0, nil
 }

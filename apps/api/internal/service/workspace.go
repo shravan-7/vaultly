@@ -81,13 +81,15 @@ type WorkspaceStore interface {
 	// ErrWorkspaceNotFound; ErrWorkspaceNameTaken on conflict.
 	Rename(ctx context.Context, id, ownerID uuid.UUID, name string) (Workspace, error)
 	// SoftDelete marks a live owned workspace deleted, or ErrWorkspaceNotFound.
-	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) error
+	// It revokes the share links into it and returns how many.
+	SoftDelete(ctx context.Context, id, ownerID uuid.UUID) (int, error)
 	// ListDeleted returns the workspaces ownerID owns that were deleted
 	// after since, last deleted first, with DeletedAt.
 	ListDeleted(ctx context.Context, ownerID uuid.UUID, since time.Time) ([]Workspace, error)
 	// Restore undoes SoftDelete on one of them, or ErrWorkspaceNotFound;
 	// ErrWorkspaceNameTaken or ErrWorkspaceSlugTaken if a live workspace has
-	// its name or address now.
+	// its name or address now. Share links stay revoked, and people whose
+	// account was deleted meanwhile stay out.
 	Restore(ctx context.Context, id, ownerID uuid.UUID, since time.Time) (Workspace, error)
 	// Lock is GetByID, holding the row until the transaction ends.
 	Lock(ctx context.Context, id uuid.UUID) (Workspace, error)
@@ -298,12 +300,14 @@ func (s *WorkspaceService) Delete(ctx context.Context, userID, workspaceID uuid.
 		return err
 	}
 	return s.tx.RunInTx(ctx, func(ctx context.Context) error {
-		if err := s.store.SoftDelete(ctx, workspaceID, userID); err != nil {
+		revoked, err := s.store.SoftDelete(ctx, workspaceID, userID)
+		if err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, &AuditEvent{
 			WorkspaceID: workspaceID, ActorID: actor(userID), Action: AuditWorkspaceDeleted,
 			ResourceType: ResourceWorkspace, ResourceID: actor(workspaceID), ResourceLabel: ws.Name,
+			Metadata: map[string]any{metaRevokedLinks: revoked},
 		})
 	})
 }

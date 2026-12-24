@@ -35,7 +35,10 @@ BEGIN
     FROM (SELECT v.id
           FROM public.vaults v
           JOIN public.workspaces w ON w.id = v.workspace_id
-          WHERE v.deleted_at < cutoff OR w.deleted_at < cutoff
+          WHERE (v.deleted_at < cutoff OR w.deleted_at < cutoff)
+            -- Its row goes with the vault, and names the file to delete: the
+            -- export purge has to go first.
+            AND NOT EXISTS (SELECT 1 FROM public.vault_exports e WHERE e.vault_id = v.id)
           ORDER BY v.id
           LIMIT batch_size
           FOR UPDATE OF v, w SKIP LOCKED) d;
@@ -90,3 +93,37 @@ CREATE TRIGGER vaults_deleted_time
 CREATE TRIGGER workspaces_deleted_time
     BEFORE INSERT OR UPDATE OF deleted_at ON workspaces
     FOR EACH ROW EXECUTE FUNCTION deleted_time();
+
+-- Nor may it get around that by moving something live into a vault deleted
+-- long ago, or a vault into a workspace that was. A vault never changes
+-- workspace; a secret moves only to a live vault of its own.
+CREATE FUNCTION tenancy_fixed() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.workspace_id IS DISTINCT FROM OLD.workspace_id THEN
+        RAISE EXCEPTION '%: workspace_id never changes', TG_TABLE_NAME
+            USING ERRCODE = 'restrict_violation';
+    END IF;
+    IF TG_TABLE_NAME <> 'secrets' THEN
+        RETURN NEW; -- a vault: it has no vault_id to look at
+    END IF;
+    IF NEW.vault_id IS DISTINCT FROM OLD.vault_id THEN
+        -- FOR SHARE: the vault can't be deleted until this commits.
+        PERFORM 1 FROM vaults
+        WHERE id = NEW.vault_id AND workspace_id = NEW.workspace_id AND deleted_at IS NULL
+        FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'secrets: vault_id must be a live vault of the workspace'
+                USING ERRCODE = 'restrict_violation';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER vaults_tenancy_fixed
+    BEFORE UPDATE OF workspace_id ON vaults
+    FOR EACH ROW EXECUTE FUNCTION tenancy_fixed();
+CREATE TRIGGER secrets_tenancy_fixed
+    BEFORE UPDATE OF workspace_id, vault_id ON secrets
+    FOR EACH ROW EXECUTE FUNCTION tenancy_fixed();

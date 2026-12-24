@@ -508,6 +508,7 @@ func newTestApp(pool *pgxpool.Pool, rdb *redis.Client) *testApp {
 
 		ManagerTwoFactor:     middleware.RequireManagerTwoFactor(userStore, zap.NewNop()),
 		ManagerTwoFactorPath: middleware.RequireManagerTwoFactorForPath(workspaceSvc, userStore, zap.NewNop()),
+		OwnerTwoFactor:       middleware.RequireOwnerTwoFactor(userStore, zap.NewNop()),
 	}
 
 	// buildRouter assembles the real router over this stack with a real

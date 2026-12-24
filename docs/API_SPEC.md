@@ -948,7 +948,7 @@ Renames the workspace. The slug never changes.
 
 Soft-deletes the workspace. Its vaults and secrets become unreachable at once
 (every workspace-scoped request is authorized against a live workspace), and
-its name and slug are freed. Its owner can restore it for `TRASH_RETENTION_DAYS`;
+its name and slug are freed. Its share links are revoked. Its owner can restore it for `TRASH_RETENTION_DAYS`;
 then its vaults and secrets are deleted for good (ADR-085).
 
 **Request:** _(empty)_
@@ -976,12 +976,15 @@ first: the workspace object with `deletedAt`. Its counts are 0.
 
 **Auth required:** Yes · **Role:** its owner
 
-Brings a deleted workspace back with its vaults, members and settings.
+Brings a deleted workspace back with its vaults, members and settings. Share
+links stay revoked, and people whose account was deleted meanwhile stay out.
+Like deleting, it needs two-factor authentication and recent re-verification.
 
 **Response `200`:** the workspace object.
 
 **Errors:** `conflict` (its name or slug is taken now), `ip_not_allowed`,
-`not_found` (not yours, not deleted, or deleted too long ago)
+`not_found` (not yours, not deleted, or deleted too long ago),
+`reverification_required`, `two_factor_required`
 
 ---
 
@@ -1538,7 +1541,8 @@ Any subset of the fields; omitted fields are unchanged. An empty body is a
 **Role:** owner, admin (`manage_vaults`, ADR-042)
 
 Moves the vault to the trash; its secrets become unreachable with it, and its
-name is freed. After `TRASH_RETENTION_DAYS` it's deleted for good (ADR-085).
+name is freed. Its share links are revoked. After `TRASH_RETENTION_DAYS` it's
+deleted for good (ADR-085).
 
 **Response `200`:**
 
@@ -1564,7 +1568,7 @@ paged like `GET /vaults`.
 **Role:** owner, admin (`manage_vaults`, ADR-042)
 
 Brings a deleted vault back with its secrets, and the access people had to it
-that hasn't ended since.
+that hasn't ended since. Share links stay revoked.
 
 **Response `200`:** the vault object.
 

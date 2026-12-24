@@ -210,3 +210,15 @@ WHERE id = @id
 DELETE FROM share_links
 WHERE expires_at < @ended_before
    OR revoked_at < @ended_before;
+
+-- name: RevokeContainerShareLinks :execrows
+-- Every unrevoked link into a vault, or (vault_id NULL) into the whole
+-- workspace: when it's deleted, so restoring it brings none back, and when it's
+-- restored, for one deleted before that (ADR-085).
+UPDATE share_links AS l
+SET revoked_at = now()
+FROM secrets s
+WHERE s.id = l.secret_id
+  AND l.workspace_id = @workspace_id
+  AND (sqlc.narg(vault_id)::uuid IS NULL OR s.vault_id = sqlc.narg(vault_id)::uuid)
+  AND l.revoked_at IS NULL;

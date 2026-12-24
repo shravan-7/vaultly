@@ -54,9 +54,9 @@ func TestSignup_ClosedAdmitsOnlyTheFirstAccount(t *testing.T) {
 	app.resetTables(t)
 	app.setSignup(t, service.SignupRules{Mode: service.SignupClosed})
 
-	assert.Equal(t, dto.InstanceResponse{SignupMode: "closed", SetupRequired: true, ShareLinksEnabled: true}, app.instance(t))
+	assert.Equal(t, dto.InstanceResponse{SignupMode: "closed", SetupRequired: true, ShareLinksEnabled: true, TrashRetentionDays: 30}, app.instance(t))
 	require.Equal(t, http.StatusCreated, app.tryRegister(t, uniqueEmail()).statusCode, "the first account")
-	assert.Equal(t, dto.InstanceResponse{SignupMode: "closed", ShareLinksEnabled: true}, app.instance(t))
+	assert.Equal(t, dto.InstanceResponse{SignupMode: "closed", ShareLinksEnabled: true, TrashRetentionDays: 30}, app.instance(t))
 
 	requireSignupRefused(t, app.tryRegister(t, uniqueEmail()), "signup_closed")
 }

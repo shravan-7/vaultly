@@ -40,7 +40,8 @@ nightly trash purge is much faster on a large instance.
 
 - A Trash page: deleted vaults and secrets, when each is gone for good, and a
   button to restore it. Deleted workspaces are on the Workspaces page, for their
-  owner (ADR-085).
+  owner (ADR-085). Share links stay revoked: deleting a vault or a workspace now
+  revokes them.
 - `LOG_LEVEL`: `debug`, `info`, `warn` or `error`, for the API and the worker.
   The worker also switches to debug and back on SIGHUP, as the API did.
 - Every API response has an `X-Request-Id`, which the request log and the errors
