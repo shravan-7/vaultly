@@ -2,12 +2,14 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { API_BASE } from "./env";
 import {
   apiToken,
+  execE2eSql,
   grantVaultAccess,
   joinWorkspace,
   registerUser,
   seedVault,
   seedWorkspace,
   signInForFeatureTest,
+  userId,
 } from "./support";
 
 /**
@@ -121,6 +123,12 @@ test("whoever runs the workspace decides from the dashboard; a viewer sees their
     /Production/,
   );
 
+  // Who can open what: the owner, the admin, and the viewer let into both.
+  const reach = card(page, "Who can open what").getByRole("row", { name: /^Production/ });
+  await expect(reach.getByRole("cell")).toHaveText(["3", "0", "1"]);
+  await expect(card(page, "Worth a look").getByText(/^Nothing stands out/)).toBeVisible();
+  await expect(card(page, "Most opened").getByText(/^Nobody has opened/)).toBeVisible();
+
   // The viewer's page follows by itself or on the next visit.
   await viewerPage.reload();
   await expect(count(viewerPage, "2 secrets")).toBeVisible();
@@ -178,4 +186,52 @@ test("coming back to the dashboard shows counts changed elsewhere", async ({ pag
   await page.goBack();
   await page.waitForURL("**/dashboard");
   await expect(count(page, "1 secret")).toBeVisible();
+});
+
+test("what stands out says why, and leads to it", async ({ page, request }) => {
+  const owner = await registerUser(request);
+  const ws = await seedWorkspace(request, owner, "Insights Co");
+  const vault = await seedVault(request, owner, ws, "Payments");
+  await seedSecret(request, owner, ws, vault, "Card processor");
+  await seedSecret(request, owner, ws, vault, "Old pager");
+  const admin = await joinWorkspace(request, owner, ws, "admin");
+  const adminId = await userId(request, admin);
+  // Thirty secrets opened yesterday; and one made 100 days ago, which the log
+  // goes back to and has nothing on since.
+  execE2eSql(
+    `INSERT INTO audit_logs (workspace_id, actor_id, actor_email, action, resource_type, resource_id, created_at)
+     SELECT '${ws}', '${adminId}', '${admin}', 'secret.viewed', 'secret',
+            CASE g WHEN 1 THEN (SELECT id FROM secrets WHERE workspace_id = '${ws}' AND label = 'Card processor') ELSE gen_random_uuid() END,
+            now() - interval '1 day'
+     FROM generate_series(1, 30) g`,
+  );
+  execE2eSql(
+    `INSERT INTO audit_logs (workspace_id, action, resource_type, created_at) VALUES ('${ws}', 'workspace.renamed', 'workspace', now() - interval '100 days')`,
+  );
+  execE2eSql(
+    `UPDATE secrets SET created_at = now() - interval '100 days' WHERE workspace_id = '${ws}' AND label = 'Old pager'`,
+  );
+  execE2eSql(
+    `WITH allowed AS (SELECT set_config('vaultly.audit_purge', 'on', true))
+     DELETE FROM audit_logs USING allowed WHERE workspace_id = '${ws}' AND action = 'secret.created' AND resource_label = 'Old pager'`,
+  );
+
+  await signInForFeatureTest(page, owner);
+  await page.goto("/dashboard");
+  const look = card(page, "Worth a look");
+  await expect(look.getByText(/^[^:]* opened 30 secrets$/)).toBeVisible();
+  await expect(look.getByText(/They rarely open any\.$/)).toBeVisible();
+  await look.getByRole("button", { name: "See them" }).click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Old pager" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("link")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(
+    card(page, "Most opened").getByRole("link", { name: "Card processor" }),
+  ).toBeVisible();
+
+  await look.getByRole("link", { name: /^See what/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/audit-log\\?actor=${adminId}&from=.*&to=`));
+  await expect(page.getByRole("table", { name: "Audit log entries" }).getByRole("row")).toHaveCount(
+    31,
+  );
 });

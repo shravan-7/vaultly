@@ -3801,6 +3801,40 @@ paths:
         "429": { $ref: "#/components/responses/UserRateLimited" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/v1/dashboard/insights:
+    parameters:
+      - $ref: "#/components/parameters/WorkspaceID"
+    get:
+      tags: [Workspaces]
+      operationId: getDashboardInsights
+      summary: What stands out, and who can open what
+      description: |
+        Someone who opened far more secrets than they do, vaults exported, service accounts
+        opening something new, secrets nobody uses, the most opened ones, and how many can
+        open each vault (ADR-095). For roles that can read the audit log: owners and admins.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: timeZone
+          in: query
+          description: Whose midnight a day starts at, as an IANA name; UTC without one.
+          schema: { type: string, examples: [Europe/Berlin] }
+      responses:
+        "200":
+          description: What stands out, and who can open what.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/DashboardInsights" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/UserRateLimited" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
   /api/v1/dashboard/upcoming:
     parameters:
       - $ref: "#/components/parameters/WorkspaceID"
@@ -7051,6 +7085,85 @@ components:
         previous:
           description: The total for as many days before them.
           allOf: [{ $ref: "#/components/schemas/ActivityCount" }]
+    DashboardInsights:
+      type: object
+      required: [busyDays, exports, firstOpens, unused, unusedTotal, mostOpened, vaults, vaultsTotal]
+      properties:
+        busyDays:
+          type: array
+          description: "Days in the last week on which someone opened at least 10 secrets and 4 times their usual, 3 at most."
+          items:
+            type: object
+            required: [actorId, name, date, opened, usual]
+            properties:
+              actorId: { type: string, format: uuid }
+              name: { type: string }
+              date: { type: string, format: date }
+              opened: { type: integer, description: How many different secrets. }
+              usual: { type: integer, description: "Their average on other days, 0 if they rarely open any." }
+        exports:
+          type: array
+          description: "Vaults exported in the last 30 days, latest first, 3 at most."
+          items:
+            type: object
+            required: [vaultId, vaultName, actorId, name, at, first]
+            properties:
+              vaultId: { type: string, format: uuid }
+              vaultName: { type: string }
+              actorId: { type: [string, "null"], format: uuid }
+              name: { type: string }
+              at: { type: string, format: date-time }
+              first: { type: boolean, description: There was no other in the 90 days before. }
+        firstOpens:
+          type: array
+          description: "Service accounts that opened secrets in the last week they never had before, 3 at most."
+          items:
+            type: object
+            required: [actorId, name, opened, label, at]
+            properties:
+              actorId: { type: string, format: uuid }
+              name: { type: string }
+              opened: { type: integer }
+              label: { type: string, description: The latest one. }
+              at: { type: string, format: date-time }
+        unused:
+          type: array
+          description: "Secrets nobody opened or changed in 90 days, the oldest 50. None if the audit log doesn't go back that far."
+          items:
+            type: object
+            required: [id, vaultId, vaultName, label, createdAt]
+            properties:
+              id: { type: string, format: uuid }
+              vaultId: { type: string, format: uuid }
+              vaultName: { type: string }
+              label: { type: string }
+              createdAt: { type: string, format: date-time }
+        unusedTotal: { type: integer }
+        mostOpened:
+          type: array
+          description: "The 5 secrets opened most in the last 30 days."
+          items:
+            type: object
+            required: [id, vaultId, vaultName, label, opened]
+            properties:
+              id: { type: string, format: uuid }
+              vaultId: { type: string, format: uuid }
+              vaultName: { type: string }
+              label: { type: string }
+              opened: { type: integer, description: Times. }
+        vaults:
+          type: array
+          description: The 5 vaults the most can open.
+          items:
+            type: object
+            required: [id, name, people, services, secrets]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              people: { type: integer }
+              services: { type: integer, description: Service accounts. }
+              secrets: { type: integer }
+        vaultsTotal: { type: integer }
     DashboardUpcoming:
       type: object
       required: [events, totals]

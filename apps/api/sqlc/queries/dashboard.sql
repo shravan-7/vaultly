@@ -154,3 +154,155 @@ FROM ranked r
 JOIN open_vaults v ON v.id = r.vault_id
 WHERE r.n <= @per_kind::int
 ORDER BY r.at, r.kind, r.subject_id, r.vault_id;
+
+-- name: ListBusyDays :many
+-- Days in the last week on which someone opened far more secrets than they
+-- usually do (ADR-095): at least 10, and 4 times their average on the other
+-- days they opened any. Someone who did on fewer than 3 has no usual; for them
+-- it's 25. The bounds are midnights, the last one after today.
+WITH daily AS (
+    SELECT a.actor_id, width_bucket(a.created_at, @bounds::timestamptz[])::int AS day,
+           count(DISTINCT a.resource_id) AS n
+    FROM audit_logs a
+    WHERE a.workspace_id = @workspace_id
+      AND a.created_at >= @since AND a.created_at < @until
+      AND a.action IN ('secret.viewed', 'secret.version_viewed')
+      AND a.actor_id IS NOT NULL
+    GROUP BY 1, 2
+), compared AS (
+    SELECT d.actor_id, d.day, d.n,
+           count(*) OVER w - 1 AS other_days,
+           (sum(d.n) OVER w - d.n) / NULLIF(count(*) OVER w - 1, 0) AS usual
+    FROM daily d
+    WINDOW w AS (PARTITION BY d.actor_id)
+)
+SELECT c.actor_id, COALESCE(NULLIF(u.full_name, ''), u.email) AS name, c.day, c.n::int AS opened,
+       (CASE WHEN c.other_days >= 3 THEN GREATEST(round(c.usual), 1) ELSE 0 END)::int AS usual
+FROM compared c
+JOIN users u ON u.id = c.actor_id
+WHERE c.day > cardinality(@bounds::timestamptz[]) - 8
+  AND CASE WHEN c.other_days >= 3 THEN c.n >= 10 AND c.n >= 4 * c.usual ELSE c.n >= 25 END
+ORDER BY c.n DESC, c.day DESC, c.actor_id
+LIMIT 3;
+
+-- name: ListRecentExports :many
+-- Vaults exported in the last 30 days, latest first, one row each. It's the
+-- first when the log has no other in 90 days and goes back that far.
+SELECT x.vault_id, x.vault_name, x.actor_id, x.name, x.at::timestamptz AS at,
+       (NOT EXISTS (
+           SELECT 1 FROM audit_logs o
+           WHERE o.workspace_id = @workspace_id AND o.action = 'vault.exported' AND o.resource_id = x.vault_id
+             AND o.created_at < x.at AND o.created_at > x.at - interval '90 days')
+        AND EXISTS (
+           SELECT 1 FROM audit_logs f
+           WHERE f.workspace_id = @workspace_id AND f.created_at <= x.at - interval '90 days'))::bool AS is_first
+FROM (
+    SELECT DISTINCT ON (a.resource_id) a.resource_id AS vault_id, COALESCE(a.resource_label, '')::text AS vault_name,
+           a.actor_id, COALESCE(NULLIF(u.full_name, ''), a.actor_email, '')::text AS name, a.created_at AS at
+    FROM audit_logs a
+    LEFT JOIN users u ON u.id = a.actor_id
+    WHERE a.workspace_id = @workspace_id
+      AND a.action = 'vault.exported'
+      AND a.created_at > now() - interval '30 days'
+    ORDER BY a.resource_id, a.created_at DESC
+) x
+ORDER BY x.at DESC, x.vault_id
+LIMIT 3;
+
+-- name: ListFirstOpens :many
+-- Service accounts that opened secrets in the last week they never had before
+-- (ADR-095). An account or a secret younger than that is new to everyone.
+WITH firsts AS (
+    SELECT sa.user_id, a.resource_id, min(a.created_at) AS at
+    FROM service_accounts sa
+    JOIN audit_logs a ON a.workspace_id = sa.workspace_id AND a.actor_id = sa.user_id
+        AND a.action = 'secret.viewed' AND a.created_at > now() - interval '7 days'
+    WHERE sa.workspace_id = @workspace_id
+      AND sa.deleted_at IS NULL
+      AND sa.created_at < now() - interval '7 days'
+      AND NOT EXISTS (
+          SELECT 1 FROM audit_logs b
+          WHERE b.workspace_id = a.workspace_id AND b.resource_type = 'secret' AND b.resource_id = a.resource_id
+            AND b.actor_id = a.actor_id AND b.action = 'secret.viewed'
+            AND b.created_at <= now() - interval '7 days')
+    GROUP BY sa.user_id, a.resource_id
+)
+SELECT f.user_id AS actor_id, u.full_name AS name, count(*)::int AS opened,
+       (array_agg(s.label ORDER BY f.at DESC, s.id))[1]::text AS label, max(f.at)::timestamptz AS at
+FROM firsts f
+JOIN users u ON u.id = f.user_id
+JOIN secrets s ON s.id = f.resource_id AND s.deleted_at IS NULL AND s.created_at < now() - interval '7 days'
+GROUP BY f.user_id, u.full_name
+ORDER BY max(f.at) DESC, f.user_id
+LIMIT 3;
+
+-- name: ListUnusedSecrets :many
+-- Secrets nobody opened or changed in 90 days, the oldest first. None if the
+-- log doesn't go back that far: then it can't tell.
+WITH used AS MATERIALIZED (
+    SELECT DISTINCT a.resource_id
+    FROM audit_logs a
+    WHERE a.workspace_id = @workspace_id
+      AND a.created_at > now() - interval '90 days'
+      AND a.action IN ('secret.viewed', 'secret.version_viewed', 'secret.created',
+                       'secret.updated', 'secret.version_restored')
+      AND a.resource_id IS NOT NULL
+)
+SELECT s.id, s.vault_id, v.name AS vault_name, s.label, s.created_at, count(*) OVER () AS total
+FROM secrets s
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+WHERE s.workspace_id = @workspace_id
+  AND s.deleted_at IS NULL
+  AND s.created_at <= now() - interval '90 days'
+  AND NOT EXISTS (SELECT 1 FROM used WHERE used.resource_id = s.id)
+  AND EXISTS (SELECT 1 FROM audit_logs f
+              WHERE f.workspace_id = @workspace_id AND f.created_at <= now() - interval '90 days')
+ORDER BY s.created_at, s.id
+LIMIT @page_limit;
+
+-- name: ListMostOpened :many
+-- What was opened most in the last 30 days, of what's still there.
+SELECT s.id, s.vault_id, v.name AS vault_name, s.label, o.n AS opened
+FROM (
+    SELECT a.resource_id, count(*)::int AS n
+    FROM audit_logs a
+    WHERE a.workspace_id = @workspace_id
+      AND a.created_at > now() - interval '30 days'
+      AND a.action IN ('secret.viewed', 'secret.version_viewed')
+    GROUP BY a.resource_id
+) o
+JOIN secrets s ON s.id = o.resource_id AND s.workspace_id = @workspace_id AND s.deleted_at IS NULL
+JOIN vaults v ON v.id = s.vault_id AND v.deleted_at IS NULL
+ORDER BY o.n DESC, s.id
+LIMIT @page_limit;
+
+-- name: ListVaultReach :many
+-- How many can open each vault, the most first: whoever runs the workspace,
+-- and everyone with a live grant of their own or through a group.
+WITH openers AS (
+    SELECT v.id AS vault_id, m.user_id
+    FROM vaults v
+    JOIN workspace_memberships m ON m.workspace_id = v.workspace_id
+        AND m.removed_at IS NULL AND m.role IN ('owner', 'admin')
+    WHERE v.workspace_id = @workspace_id AND v.deleted_at IS NULL
+    UNION
+    SELECT g.vault_id, g.user_id
+    FROM vault_memberships g
+    JOIN workspace_memberships m ON m.workspace_id = g.workspace_id AND m.user_id = g.user_id
+        AND m.removed_at IS NULL
+    WHERE g.workspace_id = @workspace_id
+      AND g.revoked_at IS NULL
+      AND (g.expires_at IS NULL OR g.expires_at > now())
+), counted AS (
+    SELECT o.vault_id, count(*) FILTER (WHERE u.kind = 'person') AS people,
+           count(*) FILTER (WHERE u.kind = 'service') AS services
+    FROM openers o JOIN users u ON u.id = o.user_id
+    GROUP BY o.vault_id
+)
+SELECT v.id, v.name, c.people::int AS people, c.services::int AS services,
+       (SELECT count(*) FROM secrets s WHERE s.vault_id = v.id AND s.deleted_at IS NULL)::int AS secrets,
+       count(*) OVER () AS total
+FROM counted c
+JOIN vaults v ON v.id = c.vault_id AND v.deleted_at IS NULL
+ORDER BY c.people + c.services DESC, lower(v.name), v.id
+LIMIT @page_limit;

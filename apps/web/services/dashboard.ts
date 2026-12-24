@@ -3,9 +3,13 @@ import type {
   ApiResponse,
   DashboardActivity,
   DashboardAttention,
+  DashboardInsights,
   DashboardSummary,
   DashboardUpcoming,
 } from "@/types";
+
+/** The browser's, so the API starts days when the reader does. */
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export const dashboardService = {
   /** The dashboard's counts in the effective workspace, in one call. */
@@ -23,7 +27,7 @@ export const dashboardService = {
   /** How much was done with secrets in the last days, where the browser is. */
   async activity(days: number): Promise<DashboardActivity> {
     const response = await apiClient.get<ApiResponse<DashboardActivity>>("/dashboard/activity", {
-      params: { days, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      params: { days, timeZone: timeZone() },
     });
     return response.data.data as DashboardActivity;
   },
@@ -32,5 +36,13 @@ export const dashboardService = {
   async upcoming(): Promise<DashboardUpcoming> {
     const response = await apiClient.get<ApiResponse<DashboardUpcoming>>("/dashboard/upcoming");
     return response.data.data as DashboardUpcoming;
+  },
+
+  /** What stands out in the audit log, and who can open what. */
+  async insights(): Promise<DashboardInsights> {
+    const response = await apiClient.get<ApiResponse<DashboardInsights>>("/dashboard/insights", {
+      params: { timeZone: timeZone() },
+    });
+    return response.data.data as DashboardInsights;
   },
 };

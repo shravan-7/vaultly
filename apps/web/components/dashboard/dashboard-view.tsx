@@ -12,11 +12,13 @@ import type { DashboardSummary, Workspace } from "@/types";
 import { ActivityChart } from "./activity-chart";
 import { AtHand } from "./at-hand";
 import { FirstSteps } from "./first-steps";
+import { MostOpened, VaultReach } from "./most-opened";
 import { NeedsYou } from "./needs-you";
 import { QuickActions } from "./quick-actions";
 import { RecentActivity } from "./recent-activity";
 import { SecurityPanel } from "./security-panel";
 import { Upcoming } from "./upcoming";
+import { WorthALook } from "./worth-a-look";
 import { YourAccess } from "./your-access";
 import { YourAccount } from "./your-account";
 
@@ -76,17 +78,20 @@ function ForWhoeverRunsIt({ workspace }: { workspace: Workspace }) {
   const { data } = useSecretsAtHand();
   const atHand = data !== undefined && data.favorites.length + data.recent.length > 0;
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-3">
-      <NeedsYou workspace={workspace} className="xl:col-span-2" />
-      <SecurityPanel workspace={workspace} />
-      <ActivityChart className={atHand ? "xl:col-span-2" : "xl:col-span-3"} />
+    <div className="grid items-start gap-4 xl:grid-cols-6">
+      <NeedsYou workspace={workspace} className="xl:col-span-4" />
+      <SecurityPanel workspace={workspace} className="xl:col-span-2" />
+      <ActivityChart className="xl:col-span-4" />
+      <WorthALook className="xl:col-span-2" />
+      <Upcoming everyone className="xl:col-span-6" />
+      <VaultReach className={atHand ? "xl:col-span-2" : "xl:col-span-3"} />
+      <MostOpened className={atHand ? "xl:col-span-2" : "xl:col-span-3"} />
       {atHand && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+        <div className="grid gap-4 sm:grid-cols-2 xl:col-span-2 xl:grid-cols-1">
           <AtHand mayCopy />
         </div>
       )}
-      <Upcoming everyone className="xl:col-span-3" />
-      <RecentActivity className="xl:col-span-3" />
+      <RecentActivity className="xl:col-span-6" />
     </div>
   );
 }

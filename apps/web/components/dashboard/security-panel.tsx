@@ -18,14 +18,20 @@ import { Card, CardLink, cardList, compact } from "./card";
  * reused values are looked for only when asked, since the API opens every
  * value for it and records that it did (ADR-089).
  */
-export function SecurityPanel({ workspace }: { workspace: Workspace }) {
+export function SecurityPanel({
+  workspace,
+  className,
+}: {
+  workspace: Workspace;
+  className?: string;
+}) {
   const attention = useDashboardAttention();
   const members = useMembers(workspace.id);
   const upkeep = attention.data?.upkeep;
   const without = (members.data ?? []).filter((m) => !m.twoFactorEnabled);
 
   return (
-    <Card title="Security">
+    <Card title="Security" {...(className ? { className } : {})}>
       {attention.isLoadingError || members.isLoadingError ? (
         <LoadError
           what="the security counts"

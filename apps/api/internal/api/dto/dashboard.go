@@ -100,3 +100,74 @@ type DashboardUpcomingResponse struct {
 	Events []UpcomingEvent `json:"events"`
 	Totals UpcomingTotals  `json:"totals"`
 }
+
+// DashboardInsightsResponse is what stands out in the audit log, and who can
+// open what (ADR-095).
+type DashboardInsightsResponse struct {
+	BusyDays   []BusyDay       `json:"busyDays"`
+	Exports    []VaultExported `json:"exports"`
+	FirstOpens []FirstOpen     `json:"firstOpens"`
+	// Unused lists the oldest of UnusedTotal.
+	Unused      []UnusedSecret `json:"unused"`
+	UnusedTotal int            `json:"unusedTotal"`
+	MostOpened  []OpenedSecret `json:"mostOpened"`
+	// Vaults lists those the most can open, of VaultsTotal.
+	Vaults      []VaultReach `json:"vaults"`
+	VaultsTotal int          `json:"vaultsTotal"`
+}
+
+// BusyDay is a day on which someone opened far more secrets than they do.
+type BusyDay struct {
+	ActorID string `json:"actorId"`
+	Name    string `json:"name"`
+	Date    string `json:"date"`
+	Opened  int    `json:"opened"`
+	// Usual is their average on other days, 0 if they rarely open any.
+	Usual int `json:"usual"`
+}
+
+// VaultExported is a vault's latest export.
+type VaultExported struct {
+	VaultID   string  `json:"vaultId"`
+	VaultName string  `json:"vaultName"`
+	ActorID   *string `json:"actorId"`
+	Name      string  `json:"name"`
+	At        string  `json:"at"`
+	First     bool    `json:"first"`
+}
+
+// FirstOpen is a service account that opened secrets it never had before.
+type FirstOpen struct {
+	ActorID string `json:"actorId"`
+	Name    string `json:"name"`
+	Opened  int    `json:"opened"`
+	Label   string `json:"label"`
+	At      string `json:"at"`
+}
+
+// UnusedSecret is one nobody opened or changed in 90 days.
+type UnusedSecret struct {
+	ID        string `json:"id"`
+	VaultID   string `json:"vaultId"`
+	VaultName string `json:"vaultName"`
+	Label     string `json:"label"`
+	CreatedAt string `json:"createdAt"`
+}
+
+// OpenedSecret is one opened often.
+type OpenedSecret struct {
+	ID        string `json:"id"`
+	VaultID   string `json:"vaultId"`
+	VaultName string `json:"vaultName"`
+	Label     string `json:"label"`
+	Opened    int    `json:"opened"`
+}
+
+// VaultReach is how many can open a vault.
+type VaultReach struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	People   int    `json:"people"`
+	Services int    `json:"services"`
+	Secrets  int    `json:"secrets"`
+}
