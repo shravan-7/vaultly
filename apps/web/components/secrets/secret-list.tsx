@@ -301,11 +301,11 @@ export function SecretList({ vault }: { vault: Vault }) {
       )}
 
       {isPending ? (
-        <Loading className="border-border h-40 rounded-lg border" />
+        <Loading className="border-border bg-card h-40 rounded-xl border" />
       ) : isLoadingError ? (
         <LoadError what="secrets" onRetry={() => void refetch()} />
       ) : secrets.length === 0 ? (
-        <div className="border-border flex flex-wrap items-center justify-between gap-3 rounded-lg border px-5 py-6">
+        <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-6">
           <p className="text-muted-foreground text-[14px]">No secrets match these filters.</p>
           <button type="button" className={buttonStyles.ghost} onClick={clearFilters}>
             Clear filters
@@ -335,7 +335,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           {selected.length > 0 && (
             <BulkBar vault={vault} selected={selected} onClear={() => setTicked(new Set())} />
           )}
-          <ul className="border-border divide-border-subtle divide-y rounded-lg border">
+          <ul className="border-border bg-card divide-border-subtle divide-y rounded-xl border">
             {secrets.map((secret) => {
               const spec = secretTypeSpec(secret.type);
               const Icon = spec.icon;
@@ -376,9 +376,7 @@ export function SecretList({ vault }: { vault: Vault }) {
                         )}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <span className="text-faint font-mono text-[13px] tabular-nums">
-                          {spec.label}
-                        </span>
+                        <span className="text-muted-foreground text-[13px]">{spec.label}</span>
                         {secret.tags.map((tag) => (
                           // Above the row link, so a chip filters instead of opening.
                           <span key={tag} className="relative z-10">
@@ -440,7 +438,7 @@ function FilterPanel({
       id="secret-filters"
       role="group"
       aria-label="Filters"
-      className="border-border grid gap-5 rounded-lg border p-4 sm:grid-cols-3 sm:p-5"
+      className="border-border bg-card grid gap-5 rounded-xl border p-4 sm:grid-cols-3 sm:p-5"
     >
       <CheckGroup
         legend="Type"

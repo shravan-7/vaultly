@@ -5,7 +5,7 @@ import {
   LoadError,
   buttonStyles,
   fieldErrorStyles,
-  fieldStyles,
+  codeFieldStyles,
   labelStyles,
   toast,
 } from "@/components/app";
@@ -30,7 +30,7 @@ export function IPAllowlistSettings({
 }) {
   const { data, isPending, isLoadingError, refetch } = useIPAllowlist(workspace.id);
   return (
-    <section aria-labelledby="ws-ips" className="border-border rounded-sm border">
+    <section aria-labelledby="ws-ips" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
         <h2 id="ws-ips" className="text-foreground text-[15px] font-semibold">
           IP allowlist
@@ -113,7 +113,7 @@ function IPAllowlistForm({
         placeholder="Anywhere"
         aria-invalid={error?.field === field ? true : undefined}
         aria-describedby={error?.field === field ? "ws-ips-help ws-ips-error" : "ws-ips-help"}
-        className={`${fieldStyles} mt-2 h-auto py-2 font-mono text-[13px]`}
+        className={`${codeFieldStyles} mt-2 h-auto py-2`}
       />
     </div>
   );

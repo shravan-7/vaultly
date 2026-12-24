@@ -118,7 +118,7 @@ export default function LoginPage() {
     <div>
       {/* The opened sheet */}
       <div>
-        <div className="bg-card border-border-subtle rounded-lg border px-6 py-8 sm:px-8">
+        <div className="bg-card border-border rounded-xl border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -152,18 +152,12 @@ export default function LoginPage() {
           {/* Correction ink — a retryable error is a correction, not a
  record; red print on cream, never the irreversible stamp */}
           {error && (
-            <p
-              role="alert"
-              className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
-            >
+            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
               {error}
             </p>
           )}
           {oauthError && !error && (
-            <p
-              role="alert"
-              className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
-            >
+            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
               {oauthError}
             </p>
           )}
@@ -194,7 +188,9 @@ export default function LoginPage() {
             >
               <div>
                 <label htmlFor="email">
-                  <span className="microcap block">Email</span>
+                  <span className="text-foreground block text-[13px] leading-snug font-medium">
+                    Email
+                  </span>
                 </label>
                 <input
                   id="email"
@@ -210,14 +206,11 @@ export default function LoginPage() {
                     emailRef.current = el;
                     emailField.ref(el);
                   }}
-                  className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                  className="placeholder:text-faint border-field bg-card text-foreground focus:border-sage mt-2 w-full rounded-lg border px-3 py-2.5 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   placeholder="you@example.com"
                 />
                 {errors.email && (
-                  <p
-                    id="email-error"
-                    className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
-                  >
+                  <p id="email-error" className="text-error mt-1.5 text-[13px]">
                     {errors.email.message}
                   </p>
                 )}
@@ -226,7 +219,9 @@ export default function LoginPage() {
               <div>
                 <div className="flex items-baseline justify-between">
                   <label htmlFor="password">
-                    <span className="microcap block">Password</span>
+                    <span className="text-foreground block text-[13px] leading-snug font-medium">
+                      Password
+                    </span>
                   </label>
                   <Link
                     href="/forgot-password"
@@ -244,7 +239,7 @@ export default function LoginPage() {
                     aria-invalid={errors.password ? true : undefined}
                     aria-describedby={errors.password ? "password-error" : undefined}
                     {...register("password")}
-                    className="placeholder:text-faint border-border-subtle bg-card text-foreground focus:border-sage w-full rounded-lg border px-3 py-2.5 pr-14 font-mono text-[13px] tabular-nums transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                    className="placeholder:text-faint border-field bg-card text-foreground focus:border-sage w-full rounded-lg border px-3 py-2.5 pr-14 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     placeholder="••••••••"
                   />
                   <button
@@ -262,10 +257,7 @@ export default function LoginPage() {
                   </button>
                 </div>
                 {errors.password && (
-                  <p
-                    id="password-error"
-                    className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
-                  >
+                  <p id="password-error" className="text-error mt-1.5 text-[13px]">
                     {errors.password.message}
                   </p>
                 )}
@@ -306,7 +298,7 @@ export default function LoginPage() {
               type="button"
               onClick={() => void onPasskey()}
               disabled={isLoading}
-              className="border-border-subtle bg-card text-foreground hover:border-sage hover:bg-muted mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
+              className="border-field bg-card text-foreground hover:border-sage hover:bg-muted mt-3 inline-flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border px-6 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50"
             >
               <Fingerprint className="size-4" aria-hidden="true" />
               Sign in with a passkey

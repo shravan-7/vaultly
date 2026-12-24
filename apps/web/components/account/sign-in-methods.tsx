@@ -103,7 +103,7 @@ export function SignInMethods() {
     provider === "oidc" && !!providers.data?.ssoRequired && !me.data?.isInstanceAdmin;
 
   return (
-    <section aria-labelledby="sign-in-methods" className="border-border rounded-sm border">
+    <section aria-labelledby="sign-in-methods" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
         <h2 id="sign-in-methods" className="text-foreground text-[15px] font-semibold">
           Sign-in methods

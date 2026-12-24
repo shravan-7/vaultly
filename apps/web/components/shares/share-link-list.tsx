@@ -54,12 +54,12 @@ export function ShareLinkList({
   ];
 
   if (isPending) {
-    return <Loading className="border-border h-20 rounded-lg border" />;
+    return <Loading className="border-border bg-card h-20 rounded-xl border" />;
   }
   if (isLoadingError) return <LoadError what="share links" onRetry={() => void refetch()} />;
   if (links.length === 0) {
     return (
-      <p className="text-muted-foreground border-border rounded-lg border px-5 py-5 text-[13.5px]">
+      <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-5 text-[13.5px]">
         {emptyText}
       </p>
     );
@@ -68,7 +68,7 @@ export function ShareLinkList({
   return (
     <>
       <ul
-        className="border-border divide-border-subtle divide-y rounded-lg border"
+        className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
         aria-label="Share links"
       >
         {links.map((l) => (

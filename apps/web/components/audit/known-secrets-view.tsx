@@ -39,7 +39,7 @@ const serialize = (person: string) => new URLSearchParams(person ? { person } : 
 export function KnownSecretsView() {
   const [person, setPerson] = useUrlState(parse, serialize);
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <WorkspaceGate>
         {(workspace) =>
           can(workspace.role, "view_audit") ? (
@@ -94,7 +94,8 @@ function Secrets({ person }: { person: string }) {
   const query = useKnownSecrets(person);
   const markDone = useMarkKnownSecretDone(person);
   const [marking, setMarking] = useState<KnownSecret | null>(null);
-  if (query.isPending) return <Loading className="border-border mt-8 h-40 rounded-lg border" />;
+  if (query.isPending)
+    return <Loading className="border-border bg-card mt-8 h-40 rounded-xl border" />;
   if (query.isLoadingError) {
     return (
       <div className="mt-8">
@@ -125,7 +126,7 @@ function Secrets({ person }: { person: string }) {
           ? "Nothing left to change."
           : `${meta.toChange} of ${meta.total} still ${meta.toChange === 1 ? "has" : "have"} the value they knew.`}
       </p>
-      <ul className="border-border divide-border-subtle mt-4 divide-y rounded-lg border">
+      <ul className="border-border bg-card divide-border-subtle mt-4 divide-y rounded-xl border">
         {secrets.map((s) => (
           <Row key={s.id} secret={s} {...(own ? {} : { onMarkDone: () => setMarking(s) })} />
         ))}

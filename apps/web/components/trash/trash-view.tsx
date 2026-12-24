@@ -14,7 +14,7 @@ import { Loading } from "@/components/app/loading";
 export function TrashView() {
   const days = useTrashDays();
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Trash"
         description={`Deleted vaults and secrets can be restored for ${days} ${days === 1 ? "day" : "days"}. Then they're deleted for good.`}

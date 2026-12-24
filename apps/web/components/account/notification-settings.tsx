@@ -62,7 +62,10 @@ export function NotificationSettings() {
   const save = useSetNotificationPreference();
 
   return (
-    <section aria-labelledby="notifications-heading" className="border-border rounded-sm border">
+    <section
+      aria-labelledby="notifications-heading"
+      className="border-border bg-card rounded-xl border"
+    >
       <header className="border-border border-b px-5 py-4">
         <h2 id="notifications-heading" className="text-foreground text-[15px] font-semibold">
           Email notifications

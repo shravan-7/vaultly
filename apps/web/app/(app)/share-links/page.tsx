@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ShareLinksView } from "@/components/shares/share-links-view";
 
@@ -7,5 +8,10 @@ export const metadata: Metadata = {
 };
 
 export default function ShareLinksPage() {
-  return <ShareLinksView />;
+  // Suspense: the view reads its status from the URL.
+  return (
+    <Suspense>
+      <ShareLinksView />
+    </Suspense>
+  );
 }

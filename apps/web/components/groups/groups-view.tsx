@@ -39,8 +39,7 @@ function Groups() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <p className="text-muted-foreground max-w-xl text-[13.5px] leading-relaxed">
-          Give vaults to a team instead of one person at a time. Everyone in a group can open every
-          vault in it, as their own role allows.
+          Everyone in a group can open every vault in it, as their own role allows.
         </p>
         <button type="button" className={buttonStyles.primary} onClick={() => setCreating(true)}>
           New group
@@ -80,7 +79,7 @@ function Groups() {
 
 function GroupList({ groups }: { groups: Group[] }) {
   return (
-    <section aria-labelledby="groups-heading" className="border-border rounded-sm border">
+    <section aria-labelledby="groups-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
         <h2 id="groups-heading" className="text-foreground text-[15px] font-semibold">
           Groups

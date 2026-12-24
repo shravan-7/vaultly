@@ -208,7 +208,7 @@ function ItemsSection({
   };
 
   return (
-    <section aria-labelledby={`${id}-title`} className="border-border rounded-sm border">
+    <section aria-labelledby={`${id}-title`} className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-baseline justify-between gap-2 border-b px-5 py-4">
         <h3 id={`${id}-title`} className="text-foreground text-[15px] font-semibold">
           {title}

@@ -8,7 +8,7 @@ import {
   PageHeader,
   buttonStyles,
   fieldErrorStyles,
-  fieldStyles,
+  codeFieldStyles,
   labelStyles,
 } from "@/components/app";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
@@ -59,7 +59,7 @@ function CodeForm({ onCode }: { onCode: (code: string) => void }) {
   return (
     <form
       noValidate
-      className="border-border space-y-4 rounded-sm border p-5"
+      className="border-border bg-card space-y-4 rounded-xl border p-5"
       onSubmit={(e) => {
         e.preventDefault();
         const code = normalizeCode(value);
@@ -85,7 +85,7 @@ function CodeForm({ onCode }: { onCode: (code: string) => void }) {
           }}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "device-code-error" : undefined}
-          className={`${fieldStyles} mt-2 font-mono tracking-[0.2em] uppercase`}
+          className={`${codeFieldStyles} mt-2 tracking-[0.2em] uppercase`}
         />
         {error && (
           <p id="device-code-error" role="alert" className={fieldErrorStyles}>
@@ -125,7 +125,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
 
   if (outcome) {
     return (
-      <div role="status" className="border-border space-y-3 rounded-sm border p-5">
+      <div role="status" className="border-border bg-card space-y-3 rounded-xl border p-5">
         <p className="text-foreground flex items-center gap-2 text-[15px] font-semibold">
           {outcome === "approved" ? (
             <Check size={16} strokeWidth={2} aria-hidden="true" />
@@ -157,7 +157,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
   if (request.isError) {
     const gone = getErrorCode(request.error) === "not_found";
     return (
-      <div className="border-border space-y-3 rounded-sm border p-5">
+      <div className="border-border bg-card space-y-3 rounded-xl border p-5">
         <p role="alert" className="text-foreground text-[15px] font-semibold">
           {gone ? `No sign-in is waiting for ${code}` : "Couldn't load the sign-in"}
         </p>
@@ -175,7 +175,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
 
   const r = request.data;
   return (
-    <section aria-labelledby="device-request" className="border-border rounded-sm border">
+    <section aria-labelledby="device-request" className="border-border bg-card rounded-xl border">
       <header className="border-border flex items-center gap-3 border-b px-5 py-4">
         <TerminalSquare size={18} strokeWidth={1.75} aria-hidden="true" />
         <h2 id="device-request" className="text-foreground text-[15px] font-semibold">

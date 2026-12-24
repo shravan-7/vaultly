@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
-import { PageHeader, buttonStyles } from "@/components/app";
+import { PageHeader, buttonStyles, tabBar, tabStyle } from "@/components/app";
 import { NoPermission } from "@/components/app/no-permission";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
+import { useUrlState } from "@/hooks/use-url-state";
 import { can } from "@/lib/workspace/permissions";
 import { useShareLinksEnabled } from "@/lib/shares/hooks";
 import type { ShareStatusFilter } from "@/types";
@@ -25,13 +25,18 @@ const TABS: { value: ShareStatusFilter; label: string; empty: string }[] = [
   { value: "all", label: "All", empty: "No share links yet." },
 ];
 
+const parseStatus = (params: URLSearchParams): ShareStatusFilter =>
+  TABS.find((t) => t.value === params.get("status"))?.value ?? "active";
+const serializeStatus = (status: ShareStatusFilter) =>
+  new URLSearchParams(status === "active" ? {} : { status });
+
 /** ShareLinksView - every share link in the workspace, revocable in place. */
 export function ShareLinksView() {
-  const [status, setStatus] = useState<ShareStatusFilter>("active");
+  const [status, setStatus] = useUrlState(parseStatus, serializeStatus);
   const enabled = useShareLinksEnabled();
   const tab = TABS.find((t) => t.value === status) ?? TABS[0];
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <WorkspaceGate>
         {(workspace) =>
           !can(workspace.role, "share_secrets") ? (
@@ -53,18 +58,21 @@ export function ShareLinksView() {
                 }
               />
               {!enabled && (
-                <p role="status" className="border-border mt-6 border px-4 py-3 text-[13px]">
+                <p
+                  role="status"
+                  className="border-border bg-card mt-6 rounded-xl border px-4 py-3 text-[13px]"
+                >
                   Share links are turned off on this instance. No link can be created, and none of
                   these open while it stays off. You can still revoke them.
                 </p>
               )}
-              <div role="group" aria-label="Link status" className="mt-6 flex flex-wrap gap-2">
+              <div role="group" aria-label="Link status" className={`${tabBar} mt-6`}>
                 {TABS.map((t) => (
                   <button
                     key={t.value}
                     type="button"
                     aria-pressed={status === t.value}
-                    className={status === t.value ? buttonStyles.outline : buttonStyles.ghost}
+                    className={tabStyle(status === t.value)}
                     onClick={() => setStatus(t.value)}
                   >
                     {t.label}

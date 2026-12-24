@@ -8,10 +8,13 @@ import {
   EmptyState,
   LoadError,
   PageHeader,
+  Person,
   buttonStyles,
   fieldStyles,
   labelStyles,
   toast,
+  tabBar,
+  tabStyle,
 } from "@/components/app";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { ChangeAccessDialog } from "@/components/vaults/vault-access";
@@ -34,6 +37,10 @@ const personName = (p: { fullName: string; email: string }) => p.fullName || p.e
 
 type Tab = "overview" | "mine";
 
+const parseTab = (params: URLSearchParams): Tab =>
+  params.get("view") === "mine" ? "mine" : "overview";
+const serializeTab = (tab: Tab) => new URLSearchParams(tab === "mine" ? { view: "mine" } : {});
+
 /**
  * AccessView - who can open what (Slice 3.4)
  *
@@ -44,7 +51,7 @@ type Tab = "overview" | "mine";
  */
 export function AccessView() {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <WorkspaceGate>{(workspace) => <AccessTabs workspace={workspace} />}</WorkspaceGate>
     </div>
   );
@@ -52,13 +59,13 @@ export function AccessView() {
 
 function AccessTabs({ workspace }: { workspace: Workspace }) {
   const manages = can(workspace.role, "manage_vault_access");
-  const [tab, setTab] = useState<Tab>(manages ? "overview" : "mine");
+  const [tab, setTab] = useUrlState(parseTab, serializeTab);
   const current = manages ? tab : "mine";
   return (
     <>
       <PageHeader title="Access" description={`Who can open which vaults in ${workspace.name}.`} />
       {manages && (
-        <div role="tablist" aria-label="Access views" className="mt-6 flex gap-2">
+        <div role="tablist" aria-label="Access views" className={`${tabBar} mt-6`}>
           {(
             [
               ["overview", "Overview"],
@@ -70,7 +77,7 @@ function AccessTabs({ workspace }: { workspace: Workspace }) {
               type="button"
               role="tab"
               aria-selected={current === value}
-              className={current === value ? buttonStyles.outline : buttonStyles.ghost}
+              className={tabStyle(current === value)}
               onClick={() => setTab(value)}
             >
               {label}
@@ -200,7 +207,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
       </div>
       <div className="mt-4">
         {overview.isPending ? (
-          <Loading className="border-border h-32 rounded-lg border" />
+          <Loading className="border-border bg-card h-32 rounded-xl border" />
         ) : overview.isLoadingError ? (
           <LoadError what="vault access" onRetry={() => void overview.refetch()} />
         ) : overview.data.grants.length === 0 ? (
@@ -212,7 +219,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
         ) : (
           <>
             <ul
-              className="border-border divide-border-subtle divide-y rounded-lg border"
+              className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
               aria-label="Grants"
             >
               {overview.data.grants.map((g) => (
@@ -277,19 +284,24 @@ function GrantRow({ grant, groups }: { grant: GrantOverview; groups: string[] })
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-      <span className="min-w-0 flex-1 basis-64">
-        <span className="text-foreground block truncate text-[14px]">
-          {name} ·{" "}
-          <Link href={`/vaults/${grant.vaultId}`} className="text-sage underline">
-            {grant.vaultName}
-          </Link>
-        </span>
-        <span className="text-faint block truncate text-[13px]">
+      <div className="min-w-0 flex-1 basis-64">
+        <Person
+          name={grant.fullName}
+          email={grant.email}
+          marks={
+            <Link
+              href={`/vaults/${grant.vaultId}`}
+              className="text-sage shrink-0 text-[14px] underline underline-offset-4 hover:no-underline"
+            >
+              {grant.vaultName}
+            </Link>
+          }
+        >
           {shownEmail(grant.email)} · {grant.role} · granted by {grant.grantedByEmail || "someone"}{" "}
           {formatDate(grant.grantedAt)}
           {grant.accessRequestId ? " · by request" : ""}
-        </span>
-      </span>
+        </Person>
+      </div>
       <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
         {grant.expiresAt ? accessEndsLabel(grant.expiresAt, now) : "Permanent"}
       </span>
@@ -342,15 +354,15 @@ function MyAccessList() {
       </h2>
       <div className="mt-3">
         {mine.isPending ? (
-          <Loading className="border-border h-24 rounded-lg border" />
+          <Loading className="border-border bg-card h-24 rounded-xl border" />
         ) : mine.isLoadingError ? (
           <LoadError what="your access" onRetry={() => void mine.refetch()} />
         ) : mine.data.fullAccess ? (
-          <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-[13.5px]">
             Your role opens every vault in this workspace.
           </p>
         ) : mine.data.grants.length === 0 ? (
-          <p className="text-muted-foreground border-border rounded-lg border px-5 py-6 text-[13.5px]">
+          <p className="text-muted-foreground border-border bg-card rounded-xl border px-5 py-6 text-[13.5px]">
             You haven&rsquo;t been granted any vaults yet. Any locked vault shows a{" "}
             <Link href="/vaults" className="text-sage underline">
               Request access
@@ -359,7 +371,7 @@ function MyAccessList() {
           </p>
         ) : (
           <ul
-            className="border-border divide-border-subtle divide-y rounded-lg border"
+            className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
             aria-label="Vaults you can open"
           >
             {openVaults(mine.data.grants).map((g) => (

@@ -34,7 +34,7 @@ const registerSchema = z
 type RegisterForm = z.infer<typeof registerSchema>;
 
 const inputClass =
-  "font-mono tabular-nums mt-2 w-full rounded-lg border border-border-subtle bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage disabled:cursor-not-allowed disabled:opacity-50";
+  "mt-2 w-full rounded-lg border border-field bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +120,7 @@ export default function SignupPage() {
         <div>
           <div
             role="status"
-            className="bg-card border-border-subtle rounded-lg border px-6 py-10 text-center sm:px-8"
+            className="bg-card border-border rounded-xl border px-6 py-10 text-center sm:px-8"
           >
             <p className="microcap text-sage mx-auto">account created</p>
             <h1 className="text-foreground mt-6 text-2xl font-semibold tracking-[-0.02em]">
@@ -146,7 +146,7 @@ export default function SignupPage() {
     return (
       <div>
         <div>
-          <div className="bg-card border-border-subtle rounded-lg border px-6 py-10 text-center sm:px-8">
+          <div className="bg-card border-border rounded-xl border px-6 py-10 text-center sm:px-8">
             <h1 className="text-foreground text-2xl font-semibold tracking-[-0.02em]">
               Sign-up is closed
             </h1>
@@ -182,7 +182,7 @@ export default function SignupPage() {
     <div>
       {/* The opened sheet */}
       <div>
-        <div className="bg-card border-border-subtle rounded-lg border px-6 py-8 sm:px-8">
+        <div className="bg-card border-border rounded-xl border px-6 py-8 sm:px-8">
           {/* Brand + header */}
           <div className="mb-8">
             <Link
@@ -211,10 +211,7 @@ export default function SignupPage() {
           {/* Correction ink — a retryable error is a correction, not a
  record; red print on cream, never the irreversible stamp */}
           {error && (
-            <p
-              role="alert"
-              className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
-            >
+            <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
               {error}
             </p>
           )}
@@ -223,7 +220,9 @@ export default function SignupPage() {
           <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label htmlFor="fullName">
-                <span className="microcap block">Full name</span>
+                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                  Full name
+                </span>
               </label>
               <input
                 id="fullName"
@@ -237,10 +236,7 @@ export default function SignupPage() {
                 placeholder="Jane Doe"
               />
               {errors.fullName && (
-                <p
-                  id="fullName-error"
-                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
-                >
+                <p id="fullName-error" className="text-error mt-1.5 text-[13px]">
                   {errors.fullName.message}
                 </p>
               )}
@@ -248,7 +244,9 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="email">
-                <span className="microcap block">Email</span>
+                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                  Email
+                </span>
               </label>
               <input
                 id="email"
@@ -262,10 +260,7 @@ export default function SignupPage() {
                 placeholder="you@example.com"
               />
               {errors.email && (
-                <p
-                  id="email-error"
-                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
-                >
+                <p id="email-error" className="text-error mt-1.5 text-[13px]">
                   {errors.email.message}
                 </p>
               )}
@@ -273,7 +268,9 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="password">
-                <span className="microcap block">Password</span>
+                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                  Password
+                </span>
               </label>
               <div className="relative">
                 <input
@@ -305,10 +302,7 @@ export default function SignupPage() {
                 Stored only as a hash: nobody can read it back, admins included.
               </p>
               {errors.password && (
-                <p
-                  id="password-error"
-                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
-                >
+                <p id="password-error" className="text-error mt-1.5 text-[13px]">
                   {errors.password.message}
                 </p>
               )}
@@ -329,7 +323,9 @@ export default function SignupPage() {
 
             <div>
               <label htmlFor="confirmPassword">
-                <span className="microcap block">Confirm password</span>
+                <span className="text-foreground block text-[13px] leading-snug font-medium">
+                  Confirm password
+                </span>
               </label>
               <div className="relative">
                 <input
@@ -358,10 +354,7 @@ export default function SignupPage() {
                 </button>
               </div>
               {errors.confirmPassword && (
-                <p
-                  id="confirmPassword-error"
-                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
-                >
+                <p id="confirmPassword-error" className="text-error mt-1.5 text-[13px]">
                   {errors.confirmPassword.message}
                 </p>
               )}

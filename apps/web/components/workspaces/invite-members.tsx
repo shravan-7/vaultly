@@ -119,7 +119,7 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
   };
 
   return (
-    <section aria-labelledby="invite-heading" className="border-border rounded-sm border">
+    <section aria-labelledby="invite-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
         <h2 id="invite-heading" className="text-foreground text-[15px] font-semibold">
           Invite people

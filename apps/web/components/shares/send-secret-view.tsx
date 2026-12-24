@@ -78,7 +78,7 @@ export function SendSecretView({ token }: { token: string }) {
         />
       )}
       {(phase.kind === "gone" || phase.kind === "sent") && (
-        <div role="status" className="border-border rounded-lg border p-8 text-center">
+        <div role="status" className="border-border bg-card rounded-xl border p-8 text-center">
           <h1 className="text-foreground text-xl font-semibold">
             {phase.kind === "sent" ? "Sent" : phase.title}
           </h1>
@@ -150,7 +150,7 @@ function SendForm({
         who&apos;s asking.
       </p>
       <form
-        className="border-border mt-6 space-y-5 rounded-lg border p-6"
+        className="border-border bg-card mt-6 space-y-5 rounded-xl border p-6"
         noValidate
         onSubmit={handleSubmit(onSubmit)}
       >

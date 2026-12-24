@@ -45,7 +45,7 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="border-border rounded-sm border">
+    <section aria-labelledby={id} className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
         <h2 id={id} className="text-foreground text-[15px] font-semibold">
           {title}

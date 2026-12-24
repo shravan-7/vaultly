@@ -44,7 +44,7 @@ export function ActiveSessions() {
   };
 
   return (
-    <section aria-labelledby="sessions-heading" className="border-border rounded-sm border">
+    <section aria-labelledby="sessions-heading" className="border-border bg-card rounded-xl border">
       <header className="border-border flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
         <div>
           <h2 id="sessions-heading" className="text-foreground text-[15px] font-semibold">

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, Plus, Settings2 } from "lucide-react";
-import { EmptyState, LoadError, PageHeader, buttonStyles } from "@/components/app";
+import { EmptyState, LoadError, PageHeader, buttonStyles, Mark } from "@/components/app";
 import { useCurrentWorkspace } from "@/lib/workspace/hooks";
 import { useWorkspaceStore } from "@/lib/workspace/store";
 import { formatDate } from "@/lib/format";
@@ -39,7 +39,7 @@ export function WorkspacesView() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Workspaces"
         description="Each workspace keeps its own vaults and secrets. Requests act in the current one."
@@ -59,12 +59,12 @@ export function WorkspacesView() {
             action={newButton}
           />
         ) : (
-          <div className="border-border rounded-sm border">
+          <div className="border-border bg-card rounded-xl border">
             {/* On a phone each row is a card. The roles are spelled out because
                 a table that isn't displayed as one loses them. */}
             <table role="table" className="block w-full text-left sm:table">
               <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
-                <tr role="row" className="border-border bg-panel border-b">
+                <tr role="row" className="border-border border-b">
                   <th role="columnheader" scope="col" className="microcap px-4 py-3 font-normal">
                     Workspace
                   </th>
@@ -105,11 +105,7 @@ export function WorkspacesView() {
                           <span className="text-foreground truncate text-[14px] font-medium">
                             {ws.name}
                           </span>
-                          {isCurrent && (
-                            <span className="border-sage-line text-sage rounded-sm border px-1.5 py-0.5 font-mono text-[12px] tracking-[0.14em] uppercase tabular-nums">
-                              current
-                            </span>
-                          )}
+                          {isCurrent && <Mark tone="sage">current</Mark>}
                         </div>
                         <span className="text-faint mt-0.5 block font-mono text-[13px] tabular-nums">
                           {ws.slug}
@@ -201,7 +197,7 @@ function DeletedWorkspaces() {
 
 function WorkspaceRowsSkeleton() {
   return (
-    <div className="border-border rounded-sm border" aria-busy="true" aria-label="Loading">
+    <div className="border-border bg-card rounded-xl border" aria-busy="true" aria-label="Loading">
       {[0, 1, 2].map((i) => (
         <div
           key={i}

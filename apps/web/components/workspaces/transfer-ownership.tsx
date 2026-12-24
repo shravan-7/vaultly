@@ -33,7 +33,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
   const target = list.find((m) => m.userId === targetId) ?? list[0];
 
   return (
-    <section aria-labelledby="ws-transfer" className="border-border rounded-sm border">
+    <section aria-labelledby="ws-transfer" className="border-border bg-card rounded-xl border">
       <header className="border-border border-b px-5 py-4">
         <h2 id="ws-transfer" className="text-foreground text-[15px] font-semibold">
           Transfer ownership

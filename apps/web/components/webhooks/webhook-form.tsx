@@ -3,7 +3,13 @@
 import { useController, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
+import {
+  buttonStyles,
+  fieldErrorStyles,
+  codeFieldStyles,
+  fieldStyles,
+  labelStyles,
+} from "@/components/app";
 import { actionLabel } from "@/components/audit/describe";
 import { getErrorField, getErrorMessage } from "@/lib/api-errors";
 import { AUDIT_ACTIONS } from "@/types";
@@ -135,7 +141,7 @@ export function WebhookForm({
           aria-invalid={errors.url ? true : undefined}
           aria-describedby={errors.url ? "webhook-url-error" : undefined}
           {...register("url")}
-          className={`${fieldStyles} mt-2 font-mono text-[13px]`}
+          className={`${codeFieldStyles} mt-2`}
         />
         {errors.url && (
           <p id="webhook-url-error" role="alert" className={fieldErrorStyles}>
@@ -187,7 +193,7 @@ function EventPicker({
   return (
     <fieldset aria-describedby={error ? "webhook-events-error" : undefined}>
       <legend className={labelStyles}>Events</legend>
-      <div className="border-border mt-2 max-h-64 space-y-4 overflow-y-auto rounded-sm border p-4">
+      <div className="border-border bg-card mt-2 max-h-64 space-y-4 overflow-y-auto rounded-xl border p-4">
         {AUDIT_ACTIONS.map(({ group, actions }) => {
           const count = actions.filter((a) => chosen.has(a)).length;
           return (

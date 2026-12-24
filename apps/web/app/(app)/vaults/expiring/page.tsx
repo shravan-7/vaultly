@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { ExpiringView } from "@/components/secrets/expiring-view";
 
@@ -7,5 +8,10 @@ export const metadata: Metadata = {
 };
 
 export default function ExpiringPage() {
-  return <ExpiringView />;
+  // Suspense: the view reads its status from the URL.
+  return (
+    <Suspense>
+      <ExpiringView />
+    </Suspense>
+  );
 }

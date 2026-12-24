@@ -3,7 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { HeartPulse } from "lucide-react";
-import { EmptyState, LoadError, PageHeader, buttonStyles } from "@/components/app";
+import {
+  EmptyState,
+  LoadError,
+  PageHeader,
+  buttonStyles,
+  tabBar,
+  tabStyle,
+} from "@/components/app";
 import { Loading } from "@/components/app/loading";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { formatDate, relativeDays } from "@/lib/format";
@@ -32,7 +39,7 @@ const PAGE = 50;
  */
 export function HealthView() {
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Health"
         description="Secrets worth changing, from every vault you can open. Change the value where it's used, then here."
@@ -60,7 +67,7 @@ function HealthList() {
     );
   }
   if (query.isPending) {
-    return <Loading className="border-border mt-6 h-40 rounded-lg border" />;
+    return <Loading className="border-border bg-card mt-6 h-40 rounded-xl border" />;
   }
   if (query.isLoadingError) {
     return (
@@ -90,11 +97,11 @@ function HealthList() {
         />
       ) : (
         <>
-          <div role="group" aria-label="Which" className="flex flex-wrap gap-2">
+          <div role="group" aria-label="Which" className={tabBar}>
             <button
               type="button"
               aria-pressed={!picked}
-              className={picked ? buttonStyles.ghost : buttonStyles.outline}
+              className={tabStyle(!picked)}
               onClick={() => setOnly(null)}
             >
               All ({secrets.length})
@@ -106,7 +113,7 @@ function HealthList() {
                   key={p.value}
                   type="button"
                   aria-pressed={picked?.value === p.value}
-                  className={picked?.value === p.value ? buttonStyles.outline : buttonStyles.ghost}
+                  className={tabStyle(picked?.value === p.value)}
                   onClick={() => setOnly(p.value)}
                 >
                   {p.label} ({p.n})
@@ -115,7 +122,7 @@ function HealthList() {
           </div>
           <ul
             aria-label="Secrets worth changing"
-            className="border-border divide-border-subtle divide-y rounded-lg border"
+            className="border-border bg-card divide-border-subtle divide-y rounded-xl border"
           >
             {rows.slice(0, shown).map((s) => (
               <li

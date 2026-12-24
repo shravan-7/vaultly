@@ -112,7 +112,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
 
       <section
         aria-labelledby="webhook-state"
-        className="border-border space-y-4 rounded-sm border p-5"
+        className="border-border bg-card space-y-4 rounded-xl border p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -288,7 +288,10 @@ const eventName = (event: string) => (event === "webhook.test" ? "Test" : action
 
 function Deliveries({ webhook }: { webhook: WebhookDetail }) {
   return (
-    <section aria-labelledby="webhook-deliveries" className="border-border rounded-sm border">
+    <section
+      aria-labelledby="webhook-deliveries"
+      className="border-border bg-card rounded-xl border"
+    >
       <header className="border-border border-b px-5 py-4">
         <h3 id="webhook-deliveries" className="text-foreground text-[15px] font-semibold">
           Deliveries

@@ -25,7 +25,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
-    <div className="border-border flex flex-col items-center rounded-lg border px-6 py-14 text-center">
+    <div className="border-border bg-card flex flex-col items-center rounded-xl border px-6 py-14 text-center">
       <Heading className="text-foreground flex items-center gap-2.5 text-[17px] font-semibold tracking-[-0.01em]">
         <Icon size={17} strokeWidth={1.75} aria-hidden="true" className="text-faint" />
         {title}

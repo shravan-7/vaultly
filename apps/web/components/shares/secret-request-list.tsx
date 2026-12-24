@@ -36,7 +36,7 @@ export function SecretRequestList() {
       </p>
       <ul
         aria-labelledby="asked-for"
-        className="border-border divide-border-subtle mt-4 divide-y rounded-lg border"
+        className="border-border bg-card divide-border-subtle mt-4 divide-y rounded-xl border"
       >
         {requests.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">

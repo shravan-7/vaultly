@@ -114,7 +114,7 @@ export function PublicShareView({ token }: { token: string }) {
       )}
 
       {phase.kind === "gone" && (
-        <div className="bg-background border-border rounded-sm border p-8 text-center">
+        <div className="bg-card border-border rounded-xl border p-8 text-center">
           <h1 className="text-foreground text-xl font-semibold">{phase.title}</h1>
           <p className="text-muted-foreground mt-2 text-[14px]">{phase.message}</p>
         </div>
@@ -192,7 +192,7 @@ function ShareBody({
           />
         ) : (
           <form
-            className="border-border rounded-lg border p-6"
+            className="border-border bg-card rounded-xl border p-6"
             onSubmit={(event) => {
               event.preventDefault();
               onOpen();

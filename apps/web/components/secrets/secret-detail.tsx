@@ -351,12 +351,14 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
           <dt className="sr-only">Type</dt>
           <dd className="text-foreground">{spec.label}</dd>
         </div>
-        <div className="flex items-center gap-2">
-          <dt className="sr-only">Environment</dt>
-          <dd>
-            <EnvBadge env={secret.environmentTag} />
-          </dd>
-        </div>
+        {secret.environmentTag !== "other" && (
+          <div className="flex items-center gap-2">
+            <dt className="sr-only">Environment</dt>
+            <dd>
+              <EnvBadge env={secret.environmentTag} />
+            </dd>
+          </div>
+        )}
         <StatusBadge status={secret.status} />
         <div className="flex gap-1.5">
           <dt>version</dt>

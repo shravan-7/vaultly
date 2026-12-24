@@ -14,7 +14,7 @@ import type { PasswordStrength } from "@/lib/auth/password-policy";
  */
 
 export const authInputClass =
-  "font-mono tabular-nums mt-2 w-full rounded-lg border border-border-subtle bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage disabled:cursor-not-allowed disabled:opacity-50";
+  "mt-2 w-full rounded-lg border border-field bg-card px-3 py-2.5 text-[13px] text-foreground transition-colors placeholder:text-faint focus:border-sage disabled:cursor-not-allowed disabled:opacity-50";
 
 export const authLinkClass =
   "decoration-sage-wash text-sage hover:text-foreground underline underline-offset-[4px] transition-colors";
@@ -33,7 +33,7 @@ interface AuthSheetProps {
 
 export function AuthSheet({ title, subtitle, error, children, footer }: AuthSheetProps) {
   return (
-    <div className="bg-card border-border-subtle rounded-lg border px-6 py-8 sm:px-8">
+    <div className="bg-card border-border rounded-xl border px-6 py-8 sm:px-8">
       <div className="mb-8">
         <Link
           href="/"
@@ -44,16 +44,11 @@ export function AuthSheet({ title, subtitle, error, children, footer }: AuthShee
         </Link>
         <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
         {subtitle && (
-          <p className="text-muted-foreground mt-2 font-mono text-[13px] leading-relaxed tabular-nums">
-            {subtitle}
-          </p>
+          <p className="text-muted-foreground mt-2 text-[13px] leading-relaxed">{subtitle}</p>
         )}
       </div>
       {error && (
-        <p
-          role="alert"
-          className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
-        >
+        <p role="alert" className="text-error mb-6 text-[13px] leading-relaxed">
           {error}
         </p>
       )}
@@ -82,11 +77,11 @@ export function AuthField({
   return (
     <div>
       <label htmlFor={id}>
-        <span className="microcap block">{label}</span>
+        <span className="text-foreground block text-[13px] leading-snug font-medium">{label}</span>
       </label>
       {children}
       {error && (
-        <p id={`${id}-error`} className="text-error mt-1.5 font-mono text-[13px] tabular-nums">
+        <p id={`${id}-error`} className="text-error mt-1.5 text-[13px]">
           {error}
         </p>
       )}
