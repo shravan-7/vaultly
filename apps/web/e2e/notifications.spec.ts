@@ -44,7 +44,8 @@ test("accept an invitation from the bell, then read about a role change", async 
   const id = await userId(request, invitee);
   const changed = await request.patch(`${API_BASE}/workspaces/${ws}/members/${id}/role`, {
     data: { role: "member" },
-    headers,
+    // A new token: the first may have run out by now.
+    headers: { Authorization: `Bearer ${await apiToken(request, owner)}` },
   });
   expect(changed.status(), await changed.text()).toBe(200);
   await page.reload();
