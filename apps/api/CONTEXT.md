@@ -42,7 +42,9 @@ The API service (`apps/api/`) is a Go backend (version in `go.mod`) that provide
 
 ### Access Control
 
-**Vault Membership** — Controls which users can access which vaults. Supports TTL for time-limited grants.
+**Vault Membership** — Controls which users can access which vaults. Supports TTL for time-limited grants. A person can hold one of their own and one through each group.
+
+**Group** — People who get the same vaults (ADR-090).
 
 **Access Request** — A request by a member to access a vault they're not a member of. Admins can approve (optionally with TTL) or reject.
 

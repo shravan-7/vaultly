@@ -64,7 +64,7 @@ func TestChatPhrases_CoverEveryAction(t *testing.T) {
 		if !assert.True(t, ok, action) {
 			continue
 		}
-		for _, r := range fillPhrase(phrase, "x", map[string]any{"email": "x", "from": "x", "to": "x", "role": "x", "toEmail": "x"}) {
+		for _, r := range fillPhrase(phrase, "x", map[string]any{"email": "x", "from": "x", "to": "x", "role": "x", "toEmail": "x", "vaultName": "x"}) {
 			assert.NotContains(t, r.Text, "unnamed", action)
 			assert.NotContains(t, r.Text, "{", action)
 		}

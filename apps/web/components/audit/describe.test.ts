@@ -64,6 +64,26 @@ describe("service account entries (Slice 8.1)", () => {
   });
 });
 
+describe("group entries (ADR-090)", () => {
+  const group = (action: string, metadata: Record<string, unknown> = {}) =>
+    entry(action, metadata, { resourceType: "group", resourceId: "g1", resourceLabel: "Backend" });
+
+  it("describes each action from its metadata", () => {
+    expect(describeEntry(group("group.member_added", { email: "a@b.c" }))).toBe("added a@b.c");
+    expect(
+      describeEntry(group("group.vault_removed", { vaultName: "Prod", revokedShareLinks: 2 })),
+    ).toBe("closed the vault “Prod” to it · 2 share links revoked");
+    expect(describeEntry(group("group.deleted", { members: 1, revokedShareLinks: 0 }))).toBe(
+      "1 person was in it",
+    );
+  });
+
+  it("links to the group unless it was deleted", () => {
+    expect(resourceHref(group("group.renamed"))).toBe("/settings/groups/g1");
+    expect(resourceHref(group("group.deleted"))).toBeNull();
+  });
+});
+
 describe("actionLabel", () => {
   it("says a code in words", () => {
     expect(actionLabel("vault.access_granted")).toBe("Vault access granted");

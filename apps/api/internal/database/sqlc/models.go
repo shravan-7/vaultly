@@ -380,6 +380,29 @@ type EmailVerificationToken struct {
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
+type Group struct {
+	ID          pgtype.UUID        `json:"id"`
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Name        string             `json:"name"`
+	CreatedBy   pgtype.UUID        `json:"created_by"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	DeletedAt   pgtype.Timestamptz `json:"deleted_at"`
+}
+
+type GroupMember struct {
+	GroupID   pgtype.UUID        `json:"group_id"`
+	UserID    pgtype.UUID        `json:"user_id"`
+	AddedBy   pgtype.UUID        `json:"added_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+type GroupVault struct {
+	GroupID   pgtype.UUID        `json:"group_id"`
+	VaultID   pgtype.UUID        `json:"vault_id"`
+	AddedBy   pgtype.UUID        `json:"added_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type InstanceAuditLog struct {
 	ID           pgtype.UUID        `json:"id"`
 	ActorLabel   string             `json:"actor_label"`
@@ -640,6 +663,7 @@ type VaultMembership struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	AccessRequestID pgtype.UUID        `json:"access_request_id"`
 	WarnedAt        pgtype.Timestamptz `json:"warned_at"`
+	GroupID         pgtype.UUID        `json:"group_id"`
 }
 
 type Webhook struct {

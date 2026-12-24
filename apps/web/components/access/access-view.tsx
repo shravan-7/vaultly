@@ -27,6 +27,8 @@ import { can } from "@/lib/workspace/permissions";
 import { vaultAccessService, type GrantFilters, type GrantOverview } from "@/services/vault-access";
 import type { Workspace } from "@/types";
 import { Loading } from "@/components/app/loading";
+import { ThroughGroup } from "@/components/groups/through-group";
+import { openVaults, revokedText } from "@/lib/access/grants";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
@@ -214,7 +216,15 @@ function Overview({ workspace }: { workspace: Workspace }) {
               aria-label="Grants"
             >
               {overview.data.grants.map((g) => (
-                <GrantRow key={`${g.vaultId}:${g.userId}`} grant={g} />
+                <GrantRow
+                  key={`${g.vaultId}:${g.userId}:${g.group?.id ?? ""}`}
+                  grant={g}
+                  groups={overview.data.grants.flatMap((o) =>
+                    o.group && o.vaultId === g.vaultId && o.userId === g.userId
+                      ? [o.group.name]
+                      : [],
+                  )}
+                />
               ))}
             </ul>
             {pages > 1 && (
@@ -247,7 +257,8 @@ function Overview({ workspace }: { workspace: Workspace }) {
   );
 }
 
-function GrantRow({ grant }: { grant: GrantOverview }) {
+/** groups are those that open the same vault to the same person. */
+function GrantRow({ grant, groups }: { grant: GrantOverview; groups: string[] }) {
   const now = useNow();
   const revoke = useRevokeVaultAccess(grant.vaultId);
   const [revoking, setRevoking] = useState(false);
@@ -258,10 +269,7 @@ function GrantRow({ grant }: { grant: GrantOverview }) {
   const onRevoke = async () => {
     try {
       await revoke.mutateAsync(grant.userId);
-      toast.success(
-        "Access revoked",
-        `${name} can no longer open ${grant.vaultName}. Their share links into it were revoked.`,
-      );
+      toast.success("Access revoked", revokedText(name, grant.vaultName, groups));
     } catch (err) {
       toast.error("Couldn't revoke access", getErrorMessage(err));
     }
@@ -285,22 +293,28 @@ function GrantRow({ grant }: { grant: GrantOverview }) {
       <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
         {grant.expiresAt ? accessEndsLabel(grant.expiresAt, now) : "Permanent"}
       </span>
-      <button
-        type="button"
-        className={buttonStyles.ghost}
-        onClick={() => setExtending(true)}
-        aria-label={`Extend ${name}'s access to ${grant.vaultName}`}
-      >
-        Extend
-      </button>
-      <button
-        type="button"
-        className={buttonStyles.ghost}
-        onClick={() => setRevoking(true)}
-        aria-label={`Revoke ${name}'s access to ${grant.vaultName}`}
-      >
-        Revoke
-      </button>
+      {grant.group ? (
+        <ThroughGroup group={grant.group} />
+      ) : (
+        <>
+          <button
+            type="button"
+            className={buttonStyles.ghost}
+            onClick={() => setExtending(true)}
+            aria-label={`Extend ${name}'s access to ${grant.vaultName}`}
+          >
+            Extend
+          </button>
+          <button
+            type="button"
+            className={buttonStyles.ghost}
+            onClick={() => setRevoking(true)}
+            aria-label={`Revoke ${name}'s access to ${grant.vaultName}`}
+          >
+            Revoke
+          </button>
+        </>
+      )}
       <ChangeAccessDialog
         grant={extending ? grant : null}
         onClose={() => setExtending(false)}
@@ -310,7 +324,7 @@ function GrantRow({ grant }: { grant: GrantOverview }) {
         open={revoking}
         onOpenChange={setRevoking}
         title={`Revoke ${name}'s access to ${grant.vaultName}?`}
-        description="They won't be able to open the vault, and the share links they made into it stop working."
+        description="They won't be able to open the vault, and the share links they made into it stop working, unless a group they're in opens it."
         confirmLabel="Revoke access"
         onConfirm={onRevoke}
       />
@@ -348,7 +362,7 @@ function MyAccessList() {
             className="border-border divide-border-subtle divide-y rounded-lg border"
             aria-label="Vaults you can open"
           >
-            {mine.data.grants.map((g) => (
+            {openVaults(mine.data.grants).map((g) => (
               <li key={g.vaultId} className="flex flex-wrap items-center gap-x-4 px-5 py-3">
                 <Link
                   href={`/vaults/${g.vaultId}`}
@@ -356,6 +370,9 @@ function MyAccessList() {
                 >
                   {g.vaultName}
                 </Link>
+                {g.groups.length > 0 && (
+                  <span className="text-faint text-[13px]">Through {g.groups.join(", ")}</span>
+                )}
                 <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
                   {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
                 </span>

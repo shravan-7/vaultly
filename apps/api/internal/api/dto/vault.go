@@ -63,6 +63,15 @@ type VaultGrantResponse struct {
 	GrantedBy      string  `json:"grantedBy"`
 	GrantedByEmail string  `json:"grantedByEmail"`
 	GrantedAt      string  `json:"grantedAt"`
+	// Group is the group the grant came through (ADR-090), null for the
+	// person's own.
+	Group *GrantGroupResponse `json:"group"`
+}
+
+// GrantGroupResponse names the group a grant came through.
+type GrantGroupResponse struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // GrantOverviewResponse is one live grant in the access overview (Slice

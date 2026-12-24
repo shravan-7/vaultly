@@ -130,7 +130,9 @@ func TestVaultAccess_GrantAndRevoke(t *testing.T) {
 	require.NoError(t, f.svc.Revoke(f.as(service.RoleOwner), f.ws, f.vault, member))
 	vault := f.vault
 	// Granting ends any dormant links first; revoking ends the live ones.
-	assert.Equal(t, []service.ShareRevokeFilter{{VaultID: &vault}, {VaultID: &vault}}, f.links.filters,
+	assert.Equal(t, []service.ShareRevokeFilter{
+		{VaultID: &vault, LostAccessOnly: true}, {VaultID: &vault, LostAccessOnly: true},
+	}, f.links.filters,
 		"their links into the vault go too")
 	require.ErrorIs(t, f.svc.Revoke(f.as(service.RoleOwner), f.ws, f.vault, member), service.ErrVaultGrantNotFound)
 

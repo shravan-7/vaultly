@@ -469,10 +469,10 @@ CREATE TABLE vault_memberships (
         CHECK (revoked_at IS NULL OR revoked_at >= created_at)
 );
 
--- One unrevoked grant per person per vault.
+-- One unrevoked grant of their own per person per vault (as of 000060).
 CREATE UNIQUE INDEX vault_memberships_live_idx
     ON vault_memberships (vault_id, user_id)
-    WHERE revoked_at IS NULL;
+    WHERE revoked_at IS NULL AND group_id IS NULL;
 
 CREATE INDEX vault_memberships_user_idx
     ON vault_memberships (workspace_id, user_id)
@@ -501,7 +501,7 @@ LANGUAGE sql STABLE AS $$
 $$;
 ```
 
-**Guard trigger:** a grant's identity (workspace, vault, user, granter, creation time) never changes. Only `expires_at` and `revoked_at` move, and a revoked grant is final.
+**Guard trigger:** a grant's identity (workspace, vault, user, granter, group, creation time) never changes. Only `expires_at` and `revoked_at` move, and a revoked grant is final.
 
 **Expiry job (Slice 3.3, ADR-046):** migration 000022 adds `warned_at TIMESTAMPTZ`, when the "access ends soon" email was claimed (at most one per grant; changing the expiry clears it), and an index for the job:
 
@@ -512,6 +512,49 @@ ALTER TABLE vault_memberships ADD COLUMN warned_at TIMESTAMPTZ;
 CREATE INDEX vault_memberships_expiry_idx
     ON vault_memberships (expires_at)
     WHERE revoked_at IS NULL AND expires_at IS NOT NULL;
+```
+
+### 4.8b groups, group_members, group_vaults
+
+People who get the same vaults (ADR-090). What a group gives is a `vault_memberships` row per person and vault, with its `group_id`, so `can_open_vault` needs no change. A deleted group's row stays, for the grants that name it; its people and vaults go.
+
+```sql
+-- 000060_groups.up.sql
+CREATE TABLE groups (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id UUID        NOT NULL REFERENCES workspaces (id),
+    name         TEXT        NOT NULL,       -- 1 to 64 characters
+    created_by   UUID        NOT NULL REFERENCES users (id),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at   TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX groups_name_idx ON groups (workspace_id, lower(name)) WHERE deleted_at IS NULL;
+
+CREATE TABLE group_members (
+    group_id   UUID        NOT NULL REFERENCES groups (id),
+    user_id    UUID        NOT NULL REFERENCES users (id),
+    added_by   UUID        NOT NULL REFERENCES users (id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (group_id, user_id)
+);
+
+CREATE TABLE group_vaults (
+    group_id   UUID        NOT NULL REFERENCES groups (id),
+    vault_id   UUID        NOT NULL REFERENCES vaults (id) ON DELETE CASCADE,
+    added_by   UUID        NOT NULL REFERENCES users (id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (group_id, vault_id)
+);
+
+ALTER TABLE vault_memberships ADD COLUMN group_id UUID REFERENCES groups (id);
+-- One unrevoked grant per person and vault for each group that gives it.
+CREATE UNIQUE INDEX vault_memberships_group_idx
+    ON vault_memberships (group_id, vault_id, user_id)
+    WHERE revoked_at IS NULL AND group_id IS NOT NULL;
+-- can_open_vault's lookup, for grants of either kind.
+CREATE INDEX vault_memberships_open_idx
+    ON vault_memberships (vault_id, user_id)
+    WHERE revoked_at IS NULL;
 ```
 
 The job locks due grants with `FOR UPDATE SKIP LOCKED`, so overlapping runs never handle a grant twice. It sets `revoked_at` and moves the request named by `access_request_id` to `expired`.
@@ -1107,8 +1150,10 @@ never built; plans were dropped by ADR-056.
 | workspace_invites     | `workspace_invites_token_hash_idx`       | `token_hash`                                         | Unique | Invite acceptance      |
 | vaults                | `vaults_name_workspace_unique_idx`       | `workspace_id, name` WHERE active                    | Unique | Name uniqueness        |
 | vaults                | `vaults_workspace_id_idx`                | `workspace_id`                                       | B-tree | Vault list             |
-| vault_memberships     | `vault_memberships_live_idx`             | `vault_id, user_id` WHERE unrevoked                  | Unique | One grant per user     |
+| vault_memberships     | `vault_memberships_live_idx`             | `vault_id, user_id` WHERE unrevoked, no group        | Unique | One own grant per user |
 | vault_memberships     | `vault_memberships_user_idx`             | `workspace_id, user_id` WHERE unrevoked              | B-tree | A person's grants      |
+| vault_memberships     | `vault_memberships_open_idx`             | `vault_id, user_id` WHERE unrevoked                  | B-tree | Who can open a vault   |
+| groups                | `groups_name_idx`                        | `workspace_id, lower(name)` WHERE not deleted        | Unique | One name per workspace |
 | secrets               | `secrets_vault_id_idx`                   | `vault_id`                                           | B-tree | Secret list            |
 | secrets               | `secrets_workspace_id_idx`               | `workspace_id`                                       | B-tree | Tenant scoping         |
 | secrets               | `secrets_expires_at_idx`                 | `expires_at` WHERE active                            | B-tree | Expiry cron            |

@@ -31,7 +31,7 @@ var (
 
 // Vault limits, mirrored by the table's CHECK constraints.
 const (
-	VaultNameMaxLen        = 64
+	VaultNameMaxLen        = nameMaxLen
 	VaultDescriptionMaxLen = 500
 	// DefaultVaultColor is the indigo badge used when none is chosen.
 	DefaultVaultColor = "#6366f1"
@@ -343,18 +343,21 @@ func (s *VaultService) Restore(ctx context.Context, workspaceID, id, userID uuid
 }
 
 func normalizeVaultName(name string) (string, error) {
-	name, ok := normalizeName(name, VaultNameMaxLen)
+	name, ok := normalizeName(name)
 	if !ok {
 		return "", ErrInvalidVaultName
 	}
 	return name, nil
 }
 
+// nameMaxLen is how long the name of a workspace, vault or group can be.
+const nameMaxLen = 64
+
 // normalizeName trims a user-chosen name and reports whether it is 1 to
-// maxLen characters with no control characters (so it stays on one line).
-func normalizeName(name string, maxLen int) (string, bool) {
+// nameMaxLen characters with no control characters (so it stays on one line).
+func normalizeName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
-	if name == "" || utf8.RuneCountInString(name) > maxLen || hasControl(name) {
+	if name == "" || utf8.RuneCountInString(name) > nameMaxLen || hasControl(name) {
 		return "", false
 	}
 	return name, true

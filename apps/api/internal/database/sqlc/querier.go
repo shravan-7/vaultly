@@ -15,6 +15,8 @@ type Querier interface {
 	// unexpired invite, and only with its current token (a resend replaces it,
 	// so a link read just before the resend can't still win).
 	AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error)
+	AddGroupMember(ctx context.Context, arg AddGroupMemberParams) (int64, error)
+	AddGroupVault(ctx context.Context, arg AddGroupVaultParams) (int64, error)
 	// The vaults an invite opens (ADR-087): live ones of its workspace only.
 	AddInviteVaults(ctx context.Context, arg AddInviteVaultsParams) (int64, error)
 	// Workspace memberships (Slice 2.3, ADR-041). Live memberships have
@@ -60,6 +62,7 @@ type Querier interface {
 	// due again when it runs out.
 	ClaimWebhookDeliveries(ctx context.Context, arg ClaimWebhookDeliveriesParams) ([]ClaimWebhookDeliveriesRow, error)
 	ClearEmailCodeFailures(ctx context.Context, id pgtype.UUID) error
+	ClearGroup(ctx context.Context, groupID pgtype.UUID) error
 	ClearWebhookFailing(ctx context.Context, id pgtype.UUID) error
 	// Atomically spends one view of a usable link and returns the new count and
 	// when the view happened (also the history row's time).
@@ -104,6 +107,12 @@ type Querier interface {
 	CreateBackupCode(ctx context.Context, arg CreateBackupCodeParams) error
 	CreateEmailChangeToken(ctx context.Context, arg CreateEmailChangeTokenParams) error
 	CreateEmailVerificationToken(ctx context.Context, arg CreateEmailVerificationTokenParams) (EmailVerificationToken, error)
+	// Groups (ADR-090). A group's access is each person's own grant with its
+	// group_id. Locks go member, group, group_members, grants, share links.
+	CreateGroup(ctx context.Context, arg CreateGroupParams) (Group, error)
+	// The grants the group gives and doesn't yet: to everyone in it or to one, for
+	// all its vaults or one. Vaults in the trash too, for when they're restored.
+	CreateGroupGrants(ctx context.Context, arg CreateGroupGrantsParams) (int64, error)
 	// Workspace invitations (Slice 2.5, ADR-043). "Open" means neither accepted
 	// nor revoked; an open invite may still have expired.
 	CreateInvite(ctx context.Context, arg CreateInviteParams) (WorkspaceInvite, error)
@@ -160,6 +169,7 @@ type Querier interface {
 	DeleteAllSavedFiltersForUser(ctx context.Context, userID pgtype.UUID) error
 	DeleteAuditStreamed(ctx context.Context, ids []int64) error
 	DeleteBackupCodes(ctx context.Context, userID pgtype.UUID) error
+	DeleteGroup(ctx context.Context, id pgtype.UUID) error
 	DeleteOAuthAccount(ctx context.Context, arg DeleteOAuthAccountParams) (int64, error)
 	DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (int64, error)
 	DeleteSavedFilter(ctx context.Context, arg DeleteSavedFilterParams) (int64, error)
@@ -212,6 +222,7 @@ type Querier interface {
 	// within 7 days, as the expiring card lists them.
 	GetDashboardCounts(ctx context.Context, arg GetDashboardCountsParams) (GetDashboardCountsRow, error)
 	GetEmailVerificationTokenByHash(ctx context.Context, tokenHash string) (EmailVerificationToken, error)
+	GetGroup(ctx context.Context, arg GetGroupParams) (Group, error)
 	// The same, by id: from a notification (Slice 10.1), for the account the
 	// invite's address belongs to.
 	GetInviteByID(ctx context.Context, id pgtype.UUID) (GetInviteByIDRow, error)
@@ -295,6 +306,7 @@ type Querier interface {
 	// the cutoff is treated as revoked (fail closed). See ADR-024.
 	IsAccessTokenRevoked(ctx context.Context, arg IsAccessTokenRevokedParams) (bool, error)
 	IsLiveMemberByEmail(ctx context.Context, arg IsLiveMemberByEmailParams) (bool, error)
+	LeaveGroups(ctx context.Context, arg LeaveGroupsParams) error
 	// A workspace's requests, pending first, then newest first. requester_id
 	// narrows it to one person's; status to one status. A pending request from
 	// someone no longer a member is left out: nobody can act on it.
@@ -324,6 +336,9 @@ type Querier interface {
 	// The workspace's live owner and admins, who open every vault: the owner
 	// first, then by name.
 	ListFullAccessMembers(ctx context.Context, workspaceID pgtype.UUID) ([]ListFullAccessMembersRow, error)
+	ListGroupMembers(ctx context.Context, groupID pgtype.UUID) ([]ListGroupMembersRow, error)
+	ListGroupVaults(ctx context.Context, groupID pgtype.UUID) ([]ListGroupVaultsRow, error)
+	ListGroups(ctx context.Context, workspaceID pgtype.UUID) ([]ListGroupsRow, error)
 	// Newest first, a page at a time (keyset on created_at, id).
 	ListInstanceAuditLogs(ctx context.Context, arg ListInstanceAuditLogsParams) ([]InstanceAuditLog, error)
 	// Instance administration (Slice 9.3, ADR-071). People only: service
@@ -433,8 +448,16 @@ type Querier interface {
 	// locked. SKIP LOCKED lets two workers split the work, never share a grant,
 	// and steps around a grant an admin is changing right now (the next run
 	// sees the outcome). notify is false when the vault or workspace is gone:
-	// the grant still ends, but there is nothing to tell anyone about.
+	// the grant still ends, but there is nothing to tell anyone about. Nor is
+	// there when another grant (through a group) still opens the vault.
 	LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error)
+	LockGroup(ctx context.Context, arg LockGroupParams) (Group, error)
+	// Holds everyone in the group there: someone being removed from the workspace
+	// waits, or is gone from here already.
+	LockGroupMembers(ctx context.Context, groupID pgtype.UUID) ([]pgtype.UUID, error)
+	// Before the person's grants: adding a vault to one of these groups gives them
+	// one, so it has to have finished, or wait.
+	LockGroupMembershipsForUser(ctx context.Context, arg LockGroupMembershipsForUserParams) ([]pgtype.UUID, error)
 	// Serializes admin changes to the end of the transaction (ADR-071).
 	LockInstanceAdmins(ctx context.Context) error
 	// Before signing sessions out: wait for any refresh of theirs in flight
@@ -473,8 +496,8 @@ type Querier interface {
 	// Two-factor authentication (Slice 4.2, ADR-049).
 	// A user's second-factor state, locked for a change or a check.
 	LockTwoFactor(ctx context.Context, id pgtype.UUID) (LockTwoFactorRow, error)
-	// The person's unrevoked grant for the vault (live or past its expiry),
-	// locked for a grant or revoke.
+	// The person's own unrevoked grant for the vault (live or past its expiry),
+	// locked for a grant or revoke. Not one through a group: the group ends that.
 	LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevokedVaultGrantParams) (VaultMembership, error)
 	// The still-usable links one person created in a workspace (or, with
 	// vault_id, in one vault), locked so they can be revoked when that person is
@@ -574,8 +597,11 @@ type Querier interface {
 	ReencryptTOTPSecrets(ctx context.Context, arg ReencryptTOTPSecretsParams) (int64, error)
 	ReencryptWebhookConfig(ctx context.Context, arg ReencryptWebhookConfigParams) (int64, error)
 	ReleasePasskey(ctx context.Context, id pgtype.UUID) error
+	RemoveGroupMember(ctx context.Context, arg RemoveGroupMemberParams) (int64, error)
+	RemoveGroupVault(ctx context.Context, arg RemoveGroupVaultParams) (int64, error)
 	// Ends a live membership. The row stays; rejoining is a new row.
 	RemoveWorkspaceMembership(ctx context.Context, arg RemoveWorkspaceMembershipParams) (int64, error)
+	RenameGroup(ctx context.Context, arg RenameGroupParams) error
 	RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (int64, error)
 	RenameServiceAccount(ctx context.Context, arg RenameServiceAccountParams) error
 	RenameWorkspace(ctx context.Context, arg RenameWorkspaceParams) (Workspace, error)
@@ -614,6 +640,7 @@ type Querier interface {
 	RevokeContainerShareLinks(ctx context.Context, arg RevokeContainerShareLinksParams) (int64, error)
 	// A new request retires the older links, so only the newest one works.
 	RevokeEmailChangeTokens(ctx context.Context, userID pgtype.UUID) error
+	RevokeGroupGrants(ctx context.Context, arg RevokeGroupGrantsParams) (int64, error)
 	RevokeInvite(ctx context.Context, arg RevokeInviteParams) (int64, error)
 	// Ends the open invites one person sent in a workspace, except those for a
 	// role in keep_roles: when they leave or are removed (keep nothing), or are
@@ -691,9 +718,9 @@ type Querier interface {
 	// deleted vault, is from someone who left, or was told to someone who can
 	// no longer review. Returns who had them.
 	SettleStaleNotifications(ctx context.Context, workspaceID pgtype.UUID) ([]pgtype.UUID, error)
-	// Holds a live grant steady while a share link into its vault is created, so
+	// Holds the person's live grants (their own, and through groups) steady while a share link into its vault is created, so
 	// a concurrent revoke waits and then revokes the new link too.
-	ShareLockLiveVaultGrant(ctx context.Context, arg ShareLockLiveVaultGrantParams) (pgtype.UUID, error)
+	ShareLockLiveVaultGrants(ctx context.Context, arg ShareLockLiveVaultGrantsParams) ([]pgtype.UUID, error)
 	// Holds a live membership in place (a share lock) for the rest of the
 	// transaction: removing it waits until then. Creating a share link takes it,
 	// so a link is never made by someone whose removal has committed, and one

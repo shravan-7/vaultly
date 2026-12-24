@@ -26,6 +26,11 @@ WITH due AS (
       AND g.expires_at > now()
       AND g.expires_at <= now() + interval '1 hour'
       AND g.expires_at - g.created_at > interval '1 hour'
+      -- Unless another grant, through a group, goes on after it.
+      AND NOT EXISTS (
+          SELECT 1 FROM vault_memberships o
+          WHERE o.vault_id = g.vault_id AND o.user_id = g.user_id AND o.id <> g.id
+            AND o.revoked_at IS NULL AND (o.expires_at IS NULL OR o.expires_at > g.expires_at))
     ORDER BY g.expires_at, g.id
     LIMIT $1
     FOR UPDATE OF g SKIP LOCKED
@@ -132,7 +137,7 @@ func (q *Queries) CountWorkspaceVaultGrants(ctx context.Context, arg CountWorksp
 const createVaultGrant = `-- name: CreateVaultGrant :one
 INSERT INTO vault_memberships (workspace_id, vault_id, user_id, granted_by, expires_at, access_request_id)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at
+RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at, group_id
 `
 
 type CreateVaultGrantParams struct {
@@ -165,6 +170,7 @@ func (q *Queries) CreateVaultGrant(ctx context.Context, arg CreateVaultGrantPara
 		&i.CreatedAt,
 		&i.AccessRequestID,
 		&i.WarnedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
@@ -247,8 +253,10 @@ func (q *Queries) ListFullAccessMembers(ctx context.Context, workspaceID pgtype.
 const listLiveVaultGrants = `-- name: ListLiveVaultGrants :many
 SELECT g.id, g.user_id, g.granted_by, g.expires_at, g.created_at,
        u.email, u.full_name, u.avatar_url, m.role,
-       (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email
+       (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email,
+       g.group_id, gr.name AS group_name
 FROM vault_memberships g
+LEFT JOIN groups gr ON gr.id = g.group_id
 JOIN users u ON u.id = g.user_id
 JOIN workspace_memberships m
   ON m.workspace_id = g.workspace_id
@@ -278,6 +286,8 @@ type ListLiveVaultGrantsRow struct {
 	AvatarUrl      pgtype.Text        `json:"avatar_url"`
 	Role           WorkspaceRole      `json:"role"`
 	GrantedByEmail string             `json:"granted_by_email"`
+	GroupID        pgtype.UUID        `json:"group_id"`
+	GroupName      pgtype.Text        `json:"group_name"`
 }
 
 // Who holds a live grant for a vault, with who granted it, soonest expiry
@@ -302,6 +312,8 @@ func (q *Queries) ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGran
 			&i.AvatarUrl,
 			&i.Role,
 			&i.GrantedByEmail,
+			&i.GroupID,
+			&i.GroupName,
 		); err != nil {
 			return nil, err
 		}
@@ -316,8 +328,9 @@ func (q *Queries) ListLiveVaultGrants(ctx context.Context, arg ListLiveVaultGran
 const listWorkspaceVaultGrants = `-- name: ListWorkspaceVaultGrants :many
 SELECT g.id, g.vault_id, v.name AS vault_name, g.user_id, u.email, u.full_name, u.avatar_url, m.role,
        g.granted_by, (CASE WHEN gb.deleted_at IS NOT NULL THEN 'Deleted user' ELSE COALESCE(gb.email, '') END)::text AS granted_by_email, g.created_at, g.expires_at,
-       g.access_request_id
+       g.access_request_id, g.group_id, gr.name AS group_name
 FROM vault_memberships g
+LEFT JOIN groups gr ON gr.id = g.group_id
 JOIN vaults v ON v.id = g.vault_id AND v.deleted_at IS NULL
 JOIN users u ON u.id = g.user_id
 JOIN workspace_memberships m
@@ -359,6 +372,8 @@ type ListWorkspaceVaultGrantsRow struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	ExpiresAt       pgtype.Timestamptz `json:"expires_at"`
 	AccessRequestID pgtype.UUID        `json:"access_request_id"`
+	GroupID         pgtype.UUID        `json:"group_id"`
+	GroupName       pgtype.Text        `json:"group_name"`
 }
 
 // The access overview (Slice 3.4): live grants of live members to live
@@ -394,6 +409,8 @@ func (q *Queries) ListWorkspaceVaultGrants(ctx context.Context, arg ListWorkspac
 			&i.CreatedAt,
 			&i.ExpiresAt,
 			&i.AccessRequestID,
+			&i.GroupID,
+			&i.GroupName,
 		); err != nil {
 			return nil, err
 		}
@@ -409,7 +426,10 @@ const lockDueVaultGrants = `-- name: LockDueVaultGrants :many
 SELECT g.id, g.workspace_id, g.vault_id, g.user_id, g.granted_by, g.expires_at,
        g.access_request_id, g.created_at,
        v.name AS vault_name, w.name AS workspace_name, u.email,
-       (v.deleted_at IS NULL AND w.deleted_at IS NULL)::bool AS notify
+       (v.deleted_at IS NULL AND w.deleted_at IS NULL AND NOT EXISTS (
+          SELECT 1 FROM vault_memberships o
+          WHERE o.vault_id = g.vault_id AND o.user_id = g.user_id AND o.id <> g.id
+            AND o.revoked_at IS NULL AND (o.expires_at IS NULL OR o.expires_at > now())))::bool AS notify
 FROM vault_memberships g
 JOIN vaults v ON v.id = g.vault_id
 JOIN workspaces w ON w.id = g.workspace_id
@@ -440,7 +460,8 @@ type LockDueVaultGrantsRow struct {
 // locked. SKIP LOCKED lets two workers split the work, never share a grant,
 // and steps around a grant an admin is changing right now (the next run
 // sees the outcome). notify is false when the vault or workspace is gone:
-// the grant still ends, but there is nothing to tell anyone about.
+// the grant still ends, but there is nothing to tell anyone about. Nor is
+// there when another grant (through a group) still opens the vault.
 func (q *Queries) LockDueVaultGrants(ctx context.Context, batchSize int32) ([]LockDueVaultGrantsRow, error) {
 	rows, err := q.db.Query(ctx, lockDueVaultGrants, batchSize)
 	if err != nil {
@@ -475,10 +496,11 @@ func (q *Queries) LockDueVaultGrants(ctx context.Context, batchSize int32) ([]Lo
 }
 
 const lockUnrevokedVaultGrant = `-- name: LockUnrevokedVaultGrant :one
-SELECT id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at
+SELECT id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at, group_id
 FROM vault_memberships
 WHERE vault_id = $1
   AND user_id = $2
+  AND group_id IS NULL
   AND revoked_at IS NULL
 FOR UPDATE
 `
@@ -488,8 +510,8 @@ type LockUnrevokedVaultGrantParams struct {
 	UserID  pgtype.UUID `json:"user_id"`
 }
 
-// The person's unrevoked grant for the vault (live or past its expiry),
-// locked for a grant or revoke.
+// The person's own unrevoked grant for the vault (live or past its expiry),
+// locked for a grant or revoke. Not one through a group: the group ends that.
 func (q *Queries) LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevokedVaultGrantParams) (VaultMembership, error) {
 	row := q.db.QueryRow(ctx, lockUnrevokedVaultGrant, arg.VaultID, arg.UserID)
 	var i VaultMembership
@@ -504,6 +526,7 @@ func (q *Queries) LockUnrevokedVaultGrant(ctx context.Context, arg LockUnrevoked
 		&i.CreatedAt,
 		&i.AccessRequestID,
 		&i.WarnedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
@@ -590,7 +613,7 @@ SET expires_at = $1,
     warned_at = NULL
 WHERE id = $2
   AND revoked_at IS NULL
-RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at
+RETURNING id, workspace_id, vault_id, user_id, granted_by, expires_at, revoked_at, created_at, access_request_id, warned_at, group_id
 `
 
 type SetVaultGrantExpiryParams struct {
@@ -614,11 +637,12 @@ func (q *Queries) SetVaultGrantExpiry(ctx context.Context, arg SetVaultGrantExpi
 		&i.CreatedAt,
 		&i.AccessRequestID,
 		&i.WarnedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
 
-const shareLockLiveVaultGrant = `-- name: ShareLockLiveVaultGrant :one
+const shareLockLiveVaultGrants = `-- name: ShareLockLiveVaultGrants :many
 SELECT id
 FROM vault_memberships
 WHERE vault_id = $1
@@ -628,16 +652,29 @@ WHERE vault_id = $1
 FOR SHARE
 `
 
-type ShareLockLiveVaultGrantParams struct {
+type ShareLockLiveVaultGrantsParams struct {
 	VaultID pgtype.UUID `json:"vault_id"`
 	UserID  pgtype.UUID `json:"user_id"`
 }
 
-// Holds a live grant steady while a share link into its vault is created, so
+// Holds the person's live grants (their own, and through groups) steady while a share link into its vault is created, so
 // a concurrent revoke waits and then revokes the new link too.
-func (q *Queries) ShareLockLiveVaultGrant(ctx context.Context, arg ShareLockLiveVaultGrantParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, shareLockLiveVaultGrant, arg.VaultID, arg.UserID)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) ShareLockLiveVaultGrants(ctx context.Context, arg ShareLockLiveVaultGrantsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, shareLockLiveVaultGrants, arg.VaultID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

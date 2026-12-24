@@ -2591,14 +2591,17 @@ time-limited grants ending within N days), `page`, `perPage`.
       "vaultId": "uuid", "vaultName": "Production",
       "userId": "uuid", "email": "sam@example.com", "fullName": "Sam", "role": "member",
       "grantedBy": "uuid", "grantedByEmail": "ada@example.com", "grantedAt": "…",
-      "expiresAt": "2026-12-14T10:00:00Z", "accessRequestId": "uuid"
+      "expiresAt": "2026-12-14T10:00:00Z", "accessRequestId": "uuid",
+      "group": null
     }]
   },
   "meta": { "page": 1, "perPage": 50, "total": 3 }
 }
 ```
 
-`accessRequestId` is null for a grant made directly.
+`accessRequestId` is null for a grant made directly. `group` is
+`{ "id", "name" }` for a grant that came through a group, so one person can be
+listed more than once for a vault.
 
 **Errors:** `forbidden`, `validation_error` (a bad id or `expiring`)
 
@@ -2613,6 +2616,30 @@ Nobody sees anyone else's.
 **Role:** owner, admin. The same filters; the grants as CSV (up to 10,000
 rows), streamed, with cells defused against spreadsheet formulas. Audited as
 `vault.access_exported` with the filters and the row count.
+
+### Groups
+
+**Role:** owner, admin. People who get the same vaults (ADR-090). What a group
+gives is each person's own grant, with its `group` set. It ends when the person
+or the vault leaves the group, not with `DELETE /vaults/:id/access/:user_id`.
+A workspace can have 100 groups; names are unique, ignoring case.
+
+- `GET /groups` — `[{ "id", "name", "memberCount", "vaultCount", "createdAt" }]`.
+- `POST /groups` — `{ "name": "Backend" }`. **201** with the group, empty.
+- `GET /groups/:id` — the group with `members` (`userId`, `email`, `fullName`,
+  `avatarUrl`, `role`, `addedAt`) and `vaults` (`id`, `name`, `color`, `addedAt`).
+- `PATCH /groups/:id` — `{ "name": "Platform" }`.
+- `DELETE /groups/:id` — also ends the access it gave.
+- `PUT /groups/:id/members/:user_id` and `DELETE` — a member, a viewer or a
+  service account. An owner or admin is a 422: they open every vault already.
+- `PUT /groups/:id/vaults/:vault_id` and `DELETE`.
+
+Adding what's already there, or removing what isn't, changes nothing and answers
+200. Someone who can no longer open a vault some other way also loses the share
+links they made into it. Audited as `group.created`, `.renamed`, `.deleted`,
+`.member_added`, `.member_removed`, `.vault_added` and `.vault_removed`.
+
+**Errors:** `forbidden`, `not_found`, `conflict` (the name), `validation_error`
 
 ---
 

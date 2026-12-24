@@ -133,7 +133,7 @@ func (h *VaultAccessHandler) Export(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-store")
 			cw = csv.NewWriter(w)
 			if err := cw.Write([]string{
-				"vault", "vault_id", "name", "email", "role", "granted_by", "granted_at", "expires_at", "access_request_id",
+				"vault", "vault_id", "name", "email", "role", "granted_by", "granted_at", "expires_at", "access_request_id", "group",
 			}); err != nil {
 				return err
 			}
@@ -149,7 +149,7 @@ func (h *VaultAccessHandler) Export(w http.ResponseWriter, r *http.Request) {
 			}
 			if err := cw.Write([]string{
 				csvSafe(g.VaultName), g.VaultID.String(), csvSafe(g.FullName), csvSafe(g.Email), string(g.Role),
-				csvSafe(g.GrantedByEmail), g.CreatedAt.UTC().Format(time.RFC3339), expires, request,
+				csvSafe(g.GrantedByEmail), g.CreatedAt.UTC().Format(time.RFC3339), expires, request, csvSafe(g.GroupName),
 			}); err != nil {
 				return err
 			}

@@ -60,7 +60,7 @@ func FromService(err error, internalMsg string) *apperrors.AppError {
 // domainMappers map each domain's sentinels; each returns nil for errors that
 // aren't its own, so FromService tries them in turn.
 var domainMappers = []func(error) *apperrors.AppError{
-	fromSessionError, fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromPasskeyError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
+	fromSessionError, fromAccountEmailError, fromAccountError, fromNotificationError, fromSignupError, fromTwoFactorError, fromPasskeyError, fromReverifyError, fromOAuthError, fromInviteError, fromMemberError, fromAccessRequestError, fromWorkspaceError, fromVaultError, fromSecretError, fromShareError, fromSavedFilterError, fromGroupError, fromAuditError, fromExportError, fromServiceAccountError, fromWebhookError, fromDeviceLoginError, fromInstanceAdminError,
 }
 
 // fromSessionError maps the errors of making and renewing a session.
@@ -485,6 +485,23 @@ func fromShareError(err error) *apperrors.AppError {
 		return apperrors.ValidationError("This link has no password.", "password")
 	case errors.Is(err, service.ErrSecretExpired):
 		return apperrors.New(apperrors.ErrSecretExpired, "This secret has expired; give it a new expiry date before sharing it.", http.StatusUnprocessableEntity)
+	default:
+		return nil
+	}
+}
+
+// fromGroupError maps the group errors (ADR-090).
+func fromGroupError(err error) *apperrors.AppError {
+	switch {
+	case errors.Is(err, service.ErrGroupNotFound):
+		return apperrors.NotFound("Group not found.")
+	case errors.Is(err, service.ErrGroupNameTaken):
+		return apperrors.Conflict("This workspace already has a group with this name.").WithField("name")
+	case errors.Is(err, service.ErrInvalidGroupName):
+		return apperrors.ValidationError(fmt.Sprintf("Name must be 1 to %d characters on one line.", service.GroupNameMaxLen), "name")
+	case errors.Is(err, service.ErrGroupLimit):
+		return apperrors.New(apperrors.ErrValidation,
+			fmt.Sprintf("A workspace can have %d groups. Delete one first.", service.GroupLimit), http.StatusUnprocessableEntity)
 	default:
 		return nil
 	}

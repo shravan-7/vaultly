@@ -201,6 +201,21 @@ export function describeEntry(e: AuditEntry): string {
         revoked ? ` · ${revoked} share link${revoked === 1 ? "" : "s"} revoked` : ""
       }`;
     }
+    // Groups (ADR-090).
+    case "group.renamed":
+      return `“${str("from")}” → “${str("to")}”`;
+    case "group.member_added":
+      return `added ${str("email") ?? "someone"}`;
+    case "group.vault_added":
+      return `opened the vault “${str("vaultName") ?? ""}” to it`;
+    case "group.member_removed":
+      return `removed ${str("email") ?? "someone"}${linksEnded(num("revokedShareLinks"))}`;
+    case "group.vault_removed":
+      return `closed the vault “${str("vaultName") ?? ""}” to it${linksEnded(num("revokedShareLinks"))}`;
+    case "group.deleted": {
+      const people = num("members") ?? 0;
+      return `${people} ${people === 1 ? "person was" : "people were"} in it${linksEnded(num("revokedShareLinks"))}`;
+    }
     // Service accounts (Slice 8.1).
     case "service_account.created":
       return `as ${str("role") ?? "reader"}`;
@@ -240,6 +255,8 @@ export function describeEntry(e: AuditEntry): string {
   }
 }
 
+const linksEnded = (n = 0) => (n ? ` · ${n} share link${n === 1 ? "" : "s"} revoked` : "");
+
 /**
  * Tone per action, as quiet color. Openings are the log's heartbeat
  * (sage, the record color); revocations and deletions are the irreversible
@@ -266,6 +283,9 @@ export function resourceHref(e: AuditEntry): string | null {
   if (e.resourceType === "vault" && !["vault.deleted", "vault.purged"].includes(e.action))
     return `/vaults/${e.resourceId}`;
   if (e.resourceType === "access_request") return "/access-requests";
+  if (e.resourceType === "group" && e.action !== "group.deleted") {
+    return `/settings/groups/${e.resourceId}`;
+  }
   if (e.resourceType === "service_account" && e.action !== "service_account.deleted") {
     return `/settings/service-accounts/${e.resourceId}`;
   }
