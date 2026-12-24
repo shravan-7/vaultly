@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { NO_FILTERS, hasFilters, parseFilters, serializeFilters, toggle } from "./filters";
+import {
+  NO_FILTERS,
+  hasFilters,
+  parseFilters,
+  parseListState,
+  serializeFilters,
+  serializeListState,
+  toggle,
+} from "./filters";
 
 describe("secret filters in the URL", () => {
   it("round-trips every filter", () => {
@@ -45,6 +53,19 @@ describe("secret filters in the URL", () => {
   it("only says 'any' when there is more than one tag to choose between", () => {
     const one = serializeFilters({ ...NO_FILTERS, tags: ["a"], tagMatch: "any" });
     expect(one.has("tagMatch")).toBe(false);
+  });
+
+  it("keeps the vault, favorites and sort of the list across vaults", () => {
+    const query = "q=db&vault=6f1c2d3e-0000-4000-8000-000000000001&favorites=1&sort=name";
+    const state = parseListState(new URLSearchParams(query));
+    expect(state).toMatchObject({ favorites: true, sort: "name" });
+    expect(serializeListState(state).toString()).toBe(query);
+    expect(parseListState(new URLSearchParams("vault=nope&sort=nope"))).toEqual({
+      filters: NO_FILTERS,
+      sort: "",
+      vaultId: "",
+      favorites: false,
+    });
   });
 
   it("toggles a value in and out", () => {

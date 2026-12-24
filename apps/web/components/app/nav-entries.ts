@@ -9,6 +9,7 @@ import {
   Settings,
   ShieldCheck,
   Trash2,
+  UserCheck,
   Vault,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -31,6 +32,7 @@ export const NAV_GROUPS: { label: string | null; entries: NavEntry[] }[] = [
     label: null,
     entries: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/secrets", label: "Secrets", icon: KeyRound },
       { href: "/vaults", label: "Vaults", icon: Vault },
     ],
   },
@@ -38,7 +40,7 @@ export const NAV_GROUPS: { label: string | null; entries: NavEntry[] }[] = [
     label: "Sharing and access",
     entries: [
       { href: "/share-links", label: "Share links", icon: Link2, permission: "share_secrets" },
-      { href: "/access", label: "Access", icon: KeyRound },
+      { href: "/access", label: "Access", icon: UserCheck },
       { href: "/access-requests", label: "Access requests", icon: Inbox },
     ],
   },

@@ -1268,20 +1268,23 @@ WHERE s.workspace_id = $3
   AND s.vault_id = ANY(ARRAY(
       SELECT o.id FROM vaults o
       WHERE o.workspace_id = $3 AND o.deleted_at IS NULL
-        AND can_open_vault(o.id, $4)))
-  AND (cardinality($5::text[]) = 0 OR s.type::text = ANY($5::text[]))
-  AND (cardinality($6::text[]) = 0 OR s.environment_tag::text = ANY($6::text[]))
+        AND (cardinality($4::uuid[]) = 0 OR o.id = ANY($4::uuid[]))
+        AND can_open_vault(o.id, $5)))
+  AND (NOT $6::bool
+       OR EXISTS (SELECT 1 FROM secret_favorites f WHERE f.user_id = $5 AND f.secret_id = s.id))
+  AND (cardinality($7::text[]) = 0 OR s.type::text = ANY($7::text[]))
+  AND (cardinality($8::text[]) = 0 OR s.environment_tag::text = ANY($8::text[]))
   -- The status filter uses the effective status: an active secret past its
   -- expiry counts as expired even before the daily job flips it.
-  AND ((cardinality($7::text[]) = 0 AND s.status <> 'trashed')
+  AND ((cardinality($9::text[]) = 0 AND s.status <> 'trashed')
        OR (CASE WHEN s.status = 'active' AND s.expires_at <= now()
-                THEN 'expired'::secret_status ELSE s.status END)::text = ANY($7::text[]))
+                THEN 'expired'::secret_status ELSE s.status END)::text = ANY($9::text[]))
   -- expiring: active and expiring within 7 days (Slice 5.3).
-  AND (NOT $8::bool
+  AND (NOT $10::bool
        OR (s.status = 'active' AND s.expires_at > now() AND s.expires_at <= now() + interval '7 days'))
   -- Tags: every given tag, or (tag_any) at least one.
-  AND (cardinality($9::text[]) = 0
-       OR (CASE WHEN $10::bool THEN s.tags && $9::text[] ELSE s.tags @> $9::text[] END))
+  AND (cardinality($11::text[]) = 0
+       OR (CASE WHEN $12::bool THEN s.tags && $11::text[] ELSE s.tags @> $11::text[] END))
   -- Search: a substring of the label, description or any tag. Indexed by the
   -- trigram indexes of migration 000029 for 3 or more characters.
   AND ($1::text = ''
@@ -1291,39 +1294,41 @@ WHERE s.workspace_id = $3
   -- Keyset paging on the sort: by name (label, id), by expiry (the ones that
   -- never do last, id), else (rank DESC, updated_at DESC, id), with rank 0
   -- throughout when there is no search or a sort was asked for.
-  AND ($11::uuid IS NULL
+  AND ($13::uuid IS NULL
        OR CASE $2::text
-              WHEN 'name' THEN (lower(s.label), s.id) > (lower($12::text), $11::uuid)
-              WHEN 'expiry' THEN (COALESCE(s.expires_at, 'infinity'), s.id) > ($13::timestamptz, $11::uuid)
-              ELSE r.rank < $14::int
-                   OR (r.rank = $14::int
-                       AND (s.updated_at < $13::timestamptz
-                            OR (s.updated_at = $13::timestamptz AND s.id > $11::uuid)))
+              WHEN 'name' THEN (lower(s.label), s.id) > (lower($14::text), $13::uuid)
+              WHEN 'expiry' THEN (COALESCE(s.expires_at, 'infinity'), s.id) > ($15::timestamptz, $13::uuid)
+              ELSE r.rank < $16::int
+                   OR (r.rank = $16::int
+                       AND (s.updated_at < $15::timestamptz
+                            OR (s.updated_at = $15::timestamptz AND s.id > $13::uuid)))
           END)
 ORDER BY r.rank DESC,
          CASE WHEN $2::text = 'name' THEN lower(s.label) END,
          CASE WHEN $2::text = 'expiry' THEN COALESCE(s.expires_at, 'infinity') END,
          CASE WHEN $2::text NOT IN ('name', 'expiry') THEN s.updated_at END DESC,
          s.id
-LIMIT $15
+LIMIT $17
 `
 
 type SearchWorkspaceSecretsParams struct {
-	Search       string             `json:"search"`
-	Sort         string             `json:"sort"`
-	WorkspaceID  pgtype.UUID        `json:"workspace_id"`
-	ViewerID     pgtype.UUID        `json:"viewer_id"`
-	Types        []string           `json:"types"`
-	Environments []string           `json:"environments"`
-	Statuses     []string           `json:"statuses"`
-	ExpiringOnly bool               `json:"expiring_only"`
-	Tags         []string           `json:"tags"`
-	TagAny       bool               `json:"tag_any"`
-	AfterID      pgtype.UUID        `json:"after_id"`
-	AfterLabel   string             `json:"after_label"`
-	AfterAt      pgtype.Timestamptz `json:"after_at"`
-	AfterRank    pgtype.Int4        `json:"after_rank"`
-	PageLimit    int32              `json:"page_limit"`
+	Search        string             `json:"search"`
+	Sort          string             `json:"sort"`
+	WorkspaceID   pgtype.UUID        `json:"workspace_id"`
+	VaultIds      []pgtype.UUID      `json:"vault_ids"`
+	ViewerID      pgtype.UUID        `json:"viewer_id"`
+	FavoritesOnly bool               `json:"favorites_only"`
+	Types         []string           `json:"types"`
+	Environments  []string           `json:"environments"`
+	Statuses      []string           `json:"statuses"`
+	ExpiringOnly  bool               `json:"expiring_only"`
+	Tags          []string           `json:"tags"`
+	TagAny        bool               `json:"tag_any"`
+	AfterID       pgtype.UUID        `json:"after_id"`
+	AfterLabel    string             `json:"after_label"`
+	AfterAt       pgtype.Timestamptz `json:"after_at"`
+	AfterRank     pgtype.Int4        `json:"after_rank"`
+	PageLimit     int32              `json:"page_limit"`
 }
 
 type SearchWorkspaceSecretsRow struct {
@@ -1362,7 +1367,9 @@ func (q *Queries) SearchWorkspaceSecrets(ctx context.Context, arg SearchWorkspac
 		arg.Search,
 		arg.Sort,
 		arg.WorkspaceID,
+		arg.VaultIds,
 		arg.ViewerID,
+		arg.FavoritesOnly,
 		arg.Types,
 		arg.Environments,
 		arg.Statuses,

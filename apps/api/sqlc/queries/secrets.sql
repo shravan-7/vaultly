@@ -142,7 +142,10 @@ WHERE s.workspace_id = @workspace_id
   AND s.vault_id = ANY(ARRAY(
       SELECT o.id FROM vaults o
       WHERE o.workspace_id = @workspace_id AND o.deleted_at IS NULL
+        AND (cardinality(@vault_ids::uuid[]) = 0 OR o.id = ANY(@vault_ids::uuid[]))
         AND can_open_vault(o.id, @viewer_id)))
+  AND (NOT @favorites_only::bool
+       OR EXISTS (SELECT 1 FROM secret_favorites f WHERE f.user_id = @viewer_id AND f.secret_id = s.id))
   AND (cardinality(@types::text[]) = 0 OR s.type::text = ANY(@types::text[]))
   AND (cardinality(@environments::text[]) = 0 OR s.environment_tag::text = ANY(@environments::text[]))
   -- The status filter uses the effective status: an active secret past its

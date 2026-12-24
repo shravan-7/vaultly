@@ -20,6 +20,7 @@ export const protectedRoutes = [
   "/settings",
   "/share-links",
   "/secret-health",
+  "/secrets",
   "/trash",
   "/vaults",
   "/workspaces",

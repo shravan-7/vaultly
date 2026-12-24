@@ -4414,6 +4414,8 @@ paths:
         - bearerAuth: []
         - serviceToken: []
       parameters:
+        - { name: vaultId, in: query, description: "Only these vaults, repeated or comma-separated. One you can't open matches nothing.", schema: { type: string } }
+        - { name: favorites, in: query, description: "`true`: only your favorites.", schema: { type: boolean, default: false } }
         - { name: type, in: query, description: "One or several, repeated or comma-separated, like environment and status.", schema: { type: string } }
         - { name: environment, in: query, schema: { type: string } }
         - { name: status, in: query, description: "`active`, `expired`, `trashed` or `expiring` (within 7 days).", schema: { type: string } }

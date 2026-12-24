@@ -271,14 +271,27 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
       // open a secret that no longer matches what's typed.
       query.trim().length < 2 || settled !== query
         ? []
-        : (secretHits.data?.results ?? []).map((s) => ({
-            id: `secret-${s.id}`,
-            label: s.label,
-            detail: s.vaultName,
-            group: "Secrets",
-            icon: KeyRound,
-            run: () => router.push(`/vaults/${s.vaultId}/secrets/${s.id}`),
-          })),
+        : [
+            ...(secretHits.data?.results ?? []).map((s) => ({
+              id: `secret-${s.id}`,
+              label: s.label,
+              detail: s.vaultName,
+              group: "Secrets",
+              icon: KeyRound,
+              run: () => router.push(`/vaults/${s.vaultId}/secrets/${s.id}`),
+            })),
+            ...(secretHits.data?.nextCursor
+              ? [
+                  {
+                    id: "all-secrets",
+                    label: `All secrets matching “${query.trim()}”`,
+                    group: "Secrets",
+                    icon: Search,
+                    run: () => router.push(`/secrets?q=${encodeURIComponent(query.trim())}`),
+                  },
+                ]
+              : []),
+          ],
     [query, settled, secretHits.data, router],
   );
   const vaults = useMemo<CommandItem[]>(

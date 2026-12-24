@@ -407,3 +407,38 @@ func TestVaults_Sort(t *testing.T) {
 	assert.Equal(t, "aa first", first("?sort=name"))
 	assert.Equal(t, http.StatusBadRequest, e.as(t, "owner", http.MethodGet, "/vaults?sort=size", nil).statusCode)
 }
+
+// The Secrets page narrows a search to vaults and to the caller's favorites,
+// and neither opens anything they couldn't open before.
+func TestSecretSearch_VaultsAndFavorites(t *testing.T) {
+	e := newPermEnv(t)
+	mine := e.seed(t, "in the first vault", nil)
+	res := e.as(t, "owner", http.MethodPost, "/vaults", map[string]string{"name": "Second"})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+	var made struct {
+		Data dto.VaultResponse `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(res.body, &made))
+	second := made.Data.ID
+	res = e.as(t, "owner", http.MethodPost, "/vaults/"+second+"/secrets", map[string]any{
+		"type": "password", "label": "in the second vault", "fields": map[string]string{"password": "pw"},
+	})
+	require.Equal(t, http.StatusCreated, res.statusCode, string(res.body))
+
+	find := func(role, query string) []string {
+		p, r := e.listSecrets(t, role, "", query)
+		require.Equalf(t, http.StatusOK, r.statusCode, "%s: %s", query, r.body)
+		return labels(p)
+	}
+	assert.Equal(t, []string{"in the second vault"}, find("owner", "?vaultId="+second))
+	assert.Subset(t, find("owner", "?vaultId="+second+","+e.vault), []string{"in the first vault", "in the second vault"})
+	assert.Empty(t, find("member", "?vaultId="+second), "a vault they can't open matches nothing")
+
+	assert.Empty(t, find("member", "?favorites=true"))
+	require.Equal(t, http.StatusOK, e.as(t, "member", http.MethodPut, "/secrets/"+mine.ID+"/favorite", nil).statusCode)
+	assert.Equal(t, []string{"in the first vault"}, find("member", "?favorites=true"))
+	assert.Empty(t, find("owner", "?favorites=true"), "favorites are each person's own")
+
+	_, bad := e.listSecrets(t, "owner", "", "?vaultId=nope")
+	assert.Equal(t, http.StatusBadRequest, bad.statusCode)
+}

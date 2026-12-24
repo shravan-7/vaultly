@@ -94,20 +94,36 @@ export type SecretSort = "" | "updated" | "name" | "expiry";
 export interface SecretListState {
   filters: SecretFilters;
   sort: SecretSort;
+  /** Across vaults only: one vault's id, or "" for all of them. */
+  vaultId: string;
+  /** Across vaults only: what the viewer marked as a favorite. */
+  favorites: boolean;
 }
+
+const VAULT_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const SORTS: readonly string[] = ["updated", "name", "expiry"] satisfies SecretSort[];
 
 export function parseListState(params: URLSearchParams): SecretListState {
   const sort = params.get("sort") ?? "";
+  const vaultId = params.get("vault") ?? "";
   return {
     filters: parseFilters(params),
     sort: SORTS.includes(sort) ? (sort as SecretSort) : "",
+    vaultId: VAULT_ID.test(vaultId) ? vaultId : "",
+    favorites: params.get("favorites") === "1",
   };
 }
 
-export function serializeListState({ filters, sort }: SecretListState): URLSearchParams {
+export function serializeListState({
+  filters,
+  sort,
+  vaultId,
+  favorites,
+}: SecretListState): URLSearchParams {
   const params = serializeFilters(filters);
+  if (vaultId) params.set("vault", vaultId);
+  if (favorites) params.set("favorites", "1");
   if (sort) params.set("sort", sort);
   return params;
 }
