@@ -21,6 +21,7 @@ import { ResendCooldownError } from "@/services/auth";
 import type { User } from "@/types";
 import { DeleteAccount } from "./delete-account";
 import { ResendVerification } from "./resend-verification";
+import { Loading } from "@/components/app/loading";
 
 /** The API's cap on a display name (Slice 7.2). */
 const NAME_MAX = 100;
@@ -49,7 +50,7 @@ export function ProfileSettings() {
   const { data: me, isPending, isLoadingError, refetch } = useMe();
 
   if (isPending) {
-    return <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-40 rounded-sm" />;
   }
   if (isLoadingError) return <LoadError what="your profile" onRetry={() => void refetch()} />;
 
@@ -134,12 +135,12 @@ function EmailSection({ me }: { me: User }) {
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         <span className="text-foreground font-mono text-[13px] tabular-nums">{me.email}</span>
         {me.emailVerified ? (
-          <span className="border-sage-line bg-sage-wash text-sage inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold">
+          <span className="border-sage-line bg-sage-wash text-sage inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold">
             <BadgeCheck size={12} strokeWidth={2} aria-hidden="true" />
             Verified
           </span>
         ) : (
-          <span className="border-border text-muted-foreground inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold">
+          <span className="border-border text-muted-foreground inline-flex items-center gap-1 rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold">
             <MailWarning size={12} strokeWidth={2} aria-hidden="true" />
             Not verified
           </span>
@@ -248,7 +249,7 @@ function ChangeEmailForm({
           {errors.email.message}
         </p>
       ) : (
-        <p id="new-email-hint" className="text-faint mt-2 text-[12.5px]">
+        <p id="new-email-hint" className="text-faint mt-2 text-[13px]">
           We email a link to the new address. Your old address is told once it changes.
         </p>
       )}

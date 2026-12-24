@@ -93,7 +93,7 @@ export function ExportDownload({
                 ? "An encrypted ZIP of every secret. Its password is in a separate email."
                 : "A .env file of the API keys and environment files, in plain text."}
             </p>
-            <p className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
+            <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
               {item.secretCount} secrets · {item.fileName} · deleted{" "}
               {formatDateTime(item.expiresAt)}
             </p>

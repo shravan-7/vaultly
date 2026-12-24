@@ -11,6 +11,7 @@ import { providerName } from "@/services/oauth";
 import { useProviderInfo } from "@/components/auth/provider-buttons";
 import { adminService, type AdminUser } from "@/services/admin";
 import { AdminLoadError } from "./admin-frame";
+import { Loading } from "@/components/app/loading";
 
 const USERS_KEY = ["admin", "users"] as const;
 
@@ -144,7 +145,7 @@ export function AdminUsers() {
         </form>
       </div>
 
-      {isPending && <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />}
+      {isPending && <Loading className="bg-muted h-40 rounded-sm" />}
       {data && data.users.length === 0 && (
         <EmptyState
           icon={UserRound}
@@ -246,8 +247,8 @@ function UserRow({
           {!user.emailVerified && <Badge tone="warning">Unverified</Badge>}
           {self && <Badge tone="muted">You</Badge>}
         </p>
-        <p className="text-muted-foreground mt-0.5 truncate font-mono text-[12px]">{user.email}</p>
-        <dl className="text-muted-foreground mt-2 grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2">
+        <p className="text-muted-foreground mt-0.5 truncate font-mono text-[13px]">{user.email}</p>
+        <dl className="text-muted-foreground mt-2 grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
           <Fact label="Signs in with">
             {user.signInMethods
               .map((m) => (m === "password" ? "password" : providerName(m)))
@@ -310,7 +311,7 @@ const BADGE_TONES = {
 function Badge({ tone, children }: { tone: keyof typeof BADGE_TONES; children: React.ReactNode }) {
   return (
     <span
-      className={`rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold ${BADGE_TONES[tone]}`}
+      className={`rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold ${BADGE_TONES[tone]}`}
     >
       {children}
     </span>

@@ -61,7 +61,7 @@ export default function ForgotPasswordPage() {
       <AuthSheet title="Check your email" footer={backToSignIn}>
         <p
           role="status"
-          className="text-muted-foreground font-mono text-[12.5px] leading-relaxed tabular-nums"
+          className="text-muted-foreground font-mono text-[13px] leading-relaxed tabular-nums"
         >
           If an account uses <span className="text-foreground">{sentTo}</span>, we sent it a link to
           choose a new password. The link works once and expires in an hour. Nothing arrived? Check

@@ -9,6 +9,7 @@ import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { formatDate, relativeDays } from "@/lib/format";
 import { useSecretsByExpiry } from "@/lib/secrets/hooks";
 import { secretTypeSpec } from "@/lib/secrets/types";
+import { Loading } from "@/components/app/loading";
 
 const TABS = [
   { value: "expiring", label: "Within 7 days", empty: "Nothing expires in the next 7 days" },
@@ -51,9 +52,7 @@ export function ExpiringView() {
 function ExpiringList({ status }: { status: (typeof TABS)[number]["value"] }) {
   const query = useSecretsByExpiry(status);
   if (query.isPending) {
-    return (
-      <div className="border-border mt-6 h-40 animate-pulse rounded-lg border" aria-busy="true" />
-    );
+    return <Loading className="border-border mt-6 h-40 rounded-lg border" />;
   }
   if (query.isLoadingError) {
     return (
@@ -97,7 +96,7 @@ function ExpiringList({ status }: { status: (typeof TABS)[number]["value"] }) {
               <time
                 dateTime={s.expiresAt}
                 title={formatDate(s.expiresAt)}
-                className="text-warning font-mono text-[12px] tabular-nums"
+                className="text-warning font-mono text-[13px] tabular-nums"
               >
                 {status === "expired" ? "expired" : "expires"} {relativeDays(s.expiresAt)}
               </time>

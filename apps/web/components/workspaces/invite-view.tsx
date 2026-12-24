@@ -231,12 +231,12 @@ function Invitation({ token }: { token: string }) {
           <div className="mt-3 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              className={`${buttonStyles.primary} h-8 px-3 text-[12px]`}
+              className={`${buttonStyles.primary} h-8 px-3 text-[13px]`}
               onClick={() => void queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY })}
             >
               I&apos;ve verified
             </button>
-            <ResendVerification className={`${buttonStyles.outline} h-8 px-3 text-[12px]`} />
+            <ResendVerification className={`${buttonStyles.outline} h-8 px-3 text-[13px]`} />
           </div>
         </div>
       )}

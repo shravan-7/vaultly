@@ -32,9 +32,9 @@ export default function Error({
         <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-[14px] leading-relaxed">
           Something went wrong while rendering it. Nothing you have stored was touched.
           {error.digest && (
-            <span className="text-faint font-mono text-[12px] tabular-nums">
+            <span className="text-faint font-mono text-[13px] tabular-nums">
               {" "}
-              ref {error.digest}
+              Reference: {error.digest}
             </span>
           )}
         </p>

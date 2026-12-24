@@ -28,13 +28,14 @@ import { can } from "@/lib/workspace/permissions";
 import { auditService, type AuditFilters } from "@/services/audit";
 import { AUDIT_ACTIONS, AUDIT_RESOURCE_TYPES, type AuditEntry } from "@/types";
 import { actionLabel, actionTone, describeEntry, resourceHref } from "./describe";
+import { Loading } from "@/components/app/loading";
 
 /**
- * AuditLogView - the workspace's append-only ledger
+ * AuditLogView - the workspace's append-only record
  *
  * Every recorded event, newest first: when, who, what, on which resource,
  * from where. Filters by actor, action, resource type and date range; scrolls
- * in cursor pages; exports the filtered ledger as CSV. Rows are never edited
+ * in cursor pages; exports what is filtered as CSV. Rows are never edited
  * (the database refuses), so nothing here offers to.
  */
 export function AuditLogView() {
@@ -43,9 +44,9 @@ export function AuditLogView() {
       <WorkspaceGate>
         {(workspace) =>
           can(workspace.role, "view_audit") ? (
-            <Ledger />
+            <Log />
           ) : (
-            <NoPermission what="The audit log" who="admins and the owner" />
+            <NoPermission page what="The audit log" who="admins and the owner" />
           )
         }
       </WorkspaceGate>
@@ -70,7 +71,7 @@ function toApiFilters(f: AuditFilterState): AuditFilters {
   };
 }
 
-function Ledger() {
+function Log() {
   const [filters, setFilters] = useUrlState(parseAuditFilters, serializeAuditFilters);
   const apiFilters = useMemo(() => toApiFilters(filters), [filters]);
   const log = useAuditLog(apiFilters);
@@ -82,7 +83,7 @@ function Ledger() {
   const filtered = Object.values(filters).some(Boolean);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = log;
 
-  // Infinite scroll: fetch the next page as the end of the ledger nears.
+  // Infinite scroll: fetch the next page as the end of the list nears.
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !hasNextPage) return;
@@ -220,7 +221,7 @@ function Ledger() {
 
       <div className="mt-6">
         {log.isPending ? (
-          <div className="border-border h-64 animate-pulse rounded-lg border" aria-busy="true" />
+          <Loading className="border-border h-64 rounded-lg border" />
         ) : log.isLoadingError ? (
           <LoadError what="the audit log" onRetry={() => void log.refetch()} />
         ) : entries.length === 0 ? (
@@ -229,12 +230,17 @@ function Ledger() {
             title={filtered ? "No entries match" : "Nothing recorded yet"}
             description={
               filtered
-                ? "Widen the filters or clear them to see the whole ledger."
+                ? "Widen the filters or clear them to see everything."
                 : "Entries appear here as soon as anyone stores, opens or changes something."
             }
           />
         ) : (
-          <div className="border-border overflow-x-auto rounded-sm border">
+          <div
+            role="region"
+            aria-label="Audit log, scrolls sideways"
+            tabIndex={0}
+            className="border-border overflow-x-auto rounded-sm border"
+          >
             <table className="w-full min-w-[860px] text-left" aria-label="Audit log entries">
               <thead>
                 <tr className="border-border bg-panel border-b">
@@ -267,7 +273,7 @@ function Ledger() {
           </div>
         )}
         {!hasNextPage && entries.length > 0 && (
-          <p className="microcap mt-5 text-center text-[11px]">End of the ledger</p>
+          <p className="microcap mt-5 text-center text-[13px]">End of the log</p>
         )}
       </div>
     </>
@@ -297,17 +303,18 @@ function Row({ entry: e }: { entry: AuditEntry }) {
   const label = e.resourceLabel || e.resourceType;
   return (
     <tr className="border-border-subtle border-b align-top last:border-b-0">
-      <td className="text-muted-foreground px-4 py-3 font-mono text-[12px] whitespace-nowrap tabular-nums">
+      <td className="text-muted-foreground px-4 py-3 font-mono text-[13px] whitespace-nowrap tabular-nums">
         <time dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
       </td>
-      <td className="text-foreground px-4 py-3 font-mono text-[12.5px] tabular-nums">
+      <td className="text-foreground px-4 py-3 font-mono text-[13px] tabular-nums">
         {e.actorEmail || (e.actorId ? "" : "System")}
       </td>
       <td className="px-4 py-3">
         <span
-          className={`inline-flex h-6 items-center rounded-md border px-1.5 font-mono text-[12px] whitespace-nowrap tabular-nums ${TONE[actionTone(e.action)]}`}
+          title={e.action}
+          className={`inline-flex h-6 items-center rounded-md border px-1.5 text-[13px] whitespace-nowrap ${TONE[actionTone(e.action)]}`}
         >
-          {e.action}
+          {actionLabel(e.action)}
         </span>
       </td>
       <td className="px-4 py-3">
@@ -318,15 +325,15 @@ function Row({ entry: e }: { entry: AuditEntry }) {
         ) : (
           <span className="text-foreground text-[13px] font-medium">{label}</span>
         )}
-        <span className="text-faint block font-mono text-[11px] tabular-nums">
+        <span className="text-faint block font-mono text-[13px] tabular-nums">
           {e.resourceType}
         </span>
       </td>
-      <td className="text-muted-foreground px-4 py-3 font-mono text-[12px] tabular-nums">
+      <td className="text-muted-foreground px-4 py-3 font-mono text-[13px] tabular-nums">
         {describeEntry(e)}
       </td>
       <td
-        className="text-faint px-4 py-3 font-mono text-[12px] tabular-nums"
+        className="text-faint px-4 py-3 font-mono text-[13px] tabular-nums"
         title={e.userAgent || undefined}
       >
         {e.ipAddress || "—"}

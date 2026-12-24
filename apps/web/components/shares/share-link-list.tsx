@@ -9,6 +9,7 @@ import { formatDateTime, relativeDays } from "@/lib/format";
 import { useRevokeShareLink, useShareLinks } from "@/lib/shares/hooks";
 import type { ShareLink, ShareState, ShareStatusFilter } from "@/types";
 import { ShareLinkSheet } from "./share-link-sheet";
+import { Loading } from "@/components/app/loading";
 
 const STATE_STYLE: Record<ShareState, string> = {
   active: "text-sage",
@@ -53,7 +54,7 @@ export function ShareLinkList({
   ];
 
   if (isPending) {
-    return <div className="border-border h-20 animate-pulse rounded-lg border" aria-busy="true" />;
+    return <Loading className="border-border h-20 rounded-lg border" />;
   }
   if (isLoadingError) return <LoadError what="share links" onRetry={() => void refetch()} />;
   if (links.length === 0) {
@@ -73,7 +74,7 @@ export function ShareLinkList({
         {links.map((l) => (
           <li key={l.id} className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 sm:px-5">
             <span
-              className={`w-16 shrink-0 font-mono text-[12.5px] lowercase tabular-nums ${STATE_STYLE[l.state]}`}
+              className={`w-16 shrink-0 font-mono text-[13px] lowercase tabular-nums ${STATE_STYLE[l.state]}`}
             >
               {l.state}
             </span>
@@ -86,7 +87,7 @@ export function ShareLinkList({
                   {l.secretLabel}
                 </Link>
               )}
-              <p className="text-muted-foreground font-mono text-[12px] tabular-nums">
+              <p className="text-muted-foreground font-mono text-[13px] tabular-nums">
                 v{l.versionNumber} · {viewsLabel(l)} ·{" "}
                 {l.lastViewedAt ? `last viewed ${formatDateTime(l.lastViewedAt)}` : "never viewed"}{" "}
                 ·{" "}
@@ -100,7 +101,7 @@ export function ShareLinkList({
                   </span>
                 )}
               </p>
-              <p className="text-faint font-mono text-[12px] tabular-nums">
+              <p className="text-faint font-mono text-[13px] tabular-nums">
                 created {formatDateTime(l.createdAt)}
               </p>
             </div>

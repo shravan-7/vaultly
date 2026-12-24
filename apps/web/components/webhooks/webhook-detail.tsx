@@ -15,6 +15,7 @@ import type { WebhookDelivery, WebhookDetail } from "@/services/webhooks";
 import { WebhookForm } from "./webhook-form";
 import { WebhookSecret } from "./webhook-secret";
 import { WebhookState } from "./webhooks-view";
+import { Loading } from "@/components/app/loading";
 
 /**
  * WebhookDetailView - one webhook (Slice 10.2): what it's sent, whether it
@@ -30,7 +31,7 @@ export function WebhookDetailView({ id }: { id: string }) {
 
 function Detail({ id }: { id: string }) {
   const { data, isPending, isError, error, refetch } = useWebhook(id);
-  if (isPending) return <div className="bg-muted h-64 animate-pulse rounded-sm" aria-busy="true" />;
+  if (isPending) return <Loading className="bg-muted h-64 rounded-sm" />;
   if (isError && getErrorCode(error) === "not_found") {
     return (
       <EmptyState
@@ -94,7 +95,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
             <h2 className="text-foreground truncate text-[19px] font-semibold tracking-[-0.01em]">
               {webhook.name}
             </h2>
-            <p className="text-faint mt-1 font-mono text-[12px] break-all">
+            <p className="text-faint mt-1 font-mono text-[13px] break-all">
               {WEBHOOK_FORMATS[webhook.format]?.label ?? webhook.format} · {webhook.host}
             </p>
           </div>
@@ -158,7 +159,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
             {webhook.events.map((e) => (
               <li
                 key={e}
-                className="border-border text-muted-foreground rounded-sm border px-2 py-0.5 text-[12px]"
+                className="border-border text-muted-foreground rounded-sm border px-2 py-0.5 text-[13px]"
               >
                 {actionLabel(e)}
               </li>
@@ -173,7 +174,7 @@ function WebhookPage({ webhook }: { webhook: WebhookDetail }) {
             </button>
           </p>
         )}
-        <p className="text-faint font-mono text-[12px] tabular-nums">
+        <p className="text-faint font-mono text-[13px] tabular-nums">
           Created {formatDate(webhook.createdAt)}
           {webhook.createdByName ? ` by ${webhook.createdByName}` : ""}
         </p>
@@ -337,15 +338,13 @@ function DeliveryRow({
             {STATUS[d.status].label}
           </span>
         </p>
-        <p className="text-faint mt-0.5 font-mono text-[12px] tabular-nums">
+        <p className="text-faint mt-0.5 font-mono text-[13px] tabular-nums">
           {formatDateTime(d.createdAt)} · {deliveryOutcome(d)}
         </p>
         {d.responseBody && (
           <details className="mt-2">
-            <summary className="text-muted-foreground cursor-pointer text-[12.5px]">
-              Response
-            </summary>
-            <pre className="bg-muted text-foreground mt-2 max-h-48 overflow-auto rounded-sm p-3 font-mono text-[12px] break-all whitespace-pre-wrap">
+            <summary className="text-muted-foreground cursor-pointer text-[13px]">Response</summary>
+            <pre className="bg-muted text-foreground mt-2 max-h-48 overflow-auto rounded-sm p-3 font-mono text-[13px] break-all whitespace-pre-wrap">
               {d.responseBody}
             </pre>
           </details>

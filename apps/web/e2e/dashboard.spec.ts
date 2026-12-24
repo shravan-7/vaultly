@@ -37,7 +37,11 @@ async function seedSecret(
 
 /** The number under a gauge in the count strip. */
 function gauge(page: Page, label: string) {
-  return page.locator(`dl[aria-label="Counts"]`).locator(`dt:text-is("${label}") + dd`);
+  return page
+    .getByRole("list", { name: "Counts" })
+    .locator("a", { has: page.getByText(label, { exact: true }) })
+    .locator("span")
+    .nth(1);
 }
 
 test("an admin and a viewer each see their own dashboard", async ({ browser, page, request }) => {
@@ -70,7 +74,7 @@ test("an admin and a viewer each see their own dashboard", async ({ browser, pag
   const adminExpiring = page.getByRole("region", { name: "Expiring soon" });
   await expect(adminExpiring.getByText("Prod DB")).toBeVisible();
   await expect(adminExpiring.getByText("Staging DB")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Recent custody" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
 
   // The viewer sees only Staging, their own request, no share links, no ledger.
   const context = await browser.newContext();
@@ -87,7 +91,7 @@ test("an admin and a viewer each see their own dashboard", async ({ browser, pag
   const viewerExpiring = viewerPage.getByRole("region", { name: "Expiring soon" });
   await expect(viewerExpiring.getByText("Staging DB")).toBeVisible();
   await expect(viewerExpiring.getByText("Prod DB")).toHaveCount(0);
-  await expect(viewerPage.getByRole("heading", { name: "Recent custody" })).toHaveCount(0);
+  await expect(viewerPage.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
   // Nothing failed to load: a viewer isn't asked for links it can't list.
   await expect(viewerPage.getByText(/Couldn.t load/)).toHaveCount(0);
   await context.close();

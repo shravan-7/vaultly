@@ -21,6 +21,7 @@ import {
   type GeneratorOptions,
   type PassphraseOptions,
 } from "@/lib/secrets/generate";
+import { RadioOption } from "@/components/app/radio-option";
 
 const SET_LABELS: Record<CharacterSet, string> = {
   uppercase: "A–Z",
@@ -103,23 +104,22 @@ export function GeneratorPanel({
           aria-label="Kind"
         >
           {(["characters", "passphrase"] as const).map((k) => (
-            <button
+            <RadioOption
               key={k}
-              type="button"
-              role="radio"
-              aria-checked={kind === k}
-              onClick={() => pick(k === "characters" ? characters : passphrase)}
-              className={`rounded-md px-3 py-1.5 text-[12.5px] transition-colors ${
+              name={`${id}-kind`}
+              checked={kind === k}
+              onSelect={() => pick(k === "characters" ? characters : passphrase)}
+              className={`rounded-md px-3 py-1.5 text-[13px] transition-colors ${
                 kind === k
                   ? "bg-muted text-foreground"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
               {k === "characters" ? "Characters" : "Passphrase"}
-            </button>
+            </RadioOption>
           ))}
         </div>
-        <span className="text-faint font-mono text-[12px] tabular-nums" aria-live="polite">
+        <span className="text-faint font-mono text-[13px] tabular-nums" aria-live="polite">
           ≈ {entropyBits(options)} bits
         </span>
       </div>
@@ -210,7 +210,7 @@ export function GeneratorPanel({
               Capitalize words
             </label>
           </div>
-          <p className="text-faint text-[12px]">
+          <p className="text-faint text-[13px]">
             Words from the{" "}
             <a
               href="https://www.eff.org/dice"

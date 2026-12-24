@@ -12,6 +12,7 @@ import { useWebhookActions, useWebhooks } from "@/lib/webhooks/hooks";
 import type { Webhook } from "@/services/webhooks";
 import { WebhookForm } from "./webhook-form";
 import { WebhookSecret } from "./webhook-secret";
+import { Loading } from "@/components/app/loading";
 
 /**
  * WebhooksView - where the workspace's events are sent (Slice 10.2)
@@ -51,7 +52,7 @@ function Webhooks() {
       </div>
 
       {isPending ? (
-        <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />
+        <Loading className="bg-muted h-40 rounded-sm" />
       ) : isLoadingError ? (
         <LoadError what="the webhooks" onRetry={() => void refetch()} />
       ) : data.length === 0 ? (
@@ -71,7 +72,11 @@ function Webhooks() {
 
 function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
   return (
-    <section aria-label="Webhooks" className="border-border overflow-x-auto rounded-sm border">
+    <section
+      tabIndex={0}
+      aria-label="Webhooks"
+      className="border-border overflow-x-auto rounded-sm border"
+    >
       <table className="w-full min-w-[560px] text-left">
         <thead>
           <tr className="border-border bg-panel border-b">
@@ -92,18 +97,18 @@ function WebhooksTable({ webhooks }: { webhooks: Webhook[] }) {
                 >
                   {w.name}
                 </Link>
-                <span className="text-faint mt-0.5 block font-mono text-[12px]">
+                <span className="text-faint mt-0.5 block font-mono text-[13px]">
                   {w.format === "json" ? "" : `${WEBHOOK_FORMATS[w.format]?.label ?? w.format} · `}
                   {w.host}
                 </span>
               </td>
-              <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+              <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
                 {w.events.length}
               </td>
               <td className="px-5 py-3.5">
                 <WebhookState webhook={w} />
               </td>
-              <td className="text-muted-foreground px-5 py-3.5 font-mono text-[12.5px] tabular-nums">
+              <td className="text-muted-foreground px-5 py-3.5 font-mono text-[13px] tabular-nums">
                 {w.lastDeliveryAt ? formatDateTime(w.lastDeliveryAt) : "never"}
               </td>
             </tr>

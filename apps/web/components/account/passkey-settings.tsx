@@ -11,10 +11,10 @@ import { getErrorMessage } from "@/lib/api-errors";
 import { passkeysSupported } from "@/lib/auth/webauthn";
 import { useLocationValue } from "@/lib/use-location";
 import { passkeyService, type Passkey } from "@/services/passkeys";
+import { Loading } from "@/components/app/loading";
+import { formatDate } from "@/lib/format";
 
 const PASSKEYS_KEY = ["passkeys"] as const;
-
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
 /**
  * PasskeySettings - sign in with a fingerprint, face or device PIN (Slice
@@ -32,7 +32,7 @@ export function PasskeySettings() {
   const [removing, setRemoving] = useState<Passkey | null>(null);
 
   if (list.isPending) {
-    return <div className="bg-muted h-32 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-32 rounded-sm" />;
   }
   if (list.isError) {
     return <LoadError what="your passkeys" onRetry={() => void list.refetch()} />;
@@ -72,13 +72,13 @@ export function PasskeySettings() {
             <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
               <span className="min-w-0 flex-1">
                 <span className="text-foreground block text-[14px] break-words">{p.name}</span>
-                <span className="text-muted-foreground block text-[12.5px]">
-                  Added {day(p.createdAt)} ·{" "}
-                  {p.lastUsedAt ? `last used ${day(p.lastUsedAt)}` : "not used yet"}
+                <span className="text-muted-foreground block text-[13px]">
+                  Added {formatDate(p.createdAt)} ·{" "}
+                  {p.lastUsedAt ? `last used ${formatDate(p.lastUsedAt)}` : "not used yet"}
                   {p.synced && " · synced between your devices"}
                 </span>
                 {p.needsPassword && (
-                  <span className="text-muted-foreground mt-1 block text-[12.5px]">
+                  <span className="text-muted-foreground mt-1 block text-[13px]">
                     Your password has changed. Sign in with it once, with this passkey as the second
                     step, and the passkey works on its own again.
                   </span>

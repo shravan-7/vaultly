@@ -184,18 +184,18 @@ describe("a new version under an open page", () => {
       isLoadingError: false,
     } as ReturnType<typeof useSecret>);
 
-  it("seals the values, and leaves a link that's shown once alone", async () => {
+  it("hides the values, and leaves a link that's shown once alone", async () => {
     role = "owner";
     show(1);
     const page = render(<SecretDetail vaultId="v1" secretId="s1" />);
     fireEvent.click(screen.getByRole("button", { name: "Reveal" }));
-    expect(await screen.findByText(/Values · opened/)).toBeVisible();
+    expect(await screen.findByText(/Values · shown/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     const link = screen.getByTestId("link").textContent;
 
     show(2);
     page.rerender(<SecretDetail vaultId="v1" secretId="s1" />);
-    expect(screen.getByText(/Values · sealed/)).toBeVisible();
+    expect(screen.getByText(/Values · hidden/)).toBeVisible();
     expect(screen.getByTestId("link")).toHaveTextContent(link ?? "none");
   });
 });

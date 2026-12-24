@@ -1,23 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Controller, useForm, useWatch, type Control } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Check, Copy } from "lucide-react";
-import {
-  Modal,
-  buttonStyles,
-  fieldErrorStyles,
-  fieldStyles,
-  labelStyles,
-  toast,
-} from "@/components/app";
+import { Modal, buttonStyles, fieldErrorStyles, fieldStyles, labelStyles } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatSoon } from "@/lib/format";
 import { useSecretVersions } from "@/lib/secrets/hooks";
 import { useCreateShareLink } from "@/lib/shares/hooks";
 import { SHARE_TTLS, type CreatedShareLink, type Secret, type ShareTTL } from "@/types";
+import { RadioOption } from "@/components/app/radio-option";
+import { CopyButton } from "@/components/app/copy-button";
 
 /** Link passwords are 8–72 bytes: bcrypt reads at most 72 (ADR-036). */
 const SHARE_PASSWORD_MIN = 8;
@@ -40,14 +34,6 @@ const PRESET_MS: Record<ShareTTL, number> = {
   "24h": 86_400_000,
   "7d": 604_800_000,
 };
-
-const summaryFormat = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 const schema = z
   .object({
@@ -124,10 +110,10 @@ export function ShareDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const group = useId();
   const create = useCreateShareLink(vaultId, secret.id);
   const versions = useSecretVersions(vaultId, secret.id);
   const [created, setCreated] = useState<CreatedShareLink | null>(null);
-  const [copied, setCopied] = useState(false);
   const {
     register,
     control,
@@ -145,7 +131,6 @@ export function ShareDialog({
     if (!next) {
       reset(DEFAULTS);
       setCreated(null);
-      setCopied(false);
     }
     onOpenChange(next);
   };
@@ -170,15 +155,6 @@ export function ShareDialog({
     }
   };
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      toast.error("Couldn't copy", "Select the link and copy it by hand.");
-    }
-  };
-
   return (
     <Modal
       open={open}
@@ -195,21 +171,14 @@ export function ShareDialog({
         <div className="space-y-5">
           <div className="border-border-subtle flex items-center gap-2 rounded-sm border px-3 py-2.5">
             <code
-              className="text-foreground min-w-0 flex-1 font-mono text-[12.5px] break-all tabular-nums"
+              className="text-foreground min-w-0 flex-1 font-mono text-[13px] break-all tabular-nums"
               aria-label="Share link"
             >
               {url}
             </code>
-            <button
-              type="button"
-              onClick={() => void copy()}
-              aria-label="Copy link"
-              className="text-muted-foreground hover:text-foreground hover:bg-card flex size-8 shrink-0 items-center justify-center rounded-sm transition-colors"
-            >
-              {copied ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-            </button>
+            <CopyButton value={url} what="link" />
           </div>
-          <dl className="text-muted-foreground grid grid-cols-3 gap-3 font-mono text-[12px] tabular-nums">
+          <dl className="text-muted-foreground grid grid-cols-3 gap-3 font-mono text-[13px] tabular-nums">
             <div>
               <dt className={labelStyles}>Expires</dt>
               <dd className="text-foreground mt-1">{formatDateTime(created.expiresAt)}</dd>
@@ -239,22 +208,25 @@ export function ShareDialog({
               control={control}
               name="ttl"
               render={({ field }) => (
-                <div role="radiogroup" className="mt-2 grid grid-cols-4 gap-2">
+                <div
+                  role="radiogroup"
+                  aria-label="Expires after"
+                  className="mt-2 grid grid-cols-4 gap-2"
+                >
                   {[...SHARE_TTLS, { value: "custom" as const, label: "Custom" }].map((t) => (
-                    <button
+                    <RadioOption
                       key={t.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={field.value === t.value}
-                      onClick={() => field.onChange(t.value)}
-                      className={`h-10 rounded-sm border font-mono text-[12.5px] tabular-nums transition-colors ${
+                      name={group}
+                      checked={field.value === t.value}
+                      onSelect={() => field.onChange(t.value)}
+                      className={`flex h-10 items-center justify-center rounded-sm border font-mono text-[13px] tabular-nums transition-colors ${
                         field.value === t.value
                           ? "border-foreground text-foreground bg-muted"
                           : "border-border text-muted-foreground hover:border-border"
                       }`}
                     >
                       {t.label}
-                    </button>
+                    </RadioOption>
                   ))}
                 </div>
               )}
@@ -340,7 +312,7 @@ export function ShareDialog({
             />
             <span className="text-muted-foreground text-[13px] leading-snug">
               Email me when it&apos;s opened
-              <span className="text-faint block text-[12px]">
+              <span className="text-faint block text-[13px]">
                 At most one email every 5 minutes per link. It never contains the secret or the
                 link.
               </span>
@@ -383,13 +355,13 @@ function SummaryLine({ control }: { control: Control<FormValues> }) {
   });
   const expiry = ttl === "custom" ? new Date(customAt) : new Date(openedAt + PRESET_MS[ttl]);
   const summary = [
-    Number.isNaN(expiry.getTime()) ? "Pick an expiry" : `Expires ${summaryFormat.format(expiry)}`,
+    Number.isNaN(expiry.getTime()) ? "Pick an expiry" : `Expires ${formatSoon(expiry)}`,
     views === "" ? "unlimited views" : `${views} ${views === "1" ? "view" : "views"}`,
     password ? "password" : "no password",
     ...(notifyOnView ? ["email on open"] : []),
   ].join(" · ");
   return (
-    <p className="text-muted-foreground font-mono text-[12px] tabular-nums" aria-live="polite">
+    <p className="text-muted-foreground font-mono text-[13px] tabular-nums" aria-live="polite">
       {summary}
     </p>
   );

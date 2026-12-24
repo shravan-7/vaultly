@@ -38,11 +38,11 @@ test("audit log records openings and changes, filters and exports", async ({ pag
   const table = page.getByRole("table", { name: "Audit log entries" });
   const rows = table.getByRole("row");
   await expect(rows).toHaveCount(5); // header + viewed, created, vault.created, workspace.created
-  await expect(rows.nth(1)).toContainText("secret.viewed");
+  await expect(rows.nth(1)).toContainText("Secret viewed");
   await expect(rows.nth(1)).toContainText(email);
   await expect(rows.nth(1)).toContainText("Stripe key");
   await expect(rows.nth(1)).toContainText("opened v1");
-  await expect(rows.nth(2)).toContainText("secret.created");
+  await expect(rows.nth(2)).toContainText("Secret created");
   await expect(page.getByText("sk_audit_value")).toHaveCount(0);
 
   // The resource links back to the secret.
@@ -57,7 +57,7 @@ test("audit log records openings and changes, filters and exports", async ({ pag
   await page.getByLabel("Action").selectOption("");
   await page.getByLabel("Resource").selectOption("vault");
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(1)).toContainText("vault.created");
+  await expect(rows.nth(1)).toContainText("Vault created");
   await page.getByRole("button", { name: "Clear" }).click();
   await expect(rows).toHaveCount(5);
 

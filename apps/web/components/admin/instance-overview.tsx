@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { formatDateTime } from "@/lib/format";
 import { adminService, type InstanceSettings, type JobHealth } from "@/services/admin";
 import { AdminLoadError } from "./admin-frame";
+import { Loading } from "@/components/app/loading";
 
 /**
  * InstanceOverview - the settings in effect and the worker's health
@@ -22,7 +23,7 @@ export function InstanceOverview() {
     return (
       <AdminLoadError error={error} what="the instance settings" onRetry={() => void refetch()} />
     );
-  if (isPending) return <div className="bg-muted h-60 animate-pulse rounded-sm" aria-busy="true" />;
+  if (isPending) return <Loading className="bg-muted h-60 rounded-sm" />;
 
   return (
     <div className="space-y-6">
@@ -141,8 +142,13 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
             : `${jobs.workers.length} worker${jobs.workers.length === 1 ? "" : "s"} running, since ${formatDateTime(jobs.workers[0]?.startedAt ?? "")}.`}
           {failed > 0 && ` ${failed} job${failed === 1 ? "" : "s"} failed every retry.`}
         </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left font-mono text-[12px] tabular-nums">
+        <div
+          role="region"
+          aria-label="Queues, scrolls sideways"
+          tabIndex={0}
+          className="overflow-x-auto"
+        >
+          <table className="w-full text-left font-mono text-[13px] tabular-nums">
             <caption className="sr-only">Queues</caption>
             <thead className="text-faint">
               <tr>
@@ -188,7 +194,7 @@ function Jobs({ jobs }: { jobs: JobHealth }) {
         {jobs.schedules.length > 0 && (
           <ul className="space-y-1" aria-label="Scheduled jobs">
             {jobs.schedules.map((s) => (
-              <li key={s.task} className="text-muted-foreground font-mono text-[12px]">
+              <li key={s.task} className="text-muted-foreground font-mono text-[13px]">
                 <span className="text-foreground">{s.task}</span> · {s.spec} · last{" "}
                 {s.prevAt ? formatDateTime(s.prevAt) : "not yet"} · next {formatDateTime(s.nextAt)}
               </li>

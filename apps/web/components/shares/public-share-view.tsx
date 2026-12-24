@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/format";
 import { secretTypeSpec } from "@/lib/secrets/types";
 import { ShareError, publicShareService } from "@/services/shares";
 import type { PublicShare } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 type Phase =
   | { kind: "loading" }
@@ -105,14 +106,11 @@ export function PublicShareView({ token }: { token: string }) {
         <Link href="/" aria-label="Vaultly home" className="">
           <Logo size={30} />
         </Link>
-        <span className="microcap text-[11px]">Shared with you</span>
+        <span className="microcap">Shared with you</span>
       </div>
 
       {phase.kind === "loading" && (
-        <div
-          className="bg-panel border-border h-48 animate-pulse rounded-lg border"
-          aria-busy="true"
-        />
+        <Loading className="bg-panel border-border h-48 rounded-lg border" />
       )}
 
       {phase.kind === "gone" && (
@@ -134,7 +132,7 @@ export function PublicShareView({ token }: { token: string }) {
         />
       )}
 
-      <p className="microcap mt-8 text-center text-[11px]">Every opening is recorded · Vaultly</p>
+      <p className="microcap mt-8 text-center text-[13px]">Every opening is recorded · Vaultly</p>
     </div>
   );
 }
@@ -170,7 +168,7 @@ function ShareBody({
           Shared by {share.sharedBy} from {share.workspaceName}
         </p>
       )}
-      <p className="text-faint mt-1 font-mono text-[12px] tabular-nums">
+      <p className="text-faint mt-1 font-mono text-[13px] tabular-nums">
         {spec ? spec.label : "Password protected"}
       </p>
       <h1
@@ -179,7 +177,7 @@ function ShareBody({
       >
         {share.secretLabel ?? "A protected secret"}
       </h1>
-      <p className="text-muted-foreground mt-2 font-mono text-[12px] tabular-nums">
+      <p className="text-muted-foreground mt-2 font-mono text-[13px] tabular-nums">
         expires {formatDateTime(share.expiresAt)}
         {views && ` · ${views}`}
       </p>
@@ -190,7 +188,7 @@ function ShareBody({
             spec={spec}
             values={share.fields}
             customFields={share.customFields}
-            note="opened · this view was logged"
+            note="The sender can see that this was opened."
           />
         ) : (
           <form
@@ -201,14 +199,14 @@ function ShareBody({
             }}
           >
             <p className="text-foreground text-[14px]">
-              The values are sealed.{" "}
+              The values are hidden.{" "}
               {share.viewsRemaining !== null
                 ? "Opening them uses one of this link's views."
                 : "Opening them is logged."}
             </p>
             {share.passwordProtected && (
               <div className="mt-5">
-                <label htmlFor="share-password" className="microcap block text-[11px]">
+                <label htmlFor="share-password" className="microcap block text-[13px]">
                   <LockKeyhole
                     size={11}
                     strokeWidth={1.75}
@@ -230,7 +228,7 @@ function ShareBody({
               </div>
             )}
             {error && (
-              <p role="alert" className="text-error mt-2 font-mono text-[12px] tabular-nums">
+              <p role="alert" className="text-error mt-2 font-mono text-[13px] tabular-nums">
                 {error}
               </p>
             )}

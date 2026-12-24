@@ -145,7 +145,7 @@ export default function LoginPage() {
           {error && (
             <p
               role="alert"
-              className="text-error mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
+              className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
             >
               {error}
             </p>
@@ -153,7 +153,7 @@ export default function LoginPage() {
           {oauthError && !error && (
             <p
               role="alert"
-              className="text-error mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
+              className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
             >
               {oauthError}
             </p>
@@ -201,7 +201,7 @@ export default function LoginPage() {
                 {errors.email && (
                   <p
                     id="email-error"
-                    className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
+                    className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
                   >
                     {errors.email.message}
                   </p>
@@ -215,7 +215,7 @@ export default function LoginPage() {
                   </label>
                   <Link
                     href="/forgot-password"
-                    className="decoration-sage-wash text-sage hover:text-foreground text-[12.5px] underline underline-offset-[4px] transition-colors"
+                    className="decoration-sage-wash text-sage hover:text-foreground text-[13px] underline underline-offset-[4px] transition-colors"
                   >
                     Forgot password?
                   </Link>
@@ -249,7 +249,7 @@ export default function LoginPage() {
                 {errors.password && (
                   <p
                     id="password-error"
-                    className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
+                    className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
                   >
                     {errors.password.message}
                   </p>

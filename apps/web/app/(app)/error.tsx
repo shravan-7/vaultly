@@ -5,7 +5,7 @@ import { RotateCcw, TriangleAlert } from "lucide-react";
 import { PageHeader } from "@/components/app";
 
 /**
- * App Error - a surface that failed, inside the shell
+ * App Error - a page that failed, inside the shell
  *
  * The shell and session survive the failure; the page itself offers a
  * plain recovery. Errors are corrections, not irreversible facts - no
@@ -25,8 +25,8 @@ export default function AppError({
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="This surface failed to load"
-        description="Something went wrong rendering the page. Your session is intact — try again."
+        title="This page failed to load"
+        description="Something went wrong. You're still signed in, and nothing you stored was changed."
       />
 
       <div className="bg-panel border-border mt-8 rounded-sm border p-6 sm:p-8">
@@ -39,13 +39,11 @@ export default function AppError({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-muted-foreground text-[13px] leading-relaxed">
-              If it keeps failing, check the browser console — the error is logged there with its
-              digest.
+              Try again. If it keeps failing, tell whoever runs this Vaultly
+              {error.digest ? ", with this reference:" : "."}
             </p>
             {error.digest && (
-              <p className="text-faint mt-2 font-mono text-[11px] tabular-nums">
-                digest: {error.digest}
-              </p>
+              <p className="text-faint mt-2 font-mono text-[13px] tabular-nums">{error.digest}</p>
             )}
             <button
               type="button"

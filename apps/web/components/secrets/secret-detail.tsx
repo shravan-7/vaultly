@@ -29,6 +29,7 @@ import { OpenedSheet, type OpenedValues } from "./opened-sheet";
 import { ShareDialog } from "@/components/shares/share-dialog";
 import { ShareLinkList } from "@/components/shares/share-link-list";
 import { VersionHistory } from "./version-history";
+import { Loading } from "@/components/app/loading";
 
 /** Revealed values re-seal on their own after this long. */
 const RESEAL_AFTER_MS = 60_000;
@@ -78,7 +79,7 @@ function SecretBody({ vault, secretId }: { vault: Vault; secretId: string }) {
     return (
       <>
         {back}
-        <div className="bg-muted h-40 animate-pulse rounded-sm" aria-busy="true" />
+        <Loading className="bg-muted h-40 rounded-sm" />
       </>
     );
   }
@@ -272,7 +273,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
         </p>
       )}
 
-      <dl className="text-muted-foreground mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 font-mono text-[12px] tabular-nums">
+      <dl className="text-muted-foreground mt-5 flex flex-wrap items-center gap-x-6 gap-y-2.5 font-mono text-[13px] tabular-nums">
         <div className="flex items-center gap-2">
           <dt className="sr-only">Type</dt>
           <dd className="text-foreground">{spec.label}</dd>
@@ -310,10 +311,10 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
       <section aria-labelledby="values-heading" className="mt-8">
         <div className="mb-3 flex items-center justify-between gap-4">
           <h2 id="values-heading" className={labelStyles}>
-            Values {values ? "· opened" : "· sealed"}
+            Values {values ? "· shown" : "· hidden"}
           </h2>
           {!allowed("reveal_secrets") ? (
-            <span className="text-faint font-mono text-[12px] tabular-nums">
+            <span className="text-faint font-mono text-[13px] tabular-nums">
               Viewers can&apos;t open values
             </span>
           ) : values ? (
@@ -339,7 +340,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
             spec={spec}
             values={values.fields}
             customFields={values.customFields}
-            note="opened · re-seals on its own"
+            note="Hidden again on its own."
             sealDeadline={sealedAt}
             sealTotalMs={RESEAL_AFTER_MS}
           />
@@ -350,7 +351,7 @@ export function SecretView({ vault, secret }: { vault: Vault; secret: Secret }) 
                 key={field.name}
                 className="grid gap-1 px-4 py-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4"
               >
-                <dt className="microcap text-[11px] sm:pt-0.5">{field.label}</dt>
+                <dt className="microcap sm:pt-0.5">{field.label}</dt>
                 <dd
                   className="text-faint font-mono text-[13px] tracking-[0.2em] tabular-nums"
                   aria-label="hidden"

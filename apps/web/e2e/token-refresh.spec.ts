@@ -32,7 +32,7 @@ async function persistedSession(page: Page): Promise<{ isAuthenticated?: boolean
  * alert other than Next's route announcer (which always holds the page title).
  */
 async function expectNoErrorUI(page: Page): Promise<void> {
-  await expect(page.getByText("This surface failed to load")).toHaveCount(0);
+  await expect(page.getByText("This page failed to load")).toHaveCount(0);
   await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveCount(0);
   // Base UI toast roots carry data-swipe-direction (components/app/toast.tsx).
   await expect(page.locator("[data-swipe-direction]")).toHaveCount(0);

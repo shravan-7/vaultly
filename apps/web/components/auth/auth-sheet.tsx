@@ -44,7 +44,7 @@ export function AuthSheet({ title, subtitle, error, children, footer }: AuthShee
         </Link>
         <h1 className="text-foreground mt-8 text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
         {subtitle && (
-          <p className="text-muted-foreground mt-2 font-mono text-[12.5px] leading-relaxed tabular-nums">
+          <p className="text-muted-foreground mt-2 font-mono text-[13px] leading-relaxed tabular-nums">
             {subtitle}
           </p>
         )}
@@ -52,7 +52,7 @@ export function AuthSheet({ title, subtitle, error, children, footer }: AuthShee
       {error && (
         <p
           role="alert"
-          className="text-error mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
+          className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
         >
           {error}
         </p>
@@ -86,7 +86,7 @@ export function AuthField({
       </label>
       {children}
       {error && (
-        <p id={`${id}-error`} className="text-error mt-1.5 font-mono text-[12px] tabular-nums">
+        <p id={`${id}-error`} className="text-error mt-1.5 font-mono text-[13px] tabular-nums">
           {error}
         </p>
       )}
@@ -128,7 +128,7 @@ export const PasswordInput = forwardRef<
 /** The four-segment strength meter under a new password. */
 export function StrengthMeter({ strength }: { strength: PasswordStrength }) {
   return (
-    <div className="text-muted-foreground mt-2.5 flex items-center gap-2 text-[12.5px]">
+    <div className="text-muted-foreground mt-2.5 flex items-center gap-2 text-[13px]">
       <span className="flex gap-1" aria-hidden>
         {[1, 2, 3, 4].map((seg) => (
           <span

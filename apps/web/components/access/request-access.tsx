@@ -13,6 +13,7 @@ import {
 import { getErrorMessage } from "@/lib/api-errors";
 import { useAllMyRequests, useRequestAccess, useWithdrawRequest } from "@/lib/access/hooks";
 import { ACCESS_REQUEST_TEXT_MAX } from "@/services/access-requests";
+import { Loading } from "@/components/app/loading";
 
 /**
  * RequestAccess - ask for a vault you can't open (Slice 3.2)
@@ -30,7 +31,7 @@ export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultNa
   const askedBefore = forVault.length > 0;
 
   if (requests.isPending) {
-    return <div className="bg-muted h-9 w-36 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-9 w-36 rounded-sm" />;
   }
   if (mine) {
     return (

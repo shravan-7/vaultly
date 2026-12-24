@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuditEntry } from "@/types";
-import { describeEntry, resourceHref } from "./describe";
+import { actionLabel, describeEntry, resourceHref } from "./describe";
 
 const entry = (
   action: string,
@@ -61,5 +61,12 @@ describe("service account entries (Slice 8.1)", () => {
       "/settings/service-accounts/sa1",
     );
     expect(resourceHref(entry("service_account.deleted", {}))).toBeNull();
+  });
+});
+
+describe("actionLabel", () => {
+  it("says a code in words", () => {
+    expect(actionLabel("vault.access_granted")).toBe("Vault access granted");
+    expect(actionLabel("workspace.ip_allowlist_changed")).toBe("Workspace IP allowlist changed");
   });
 });

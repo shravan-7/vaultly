@@ -74,7 +74,7 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
     <button
       type="button"
       onClick={openCommandPalette}
-      aria-label="Search (command palette)"
+      aria-label={bar ? "Search" : undefined}
       aria-keyshortcuts="Meta+K"
       className={`text-faint border-border hover:bg-muted hover:text-foreground flex h-9 items-center gap-2.5 rounded-lg border transition-colors ${
         bar ? "size-9 justify-center" : "w-full px-3"
@@ -83,10 +83,11 @@ export function CommandPaletteTrigger({ variant = "row" }: { variant?: "row" | "
       <Search size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
       {bar ? null : (
         <>
-          <span className="flex-1 text-left text-[13px]">Search…</span>
+          <span className="flex-1 text-left text-[13px]">Search</span>
           <kbd
+            aria-hidden="true"
             suppressHydrationWarning
-            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-mono text-[11px] tabular-nums"
+            className="border-border text-muted-foreground rounded-md border px-1.5 py-0.5 font-mono text-[12px] tabular-nums"
           >
             {modKey}K
           </kbd>
@@ -390,7 +391,7 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
                   />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.detail && (
-                    <span className="text-faint shrink-0 font-mono text-[11px] tabular-nums">
+                    <span className="text-faint shrink-0 font-mono text-[13px] tabular-nums">
                       {item.detail}
                     </span>
                   )}
@@ -402,15 +403,15 @@ function PaletteBody({ items, onDismiss }: { items: CommandItem[]; onDismiss: ()
       </div>
 
       <footer className="border-border-subtle text-faint flex items-center gap-4 border-t px-4 py-2.5">
-        <span className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+        <span className="flex items-center gap-1.5 font-mono text-[13px] tabular-nums">
           <ArrowUpDown size={11} strokeWidth={1.75} aria-hidden="true" />
           navigate
         </span>
-        <span className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+        <span className="flex items-center gap-1.5 font-mono text-[13px] tabular-nums">
           <CornerDownLeft size={11} strokeWidth={1.75} aria-hidden="true" />
           select
         </span>
-        <span className="font-mono text-[11px] tabular-nums">esc close</span>
+        <span className="font-mono text-[13px] tabular-nums">esc close</span>
       </footer>
     </>
   );

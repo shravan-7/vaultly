@@ -22,6 +22,7 @@ import { useCan } from "@/lib/workspace/permissions";
 import { ENVIRONMENT_TAGS, type Vault } from "@/types";
 import { EnvBadge, StatusBadge, TagChip } from "./badges";
 import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
+import { Loading } from "@/components/app/loading";
 
 /**
  * SecretList - a vault's secrets, metadata only
@@ -217,7 +218,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           <SlidersHorizontal size={14} strokeWidth={1.75} aria-hidden="true" />
           Filters
           {activeFilters.length > 0 && (
-            <span className="font-mono text-[11px] tabular-nums">({activeFilters.length})</span>
+            <span className="font-mono text-[13px] tabular-nums">({activeFilters.length})</span>
           )}
         </button>
         <select
@@ -258,13 +259,13 @@ export function SecretList({ vault }: { vault: Vault }) {
 
       {activeFilters.length > 0 && (
         <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
-          <span className="microcap text-[11px]">Filters</span>
+          <span className="microcap">Filters</span>
           {activeFilters.map((f) => (
             <button
               key={f.key}
               type="button"
               onClick={f.clear}
-              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-[12px] tabular-nums"
+              className="border-border text-foreground inline-flex h-6 items-center gap-1 rounded-md border px-2 font-mono text-[13px] tabular-nums"
               aria-label={`Remove filter ${f.label}`}
             >
               {f.label}
@@ -273,7 +274,7 @@ export function SecretList({ vault }: { vault: Vault }) {
           ))}
           <button
             type="button"
-            className={`${buttonStyles.ghost} h-6 px-2 text-[12px]`}
+            className={`${buttonStyles.ghost} h-6 px-2 text-[13px]`}
             onClick={clearFilters}
           >
             Clear all
@@ -283,7 +284,7 @@ export function SecretList({ vault }: { vault: Vault }) {
       )}
 
       {isPending ? (
-        <div className="border-border h-40 animate-pulse rounded-lg border" aria-busy="true" />
+        <Loading className="border-border h-40 rounded-lg border" />
       ) : isLoadingError ? (
         <LoadError what="secrets" onRetry={() => void refetch()} />
       ) : secrets.length === 0 ? (
@@ -318,13 +319,13 @@ export function SecretList({ vault }: { vault: Vault }) {
                       <EnvBadge env={secret.environmentTag} />
                       <StatusBadge status={secret.status} />
                       {secret.expiringSoon && secret.expiresAt && (
-                        <span className="text-warning inline-flex h-5 items-center font-mono text-[11px] tabular-nums">
+                        <span className="text-warning inline-flex h-5 items-center font-mono text-[13px] tabular-nums">
                           expires {relativeDays(secret.expiresAt)}
                         </span>
                       )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                      <span className="text-faint font-mono text-[12px] tabular-nums">
+                      <span className="text-faint font-mono text-[13px] tabular-nums">
                         {spec.label}
                       </span>
                       {secret.tags.map((tag) => (
@@ -335,7 +336,7 @@ export function SecretList({ vault }: { vault: Vault }) {
                       ))}
                     </div>
                   </div>
-                  <span className="text-faint hidden shrink-0 text-right font-mono text-[12px] tabular-nums sm:block">
+                  <span className="text-faint hidden shrink-0 text-right font-mono text-[13px] tabular-nums sm:block">
                     {secret.expiresAt && secret.status !== "trashed" && (
                       <span
                         className={`block ${secret.status === "expired" ? "text-warning" : ""}`}
@@ -408,9 +409,9 @@ function FilterPanel({
         onToggle={(v) => onChange({ ...filters, statuses: toggle(filters.statuses, v) })}
       />
       <fieldset className="sm:col-span-3">
-        <legend className="microcap text-[11px]">Tags</legend>
+        <legend className="microcap">Tags</legend>
         {tagChoices.length === 0 ? (
-          <p className="text-faint mt-2 text-[12.5px]">No tags in use yet.</p>
+          <p className="text-faint mt-2 text-[13px]">No tags in use yet.</p>
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {tagChoices.map((tag) => (
@@ -419,7 +420,7 @@ function FilterPanel({
                 type="button"
                 aria-pressed={filters.tags.includes(tag)}
                 onClick={() => onChange({ ...filters, tags: toggle(filters.tags, tag) })}
-                className={`inline-flex h-6 items-center rounded-md border px-2 font-mono text-[12px] tabular-nums ${
+                className={`inline-flex h-6 items-center rounded-md border px-2 font-mono text-[13px] tabular-nums ${
                   filters.tags.includes(tag)
                     ? "border-foreground text-foreground bg-muted"
                     : "border-border text-muted-foreground"
@@ -430,7 +431,7 @@ function FilterPanel({
             ))}
           </div>
         )}
-        <div role="radiogroup" aria-label="Tag match" className="mt-3 flex gap-4 text-[12.5px]">
+        <div role="radiogroup" aria-label="Tag match" className="mt-3 flex gap-4 text-[13px]">
           {(["all", "any"] as const).map((m) => (
             <label key={m} className="text-muted-foreground flex items-center gap-2">
               <input
@@ -461,7 +462,7 @@ function CheckGroup<T extends string>({
 }) {
   return (
     <fieldset>
-      <legend className="microcap text-[11px]">{legend}</legend>
+      <legend className="microcap">{legend}</legend>
       <div className="mt-2 space-y-1.5">
         {options.map((o) => (
           <label

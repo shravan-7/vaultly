@@ -14,6 +14,7 @@ import {
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { formatDateTime } from "@/lib/format";
 import { deviceLoginService } from "@/services/device-login";
+import { Loading } from "@/components/app/loading";
 
 /** XXXX-XXXX from what was typed, or null while it can't be a code yet. */
 function normalizeCode(raw: string): string | null {
@@ -150,7 +151,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
   }
 
   if (request.isPending) {
-    return <div className="bg-muted h-48 animate-pulse rounded-sm" aria-busy="true" />;
+    return <Loading className="bg-muted h-48 rounded-sm" />;
   }
 
   if (request.isError) {
@@ -185,7 +186,7 @@ function Request({ code, onOther }: { code: string; onOther: () => void }) {
           {r.userCode}
         </code>
       </header>
-      <dl className="grid grid-cols-2 gap-4 px-5 py-4 font-mono text-[12.5px] tabular-nums">
+      <dl className="grid grid-cols-2 gap-4 px-5 py-4 font-mono text-[13px] tabular-nums">
         <div>
           <dt className={labelStyles}>From</dt>
           <dd className="text-foreground mt-1">{r.ipAddress || "unknown"}</dd>

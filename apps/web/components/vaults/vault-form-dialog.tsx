@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,6 +16,7 @@ import {
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useCreateVault, useUpdateVault } from "@/lib/vaults/hooks";
 import { VAULT_COLORS, VAULT_DESCRIPTION_MAX, VAULT_NAME_MAX, type Vault } from "@/types";
+import { RadioOption } from "@/components/app/radio-option";
 
 const schema = z.object({
   name: z
@@ -50,6 +51,7 @@ export function VaultFormDialog({
   vault?: Vault;
   onCreated?: (vault: Vault) => void;
 }) {
+  const group = useId();
   const create = useCreateVault();
   const update = useUpdateVault();
   const pending = create.isPending || update.isPending;
@@ -167,15 +169,13 @@ export function VaultFormDialog({
                 {VAULT_COLORS.map(({ value, label }) => {
                   const selected = field.value.toLowerCase() === value;
                   return (
-                    <button
+                    <RadioOption
                       key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={label}
-                      title={label}
+                      name={group}
+                      checked={selected}
+                      label={label}
                       disabled={pending}
-                      onClick={() => field.onChange(value)}
+                      onSelect={() => field.onChange(value)}
                       className={`flex size-8 items-center justify-center rounded-sm border transition-colors ${
                         selected ? "border-foreground" : "border-border hover:border-border"
                       }`}
@@ -187,7 +187,7 @@ export function VaultFormDialog({
                       >
                         {selected && <Check size={13} strokeWidth={2.5} className="text-white" />}
                       </span>
-                    </button>
+                    </RadioOption>
                   );
                 })}
               </div>

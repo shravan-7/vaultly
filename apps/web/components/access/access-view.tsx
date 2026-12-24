@@ -26,6 +26,7 @@ import { useAllVaults, useRevokeVaultAccess } from "@/lib/vaults/hooks";
 import { can } from "@/lib/workspace/permissions";
 import { vaultAccessService, type GrantFilters, type GrantOverview } from "@/services/vault-access";
 import type { Workspace } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 const personName = (p: { fullName: string; email: string }) => p.fullName || p.email;
 
@@ -197,7 +198,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
       </div>
       <div className="mt-4">
         {overview.isPending ? (
-          <div className="border-border h-32 animate-pulse rounded-lg border" aria-busy="true" />
+          <Loading className="border-border h-32 rounded-lg border" />
         ) : overview.isLoadingError ? (
           <LoadError what="vault access" onRetry={() => void overview.refetch()} />
         ) : overview.data.grants.length === 0 ? (
@@ -275,13 +276,13 @@ function GrantRow({ grant }: { grant: GrantOverview }) {
             {grant.vaultName}
           </Link>
         </span>
-        <span className="text-faint block truncate text-[12.5px]">
+        <span className="text-faint block truncate text-[13px]">
           {shownEmail(grant.email)} · {grant.role} · granted by {grant.grantedByEmail || "someone"}{" "}
           {formatDate(grant.grantedAt)}
           {grant.accessRequestId ? " · by request" : ""}
         </span>
       </span>
-      <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
+      <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
         {grant.expiresAt ? accessEndsLabel(grant.expiresAt, now) : "Permanent"}
       </span>
       <button
@@ -327,7 +328,7 @@ function MyAccessList() {
       </h2>
       <div className="mt-3">
         {mine.isPending ? (
-          <div className="border-border h-24 animate-pulse rounded-lg border" aria-busy="true" />
+          <Loading className="border-border h-24 rounded-lg border" />
         ) : mine.isLoadingError ? (
           <LoadError what="your access" onRetry={() => void mine.refetch()} />
         ) : mine.data.fullAccess ? (
@@ -355,7 +356,7 @@ function MyAccessList() {
                 >
                   {g.vaultName}
                 </Link>
-                <span className="text-muted-foreground font-mono text-[12.5px] tabular-nums">
+                <span className="text-muted-foreground font-mono text-[13px] tabular-nums">
                   {g.expiresAt ? accessEndsLabel(g.expiresAt, now) : "Permanent"}
                 </span>
               </li>

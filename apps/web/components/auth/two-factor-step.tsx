@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSession } from "@/lib/auth";
 import { sendTwoFactorCodeRequest } from "@/lib/auth/service";
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
@@ -68,6 +68,15 @@ export function TwoFactorStep({
     }
   };
 
+  // With email as the only second step there's nothing to choose: send it.
+  const emailOnly = hasEmail && !hasApp && !canPasskey;
+  const autoSent = useRef(false);
+  useEffect(() => {
+    if (!emailOnly || autoSent.current) return;
+    autoSent.current = true;
+    void sendCode();
+  });
+
   const submit = async (withPasskey = false) => {
     setError(null);
     setBusy(true);
@@ -109,14 +118,14 @@ export function TwoFactorStep({
               : hasApp && hasEmail
                 ? "Enter the 6-digit code from your authenticator app, or have one emailed to you."
                 : hasEmail
-                  ? "We'll email you a 6-digit code."
+                  ? "Sending a 6-digit code to your email."
                   : "Enter the 6-digit code from your authenticator app."}{" "}
         {email && (
-          <span className="text-foreground font-mono text-[12.5px] tabular-nums">{email}</span>
+          <span className="text-foreground font-mono text-[13px] tabular-nums">{email}</span>
         )}
       </p>
       {error && (
-        <p role="alert" className="text-error font-mono text-[12px] leading-relaxed tabular-nums">
+        <p role="alert" className="text-error font-mono text-[13px] leading-relaxed tabular-nums">
           {error}
         </p>
       )}

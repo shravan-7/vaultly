@@ -311,11 +311,11 @@
     }
   }
 
-  /* The microcap: 11px Inter, tracked, uppercase. Labels and eyebrows;
+  /* The microcap: 12px Inter, tracked, uppercase. Labels and eyebrows;
      color follows the text around it unless overridden. */
   .microcap {
-    font-size: 11px;
-    letter-spacing: 0.16em;
+    font-size: 12px;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
     font-weight: 500;
     color: var(--faint);

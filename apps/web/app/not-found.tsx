@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 /**
- * Not Found - a URL the registry doesn't hold
+ * Not Found - a URL that leads nowhere
  *
  * The quiet-world 404: what the user typed isn't kept here. The words
  * say what happened and offer the one way onward: "/", which the proxy
@@ -21,7 +21,7 @@ export default function NotFound() {
           Nothing is kept at this address.
         </h1>
         <p className="text-muted-foreground mx-auto mt-4 max-w-[44ch] text-[14px] leading-relaxed">
-          The page may have been moved, or it never existed. The registry itself is fine.
+          The page may have been moved, or it never existed.
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
           <Link

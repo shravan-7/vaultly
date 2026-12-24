@@ -219,7 +219,7 @@ export default function SignupPage() {
           {error && (
             <p
               role="alert"
-              className="text-error mb-6 font-mono text-[12px] leading-relaxed tabular-nums"
+              className="text-error mb-6 font-mono text-[13px] leading-relaxed tabular-nums"
             >
               {error}
             </p>
@@ -245,7 +245,7 @@ export default function SignupPage() {
               {errors.fullName && (
                 <p
                   id="fullName-error"
-                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
                 >
                   {errors.fullName.message}
                 </p>
@@ -270,7 +270,7 @@ export default function SignupPage() {
               {errors.email && (
                 <p
                   id="email-error"
-                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
                 >
                   {errors.email.message}
                 </p>
@@ -307,13 +307,13 @@ export default function SignupPage() {
                   )}
                 </button>
               </div>
-              <p className="text-faint mt-1.5 text-[12px]">
+              <p className="text-faint mt-1.5 text-[13px]">
                 Stored only as a hash: nobody can read it back, admins included.
               </p>
               {errors.password && (
                 <p
                   id="password-error"
-                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
                 >
                   {errors.password.message}
                 </p>
@@ -322,7 +322,7 @@ export default function SignupPage() {
               {password && passwordStrength && (
                 <div aria-live="polite" className="mt-2.5 space-y-1.5">
                   <StrengthMeter strength={passwordStrength} />
-                  <ul className="text-faint flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+                  <ul className="text-faint flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
                     {passwordStrength.criteria.map((c) => (
                       <li key={c.hint} className={c.met ? "text-sage" : undefined}>
                         {c.hint}
@@ -366,14 +366,14 @@ export default function SignupPage() {
               {errors.confirmPassword && (
                 <p
                   id="confirmPassword-error"
-                  className="text-error mt-1.5 font-mono text-[12px] tabular-nums"
+                  className="text-error mt-1.5 font-mono text-[13px] tabular-nums"
                 >
                   {errors.confirmPassword.message}
                 </p>
               )}
               {/* Match check */}
               {password && confirmPassword && (
-                <div aria-live="polite" className="mt-2.5 flex items-center gap-1.5 text-[12.5px]">
+                <div aria-live="polite" className="mt-2.5 flex items-center gap-1.5 text-[13px]">
                   {password === confirmPassword ? (
                     <>
                       <Check className="text-sage size-3.5" strokeWidth={2.5} />

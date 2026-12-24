@@ -15,6 +15,7 @@ import {
 import { getErrorCode, getErrorMessage } from "@/lib/api-errors";
 import { useAdmins, useTransferOwnership } from "@/lib/workspace/hooks";
 import type { Member, Workspace } from "@/types";
+import { Loading } from "@/components/app/loading";
 
 const memberName = (m: Member) => m.fullName || m.email;
 
@@ -44,7 +45,7 @@ export function TransferOwnership({ workspace }: { workspace: Workspace }) {
           admins. They become the owner, with control of the workspace; you become an admin.
         </p>
         {admins.isPending ? (
-          <div className="bg-muted h-10 animate-pulse rounded-sm" aria-busy="true" />
+          <Loading className="bg-muted h-10 rounded-sm" />
         ) : admins.isLoadingError ? (
           <LoadError what="the admins" onRetry={() => void admins.refetch()} />
         ) : list.length === 0 ? (

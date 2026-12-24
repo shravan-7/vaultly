@@ -43,7 +43,7 @@ export default function GlobalError({
             interrupted
           </p>
           <h1 style={{ margin: "1.5rem 0 0", fontSize: "24px", fontWeight: 600 }}>
-            The app stopped rendering.
+            Vaultly stopped working.
           </h1>
           <p
             style={{
@@ -54,8 +54,8 @@ export default function GlobalError({
               lineHeight: 1.6,
             }}
           >
-            Your secrets are safe — nothing was lost. Reload to start fresh.
-            {error.digest ? ` ref ${error.digest}` : ""}
+            Nothing you stored was changed. Try again. If it keeps failing, tell whoever runs this
+            Vaultly{error.digest ? `, with this reference: ${error.digest}` : "."}
           </p>
           <button
             type="button"

@@ -1,14 +1,17 @@
 /**
- * Display formatting for API timestamps (ISO 8601 UTC). Fixed en-US locale so
- * server and client renders agree.
+ * Display formatting for API timestamps (ISO 8601 UTC), the way the reader's
+ * browser writes dates. On the server, where nobody is known, American: no
+ * page renders a date there that the browser would have to agree with.
  */
-const dateFormat = new Intl.DateTimeFormat("en-US", {
+const locale = typeof navigator === "undefined" ? "en-US" : navigator.language || "en-US";
+
+const dateFormat = new Intl.DateTimeFormat(locale, {
   year: "numeric",
   month: "short",
   day: "numeric",
 });
 
-const dateTimeFormat = new Intl.DateTimeFormat("en-US", {
+const dateTimeFormat = new Intl.DateTimeFormat(locale, {
   year: "numeric",
   month: "short",
   day: "numeric",
@@ -16,7 +19,20 @@ const dateTimeFormat = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
-/** "Dec 5, 2026" */
+const soonFormat = new Intl.DateTimeFormat(locale, {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** "Sat, Dec 5, 02:15 PM": a time close enough to need no year. */
+export function formatSoon(at: Date): string {
+  return soonFormat.format(at);
+}
+
+/** "Dec 5, 2026", as the reader writes it. */
 export function formatDate(iso: string): string {
   return dateFormat.format(new Date(iso));
 }

@@ -21,6 +21,7 @@ import type { VaultSort } from "@/services/vaults";
 import type { Vault, Workspace } from "@/types";
 import { VaultFormDialog } from "./vault-form-dialog";
 import { VaultSwatch } from "./vault-swatch";
+import { Loading } from "@/components/app/loading";
 
 /**
  * VaultsView - the current workspace's vaults
@@ -172,7 +173,7 @@ function VaultList({
       </div>
 
       {isPending ? (
-        <div className="border-border h-40 animate-pulse rounded-lg border" aria-busy="true" />
+        <Loading className="border-border h-40 rounded-lg border" />
       ) : isLoadingError ? (
         <LoadError what="vaults" onRetry={() => void refetch()} />
       ) : vaults.length === 0 ? (
@@ -181,7 +182,7 @@ function VaultList({
           <button
             type="button"
             onClick={() => setSearch("")}
-            className="text-sage hover:bg-sage-wash mt-3 inline-flex h-8 items-center justify-center rounded-lg px-3 text-[12.5px] font-medium transition-colors"
+            className="text-sage hover:bg-sage-wash mt-3 inline-flex h-8 items-center justify-center rounded-lg px-3 text-[13px] font-medium transition-colors"
           >
             Clear search
           </button>
@@ -219,7 +220,7 @@ function VaultList({
       )}
       {total > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p aria-live="polite" className="text-faint text-[12.5px]">
+          <p aria-live="polite" className="text-faint text-[13px]">
             {vaults.length} of {total} vaults
           </p>
           {hasNextPage && (
@@ -277,7 +278,7 @@ function VaultRowBody({ vault }: { vault: Vault }) {
         )}
         {vault.access === "granted" && vault.accessExpiresAt && (
           <span
-            className={`mt-0.5 block font-mono text-[12px] tabular-nums ${
+            className={`mt-0.5 block font-mono text-[13px] tabular-nums ${
               accessTone(vault.accessExpiresAt, now) === "warning"
                 ? "text-warning"
                 : accessTone(vault.accessExpiresAt, now) === "error"
@@ -290,16 +291,16 @@ function VaultRowBody({ vault }: { vault: Vault }) {
         )}
       </span>
       {locked ? (
-        <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-[12.5px]">
+        <span className="text-faint inline-flex shrink-0 items-center gap-1.5 text-[13px]">
           <Lock size={13} strokeWidth={1.75} aria-hidden="true" />
           No access · request
         </span>
       ) : (
-        <span className="text-foreground shrink-0 text-right font-mono text-[12.5px] tabular-nums">
+        <span className="text-foreground shrink-0 text-right font-mono text-[13px] tabular-nums">
           {vault.secretCount ?? 0} {vault.secretCount === 1 ? "secret" : "secrets"}
         </span>
       )}
-      <span className="text-faint hidden w-28 shrink-0 text-right font-mono text-[12px] tabular-nums sm:block">
+      <span className="text-faint hidden w-28 shrink-0 text-right font-mono text-[13px] tabular-nums sm:block">
         {formatDate(vault.createdAt)}
       </span>
     </>

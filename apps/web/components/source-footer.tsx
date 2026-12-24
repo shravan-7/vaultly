@@ -9,7 +9,7 @@ export async function SourceFooter() {
   const sourceUrl = await getSourceUrl();
   const link = "hover:text-foreground underline-offset-4 hover:underline transition-colors";
   return (
-    <footer className="text-muted-foreground flex items-center justify-center gap-5 px-4 py-6 text-[12px]">
+    <footer className="text-muted-foreground flex items-center justify-center gap-5 px-4 py-6 text-[13px]">
       <a href={sourceUrl} className={link}>
         Source code
       </a>

@@ -154,7 +154,7 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
             {errors.email.message}
           </p>
         )}
-        <p className="text-faint text-[12.5px]">
+        <p className="text-faint text-[13px]">
           {roles.map((r) => `${r[0]?.toUpperCase()}${r.slice(1)}: ${ROLE_HINT[r]}`).join(" · ")}.
         </p>
       </form>
@@ -169,7 +169,7 @@ export function InviteMembers({ workspace }: { workspace: Workspace }) {
                   <p className="text-foreground truncate font-mono text-[13px] tabular-nums">
                     {inv.email}
                   </p>
-                  <p className="text-faint font-mono text-[12px] tabular-nums">
+                  <p className="text-faint font-mono text-[13px] tabular-nums">
                     {inv.role} · by {inv.inviterName} ·{" "}
                     {inv.expired ? "expired" : `expires ${formatDateTime(inv.expiresAt)}`}
                   </p>
