@@ -54,7 +54,6 @@ export default function ResetPasswordPage() {
     formState: { errors, isSubmitting },
   } = useForm<ResetForm>({
     resolver: zodResolver(schema),
-    defaultValues: { password: "", confirmPassword: "" },
   });
   const password = useWatch({ control, name: "password" });
   const strength = getPasswordStrength(password);
@@ -100,7 +99,7 @@ export default function ResetPasswordPage() {
         </Link>
       }
     >
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+      <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <AuthField
           id="password"
           label={`New password · min ${MIN_PASSWORD_LENGTH} chars`}

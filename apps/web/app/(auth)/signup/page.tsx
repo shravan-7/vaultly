@@ -57,12 +57,6 @@ export default function SignupPage() {
 
   const methods = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
-    defaultValues: {
-      fullName: "",
-      email: "",
-      password: "",
-      confirmPassword: "",
-    },
   });
 
   const { register, handleSubmit, formState, control } = methods;
@@ -226,7 +220,7 @@ export default function SignupPage() {
           )}
 
           {/* Form */}
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+          <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div>
               <label htmlFor="fullName">
                 <span className="microcap block">Full name</span>

@@ -35,7 +35,7 @@ export default function ForgotPasswordPage() {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<ForgotForm>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
+  } = useForm<ForgotForm>({ resolver: zodResolver(schema) });
 
   const onSubmit = async ({ email }: ForgotForm) => {
     setError(null);
@@ -78,7 +78,7 @@ export default function ForgotPasswordPage() {
       error={error}
       footer={backToSignIn}
     >
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
+      <form method="post" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
         <AuthField id="email" label="Email" error={errors.email?.message}>
           <input
             id="email"
