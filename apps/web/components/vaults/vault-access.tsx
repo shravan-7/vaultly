@@ -166,7 +166,7 @@ function AccessRow({
 }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-56">
         <span className="text-foreground block truncate text-[14px]">{name}</span>
         <span className="text-faint block truncate text-[12.5px]">
           {email} · {role}

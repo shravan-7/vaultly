@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
 import { ConfirmDialog, LoadError, buttonStyles, toast } from "@/components/app";
+import { ShowMore } from "@/components/app/show-more";
 import { formatDateTime, relativeDays } from "@/lib/format";
 import { useRevokeShareLink, useShareLinks } from "@/lib/shares/hooks";
 import type { ShareLink, ShareState, ShareStatusFilter } from "@/types";
@@ -38,14 +39,18 @@ export function ShareLinkList({
   showSecret?: boolean;
   emptyText: string;
 }) {
-  const { data, isPending, isLoadingError, refetch } = useShareLinks({
+  const query = useShareLinks({
     ...(secretId ? { secretId } : {}),
     status,
   });
   const revoke = useRevokeShareLink();
   const [revoking, setRevoking] = useState<ShareLink | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const links = data?.links ?? [];
+  const { data, isPending, isLoadingError, refetch } = query;
+  // A link made between pages can repeat one across them: show each once.
+  const links = [
+    ...new Map((data?.pages ?? []).flatMap((p) => p.links).map((l) => [l.id, l])).values(),
+  ];
 
   if (isPending) {
     return <div className="border-border h-20 animate-pulse rounded-lg border" aria-busy="true" />;
@@ -72,7 +77,7 @@ export function ShareLinkList({
             >
               {l.state}
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-56">
               {showSecret && (
                 <Link
                   href={`/vaults/${l.vaultId}/secrets/${l.secretId}`}
@@ -120,6 +125,7 @@ export function ShareLinkList({
           </li>
         ))}
       </ul>
+      <ShowMore query={query} />
       <ShareLinkSheet id={openId} onClose={() => setOpenId(null)} />
       <ConfirmDialog
         open={!!revoking}

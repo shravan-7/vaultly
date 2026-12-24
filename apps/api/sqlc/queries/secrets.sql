@@ -33,7 +33,7 @@ LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
 CROSS JOIN LATERAL (
     -- Label matches rank above description matches above tag matches.
     SELECT CASE
-               WHEN @search::text = '' THEN 0
+               WHEN @search::text = '' OR @sort::text <> '' THEN 0
                WHEN s.label ILIKE '%' || @search::text || '%' THEN 3
                WHEN s.description ILIKE '%' || @search::text || '%' THEN 2
                ELSE 1
@@ -60,14 +60,23 @@ WHERE s.vault_id = @vault_id
        OR s.label ILIKE '%' || @search::text || '%'
        OR s.description ILIKE '%' || @search::text || '%'
        OR secret_tags_text(s.tags) ILIKE '%' || @search::text || '%')
-  -- Keyset paging on the sort: (rank DESC, updated_at DESC, id), with rank 0
-  -- throughout when there is no search.
-  AND (sqlc.narg(after_at)::timestamptz IS NULL
-       OR r.rank < sqlc.narg(after_rank)::int
-       OR (r.rank = sqlc.narg(after_rank)::int
-           AND (s.updated_at < sqlc.narg(after_at)::timestamptz
-                OR (s.updated_at = sqlc.narg(after_at)::timestamptz AND s.id > sqlc.narg(after_id)::uuid))))
-ORDER BY r.rank DESC, s.updated_at DESC, s.id
+  -- Keyset paging on the sort: by name (label, id), by expiry (the ones that
+  -- never do last, id), else (rank DESC, updated_at DESC, id), with rank 0
+  -- throughout when there is no search or a sort was asked for.
+  AND (sqlc.narg(after_id)::uuid IS NULL
+       OR CASE @sort::text
+              WHEN 'name' THEN (lower(s.label), s.id) > (lower(@after_label::text), sqlc.narg(after_id)::uuid)
+              WHEN 'expiry' THEN (COALESCE(s.expires_at, 'infinity'), s.id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid)
+              ELSE r.rank < sqlc.narg(after_rank)::int
+                   OR (r.rank = sqlc.narg(after_rank)::int
+                       AND (s.updated_at < sqlc.narg(after_at)::timestamptz
+                            OR (s.updated_at = sqlc.narg(after_at)::timestamptz AND s.id > sqlc.narg(after_id)::uuid)))
+          END)
+ORDER BY r.rank DESC,
+         CASE WHEN @sort::text = 'name' THEN lower(s.label) END,
+         CASE WHEN @sort::text = 'expiry' THEN COALESCE(s.expires_at, 'infinity') END,
+         CASE WHEN @sort::text NOT IN ('name', 'expiry') THEN s.updated_at END DESC,
+         s.id
 LIMIT @page_limit OFFSET @page_offset;
 
 -- name: CountSecrets :one
@@ -111,7 +120,7 @@ LEFT JOIN secret_versions cv ON cv.id = s.current_version_id
 CROSS JOIN LATERAL (
     -- Label matches rank above description matches above tag matches.
     SELECT CASE
-               WHEN @search::text = '' THEN 0
+               WHEN @search::text = '' OR @sort::text <> '' THEN 0
                WHEN s.label ILIKE '%' || @search::text || '%' THEN 3
                WHEN s.description ILIKE '%' || @search::text || '%' THEN 2
                ELSE 1
@@ -141,14 +150,23 @@ WHERE s.workspace_id = @workspace_id
        OR s.label ILIKE '%' || @search::text || '%'
        OR s.description ILIKE '%' || @search::text || '%'
        OR secret_tags_text(s.tags) ILIKE '%' || @search::text || '%')
-  -- Keyset paging on the sort: (rank DESC, updated_at DESC, id), with rank 0
-  -- throughout when there is no search.
-  AND (sqlc.narg(after_at)::timestamptz IS NULL
-       OR r.rank < sqlc.narg(after_rank)::int
-       OR (r.rank = sqlc.narg(after_rank)::int
-           AND (s.updated_at < sqlc.narg(after_at)::timestamptz
-                OR (s.updated_at = sqlc.narg(after_at)::timestamptz AND s.id > sqlc.narg(after_id)::uuid))))
-ORDER BY r.rank DESC, s.updated_at DESC, s.id
+  -- Keyset paging on the sort: by name (label, id), by expiry (the ones that
+  -- never do last, id), else (rank DESC, updated_at DESC, id), with rank 0
+  -- throughout when there is no search or a sort was asked for.
+  AND (sqlc.narg(after_id)::uuid IS NULL
+       OR CASE @sort::text
+              WHEN 'name' THEN (lower(s.label), s.id) > (lower(@after_label::text), sqlc.narg(after_id)::uuid)
+              WHEN 'expiry' THEN (COALESCE(s.expires_at, 'infinity'), s.id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid)
+              ELSE r.rank < sqlc.narg(after_rank)::int
+                   OR (r.rank = sqlc.narg(after_rank)::int
+                       AND (s.updated_at < sqlc.narg(after_at)::timestamptz
+                            OR (s.updated_at = sqlc.narg(after_at)::timestamptz AND s.id > sqlc.narg(after_id)::uuid)))
+          END)
+ORDER BY r.rank DESC,
+         CASE WHEN @sort::text = 'name' THEN lower(s.label) END,
+         CASE WHEN @sort::text = 'expiry' THEN COALESCE(s.expires_at, 'infinity') END,
+         CASE WHEN @sort::text NOT IN ('name', 'expiry') THEN s.updated_at END DESC,
+         s.id
 LIMIT @page_limit;
 
 -- name: GetSecret :one

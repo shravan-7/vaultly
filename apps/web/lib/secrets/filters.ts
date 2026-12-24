@@ -86,3 +86,28 @@ export function hasFilters(f: SecretFilters): boolean {
 export function toggle<T>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((v) => v !== value) : [...values, value];
 }
+
+/** The order of a secret list; "" is the best match, else the last updated. */
+export type SecretSort = "" | "updated" | "name" | "expiry";
+
+/** What the secret list keeps in its URL. */
+export interface SecretListState {
+  filters: SecretFilters;
+  sort: SecretSort;
+}
+
+const SORTS: readonly string[] = ["updated", "name", "expiry"] satisfies SecretSort[];
+
+export function parseListState(params: URLSearchParams): SecretListState {
+  const sort = params.get("sort") ?? "";
+  return {
+    filters: parseFilters(params),
+    sort: SORTS.includes(sort) ? (sort as SecretSort) : "",
+  };
+}
+
+export function serializeListState({ filters, sort }: SecretListState): URLSearchParams {
+  const params = serializeFilters(filters);
+  if (sort) params.set("sort", sort);
+  return params;
+}

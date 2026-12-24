@@ -9,7 +9,7 @@ import { useNow } from "@/lib/access/expiry";
 import { useAuditLog } from "@/lib/audit/hooks";
 import { formatDateTime, relativeDays } from "@/lib/format";
 import { useExpiringSecrets } from "@/lib/secrets/hooks";
-import { useShareLinks } from "@/lib/shares/hooks";
+import { useActiveShareLinks } from "@/lib/shares/hooks";
 import { can } from "@/lib/workspace/permissions";
 import { actionTone, describeEntry, resourceHref } from "@/components/audit/describe";
 import type { AuditEntry, DashboardSummary, Workspace } from "@/types";
@@ -90,7 +90,7 @@ function Overview({ workspace }: { workspace: Workspace }) {
           label="Expiring in 7 days"
           value={counts?.expiringSoon ?? null}
           warn={(counts?.expiringSoon ?? 0) > 0}
-          href="/vaults"
+          href="/vaults/expiring"
         />
       </dl>
       {summary.isLoadingError && (
@@ -122,10 +122,10 @@ function NeedsAttention({
   mayShare: boolean;
 }) {
   // Only roles that can share have links to end; a viewer's would be refused.
-  const links = useShareLinks({ status: "active" }, 60_000, mayShare);
+  const links = useActiveShareLinks(mayShare);
   const now = useNow();
   // Ending (not already past): a stale cache can hold an expired link.
-  const endingLinks = (links.data?.links ?? []).filter((l) => {
+  const endingLinks = (links.data ?? []).filter((l) => {
     const left = new Date(l.expiresAt).getTime() - now;
     return left > 0 && left < LINK_ENDING_MS;
   });
@@ -274,10 +274,10 @@ function NeedsAttention({
                   <span />
                 )}
                 <Link
-                  href="/vaults"
+                  href="/vaults/expiring"
                   className="border-border text-foreground hover:bg-muted inline-flex h-8 items-center justify-center rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
                 >
-                  Open vaults
+                  See them all
                 </Link>
               </div>
             </section>

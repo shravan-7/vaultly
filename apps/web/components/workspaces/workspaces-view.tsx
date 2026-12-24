@@ -59,37 +59,48 @@ export function WorkspacesView() {
             action={newButton}
           />
         ) : (
-          <div className="border-border overflow-x-auto rounded-sm border">
-            <table className="w-full min-w-[640px] text-left">
-              <thead>
-                <tr className="border-border bg-panel border-b">
-                  <th scope="col" className="microcap px-4 py-3 font-normal">
+          <div className="border-border rounded-sm border">
+            {/* On a phone each row is a card. The roles are spelled out because
+                a table that isn't displayed as one loses them. */}
+            <table role="table" className="block w-full text-left sm:table">
+              <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
+                <tr role="row" className="border-border bg-panel border-b">
+                  <th role="columnheader" scope="col" className="microcap px-4 py-3 font-normal">
                     Workspace
                   </th>
-                  <th scope="col" className="microcap px-4 py-3 text-right font-normal">
+                  <th
+                    role="columnheader"
+                    scope="col"
+                    className="microcap px-4 py-3 text-right font-normal"
+                  >
                     Vaults
                   </th>
-                  <th scope="col" className="microcap px-4 py-3 text-right font-normal">
+                  <th
+                    role="columnheader"
+                    scope="col"
+                    className="microcap px-4 py-3 text-right font-normal"
+                  >
                     Secrets
                   </th>
-                  <th scope="col" className="microcap px-4 py-3 font-normal">
+                  <th role="columnheader" scope="col" className="microcap px-4 py-3 font-normal">
                     Created
                   </th>
-                  <th scope="col" className="px-4 py-3">
+                  <th role="columnheader" scope="col" className="px-4 py-3">
                     <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="block sm:table-row-group">
                 {workspaces.map((ws) => {
                   const isCurrent = ws.id === current?.id;
                   return (
                     <tr
                       key={ws.id}
-                      className="border-border-subtle border-b last:border-b-0"
+                      role="row"
+                      className="border-border-subtle flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b px-4 py-3.5 last:border-b-0 sm:table-row sm:p-0"
                       aria-current={isCurrent ? "true" : undefined}
                     >
-                      <td className="px-4 py-3.5">
+                      <td role="cell" className="w-full min-w-0 sm:w-auto sm:px-4 sm:py-3.5">
                         <div className="flex items-center gap-2.5">
                           <span className="text-foreground truncate text-[14px] font-medium">
                             {ws.name}
@@ -109,16 +120,25 @@ export function WorkspacesView() {
                           </span>
                         )}
                       </td>
-                      <td className="text-foreground px-4 py-3.5 text-right font-mono text-[13px] tabular-nums">
+                      <td
+                        role="cell"
+                        className="before:text-faint text-foreground font-mono text-[13px] tabular-nums before:content-['Vaults_'] sm:px-4 sm:py-3.5 sm:text-right sm:before:content-none"
+                      >
                         {ws.ipAllowed === false ? "–" : ws.vaultCount}
                       </td>
-                      <td className="text-foreground px-4 py-3.5 text-right font-mono text-[13px] tabular-nums">
+                      <td
+                        role="cell"
+                        className="before:text-faint text-foreground font-mono text-[13px] tabular-nums before:content-['Secrets_'] sm:px-4 sm:py-3.5 sm:text-right sm:before:content-none"
+                      >
                         {ws.ipAllowed === false ? "–" : ws.secretCount}
                       </td>
-                      <td className="text-muted-foreground px-4 py-3.5 font-mono text-[12.5px] tabular-nums">
+                      <td
+                        role="cell"
+                        className="text-muted-foreground font-mono text-[12.5px] tabular-nums sm:px-4 sm:py-3.5"
+                      >
                         {formatDate(ws.createdAt)}
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td role="cell" className="ml-auto sm:px-4 sm:py-3.5">
                         <div className="flex justify-end gap-1">
                           {!isCurrent && (
                             <button

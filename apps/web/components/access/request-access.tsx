@@ -11,7 +11,7 @@ import {
   toast,
 } from "@/components/app";
 import { getErrorMessage } from "@/lib/api-errors";
-import { useAccessRequests, useRequestAccess, useWithdrawRequest } from "@/lib/access/hooks";
+import { useAllMyRequests, useRequestAccess, useWithdrawRequest } from "@/lib/access/hooks";
 import { ACCESS_REQUEST_TEXT_MAX } from "@/services/access-requests";
 
 /**
@@ -22,7 +22,7 @@ import { ACCESS_REQUEST_TEXT_MAX } from "@/services/access-requests";
  * Someone who asked before (their access expired, say) "Requests again".
  */
 export function RequestAccess({ vaultId, vaultName }: { vaultId: string; vaultName: string }) {
-  const requests = useAccessRequests({ mine: true });
+  const requests = useAllMyRequests();
   const withdraw = useWithdrawRequest();
   const [open, setOpen] = useState(false);
   const forVault = requests.data?.filter((r) => r.vaultId === vaultId) ?? [];

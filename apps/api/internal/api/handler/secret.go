@@ -145,13 +145,16 @@ func listFilter(q url.Values) (filter service.SecretFilter, limit int, err error
 	if filter.TagAny, err = service.ParseTagMatch(q.Get("tagMatch")); err != nil {
 		return filter, 0, err
 	}
+	if filter.Sort, err = service.ParseSecretSort(q.Get("sort")); err != nil {
+		return filter, 0, err
+	}
 	filter.Keyset = q.Has("cursor") || q.Has("limit")
 	limit = defaultKeysetLimit
 	if n, convErr := strconv.Atoi(q.Get("limit")); convErr == nil {
 		limit = min(max(n, 1), pagination.MaxPerPage)
 	}
 	if raw := q.Get("cursor"); raw != "" {
-		c, decodeErr := service.DecodeSecretCursor(raw)
+		c, decodeErr := service.DecodeSecretCursor(raw, filter.Sort)
 		if decodeErr != nil {
 			return filter, 0, decodeErr
 		}

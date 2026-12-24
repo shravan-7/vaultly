@@ -163,12 +163,12 @@ export const workspaceService = {
   /** A page of the workspace's live members, owner first; optionally one role. */
   async members(
     id: string,
-    perPage = 100,
+    page = 1,
     role?: WorkspaceRole,
   ): Promise<{ members: Member[]; meta: PageMeta }> {
     const response = await apiClient.get<ApiResponse<Member[]> & { meta: PageMeta }>(
       `/workspaces/${id}/members`,
-      { params: role ? { perPage, role } : { perPage } },
+      { params: { page, perPage: 100, role } },
     );
     return { members: response.data.data ?? [], meta: response.data.meta };
   },

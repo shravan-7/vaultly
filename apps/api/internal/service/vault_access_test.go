@@ -52,7 +52,7 @@ func TestVault_ListShowsAccess(t *testing.T) {
 	member := uuid.New()
 	f.vaults.Deny(f.vault, member)
 
-	page, err := f.vaultSv.List(asRole(t.Context(), service.RoleMember, member), f.ws, "", 10, 0)
+	page, err := f.vaultSv.List(asRole(t.Context(), service.RoleMember, member), f.ws, "", "", 10, 0)
 	require.NoError(t, err)
 	require.Len(t, page.Vaults, 1)
 	assert.Equal(t, service.VaultAccessNone, page.Vaults[0].Access)

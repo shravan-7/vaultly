@@ -143,6 +143,7 @@ type listFilter struct {
 	afterAt      pgtype.Timestamptz
 	afterRank    pgtype.Int4
 	afterID      pgtype.UUID
+	afterLabel   string
 }
 
 func toListFilter(f *service.SecretFilter) listFilter {
@@ -164,6 +165,13 @@ func toListFilter(f *service.SecretFilter) listFilter {
 	}
 	if f.After != nil {
 		lf.afterAt = pgtype.Timestamptz{Time: f.After.UpdatedAt, Valid: true}
+		if f.Sort == service.SecretSortExpiry {
+			lf.afterAt = pgtype.Timestamptz{InfinityModifier: pgtype.Infinity, Valid: true}
+			if f.After.ExpiresAt != nil {
+				lf.afterAt = pgtype.Timestamptz{Time: *f.After.ExpiresAt, Valid: true}
+			}
+		}
+		lf.afterLabel = f.After.Label
 		lf.afterRank = pgtype.Int4{Int32: int32(f.After.Rank), Valid: true} //nolint:gosec // 0..3, checked on decode
 		lf.afterID = toPgUUID(f.After.ID)
 	}
@@ -186,6 +194,8 @@ func (s *secretStore) List(ctx context.Context, workspaceID, vaultID uuid.UUID, 
 		AfterAt:      lf.afterAt,
 		AfterRank:    lf.afterRank,
 		AfterID:      lf.afterID,
+		AfterLabel:   lf.afterLabel,
+		Sort:         string(f.Sort),
 		PageLimit:    int32(limit),  //nolint:gosec // bounded by pagination.MaxPerPage (+1)
 		PageOffset:   int32(offset), //nolint:gosec // page and perPage are both clamped (pagination.MaxPage)
 	})
@@ -240,6 +250,8 @@ func (s *secretStore) Search(ctx context.Context, workspaceID, viewerID uuid.UUI
 		AfterAt:      lf.afterAt,
 		AfterRank:    lf.afterRank,
 		AfterID:      lf.afterID,
+		AfterLabel:   lf.afterLabel,
+		Sort:         string(f.Sort),
 		PageLimit:    int32(limit), //nolint:gosec // bounded by the handler (+1)
 	})
 	if err != nil {

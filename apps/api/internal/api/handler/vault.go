@@ -19,7 +19,7 @@ import (
 // VaultService is the consumer-owned port for the vault handler (ADR-014).
 type VaultService interface {
 	Create(ctx context.Context, workspaceID, userID uuid.UUID, in service.VaultInput) (service.Vault, error)
-	List(ctx context.Context, workspaceID uuid.UUID, search string, limit, offset int) (service.VaultPage, error)
+	List(ctx context.Context, workspaceID uuid.UUID, search string, sort service.VaultSort, limit, offset int) (service.VaultPage, error)
 	Get(ctx context.Context, workspaceID, id uuid.UUID) (service.Vault, error)
 	Update(ctx context.Context, workspaceID, id, userID uuid.UUID, patch service.VaultPatch) (service.Vault, error)
 	Delete(ctx context.Context, workspaceID, id, userID uuid.UUID) error
@@ -85,7 +85,12 @@ func (h *VaultHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := pagination.FromQuery(r.URL.Query())
-	page, err := h.vaults.List(r.Context(), scope.ID, r.URL.Query().Get("search"), p.PerPage, p.Offset())
+	sort, err := service.ParseVaultSort(r.URL.Query().Get("sort"))
+	if err != nil {
+		response.Error(w, httperr.FromService(err, "Failed to list vaults."))
+		return
+	}
+	page, err := h.vaults.List(r.Context(), scope.ID, r.URL.Query().Get("search"), sort, p.PerPage, p.Offset())
 	if err != nil {
 		response.Error(w, httperr.FromService(err, "Failed to list vaults."))
 		return

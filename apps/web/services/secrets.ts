@@ -1,4 +1,4 @@
-import type { SecretFilters } from "@/lib/secrets/filters";
+import type { SecretFilters, SecretSort } from "@/lib/secrets/filters";
 import { FILE_TIMEOUT_MS, apiClient } from "./api-client";
 import type {
   ApiResponse,
@@ -52,7 +52,12 @@ export interface SecretsPage {
 export type SecretSearchResult = Secret & { vaultName: string };
 
 /** The query for filters (the API takes repeated or comma-separated values). */
-function filterParams(f: SecretFilters, cursor: string | undefined, limit: number) {
+function filterParams(
+  f: SecretFilters,
+  cursor: string | undefined,
+  limit: number,
+  sort: SecretSort = "",
+) {
   return {
     q: f.q.trim() || undefined,
     type: f.types.join(",") || undefined,
@@ -60,6 +65,7 @@ function filterParams(f: SecretFilters, cursor: string | undefined, limit: numbe
     status: f.statuses.join(",") || undefined,
     tags: f.tags.join(",") || undefined,
     tagMatch: f.tags.length > 1 ? f.tagMatch : undefined,
+    sort: sort || undefined,
     cursor,
     limit,
   };
@@ -115,11 +121,12 @@ export const secretService = {
     vaultId: string,
     filters: SecretFilters,
     cursor?: string,
+    sort: SecretSort = "",
     limit = 50,
   ): Promise<SecretsPage> {
     const response = await apiClient.get<
       ApiResponse<Secret[]> & { meta: { nextCursor: string; hasMore: boolean } }
-    >(base(vaultId), { params: filterParams(filters, cursor, limit) });
+    >(base(vaultId), { params: filterParams(filters, cursor, limit, sort) });
     return {
       secrets: response.data.data ?? [],
       nextCursor: response.data.meta?.hasMore ? response.data.meta.nextCursor : null,
@@ -131,10 +138,11 @@ export const secretService = {
     filters: SecretFilters,
     cursor?: string,
     limit = 8,
+    sort: SecretSort = "",
   ): Promise<{ results: SecretSearchResult[]; nextCursor: string | null }> {
     const response = await apiClient.get<
       ApiResponse<SecretSearchResult[]> & { meta: { nextCursor: string; hasMore: boolean } }
-    >("/secrets/search", { params: filterParams(filters, cursor, limit) });
+    >("/secrets/search", { params: filterParams(filters, cursor, limit, sort) });
     return {
       results: response.data.data ?? [],
       nextCursor: response.data.meta?.hasMore ? response.data.meta.nextCursor : null,

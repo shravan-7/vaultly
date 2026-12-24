@@ -362,6 +362,15 @@ if [ -n "${CI_LOCAL_JOB:-}" ]; then
 	exit
 fi
 
+# One run at a time: they share the copy, the logs and the list of failures.
+if other=$(cat "$cache/running" 2>/dev/null) && kill -0 "$other" 2>/dev/null; then
+	echo "ci-local: another run is still going here (process $other, from $cache/running)" >&2
+	exit 1
+fi
+mkdir -p "$cache"
+echo $$ >"$cache/running"
+trap 'rm -f "$cache/running"' EXIT
+
 node=$(node -p 'process.versions.node.split(".")[0]')
 [ "$node" = "$(cat .nvmrc)" ] || echo "ci-local: this is Node $node; CI uses $(cat .nvmrc)" >&2
 git fetch -q "$remote" main 2>/dev/null || echo "ci-local: couldn't fetch main; comparing with the one here" >&2

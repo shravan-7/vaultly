@@ -14,6 +14,7 @@ import {
   labelStyles,
   toast,
 } from "@/components/app";
+import { ShowMore } from "@/components/app/show-more";
 import { WorkspaceGate } from "@/components/app/workspace-gate";
 import { GRANT_DURATIONS, grantExpiry } from "@/components/vaults/vault-access";
 import { getErrorMessage } from "@/lib/api-errors";
@@ -79,14 +80,17 @@ function RequestQueue({ workspace }: { workspace: Workspace }) {
             description={`When someone in ${workspace.name} asks for a vault, it shows up here.`}
           />
         ) : (
-          <ul
-            className="border-border divide-border-subtle divide-y rounded-lg border"
-            aria-label="Pending requests"
-          >
-            {queue.data.map((r) => (
-              <PendingRow key={r.id} request={r} />
-            ))}
-          </ul>
+          <>
+            <ul
+              className="border-border divide-border-subtle divide-y rounded-lg border"
+              aria-label="Pending requests"
+            >
+              {queue.data.map((r) => (
+                <PendingRow key={r.id} request={r} />
+              ))}
+            </ul>
+            <ShowMore query={queue} />
+          </>
         )}
       </div>
     </section>
@@ -356,48 +360,51 @@ function MyRequests() {
             button in its page.
           </p>
         ) : (
-          <ul
-            className="border-border divide-border-subtle divide-y rounded-lg border"
-            aria-label="My requests"
-          >
-            {mine.data.map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-foreground text-[14px] font-medium">{r.vaultName}</p>
-                  <p className="text-faint mt-0.5 text-[12.5px]">
-                    {describeMine(r)} · asked {relativeDays(r.createdAt)}
-                  </p>
-                </div>
-                <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[12px] tracking-wide uppercase tabular-nums">
-                  {STATUS_LABEL[r.status]}
-                </span>
-                {r.status === "pending" && (
-                  <button
-                    type="button"
-                    className={buttonStyles.ghost}
-                    disabled={withdraw.isPending}
-                    onClick={async () => {
-                      try {
-                        await withdraw.mutateAsync(r.id);
-                        toast.success("Request withdrawn");
-                      } catch (err) {
-                        toast.error("Couldn't withdraw the request", getErrorMessage(err));
-                      }
-                    }}
-                  >
-                    Withdraw
-                  </button>
-                )}
-                {(r.status === "rejected" ||
-                  r.status === "expired" ||
-                  r.status === "withdrawn") && (
-                  <Link href={`/vaults/${r.vaultId}`} className={`${buttonStyles.ghost}`}>
-                    Request again
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul
+              className="border-border divide-border-subtle divide-y rounded-lg border"
+              aria-label="My requests"
+            >
+              {mine.data.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-foreground text-[14px] font-medium">{r.vaultName}</p>
+                    <p className="text-faint mt-0.5 text-[12.5px]">
+                      {describeMine(r)} · asked {relativeDays(r.createdAt)}
+                    </p>
+                  </div>
+                  <span className="border-border text-foreground rounded-md border px-2 py-0.5 font-mono text-[12px] tracking-wide uppercase tabular-nums">
+                    {STATUS_LABEL[r.status]}
+                  </span>
+                  {r.status === "pending" && (
+                    <button
+                      type="button"
+                      className={buttonStyles.ghost}
+                      disabled={withdraw.isPending}
+                      onClick={async () => {
+                        try {
+                          await withdraw.mutateAsync(r.id);
+                          toast.success("Request withdrawn");
+                        } catch (err) {
+                          toast.error("Couldn't withdraw the request", getErrorMessage(err));
+                        }
+                      }}
+                    >
+                      Withdraw
+                    </button>
+                  )}
+                  {(r.status === "rejected" ||
+                    r.status === "expired" ||
+                    r.status === "withdrawn") && (
+                    <Link href={`/vaults/${r.vaultId}`} className={`${buttonStyles.ghost}`}>
+                      Request again
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <ShowMore query={mine} />
+          </>
         )}
       </div>
     </section>

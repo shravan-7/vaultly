@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { AuditLogView } from "@/components/audit/audit-log-view";
 
@@ -7,5 +8,10 @@ export const metadata: Metadata = {
 };
 
 export default function AuditLogPage() {
-  return <AuditLogView />;
+  return (
+    // The filters are in the URL.
+    <Suspense>
+      <AuditLogView />
+    </Suspense>
+  );
 }

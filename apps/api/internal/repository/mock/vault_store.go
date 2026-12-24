@@ -80,7 +80,7 @@ func (s *VaultStore) Create(_ context.Context, workspaceID, createdBy uuid.UUID,
 	return *v, nil
 }
 
-func (s *VaultStore) List(_ context.Context, workspaceID, userID uuid.UUID, search string, limit, offset int) (service.VaultPage, error) {
+func (s *VaultStore) List(_ context.Context, workspaceID, userID uuid.UUID, search string, order service.VaultSort, limit, offset int) (service.VaultPage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	needle := strings.ToLower(search)
@@ -97,7 +97,12 @@ func (s *VaultStore) List(_ context.Context, workspaceID, userID uuid.UUID, sear
 		out.CanOpen = !s.denied[[2]uuid.UUID{id, userID}]
 		all = append(all, out)
 	}
-	sort.Slice(all, func(i, j int) bool { return strings.ToLower(all[i].Name) < strings.ToLower(all[j].Name) })
+	sort.Slice(all, func(i, j int) bool {
+		if order == service.VaultSortCreated {
+			return all[i].CreatedAt.After(all[j].CreatedAt)
+		}
+		return strings.ToLower(all[i].Name) < strings.ToLower(all[j].Name)
+	})
 	page := service.VaultPage{Vaults: []service.Vault{}, Total: len(all)}
 	if offset < len(all) {
 		page.Vaults = all[offset:min(offset+limit, len(all))]

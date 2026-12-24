@@ -2,18 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FileUp, KeyRound, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { EmptyState, Kbd, LoadError, buttonStyles, fieldStyles } from "@/components/app";
+import { useUrlState } from "@/hooks/use-url-state";
 import { formatDate, relativeDays } from "@/lib/format";
 import {
   STATUS_FILTERS,
   hasFilters,
-  parseFilters,
-  serializeFilters,
+  parseListState,
+  serializeListState,
   toggle,
   NO_FILTERS,
   type SecretFilters,
+  type SecretSort,
 } from "@/lib/secrets/filters";
 import { useSecrets, useWorkspaceTags } from "@/lib/secrets/hooks";
 import { SECRET_TYPES, secretTypeSpec } from "@/lib/secrets/types";
@@ -33,44 +34,9 @@ import { SaveFilterButton, SavedFiltersMenu } from "./saved-filters";
  */
 const SEARCH_DEBOUNCE_MS = 250;
 
-/**
- * The filters in the URL, and a way to change them without a history entry.
- *
- * router.replace updates the URL asynchronously, so the filters last asked
- * for are kept until the URL shows them: a second change made before then
- * (two quick clicks) builds on the first instead of on the stale URL.
- */
-function useUrlFilters(): [SecretFilters, (next: SecretFilters) => void] {
-  const router = useRouter();
-  const pathname = usePathname();
-  const params = useSearchParams();
-  const current = params.toString();
-  const urlFilters = useMemo(() => parseFilters(new URLSearchParams(current)), [current]);
-  // What was asked for and isn't in the URL yet, and every query string
-  // asked for since the URL last caught up (earlier ones land first).
-  const [pending, setPending] = useState<{ filters: SecretFilters; asked: string[] } | null>(null);
-  const [lastUrl, setLastUrl] = useState(current);
-  if (current !== lastUrl) {
-    setLastUrl(current);
-    // Caught up with the latest ask, or moved somewhere we didn't send it
-    // (back, a link): the URL is the truth again. An earlier ask landing
-    // keeps the latest one pending.
-    const latest = pending?.asked.at(-1);
-    if (pending && (current === latest || !pending.asked.includes(current))) setPending(null);
-  }
-  const set = (next: SecretFilters) => {
-    const qs = serializeFilters(next).toString();
-    // Back to what the URL already shows: nothing to wait for (the URL
-    // won't change, so a pending ask would never clear).
-    if (qs === current) setPending(null);
-    else setPending((p) => ({ filters: next, asked: [...(p?.asked ?? []), qs] }));
-    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  };
-  return [pending?.filters ?? urlFilters, set];
-}
-
 export function SecretList({ vault }: { vault: Vault }) {
-  const [filters, setFilters] = useUrlFilters();
+  const [{ filters, sort }, setState] = useUrlState(parseListState, serializeListState);
+  const setFilters = (next: SecretFilters) => setState({ filters: next, sort });
   // Open from the start when the URL already carries filters (a reload, a shared link).
   const [panelOpen, setPanelOpen] = useState(() => hasFilters(filters));
   const canCreate = useCan()("edit_secrets");
@@ -94,10 +60,10 @@ export function SecretList({ vault }: { vault: Vault }) {
     if (typed.trim() === filters.q.trim()) return;
     const timer = setTimeout(() => {
       setPushed(typed.trim());
-      setFilters({ ...filters, q: typed });
+      setState({ filters: { ...filters, q: typed }, sort });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [typed, filters, setFilters]);
+  }, [typed, filters, sort, setState]);
 
   // "/" focuses the search box, as long as nothing else is being typed in.
   useEffect(() => {
@@ -125,7 +91,7 @@ export function SecretList({ vault }: { vault: Vault }) {
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useSecrets(vault.id, filters);
+  } = useSecrets(vault.id, filters, sort);
   // An edit between pages can repeat a secret across them: show each once.
   const secrets = useMemo(() => {
     const seen = new Set<string>();
@@ -254,6 +220,17 @@ export function SecretList({ vault }: { vault: Vault }) {
             <span className="font-mono text-[11px] tabular-nums">({activeFilters.length})</span>
           )}
         </button>
+        <select
+          aria-label="Sort secrets"
+          value={sort}
+          onChange={(event) => setState({ filters, sort: event.target.value as SecretSort })}
+          className={`${fieldStyles} w-auto`}
+        >
+          <option value="">{filters.q.trim() ? "Best match" : "Last updated"}</option>
+          {filters.q.trim() && <option value="updated">Last updated</option>}
+          <option value="name">Name</option>
+          <option value="expiry">Next to expire</option>
+        </select>
         <SavedFiltersMenu
           vaultId={vault.id}
           onApply={(applied) => {

@@ -78,7 +78,7 @@ func TestVault_NoCrossWorkspaceAccess(t *testing.T) {
 	_, err = svc.Update(ctx, wsB, v.ID, uuid.New(), service.VaultPatch{Name: strPtr("Mine")})
 	require.ErrorIs(t, err, service.ErrVaultNotFound)
 	require.ErrorIs(t, svc.Delete(ctx, wsB, v.ID, uuid.New()), service.ErrVaultNotFound)
-	page, err := svc.List(ctx, wsB, "", 20, 0)
+	page, err := svc.List(ctx, wsB, "", "", 20, 0)
 	require.NoError(t, err)
 	assert.Empty(t, page.Vaults)
 
@@ -122,18 +122,18 @@ func TestVaultList_SearchAndPaging(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	page, err := svc.List(ctx, ws, "", 2, 0)
+	page, err := svc.List(ctx, ws, "", "", 2, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 3, page.Total)
 	require.Len(t, page.Vaults, 2)
 	assert.Equal(t, []string{"alpha", "Bravo"}, []string{page.Vaults[0].Name, page.Vaults[1].Name}, "case-insensitive name order")
 
-	page, err = svc.List(ctx, ws, "", 2, 2)
+	page, err = svc.List(ctx, ws, "", "", 2, 2)
 	require.NoError(t, err)
 	require.Len(t, page.Vaults, 1)
 	assert.Equal(t, "Charlie", page.Vaults[0].Name)
 
-	page, err = svc.List(ctx, ws, "  BRAV ", 20, 0)
+	page, err = svc.List(ctx, ws, "  BRAV ", "", 20, 0)
 	require.NoError(t, err)
 	assert.Equal(t, 1, page.Total, "search is trimmed and case-insensitive")
 }
